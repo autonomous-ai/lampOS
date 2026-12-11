@@ -8050,6 +8050,23 @@ the same code for both writers.
   `m4_the_agents_clock_task_that_fetches_is_made_the_middle_forms_watch`,
   `m4_the_agents_clock_task_whose_script_only_prints_is_made_the_middle_forms_watch`
   and `only_a_print_only_ungranted_clock_task_is_the_agents_hand_back`.
+- **A watch's mark far off the live price is read at its plausible scale
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, off unless set, on in the
+  product unit).** "Tell me if Bitcoin Cash goes over two twenty" was made a
+  watch on $2.20 with the coin near $184 (Hermes and Kai, f18, 10 Dec): the
+  voice model wrote the spoken shorthand as dollars and cents. With the
+  switch on, a spoken `make_skill` whose `request` carries exactly one `$`
+  mark is read, before any make or queue reads it, against the price the
+  search begun from the line's words already found
+  (`second_provider::worker::Early::answered`: only an answer already come
+  and not taken by a `web_search`; no new search, the make never waits),
+  the middle `$` figure of its results (`watch_mark::price_in`). A mark more
+  than 10 times off that price either way (`watch_mark::FAR`) whose other
+  reading is within it ("$2.20" as 220, a 3 or 4 digit "$220" as 2.20) is
+  told that reading. Never changed: a line heard that says its unit
+  ("two dollars twenty", "point", "hundred", a `$` in the words heard), no
+  line heard, no price, two marks. Off: the request as the model wrote it.
+  Tests: `watch_mark::tests`.
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,

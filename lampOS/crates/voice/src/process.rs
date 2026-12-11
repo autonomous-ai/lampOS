@@ -3669,6 +3669,8 @@ fn second_route_worker_environment(
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
+        // A watch mark far off the live price read at its plausible scale (#10046).
+        crate::watch_mark::ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
         crate::long_make::ENVIRONMENT,
         crate::make_no_cannot::ENVIRONMENT,
@@ -4093,6 +4095,7 @@ mod tests {
             crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
+            crate::watch_mark::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
             crate::opens_further::ENVIRONMENT,
@@ -5507,6 +5510,7 @@ mod tests {
                     || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
+                    || name == crate::watch_mark::ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
@@ -5947,6 +5951,7 @@ mod tests {
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
+                    "LAMP_WATCH_MARK_SCALE=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                 ],

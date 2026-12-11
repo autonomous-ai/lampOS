@@ -66,6 +66,8 @@ pub mod history_forget;
 pub mod history_privacy;
 mod others_file;
 pub mod watches;
+// A watch mark far off the live price read at its plausible scale (#10046).
+pub mod watch_mark;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;
