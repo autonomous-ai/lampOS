@@ -1367,14 +1367,7 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path, sounds: bool) -> std::i
         // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
         // right, more pitch tips the head down), in counts.
         .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
-    // On a desktop lamp-control runs as the developer, not as `lampos` under
-    // systemd, so lamp-body must be told to let this user hold the body (its
-    // own opt-in, never passed by a product unit). A lamp-body from before that
-    // option does not start: its reason is in body.log.
-    command.args([
-        "--lease-holder-uid",
-        &rustix::process::getuid().as_raw().to_string(),
-    ]);
+    command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);
     // With the real lamp-name on the bus the body turns to a call, as the product unit has it.
     command.args(lamp_sim::sounds::body_arguments(sounds));
@@ -1387,6 +1380,18 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path, sounds: bool) -> std::i
         )
         .process_group(0);
     Ok(command)
+}
+
+/// On a desktop lamp-control runs as the developer, not as `lampos` under
+/// systemd, so lamp-body must be told to let this user hold the body (its own
+/// opt-in, never passed by a product unit). Root may hold already, and
+/// lamp-body refuses the option for uid 0 (a container, `sudo`). A lamp-body
+/// from before that option does not start: its reason is in body.log.
+fn lease_holder(uid: u32) -> Vec<String> {
+    if uid == 0 {
+        return Vec::new();
+    }
+    vec!["--lease-holder-uid".to_owned(), uid.to_string()]
 }
 
 /// Why the body ended, from the exit report it printed (`body.stop`), else
@@ -1705,6 +1710,12 @@ mod tests {
         assert!(ancestor_trouble(0o700, 1000, 1000).is_none());
         // The final folder's mode is checked by lamp-body alone, on a folder lamp-sim made 0700.
         assert!(ancestor_trouble(0o750, 1000, 1000).is_none());
+    }
+
+    #[test]
+    fn only_a_user_other_than_root_is_named_to_the_body() {
+        assert!(lease_holder(0).is_empty(), "root may hold already");
+        assert_eq!(lease_holder(1000), ["--lease-holder-uid", "1000"]);
     }
 
     #[test]
