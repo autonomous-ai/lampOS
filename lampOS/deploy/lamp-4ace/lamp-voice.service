@@ -74,8 +74,6 @@ Environment=LAMP_RING_EYE=strong
 Environment=LAMP_RING_ASLEEP=on
 # Stop words heard all the while the lamp speaks end its answer (#970, #1047 heard-always, fourth; first builder 16 Oct 13:56, to test over its voice).
 Environment=LAMP_STOP_WORDS=heard-always
-# The last 10 s of each reply's stop-word stream audio, as sent, for stt-check (#1047, 16 Oct 21:1x; mine to delete).
-Environment=LAMP_STOP_WORDS_AUDIO=/run/lampos-voice/stop-words-audio.wav
 # Each reply's stop-word counts (blocks sent, pauses asked, results, what was heard), so a cut-in run can read
 # whether "Lamp, stop." reached the speech-to-text (17 Oct 13:0x: it never stopped the lamp today).
 Environment=LAMP_STOP_WORDS_COUNTS=/run/lampos-voice/stop-words-counts.json

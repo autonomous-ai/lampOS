@@ -722,19 +722,16 @@ trả lời, cần đối chiếu với âm thanh ghi trong phòng.
 
 ## Công tắc của giọng nói mới có dòng trong bảng điều tra
 
-Chín biến mà `lamp-voice` đọc nhưng trước đây chưa có dòng nào trong
+Các biến mà `lamp-voice` đọc nhưng trước đây chưa có dòng nào trong
 `docs/switches.md`. Đơn vị sản phẩm (`deploy/product/`) không đặt biến nào
-trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng. Hai biến khác,
+trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc thử nghiệm" bên dưới. Hai biến khác,
 `LAMP_SAME_VOICE_CONFIRM_BAR` và `LAMP_APP_MAKE_GROUP`, nay cố định trong mã
 (0.45 và nhóm `lampos`).
 
 | Biến | Mặc định | Tác dụng | Tính là |
 |---|---|---|---|
 | `LAMP_CARE_REGION` | không đặt (hoặc không phải hai chữ cái): tệp vùng chỉ tính khi ghi `CN`; nếu không, lấy nước của múi giờ đã đặt (múi giờ mặc định của ảnh hệ thống `America/New_York` chỉ tính khi chủ đèn nói tiếng Anh); nếu không có gì, đọc lời mặc định | Hai chữ cái (`US`, `VN`, …): chọn đường dây hỗ trợ của nước nào khi đèn đọc lời quan tâm (`LAMP_CARE_LINE`) | cài đặt |
-| `LAMP_STOP_WORDS_AUDIO` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè 10 giây âm thanh cuối của luồng từ dừng sau mỗi câu trả lời, cho `lamp-voice stt-check`; chỉ dùng khi thử nghiệm phát | tắt |
-| `LAMP_STOP_WORDS_COUNTS` | không đặt: không giữ gì | Đường dẫn tuyệt đối: ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; chỉ dùng khi thử nghiệm phát | tắt |
 | `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
-| `LAMP_PROBE_PLAIN` | không đặt: tắt | Đặt bất kỳ giá trị nào: trong `provider-check … --tools … --written`, các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; chỉ là chẩn đoán | tắt |
 | `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 | `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 | `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
@@ -743,6 +740,20 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng. 
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## Móc thử nghiệm (không phải công tắc sản phẩm)
+
+Mã chỉ đọc các biến này cho kiểm thử hoặc cho lệnh kiểm tra chạy từ máy bàn.
+Không đơn vị sản phẩm nào (`deploy/product/`) và cả danh sách sản phẩm của
+đèn ảo cũng không đặt chúng.
+
+| Biến | Dùng để làm gì |
+|---|---|
+| `LAMP_STOP_WORDS_COUNTS` | Thử nghiệm phát từ dừng: đường dẫn tuyệt đối, ghi đè các con số của mỗi câu trả lời (từ dừng gửi và nhận gì, luồng nghe được gì, có dừng đèn không) dưới dạng JSON; đơn vị lamp-4ace trong repo có đặt |
+| `LAMP_PROBE_PLAIN` | Chỉ cho `provider-check … --tools … --written`: các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; giọng nói đang chạy không đọc |
+
+`LAMP_STOP_WORDS_AUDIO`, biến ghi 10 giây âm thanh cuối của luồng từ dừng (âm
+thanh trong phòng) ra tệp, đã bị gỡ cùng mã của nó ngày 11/12 (Queue #9075).
 
 ## `voice/mute` được nói cả khi tắt chạm đầu (#9697, `lamp-voice --controls-mute`)
 

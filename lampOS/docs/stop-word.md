@@ -682,8 +682,8 @@ cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
   it, with the voice unit's environment over the file. The default file
   is the product's `/etc/lampOS/voice/second.json`. Nothing prints a key:
   only the host the words go to. It refuses to run with
-  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS`, `LAMP_STOP_WORDS_KEYTERM`
-  or `LAMP_STOP_WORDS_GAIN_DB` set: those are its options.
+  `LAMP_STOP_WORDS_COUNTS`, `LAMP_STOP_WORDS_KEYTERM` or
+  `LAMP_STOP_WORDS_GAIN_DB` set: those are its options.
 - **`--keyterm`** asks every stream with the stop words as key terms, as
   the voice does with `LAMP_STOP_WORDS_KEYTERM=on`: "Stop", "Wait",
   "Hold on", "Hang on", "Enough" and "Pause", first among the unit's own
@@ -1164,9 +1164,10 @@ holds with it.
   forgotten are dropped, never taken for the next yield's.
 - **What is kept on the lamp:** the outcome per yield (`stop_words`, no
   words). Whatever the relay keeps is the relay's. The product unit sets
-  none of `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS` and
-  `LAMP_BACKCHANNEL_DEBUG`, the only ways the lamp keeps a yield's audio or
-  words.
+  neither `LAMP_STOP_WORDS_COUNTS`, a test seam, nor
+  `LAMP_BACKCHANNEL_DEBUG`, the only ways the lamp keeps a yield's words.
+  Nothing keeps its audio: `LAMP_STOP_WORDS_AUDIO`, which did, was removed
+  on 11 Dec (Queue #9075).
 - **What a yield's words do:** they only judge a stop. Words that are not a
   stop resume the answer: no request is made, so nothing of them reaches the
   model, the thread, memory or a note. A stop commits the yield as talk
@@ -1403,10 +1404,9 @@ asked.
   new one. If the relay closes a stream once it has answered a `Finalize`,
   as it would `CloseStream`, every pause after the first was talking to
   nobody. The end-of-reply line says how many times one was opened again.
-- **`LAMP_STOP_WORDS_AUDIO=/run/…/file.wav`** (an absolute path, off
-  unless set): the last 10 s of each reply's stream audio, exactly as sent,
-  written there at the reply's end (16 kHz mono 16-bit), for `stt-check`.
-  Written over at each reply; deleting it is for whoever set it.
+- **`LAMP_STOP_WORDS_AUDIO`**, which wrote the last 10 s of each reply's
+  stream audio, the room's sound, to a file for `stt-check`, was removed on
+  11 Dec (Queue #9075). `stt-check` takes a recording made for the purpose.
 - **`LAMP_STOP_WORDS_COUNTS=/run/…/stop-words.json`** (an absolute path,
   off unless set; with `heard-always`): each reply's counts as JSON,
   written over at its end. Under `reply`: the blocks sent, the pauses its
@@ -1455,8 +1455,6 @@ asked.
     an ask come back in two results: a stop word is one word, but "Hold
     on." split there is missed. The counts file then says
     `asked_every_ms: 500`.
-  - `LAMP_STOP_WORDS_AUDIO` then writes the raw blocks, which is what the
-    stream was sent.
   - With `heard` (yields only), a yield's first, held blocks are raw too
     (#5111): the stop words keep the source's last 180 blocks
     (`RECENT_BLOCKS`, the most a yield's start holds) by capture time and
@@ -1506,8 +1504,7 @@ asked.
     trusted) has no linear output. The stop words then hear the block
     handed on, which is the microphone's block as recorded.
   - **As with `raw`:** the words are asked for every half second while the
-    lamp sounds, and `LAMP_STOP_WORDS_AUDIO` writes what the stream was
-    sent. With `heard`, a yield's first, held blocks are linear too
+    lamp sounds. With `heard`, a yield's first, held blocks are linear too
     (#5111): before, they were the canceller's output, and on lamp-52e6 on
     4 November a played "Stop, Lamp." over the lamp, held, scored 0.1 to
     0.4 on them and their speech-to-text heard no "stop".
@@ -1608,10 +1605,11 @@ What it would cost, once on:
 - **Privacy:** everything the microphone hears while the lamp speaks goes
   to the relay, not only a yield's audio ("Its privacy cost", above). The
   words still only judge a stop: nothing of them reaches the model, the
-  thread, memory or a note, and the product sets none of
-  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS` and
-  `LAMP_BACKCHANNEL_DEBUG`
-  (`coordinator::tests::duplex::heard_always_uses_a_lines_words_only_to_judge_a_stop`).
+  thread, memory or a note, and the product sets neither
+  `LAMP_STOP_WORDS_COUNTS` nor `LAMP_BACKCHANNEL_DEBUG`
+  (`coordinator::tests::duplex::heard_always_uses_a_lines_words_only_to_judge_a_stop`);
+  `LAMP_STOP_WORDS_AUDIO`, which kept the stream's audio, was removed on
+  11 Dec.
 - **What a stop does:** it ends the answer as the hand does (`spoken_stop`):
   the lamp falls silent and listens, and the model is not asked.
 
