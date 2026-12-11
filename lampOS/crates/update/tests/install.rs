@@ -2172,6 +2172,21 @@ fn the_product_recalls_before_a_dont_know() {
     );
 }
 
+/// Recall's other words (`LAMP_MEMORY_RECALL_ALSO`, #9773) stay off in the
+/// product until a ROW at its head passes: no product unit sets it (lamp-memory
+/// needs no switch for `also`).
+#[test]
+fn the_product_leaves_recall_also_off() {
+    const SWITCH: &str = "LAMP_MEMORY_RECALL_ALSO";
+    for (unit, text) in install::PRODUCT {
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
+            .count();
+        assert_eq!(mentioned, 0, "{unit}: {SWITCH}");
+    }
+}
+
 /// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
 /// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
 /// its own environment, and named by no other product unit (the voice passes

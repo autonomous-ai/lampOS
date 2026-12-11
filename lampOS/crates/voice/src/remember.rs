@@ -4262,6 +4262,10 @@ fn recall_tool(second: bool) -> Tool {
         parameters["properties"]["days_ago_from"] = json!({"type": "integer", "description": "The span's oldest day, in days ago: 7 for a week ago."});
         parameters["properties"]["days_ago_to"] = json!({"type": "integer", "description": "The span's newest day, in days ago: 1 for yesterday, 0 for today."});
     }
+    // #9773: told on the parameter, so the description stays as it was.
+    if recall_also_on() {
+        parameters["properties"]["also"] = json!({"type": "array", "items": {"type": "string"}, "description": "When they may have said it in other words: 2 or 3 other words or short phrasings for the same thing, such as 'porridge' and 'oats' for 'breakfast'. Leave out otherwise."});
+    }
     Tool {
         name: RECALL.into(),
         description,
@@ -11559,6 +11563,57 @@ pub(crate) fn set_hits_told_for_test(on: bool) {
     HITS_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (#9773): `recall` takes an optional `also`,
+/// up to [`RECALL_ALSO_MOST`] other words or short phrasings for the same
+/// thing, which the model fills in the same call when the person may have
+/// said it differently ("breakfast" for a kept "porridge"), and a recall
+/// with words sends them to the memory's `search`, which searches each and
+/// merges them into one list. Off, the function and every request byte for
+/// byte as before. Read once.
+pub const RECALL_ALSO_ENVIRONMENT: &str = "LAMP_MEMORY_RECALL_ALSO";
+static RECALL_ALSO_SWITCH: OnceLock<bool> = OnceLock::new();
+/// The most alternates sent, and the longest each may be, in bytes.
+pub const RECALL_ALSO_MOST: usize = 3;
+const RECALL_ALSO_BYTES: usize = 60;
+#[cfg(test)]
+thread_local! {
+    /// [`RECALL_ALSO_ENVIRONMENT`] for one test's own thread.
+    static RECALL_ALSO_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`RECALL_ALSO_ENVIRONMENT`] is on in this process.
+pub fn recall_also_on() -> bool {
+    #[cfg(test)]
+    if RECALL_ALSO_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *RECALL_ALSO_SWITCH
+        .get_or_init(|| std::env::var(RECALL_ALSO_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`recall_also_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_recall_also_for_test(on: bool) {
+    RECALL_ALSO_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// The call's `also` as the memory takes it: trimmed, non-empty strings of
+/// at most [`RECALL_ALSO_BYTES`], the first [`RECALL_ALSO_MOST`] of them;
+/// none, nothing.
+fn recall_also(call: &ToolCall) -> Option<Value> {
+    let also: Vec<&str> = call
+        .args
+        .get("also")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|word| !word.is_empty() && word.len() <= RECALL_ALSO_BYTES)
+        .take(RECALL_ALSO_MOST)
+        .collect();
+    (!also.is_empty()).then(|| json!(also))
+}
+
 /// Only the exact value `on`: the notes before told lines
 /// ([`HITS_TOLD_NOTE`], [`HITS_JOURNAL_NOTE`]) also say to answer from the
 /// line's own words, and that a time in it (yesterday, tomorrow, last week)
@@ -12333,7 +12388,9 @@ fn send_with_stem(
     let alias = fields.remove("alias").is_some();
     // An older memory refuses `meant` too ([`TOLD_MEANING_ENVIRONMENT`]).
     let meant = fields.remove("meant").is_some();
-    if !(stem || not_ids || alias || meant) {
+    // #9773: an older memory refuses `also` too (RL's P3 on #9923).
+    let also = fields.remove("also").is_some();
+    if !(stem || not_ids || alias || meant || also) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -15826,6 +15883,14 @@ impl DaysClient {
         // `LAMP_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
         if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
             request["fused"] = json!(true);
+        }
+        // #9773: the model's other words for it, to a search only.
+        if call.name == RECALL
+            && request["op"] == "search"
+            && recall_also_on()
+            && let Some(also) = recall_also(call)
+        {
+            request["also"] = also;
         }
         if call.name == RECALL {
             tiers_ideas_fields(
@@ -29947,6 +30012,80 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
+    /// #9773, `LAMP_MEMORY_RECALL_ALSO`: recall takes `also`, and a recall
+    /// with words sends at most three short, trimmed ones to the search;
+    /// none without words, none of an empty list. Off, the function and the
+    /// requests byte for byte as before, whatever the model gives.
+    #[test]
+    fn with_the_also_switch_recall_sends_the_models_other_words() {
+        let calls = [
+            json!({"about":"breakfast","also":["porridge"," oats ","", "muesli", "toast"]}),
+            json!({"about":"breakfast","also":[]}),
+            json!({"about":"breakfast","also":[7, "x".repeat(61)]}),
+            json!({"also":["porridge"]}),
+            json!({"about":"breakfast"}),
+        ];
+        let asked = |on: bool| {
+            set_recall_also_for_test(on);
+            let (socket, served) = memory(
+                if on { "also-on" } else { "also-off" },
+                calls.len(),
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            let client = DaysClient::new(socket.clone()).unwrap();
+            for args in &calls {
+                client.run_at(
+                    &call(RECALL, args.clone()),
+                    FIRST_READ,
+                    NOW,
+                    Some(&EAST),
+                    None,
+                );
+            }
+            let read = served.join().unwrap();
+            drop(client);
+            std::fs::remove_file(&socket).unwrap();
+            let tool = recall_tool(false);
+            set_recall_also_for_test(false);
+            (read, tool)
+        };
+        let plain =
+            json!({"op":"search","query":"breakfast","day":null,"limit":6,"max_bytes":2400});
+        let (on, tool_on) = asked(true);
+        let mut with = plain.clone();
+        with["also"] = json!(["porridge", "oats", "muesli"]);
+        assert_eq!(on[0], with);
+        assert_eq!(on[1], plain);
+        assert_eq!(on[2], plain);
+        assert_eq!(
+            on[3],
+            json!({"op":"recall","query":null,"day":null,"limit":6,"max_bytes":2400})
+        );
+        assert_eq!(on[4], plain);
+        let (off, tool_off) = asked(false);
+        for (index, read) in off.iter().enumerate().filter(|(index, _)| *index != 3) {
+            assert_eq!(*read, plain, "{index}");
+        }
+        assert_eq!(off[3], on[3]);
+        // The function: `also` only with the switch, the description the same.
+        let also = &tool_on.parameters.as_ref().unwrap()["properties"]["also"];
+        assert_eq!(also["type"], "array");
+        assert!(also["description"].as_str().unwrap().contains("porridge"));
+        assert_eq!(tool_on.description, tool_off.description);
+        let mut without = tool_on.parameters.clone().unwrap();
+        without["properties"]
+            .as_object_mut()
+            .unwrap()
+            .remove("also");
+        assert_eq!(Some(without), tool_off.parameters);
+        assert!(
+            tool_off.parameters.as_ref().unwrap()["properties"]
+                .get("also")
+                .is_none()
+        );
+        assert!(tool_on.validate().is_ok());
+    }
+
     /// #2176, `LAMP_MEMORY_RECALL_V2`: recall asks the memory's second
     /// version, with a span of days when the model gives one ("last week"
     /// is 7 to 1, at most 14 days); the function says so. Off, the same
@@ -38498,6 +38637,24 @@ mod tests {
         assert_eq!(count.get(), 1);
         let newer = |_: &Value| Some(json!({"ok":true,"entries":[]}));
         assert_eq!(send_with_stem(&fewer, &current, newer).unwrap()["ok"], true);
+        // #9773: `also` is left out of the second ask too.
+        let sent = std::cell::RefCell::new(vec![]);
+        let older = |line: &Value| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("also").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        };
+        let also = json!({"op":"search","query":"breakfast","limit":6,"also":["porridge"]});
+        assert_eq!(send_with_stem(&also, &current, older).unwrap()["ok"], true);
+        let sent = sent.take();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(
+            sent[1],
+            json!({"op":"search","query":"breakfast","limit":6})
+        );
     }
 
     /// #9390 F2, the lamp corpus's on arm: a stemmed search asks for 10,
