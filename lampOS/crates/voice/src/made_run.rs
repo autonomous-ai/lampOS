@@ -935,6 +935,21 @@ pub fn ran_by(folder: &Path, name: &str, spoken_ask: Option<bool>) -> Result<boo
     }
 }
 
+/// [`ran_by`], with the voice's word `spoken_ask` read through
+/// [`crate::just_made::run_named_here`] (#10046, `LAMP_RUN_JUST_MADE`): the
+/// owner's newest make in this conversation is named by "that new skill"
+/// too, for every caller of [`asked_here`].
+fn ran_named(
+    folder: &Path,
+    name: &str,
+    spoken_ask: Option<bool>,
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> Result<bool, String> {
+    let spoken_ask = crate::just_made::run_named_here(spoken_ask, name, request, lease);
+    ran_by(folder, name, spoken_ask)
+}
+
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
 /// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a read-back's
 /// (`services::owner_hears`), the writes' approval of `lamp-services`, the
@@ -1002,12 +1017,7 @@ pub fn asked_here(
             .map(|asks| asks.map(|asks| asks.approved))
         },
         |asks| crate::services::skill_writes_approved(Path::new(crate::services::FOLDER), asks),
-        // The owner's newest make in this conversation is named by "that
-        // new skill" too (#10046, `LAMP_RUN_JUST_MADE`), for every caller.
-        |skill| {
-            let spoken_ask = crate::just_made::run_named_here(spoken_ask, skill, request, lease);
-            ran_by(skills, skill, spoken_ask)
-        },
+        |skill| ran_named(skills, skill, spoken_ask, request, lease),
         turns,
     )
 }
@@ -1170,6 +1180,55 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// #10046 (gap U2): `asked_here`'s run (`ran_named`) says the owner
+    /// named the skill they just made with `LAMP_RUN_JUST_MADE` on, and as
+    /// before with it off; with the private room off a line with no owner
+    /// (a guest's) keeps nothing, so it is not named. Fails with
+    /// `ran_named`'s `run_named_here` taken out.
+    #[test]
+    fn a_run_now_of_the_skill_just_made_says_named_only_with_the_switch() {
+        use std::io::{BufRead as _, Write as _};
+        let word = |tag: &str| {
+            // A short path keeps the socket within macOS's 103 bytes.
+            let dir = PathBuf::from(format!("/tmp/lv-jm-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let listener =
+                std::os::unix::net::UnixListener::bind(dir.join(crate::tools::CALL_SOCKET))
+                    .unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(
+                    stream,
+                    "{}",
+                    json!({"ok": true, "result": {"ran": "mail-made"}})
+                )
+                .unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            let ran = ran_named(&dir, "mail-made", Some(false), 9, None);
+            assert_eq!(ran, Ok(false));
+            let line = served.join().unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            line.get(crate::tools::SPOKEN_ASK).and_then(Value::as_bool)
+        };
+        crate::person::set_private_room_for_test(Some(true));
+        crate::just_made::made_for_test("mail-made");
+        crate::just_made::set_run_here(Some(true));
+        assert_eq!(word("on"), Some(true));
+        crate::just_made::set_run_here(Some(false));
+        assert_eq!(word("off"), Some(false));
+        crate::person::set_private_room_for_test(Some(false));
+        crate::just_made::set_run_here(Some(true));
+        assert_eq!(word("guest"), Some(false));
+        crate::just_made::set_run_here(None);
+        crate::person::set_private_room_for_test(None);
     }
 
     #[test]

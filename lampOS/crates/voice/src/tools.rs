@@ -2232,7 +2232,13 @@ fn run_spoken_call_inner(
         }
         let call = stop_as_heard(directory, call, request, heard);
         let ticket = walk_runtime::begin(&call, request, heard, lease);
-        let (mut answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        let (mut answer, answered) = ask_with_context(
+            directory,
+            &call,
+            ASK_DEADLINE,
+            context,
+            Some((request, lease)),
+        );
         if spoken_scope_current(lease, request, context) {
             walk_runtime::finish(
                 ticket,
@@ -2997,14 +3003,16 @@ fn run_call_with_scope(
             }
             ("the memory", (told, answered))
         }
-        Route::Executive(directory) => (
-            "the executive",
-            ask(
+        Route::Executive(directory) => {
+            let (answer, answered) = ask_with_context(
                 directory,
                 &stop_as_heard(directory, call, request, heard),
                 deadline,
-            ),
-        ),
+                None,
+                Some((request, lease)),
+            );
+            ("the executive", (answer.told, answered))
+        }
         // A session of theirs, named, only for the lamp's owner, heard, as
         // the services hold it (#6274); a look stops with the request.
         Route::Tasks(place) => (
@@ -3398,7 +3406,7 @@ fn run_call_with_scope(
 /// back: `{"ok":true,"result":{...}}`, whose result goes to the model as it
 /// is, or `{"ok":false,"error":"..."}`, whose words do.
 pub fn ask(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
-    let (answer, answered) = ask_with_context(directory, call, deadline, None);
+    let (answer, answered) = ask_with_context(directory, call, deadline, None, None);
     (answer.told, answered)
 }
 
@@ -3473,11 +3481,33 @@ pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
     lamp_services::task_no_yes::on().then(|| spoken_ask(call))
 }
 
+/// [`spoken_ask_here`] for a call line to `lamp-skills`, with the line's
+/// request and memory scope (`asker`): `use_skill` or the skill's own
+/// function of the owner's newest make here is named as a run now of it
+/// is ([`crate::just_made::run_named_here`], #10046, `LAMP_RUN_JUST_MADE`).
+/// With no asker (a bare [`ask`]), as before.
+fn spoken_ask_for(
+    call: &ToolCall,
+    asker: Option<(u64, Option<&crate::memory_scope::ScopeLease>)>,
+) -> Option<bool> {
+    let spoken_ask = spoken_ask_here(call);
+    match asker {
+        Some((request, lease)) => crate::just_made::run_named_here(
+            spoken_ask,
+            crate::skill_named::function_of(&call.name, &call.args),
+            request,
+            lease,
+        ),
+        None => spoken_ask,
+    }
+}
+
 fn ask_with_context(
     directory: &Path,
     call: &ToolCall,
     deadline: Duration,
     context: Option<&lamp_msgs::RequestedAudioContext>,
+    asker: Option<(u64, Option<&crate::memory_scope::ScopeLease>)>,
 ) -> (ToolAnswer, bool) {
     let mut line = json!({"op":"call","name":call.name,"args":call.args});
     if let Some(context) = context {
@@ -3486,7 +3516,7 @@ fn ask_with_context(
     // With `LAMP_TASK_NO_YES` on (#8475): whether the owner named this
     // skill, for `lamp-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
-    if let Some(spoken_ask) = spoken_ask_here(call) {
+    if let Some(spoken_ask) = spoken_ask_for(call, asker) {
         line[SPOKEN_ASK] = json!(spoken_ask);
     }
     let told = exchange(&directory.join(CALL_SOCKET), &line, deadline).and_then(|answer| {
@@ -5326,6 +5356,66 @@ mod tests {
             assert_eq!(line["args"], json!({}));
             std::fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// #10046 (gap U2): a model's call of the skill the owner just made,
+    /// by its own function or by `use_skill`, goes to lamp-skills named
+    /// with `LAMP_RUN_JUST_MADE` on, through the real call line; off, as
+    /// before. A line with no owner (a guest, the private room off) is not
+    /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
+    /// it is. Fails with `ask_with_context`'s `spoken_ask_for` taken out.
+    #[test]
+    fn a_call_of_the_skill_just_made_is_named_only_with_the_switch_and_an_owners_line() {
+        let line_of = |call: &ToolCall| {
+            let dir = schedule_directory("run-just-made-line");
+            let listener = UnixListener::bind(dir.join(CALL_SOCKET)).unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            let (_, answered) = ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, None)));
+            assert!(answered);
+            let line = served.join().unwrap();
+            std::fs::remove_dir_all(dir).unwrap();
+            line[SPOKEN_ASK].as_bool()
+        };
+        let own = ToolCall {
+            id: "model-1".into(),
+            name: "fixture_task_skill".into(),
+            args: json!({}),
+        };
+        let by_use_skill = ToolCall {
+            id: "model-2".into(),
+            name: crate::use_skill::NAME.into(),
+            args: json!({"skill": "fixture_task_skill"}),
+        };
+        lamp_services::task_no_yes::set_here(Some(true));
+        // The private room on: the make is kept for whoever speaks.
+        crate::person::set_private_room_for_test(Some(true));
+        crate::just_made::made_for_test("fixture-task-skill");
+        for (run, expected) in [(Some(true), Some(true)), (Some(false), Some(false))] {
+            crate::just_made::set_run_here(run);
+            assert_eq!(line_of(&own), expected, "{run:?}");
+            assert_eq!(line_of(&by_use_skill), expected, "{run:?}");
+        }
+        // Another skill is never named by it.
+        crate::just_made::set_run_here(Some(true));
+        let other = ToolCall {
+            name: "fixture_other_skill".into(),
+            ..own.clone()
+        };
+        assert_eq!(line_of(&other), Some(false));
+        // The private room off: a line with no owner (a guest's) is not.
+        crate::person::set_private_room_for_test(Some(false));
+        assert_eq!(line_of(&own), Some(false));
+        crate::just_made::set_run_here(None);
+        crate::person::set_private_room_for_test(None);
+        lamp_services::task_no_yes::set_here(None);
     }
 
     #[test]

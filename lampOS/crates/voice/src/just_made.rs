@@ -560,7 +560,42 @@ pub const RUN_ENVIRONMENT: &str = "LAMP_RUN_JUST_MADE";
 
 /// Whether [`RUN_ENVIRONMENT`] is on.
 pub fn run_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = RUN_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
     std::env::var(RUN_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// [`run_on`] as a test of this thread sets it.
+    static RUN_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// [`run_on`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_run_here(on: Option<bool>) {
+    RUN_HERE.with(|here| here.set(on));
+}
+
+/// Whether `function` runs `newest`, a made skill's name: the same name
+/// with `_` for `-` (a run now's name, or `use_skill`'s), or the tool its
+/// installed `skill.toml` names (one file, at most 64 KiB, read only when
+/// there is a newest make to compare with).
+fn is_newest(function: &str, newest: &str) -> bool {
+    if function.replace('_', "-") == newest.replace('_', "-") {
+        return true;
+    }
+    let file = std::path::Path::new(crate::skill_words::INSTALLED)
+        .join(newest)
+        .join("skill.toml");
+    std::fs::read(file)
+        .ok()
+        .filter(|bytes| bytes.len() <= 64 * 1024)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+        .is_some_and(|table| table.get("tool").and_then(|tool| tool.as_str()) == Some(function))
 }
 
 /// The skill made newest in `events` (oldest first, as [`Conversations::of`]
@@ -592,12 +627,17 @@ pub fn run_named(
     }
 }
 
-/// [`run_named`] on the lamp: the switch read, and the newest make that of
-/// the line's owner (its memory scope `lease`, `services::owner_of`: none
-/// for anyone else's line), still in the made skills' index.
+/// [`run_named`] on the lamp, the one rule for every route that runs a
+/// made skill for the voice (a run now, `made_run::ran_named`; `use_skill`
+/// or the skill's own function, `tools::ask_with_context`): the switch
+/// read, and the newest make that of the line's owner (its memory scope
+/// `lease`, `services::owner_of`: none for anyone else's line, but in the
+/// private room, `LAMP_PRIVATE_ROOM`, whoever speaks is the owner), still
+/// in the made skills' index. `function` is the skill's name or its tool
+/// ([`is_newest`]).
 pub fn run_named_here(
     spoken_ask: Option<bool>,
-    skill: &str,
+    function: &str,
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Option<bool> {
@@ -611,13 +651,27 @@ pub fn run_named_here(
         }
         newest_made(&events).map(str::to_owned)
     });
+    let skill = newest
+        .as_deref()
+        .filter(|newest| is_newest(function, newest))
+        .unwrap_or(function);
     let named = run_named(spoken_ask, true, skill, newest.as_deref());
     if named == Some(true) {
         eprintln!(
-            "lamp-voice: request {request}: a run now of the skill the owner just made, taken as named ({RUN_ENVIRONMENT})"
+            "lamp-voice: request {request}: a run of the skill the owner just made, taken as named ({RUN_ENVIRONMENT})"
         );
     }
     named
+}
+
+/// Tests: `name` made just now in the conversation of the owner of a line
+/// with no memory scope (`services::owner_of(None)`), on this test's
+/// thread; none kept when that line has no owner.
+#[cfg(test)]
+pub(crate) fn made_for_test(name: &str) {
+    if let Some(person) = crate::services::owner_of(None) {
+        with(|kept| kept.keep(&person, name, Done::Made, Instant::now()));
+    }
 }
 
 #[cfg(test)]

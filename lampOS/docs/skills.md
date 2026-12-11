@@ -2189,16 +2189,24 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   **The skill just made, with `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2;
   off in code, on in the product's `lamp-voice.service`): right after a
   make, "Run that new skill now" named no skill, so its run now was refused
-  `NOT_NAMED`. A made skill's run now (`make_skill`'s `run`, any of its
-  callers through `made_run::asked_here`) is taken as named also when the
-  skill is the owner's newest make in this conversation, within
-  `just_made::KEPT_FOR` (10 minutes), as the conversation's memory keeps it
-  (`just_made::run_named_here`, read with `LAMP_MADE_SKILL_OFF_SAID` on):
-  another person's line (none kept for them), a make older than the
-  window, or an older make once another skill was made after it, is
-  refused as before. Only lamp-skills' word changes: the voice's record of
+  `NOT_NAMED`. A model's run of a made skill on any route is taken as
+  named also when the skill is the owner's newest make in this
+  conversation, within `just_made::KEPT_FOR` (10 minutes), as the
+  conversation's memory keeps it (`just_made::run_named_here`, read with
+  `LAMP_MADE_SKILL_OFF_SAID` on), one rule for every line that carries the
+  voice's word: a run now (`make_skill`'s `run`, every caller of
+  `made_run::asked_here`, through `made_run::ran_named`) and a call of the
+  skill's own function or `use_skill` (`tools::ask_with_context`'s
+  `spoken_ask_for`; a tool name is matched to the make by its name, `_`
+  for `-`, or the `tool` its installed `skill.toml` names). A make older
+  than the window, or an older make once another skill was made after it,
+  is refused as before. Another person's line is refused only with
+  `LAMP_PRIVATE_ROOM` off (none is kept for them, `services::owner_of`);
+  with it on, as in the product, whoever speaks in the room is the owner,
+  so a guest's "run that new skill" runs it too (the private-room stance).
+  Only lamp-skills' word changes: the voice's record of
   spoken asks is not written, so a send of that run still waits for its own
-  spoken yes. Journal: `lamp-voice: request N: a run now of the skill the
+  spoken yes. Journal: `lamp-voice: request N: a run of the skill the
   owner just made, taken as named (LAMP_RUN_JUST_MADE)`.
 - **Asked aloud when it comes up** (#6071's V2; Seventh's row on build 832:
   a Store or pushed skill used before anyone asked what it uses got nothing
