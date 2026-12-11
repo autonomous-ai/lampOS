@@ -1074,7 +1074,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
         if !lamp_sim::real_voice::services_outside(args) {
-            match lamp_sim::kit::expression(&bin, &bus_root, dir)? {
+            match lamp_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
                 Some((program, given)) => {
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(

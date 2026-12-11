@@ -126,6 +126,7 @@ pub fn expression(
     bin: &Path,
     bus_root: &Path,
     dir: &Path,
+    clock_id: &str,
 ) -> io::Result<Option<(PathBuf, Vec<String>)>> {
     let program = bin.join("lamp-expression");
     if !program.is_file() {
@@ -138,6 +139,9 @@ pub fn expression(
         "--enable",
         "--bus-root",
         &bus_root.display().to_string(),
+        // The sim's own: off Linux there is no boot id to read, and it must be the one the stand-ins stamp with.
+        "--clock-id",
+        clock_id,
         "--catalogue",
         &catalogue.display().to_string(),
         "--zone",
