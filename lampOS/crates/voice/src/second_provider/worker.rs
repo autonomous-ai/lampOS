@@ -5993,7 +5993,8 @@ pub fn serve(
         .ok()
         .as_deref()
         == Some("on");
-    if chat_wait_longer {
+    // It acts only with the wait's sound, so it is said only with it.
+    if chat_wait_longer && route.wait_cue {
         eprintln!(
             "lamp-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound (LAMP_SECOND_CHAT_WAIT_LONGER)",
             crate::second_provider::BEGIN_WITHIN_AFTER_CUE_LONGER.as_millis()
