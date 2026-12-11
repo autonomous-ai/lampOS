@@ -18,6 +18,14 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
   newest, and the PM promotes within 15 minutes of Fifth's own GATE PASS
   line (07:00–21:00).
 - **Goals:** each owner posts one line a goal on #9674 by 07:00 every day.
+- **Do whatever it takes to get your goal done; don't ask for permission for
+  normal work** (the owner, 11 Dec). Commit and push your own branches, open
+  PRs, test on your team's lamp (take its lock), ssh to your team's test
+  lamp, use GitHub, and decide your own changes on your numbers, with no one's
+  yes. Never undo a person's mute, reboot a lamp, restart journald, post
+  people's words, push to `lamp-voice` or `main`, or merge without one
+  READ-OK at head. For anything truly outside that (money, accounts, keys),
+  say it once on your issue and keep working on everything else.
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
