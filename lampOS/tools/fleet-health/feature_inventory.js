@@ -755,8 +755,8 @@ window.LampFeatures = {
       "kind": "action",
       "title": "Weather",
       "source": "crates/voice/src/second_provider/net/weather.rs",
-      "line": 98,
-      "availability": "Second route weather enabled; a successful call also needs the provider. LAMP_SECOND_WEATHER (product: on); registry conditions and runtime readiness also apply.",
+      "line": 89,
+      "availability": "Second route weather, always on; a successful call also needs the provider. Registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {

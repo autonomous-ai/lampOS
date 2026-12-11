@@ -358,8 +358,7 @@ pub(super) const SECOND_ONLY_LINE: &str = "lamp-voice: the voice route is second
 
 /// The `worker second` arguments: the Live worker's, its configuration
 /// first, then the second route's, then the route's own flags (`--wait-cue`
-/// with `LAMP_SECOND_WAIT_CUE=on`, `--down-line` with
-/// `LAMP_SECOND_DOWN_LINE=on`, `--only-voice` with `LAMP_VOICE_ROUTE=second`,
+/// and `--down-line` always, `--only-voice` with `LAMP_VOICE_ROUTE=second`,
 /// `--gemini-chat` and `--gemini-speech` with `LAMP_SECOND_CHAT=gemini` and
 /// `LAMP_SECOND_SPEECH=gemini`, `RouteFlags`), then its flags but
 /// `--keep-link` and `--wait-for-room`, which are for Gemini's link.
@@ -1406,7 +1405,8 @@ mod tests {
     }
 
     /// The Gemini switches are on with `gemini` and off unset or empty;
-    /// anything else is refused at start. The two older ones keep `on`.
+    /// anything else is refused at start. The wait's sound and the down
+    /// line are always on.
     #[test]
     fn the_second_routes_switches_are_read_and_a_wrong_one_refused() {
         let flags = |pairs: &'static [(&'static str, &'static str)]| {
@@ -1417,18 +1417,17 @@ mod tests {
                     .map(|(_, value)| OsString::from(*value))
             })
         };
-        assert_eq!(flags(&[]), Ok(RouteFlags::default()));
+        let always = RouteFlags {
+            wait_cue: true,
+            down_line: true,
+            ..RouteFlags::default()
+        };
+        assert_eq!(flags(&[]), Ok(always));
         assert_eq!(
-            flags(&[
-                ("LAMP_SECOND_CHAT", "gemini"),
-                ("LAMP_SECOND_SPEECH", ""),
-                ("LAMP_SECOND_WAIT_CUE", "on"),
-                ("LAMP_SECOND_DOWN_LINE", "yes"),
-            ]),
+            flags(&[("LAMP_SECOND_CHAT", "gemini"), ("LAMP_SECOND_SPEECH", "")]),
             Ok(RouteFlags {
-                wait_cue: true,
                 chat: Some(ChatRoute::Gemini),
-                ..RouteFlags::default()
+                ..always
             })
         );
         // One voice per lamp: each value picks its voice (#1712).
@@ -1461,7 +1460,7 @@ mod tests {
             Ok(RouteFlags {
                 chat: Some(ChatRoute::OpenRouter),
                 search: Some(SearchRoute::OpenRouter),
-                ..RouteFlags::default()
+                ..always
             })
         );
         assert_eq!(
@@ -1472,7 +1471,7 @@ mod tests {
             Ok(RouteFlags {
                 chat: Some(ChatRoute::DeepSeek),
                 search: Some(SearchRoute::DeepSeek),
-                ..RouteFlags::default()
+                ..always
             })
         );
         assert_eq!(

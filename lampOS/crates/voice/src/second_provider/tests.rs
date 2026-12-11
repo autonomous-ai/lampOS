@@ -19996,8 +19996,8 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
     std::fs::remove_file(path).unwrap();
 }
 
-/// Second on #2008: without a scoped builder (`LAMP_SECOND_SCOPED_CONTEXT`
-/// off) a turn is told for the sticky person whatever its lease says, so
+/// Second on #2008: without a scoped builder (every lamp has one; a test
+/// may not) a turn is told for the sticky person whatever its lease says, so
 /// seeing who speaks is refused there and taken with one.
 #[test]
 fn seeing_who_speaks_needs_the_scoped_context() {
@@ -24594,9 +24594,9 @@ async fn a_line_ending_on_a_filler_is_told_and_the_filler_never_reaches_the_mode
 
 /// #2807: right after a restart the face cache holds nobody yet, so a
 /// remembered face's first line is admitted as the room's. With its turn
-/// told by its own scope (`LAMP_SECOND_SCOPED_CONTEXT`) its keep looks
-/// again and finds the face the eyes name by then; its reads stay the
-/// room's. Without that switch, or with the camera closed, it never looks.
+/// told by its own scope (as every lamp's is) its keep looks again and
+/// finds the face the eyes name by then; its reads stay the room's.
+/// Without a scoped builder, or with the camera closed, it never looks.
 #[tokio::test]
 async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later() {
     use crate::memory_scope::{FaceCache, ScopeLease};

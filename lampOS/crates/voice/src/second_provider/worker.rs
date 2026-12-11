@@ -516,36 +516,11 @@ impl AnswerSound {
     }
 }
 
-/// Whether a turn is told and kept for its admitted memory scope (#1675):
-/// its recall, history, Days note and answer that person's or the room's,
-/// never the sticky session owner's. `on` only; otherwise as before.
-pub const SCOPED_CONTEXT_ENVIRONMENT: &str = "LAMP_SECOND_SCOPED_CONTEXT";
-
-/// `on`: the same person's conversation quiet for ten minutes
-/// ([`crate::thread::REMEMBERED_FOR`]) is over, and the next turn asks the
-/// memory's note again, a new session, so an open thread due by then
-/// (`LAMP_MEMORY_THREADS`) reaches them (#1693 (1)). Off, the note is asked
-/// again only when the person changes or the worker restarts.
-pub const REOPEN_QUIET_ENVIRONMENT: &str = "LAMP_MEMORY_REOPEN_QUIET";
-
-/// The sticky plan's T9 (Friday's P2 on #7933): a carried line read as its
-/// person's (`LAMP_CONVERSATION_CARRIED_MEMORY`) is journalled in their
-/// record. `on` only; off, kept out as before. Its own switch, switched on
-/// on its own evidence (T0's counts).
-pub const CARRIED_JOURNAL_ENVIRONMENT: &str = "LAMP_CARRIED_JOURNAL";
-
 /// The session person (the memory owner's decisions of 23 Nov,
 /// `crate::session_person`): while the session person's face is in view,
 /// another face in view does not take their line to the room; only a face
 /// not theirs seen speaking it does. `on` only; off, as before.
 pub const SESSION_PERSON_ENVIRONMENT: &str = "LAMP_SESSION_PERSON";
-
-/// Whether the service's environment says `LAMP_CARRIED_JOURNAL=on`, read
-/// once.
-pub fn carried_journal_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var(CARRIED_JOURNAL_ENVIRONMENT).ok().as_deref() == Some("on"))
-}
 
 /// Requests whose carried line was journalled as their person's since the
 /// worker started ([`keep_out_scoped`]), for the journal's count.
@@ -579,25 +554,17 @@ pub(crate) fn carried_journalled_once(
 /// request and the count so far, no words and no name.
 pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
     format!(
-        "lamp-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far, LAMP_CARRIED_JOURNAL)"
+        "lamp-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far)"
     )
 }
 
-/// Whether the service's environment says `LAMP_SECOND_SCOPED_CONTEXT=on`.
-pub fn scoped_context_from_environment() -> bool {
-    std::env::var(SCOPED_CONTEXT_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Where the coordinator reads whether a slow first round makes a sound
-/// (sixth-P3, [`super::CUE_AFTER`]). `on` only.
-pub const WAIT_CUE_ENVIRONMENT: &str = "LAMP_SECOND_WAIT_CUE";
-/// The worker's flag for it, right after the second route's configuration.
+/// The worker's flag for a slow first round making a sound (sixth-P3,
+/// [`super::CUE_AFTER`]), right after the second route's configuration:
+/// always given by the coordinator.
 pub const WAIT_CUE_FLAG: &str = "--wait-cue";
 
-/// Where the coordinator reads whether a turn the chat never began says
-/// [`super::DOWN_LINE`]. `on` only.
-pub const DOWN_LINE_ENVIRONMENT: &str = "LAMP_SECOND_DOWN_LINE";
-/// The worker's flag for it.
+/// The worker's flag for a turn the chat never began saying
+/// [`super::DOWN_LINE`]: always given by the coordinator.
 pub const DOWN_LINE_FLAG: &str = "--down-line";
 
 /// The worker's flag when this route is the lamp's only voice
@@ -652,9 +619,9 @@ pub enum SearchRoute {
 /// only when on, in the order of the fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RouteFlags {
-    /// `LAMP_SECOND_WAIT_CUE=on`.
+    /// A slow first round makes a sound: always on a lamp.
     pub wait_cue: bool,
-    /// `LAMP_SECOND_DOWN_LINE=on`.
+    /// A turn the chat never began says the down line: always on a lamp.
     pub down_line: bool,
     /// `LAMP_VOICE_ROUTE=second`, set by the coordinator's routes.
     pub only_voice: bool,
@@ -728,15 +695,14 @@ impl RouteFlags {
     }
 
     /// The switches (all but `only_voice`) as `var` gives them from the
-    /// service's environment (`coordinator::second`). The two `on` switches
-    /// are on with `on` only, as before; the others with one of their words,
-    /// off unset or empty, and refused with anything else, as is OpenRouter's
+    /// service's environment (`coordinator::second`): the wait's sound and
+    /// the down line always on; the others with one of their words, off
+    /// unset or empty, and refused with anything else, as is OpenRouter's
     /// search without OpenRouter's chat, which it rides on.
     pub fn from_values(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Result<Self, String> {
-        let on = |name| var(name).is_some_and(|value| value == "on");
         let route = Self {
-            wait_cue: on(WAIT_CUE_ENVIRONMENT),
-            down_line: on(DOWN_LINE_ENVIRONMENT),
+            wait_cue: true,
+            down_line: true,
             only_voice: false,
             chat: choice(CHAT_ENVIRONMENT, var(CHAT_ENVIRONMENT), &CHATS)?,
             speech: choice(SPEECH_ENVIRONMENT, var(SPEECH_ENVIRONMENT), &SPEECHES)?,
@@ -1588,43 +1554,26 @@ pub(crate) fn services_on_the_lamp(
         ),
         PhononChoice::Not => {}
     }
-    // The chat's connection opened as a line begins (#1712).
-    let warm = std::env::var(super::services::CHAT_WARM_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
+    // The chat's connection opened as a line begins (#1712): always on a
+    // lamp; a test asks for it on the services it is given, so the requests
+    // its fixture counts are its own.
+    let warm = cfg!(not(test));
     if warm {
-        eprintln!(
-            "lamp-voice second: the chat's connection is opened as a line begins (LAMP_SECOND_CHAT_WARM)"
-        );
+        eprintln!("lamp-voice second: the chat's connection is opened as a line begins");
     }
-    // The chat's idle connections kept briefly
-    // (`LAMP_SECOND_CHAT_KEPT=on`; the first builder's 02:14 on #2602).
-    if std::env::var(super::net::CHAT_KEPT_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: the chat keeps an idle connection {} s at most (LAMP_SECOND_CHAT_KEPT)",
-            super::net::CHAT_POOL_IDLE.as_secs()
-        );
-    }
+    // The chat's idle connections kept briefly (the first builder's 02:14
+    // on #2602).
+    eprintln!(
+        "lamp-voice second: the chat keeps an idle connection {} s at most",
+        super::net::CHAT_POOL_IDLE.as_secs()
+    );
     // The configured voice's connection opened as a line begins (#1712).
-    let warm_speech = std::env::var(super::services::SPEECH_WARM_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if warm_speech {
+    eprintln!("lamp-voice second: the configured voice's connection is opened as a line begins");
+    if super::services::speech_warm_soon() {
         eprintln!(
-            "lamp-voice second: the configured voice's connection is opened as a line begins (LAMP_SECOND_SPEECH_WARM)"
+            "lamp-voice second: the voice's warm comes after {} s with nothing sent, as the chat's (LAMP_SECOND_SPEECH_WARM_SOON)",
+            super::net::CHAT_WARM_AFTER_KEPT.as_secs()
         );
-        if super::services::speech_warm_soon() {
-            eprintln!(
-                "lamp-voice second: the voice's warm comes after {} s with nothing sent, as the chat's (LAMP_SECOND_SPEECH_WARM_SOON)",
-                super::net::CHAT_WARM_AFTER_KEPT.as_secs()
-            );
-        }
     }
     // A speech socket opened as each answer begins (#2135's row).
     let speech_socket = std::env::var(super::services::SPEECH_SOCKET_ENVIRONMENT)
@@ -1636,12 +1585,9 @@ pub(crate) fn services_on_the_lamp(
             "lamp-voice second: a speech socket is opened as each answer begins, for its first piece (LAMP_SECOND_SPEECH_SOCKET)"
         );
     }
-    // The relay's near addresses, asked in the background (#2882).
-    let relay_routes = std::env::var(super::services::RELAY_ROUTES_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if relay_routes {
+    // The relay's near addresses, asked in the background (#2882): always
+    // on a lamp; never in a test, whose fixture is no relay to ask.
+    if cfg!(not(test)) {
         let may = |on: bool| {
             if on {
                 "may be near"
@@ -1650,7 +1596,7 @@ pub(crate) fn services_on_the_lamp(
             }
         };
         eprintln!(
-            "lamp-voice second: the relay is asked for near addresses, never on a turn's way: chat {}, speech {}, listening {} (LAMP_RELAY_ROUTES)",
+            "lamp-voice second: the relay is asked for near addresses, never on a turn's way: chat {}, speech {}, listening {}",
             may(routable.chat),
             may(routable.speech),
             may(routable.listening)
@@ -1675,11 +1621,11 @@ pub(crate) fn services_on_the_lamp(
     Ok(net
         .asking_for_the_stop_words(stop_terms)
         .warming_the_chat(warm)
-        .warming_the_speech(warm_speech)
+        .warming_the_speech(true)
         .speaking_on_a_socket(speech_socket))
 }
 
-/// What the relay's near addresses may take (`LAMP_RELAY_ROUTES`, #2882):
+/// What the relay's near addresses may take (#2882):
 /// the chat when it is DeepSeek through the relay (a `deepseek_base_url`,
 /// not DeepSeek's own API) with its key, speech when
 /// the configured voice speaks, listening when it is the relay's; speech and
@@ -1802,8 +1748,8 @@ pub fn chat_tools(
 /// The order the bound cuts this route's functions in (the first builder
 /// on #2614 and #2644): the search's fetch, then the time elsewhere, then
 /// `skills` ([`crate::tools::uncut`]'s cut: `reports_state` with
-/// `LAMP_REPORTS=on`, then those not a core skill's), then the weather
-/// (`LAMP_SECOND_WEATHER=on`), then the search. A core skill's function,
+/// `LAMP_REPORTS=on`, then those not a core skill's), then the weather,
+/// then the search. A core skill's function,
 /// `reports_stop` and the lamp's own actions are never in it.
 pub fn chat_cut(skills: Vec<String>) -> Vec<String> {
     let first = [super::net::search::FETCH, crate::tools::THE_TIME];
@@ -2285,38 +2231,33 @@ pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option
     (!query.is_empty() && query.chars().count() <= 128).then_some(query)
 }
 
-/// The weather the model may ask for, with `switch` (`LAMP_SECOND_WEATHER`)
-/// exactly `on` (the owner on 22 Oct): looked up with `fetch` only when a
-/// call asks, for the place and the day asked, the lamp's own place
-/// (`here`) for a call that names none, a name found in the lamp's
-/// `country` first (#7593), its days told from that place's own date by
-/// `clock`. Nothing is fetched here and no task is started;
-/// with the switch off there is no weather at all. With
+/// The weather the model may ask for (the owner on 22 Oct): looked up with
+/// `fetch` only when a call asks, for the place and the day asked, the
+/// lamp's own place (`here`) for a call that names none, a name found in
+/// the lamp's `country` first (#7593), its days told from that place's own
+/// date by `clock`. Nothing is fetched here and no task is started. With
 /// `LAMP_OWNER_PLACE=on`, the owner's place from the app goes over `here`
 /// while one is kept (#4333). With `LAMP_WEATHER_BACKUP=on` (off unless
 /// set, #7593), a forecast Open-Meteo can't be reached for comes from MET
 /// Norway.
 fn weather_asked(
-    switch: Option<&str>,
     (here, country): (Option<String>, Option<String>),
     fetch: crate::second_provider::net::weather::Fetch,
     clock: crate::second_provider::net::weather::Clock,
-) -> Option<Arc<crate::second_provider::net::weather::Weather>> {
+) -> Arc<crate::second_provider::net::weather::Weather> {
     use crate::second_provider::net::weather;
-    weather::on(switch).then(|| {
-        // A place's name is found in the lamp's own country first (#7593).
-        let weather = weather::Weather::new(here, fetch, clock)
-            .with_country(country)
-            .with_backup(
-                std::env::var(weather::met::ENVIRONMENT).ok().as_deref(),
-                weather::met::met_norway(),
-                weather::met::lamp_offset(),
-            );
-        Arc::new(if crate::owner_place::on_from_environment() {
-            weather.with_owner_place(lamp_msgs::owner_place::FILE.into())
-        } else {
-            weather
-        })
+    // A place's name is found in the lamp's own country first (#7593).
+    let weather = weather::Weather::new(here, fetch, clock)
+        .with_country(country)
+        .with_backup(
+            std::env::var(weather::met::ENVIRONMENT).ok().as_deref(),
+            weather::met::met_norway(),
+            weather::met::lamp_offset(),
+        );
+    Arc::new(if crate::owner_place::on_from_environment() {
+        weather.with_owner_place(lamp_msgs::owner_place::FILE.into())
+    } else {
+        weather
     })
 }
 
@@ -3391,14 +3332,10 @@ pub fn serve(
         .as_ref()
         .map(|search| search.declarations())
         .unwrap_or_default();
-    // The weather for any place and day, with LAMP_SECOND_WEATHER=on (the
-    // owner on 22 Oct): a function of its own, looked up only when it is
-    // called, for the place asked or else the lamp's own (LAMP_PLACE, or
-    // the place its zone names).
+    // The weather for any place and day (the owner on 22 Oct): a function
+    // of its own, looked up only when it is called, for the place asked or
+    // else the lamp's own (LAMP_PLACE, or the place its zone names).
     let weather = weather_asked(
-        std::env::var(crate::second_provider::net::weather::ENVIRONMENT)
-            .ok()
-            .as_deref(),
         (
             crate::local_time::place_here().or_else(crate::local_time::zone_place_here),
             crate::local_time::country_here(),
@@ -3406,16 +3343,14 @@ pub fn serve(
         crate::second_provider::net::weather::open_meteo(),
         crate::second_provider::net::weather::wall_clock(),
     );
-    if let Some(weather) = &weather {
-        eprintln!(
-            "lamp-voice second: the model may ask for the weather of any place and day, looked up at Open-Meteo only when it asks and kept {} minutes a place; here is {} ({})",
-            crate::second_provider::net::weather::KEPT_FOR.as_secs() / 60,
-            weather
-                .here()
-                .unwrap_or("not known, so a call must name its place"),
-            crate::second_provider::net::weather::ENVIRONMENT
-        );
-    }
+    eprintln!(
+        "lamp-voice second: the model may ask for the weather of any place and day, looked up at Open-Meteo only when it asks and kept {} minutes a place; here is {}",
+        crate::second_provider::net::weather::KEPT_FOR.as_secs() / 60,
+        weather
+            .here()
+            .unwrap_or("not known, so a call must name its place"),
+    );
+    let weather = Some(weather);
     let declared = tools.clone();
     // The time here is told in every request; the_time is for elsewhere.
     let clock = tools.clock;
@@ -3766,8 +3701,8 @@ pub fn serve(
     // counted from the eyes' known file as the Live worker counts it, opens
     // the thread for them and asks for their kept things. A Days note is
     // frozen for a session; here a session is the run of turns for one
-    // person, so it is asked again only when the person changes, or, with
-    // LAMP_MEMORY_REOPEN_QUIET, after ten quiet minutes (#1693 (1)).
+    // person, so it is asked again when the person changes, or after ten
+    // quiet minutes (#1693 (1)).
     let socket = tools.memory.clone();
     let who = tools
         .who
@@ -3901,11 +3836,10 @@ pub fn serve(
             character
         }
     });
-    let reopen_quiet =
-        days && std::env::var(REOPEN_QUIET_ENVIRONMENT).ok().as_deref() == Some("on");
+    let reopen_quiet = days;
     if reopen_quiet {
         eprintln!(
-            "lamp-voice second: after ten quiet minutes the next turn asks the memory's note again (LAMP_MEMORY_REOPEN_QUIET)"
+            "lamp-voice second: after ten quiet minutes the next turn asks the memory's note again"
         );
     }
     // One for the turn's notes and memory's hits alike, so both see the
@@ -4094,7 +4028,7 @@ pub fn serve(
             skills.push_str(&crate::without_a_tool::for_turn(&skills_told, &offered));
             // The lamp's own place, with `LAMP_PLACE`, beside its time
             // (#1712). The weather is never told here: it is the weather's
-            // function's to say, when asked (LAMP_SECOND_WEATHER). Not while
+            // function's to say, when asked. Not while
             // the owner's place from the app is kept (LAMP_OWNER_PLACE, #4333):
             // that one stands for the lamp's place, told only beside a line
             // that needs a place, so the model is never given two
@@ -4266,19 +4200,13 @@ pub fn serve(
         },
     );
     let told_for = Arc::new(told_for);
-    let scoped = scoped_context_from_environment();
-    let scoped_system = scoped.then(|| {
+    // Each turn told and kept for its admitted memory scope (#1675): its
+    // recall, history, Days note and answer that person's or the room's,
+    // never the sticky session owner's.
+    let scoped_system = Some({
         let told_for = told_for.clone();
         Arc::new(move |lease: &crate::memory_scope::ScopeLease| {
             told_for(Some(lease), Chosen::ByLease)
-        }) as crate::second_provider::ScopedSystem
-    });
-    // Without scoped context a turn is still told for the person counted
-    // at the lamp, its lease read only for the typed name (#2602).
-    let lease_system = (!scoped).then(|| {
-        let told_for = told_for.clone();
-        Arc::new(move |lease: &crate::memory_scope::ScopeLease| {
-            told_for(Some(lease), Chosen::ByPresence)
         }) as crate::second_provider::ScopedSystem
     });
     let system = move || told_for(None, Chosen::ByPresence);
@@ -4390,7 +4318,7 @@ pub fn serve(
     let though_held = tools.reports_stop;
     let remember_speaker = tools.remember_speaker;
     // The weather's call is answered before any of these, as the search's
-    // is inside them, with LAMP_SECOND_WEATHER=on.
+    // is inside them.
     let app_start = app_taker
         .clone()
         .map(|taker| crate::app_triggers::AppStart(taker));
@@ -4452,7 +4380,6 @@ pub fn serve(
     )
     .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
-    .reading_the_lease_for_the_name(lease_system)
     .checking_sounds(checked)
     .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
@@ -4596,7 +4523,7 @@ pub fn serve(
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `LAMP_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
     // memory owner's call of 4 Nov): searched within `HITS_WITHIN` and told
-    // as notes, never as sources. With `LAMP_SECOND_SCOPED_CONTEXT`, the
+    // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky
     // session's person.
@@ -8652,7 +8579,7 @@ pub(crate) fn lamp_just_asked(thread: &crate::thread::Thread, request: u64, now:
 
 /// Whose name a second-route turn may be told (#2539,
 /// `LAMP_SECOND_FACE_NAME`): only a turn told by its own lease
-/// (`Chosen::ByLease`, `LAMP_SECOND_SCOPED_CONTEXT`), and only that lease's
+/// (`Chosen::ByLease`, as every turn is on a lamp), and only that lease's
 /// own person, which with `LAMP_PERSON_SCOPE_SEEN` is the face seen speaking
 /// it. Nobody for a turn with no lease or told by presence (an add-on's say,
 /// Thirteen's P3 on #5325), a line narrowed to the room (its alone-in-view
@@ -11059,7 +10986,7 @@ pub(super) fn see_who_speaks(
         _ => {
             if speaking && !engine.scopes_context() {
                 eprintln!(
-                    "lamp-voice second: seeing who speaks is not on: it needs LAMP_SECOND_SCOPED_CONTEXT=on"
+                    "lamp-voice second: seeing who speaks is not on: it needs each turn told by its own scope"
                 );
             }
             (engine, None, None)
@@ -16481,7 +16408,7 @@ fn hits_person(
 
 /// Whose kept things a spoken turn's hits are asked in: `Some(None)` the
 /// room's, `Some(Some(person))` that person's, `None` nothing. With a
-/// request's lease (`LAMP_SECOND_SCOPED_CONTEXT`), its own admitted scope,
+/// request's lease (as every turn has on a lamp), its own admitted scope,
 /// narrowed to the room when another face spoke it, and nothing for a revoked
 /// one. Without, the sticky session's person, and nothing when the face and
 /// the session's person differ.
@@ -16804,7 +16731,7 @@ fn memory_context_carried(
 }
 
 /// How a second-route turn's context is chosen: by its line's own lease
-/// (`LAMP_SECOND_SCOPED_CONTEXT=on`), or by the person counted at the lamp,
+/// (always on a lamp), or by the person counted at the lamp (a test's),
 /// the line's lease then read only for the typed name (#2602). Either way,
 /// the line's own person alone decides the typed name, and no lease is no
 /// name.
@@ -16876,7 +16803,7 @@ struct Sessions {
     /// A change of person seen by [`Sessions::open_ahead`] that the turn's
     /// notes haven't been opened for yet.
     unsaid: bool,
-    /// `LAMP_MEMORY_REOPEN_QUIET`: a run of turns ends after
+    /// A run of turns ends after
     /// [`crate::thread::REMEMBERED_FOR`] with none told.
     reopen_quiet: bool,
     /// When a turn was last told, for that quiet.
@@ -17620,7 +17547,7 @@ impl Ahead {
 
 /// The note asked ahead ([`Ahead`]) and the scoped context callback
 /// ([`memory_context`]) as [`serve`] wires them with the Days client and
-/// `LAMP_SECOND_SCOPED_CONTEXT`, read through `client`, a turn waiting up to
+/// each turn's own scope, read through `client`, a turn waiting up to
 /// `within` for its note and its follow-up: for the engine's tests of the
 /// note read ahead with `LAMP_MEMORY_EVENTS` (#3016 with #3059).
 #[cfg(test)]
@@ -18349,7 +18276,7 @@ pub(crate) fn keep(event: &ProviderOutput, file: Option<&Path>) {
 }
 
 /// [`keep`] for a request admitted with `lease`, as the worker keeps it
-/// with `LAMP_SECOND_SCOPED_CONTEXT=on`: for other parts' tests.
+/// on a lamp: for other parts' tests.
 #[cfg(test)]
 pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope::ScopeLease) {
     keep_scoped(event, None, Some(lease), None)
@@ -18357,19 +18284,18 @@ pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope:
 
 /// Keeps a line's exchange out of the journal for its admitted scope
 /// (`lease`): a held one (`LAMP_FACE_GAP_HOLD`, `LAMP_FACE_NO_FACE_HOLD`, a
-/// carry), or a carried one read as its person's. With `journal`
-/// (`LAMP_CARRIED_JOURNAL`, the sticky plan's T9), a carried line read as its
-/// person's is journalled in their record: it was carried only with their
+/// carry). A carried line read as its person's (the sticky plan's T9) is
+/// journalled in their record: it was carried only with their
 /// own face the one face in view through it and no other voice
 /// (`SpeakingFaces::one_face_in_view`, `LAMP_CONVERSATION_CARRIED_MEMORY`),
 /// so a face was seen. Still no forget, correction, rule or yes runs on it,
 /// and it is never summarised. Whether it was kept out.
-pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease, journal: bool) -> bool {
+pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
     let held = lease
         .scope()
         .is_some_and(crate::memory_scope::ScopeSnapshot::held);
     let carried = lease.reads_carried();
-    if held || (carried && !journal) {
+    if held {
         crate::remember::held_by_gap(lease.key().request);
         return true;
     }
@@ -18407,10 +18333,10 @@ fn keep_scoped(
     // keep their own face is seen saying yes to is written (the first
     // builder's call on #4508).
     // A carried line read as its person's (`LAMP_CONVERSATION_CARRIED_MEMORY`)
-    // is kept out too: its keep is written, its exchange never journalled,
-    // but with `LAMP_CARRIED_JOURNAL` ([`keep_out_scoped`]).
+    // has its exchange journalled in their record ([`keep_out_scoped`],
+    // the sticky plan's T9).
     if let Some(lease) = lease {
-        keep_out_scoped(lease, carried_journal_on());
+        keep_out_scoped(lease);
     }
     // A carried line keeps its person's memory conversation going, never
     // journalled (lamp-06c1, 5 Nov).
@@ -30076,10 +30002,10 @@ mod tests {
         assert_eq!(asked(false).within(loaded), loaded);
     }
 
-    /// #1693 (1), `LAMP_MEMORY_REOPEN_QUIET`: the same person back after ten
+    /// #1693 (1): the same person back after ten
     /// quiet minutes (`thread::REMEMBERED_FOR`) is asked their note again,
     /// as a new session, so an open thread due by then can be told; under
-    /// ten minutes, or with the switch off, the run of turns keeps its note.
+    /// ten minutes, or not reopening (no Days note), the run keeps its note.
     /// Quiet is counted from the last turn told, so the turns of one long
     /// conversation, and a turn's own second ask (its prepared chat, then
     /// its rounds), never reopen it. On a test clock: `Instant`s set ahead.
@@ -30114,9 +30040,9 @@ mod tests {
         assert_eq!(asked_at(true, &long), [1]);
         // Two quiet gaps, two reopens.
         assert_eq!(asked_at(true, &[0, quiet, 2 * quiet + 5]), [1, 2, 3]);
-        // Off: as before, whatever the quiet.
+        // Not reopening: the one note, whatever the quiet.
         assert_eq!(asked_at(false, &[0, quiet, 10 * quiet]), [1]);
-        assert!(!Sessions::default().reopen_quiet, "off unless set");
+        assert!(!Sessions::default().reopen_quiet, "not unless asked");
     }
 
     /// Tests' map on #1712 (20:11), (2): `LAMP_ROOM_FILE` on the second route
@@ -39571,20 +39497,17 @@ mod tests {
     }
 
     /// The owner on 22 Oct: no weather is fetched every 15 minutes any
-    /// more. With the switch on nothing is fetched at start or as time
-    /// passes, only when a call asks, and the call is answered by the
+    /// more. Nothing is fetched at start or as time passes, only when a call asks, and the call is answered by the
     /// route's runners, each of them, before the lamp's own calls.
     #[tokio::test(start_paused = true)]
     async fn the_weather_is_fetched_only_when_a_call_asks() {
         use std::sync::atomic::Ordering;
         let (fetched, fetch) = counted_weather_fetch();
         let weather = super::weather_asked(
-            Some("on"),
             (Some("Hanoi, Vietnam".into()), None),
             fetch,
             thursday_in_hanoi(),
-        )
-        .expect("on");
+        );
         tokio::time::advance(Duration::from_secs(60 * 60)).await;
         assert_eq!(fetched.load(Ordering::Relaxed), 0, "nothing ahead");
         let settings = crate::tools::Settings::default();
@@ -39630,21 +39553,14 @@ mod tests {
         );
     }
 
-    /// With the switch off (anything but `on`) there is no weather: no
-    /// function declared, nothing answered or fetched for one, and the
-    /// Policy is told nothing new. With it on, spoken turns are given it
-    /// after the search's, and the Policy never holds it.
+    /// Without a weather (a route given none) no function is declared,
+    /// nothing answered or fetched for one, and the Policy is told nothing
+    /// new. With it, spoken turns are given it after the search's, and the
+    /// Policy never holds it.
     #[tokio::test]
-    async fn the_weather_switch_off_declares_and_fetches_nothing() {
+    async fn without_a_weather_nothing_is_declared_or_fetched() {
         use std::sync::atomic::Ordering;
-        let (fetched, fetch) = counted_weather_fetch();
-        for switch in [None, Some(""), Some("yes"), Some("ON")] {
-            let clock = thursday_in_hanoi();
-            assert!(
-                super::weather_asked(switch, (Some("Hanoi".into()), None), fetch.clone(), clock)
-                    .is_none()
-            );
-        }
+        let (fetched, _) = counted_weather_fetch();
         let settings = crate::tools::Settings::default();
         let named = |tools: Vec<lamp_gemini::Tool>| -> Vec<String> {
             tools.into_iter().map(|tool| tool.name).collect()
@@ -40792,7 +40708,7 @@ mod memory_switches {
             read.lock().unwrap()
         );
 
-        // #1693 (1), `LAMP_MEMORY_REOPEN_QUIET`: the same person's turn after
+        // #1693 (1): the same person's turn after
         // ten quiet minutes opens a new Days session, told the open thread
         // once; the turns of each run keep their note and ask nothing more.
         let mut sessions = super::Sessions::reopening_after_quiet(true);

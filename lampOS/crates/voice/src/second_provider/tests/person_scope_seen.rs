@@ -6321,10 +6321,11 @@ async fn with_carried_memory_a_one_face_line_is_as_before() {
 }
 
 /// A carried line read as its person's (`LAMP_CONVERSATION_CARRIED_MEMORY`)
-/// is still kept out of the journal and every talk note: only its keep is
-/// written; nothing said off camera is journalled as theirs.
+/// is journalled in their record (the sticky plan's T9, as every lamp has
+/// it since `LAMP_CARRIED_JOURNAL` went on 11 Dec): it is not kept out. It
+/// is still never in a talk note.
 #[test]
-fn a_carried_line_read_as_theirs_is_still_kept_out_of_the_journal() {
+fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
     use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
     let a = crate::remember::person_id("Carried Memory A");
     let request = 9_110_901_u64;
@@ -6347,7 +6348,10 @@ fn a_carried_line_read_as_theirs_is_still_kept_out_of_the_journal() {
         },
         &lease,
     );
-    assert!(crate::remember::kept_out(request));
+    assert!(
+        !crate::remember::kept_out(request),
+        "journalled as theirs, not kept out"
+    );
     super::super::worker::keep_admitted(
         &ProviderOutput::Transcript {
             request: Some(request),

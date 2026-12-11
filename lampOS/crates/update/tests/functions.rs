@@ -170,15 +170,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
                 .declarations(),
             _ => Vec::new(),
         };
-    // The weather's, beside the search's, as the worker adds it
-    // (`LAMP_SECOND_WEATHER=on` in the product; #7433).
-    if lamp_voice::second_provider::net::weather::on(
-        std::env::var(lamp_voice::second_provider::net::weather::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        search.push(lamp_voice::second_provider::net::weather::declaration());
-    }
+    // The weather's, beside the search's, as the worker always adds it
+    // (#7433).
+    search.push(lamp_voice::second_provider::net::weather::declaration());
     // A spoken turn's look, as the worker offers it: with a full look and
     // the eyes' look file (#2905); the product sets both (#2791's product half).
     let look = lamp_voice::sight::full_look_file().is_some()

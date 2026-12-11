@@ -161,8 +161,7 @@ found to be someone else's (a face seen speaking that isn't the known
 person's) is narrowed to the room's, and the room is never told the name.
 A lone known face kept under another name is counted in the journal, with
 no name: if it is the owner's, they never hear their typed name. The
-second route judges every turn on that line's own lease, with or without
-`LAMP_SECOND_SCOPED_CONTEXT`: never on the person its session is counted
+second route judges every turn on that line's own lease: never on the person its session is counted
 for, which stays the owner's for 30 s after they go (the reviewer's P2 on
 #3050), and a turn with no lease is told none. It tells it right after the
 character, where the instruction had it (told after the exchanges instead, the

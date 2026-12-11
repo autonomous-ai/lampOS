@@ -60,19 +60,16 @@ pub(crate) const CONNECT: Duration = Duration::from_secs(10);
 /// before its first word is the slowest case seen in V1 (6-19 s).
 pub(crate) const STALL: Duration = Duration::from_secs(30);
 
-/// `LAMP_SECOND_CHAT_KEPT=on` (#2602, the first builder's 02:14 on 23 Oct):
-/// the chat client keeps an idle connection in its pool at most
+/// The chat client keeps an idle connection in its pool at most
 /// [`CHAT_POOL_IDLE`], not reqwest's 90 s. TCP keepalive is reqwest's own
 /// either way (15 s, then 3 probes 15 s apart, and a 30 s TCP user timeout on
 /// Linux), so this changes only how long a connection is reused. On
 /// lamp-4ace on 22 Oct three chat requests never reached the relay (Backend's
 /// 02:09), which fits a request written onto a pooled connection the path had
 /// already dropped (a home router or the relay's front may drop an idle one
-/// sooner than 90 s); that cause isn't shown yet.
-/// `on`, and nothing else; the other clients are unchanged.
-pub const CHAT_KEPT_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_KEPT";
-/// How long an idle chat connection is kept with [`CHAT_KEPT_ENVIRONMENT`],
-/// counted from when it went back to the pool.
+/// sooner than 90 s); that cause isn't shown yet. The other clients are
+/// unchanged (#2602, the first builder's 02:14 on 23 Oct).
+/// Counted from when it went back to the pool.
 pub const CHAT_POOL_IDLE: Duration = Duration::from_secs(25);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,22 +172,13 @@ pub(crate) fn fresh_client_to(base_url: &str) -> Result<reqwest::Client> {
         .map_err(|_| Error::Transport("HTTPS client setup"))
 }
 
-/// The chat's client: [`http_client`], or with [`CHAT_KEPT_ENVIRONMENT`] on,
-/// idle connections kept at most [`CHAT_POOL_IDLE`], its connector watched by
-/// `opens`; and whether it is kept so.
-fn chat_client(opens: &watch::Opens) -> Result<(reqwest::Client, bool)> {
-    let kept = chat_kept(std::env::var(CHAT_KEPT_ENVIRONMENT).ok().as_deref());
-    let client = kept_builder(kept.then_some(CHAT_POOL_IDLE))?
+/// The chat's client: [`http_client`] with idle connections kept at most
+/// [`CHAT_POOL_IDLE`], its connector watched by `opens`.
+fn chat_client(opens: &watch::Opens) -> Result<reqwest::Client> {
+    kept_builder(Some(CHAT_POOL_IDLE))?
         .connector_layer(opens.clone())
         .build()
-        .map_err(|_| Error::Transport("HTTPS client setup"))?;
-    Ok((client, kept))
-}
-
-/// Whether [`CHAT_KEPT_ENVIRONMENT`]'s value keeps the chat's connections
-/// briefly: `on`, and nothing else.
-fn chat_kept(value: Option<&str>) -> bool {
-    value == Some("on")
+        .map_err(|_| Error::Transport("HTTPS client setup"))
 }
 
 /// [`http_client`] keeping no idle connection, so each request opens its

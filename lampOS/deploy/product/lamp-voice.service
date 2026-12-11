@@ -118,19 +118,12 @@ Environment=LAMP_SECOND_CHAT=deepseek
 Environment=LAMP_SECOND_SEARCH=deepseek
 Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (LAMP_OWN_KEYS) (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
-Environment=LAMP_SECOND_DOWN_LINE=on
-Environment=LAMP_SECOND_WAIT_CUE=on
 Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
 Environment=LAMP_SECOND_SKILL_LOOK=on
-# Each turn told and kept for the person (or the room) admitted with its request, not the session's owner: the lead's
-# decision of 21 Oct on #1711, after the two-person run on lamp-52e6 (11 of 12, nothing crossed; #1895, #2233).
-Environment=LAMP_SECOND_SCOPED_CONTEXT=on
-Environment=LAMP_SECOND_CHAT_WARM=on
 # LAMP_SECOND_CHAT_GZIP: its why and rules are its row in docs/switches.md (#9658).
 Environment=LAMP_SECOND_CHAT_GZIP=on
-Environment=LAMP_SECOND_SPEECH_WARM=on
 # LAMP_SECOND_PLAYOUT_START_MS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_PLAYOUT_START_MS=100
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
@@ -207,9 +200,6 @@ Environment=LAMP_NOT_FOR_ME_WORDS=on
 # a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
 # dropped 5/5 with it off; name 2/2, face 3/3, quiet room 3/3 still cut it (2 Nov).
 Environment=LAMP_OWN_LINE_OVER_TALK=on
-# The weather for any place and day. A known face's name is told only on a line bound to the person seen speaking it
-# (reviewer-two's condition on #3371).
-Environment=LAMP_SECOND_WEATHER=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=LAMP_SECOND_MEMORY_HITS=on
 # The owner's approximate place from the app, city level (#4333): told only beside a line that needs a place
@@ -218,12 +208,10 @@ Environment=LAMP_OWNER_PLACE=on
 # The owner's chosen voice and character words (#5394): spoken in the chosen voice, the words told after its
 # character; the same line in lamp-cloud.service. On in the product on 12 Nov for the lead (#6590).
 Environment=LAMP_CHOSEN_VOICE=on
-# Speed: the relay's near routes, the chat's connection kept, the link said for lamp/online.
-Environment=LAMP_RELAY_ROUTES=on
-Environment=LAMP_SECOND_CHAT_KEPT=on
 # The model service refusing every turn (#4265; lamp-52e6 30 Oct, the lead's call on #1711): said once and held,
 # a line sent each minute to find it back; a skill's fixed words are said meanwhile, a note the model words waits.
 Environment=LAMP_SECOND_REFUSED_HOLD=on
+# The link said for lamp/online.
 Environment=LAMP_VOICE_LINK=on
 # LAMP_CAMERA_FOLLOWS_EYES: its why and rules are its row in docs/switches.md (#2233, #2402).
 Environment=LAMP_CAMERA_FOLLOWS_EYES=on
@@ -471,8 +459,6 @@ Environment=LAMP_MEMORY_OBSERVE=on
 Environment=LAMP_MEMORY_EVENTS=on
 Environment=LAMP_MEMORY_THREADS=on
 Environment=LAMP_MEMORY_FORGET_ALL=on
-# After 10 quiet min the next turn reopens the memory's note as a new session (#1693 (1), C20); needs LAMP_MEMORY_DAYS.
-Environment=LAMP_MEMORY_REOPEN_QUIET=on
 # A forget stops the journal, so no forgotten words stay linked in the provider's context; with only that, the
 # pass above saw nothing more until the voice restarted (lamp-06c1, 27 Oct, Friday's N13 on #3504). The next
 # session opened fresh, with no resumption, starts the journal again and so the next conversation's pass.
@@ -500,10 +486,8 @@ Environment=LAMP_MEMORY_FORGET_ASKS=on
 Environment=LAMP_MEMORY_FOLLOWS_FACE=on
 # LAMP_FACE_STICKY: its why and rules are its row in docs/switches.md (the sticky identity plan).
 Environment=LAMP_FACE_STICKY=on
-# LAMP_FACE_NO_FACE_HOLD (the plan's T1) and LAMP_CARRIED_JOURNAL (T9): their rows in docs/switches.md (the owner's
-# call on #7933, 20 Nov 01:55).
+# LAMP_FACE_NO_FACE_HOLD (the plan's T1): its row in docs/switches.md (the owner's call on #7933, 20 Nov 01:55).
 Environment=LAMP_FACE_NO_FACE_HOLD=on
-Environment=LAMP_CARRIED_JOURNAL=on
 # LAMP_SESSION_PERSON: its why and rules are its row in docs/switches.md (the memory owner's session-person call, 23 Nov).
 Environment=LAMP_SESSION_PERSON=on
 # LAMP_MEMORY_STABLE_ID: its why and rules are its row in docs/switches.md (#2176, #4710).
@@ -564,7 +548,6 @@ Environment=LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on
 Environment=LAMP_MEMORY_OBSERVE_FOLDS=on
 Environment=LAMP_MEMORY_DONE_YES_AGAIN=on
 Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
-Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.

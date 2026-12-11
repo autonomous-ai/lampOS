@@ -1117,8 +1117,7 @@ impl Tts {
     }
 
     /// The connection opened ahead, as a line begins, when no piece or
-    /// warming went in the last [`WARM_AFTER`] (`LAMP_SECOND_SPEECH_WARM=on`,
-    /// #1712), or when no connection is known to be idle though one went
+    /// warming went in the last [`WARM_AFTER`] (#1712), or when no connection is known to be idle though one went
     /// lately: the last answer's pieces still stream on them, or one was
     /// dropped mid-body at a cut-in and took its connection with it (#1722,
     /// the first builder at 01:52 on 21 Oct: 13 of 20 first pieces on a new
@@ -2527,7 +2526,7 @@ mod tests {
         assert!(asked.lock().unwrap().iter().all(|l| l.starts_with("get")));
     }
 
-    /// With `LAMP_SECOND_SPEECH_WARM` off nothing warms, and the pieces make
+    /// Not warmed (as in a test), nothing warms, and the pieces make
     /// the connections they made before: a piece asked while another
     /// streams opens its own, and so does one after a cut-in.
     #[tokio::test]

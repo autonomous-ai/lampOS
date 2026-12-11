@@ -406,7 +406,7 @@ a timer, the weather, or anything you're curious about. You can also add a
 skill from the Skill Store in the app, or just ask me to make one."
 (`skill::PREFERENCES_DONE_TRIES`; the four
 other languages in `in_language::LINES`). It is a few everyday things a new
-owner can say at once (a timer, the weather on `LAMP_SECOND_WEATHER`, any
+owner can say at once (a timer, the weather on the second route, any
 question, a skill from the app's Skill Store or one made by voice on
 `LAMP_MAKE_SKILL`; the lead's ask on #5316), said as the end of an
 introduction, never a list of features (CLAUDE.md rule 8). It is the walk's
@@ -2115,7 +2115,7 @@ its answer by it.
 call's line went to the chat as a turn, its first round had not begun in
 time, the lamp said "Sorry, my thoughts are slow just now." and then "I
 didn't catch that."). When the second route says its down line
-(`ProviderOutput::DownLineSaid`, `LAMP_SECOND_DOWN_LINE=on`) for a call's
+(`ProviderOutput::DownLineSaid`, always on) for a call's
 line (one told `StepCall`, its start known) begun from 1.5 s before the
 prompt's end to the window's end, a refused try is given back at its
 judgement as a prompt never said: none of the five is spent, the next

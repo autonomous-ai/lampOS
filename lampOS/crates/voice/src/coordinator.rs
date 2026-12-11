@@ -19994,7 +19994,7 @@ fn service_down_now(
 /// `lamp-health --reach-probe on` finds the internet answering, gives no
 /// offline line and no offline breath: it is the service's trouble, not
 /// the home's internet. Only the second route answers then
-/// (`LAMP_VOICE_SECOND_CONFIG`, its down line with `LAMP_SECOND_DOWN_LINE`);
+/// (`LAMP_VOICE_SECOND_CONFIG`, with its down line);
 /// without it, speech is dropped without a word (`accepted_without_cloud`),
 /// so set this where the second route is. Off unless set.
 pub const REACH_PROBE_ENVIRONMENT: &str = "LAMP_REACH_PROBE";

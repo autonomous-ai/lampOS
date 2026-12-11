@@ -50,17 +50,11 @@ pub(super) fn set_for_test(on: Option<bool>) {
 
 /// Whether a spoken line refused only by 429s (the usage limit among them)
 /// is sent all the same, for the route to do a plain light or volume ask
-/// with no model (`LAMP_LIMIT_LOCAL_ASKS`, #7346): that switch, with the
-/// down line that tells the limit and keeps other lines quiet
-/// (`LAMP_SECOND_DOWN_LINE`), and the owner's language English, the only
-/// one its words are matched in.
+/// with no model (`LAMP_LIMIT_LOCAL_ASKS`, #7346): that switch (the down
+/// line that tells the limit and keeps other lines quiet is always on), and
+/// the owner's language English, the only one its words are matched in.
 pub(super) fn limit_local_on() -> bool {
-    crate::second_provider::limit_local::on()
-        && std::env::var(crate::second_provider::worker::DOWN_LINE_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        && crate::language::at_start().is_none()
+    crate::second_provider::limit_local::on() && crate::language::at_start().is_none()
 }
 
 /// While refusing, one turn is sent to find the service back this often.
