@@ -27,6 +27,31 @@ pub fn on() -> bool {
     true
 }
 
+/// A standing ask read as a make too ([`asks_standing`], #10046): only the
+/// exact value `on`; off unless set. It widens [`make_asked`], so it acts
+/// only where [`ENVIRONMENT`]'s force is on.
+pub const TRIGGER_ENVIRONMENT: &str = "LAMP_STANDING_MAKE_ASKED";
+
+#[cfg(test)]
+thread_local! {
+    static TRIGGER_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`TRIGGER_ENVIRONMENT`] is on in this process.
+pub fn trigger_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TRIGGER_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
+    std::env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`trigger_on`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_trigger_here(on: Option<bool>) {
+    TRIGGER_HERE.with(|here| here.set(on));
+}
+
 /// What may stand before the ask at a sentence's start: a greeting, the
 /// lamp's name, a "please".
 const BEFORE: &[&str] = &[
@@ -193,6 +218,88 @@ pub fn asks_to_make(said: &str) -> bool {
     ask_ends(words).is_some_and(|end| words.len() > end)
 }
 
+/// A phrase trigger's opening, whole: "when I say X, …".
+const SAYING: &[&[&str]] = &[
+    &["when", "i", "say"],
+    &["whenever", "i", "say"],
+    &["if", "i", "say"],
+];
+/// A repeat's word in a clock opening: "every morning, …", "at nine each
+/// day, …".
+const REPEAT: &[&str] = &["every", "each"];
+/// A first word that makes what follows the opening no command: a
+/// question, a statement about someone ("you read it", "I did"), or a
+/// thing named ("the light turns red").
+const NOT_AN_ACT: &[&str] = &[
+    "i", "i'm", "i'd", "i'll", "i've", "you", "you're", "you'll", "we", "we're", "he", "she", "it",
+    "it's", "they", "that", "that's", "this", "there", "what", "what's", "how", "why", "who",
+    "which", "where", "when", "do", "does", "did", "is", "are", "was", "were", "can", "could",
+    "will", "would", "should", "shall", "may", "might", "has", "have", "had", "the", "my", "your",
+    "our", "a", "an",
+];
+/// What a clock opening's act may not start with: a reminder's words, which
+/// `set_reminder`/`repeat_reminder` take ("every day at nine, remind me to
+/// drink water").
+const REMINDS: &[&[&str]] = &[&["remind"], &["tell", "me", "to"], &["tell", "us", "to"]];
+
+/// Whether what the person said, one sentence and no question, opens with a
+/// standing trigger set off by a comma and then a command (#10046, kit-10046
+/// s13 on Jade, 11 Dec: "When I say urgent, read urgent emails." called
+/// `remember`): "when (or whenever, if) I say X, <act>", "every <time>,
+/// <act>" or "at <time> every (each) <day>, <act>", past a greeting or the
+/// lamp's name. Never a question ("when I say X, what happens?"), the past
+/// ("when I said X, you …"), a one-off ("at noon, tell me …"), an act that
+/// is no command ("every morning, I read …"), a clock opening whose act is
+/// a reminder ("remind me to …"), a word of [`DOUBT`] outside the phrase
+/// said ("when I say stop, …" holds), or a take-back
+/// ([`crate::remember::asked::withdrawn`]).
+pub fn asks_standing(said: &str) -> bool {
+    if said.contains('?') || sentences(said).len() != 1 {
+        return false;
+    }
+    let said = said.replace('\u{2019}', "'");
+    let mut clauses = said
+        .split(',')
+        .map(lower_words)
+        .filter(|words| !words.is_empty());
+    let Some(mut opening) =
+        clauses.find(|words| !words.iter().all(|word| BEFORE.contains(&word.as_str())))
+    else {
+        return false;
+    };
+    let before = opening
+        .iter()
+        .take_while(|word| BEFORE.contains(&word.as_str()))
+        .count();
+    opening.drain(..before);
+    let mut act: Vec<String> = clauses.flatten().collect();
+    let before = act
+        .iter()
+        .take_while(|word| BEFORE.contains(&word.as_str()))
+        .count();
+    act.drain(..before);
+    if act.is_empty() || one_of(&act, 0, NOT_AN_ACT) || withdrawn_or_doubted(&act) {
+        return false;
+    }
+    if let Some(taken) = phrase_at(&opening, 0, SAYING) {
+        // The phrase said is theirs: "when I say stop, …".
+        return opening.len() > taken;
+    }
+    let clock = one_of(&opening, 0, REPEAT)
+        || (one_of(&opening, 0, &["at"])
+            && opening.iter().any(|word| REPEAT.contains(&word.as_str())));
+    clock
+        && opening.len() > 1
+        && !withdrawn_or_doubted(&opening)
+        && phrase_at(&act, 0, REMINDS).is_none()
+}
+
+/// Whether `words` hold a word of [`DOUBT`] or a take-back.
+fn withdrawn_or_doubted(words: &[String]) -> bool {
+    words.iter().any(|word| DOUBT.contains(&word.as_str()))
+        || crate::remember::asked::withdrawn(&words.join(" "))
+}
+
 /// The sentences of `said`, each as its words: a `.`, `!`, `?` or `;` ends
 /// one (a `:` does not), and one with no words is none.
 fn sentences(said: &str) -> Vec<Vec<String>> {
@@ -274,10 +381,13 @@ pub fn named(said: &str) -> bool {
 /// as another word (`second_provider::past_the_name_heard_as`, which the made-skill
 /// matcher reads too): "Hey, Lynn, make me a skill that …" (kit-8101's
 /// ROW, lamp-52e6, 20 Nov 14:38). Said to a person ("Hey, Anna, make me a
-/// skill that …"), the line names nothing, and is read as said.
+/// skill that …"), the line names nothing, and is read as said. With
+/// [`TRIGGER_ENVIRONMENT`] on, a standing ask ([`asks_standing`]) is read
+/// so too, the same two ways.
 pub fn make_asked(said: &str) -> bool {
+    let asks = |said: &str| asks_to_make(said) || (trigger_on() && asks_standing(said));
     let past = crate::second_provider::past_the_name(said);
-    asks_to_make(said) || past.is_some_and(asks_to_make)
+    asks(said) || past.is_some_and(asks)
 }
 
 /// The force the second route's chat is given
@@ -378,6 +488,92 @@ mod tests {
         ] {
             assert!(!asks_to_make(said), "{said}");
         }
+    }
+
+    /// #10046: a standing trigger opening with a command after it is told
+    /// apart from questions, the past, a one-off time, statements and
+    /// reminders.
+    #[test]
+    fn a_standing_trigger_ask_is_told_apart() {
+        for said in [
+            // kit-10046 s13 on Jade, 11 Dec: called `remember`.
+            "When I say urgent, read urgent emails.",
+            "Hey Lamp, when I say urgent, read urgent emails.",
+            "Lamp, whenever I say focus, dim the light and play rain sounds.",
+            "When I say stop, turn the light off.",
+            "When I say space news, please tell me the latest launch.",
+            "Every morning at nine, read me my new emails.",
+            "Every hour, check the CPU temperature and turn red if it's hot.",
+            "Each morning, tell me the weather.",
+            "At noon every day, tell me how many unread emails I have.",
+            "At 9:30 each weekday, read my calendar.",
+            "Lamp, at seven every evening, dim the light.",
+        ] {
+            assert!(asks_standing(said), "{said}");
+        }
+        for said in [
+            // Questions.
+            "When I say urgent, what happens?",
+            "When I say urgent, do you read my emails",
+            "Every morning, what do you do?",
+            // The past, and statements.
+            "When I said urgent, you read my emails.",
+            "Every morning, I read my emails.",
+            "Every day last week, it rained.",
+            // A one-off time, and no comma.
+            "At noon, tell me how many unread emails I have.",
+            "Tell me at noon how many unread emails I have.",
+            "Every morning read me my emails.",
+            // Nothing after the opening, or no phrase.
+            "When I say urgent.",
+            "When I say, read urgent emails.",
+            // A reminder at a time.
+            "Every day at nine, remind me to drink water.",
+            "Every hour, tell me to stand up.",
+            // A doubt, a take-back, a second sentence.
+            "Every morning, read me my emails, but not now.",
+            "When I say urgent, read urgent emails. Never mind.",
+            "When I say urgent, read urgent emails. Thanks.",
+            "Every morning, maybe read me the news.",
+            // Not a standing ask at all.
+            "Read my urgent emails.",
+            "Make it brighter.",
+        ] {
+            assert!(!asks_standing(said), "{said}");
+        }
+    }
+
+    /// The standing ask widens [`make_asked`], and so the force, only with
+    /// [`TRIGGER_ENVIRONMENT`] on; a plain make ask is read either way.
+    #[test]
+    fn a_standing_ask_is_forced_only_with_its_switch() {
+        let force = force();
+        let standing = [Message::user("When I say urgent, read urgent emails.")];
+        let make = [Message::user(
+            "Lamp, make a skill that checks the processor temperature and sets the light.",
+        )];
+        set_trigger_here(Some(false));
+        assert!(!make_asked(standing[0].words().unwrap()));
+        assert_eq!(force(&standing), None);
+        assert!(force(&make).is_some());
+        set_trigger_here(Some(true));
+        assert!(make_asked(standing[0].words().unwrap()));
+        assert_eq!(
+            force(&standing).map(|forced| forced.name),
+            Some(crate::made_skill::MAKE)
+        );
+        assert!(force(&make).is_some());
+        assert_eq!(
+            force(&[Message::user("When I say urgent, what happens?")]),
+            None
+        );
+        assert_eq!(
+            force(&[Message::user(
+                "At noon, tell me how many unread emails I have."
+            )]),
+            None
+        );
+        set_trigger_here(None);
     }
 
     /// The force names `make_skill` for such a line alone, and never for a
