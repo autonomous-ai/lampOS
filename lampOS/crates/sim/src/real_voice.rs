@@ -537,6 +537,8 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_STABLE_ID", "on"),
     ("LAMP_MEMORY_KEEP_HEARD", "on"),
     ("LAMP_MEMORY_DONT_KNOW_RECALLS", "on"),
+    ("LAMP_MEMORY_TOLD_RANKED", "on"),
+    ("LAMP_MEMORY_TOLD_OWN_PRIVATE", "on"),
     ("LAMP_MEMORY_REPLACES", "on"),
     ("LAMP_MEMORY_FORGET_ABOUT", "on"),
     ("LAMP_MEMORY_FORGET_JUST_KEPT", "on"),
@@ -566,6 +568,11 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_ROLE", "on"),
     ("LAMP_MEMORY_RECALL_FUSED", "on"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
+    ("LAMP_MEMORY_OVERALL_SPAN", "on"),
+    ("LAMP_MEMORY_HITS_MEANING", "on"),
+    ("LAMP_MEMORY_TOLD_MEANING", "on"),
+    ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),
+    ("LAMP_MEMORY_TOLD_LATER_HOLDS", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.

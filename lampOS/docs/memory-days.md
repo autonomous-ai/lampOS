@@ -674,6 +674,48 @@ own (memory.md, "Told on each turn"). With `LAMP_MEMORY_HITS_JOURNAL` or
 `LAMP_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
 them in its note either (#9624); a room ask finds them in the turn's hits and
 in recall. With both off, as before.
+With `LAMP_MEMORY_OVERALL_SPAN=on` (off unless set, on in the product; with
+`LAMP_MEMORY_LOOKUP_FOCUS`, acting once `LAMP_MEMORY_HITS_TOLD` is on, #9933;
+#9390), an overall ask in English about a known person's own recent days
+that names the asker (I, me, my or myself: "how has my week been?", "how's my
+week going?", "what's happened to me over the past few days?", "how did my
+weekend go?", "catch me up on my own news", "give me a rundown of my
+fortnight") is not searched by "week" or "weekend": the turn asks the memory
+one `recall` of that person's lines of those days with no words, never
+fused (even with `LAMP_MEMORY_HITS_MEANING` on), the conversation going on
+left out (the seven days before today and today; a
+named weekday's latest day up to today, a week back after "last" or "since"
+when it is today; the 14 days to today for "fortnight", "couple of weeks",
+"two weeks"; "yesterday", "last night" and "last week" as the told search
+reads them; to today with "since"), and tells up to 6 of them newest first,
+at most 2 of one day, never the person's questions (a line ending in "?", as
+speech to text punctuates it) nor a line holding a secret (a line with,
+e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits
+but an amount, a time, a reading or a date is never told on an overall ask, so neither is "I
+wrote code for the robot all week."; a word ask is unchanged), with no
+room's search after it. An ask that
+names no asker ("how was the week?", "how have things been lately?"), or
+names a topic, the news, a plan, the lamp, someone else, "this" or "that",
+the household ("we"), another month, year or date (any digit), or no time
+asks as before (memory.md, "An overall ask is its days' lines";
+`remember::overall_span`). The recall is the span's 50 newest lines (the
+memory's most) before questions are left out and the 2-a-day cap applies, so
+a person with 50 or more other lines in the span's last day or two is told at
+most 2 to 4 lines of those days and none of the span's earlier days. Off, as
+before.
+
+With `LAMP_MEMORY_NOTICED_IN_RANK=on` (off unless set, on in the product's
+`lamp-voice.service`, acting only once `LAMP_MEMORY_HITS_TOLD` is on; with
+`LAMP_MEMORY_LOOKUP_FOCUS`, forwarded to the second route's worker, #9674),
+the turn's told lines are the first 6 the memory's search ranked; a noticed
+preference, promise or thread among them is still told first, but one ranked
+below the 6 no longer takes the place of a line ranked above it. On 10 Dec
+(corpus night 1208k, ask noor-a09) the search ranked the answering line 6th,
+a noticed thing ranked 9th took the sixth place, and the lamp said it did not
+know. Under the cap, the same lines in the same order, except for an overall
+ask, which has no search rank: it is a recall with no query, told newest
+first, so a noticed thing is kept or cut by its own time (still told first)
+and a full day keeps its 2 newest lines. Off, byte for byte as before.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
@@ -2113,10 +2155,13 @@ words).
   (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN`. Off, every request as
   before.
-- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771, off).** With
+- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771; on in the
+  product's lamp-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
   hits also sends `"fused":true` and `"meaning_within_ms":N`
-  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250). With
+  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
+  never does, nor, since #9972, an overall ask's `recall`
+  (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   `LAMP_MEMORY_RECALL_FUSED` on here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local
@@ -2128,6 +2173,15 @@ words).
   hits at once, journalling `lamp-memory: hits meaning embed busy, none
   started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
+- **Lines only meaning found, marked (`meant`, the voice's
+  `LAMP_MEMORY_TOLD_MEANING`, #9388).** A fused `search` that also asks
+  `"meant":true` gives each entry its fused list holds by meaning and not by
+  its keyword hits `"meant":true` (`Days::search_wider_more`'s third value,
+  in the fused list's order). Unfused (the room's, or without `fused`) none
+  is marked; without `meant`, the answer as before, byte for byte. A memory
+  older than this refuses `meant` (`bad_request`, `deny_unknown_fields`); the
+  voice then sends the search once more without it. The voice tells up to 2
+  such lines in free told places (memory.md, "Recall fused").
 - **A panic's line.** Memory's panic hook journals only `lamp-memory:
   panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
   carry a person's words (an embed's tokenizer or model included).

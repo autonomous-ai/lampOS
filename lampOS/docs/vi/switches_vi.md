@@ -374,6 +374,24 @@ do dòng mới hơn chứa một từ xếp trên, không phải do cửa sổ n
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Dòng nói sau là dòng còn đúng (#9674, `LAMP_MEMORY_TOLD_LATER_HOLDS`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), nhưng
+chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL` bật;
+bộ điều phối chỉ chuyển nó cho worker của tuyến thoại thứ hai. Cùng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, ghi chú đứng trước các dòng đã nói (cả sáu dạng: cửa
+sổ lưu hoặc tuần, có hay không `LAMP_MEMORY_TOLD_SAID_DAY`, và hai ghi chú
+focus của `LAMP_MEMORY_LOOKUP_FOCUS` mà sản phẩm dùng) nói thêm, ngay trước
+câu kết: nếu hai dòng nói về cùng một việc thì dòng nói vào ngày sau là dòng còn
+đúng (đổi kế hoạch hoặc đính chính), bất kể mỗi dòng nhắc đến ngày nào. Chỉ là
+ghi chú: dòng nào được kể, thứ tự và giới hạn không đổi. Tắt thì mọi ghi chú giống
+hệt trước. Số liệu (đêm 1208j/1208k, nhánh ON): 5 trong 14 câu hỏi của chủ (10 trên 356 đêm 1208j, 4 trên 192 đêm 1208k;
+~/lamp-rows/memory-builder/score-v2/TOLD-DROP-FIX.md:25-29) có dòng trả
+lời đã được kể mà câu trả lời vẫn bỏ sót là một thay đổi được kể cạnh dòng cũ
+về cùng việc, và mô hình trả lời theo dòng kia.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
@@ -440,11 +458,15 @@ diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
 `LAMP_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
 thêm gì và lần tìm không bao giờ lỗi.
 
-`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`, không unit sản
-phẩm nào đặt; của voice, chỉ truyền cho worker second): lần tìm của chính
+`LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt cùng `LAMP_MEMORY_TOLD_MEANING` (#9388), chỉ có tác dụng
+khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
+`LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
+`recall` của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) cũng không,
+vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
 keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -452,7 +474,49 @@ từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không t�
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
 bị cắt ở `LAMP_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
 ~390 ms (cùng file, :158). Tắt thì lần
-tìm như trước, từng byte.
+tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
+hình: ở 1208j (`LAMP_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
+mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
+không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
+ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
+`score-v2/R6-1208j.md`:25-29). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): thước đo cố định, HEARD p90 ON−OFF của `night_report.py` ở 1208h, là corpus4 +358 ms (n 135/132) và corpus5 +224 ms (n 136/133) (`score-v2/HEARD-P90.md`:87-88), cả hai dưới ngưỡng phát hành +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo 10 Dec). Bảng B của cùng file có các ô corpus4 vượt ngưỡng đó: không khớp thời gian +825 ms (n 113/109, :71) và khớp thời gian +2713 ms (n 42/68, :72; 3 cặp, chỉ buổi sáng); corpus5 khớp thời gian là +237 ms, hoặc +385 ms với các cặp n≥5 (:74-75). Mỗi nhánh ON mang mọi công tắc ON, không riêng `LAMP_MEMORY_HITS_MEANING`.
+
+`LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
+`LAMP_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
+`"meant":true`, và lamp-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
+gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` kể một
+dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
+tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
+câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
+hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
+`LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
+hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
+đếm chỗ trống), và
+một dòng được đánh dấu mà `LAMP_MEMORY_TOLD_RANKED` kể nhờ một gốc từ chung
+cũng vậy, ở phía chứa gốc đó; các
+dòng của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) đều được kể, không
+bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
+nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
+#9921). Cửa sổ ngày, cuộc
+trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
+áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
+không bao giờ được đánh dấu. Nó có tác dụng với `LAMP_MEMORY_HITS_TOLD` hoặc
+`LAMP_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+cũng nhận các dòng này. Cần lamp-memory cùng bản build: bản cũ hơn từ chối
+`meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
+(`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
+R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
+không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`LAMP_MEMORY_LOOKUP_FOCUS`)
+kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
+nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
+đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
+được kể như trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 

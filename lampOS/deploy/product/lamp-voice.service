@@ -637,6 +637,10 @@ Environment=LAMP_MEMORY_STABLE_ID=on
 Environment=LAMP_MEMORY_KEEP_HEARD=on
 # LAMP_MEMORY_DONT_KNOW_RECALLS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
+# LAMP_MEMORY_TOLD_RANKED, LAMP_MEMORY_TOLD_OWN_PRIVATE: their why and rules are their rows in docs/switches.md; each acts
+# only beside LAMP_MEMORY_HITS_TOLD, which this unit does not set yet.
+Environment=LAMP_MEMORY_TOLD_RANKED=on
+Environment=LAMP_MEMORY_TOLD_OWN_PRIVATE=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=LAMP_MEMORY_REPLACES=on
@@ -694,6 +698,16 @@ Environment=LAMP_MEMORY_ROLE=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
 # LAMP_MEMORY_LOOKUP_FOCUS: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_MEMORY_LOOKUP_FOCUS=on
+# LAMP_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
+Environment=LAMP_MEMORY_OVERALL_SPAN=on
+# HITS_MEANING, TOLD_MEANING (#9388, docs/switches.md): act with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
+# (#9933) and a same-build lamp-memory.
+Environment=LAMP_MEMORY_HITS_MEANING=on
+Environment=LAMP_MEMORY_TOLD_MEANING=on
+# LAMP_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_NOTICED_IN_RANK=on
+# LAMP_MEMORY_TOLD_LATER_HOLDS: its row in docs/switches.md (#9759).
+Environment=LAMP_MEMORY_TOLD_LATER_HOLDS=on
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).

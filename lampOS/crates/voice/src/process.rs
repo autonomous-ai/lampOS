@@ -3706,12 +3706,22 @@ fn second_route_worker_environment(
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // And a told line's times counted from its own day (8 Dec).
         crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+        // And a line the search ranked told without a shared word (8 Dec).
+        crate::remember::TOLD_RANKED_ENVIRONMENT,
+        // And the asker's own private line told back to them (8 Dec).
+        crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
+        // And a noticed thing told only in its ranked place (10 Dec).
+        crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
+        // And of two told lines on one thing, the later one holds (10 Dec).
+        crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
         // And their own search fused, its meaning bounded (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+        // And their lines only meaning found told in free places (#9388).
+        crate::remember::TOLD_MEANING_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
@@ -3725,6 +3735,8 @@ fn second_route_worker_environment(
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // Nor is an unplaced asker asked their name or face (#9695).
         crate::remember::unplaced_no_ask::ENVIRONMENT,
+        // And an overall ask ("how has my week been?") as its span's lines.
+        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4372,15 +4384,21 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::TOLD_SAID_DAY_ENVIRONMENT,
+            crate::remember::TOLD_RANKED_ENVIRONMENT,
+            crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
+            crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
+            crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+            crate::remember::TOLD_MEANING_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::unplaced_no_ask::ENVIRONMENT,
+            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
@@ -5952,13 +5970,19 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
+                    || name == crate::remember::TOLD_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
+                    || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
+                    || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::unplaced_no_ask::ENVIRONMENT
+                    || name == crate::remember::TOLD_RANKED_ENVIRONMENT
+                    || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
+                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
@@ -6259,9 +6283,11 @@ mod tests {
                     "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "LAMP_MEMORY_NOTE_RICH=on",
+                    "LAMP_MEMORY_NOTICED_IN_RANK=on",
                     "LAMP_MEMORY_NUMBERS_RECALL_FIT=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_OBSERVE_FOLDS=on",
+                    "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_FUSED=on",
@@ -6280,6 +6306,10 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
+                    "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
+                    "LAMP_MEMORY_TOLD_MEANING=on",
+                    "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
+                    "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
                     "LAMP_MEMORY_UNPLACED_NO_ASK=on",
                     "LAMP_MEMORY_UNPLACED_SOLE_OWNER=on",
