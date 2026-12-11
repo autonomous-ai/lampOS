@@ -2647,6 +2647,80 @@ mod tests {
         assert_eq!(s.active(line), Some(true));
     }
 
+    /// A plan closes after its end day (`expires`). The voice links each
+    /// exchange to every source its session was shown
+    /// (`LAMP_MEMORY_LINK_USED` unset), a plan a recall gave among them.
+    /// When the plan closes, the exchange linked to it, a day old, stays.
+    /// Asked as the voice asks (`append_linked` with `source_ids`, then any
+    /// request, which runs the expiry); the link is read in `sources`
+    /// first, so a pass is "linked and kept".
+    #[test]
+    fn a_recent_exchange_linked_to_a_plan_that_ended_is_kept() {
+        let mut s = Scratch::new("recent-linked-plan");
+        // Day 0: Mai's line, and the night's plan from it, to end on day 2.
+        let said = s.say(NOW, "I will paint the zorple shed soon.", "Good luck.");
+        let input = s.prepare(NOW, NOW + 10);
+        let last = NOW + 2 * DAY_MS;
+        let until = Day::at(last, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"ahead":[{"what":"plan","text":"Will paint the zorple shed.","until":until,"cites":[said]}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["accepted"]["ahead"], 1, "{got}");
+        let plan = got["ids"][0].as_u64().unwrap();
+        let (category, expires): (String, String) =
+            s.1.db
+                .query_row(
+                    "SELECT e.category,n.expires FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.kind='observation'",
+                    params![MAI, plan],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+        assert_eq!((category.as_str(), &expires), ("ahead", &until));
+        // Day 2, the plan's last: B with the plan as its source, C with none.
+        let mut append = |at: u64, heard: &str, sources: &[u64]| -> u64 {
+            let answer = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":at,
+                    "heard":heard,"said":"Noted.","source_ids":sources}),
+                at,
+            );
+            assert_eq!(answer["ok"], true, "{answer}");
+            answer["id"].as_u64().unwrap()
+        };
+        let b = append(last, "the flonk hums at dusk", &[plan]);
+        let c = append(last + 1, "the wimble is plaid", &[]);
+        // The link is there before the expiry: B is the plan's child in `sources`.
+        let links: u64 =
+            s.1.db
+                .query_row(
+                    "SELECT count(*) FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND c.kind='exchange' AND p.person=?1 AND p.id=?3",
+                    params![MAI, b, plan],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(links, 1, "B is linked to the plan before the expiry");
+        assert_eq!(s.active(plan), Some(true), "the plan lasts its end day");
+        // Day 3: the plan is past its end day; B and C are a day old.
+        let status = s.ask(json!({"op":"status","person":MAI}), last + DAY_MS);
+        assert_eq!(status["ok"], true, "{status}");
+        assert_eq!(s.active(plan), None, "the plan closes after its end day");
+        assert_eq!(s.active(said), Some(true), "its source line, 3 days old");
+        assert_eq!(
+            s.active(c),
+            Some(true),
+            "C, a day old and linked to nothing, stays"
+        );
+        assert_eq!(
+            s.active(b),
+            Some(true),
+            "B, a day old, was erased with the plan it was linked to"
+        );
+    }
+
     /// Settle (#9682): Mai's prepare of the day of `at`, with `settle`.
     fn settle_prepare(s: &mut Scratch, at: u64, now: u64, settle: bool) -> Value {
         let day = Day::at(at, &crate::store::LocalTime::Offset(0))

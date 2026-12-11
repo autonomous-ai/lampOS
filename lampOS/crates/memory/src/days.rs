@@ -4981,8 +4981,14 @@ pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
         // conversation (#1693): the walk stops at it, and its link to an
         // expired exchange goes by the foreign key (#2176). So does an
         // observation whose event day is on or after `event`: it is kept to
-        // its follow-up window. A forget, below, still follows those links.
-        db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept' AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
+        // its follow-up window. Nor does it take an exchange (#10186): an
+        // exchange ages out by its own day alone. The voice links each
+        // exchange to all its session was shown, so a line a day old would
+        // go with a plan that ended, with what was noticed 30 days before, or
+        // with an old exchange a recall gave; and the walk does not pass
+        // through it to what was noticed in it. A forget, below, still
+        // follows those links.
+        db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind NOT IN ('kept','exchange') AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
     } else {
         // A forget: a kept thing goes only when it is named (the doomed rows
         // this walk starts from, with their versions), never because it
@@ -7363,6 +7369,167 @@ mod tests {
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// An exchange is kept `keep_days` (30) from its own day. The voice
+    /// links each exchange to every source its session was shown
+    /// (`LAMP_MEMORY_LINK_USED` unset), an older exchange a recall gave
+    /// among them. When that older exchange ages out, the exchange linked
+    /// to it, 3 days old, stays. Asked as the voice asks (`append_linked`
+    /// with `source_ids`, then any request, which runs the expiry); the
+    /// link is read in `sources` first, so a pass is "linked and kept".
+    #[test]
+    fn a_recent_exchange_linked_to_an_expiring_exchange_is_kept() {
+        let (dir, mut store, person, now) = scratch("recent-linked-exchange");
+        let who = person.as_str().to_owned();
+        let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
+            let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(answer["ok"], true, "{request}: {answer}");
+            answer
+        };
+        let append = |store: &mut Days, at: u64, heard: &str, sources: &[u64]| -> u64 {
+            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+                "heard":heard,"said":"Noted.","source_ids":sources});
+            ask(store, request, at)["id"].as_u64().unwrap()
+        };
+        // A at T0. 28 days on: B with A as its source, and C with none.
+        let recent = now + 28 * DAY_MS;
+        let a = append(&mut store, now, "the zorple sleeps in the quib", &[]);
+        let b = append(&mut store, recent, "the flonk hums at dusk", &[a]);
+        let c = append(&mut store, recent + 1, "the wimble is plaid", &[]);
+        // The link is there before the expiry: B is A's child in `sources`.
+        let links: u64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND c.kind='exchange' AND p.person=?1 AND p.id=?3 AND p.kind='exchange'",
+                params![who, b, a],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(links, 1, "B is linked to A before the expiry");
+        // Day 31: A is past the 30 days kept; B and C, 3 days old, are not.
+        let later = now + 31 * DAY_MS;
+        let oldest_kept = Day::at(later, &LocalTime::Offset(0))
+            .and_then(|today| today.before(30))
+            .unwrap()
+            .to_string();
+        let day = |store: &Days, id: u64| -> String {
+            store
+                .db
+                .query_row(
+                    "SELECT day FROM entries WHERE person=?1 AND id=?2",
+                    params![who, id],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        assert!(day(&store, a) < oldest_kept, "A is due to age out");
+        assert!(day(&store, b) >= oldest_kept, "B is not due by its own day");
+        assert!(day(&store, c) >= oldest_kept, "C is not due by its own day");
+        ask(
+            &mut store,
+            serde_json::json!({"op":"status","person":who}),
+            later,
+        );
+        let there = [a, b, c].map(|id| store.record(&person, id).unwrap().is_some());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(!there[0], "A, 31 days old, ages out");
+        assert!(there[2], "C, 3 days old and linked to nothing, stays");
+        assert!(
+            there[1],
+            "B, 3 days old, was erased with the 31-day-old exchange it was linked to"
+        );
+    }
+
+    /// The same through what was noticed: a session's note shows an
+    /// observation, so the voice links that session's exchanges to it. An
+    /// observation goes when the exchange it was noticed in ages out, used
+    /// or not; an exchange linked to it, 3 days old, stays. Asked as the
+    /// voice asks: `conversation_end` and `tidy_apply`, then `session_open`
+    /// and `append_linked` with the note's own `source_ids`.
+    #[test]
+    fn a_recent_exchange_linked_to_a_noticed_thing_whose_source_ages_out_is_kept() {
+        let (dir, mut store, person, now) = scratch("recent-linked-noticed");
+        let who = person.as_str().to_owned();
+        let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
+            let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(answer["ok"], true, "{request}: {answer}");
+            answer
+        };
+        let append = |store: &mut Days, at: u64, heard: &str, sources: &serde_json::Value| {
+            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+                "heard":heard,"said":"Noted.","source_ids":sources});
+            ask(store, request, at)["id"].as_u64().unwrap()
+        };
+        let none = serde_json::json!([]);
+        // Day 0: A, and what the observe pass noticed in it.
+        let a = append(&mut store, now, "I take zorple tea with honey", &none);
+        let job = ask(
+            &mut store,
+            serde_json::json!({"op":"conversation_end","person":who,"conversation":"talk-0","source_ids":[a]}),
+            now + 1,
+        )["input"]["job"]
+            .clone();
+        let noticed = ask(
+            &mut store,
+            serde_json::json!({"op":"tidy_apply","person":who,"job":job,"observations":[
+                {"text":"Takes zorple tea with honey","category":"preference","source_ids":[a],"supersedes":null}]}),
+            now + 2,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        // 28 days on: a session's note shows it; B is linked to all the
+        // note showed, C to nothing.
+        let recent = now + 28 * DAY_MS;
+        let shown = ask(
+            &mut store,
+            serde_json::json!({"op":"session_open","person":who,"session":"talk-28"}),
+            recent,
+        )["snapshot"]["source_ids"]
+            .clone();
+        assert_eq!(shown, serde_json::json!([noticed]), "the note shows it");
+        // A search finds it that day, so it is used: not unused for 30 days.
+        found(&mut store, &person, "zorple", noticed);
+        let held: u64 = store
+            .db
+            .query_row(
+                "SELECT u.at FROM temp.used_now u JOIN entries e ON e.rid=u.rid WHERE e.person=?1 AND e.id=?2",
+                params![who, noticed],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(held, recent, "its use that day is held");
+        let b = append(&mut store, recent, "the flonk hums at dusk", &shown);
+        let c = append(&mut store, recent + 1, "the wimble is plaid", &none);
+        // The link is there before the expiry: B is its child in `sources`.
+        let links: u64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND c.kind='exchange' AND p.person=?1 AND p.id=?3 AND p.kind='observation'",
+                params![who, b, noticed],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(links, 1, "B is linked to what was noticed");
+        // Day 31: A is past the 30 days kept; B and C are 3 days old.
+        ask(
+            &mut store,
+            serde_json::json!({"op":"status","person":who}),
+            now + 31 * DAY_MS,
+        );
+        let there = [a, noticed, b, c].map(|id| store.record(&person, id).unwrap().is_some());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(!there[0], "A, 31 days old, ages out");
+        assert!(!there[1], "what was noticed in A goes with it, though used");
+        assert!(there[3], "C, 3 days old and linked to nothing, stays");
+        assert!(
+            there[2],
+            "B, 3 days old, was erased with what its session's note showed"
+        );
     }
 
     /// The reviewer-lead's P2 on #4479: room lines adopted by someone known
