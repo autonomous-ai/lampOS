@@ -150,10 +150,6 @@ dịch vụ.
 | Công tắc | Được đọc bởi | Tắt (mặc định) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (với `LAMP_CLOUD=on`), `lamp-voice` và `lamp-services` | `lamp-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `lamp-services` không mở socket nào và thoát |
-| `LAMP_SERVICES_WRITE=on` (bật trong `lamp-services.service` của sản phẩm) | `lamp-services` | `service_write` trả lời "writing to services is off on this lamp", và không gì được chuẩn bị hay gửi; việc đọc vẫn như trước |
-| `LAMP_CALENDAR_EDITS=on` (bật trong `lamp-services.service` của sản phẩm từ 11/11) | `lamp-services`, cùng `LAMP_SERVICES_WRITE=on` | `update_event` và `delete_event` của `service_write` trả lời "changing or cancelling a calendar event is off on this lamp" trước khi bất cứ gì được đọc, giữ hay gửi, và `tools.json` chỉ liệt kê `create_event` cho Google Calendar ("Đổi hoặc huỷ một sự kiện lịch", bên dưới) |
-| `LAMP_CALENDAR_EVENT_SEARCH=on` (dòng C132 của bảng theo dõi; tắt trong sản phẩm cho đến lần kiểm tra trên đèn) | `lamp-services`, cùng `LAMP_CALENDAR_EDITS=on` | Một lần đọc `events` của Calendar không nhận từ nào: `query` bị bỏ qua, và lần đọc liệt kê các sự kiện kế tiếp từ lúc bắt đầu, nên một sự kiện cách vài tuần hay nằm sau một ngày bận không bao giờ được tìm thấy để dời hay huỷ ("Tìm một sự kiện để dời hay huỷ", bên dưới) |
-| `LAMP_GMAIL_DRAFT_EDITS=on` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn) | `lamp-services`, cùng `LAMP_SERVICES_WRITE=on` | `update_draft` và `delete_draft` của `service_write` là action không biết, được trả lời bằng danh sách lệnh ghi của Gmail như mọi action khác ("gmail writes: send_mail …, save_draft …") trước khi bất cứ gì được đọc, giữ hay lưu, và `tools.json` chỉ liệt kê `send_mail` và `save_draft` cho Gmail ("Đổi hoặc xoá một bản nháp Gmail đã lưu", bên dưới) |
 | `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, tắt trong sản phẩm cho đến khi chạy các hàng kiểm tra) | `lamp-services` | `tools.json` nêu mọi dịch vụ đèn có thể liên kết, dù đã liên kết hay chưa, cùng mọi trường của mọi lệnh đọc và ghi (khoảng 7,8 KB của yêu cầu gửi mô hình). Bật thì chỉ nêu các dịch vụ đã liên kết: mã của chúng trong enum `service`, dòng của chúng trong danh sách đọc và ghi, và chỉ các trường những dòng đó nêu (luôn có `service`, `what`, `action`, `send_id`, `said`). Hàm đọc hay ghi mà không dịch vụ đã liên kết nào có thì bị bỏ, nên khi chưa liên kết gì giọng nói chỉ được đưa `services_connected`, hàm này vẫn nói đèn có thể liên kết những gì. File được ghi lúc khởi động và ghi lại sau mỗi lần liên kết, huỷ liên kết và xoá hết trên socket quản trị, mỗi lần một lượt ghi dưới một khoá (danh sách mới nhất luôn thắng, file không bao giờ bị ghi dở); giọng nói đọc nó cho mỗi yêu cầu, nên liên kết có hiệu lực từ lượt sau. Đo offline trên lượt nói của sản phẩm: 49.064 B với mọi dịch vụ, 46.522 B với Gmail và Lịch, 45.539 B chỉ với Gmail, 43.249 B khi chưa liên kết gì. **Tắt trong mọi máy sản phẩm cho đến khi đạt một điều kiện riêng tư (bài đọc #6476):** file được khai báo cho mọi yêu cầu, dù ai nói, nên khi bật, dòng của khách, của phòng, dòng bị giữ, tin nhắn từ ứng dụng và lượt theo lịch đều thấy mã các dịch vụ đã liên kết, trong khi "Giọng nói được cho biết những gì đã liên kết" chỉ cho dòng của chủ biết. Chỉ bật sau khi các dòng không phải của chủ được đưa toàn bộ danh mục (hoặc chỉ `services_connected`), hoặc sau khi người phụ trách bộ nhớ và riêng tư chấp nhận bằng văn bản rằng tên dịch vụ đã liên kết đến mọi dòng, và dòng này nói rõ điều đó |
 | `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
 | `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
@@ -181,7 +177,7 @@ qua và ở trạng thái inactive. Ba unit sản phẩm, `lamp-services.service
 `lamp-voice.service`, mỗi unit đặt `LAMP_SERVICES=on`: đã đọc thử trên
 lamp-9adf bằng chính các binary của bản 9928 ngày 4/11. Một drop-in đặt
 `LAMP_SERVICES=off` sẽ tắt chúng. Từ ngày 4/11 `lamp-services.service` còn đặt
-`LAMP_SERVICES_WRITE=on`, và `lamp-voice.service` đặt `LAMP_SAME_VOICE_MODEL`
+`lamp-voice.service` đặt `LAMP_SAME_VOICE_MODEL`
 (CAM++, được ghim trong `deploy/product/models.json`) cùng
 `LAMP_SAME_VOICE_FOR=services`, nên một lệnh "send" và một lần đọc đầy đủ có
 mẫu giọng, chỉ được tạo cho các dịch vụ; mọi luật của cuộc trò chuyện không
@@ -194,7 +190,7 @@ khi không có mẫu giọng, mọi lần gửi trên lamp-9adf
 đều bị từ chối vì giọng ([switches.md](../switches.md)). Khi thư mục của giọng
 nói thiếu mô hình hoặc `lamp-same-voice`, phần kiểm tra tắt sau ba lần khởi
 động (`MOST_UNREADY`), và mọi lần gửi bị từ chối, mọi lần đọc đều ngắn gọn,
-như trước. Một drop-in đặt `LAMP_SERVICES_WRITE=off` chỉ để lại việc đọc. Một đèn được cập nhật bởi một `lamp-update`
+như trước.  Một đèn được cập nhật bởi một `lamp-update`
 cũ hơn bản cài `lamp-services` sẽ chưa có thư mục tools cho tới lần chuyển bản
 kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch vụ.
 
@@ -320,7 +316,7 @@ backend của đèn, không bao giờ đến Google).
 
 | Code | Tên | Host | Đọc (`what`) | Ghi (`action`) |
 |---|---|---|---|---|
-| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (mật khẩu ứng dụng); `gmail.googleapis.com` (đăng nhập Google) | `recent {count}`, `search {query}`, `drafts {count}` (chỉ mật khẩu ứng dụng), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (chỉ mật khẩu ứng dụng); với `LAMP_GMAIL_DRAFT_EDITS=on`, `update_draft {draft_id, to, cc, subject, text}` và `delete_draft {draft_id}` (chỉ mật khẩu ứng dụng) |
+| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (mật khẩu ứng dụng); `gmail.googleapis.com` (đăng nhập Google) | `recent {count}`, `search {query}`, `drafts {count}` (chỉ mật khẩu ứng dụng), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (chỉ mật khẩu ứng dụng); `update_draft {draft_id, to, cc, subject, text}` và `delete_draft {draft_id}` (chỉ mật khẩu ứng dụng) |
 | `gmail-app` | Gmail with Google sign-in | `gmail.googleapis.com` | không có: nó chỉ gửi | `send_mail {to, cc, subject, text}` |
 | `google_calendar` | Google Calendar | `www.googleapis.com` | `events {from, to, calendar, count}` | `create_event {title, start, end, calendar, attendees, text}` |
 | `google_drive` | Google Drive | `www.googleapis.com` | `files {query, count}`, `file {id}`, `text {id}` | `create_doc {title, text}`, `create_sheet {title, rows}`, `create_file {title, text}`: một tệp mới trong My Drive |
@@ -410,7 +406,7 @@ bao giờ đến `gmail.googleapis.com`, nơi từ chối nó, và token của �
 không bao giờ đến IMAP hay SMTP. Cả hai loại giữ mọi luật dưới đây: cùng câu
 trả lời `service_read` và giới hạn, thư bảo mật được che trong lần đọc của
 chính bạn và bị bỏ ra khỏi lần đọc của một kỹ năng tự tạo, chỉ ghi khi có câu
-"send" nói ra cùng `LAMP_SERVICES_WRITE`, chỉ câu nghe được của chủ, không
+"send" nói ra, chỉ câu nghe được của chủ, không
 giữ gì.
 
 **Mật khẩu ứng dụng:**
@@ -493,7 +489,7 @@ giữ gì.
   `draft_id` là id của bản nháp mới trong Drafts, lấy từ
   `[APPENDUID <validity> <uid>]` của `APPEND` (UIDPLUS, RFC 4315; bỏ đi khi
   máy chủ không nêu), để bản nháp có thể được đổi hay xoá sau đó
-  (`LAMP_GMAIL_DRAFT_EDITS`) và bản ghi dịch vụ của nó giữ nó làm id kết
+  (`update_draft`, `delete_draft`) và bản ghi dịch vụ của nó giữ nó làm id kết
   quả; một `APPEND` bị từ chối là "not saved: Gmail couldn't be reached". `next` của bước chuẩn bị
   nói "Nothing is saved yet. Read read_back to the person in full; save the
   draft only if they agree, in any words."
@@ -848,8 +844,8 @@ câu trả lời được đọc dưới dạng `application/json` hoặc `text/
   đổi ai được xem nó) bị từ chối trước khi đọc lại, và cả một tool được phép
   mà đối số mang `archived`, `in_trash`, `is_archived` hay `trashed` ở bất kỳ
   độ sâu nào (`mcp::WRITE_KEYS_REFUSED`). Một lần ghi được phép vẫn được đọc
-  lại với tool và đích của nó, và chỉ gửi khi chủ nói "send", sau
-  `LAMP_SERVICES_WRITE`. Các dịch vụ MCP khác không có danh sách như vậy.
+  lại với tool và đích của nó, và chỉ gửi khi chủ nói "send".
+  Các dịch vụ MCP khác không có danh sách như vậy.
 
 ## Đọc
 
@@ -1103,7 +1099,7 @@ left out". Mọi dịch vụ khác cũng vậy.
 
 ## Ghi: đọc lại, rồi một lời đồng ý nói ra
 
-Tắt trừ khi `LAMP_SERVICES_WRITE=on`. Hai pha (`writes.rs`):
+Hai pha (`writes.rs`):
 
 1. **`service_write` không có `send_id`** kiểm tra những gì được yêu cầu, giữ
    nó trong bộ nhớ và trả lời `{"read_back", "send_id", "sent": false, "next"}`.
@@ -1263,12 +1259,9 @@ cách Google nói (`ACCESS_TOKEN_SCOPE_INSUFFICIENT` hoặc
 đó sau "not sent: " (với một dịch vụ không có trong bảng, `<what>` là "make
 this change"). Mọi 401 hoặc 403 khác giữ lời của nó.
 
-### Đổi hoặc huỷ một sự kiện lịch (`LAMP_CALENDAR_EDITS`)
+### Đổi hoặc huỷ một sự kiện lịch
 
-Tắt trừ khi `LAMP_CALENDAR_EDITS=on` và `LAMP_SERVICES_WRITE=on` trong
-`lamp-services` (cả hai bật trong `lamp-services.service` của sản phẩm từ
-11/11; một drop-in đặt `LAMP_CALENDAR_EDITS=off` sẽ tắt nó). Khi bật,
-các action của Google Calendar trong `tools.json` thêm `update_event
+Các action của Google Calendar trong `tools.json` thêm `update_event
 {event_id, title, start, end, text, calendar}` và `delete_event {event_id,
 calendar}` (`writes::CALENDAR_EDITS`), và `service_write` nhận một
 `event_id`: id mà một lần đọc lịch hoặc một lần tạo đưa ra (một
@@ -1331,7 +1324,7 @@ ghi không còn chỗ cho chúng trong 1.024 byte mà liên kết của nó nh�
   it's no longer there, and offer to create it again with create_event."
   (sau "not sent: " ở một lần gửi). Không gì được giữ.
 
-### Tìm một sự kiện để dời hay huỷ (`LAMP_CALENDAR_EVENT_SEARCH`)
+### Tìm một sự kiện để dời hay huỷ
 
 Dòng C132 của bảng theo dõi. Một sự kiện được tạo trong một cuộc nói chuyện
 trước không có `event_id` trong cuộc nói chuyện, nên "huỷ lịch nha sĩ của
@@ -1340,11 +1333,9 @@ nào: nó liệt kê các sự kiện kế tiếp từ lúc bắt đầu, nhiề
 `LAMP_SERVICE_READ_IDS_KEPT` chỉ giữ 5 cái đầu. Một sự kiện cách vài tuần,
 hay nằm sau một ngày bận, không bao giờ có trong danh sách.
 
-Tắt trừ khi `LAMP_CALENDAR_EVENT_SEARCH=on` và `LAMP_CALENDAR_EDITS=on`
-trong `lamp-services` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn).
-Khi bật, một lần đọc `events` của Google Calendar có thể mang `query`, lời
+Một lần đọc `events` của Google Calendar có thể mang `query`, lời
 của người đó (một dòng, nhiều nhất 300 ký tự, như tìm kiếm của Gmail và
-Drive), được hỏi bằng `q` của chính Calendar (`reads::plan_with`):
+Drive), được hỏi bằng `q` của chính Calendar (`reads::plan`):
 
 - **Một khoảng thời gian có giới hạn.** Từ `from` được hỏi, hoặc bây giờ,
   không sớm hơn một ngày trước (`reads::EVENT_SEARCH_BACK_SECS`), đến `to`
@@ -1370,14 +1361,11 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan_with`):
   và thời gian được giữ hay được nói. Lời đó chỉ đến lịch đã liên kết của
   chính chủ đèn, và không có gì mới được lưu.
 
-### Đổi hoặc xoá một bản nháp Gmail đã lưu (`LAMP_GMAIL_DRAFT_EDITS`)
+### Đổi hoặc xoá một bản nháp Gmail đã lưu
 
 Trên đèn của một người thử ngày 11/11, câu "thêm địa chỉ của tôi và 'mặc gì
 đó thoải mái'" cho một bản nháp đèn đã lưu chỉ chuẩn bị được một bản nháp
-thứ hai, để bản cũ vẫn nằm trong Drafts. Tắt trừ khi
-`LAMP_GMAIL_DRAFT_EDITS=on` và `LAMP_SERVICES_WRITE=on` trong
-`lamp-services` (tắt trong sản phẩm cho đến lần kiểm tra trên đèn). Khi bật,
-các action của Gmail trong `tools.json` thêm `update_draft {draft_id, to,
+thứ hai, để bản cũ vẫn nằm trong Drafts. Các action của Gmail trong `tools.json` thêm `update_draft {draft_id, to,
 cc, subject, text}` và `delete_draft {draft_id}`
 (`writes::GMAIL_DRAFT_EDITS`), và `service_write` nhận một `draft_id`. Mô tả
 của hàm ghi liệt kê Gmail là `send_mail, save_draft, update_draft,
@@ -2328,7 +2316,7 @@ a linked service or make its approved write". Mọi cgroup khác
 **Những gì `lamp-services` kiểm tra,** theo thứ tự. Lời từ chối không nêu
 người nhận hay nội dung:
 
-1. `LAMP_SKILL_WRITES=on` và `LAMP_SERVICES_WRITE=on`.
+1. `LAMP_SKILL_WRITES=on`.
 2. Không bị đăng xuất: sau một lần xoá (đăng xuất, huỷ ghép đôi hay đặt
    lại), không lần ghi nào của kỹ năng được gửi cho đến khi một dịch vụ được
    liên kết lại, kể cả khi việc xoá thất bại. Điều này được giữ trong bộ
@@ -3107,7 +3095,7 @@ mục kỹ năng), được định tuyến đến `call.sock` của nó và kh�
 không bao giờ lấy từ thư mục của executive hay của một kỹ năng.
 
 - **`services_connected {}`**: `{"connected": [{"service", "name",
-  "account", "expired"}], "writes": <LAMP_SERVICES_WRITE>}`. Mô tả của nó nêu
+  "account", "expired"}], "writes": true}`. Mô tả của nó nêu
   mỗi dịch vụ đèn liên kết được, theo tên trong catalogue, mỗi tên một lần
   ("The lamp can link only: Gmail, Gmail with Google sign-in, Google
   Calendar, …, Notion."), và bảo mô hình: "If the person names a service not
@@ -3386,7 +3374,7 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
   `tools.json` cũng nói như vậy. Một bản nháp Gmail `done` (`save_draft` hay
   `update_draft`) không bao giờ được lưu thêm một bản bên cạnh bản cũ. Khi
   `tools.json` của lamp-services liệt kê `update_draft`
-  (`LAMP_GMAIL_DRAFT_EDITS=on`, công tắc riêng của lamp-services, nên voice
+  (như khi Gmail được liên kết, nên voice
   đọc nó từ chính lời mô tả của hàm ghi mỗi lần đọc các hàm), nó bị từ chối
   kèm cách đổi nó, `redo::DRAFT_DONE`: "call service_write with action
   update_draft (or delete_draft) and from_record set to its key, giving only
@@ -3402,7 +3390,7 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
   là của bản ghi trừ khi lệnh gọi đưa, và chỉ những gì lệnh gọi đưa được
   đặt lên; không điền gì khác từ bản ghi. Sau đó dịch vụ đọc sự kiện, đọc
   lại thay đổi và chỉ gửi khi được đồng ý, như mọi lệnh sửa ("Đổi hoặc huỷ
-  một sự kiện lịch", ở trên, khi bật `LAMP_CALENDAR_EDITS`). Một bản ghi
+  một sự kiện lịch", ở trên). Một bản ghi
   không có `result_id` bị từ chối: "Not done: that record keeps no event id,
   so the event can't be found from it. …" (`NO_EVENT_ID`). Mô tả của
   `from_record` nói điều này trong một câu.
@@ -3671,7 +3659,6 @@ later." khi có người đến, và các dòng được nói; mỗi lần một
 lượt cùng đến hạn được nói lần lượt, cách nhau một phút; một lượt xếp hàng sau
 lượt khác bỏ qua khi hết giờ của chính nó). `-p lamp-update` (unit được
 cài với `LAMP_SERVICES=on` trong đó, như trong `lamp-cloud.service` và
-`lamp-voice.service`, `LAMP_SERVICES_WRITE=on` chỉ trong
-`lamp-services.service`, `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
+`lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
 trong `lamp-voice.service`, không có `--enable`, hash của kế hoạch reset) và `-p lamp-setup`
 (`tests/it/reset.rs`).

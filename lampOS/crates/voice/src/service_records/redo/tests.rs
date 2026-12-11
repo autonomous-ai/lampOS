@@ -458,7 +458,7 @@ fn names_no_draft_function(told: &str) {
 /// beside it. A saved draft's record keeps its id in Drafts (the save's
 /// `draft_id`) as its result id; a redo of it is refused, nothing prepared
 /// or linked. While lamp-services lists `update_draft` the refusal gives
-/// that way; otherwise (`LAMP_GMAIL_DRAFT_EDITS` off, the product) it names
+/// that way; otherwise (draft edits not listed) it names
 /// no action the lamp doesn't have.
 #[test]
 fn a_saved_draft_keeps_its_id_and_is_never_saved_again_from_its_record() {
@@ -577,8 +577,7 @@ fn a_saved_draft_with_no_draft_id_is_refused() {
 }
 
 /// `from_record`'s description names a saved draft's change only when
-/// lamp-services' `tools.json` lists `update_draft`
-/// (`LAMP_GMAIL_DRAFT_EDITS`), and still fits the link's most.
+/// lamp-services' `tools.json` lists `update_draft`, and still fits the link's most.
 #[test]
 fn the_field_names_draft_edits_only_when_listed() {
     assert!(DESCRIPTION.ends_with(TOLD_LAST));
@@ -590,15 +589,12 @@ fn the_field_names_draft_edits_only_when_listed() {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write_for(
-            &dir,
-            lamp_services::tools::Edits {
-                calendar: true,
-                drafts,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        lamp_services::tools::write(&dir).unwrap();
+        // A list with no draft edits: Gmail not linked.
+        if !drafts {
+            lamp_services::tools::write_linked(&dir, Some(&["google_calendar".to_owned()]))
+                .unwrap();
+        }
         let offered = crate::services::tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let write = offered.iter().find(|tool| tool.name == WRITE).unwrap();

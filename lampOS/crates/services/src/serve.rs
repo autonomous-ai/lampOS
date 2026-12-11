@@ -328,8 +328,6 @@ pub struct Services<H, M> {
     pub mail: M,
     /// For refresh; without it an OAuth token is used until it expires.
     pub backend: Option<Backend>,
-    /// `LAMP_SERVICES_WRITE=on`.
-    pub write_on: bool,
     /// `LAMP_SKILL_READS=on`: `lamp-skills` may call the tools' socket, for
     /// `service_read` alone ([`Services::skill_tool`]).
     pub skill_reads: bool,
@@ -363,22 +361,11 @@ pub struct Services<H, M> {
     /// The fixed-write runs that sent, the latest [`FIXED_RUNS_KEPT`]: one
     /// send a run.
     fixed_runs: Mutex<std::collections::VecDeque<String>>,
-    /// `LAMP_CALENDAR_EDITS=on`: a Google Calendar event may be changed or
-    /// cancelled by its id, read back and sent as any write.
-    pub calendar_edits: bool,
-    /// `LAMP_CALENDAR_EVENT_SEARCH=on` (tracker row C132), with
-    /// [`Services::calendar_edits`]: a Google Calendar `events` read may
-    /// search by the person's words over a bounded window
-    /// (`reads::plan_with`).
-    pub calendar_event_search: bool,
-    /// `LAMP_GMAIL_DRAFT_EDITS=on`: a saved Gmail draft may be changed or
-    /// deleted by its id, read back and saved as any draft.
-    pub draft_edits: bool,
     pub desk: Desk,
     /// `LAMP_SERVICES_LINKED_TOOLS=on` (#6218): the voice's tools folder,
     /// whose `tools.json` names only the linked services, written again on
     /// each link, unlink and wipe ([`crate::tools::write_linked`]).
-    pub linked_tools: Option<(std::path::PathBuf, crate::tools::Edits)>,
+    pub linked_tools: Option<std::path::PathBuf>,
     /// Held from reading what is linked to the file's rename, so admin
     /// calls on other threads never write a list older than one already
     /// written, nor share the temporary file (Jarvis's P3 on #6476).
@@ -525,13 +512,12 @@ fn scrub_mail(items: &mut [MailItem], entry: &Entry) {
 }
 
 impl<H: Http, M: Mail> Services<H, M> {
-    pub fn new(store: Store, http: H, mail: M, backend: Option<Backend>, write_on: bool) -> Self {
+    pub fn new(store: Store, http: H, mail: M, backend: Option<Backend>) -> Self {
         Services {
             store,
             http,
             mail,
             backend,
-            write_on,
             skill_reads: false,
             skill_writes: false,
             skills_dir: std::path::PathBuf::from(skill_writes::SKILLS_DIR),
@@ -542,9 +528,6 @@ impl<H: Http, M: Mail> Services<H, M> {
             run_held: Mutex::new(None),
             skill_write_agent: false,
             fixed_runs: Mutex::new(std::collections::VecDeque::new()),
-            calendar_edits: false,
-            calendar_event_search: false,
-            draft_edits: false,
             linked_tools: None,
             linked_tools_write: Mutex::new(()),
             desk: Desk::default(),
@@ -1005,38 +988,16 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
     }
 
-    /// With `LAMP_CALENDAR_EDITS` as `on` gives it.
-    pub fn with_calendar_edits(mut self, on: bool) -> Self {
-        self.calendar_edits = on;
-        self
-    }
-
-    /// With `LAMP_CALENDAR_EVENT_SEARCH` as `on` (and calendar edits) gives it.
-    pub fn with_calendar_event_search(mut self, on: bool) -> Self {
-        self.calendar_event_search = on;
-        self
-    }
-
-    /// With `LAMP_GMAIL_DRAFT_EDITS` as `on` gives it.
-    pub fn with_draft_edits(mut self, on: bool) -> Self {
-        self.draft_edits = on;
-        self
-    }
-
     /// With `LAMP_SKILL_READS` as `on` gives it.
     pub fn with_skill_reads(mut self, on: bool) -> Self {
         self.skill_reads = on;
         self
     }
 
-    /// With `LAMP_SERVICES_LINKED_TOOLS` as `on` gives it: the voice's
-    /// tools in `dir` name only the linked services, written now.
-    pub fn with_linked_tools(
-        mut self,
-        dir: std::path::PathBuf,
-        edits: crate::tools::Edits,
-    ) -> Self {
-        self.linked_tools = Some((dir, edits));
+    /// The voice's tools in `dir` name only the linked services, written
+    /// now and again as they change.
+    pub fn with_linked_tools(mut self, dir: std::path::PathBuf) -> Self {
+        self.linked_tools = Some(dir);
         self.write_linked_tools();
         self
     }
@@ -1045,7 +1006,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// [`Services::linked_tools`]; the journal says a failure, and the
     /// last file stays.
     pub fn write_linked_tools(&self) {
-        let Some((dir, edits)) = &self.linked_tools else {
+        let Some(dir) = &self.linked_tools else {
             return;
         };
         // A poisoned lock still guards the write: the file is whole either way.
@@ -1059,7 +1020,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             .iter()
             .filter_map(|linked| linked["code"].as_str().map(str::to_owned))
             .collect();
-        match crate::tools::write_linked(dir, *edits, Some(&linked)) {
+        match crate::tools::write_linked(dir, Some(&linked)) {
             Ok(()) => eprintln!(
                 "lamp-services: the voice's tools name {} linked service(s)",
                 linked.len()
@@ -1442,9 +1403,6 @@ impl<H: Http, M: Mail> Services<H, M> {
                 skill_writes::ENVIRONMENT
             ));
         }
-        if !self.write_on {
-            return refused("writing to services is off on this lamp".into());
-        }
         if self.signed_out.load(Ordering::SeqCst) {
             return refused("not sent: the lamp is signed out".into());
         }
@@ -1567,7 +1525,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 })
             })
             .collect();
-        json!({"connected": connected, "writes": self.write_on})
+        json!({"connected": connected, "writes": true})
     }
 
     /// The code a call naming `asked` reaches: `asked` itself, except that
@@ -2101,14 +2059,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                 }
             });
         }
-        let plan = reads::plan_with(
-            service.code,
-            args,
-            &entry,
-            crate::now_secs(),
-            self.calendar_event_search,
-        )
-        .map_err(|why| (Stage::Asked, why))?;
+        let plan = reads::plan(service.code, args, &entry, crate::now_secs())
+            .map_err(|why| (Stage::Asked, why))?;
         self.read_planned(service, &entry, plan, asker)
             .await
             .map(|quoted| reads::drive_none_told(service.code, args, quoted))
@@ -2212,19 +2164,8 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// prepares it: a read-back too long for the voice's one note
     /// ([`run_read_back_room`]) is refused before it is held.
     async fn write_for(&self, args: &Value, run: Option<&str>) -> Result<Value, String> {
-        if !self.write_on {
-            return Err("writing to services is off on this lamp".into());
-        }
         let args = &self.gmail_args(args);
         let Some(send_id) = args.get("send_id").and_then(Value::as_str) else {
-            let edit = args
-                .get("service")
-                .and_then(Value::as_str)
-                .and_then(|asked| self.named(asked))
-                .is_some_and(|service| writes::is_calendar_edit(service.code, args));
-            if edit && !self.calendar_edits {
-                return Err(writes::EDITS_OFF.into());
-            }
             let (service, entry) = self.linked(args).await?;
             // Refused before it is prepared or held, and nothing is asked of
             // the service, when the link's own scopes don't allow it.
@@ -2233,10 +2174,10 @@ impl<H: Http, M: Mail> Services<H, M> {
             }
             let mut pending = if service.mcp.is_some() {
                 self.mcp_prepare(service, &entry, args).await?
-            } else if self.draft_edits && writes::is_draft_edit(service.code, args) {
+            } else if writes::is_draft_edit(service.code, args) {
                 // Read back from the draft as Drafts has it now, by its id
                 // in Drafts alone; one gone is told so here, before
-                // anything is held. Off, the action is unknown, as before.
+                // anything is held.
                 if entry.oauth() || service.code != "gmail" {
                     return Err(writes::NO_DRAFT_EDITS.into());
                 }
@@ -2391,7 +2332,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         // An event a write made: its id, so it can be changed or cancelled later.
         let mut event_id = None;
         // A draft a write saved: its id in Drafts, so it can be changed or
-        // deleted later (`LAMP_GMAIL_DRAFT_EDITS`).
+        // deleted later (`update_draft`, `delete_draft`).
         let mut draft_id = None;
         match pending.action {
             // `gmail-app` is a Google sign-in only: never over SMTP.
@@ -3015,7 +2956,7 @@ mod tests {
             .block_on(future)
     }
 
-    fn services(dir: &std::path::Path, body: &str, write_on: bool) -> Services<FakeHttp, FakeMail> {
+    fn services(dir: &std::path::Path, body: &str) -> Services<FakeHttp, FakeMail> {
         let inbox = vec![
             MailItem {
                 id: "1".into(),
@@ -3047,7 +2988,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            write_on,
         )
         .with_skills_dir(dir.join("skills"))
     }
@@ -3099,7 +3039,7 @@ mod tests {
             SKILLS_ASKER_CGROUP
         ));
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]", true);
+        let services = services(dir.path(), "[]");
         assert!(!services.skill_reads);
         assert!(services.with_skill_reads(true).skill_reads);
     }
@@ -3110,9 +3050,9 @@ mod tests {
     fn lamp_control_calls_only_with_the_switch_on() {
         let dir = tempfile::tempdir().unwrap();
         let control = "0::/lampos.slice/lampos-parts.slice/lamp-control.service\n";
-        let off = services(dir.path(), "[]", true);
+        let off = services(dir.path(), "[]");
         assert!(!off.run_caller(Door::Tools, control));
-        let on = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let on = services(dir.path(), "[]").with_skill_tasks(true);
         assert!(on.run_caller(Door::Tools, control));
         assert!(!on.run_caller(Door::Admin, control));
         for other in [
@@ -3144,10 +3084,10 @@ mod tests {
             "name": "GEMINI_API_KEY", "value": "test-value-123"})
         .to_string();
         assert!(!format!("{:?}", parse_admin(&set).unwrap()).contains("test-value-123"));
-        let off = services(dir.path(), "[]", true);
+        let off = services(dir.path(), "[]");
         let (answer, _) = run(off.admin(&set));
         assert_eq!(answer["error"], skill_secrets::OFF);
-        let on = services(dir.path(), "[]", true).with_skill_secrets(true);
+        let on = services(dir.path(), "[]").with_skill_secrets(true);
         let (answer, said) = run(on.admin(&set));
         assert_eq!(answer["ok"], true, "{answer}");
         assert_eq!(answer["result"]["set"], json!(["GEMINI_API_KEY"]));
@@ -3190,7 +3130,7 @@ mod tests {
     #[test]
     fn a_skill_run_reads_by_its_grant() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let services = services(dir.path(), "[]").with_skill_tasks(true);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3345,7 +3285,7 @@ mod tests {
     #[test]
     fn a_skill_runs_call_goes_to_the_linked_code_of_its_pair() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true).with_skill_tasks(true);
+        let services = services(dir.path(), "{}").with_skill_tasks(true);
         let read = |service: &str, what: &str| {
             run(services.run_tool(&run_line(
                 tools::READ,
@@ -3402,7 +3342,7 @@ mod tests {
     #[test]
     fn a_skill_runs_write_is_held_for_the_yes_and_counted_when_sent() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let services = services(dir.path(), "[]").with_skill_tasks(true);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3473,7 +3413,7 @@ mod tests {
     #[test]
     fn a_skill_runs_write_too_long_to_read_back_is_refused_with_its_room() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let services = services(dir.path(), "[]").with_skill_tasks(true);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3539,7 +3479,7 @@ mod tests {
         let draft = json!({"service":"gmail","action":"send_mail","to":["mom@home.test"],
             "subject":"Dinner","text":"Home by 7"});
         // Off: a run's read keeps nothing, and the voice's call is refused.
-        let off = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let off = services(dir.path(), "[]").with_skill_tasks(true);
         link(&off);
         assert_eq!(
             run(off.run_tool(&named(tools::READ, read.clone())))["ok"],
@@ -3549,7 +3489,7 @@ mod tests {
             run(off.tool(&since(0))),
             json!({"ok": false, "error": run_calls::OFF})
         );
-        let on = services(dir.path(), "[]", true)
+        let on = services(dir.path(), "[]")
             .with_skill_tasks(true)
             .with_run_calls(true);
         link(&on);
@@ -3632,7 +3572,7 @@ mod tests {
     fn only_the_voice_pulls_run_calls() {
         let dir = tempfile::tempdir().unwrap();
         let since = json!({"op":"call","name":run_calls::CALL,"args":{"after":0}}).to_string();
-        let on = services(dir.path(), "[]", true)
+        let on = services(dir.path(), "[]")
             .with_skill_tasks(true)
             .with_skill_reads(true)
             .with_run_calls(true);
@@ -3684,9 +3624,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let waiting = json!({"op":"call","name":RUN_WAITING,"args":{}}).to_string();
         // Off: no such call.
-        let off = services(dir.path(), "[]", true);
+        let off = services(dir.path(), "[]");
         assert_eq!(run(off.tool(&waiting))["ok"], false);
-        let services = services(dir.path(), "[]", true).with_skill_tasks(true);
+        let services = services(dir.path(), "[]").with_skill_tasks(true);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3798,7 +3738,7 @@ mod tests {
                 let _ = std::fs::remove_file(&asks);
             }
         };
-        let mut on = services(dir.path(), "[]", true)
+        let mut on = services(dir.path(), "[]")
             .with_skill_tasks(true)
             .with_task_no_yes(true);
         on.spoken_asks = asks.clone();
@@ -3835,7 +3775,7 @@ mod tests {
         }
         // The switch off: the mark and the record change nothing.
         let off_dir = tempfile::tempdir().unwrap();
-        let mut off = services(off_dir.path(), "[]", true).with_skill_tasks(true);
+        let mut off = services(off_dir.path(), "[]").with_skill_tasks(true);
         off.spoken_asks = asks.clone();
         run(off.admin(&link()));
         keep(Some("mail-count"));
@@ -3850,7 +3790,7 @@ mod tests {
     #[test]
     fn a_skill_may_only_read() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "[]", true).with_skill_reads(true);
+        let services = services(dir.path(), "[]").with_skill_reads(true);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -3960,7 +3900,7 @@ mod tests {
     #[test]
     fn set_checks_gmail_login_and_keeps_nothing_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", false);
+        let services = services(dir.path(), "{}");
         let gmail = |pass: &str| {
             set_line(
                 "gmail",
@@ -4004,8 +3944,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tools_dir = dir.path().join("t");
         std::fs::create_dir_all(&tools_dir).unwrap();
-        let services = services(dir.path(), "{}", false)
-            .with_linked_tools(tools_dir.clone(), crate::tools::Edits::default());
+        let services = services(dir.path(), "{}").with_linked_tools(tools_dir.clone());
         run(services.admin(&set_line(
             "github",
             json!({"auth_type":"oauth","access_token":"t"}),
@@ -4028,7 +3967,7 @@ mod tests {
         assert!(!tools_dir.join(".tools.json").exists());
     }
 
-    /// With `LAMP_SERVICES_LINKED_TOOLS=on` (#6218), the voice's tools name
+    /// The voice's tools (#6218) name
     /// only what is linked: written at start, again on a link, an unlink
     /// and a wipe; a refused link leaves them as they were.
     #[test]
@@ -4036,8 +3975,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tools_dir = dir.path().join("t");
         std::fs::create_dir_all(&tools_dir).unwrap();
-        let services = services(dir.path(), "{}", false)
-            .with_linked_tools(tools_dir.clone(), crate::tools::Edits::default());
+        let services = services(dir.path(), "{}").with_linked_tools(tools_dir.clone());
         let offered = || -> Vec<String> {
             let file = std::fs::read_to_string(tools_dir.join(crate::tools::CATALOG_FILE)).unwrap();
             let catalog: Value = serde_json::from_str(&file).unwrap();
@@ -4179,7 +4117,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            false,
         )
         .with_skill_reads(true);
         run(services.admin(&set_line(
@@ -4265,7 +4202,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            false,
         );
         run(services.admin(&set_line(
             "gmail",
@@ -4299,7 +4235,7 @@ mod tests {
     #[test]
     fn reads_are_quoted_and_security_mail_is_masked() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), r#"[{"title":"Fix planted-tok-4710"}]"#, false);
+        let services = services(dir.path(), r#"[{"title":"Fix planted-tok-4710"}]"#);
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -4376,7 +4312,7 @@ mod tests {
     #[test]
     fn a_link_with_no_end_is_kept_until_its_service_refuses_it() {
         let dir = tempfile::tempdir().unwrap();
-        let mut services = services(dir.path(), "[]", false);
+        let mut services = services(dir.path(), "[]");
         let github = json!({"auth_type":"oauth","access_token":"gho_planted"});
         let read = read_line(json!({"service":"github","what":"issues","repo":"o/r"}));
         let expired = |services: &Services<FakeHttp, FakeMail>| {
@@ -4477,7 +4413,6 @@ mod tests {
             },
             FakeMail::default(),
             None,
-            true,
         );
         let (answer, _) = run(services.admin(&set_line(
             "slack",
@@ -4656,19 +4591,6 @@ mod tests {
         );
         // Once only.
         assert_eq!(run(services.tool(&send("send")))["ok"], false);
-        // Off, nothing is read back or called.
-        let off = Services::new(
-            Store(dir.path().join("s")),
-            FakeMcp::default(),
-            FakeMail::default(),
-            None,
-            false,
-        );
-        assert_eq!(
-            run(off.tool(&ask))["error"],
-            "writing to services is off on this lamp"
-        );
-        assert!(off.http.calls.lock().unwrap().is_empty());
     }
 
     fn skill_write_line(skill: &str, write: &Value) -> String {
@@ -4708,7 +4630,7 @@ mod tests {
 
     fn approved(dir: &std::path::Path) -> Services<FakeHttp, FakeMail> {
         put_on(dir, "arrive-mail", "1");
-        let on = services(dir, "{}", true).with_skill_writes(true);
+        let on = services(dir, "{}").with_skill_writes(true);
         run(on.admin(&app_password_gmail("me@home.test")));
         let yes = run(on.tool(&approve_line("arrive-mail", &[arrival_mail()])));
         assert_eq!(yes["result"]["approved"], 1, "{yes}");
@@ -4721,7 +4643,7 @@ mod tests {
     fn the_apps_yes_approves_a_skills_writes() {
         let dir = tempfile::tempdir().unwrap();
         put_on(dir.path(), "arrive-mail", "1");
-        let on = services(dir.path(), "{}", true).with_skill_writes(true);
+        let on = services(dir.path(), "{}").with_skill_writes(true);
         run(on.admin(&app_password_gmail("me@home.test")));
         let line = skill_write_line("arrive-mail", &arrival_mail());
         assert_eq!(run(on.skill_tool(&line))["error"], skill_writes::WAITING);
@@ -4743,7 +4665,7 @@ mod tests {
     fn a_yes_naming_its_package_approves_only_that_package() {
         let dir = tempfile::tempdir().unwrap();
         put_on(dir.path(), "arrive-mail", "1");
-        let on = services(dir.path(), "{}", true).with_skill_writes(true);
+        let on = services(dir.path(), "{}").with_skill_writes(true);
         run(on.admin(&app_password_gmail("me@home.test")));
         let said_to =
             skill_writes::installed_package(&dir.path().join("skills"), "arrive-mail").unwrap();
@@ -4779,7 +4701,7 @@ mod tests {
     fn whether_a_skills_writes_are_approved_is_told_to_the_voice_alone() {
         let dir = tempfile::tempdir().unwrap();
         put_on(dir.path(), "arrive-mail", "1");
-        let on = services(dir.path(), "{}", true).with_skill_writes(true);
+        let on = services(dir.path(), "{}").with_skill_writes(true);
         run(on.admin(&app_password_gmail("me@home.test")));
         let package =
             skill_writes::installed_package(&dir.path().join("skills"), "arrive-mail").unwrap();
@@ -4822,7 +4744,7 @@ mod tests {
             json!({"on": true, "approved": false})
         );
         // Off: refused.
-        let off = services(dir.path(), "{}", true);
+        let off = services(dir.path(), "{}");
         assert_eq!(
             run(off.tool(&ask(&[arrival_mail()], &package)))["ok"],
             false
@@ -4837,7 +4759,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let line = skill_write_line("arrive-mail", &arrival_mail());
         // Put on but no yes: waiting for the owner's.
-        let waiting = services(dir.path(), "{}", true).with_skill_writes(true);
+        let waiting = services(dir.path(), "{}").with_skill_writes(true);
         run(waiting.admin(&app_password_gmail("me@home.test")));
         assert_eq!(
             run(waiting.skill_tool(&line))["error"],
@@ -5038,7 +4960,7 @@ mod tests {
         let line = skill_write_line("arrive-mail", &arrival_mail());
         let on = approved(dir.path());
         // Its switch off: the door's own refusal, nothing approved or sent.
-        let off = services(dir.path(), "{}", true).with_skill_reads(true);
+        let off = services(dir.path(), "{}").with_skill_reads(true);
         assert_eq!(run(off.skill_tool(&line))["error"], SKILL_READS_ONLY);
         assert!(
             run(off.tool(&approve_line("arrive-mail", &[arrival_mail()])))["error"]
@@ -5046,15 +4968,7 @@ mod tests {
                 .unwrap()
                 .contains("LAMP_SKILL_WRITES")
         );
-        // Writes off on the lamp.
-        let writes_off = services(dir.path(), "{}", false).with_skill_writes(true);
-        assert_eq!(
-            run(writes_off.skill_tool(&line))["error"],
-            "writing to services is off on this lamp"
-        );
-        for service in [&off, &writes_off] {
-            assert!(service.mail.sent.lock().unwrap().is_empty());
-        }
+        assert!(off.mail.sent.lock().unwrap().is_empty());
         // Signed out (a wipe): refused, and the approvals are gone with it.
         run(on.admin(r#"{"op":"wipe"}"#));
         let refused = run(on.skill_tool(&line));
@@ -5077,7 +4991,7 @@ mod tests {
         ] {
             assert!(!on.skill_caller(Door::Tools, other), "{other}");
         }
-        assert!(!services(dir.path(), "{}", true).skill_caller(Door::Tools, skills_cgroup));
+        assert!(!services(dir.path(), "{}").skill_caller(Door::Tools, skills_cgroup));
     }
 
     /// The yes is to the whole skill as put on, its trigger and manners
@@ -5126,17 +5040,17 @@ mod tests {
             run(services.tool(&approve_line("standup", std::slice::from_ref(&comment))))
         };
         // Public: approved, and said public; sent.
-        let public = services(dir.path(), r#"{"private":false}"#, true).with_skill_writes(true);
+        let public = services(dir.path(), r#"{"private":false}"#).with_skill_writes(true);
         run(public.admin(&github));
         let answer = yes(&public);
         assert_eq!(answer["result"]["approved"], 1, "{answer}");
         assert_eq!(answer["result"]["public"], json!(["o/r"]));
         assert_eq!(run(public.skill_tool(&line))["result"]["sent"], true);
         // Unreadable: counted public.
-        let unknown = services(dir.path(), "not json", true).with_skill_writes(true);
+        let unknown = services(dir.path(), "not json").with_skill_writes(true);
         assert_eq!(yes(&unknown)["result"]["public"], json!(["o/r"]));
         // Private: said so, and sent after GitHub's read of it.
-        let private = services(dir.path(), r#"{"private":true}"#, true).with_skill_writes(true);
+        let private = services(dir.path(), r#"{"private":true}"#).with_skill_writes(true);
         let answer = yes(&private);
         assert_eq!(answer["result"]["public"], json!([]), "{answer}");
         assert_eq!(run(private.skill_tool(&line))["result"]["sent"], true);
@@ -5150,8 +5064,7 @@ mod tests {
             "https://api.github.com/repos/o/r"
         );
         // Made public since the private yes: waiting, nothing posted.
-        let made_public =
-            services(dir.path(), r#"{"private":false}"#, true).with_skill_writes(true);
+        let made_public = services(dir.path(), r#"{"private":false}"#).with_skill_writes(true);
         assert_eq!(
             run(made_public.skill_tool(&line))["error"],
             skill_writes::WAITING
@@ -5172,7 +5085,7 @@ mod tests {
     fn a_skills_write_of_a_kind_no_skill_makes_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         put_on(dir.path(), "post", "1");
-        let on = services(dir.path(), "{}", true).with_skill_writes(true);
+        let on = services(dir.path(), "{}").with_skill_writes(true);
         run(on.admin(&set_line(
             "facebook",
             json!({"auth_type":"oauth","access_token":"t","credentials":{"page_id":"42"}}),
@@ -5194,20 +5107,15 @@ mod tests {
     }
 
     #[test]
-    fn a_write_is_refused_when_off_and_sent_once_on_send() {
+    fn a_write_is_sent_once_on_send() {
         let dir = tempfile::tempdir().unwrap();
+        let ask = r#"{"op":"call","name":"service_write","args":{"service":"gmail","action":"send_mail","to":["mom@home.test"],"subject":"Dinner","text":"Home by 7"}}"#;
+        let on = services(dir.path(), "{}");
         let mail = set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
         );
-        let ask = r#"{"op":"call","name":"service_write","args":{"service":"gmail","action":"send_mail","to":["mom@home.test"],"subject":"Dinner","text":"Home by 7"}}"#;
-        let off = services(dir.path(), "{}", false);
-        run(off.admin(&mail));
-        let answer = run(off.tool(ask));
-        assert_eq!(answer["error"], "writing to services is off on this lamp");
-        assert!(!off.desk.waiting());
-
-        let on = services(dir.path(), "{}", true);
+        run(on.admin(&mail));
         let answer = run(on.tool(ask));
         assert_eq!(answer["ok"], true, "{answer}");
         let read_back = answer["result"]["read_back"].as_str().unwrap();
@@ -5279,7 +5187,7 @@ mod tests {
     fn an_empty_drive_find_says_the_lamp_sees_only_its_own_files() {
         let find = read_line(json!({"service":"google_drive","what":"files","query":"Sunday"}));
         let dir = tempfile::tempdir().unwrap();
-        let empty = services(dir.path(), r#"{"files":[]}"#, false);
+        let empty = services(dir.path(), r#"{"files":[]}"#);
         run(empty.admin(&drive_line("planted-drive")));
         let answer = run(empty.tool(&find));
         assert_eq!(answer["ok"], true, "{answer}");
@@ -5295,14 +5203,13 @@ mod tests {
         let found = services(
             dir.path(),
             r#"{"files":[{"id":"f1","name":"Sunday plan"}]}"#,
-            false,
         );
         run(found.admin(&drive_line("planted-drive")));
         let answer = run(found.tool(&find));
         assert_eq!(answer["result"]["quoted"][0]["name"], "Sunday plan");
         assert!(answer["result"].get("nothing_found_why").is_none());
         let dir = tempfile::tempdir().unwrap();
-        let github = services(dir.path(), "[]", false);
+        let github = services(dir.path(), "[]");
         run(github.admin(&set_line(
             "github",
             json!({"auth_type":"oauth","access_token":"gho_planted"}),
@@ -5330,7 +5237,7 @@ mod tests {
     #[test]
     fn a_read_only_drive_link_is_told_to_link_again_before_any_read_back() {
         let dir = tempfile::tempdir().unwrap();
-        let on = services(dir.path(), "{}", true);
+        let on = services(dir.path(), "{}");
         run(on.admin(&set_line(
             "google_drive",
             json!({"auth_type":"oauth","access_token":"planted-drive-ro",
@@ -5377,7 +5284,7 @@ mod tests {
             ),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let mut on = services(dir.path(), &body, true);
+            let mut on = services(dir.path(), &body);
             on.http.status = 403;
             run(on.admin(&drive_line("planted-drive-403")));
             let ask = json!({"op":"call","name":"service_write","args":{"service":"google_drive","action":"create_doc","title":"Trip plan","text":"Day 1: Hue."}}).to_string();
@@ -5419,7 +5326,7 @@ mod tests {
             json!({"op":"call","name":"service_write","args":{"service":"google_drive","send_id":id,"said":"send"}}).to_string()
         };
         let dir = tempfile::tempdir().unwrap();
-        let on = services(dir.path(), r#"{"name":"Private"}"#, true);
+        let on = services(dir.path(), r#"{"name":"Private"}"#);
         assert_eq!(
             run(on.admin(&drive("planted-a", "r-a", "a@home.test"))).0["ok"],
             true
@@ -5486,7 +5393,6 @@ mod tests {
         let on = services(
             dir.path(),
             r#"{"id":"1a","name":"Trip plan","webViewLink":"https://docs.google.com/document/d/1a/edit"}"#,
-            true,
         );
         run(on.admin(&drive_line("planted-drive-5385")));
         let ask = json!({"op":"call","name":"service_write","args":{"service":"google_drive","action":"create_doc","title":"Trip plan","text":"Day 1: Hue."}}).to_string();
@@ -5596,7 +5502,7 @@ mod tests {
     #[test]
     fn a_gmail_sign_in_names_a_mails_attachments_and_reads_one() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         let read = |args: Value| run(services.tool(&read_line(args)));
         let answer = read(json!({"service":"gmail","what":"message","id":"18c1"}));
@@ -5744,7 +5650,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            false,
         );
         run(services.admin(&set_line(
             "gmail",
@@ -5796,7 +5701,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            false,
         );
         run(services.admin(&app_password_gmail("me@home.test")));
         let read = |args: Value| {
@@ -5870,7 +5774,6 @@ mod tests {
             FakeHttp::default(),
             FakeMail::default(),
             None,
-            false,
         );
         run(services.admin(&app_password_gmail("me@home.test")));
         let read = |args: Value| {
@@ -5968,7 +5871,6 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            false,
         );
         run(services.admin(&set_line(
             "gmail",
@@ -6144,13 +6046,12 @@ mod tests {
         }
     }
 
-    fn api_services(dir: &std::path::Path, write_on: bool) -> Services<FakeGmailApi, FakeMail> {
+    fn api_services(dir: &std::path::Path) -> Services<FakeGmailApi, FakeMail> {
         Services::new(
             Store(dir.join("s")),
             FakeGmailApi::default(),
             FakeMail::default(),
             Backend::new("https://backend.test", "lamp-key", "d-1"),
-            write_on,
         )
     }
 
@@ -6167,7 +6068,7 @@ mod tests {
     #[test]
     fn set_checks_a_gmail_sign_in_with_its_profile() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         for (token, why) in [
             ("planted-refused", "Google refused the Gmail sign-in"),
             ("planted-down", "Gmail couldn't be reached"),
@@ -6213,7 +6114,7 @@ mod tests {
     #[test]
     fn a_gmail_read_skips_a_deleted_mail_and_tells_a_cut_one() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         let answer = run(services.tool(&read_line(
             json!({"service":"gmail","what":"search","query":"gone"}),
@@ -6246,7 +6147,7 @@ mod tests {
     #[test]
     fn a_gmail_sign_in_searches_all_mail_and_lists_the_inbox() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         let before = services.http.calls().len();
         let answer = run(services.tool(&read_line(
@@ -6287,7 +6188,7 @@ mod tests {
     #[test]
     fn a_gmail_sign_in_reads_through_the_api_and_masks_security_mail() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         let before = services.http.calls().len();
         let answer = run(services.tool(&read_line(
@@ -6381,7 +6282,7 @@ mod tests {
     #[test]
     fn a_gmail_sign_in_is_renewed_through_the_backend() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         // Near its end.
         let mut entry = services.store.load("gmail").unwrap();
@@ -6412,13 +6313,8 @@ mod tests {
     fn a_gmail_sign_in_sends_through_the_api_only_on_send() {
         let dir = tempfile::tempdir().unwrap();
         let ask = r#"{"op":"call","name":"service_write","args":{"service":"gmail","action":"send_mail","to":["mom@home.test"],"subject":"Dinner","text":"Home by 7"}}"#;
-        let off = api_services(dir.path(), false);
-        run(off.admin(&oauth_gmail("planted-gmail-4710")));
-        assert_eq!(
-            run(off.tool(ask))["error"],
-            "writing to services is off on this lamp"
-        );
-        let on = api_services(dir.path(), true);
+        run(api_services(dir.path()).admin(&oauth_gmail("planted-gmail-4710")));
+        let on = api_services(dir.path());
         let answer = run(on.tool(ask));
         assert_eq!(answer["ok"], true, "{answer}");
         assert!(
@@ -6466,7 +6362,7 @@ mod tests {
     #[test]
     fn a_gmail_app_password_never_goes_to_the_api() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         let (answer, _) = run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -6504,7 +6400,7 @@ mod tests {
     #[test]
     fn a_send_only_gmail_sign_in_is_kept_by_its_fields_alone() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         let (answer, said) = run(services.admin(&gmail_app("planted-app-4710", json!({}))));
         assert_eq!(
             answer,
@@ -6531,7 +6427,7 @@ mod tests {
     #[test]
     fn a_send_only_gmail_sign_in_reads_nothing_and_sends_through_the_api() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         // Not linked, or linked: a read is told plainly it can't be.
         for _ in 0..2 {
             let answer =
@@ -6600,7 +6496,7 @@ mod tests {
     #[test]
     fn a_draft_is_read_back_then_saved_and_never_sent() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -6736,7 +6632,6 @@ mod tests {
                 budget: Duration::from_millis(1_500),
             },
             None,
-            true,
         );
         run(services.admin(&set_line(
             "gmail",
@@ -6761,7 +6656,7 @@ mod tests {
     #[test]
     fn a_write_prepared_as_one_account_never_goes_as_the_next() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         let link = |email: &str| {
             set_line(
                 "gmail",
@@ -6806,7 +6701,7 @@ mod tests {
     #[test]
     fn a_sign_in_gmail_link_saves_no_draft() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         for (code, link) in [
             ("gmail", oauth_gmail("planted-gmail-4710")),
             (
@@ -6862,7 +6757,7 @@ mod tests {
     #[test]
     fn a_send_named_gmail_reaches_a_send_only_gmail_link() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&gmail_app(
             "planted-app-4710",
             json!({"user_email":"me@work.test"}),
@@ -6891,7 +6786,7 @@ mod tests {
     #[test]
     fn a_send_prepared_as_gmail_app_is_sent_when_confirmed_as_gmail() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&gmail_app(
             "planted-app-4710",
             json!({"user_email":"me@work.test"}),
@@ -6920,7 +6815,7 @@ mod tests {
     #[test]
     fn a_send_named_gmail_app_reaches_a_gmail_link() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         let before = services.http.calls().len();
         let answer = run(services.tool(&mail_ask("gmail-app")));
@@ -6942,7 +6837,7 @@ mod tests {
     #[test]
     fn with_both_gmail_links_each_name_reaches_its_own() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         run(services.admin(&gmail_app(
             "planted-app-4710",
@@ -6972,7 +6867,7 @@ mod tests {
     #[test]
     fn a_read_named_gmail_with_a_send_only_link_says_it_only_sends() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&gmail_app(
             "planted-app-4710",
             json!({"user_email":"me@work.test"}),
@@ -6988,7 +6883,7 @@ mod tests {
     #[test]
     fn with_both_gmail_links_a_read_uses_the_app_password() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         let (answer, _) = run(services.admin(&set_line(
             "gmail",
             json!({"connector":"gmail","auth_type":"pat","api_key":"good pass word",
@@ -7014,7 +6909,7 @@ mod tests {
     #[test]
     fn with_both_gmail_links_a_send_uses_the_app_password() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         let (answer, _) = run(services.admin(&set_line(
             "gmail",
             json!({"connector":"gmail","auth_type":"pat","api_key":"good pass word",
@@ -7058,7 +6953,7 @@ mod tests {
     #[test]
     fn with_no_app_password_a_gmail_read_uses_the_sign_in() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
         run(services.admin(&gmail_app(
             "planted-app-4710",
@@ -7082,7 +6977,7 @@ mod tests {
     #[test]
     fn with_no_gmail_link_either_name_is_not_linked() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         assert_eq!(
             run(services.tool(&mail_ask("gmail")))["error"],
             format!("Gmail {NOT_LINKED}")
@@ -7106,7 +7001,7 @@ mod tests {
     #[test]
     fn a_send_only_gmail_sign_in_is_renewed_under_its_own_code() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         run(services.admin(&gmail_app(
             "planted-app-4710",
             json!({"user_email":"me@work.test"}),
@@ -7145,7 +7040,7 @@ mod tests {
     #[test]
     fn a_send_the_links_scopes_dont_allow_is_told_and_never_held() {
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), true);
+        let services = api_services(dir.path());
         let (answer, _) = run(services.admin(&gmail_with(
             "planted-gmail-4710",
             json!(["https://www.googleapis.com/auth/gmail.readonly"]),
@@ -7232,7 +7127,6 @@ mod tests {
                 Refusing(Mutex::new(0), body),
                 FakeMail::default(),
                 None,
-                true,
             );
             let (answer, _) = run(services.admin(&gmail_with(
                 "planted-gmail-4710",
@@ -7255,7 +7149,7 @@ mod tests {
     #[test]
     fn a_service_the_lamp_cant_link_is_told_so() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         let ask = |service: Value| {
             let line = json!({"op":"call","name":"service_write",
                 "args":{"service":service,"action":"send_mail","text":"hi"}});
@@ -7291,7 +7185,7 @@ mod tests {
     #[test]
     fn an_agent_named_as_a_service_is_never_sent_to_linked_accounts() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         for agent in ["OpenClaw", "Open Claw", "hermes", "Claude Code", "Codex"] {
             let read = run(services.tool(&read_line(json!({"service":agent,"what":"recent"}))));
             let told = read["error"].as_str().unwrap();
@@ -7308,7 +7202,7 @@ mod tests {
     #[test]
     fn a_service_said_by_its_name_reaches_it() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         let ask = |service: &str, args: Value| {
             let mut args = args;
             args["service"] = json!(service);
@@ -7408,7 +7302,7 @@ mod tests {
     #[test]
     fn a_link_without_listed_scopes_writes_as_before() {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "{}", true);
+        let services = services(dir.path(), "{}");
         run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"},"scopes":["mail"]}),
@@ -7437,7 +7331,7 @@ mod tests {
     fn the_apps_gmail_sign_in_is_linked_as_it_comes() {
         // The app's `connector.set.gmail` for a Google sign-in, as it sends it.
         let dir = tempfile::tempdir().unwrap();
-        let services = api_services(dir.path(), false);
+        let services = api_services(dir.path());
         let scopes = json!([
             "https://www.googleapis.com/auth/userinfo.email",
             "https://www.googleapis.com/auth/userinfo.profile",
@@ -7498,21 +7392,14 @@ mod tests {
         }
     }
 
-    /// Calendar linked by a Google sign-in holding `scope`, writes on and
-    /// its edits as `edits`.
-    fn calendar(
-        dir: &std::path::Path,
-        scope: &str,
-        edits: bool,
-    ) -> Services<FakeCalendar, FakeMail> {
+    /// Calendar linked by a Google sign-in holding `scope`.
+    fn calendar(dir: &std::path::Path, scope: &str) -> Services<FakeCalendar, FakeMail> {
         let services = Services::new(
             Store(dir.join("s")),
             FakeCalendar::default(),
             FakeMail::default(),
             None,
-            true,
-        )
-        .with_calendar_edits(edits);
+        );
         let (answer, _) = run(services.admin(&set_line(
             "google_calendar",
             json!({"auth_type":"oauth","access_token":"planted-calendar","expires_in":3600,
@@ -7546,7 +7433,7 @@ mod tests {
     #[test]
     fn an_event_is_moved_then_cancelled_by_its_id_after_a_read_back() {
         let dir = tempfile::tempdir().unwrap();
-        let services = calendar(dir.path(), EVENTS_SCOPE, true);
+        let services = calendar(dir.path(), EVENTS_SCOPE);
         services.http.answer(200, PARTY);
         let moved = run(
             services.tool(&edit(json!({"action":"update_event","event_id":"evnt1",
@@ -7649,7 +7536,7 @@ mod tests {
     #[test]
     fn an_event_not_found_at_its_read_is_not_told_gone() {
         let dir = tempfile::tempdir().unwrap();
-        let services = calendar(dir.path(), EVENTS_SCOPE, true);
+        let services = calendar(dir.path(), EVENTS_SCOPE);
         for action in ["update_event", "delete_event"] {
             services
                 .http
@@ -7709,7 +7596,7 @@ mod tests {
     #[test]
     fn an_event_gone_from_google_is_told_so_and_nothing_held() {
         let dir = tempfile::tempdir().unwrap();
-        let services = calendar(dir.path(), EVENTS_SCOPE, true);
+        let services = calendar(dir.path(), EVENTS_SCOPE);
         let delete = edit(json!({"action":"delete_event","event_id":"evnt1"}));
         for (status, body) in [
             (
@@ -7766,7 +7653,7 @@ mod tests {
             "https://www.googleapis.com/auth/calendar",
             "https://www.googleapis.com/auth/calendar.events.owned",
         ] {
-            let services = calendar(dir.path(), scope, true);
+            let services = calendar(dir.path(), scope);
             for action in ["update_event", "delete_event"] {
                 services.http.answer(200, PARTY);
                 let answer = run(services.tool(&edit(
@@ -7778,7 +7665,6 @@ mod tests {
         let services = calendar(
             dir.path(),
             "https://www.googleapis.com/auth/calendar.readonly",
-            true,
         );
         for (action, what) in [
             ("update_event", "change calendar events"),
@@ -7797,64 +7683,29 @@ mod tests {
         assert!(services.http.calls().is_empty());
     }
 
-    /// `LAMP_CALENDAR_EDITS` off: an edit is refused before anything is
-    /// read or held, and an event is still added as before.
+    /// Tracker row C132: the services' calendar read asks Calendar for the
+    /// person's words over a bounded window.
     #[test]
-    fn calendar_edits_are_refused_with_their_switch_off() {
-        let dir = tempfile::tempdir().unwrap();
-        let services = calendar(dir.path(), EVENTS_SCOPE, false);
-        for action in ["update_event", "delete_event"] {
-            let answer = run(services.tool(&edit(
-                json!({"action":action,"event_id":"evnt1","title":"Burger night"}),
-            )));
-            assert_eq!(
-                answer,
-                json!({"ok":false,"error":writes::EDITS_OFF}),
-                "{action}"
-            );
-        }
-        assert!(services.http.calls().is_empty());
-        assert!(!services.desk.waiting());
-        let create = run(
-            services.tool(&edit(json!({"action":"create_event","title":"Dentist",
-            "start":"2026-11-10T09:00:00+07:00","end":"2026-11-10T10:00:00+07:00"}))),
-        );
-        assert_eq!(create["ok"], true, "{create}");
-        assert!(services.desk.waiting());
-    }
-
-    /// Tracker row C132: with `LAMP_CALENDAR_EVENT_SEARCH` on, the
-    /// services' calendar read asks Calendar for the person's words over a
-    /// bounded window; off, the same read asks as it always did.
-    #[test]
-    fn a_calendar_read_searches_by_words_only_with_its_switch() {
+    fn a_calendar_read_searches_by_words() {
         let read = json!({"service":"google_calendar","what":"events","query":"dentist"});
-        for search in [false, true] {
-            let dir = tempfile::tempdir().unwrap();
-            let services =
-                calendar(dir.path(), EVENTS_SCOPE, true).with_calendar_event_search(search);
-            services.http.answer(200, r#"{"items":[]}"#);
-            let answer = run(services.tool(&read_line(read.clone())));
-            assert_eq!(answer["ok"], true, "{answer}");
-            let calls = services.http.calls();
-            assert_eq!(calls.len(), 1, "{calls:?}");
-            let url = &calls[0].url;
-            assert!(
-                url.starts_with("https://www.googleapis.com/calendar/v3/calendars/primary/events?"),
-                "{url}"
-            );
-            assert_eq!(url.contains("&q=dentist"), search, "{url}");
-            assert_eq!(url.contains("&timeMax="), search, "{url}");
-        }
+        let dir = tempfile::tempdir().unwrap();
+        let services = calendar(dir.path(), EVENTS_SCOPE);
+        services.http.answer(200, r#"{"items":[]}"#);
+        let answer = run(services.tool(&read_line(read)));
+        assert_eq!(answer["ok"], true, "{answer}");
+        let calls = services.http.calls();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        let url = &calls[0].url;
+        assert!(
+            url.starts_with("https://www.googleapis.com/calendar/v3/calendars/primary/events?"),
+            "{url}"
+        );
+        assert!(url.contains("&q=dentist"), "{url}");
+        assert!(url.contains("&timeMax="), "{url}");
     }
 
-    /// Gmail linked with an app password, writes on and its draft edits as
-    /// `edits`; Drafts holds `drafts` (what any read of it gives).
-    fn drafts_gmail(
-        dir: &std::path::Path,
-        drafts: Vec<MailItem>,
-        edits: bool,
-    ) -> Services<FakeHttp, FakeMail> {
+    /// Gmail linked with an app password; Drafts holds `drafts` (what any read of it gives).
+    fn drafts_gmail(dir: &std::path::Path, drafts: Vec<MailItem>) -> Services<FakeHttp, FakeMail> {
         let services = Services::new(
             Store(dir.join("s")),
             FakeHttp::default(),
@@ -7863,9 +7714,7 @@ mod tests {
                 ..FakeMail::default()
             },
             None,
-            true,
-        )
-        .with_draft_edits(edits);
+        );
         let (answer, _) = run(services.admin(&set_line(
             "gmail",
             json!({"auth_type":"pat","api_key":"goodpassword","credentials":{"email":"me@home.test"}}),
@@ -7901,7 +7750,7 @@ mod tests {
     #[test]
     fn a_saved_draft_is_replaced_then_deleted_by_its_id_after_a_read_back() {
         let dir = tempfile::tempdir().unwrap();
-        let services = drafts_gmail(dir.path(), vec![party_draft()], true);
+        let services = drafts_gmail(dir.path(), vec![party_draft()]);
         let new_text = "Party on Saturday at 7, at 12 Elm St. Wear something casual.";
         let asked = run(services.tool(&draft_edit(
             json!({"action":"update_draft","draft_id":"draft12","text":new_text}),
@@ -7991,7 +7840,7 @@ mod tests {
     #[test]
     fn a_draft_edit_touches_only_a_draft_in_drafts() {
         let dir = tempfile::tempdir().unwrap();
-        let services = drafts_gmail(dir.path(), vec![party_draft()], true);
+        let services = drafts_gmail(dir.path(), vec![party_draft()]);
         for id in ["41", "all41", "r-5912345678901234567"] {
             let answer =
                 run(services.tool(&draft_edit(json!({"action":"delete_draft","draft_id":id}))));
@@ -8001,7 +7850,7 @@ mod tests {
         assert!(!services.desk.waiting());
         // Not in Drafts: nothing there by that id.
         let dir = tempfile::tempdir().unwrap();
-        let empty = drafts_gmail(dir.path(), Vec::new(), true);
+        let empty = drafts_gmail(dir.path(), Vec::new());
         let answer = run(empty.tool(&draft_edit(
             json!({"action":"update_draft","draft_id":"draft99","text":"T"}),
         )));
@@ -8022,37 +7871,16 @@ mod tests {
         assert!(services.mail.edits.lock().unwrap().is_empty());
     }
 
-    /// `LAMP_GMAIL_DRAFT_EDITS` off: either action is unknown, as before,
-    /// and nothing is read or held; a draft is still saved. On, a Google
-    /// sign-in's Gmail is told it can't.
+    /// A Google sign-in's Gmail is told it can't change or delete a draft.
     #[test]
-    fn draft_edits_are_unknown_with_their_switch_off() {
-        let dir = tempfile::tempdir().unwrap();
-        let services = drafts_gmail(dir.path(), vec![party_draft()], false);
-        for action in ["update_draft", "delete_draft"] {
-            let answer = run(services.tool(&draft_edit(
-                json!({"action":action,"draft_id":"draft12","text":"T"}),
-            )));
-            let error = answer["error"].as_str().unwrap();
-            assert!(error.starts_with("gmail writes: send_mail"), "{error}");
-            assert!(!error.contains("update_draft"), "{error}");
-        }
-        assert!(services.mail.asked.lock().unwrap().is_empty());
-        assert!(!services.desk.waiting());
-        let save = run(services.tool(&draft_edit(
-            json!({"action":"save_draft","to":"mom@home.test","subject":"S","text":"T"}),
-        )));
-        assert_eq!(save["ok"], true, "{save}");
-        // On, but Gmail linked with a Google sign-in.
+    fn a_google_sign_ins_gmail_edits_no_draft() {
         let dir = tempfile::tempdir().unwrap();
         let signed_in = Services::new(
             Store(dir.path().join("s")),
             FakeHttp::default(),
             FakeMail::default(),
             None,
-            true,
-        )
-        .with_draft_edits(true);
+        );
         let (linked, _) = run(signed_in.admin(&gmail_app(
             "planted-app-drafts",
             json!({"user_email":"me@work.test"}),

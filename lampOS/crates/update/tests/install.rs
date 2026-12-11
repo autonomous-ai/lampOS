@@ -2303,12 +2303,11 @@ fn the_product_corrects_forgets_about_and_recalls_by_span() {
     }
 }
 
-/// The linked services send in the product (Queue #4710), held to the
-/// owner's voice: `lamp-services` has `LAMP_SERVICES_WRITE=on`, and the
-/// voice makes its prints for the services alone, from the pinned CAM++
+/// The linked services' sends are held to the owner's voice (Queue #4710):
+/// the voice makes its prints for the services alone, from the pinned CAM++
 /// model, so no conversation rule reads a print.
 #[test]
-fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
+fn the_linked_services_sends_are_held_to_the_owners_voice() {
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -2316,12 +2315,6 @@ fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
             .unwrap()
             .1
     };
-    let services = section(unit("lamp-services.service"), "Service");
-    let writes: Vec<_> = services
-        .iter()
-        .filter(|line| line.starts_with("Environment=LAMP_SERVICES_WRITE="))
-        .collect();
-    assert_eq!(writes, [&"Environment=LAMP_SERVICES_WRITE=on"]);
     let voice = section(unit("lamp-voice.service"), "Service");
     for line in [
         "Environment=LAMP_SERVICES=on",
@@ -2337,37 +2330,6 @@ fn the_product_sends_to_the_linked_services_held_to_the_owners_voice() {
     }
     for other in ["lamp-cloud.service", "lamp-update.service"] {
         assert!(!unit(other).contains("LAMP_SAME_VOICE_"), "{other}");
-        assert!(
-            !unit(other).contains("Environment=LAMP_SERVICES_WRITE"),
-            "{other}"
-        );
-    }
-}
-
-/// A Google Calendar event is moved or cancelled in the product (#6067; the
-/// lamp-3e83 tester's report, 10 Nov): `LAMP_CALENDAR_EDITS=on` once in
-/// `lamp-services`, the only unit that reads it, beside its writes, and no
-/// other product unit names it.
-#[test]
-fn the_product_moves_and_cancels_a_calendar_event() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=LAMP_CALENDAR_EDITS=on")
-            .count();
-        let mentioned = service
-            .iter()
-            .filter(|line| line.contains("LAMP_CALENDAR_EDITS"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "lamp-services.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-        if on == 1 {
-            assert!(
-                service.contains(&"Environment=LAMP_SERVICES_WRITE=on"),
-                "{unit} lacks LAMP_SERVICES_WRITE"
-            );
-        }
     }
 }
 
@@ -2598,16 +2560,6 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
             "{owner}"
         );
     }
-    // A made skill's write is sent only with the services' writes on too.
-    let services = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-services.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(services, "Service").contains(&"Environment=LAMP_SERVICES_WRITE=on"),
-        "lamp-services lacks LAMP_SERVICES_WRITE"
-    );
 }
 
 /// The lamp's agent gets the owner's linked services in the product

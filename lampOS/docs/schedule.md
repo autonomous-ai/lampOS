@@ -1207,9 +1207,7 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. With `LAMP_TIMER_ASKS_HOW_LONG=on` (`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`,
-off unless set; it must be set in lamp-actions' unit and lamp-voice's, as the
-product's both are):
+ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP_TIMER_ASKS_HOW_LONG=on` (`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's lamp-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
@@ -1218,8 +1216,7 @@ product's both are):
   when one is asked: "What's the timer for?" and "What should I remind you
   about?", each naming the schedule, so a reply to it lends the asked line's
   length or time (below; the Reviewer-lead's second P2 on #8274: a free
-  "What's it for?" lent nothing). Off, the catalog is as it was, byte for
-  byte.
+  "What's it for?" lent nothing). 
 - **The second route refuses the call.** A `set_timer` or `set_reminder`
   whose request's own heard line (`thread::heard_in_own_line`), and the
   person's lines the lamp's questions just before it answered
