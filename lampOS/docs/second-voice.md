@@ -8829,7 +8829,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   line that takes the look back; and otherwise to answer the look and
   leave the line alone. On lamp-6baf on 9 Dec (obj-19) "What time?" carried
   the still of "Can you tell me what this is?" and, told to "do only that",
-  got the time alone. Replayed with this wording (8 runs a scene): obj-19
+  got the time alone. Replayed with this wording (8 runs a scene,
+  [verification/look-carries-still-20261211](verification/look-carries-still-20261211/README.md)): obj-19
   answered both 8 of 8, the 7 Dec room lines the look 8 of 8, "Mike, what
   time is your meeting?" was answered 3 of 8 and "Anna, can you pass me the
   stapler?" 0 of 8. The limit: a take-back is the model's to read, with no
