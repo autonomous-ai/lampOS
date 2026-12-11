@@ -679,8 +679,11 @@ Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): ri�
 những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
 cùng các chỗ trống của `LAMP_MEMORY_TOLD_MEANING`, y như khi tắt; dòng ở chỗ thêm
 chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
-khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là những chỗ đầu của câu trả
-lời rộng hơn trùng với câu trả lời 10 chỗ. Lần tìm của căn phòng vẫn như trước.
+khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là bộ nhớ xếp cùng những chỗ
+đầu trong câu trả lời rộng hơn và lần tìm rộng hơn trả lời kịp trong giới hạn của
+nó. Những chỗ đầu là những chỗ mà 10 chỗ trong 4.096 byte sẽ giữ
+(`remember::hits_first_places`); một lần tìm rộng hơn bị cắt thì mất hết các dòng
+của chính họ, được đếm trong `journal_cut` như mọi lần tìm bị cắt. Lần tìm của căn phòng vẫn như trước.
 Tắt thì từng byte như trước.
 
 Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,

@@ -11318,10 +11318,13 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// places' lines decide the room's places, and then their own told places
 /// with [`TOLD_MEANING_ENVIRONMENT`]'s free places, exactly as without the
 /// switch; the extra places' lines fill only the told places all of that
-/// leaves ([`journal_told_up_to`]). So no line told without the switch,
-/// theirs or the room's, is pushed out, as long as the memory's first
-/// places are the same in the wider answer. The room's search is never
-/// widened. Off, byte for byte as before. Read once.
+/// leaves ([`journal_told_up_to`]). The first places are the ones the
+/// 10 places in 4,096 bytes would hold ([`hits_first_places`]). So no line
+/// told without the switch, theirs or the room's, is pushed out, as long
+/// as the memory ranks the same first places in the wider answer and the
+/// wider search answers within its bound: one cut there loses all their
+/// own lines, counted in `journal_cut` as any cut search is. The room's
+/// search is never widened. Off, byte for byte as before. Read once.
 pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
 static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].
@@ -11349,15 +11352,33 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
     HITS_PLACES_20_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`]:
-/// [`HITS_JOURNAL_ASKED`], or [`RECALL_STEM_ENTRIES`] with
-/// [`recall_stem_on`] ([`stem_fields`]).
-fn hits_first_places() -> usize {
-    if recall_stem_on() {
+/// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
+/// counted in `entries`, the wider answer's: up to [`HITS_JOURNAL_ASKED`],
+/// or [`RECALL_STEM_ENTRIES`] with [`recall_stem_on`] ([`stem_fields`]),
+/// and only while they fit [`HITS_JOURNAL_BYTES`] as the memory cuts an
+/// answer (an entry's heard, said and text bytes; the first that does not
+/// fit ends it, `Days::search`). So a 10-place answer its bytes cut short
+/// has the same first places here (#10087 pre-review P2).
+fn hits_first_places(entries: &[Value]) -> usize {
+    let places = if recall_stem_on() {
         HITS_JOURNAL_ASKED.max(RECALL_STEM_ENTRIES as usize)
     } else {
         HITS_JOURNAL_ASKED
-    }
+    };
+    let mut room = HITS_JOURNAL_BYTES;
+    entries
+        .iter()
+        .take(places)
+        .take_while(|entry| {
+            let bytes: usize = ["heard", "said", "text"]
+                .iter()
+                .map(|field| entry[*field].as_str().map_or(0, str::len))
+                .sum();
+            let fits = bytes <= room;
+            room = room.saturating_sub(bytes);
+            fits
+        })
+        .count()
 }
 /// Said before the journal lines.
 /// It says the lines are a few of the last [`HITS_JOURNAL_DAYS`] days, not
@@ -12538,7 +12559,8 @@ fn hits_with_journal_told(
     let first_places = journal.as_ref().filter(|_| places_20).map(|answer| {
         let mut answer = answer.clone();
         if let Some(entries) = answer["entries"].as_array_mut() {
-            entries.truncate(hits_first_places());
+            let first = hits_first_places(entries);
+            entries.truncate(first);
         }
         answer
     });
@@ -12938,7 +12960,9 @@ fn journal_told_up_to(
     // own [`OVERALL_ASKED`] places): the first places' lines are told
     // first, free places and all, exactly as without the switch; the extra
     // places' lines, by the same rule, only in what that leaves.
-    let first = (hits_places_20_on() && !every).then(hits_first_places);
+    let first = (hits_places_20_on() && !every).then(|| {
+        hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice))
+    });
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -37345,6 +37369,52 @@ mod tests {
         };
         assert_eq!(told(false), [99, 1, 2, 3, 4, 5]);
         assert_eq!(told(true), told(false));
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
+    /// are the ones 10 places in 4,096 bytes would hold, so lines a byte-cut
+    /// answer never had are extra places, never first ones.
+    #[test]
+    fn the_places_20_first_places_stop_where_the_bytes_would() {
+        let entries = |bytes: usize| -> Vec<Value> {
+            (0..20u64)
+                .map(|id| json!({"id":id,"kind":"exchange","heard":"x".repeat(bytes),"said":""}))
+                .collect()
+        };
+        assert_eq!(hits_first_places(&entries(100)), HITS_JOURNAL_ASKED);
+        assert_eq!(hits_first_places(&entries(1_000)), 4, "4,000 of 4,096 bytes");
+        assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES)), 1);
+        assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES + 1)), 0);
+        set_recall_stem_for_test(true);
+        let stemmed = hits_first_places(&entries(100));
+        set_recall_stem_for_test(false);
+        assert_eq!(stemmed, RECALL_STEM_ENTRIES as usize);
+    }
+
+    /// `LAMP_MEMORY_HITS_PLACES_20` (#10087 pre-review P3): an overall ask's
+    /// recall is sent with its own [`OVERALL_ASKED`] places in
+    /// [`OVERALL_BYTES`], never the switch's 20 in 8,192.
+    #[test]
+    fn the_places_20_switch_never_widens_an_overall_asks_recall() {
+        const NOW: u64 = 1_792_000_000_000;
+        let heard = "Hey Lamp, how has my week been?";
+        let (socket, served) = memory_within("overall-places-20", 2, |_| {
+            json!({"ok":true,"entries":[]})
+        });
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_overall_span_for_test(true);
+        set_hits_places_20_for_test(true);
+        hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+        set_hits_places_20_for_test(false);
+        set_overall_span_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(asked[1]["op"], "recall", "{asked:?}");
+        assert_eq!(asked[1]["limit"], json!(OVERALL_ASKED));
+        assert_eq!(asked[1]["max_bytes"], json!(OVERALL_BYTES));
     }
 
     /// #9390 lookup focus: a kept thing is a hit by a word's root too
