@@ -11316,7 +11316,8 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// Only the exact value `on` (#9388, 1208j replay S2): the person's own
 /// told search ([`hits_with_journal_told`]) asks [`HITS_PLACES_ASKED`]
 /// entries in [`HITS_PLACES_BYTES`], not the 10 (8 unstemmed) in 4,096
-/// bytes, so a line ranked 11 to 20 can still be told. Never an overall
+/// bytes, so a line ranked 9 to 20 (11 to 20 stemmed) can still be told.
+/// Never an overall
 /// ask's recall. The extra places are told last, in tiers: the first
 /// places' lines decide the room's places, and then their own told places
 /// with [`TOLD_MEANING_ENVIRONMENT`]'s free places, exactly as without the
@@ -11366,7 +11367,7 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// or [`RECALL_STEM_ENTRIES`] with [`recall_stem_on`] ([`stem_fields`]),
 /// and only while they fit [`HITS_JOURNAL_BYTES`] as the memory cuts an
 /// answer (an entry's heard, said and text bytes; the first that does not
-/// fit ends it, `Days::search`). So a 10-place answer its bytes cut short
+/// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut short
 /// has the same first places here (#10087 pre-review P2).
 fn hits_first_places(entries: &[Value]) -> usize {
     let places = if recall_stem_on() {
@@ -37381,7 +37382,7 @@ mod tests {
     }
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
-    /// are the ones 10 places in 4,096 bytes would hold, so lines a byte-cut
+    /// are the ones 8 places (10 stemmed) in 4,096 bytes would hold, so lines a byte-cut
     /// answer never had are extra places, never first ones.
     #[test]
     fn the_places_20_first_places_stop_where_the_bytes_would() {
