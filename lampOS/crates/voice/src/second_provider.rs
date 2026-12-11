@@ -1554,12 +1554,6 @@ pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 /// narrows it (reviewer-three's P1 and P2 on #3435).
 pub const PERSON_SCOPE_SEEN_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_SEEN";
 
-/// A known person's line no face was seen speaking, in their conversation
-/// going on with no other face in view, is carried as theirs, told from the
-/// conversation as it stood (#4339, [`Engine::carrying_conversations`]).
-/// Acts only with [`PERSON_SCOPE_SEEN_ENVIRONMENT`]; off, such a line is the
-/// room's.
-pub const CONVERSATION_CARRIES_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES";
 
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
 /// awaited after its say-back (#6749 C), the line answering it is carried
@@ -1579,26 +1573,7 @@ pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
 /// `on`, and nothing else; off, as before.
 pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line may save into
-/// the conversation's own scope: its `remember` runs as the carried person's
-/// and its exchange is journalled as theirs ([`Engine::saving_carried`],
-/// `ScopeLease::save_carried`). Reads, forgets and a yes stay refused. `on`,
-/// and nothing else; off, a carried line keeps nothing, as before.
-pub const CONVERSATION_CARRIED_SAVES_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIED_SAVES";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a line carried in full as a
-/// known person's conversation is read and kept as theirs, as a lone known
-/// face's line is with [`PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT`]: recall,
-/// hits, the memory note, and its `remember` written in their scope at
-/// once, not held for a yes ([`Engine::reading_carried`],
-/// `ScopeLease::read_carried`). No forget of any kind, no correction, rule
-/// or yes runs on it (`ScopeLease::forgets_need_mouth`), and it is still
-/// never journalled or summarised. A line carried for a keep only stays as
-/// before. The memory owner's decision of 9 Nov, after lamp-06c1's S14 run
-/// (build 10824): every carried line refused its recall, so 11 of 14 asks
-/// failed though the facts were stored. `on`, and nothing else; off, a
-/// carried line is as before, byte for byte.
-pub const CONVERSATION_CARRIED_MEMORY_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIED_MEMORY";
 /// A line with no words of its own (a cough, a knock, a sound read as a
 /// line) that cut short a line a known person's own face was seen saying,
 /// and is carried for that person's conversation, answers those words in
@@ -1713,45 +1688,12 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
 /// [`PERSON_SCOPE_SEEN_ENVIRONMENT`].
 pub const NAME_ONE_FACE_ENVIRONMENT: &str = "LAMP_SECOND_NAME_ONE_FACE";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a silent face doesn't count
-/// (#4339, lamp-3e83, 30 Oct: the known face in all 30 looks of a line and
-/// none with it alone, so 4 lines carried of a conversation split in two):
-/// "no other face in view through it" becomes "no other face seen speaking
-/// it, and no other voice in the conversation"
-/// ([`Engine::carrying_past_silent`]). `on`, and nothing else; off, any
-/// other face in view keeps the line the room's, as before.
-pub const CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT: &str =
-    "LAMP_CONVERSATION_CARRIES_PAST_SILENT";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line keeps the
-/// memory writer's conversation of the person it is carried for going
-/// (`remember::carried_line`, `DaysJob::Touch`): never journalled or stored
-/// as theirs, it counts only as their talk going on, so a run of carried
-/// lines longer than the 45 s idle gap no longer cuts the talk and drops
-/// its earlier piece (lamp-06c1, 5 Nov). `on`, and nothing else; off, a
-/// carried line touches nothing, as before.
-pub const CARRIED_LINES_KEEP_TALK_ENVIRONMENT: &str = "LAMP_CARRIED_LINES_KEEP_TALK";
 
-/// [`CARRIED_LINES_KEEP_TALK_ENVIRONMENT`] on, read once from the
-/// environment ([`carried_lines_keep_talk_from`]).
-pub(crate) fn carried_lines_keep_talk() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| carried_lines_keep_talk_from(|name| std::env::var(name).ok()))
-}
-
-/// [`CARRIED_LINES_KEEP_TALK_ENVIRONMENT`] as `var` gives it: on only for
-/// exactly `on`; unset or anything else, off.
-pub(crate) fn carried_lines_keep_talk_from(var: impl Fn(&str) -> Option<String>) -> bool {
-    var(CARRIED_LINES_KEEP_TALK_ENVIRONMENT).as_deref() == Some("on")
-}
-
-/// [`CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT`] on, with the carry and
-/// the scope by sight it acts beside.
-pub(crate) fn carries_past_silent_from_environment() -> bool {
-    let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
-    on(PERSON_SCOPE_SEEN_ENVIRONMENT)
-        && on(CONVERSATION_CARRIES_ENVIRONMENT)
-        && on(CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT)
+/// With the carry, a silent face doesn't count (#4339): only beside the
+/// scoping by sight it acts with.
+pub(crate) fn carries_past_silent() -> bool {
+    std::env::var(PERSON_SCOPE_SEEN_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// What each call of a round is answered when the person's words named an
