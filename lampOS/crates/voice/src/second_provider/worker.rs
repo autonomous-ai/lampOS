@@ -6309,15 +6309,6 @@ pub fn serve(
                 ),
             }
         }
-        // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
-        // product owner's rule of 26 Nov 2026).
-        if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: in a conversation a reply of a word or two carries as any line does (LAMP_SHORT_REPLIES_CARRY)"
-            );
-        }
         // One reply window (`LAMP_ONE_REPLY_WINDOW=on`, the product owner on
         // 26 Nov 2026): the lamp's own news gets the conversation's 20 s.
         if std::env::var(crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT)
@@ -7247,11 +7238,11 @@ pub fn serve(
             .unwrap_or_default()
         }));
     }
-    // `LAMP_SHORT_REPLIES_CARRY` (#8772): in a conversation going on, a
+    // Short replies carry (#8772): in a conversation going on, a
     // checked sound with a word in it is judged as a line, the lamp's last
     // words a question or not. Its own hook: an empty answer is asked again
     // only after the lamp's own question, as before.
-    if checked && crate::second_provider::short_replies_carry_on() {
+    if checked {
         let file = thread.clone();
         engine = engine.carrying_short_sounds_in_conversation(Arc::new(move |_request| {
             crate::thread::current(file.as_deref(), |thread| thread.going_on(Instant::now()))
@@ -9687,7 +9678,7 @@ pub(crate) struct Heeding {
     /// With it, `LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on`
     /// ([`Self::renewing_no_face_follow_ups_by_voice`]).
     no_face_by_voice: bool,
-    /// `LAMP_SHORT_REPLIES_CARRY=on` ([`Self::carrying_short_replies`], #8772).
+    /// Short replies carry ([`Self::carrying_short_replies`], #8772).
     short_replies_carry: bool,
     /// `LAMP_NAME_SIGN_TIED` (#8092): the request `LAMP_SAID_TO_ME` let out
     /// as the one answer with no look to the lamp's waiting question
@@ -10142,9 +10133,9 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::HEARD_CALL_TAKES_NEXT_ENVIRONMENT) {
         heeding.taking_the_line_after_a_heard_call();
     }
-    if on(second::SHORT_REPLIES_CARRY_ENVIRONMENT) {
-        heeding.carrying_short_replies();
-    }
+    // In a conversation a reply of a word or two carries as any line does
+    // (#8772, the product owner's rule of 26 Nov 2026).
+    heeding.carrying_short_replies();
     if on(second::ONE_REPLY_WINDOW_ENVIRONMENT) {
         heeding.attention.one_reply_window(true);
     }
@@ -12319,7 +12310,7 @@ impl Heeding {
         self.no_face_by_voice = true;
     }
 
-    /// `LAMP_SHORT_REPLIES_CARRY=on` (#8772): in a conversation a reply of a
+    /// Short replies carry (#8772): in a conversation a reply of a
     /// word or two carries as any line does ([`lone_words_held`]).
     pub(crate) fn carrying_short_replies(&mut self) {
         self.short_replies_carry = true;

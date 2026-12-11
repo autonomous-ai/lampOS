@@ -1327,13 +1327,8 @@ pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<
 /// ([`crate::attention::Attention::one_reply_window`]).
 pub const ONE_REPLY_WINDOW_ENVIRONMENT: &str = "LAMP_ONE_REPLY_WINDOW";
 
-/// `on` exactly, off unless set (#8772, the product owner's rule of 26 Nov
-/// 2026): in a conversation a reply of a word or two carries as any line
-/// does, never held as stray words (`second_provider::worker::LONE_WORDS`).
-pub const SHORT_REPLIES_CARRY_ENVIRONMENT: &str = "LAMP_SHORT_REPLIES_CARRY";
-
 /// Whether `text` is only fillers ("Uh.", "Hmm, um."): a noise written with
-/// letters, never carried as a reply (`LAMP_SHORT_REPLIES_CARRY`).
+/// letters, never carried as a reply (#8772).
 pub(crate) fn filler_only(text: &str) -> bool {
     const FILLERS: [&str; 10] = [
         "uh", "um", "umm", "uhm", "er", "erm", "hmm", "hm", "mm", "mhm",
@@ -1343,11 +1338,6 @@ pub(crate) fn filler_only(text: &str) -> bool {
         .filter(|word| !word.is_empty())
         .peekable();
     words.peek().is_some() && words.all(|word| FILLERS.iter().any(|f| word.eq_ignore_ascii_case(f)))
-}
-
-/// [`SHORT_REPLIES_CARRY_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn short_replies_carry_on() -> bool {
-    std::env::var(SHORT_REPLIES_CARRY_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `on` exactly, off unless set (#8114, the first builder's 08:54 and 08:57):
