@@ -116,6 +116,12 @@ enum Extra {
         /// keywords, says `"meant":true`. Absent, as before.
         #[serde(default)]
         meant: bool,
+        /// #9773 (the voice's `LAMP_MEMORY_RECALL_ALSO`): other words for
+        /// the query, each searched alike and merged into one list
+        /// (`Days::search_wider_more`), the first [`ALSO_MOST`] non-empty
+        /// ones. Absent or empty, as before.
+        #[serde(default)]
+        also: Vec<String>,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -685,6 +691,41 @@ fn span(
         _ => Err(bad()),
     }
 }
+/// The most other words a search takes (#9773), as the voice sends.
+const ALSO_MOST: usize = 3;
+/// A search's `also`: its non-empty words, trimmed, the first
+/// [`ALSO_MOST`].
+fn also_words(also: Vec<String>) -> Vec<String> {
+    also.into_iter()
+        .map(|word| word.trim().to_owned())
+        .filter(|word| !word.is_empty())
+        .take(ALSO_MOST)
+        .collect()
+}
+/// A search with `also`'s journal line (#9773): counts only, never a
+/// word: how many other phrasings, the distinct content words of the query
+/// and them ([`crate::search::content_words`]), the entries given, and how long
+/// the search took. None without `also`.
+fn also_journal(
+    query: &str,
+    also: &[String],
+    entries: usize,
+    took: std::time::Duration,
+) -> Option<String> {
+    if also.is_empty() {
+        return None;
+    }
+    let terms: std::collections::BTreeSet<String> = std::iter::once(query)
+        .chain(also.iter().map(String::as_str))
+        .flat_map(crate::search::content_words)
+        .collect();
+    Some(format!(
+        "lamp-memory: recall also: {} other phrasings, {} terms, {entries} entries, search in {} ms",
+        also.len(),
+        terms.len(),
+        took.as_millis()
+    ))
+}
 fn value(response: Response) -> Value {
     serde_json::to_value(response).expect("the response contains JSON values only")
 }
@@ -1060,6 +1101,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             meaning_within_ms,
             alias,
             meant,
+            also,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1082,12 +1124,18 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
                 alias,
             };
+            let also = also_words(also);
+            let started = std::time::Instant::now();
             let (records, more, meant_only) = store.search_wider_more(
                 &person,
                 &ask(Some(&query), day.as_deref(), limit, max_bytes)?,
+                &also,
                 history,
                 wider,
             )?;
+            if let Some(line) = also_journal(&query, &also, records.len(), started.elapsed()) {
+                eprintln!("{line}");
+            }
             let mut entries = serde_json::to_value(&records).expect("records are JSON values only");
             // A kept thing said again since it was kept says when it was
             // last said (#4753); `at_unix_ms` stays when it was kept.
@@ -2738,6 +2786,107 @@ mod tests {
         let of = |id: &Value| entries.iter().find(|entry| entry["id"] == *id).unwrap();
         assert_eq!(of(&dated["id"])["on"], "2026-10-16");
         assert!(of(&plain["id"]).get("on").is_none(), "{kept}");
+    }
+
+    /// #9773: a search with `also` journals counts only, never a word;
+    /// none without it.
+    #[test]
+    fn a_search_with_also_journals_counts_only() {
+        let took = std::time::Duration::from_millis(12);
+        assert_eq!(also_journal("breakfast", &[], 3, took), None);
+        let also = ["porridge oats".to_owned(), "breakfast".to_owned()];
+        let line = also_journal("breakfast", &also, 3, took).unwrap();
+        assert_eq!(
+            line,
+            "lamp-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
+        );
+        assert!(!line.contains("porridge") && !line.contains("breakfast"));
+    }
+
+    /// #9773: a search's `also` finds what only another word for it
+    /// matches, in the asker's own scope alone, within the same limit and
+    /// bytes; none or an empty one answers exactly as before.
+    #[test]
+    fn a_searchs_other_words_find_more_of_the_same_scope_only() {
+        let (_scratch, mut store) = Scratch::new("search-also");
+        let (person, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut keep = |who: Option<&str>, n: u64, text: &str| {
+            let mut asked = json!({"op":"remember","at_unix_ms":NOW+n,"text":text});
+            if let Some(who) = who {
+                asked["person"] = json!(who);
+            }
+            send(&mut store, asked)["id"].as_u64().unwrap()
+        };
+        let late = keep(Some(person), 1, "Breakfast was late on Monday");
+        let porridge = keep(Some(person), 2, "I have porridge with honey every morning");
+        let oats = keep(Some(person), 3, "The oats are in the top cupboard");
+        keep(Some(other), 4, "Porridge is not for me");
+        keep(None, 5, "The porridge pot is in the sink");
+        let ids = |found: &Value| -> Vec<u64> {
+            assert_eq!(found["ok"], true, "{found}");
+            found["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["id"].as_u64().unwrap())
+                .collect()
+        };
+        let search = |also: Value, limit: u64, max_bytes: u64| {
+            let mut asked = json!({"op":"search","person":person,"query":"breakfast","limit":limit,"max_bytes":max_bytes});
+            if !also.is_null() {
+                asked["also"] = also;
+            }
+            asked
+        };
+        // Off: the query's words alone, and an empty `also` is the same.
+        let plain = send(&mut store, search(Value::Null, 6, 2400));
+        assert_eq!(ids(&plain), [late]);
+        assert_eq!(send(&mut store, search(json!([]), 6, 2400)), plain);
+        assert_eq!(send(&mut store, search(json!(["  ", ""]), 6, 2400)), plain);
+        // On: what only an alternate matches, theirs only.
+        let found = ids(&send(
+            &mut store,
+            search(json!(["porridge", "oats"]), 6, 2400),
+        ));
+        let mut sorted = found.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [late, porridge, oats], "{found:?}");
+        // A tie at the top goes to the query's own hit, never to a newer
+        // line only an alternate found (RL's P3 on #9923).
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 1, 2400)
+            )),
+            [late]
+        );
+        // The limit and the bytes held.
+        assert_eq!(
+            ids(&send(
+                &mut store,
+                search(json!(["porridge", "oats"]), 2, 2400)
+            ))
+            .len(),
+            2
+        );
+        let small = ids(&send(
+            &mut store,
+            search(json!(["porridge", "oats"]), 6, 70),
+        ));
+        assert!(small.len() < 3 && !small.is_empty(), "{small:?}");
+        // The room's scope finds the room's line, never the person's.
+        let room = send(
+            &mut store,
+            json!({"op":"search","query":"breakfast","also":["porridge"],"limit":6,"max_bytes":2400}),
+        );
+        assert_eq!(room["entries"].as_array().unwrap().len(), 1, "{room}");
+        assert!(
+            room["entries"][0]["text"].as_str().unwrap().contains("pot"),
+            "{room}"
+        );
     }
 
     /// #3987: a recall, legacy or with #2176's fields, carries a kept

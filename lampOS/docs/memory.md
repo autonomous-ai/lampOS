@@ -3690,6 +3690,44 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     not nine, a kept thing by span, bad spans, and without the option the
     same answers).
 
+- **Recall's other words** (#9773, `LAMP_MEMORY_RECALL_ALSO=on`, `lamp-voice`
+  only, off unless set; in no product unit until a ROW at its head passes; the
+  second route's worker). A question in other words than the kept line ("breakfast"
+  for "porridge with honey") found nothing, among the never-found owner refs
+  in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
+  `also`, 2 or 3 other words or short phrasings for the same thing, filled by
+  the model in the same call (no model of the lamp's, no extra call); it is
+  told on the parameter, so the description stays as it was. A recall with
+  words sends the first three that, trimmed, are non-empty and at most 60
+  bytes (a longer one is left out), as the search's `also`, to both scopes
+  `recall_both` asks. lamp-memory searches the query and each of them alike (the same person, day or span, kinds and
+  rules) and merges them into one list (`Days::find_more`): each record at the
+  best rank any of them gave it, a tie to one the query itself found, then to
+  the newer id, then the same `limit` and `max_bytes`; with lamp-memory's
+  `LAMP_MEMORY_RANK_MATCH_FIRST` (on in the product) the merged pool is then
+  ranked by match count, the other words' matches counted as the query's
+  (`rank_match_first`), so the tie to the query's own hit holds only within
+  a count. A known person's recall with #9681's fusion (`LAMP_MEMORY_RECALL_FUSED`,
+  on in the product) fuses that merged list, `also` hits in it, with meaning and
+  names lists that read the query alone, and fusion's order replaces the
+  match-count order.
+  The memory needs no switch: a request without `also`, or with an empty one, is answered as before. An older
+  memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
+  voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
+  every request byte for byte as before. Tests:
+  `remember::tests::with_the_also_switch_recall_sends_the_models_other_words`
+  (the function and the requests, on and off) and
+  `days_protocol::tests::a_searchs_other_words_find_more_of_the_same_scope_only`
+  (an entry only an alternate matches, limit and bytes, another person's and
+  the room's never, none or empty as before). A search with `also` writes one
+  journal line, counts only, never a word: `lamp-memory: recall also: N other
+  phrasings, M terms, E entries, search in K ms` (M the distinct content words
+  of the query and its other phrasings; none without `also`;
+  `days_protocol::tests::a_search_with_also_journals_counts_only`). The query
+  and each phrasing run as their own keyword search, one after another, on the
+  one connection; K is the whole search, so a turn's latency beyond it is not
+  the memory's.
+
 - **A newer correction first** (`LAMP_MEMORY_NEWER_FIRST=on`, the memory
   owner's Tiers-ideas plan, 3 Nov, P1; with the Days client only; off unless
   set; adapted from memory-tiers' supersession, [memory-tiers.md](memory-tiers.md)).
