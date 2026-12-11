@@ -7986,7 +7986,9 @@ the same code for both writers.
   for it (#8079)`. A plain `internet:` line (DeepSeek's or the agent's),
   #7742's web task, the model's `cannot:` and a make judged no quick
   reaction reach the middle form told nothing more and are never asked
-  again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
+  again for a trigger (`ASKED_ONLY`): read as before. The exception is a
+  line held as a watch by the #9798 judge, including #8079's asked task
+  since #10238. On an OpenClaw
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule did not hold before #9798
@@ -8056,7 +8058,20 @@ the same code for both writers.
   `internet:` line, and the middle form judges by meaning when it runs
   (journal `DeepSeek's answer is a task for the lamp's agent only its asks
   start, with no grants: made as its internet: line (#8079)`); never on a
-  lamp whose agent writes a web make as code (`net_code_by`). Otherwise a
+  lamp whose agent writes a web make as code (`net_code_by`). Since
+  #10238 such an answer is also held as a watch on the web
+  (`needs_net_watch`) when DeepSeek, asked once more (`watch_judged`, as
+  #9798's), judges the request a watch by its meaning (journal `DeepSeek's
+  task only its asks start is a watch on the web by the request's meaning:
+  the middle form is told it runs on its own (#10238)`): the middle form
+  is told `ON_ITS_OWN`, and its answer only asked for is asked again once
+  (`ASKED_ONLY`). Held as the line alone, the middle form was told nothing
+  more and kept the watch only asked for (kit-9646 B2 on lamp-b028, 11 Dec
+  14:41: bitcoin-drop-watch, "only asked for (2 grant(s), 1 phrase(s))",
+  never ran). Judged no watch, unsure or late, it stays the line, as
+  before, so an ask-started lookup is never pushed onto the clock
+  (`m5_an_asked_task_judged_a_watch_answered_only_asked_for_is_asked_again`).
+  Otherwise a
   web skill only its asks, a touch
   or a press starts is none (granted `net`, a service, or with no task for
   the agent, it is kept as asked); with

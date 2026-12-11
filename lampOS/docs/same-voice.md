@@ -753,8 +753,7 @@ Shown in tests only (`the_services_alone_start_the_same_voice_for_themselves`,
 `a_late_other_voice_ends_no_conversation_for_the_services_alone`,
 `the_prints_are_for_the_services_only_with_services_exactly`). The
 product's `lamp-voice.service` sets it, beside `LAMP_SAME_VOICE_MODEL` at
-CAM++'s pinned path, since 4 November, with `LAMP_SERVICES_WRITE=on` in
-`lamp-services.service` ([services.md](services.md)); a lamp whose voice
+CAM++'s pinned path, since 4 November ([services.md](services.md)); a lamp whose voice
 folder lacks the model or `lamp-same-voice` has the check off after its
 three starts (`MOST_UNREADY`), and no read is said in full.
 

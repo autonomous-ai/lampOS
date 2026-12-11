@@ -9509,11 +9509,11 @@ nothing is added to a turn's prompt but the one open-work line below.
   That note is for its own turn only. For the turns after it, the yes is
   kept in the history as the model's own confirm would be
   (`LAMP_HISTORY_KEEPS_CALLS`): a bare `confirm_agent_task` call, its
-  result told as `TASK_HANDED_OVER` ("handed over then and runs on its
-  own; a bare \"how far is it\", \"is it done\" or \"how's it going\" after
-  it is about it: call check_agent_task, which with no task answers the
-  newest work"). A model's own confirm that handed the task over is kept
-  with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
+  result told as `TASK_HANDED_OVER` ("handed over then, runs on its
+  own; a bare \"how far is it\", \"is it done\" or \"how's it going\" is
+  about it: call check_agent_task. A new ask, even in the same words,
+  needs its own start_agent_task"). A model's own confirm that handed
+  the task over is kept with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
   kept nothing, and the next turn's "how far is it?" got `calls=none` and
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,

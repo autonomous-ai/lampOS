@@ -5070,12 +5070,29 @@ fn made_and_journaled_by(
                 // then makes it the middle form's watch, never OpenClaw's
                 // code. Its shape alone never showed it: the bare line has
                 // no trigger (Kai 8 Dec 20:5x, 2 of 2).
+                // #10238: so is DeepSeek's task only its asks start
+                // (`asked_task`) for a request it judges a watch on the
+                // web: the middle form is then told it runs on its own
+                // ([`net_made`]), and its answer only asked for is asked
+                // again for its trigger. Held as the `internet:` line
+                // alone, the middle form was told nothing more and kept
+                // the watch only asked for (kit-9646 B2 on lamp-b028,
+                // 11 Dec 14:41, try-K1-hermes-1: bitcoin-drop-watch made,
+                // "only asked for (2 grant(s), 1 phrase(s))", never ran).
+                // A request judged no watch stays the line, as before.
                 let watch = watch
                     || (line
                         && web_watch_held.get()
                         && asked.made_with == made_skill::MadeWith::DeepSeek
-                        && net_code_lamp.get()
+                        && (net_code_lamp.get() || asked_task)
                         && watch_judged(Arc::clone(&chat), asked.request));
+                if asked_task && watch {
+                    eprintln!(
+                        "lamp-voice: a skill made here: DeepSeek's task only its asks start is a \
+                         watch on the web by the request's meaning: the middle form is told it \
+                         runs on its own (#10238)"
+                    );
+                }
                 (line, watch)
             }
             _ => (false, false),
@@ -19255,6 +19272,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
         let (url, served) = service_sent(vec![
             (200, answer),
+            (200, "{\"watch\": true}".to_owned()),
             (
                 200,
                 the_watch_answer().replace("bitcoin-watch", "cosmos-watch"),
@@ -19271,11 +19289,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             Some(&agent),
         );
         let sent = served.join().unwrap();
-        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(asked_watch_judge(&sent[1]), "judged by meaning: {sent:?}");
         assert!(
-            sent[1].contains("Something only the internet tells"),
-            "the middle form, taught the watch: {}",
-            sent[1]
+            sent[2].contains("Something only the internet tells")
+                && sent[2].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form, taught the watch, told it runs on its own (#10238): {}",
+            sent[2]
         );
         assert_eq!(told["made"], "cosmos-watch", "{told}");
         assert_eq!(made_with_of(&keeping, "cosmos-price-alert"), None, "{told}");
@@ -19293,6 +19313,84 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert_eq!(table["grants"], toml::Value::from(vec!["net"]), "{table:?}");
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #10238, kit-9646 B2 on lamp-b028, 11 Dec 14:41 (try-K1-hermes-1):
+    /// DeepSeek's task only its asks start was held as its `internet:`
+    /// line, the middle form, told nothing more, answered only asked for,
+    /// and bitcoin-drop-watch was kept so ("only asked for (2 grant(s), 1
+    /// phrase(s))"): it never ran. Now, judged a watch on the web by its
+    /// meaning, the middle form is told it runs on its own, and its answer
+    /// only asked for is asked again for its trigger, then kept on the
+    /// clock. Judged no watch (a lookup said when asked), the middle form
+    /// is told nothing more and its answer only asked for kept at once.
+    #[test]
+    fn m5_an_asked_task_judged_a_watch_answered_only_asked_for_is_asked_again() {
+        lamp_c0a4_here(Some(true));
+        for judged in [true, false] {
+            let name = format!("m5-asked-only-{judged}");
+            let (root, keeping) = if judged {
+                let (root, keeping, _) = keeping_copied(&name);
+                (root, keeping)
+            } else {
+                keeping(&name)
+            };
+            let helper = (!judged).then(|| manage_helper(&keeping.manage));
+            let tasks = hermes_answering(None);
+            let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+            let mut answers = vec![
+                (200, m5_deepseeks_answer()),
+                (200, format!("{{\"watch\": {judged}}}")),
+                (200, ASKED_ONLY_ANSWER.to_owned()),
+            ];
+            if judged {
+                answers.push((
+                    200,
+                    the_watch_answer().replace("bitcoin-watch", "cosmos-watch"),
+                ));
+            }
+            let (url, served) = service_sent(answers);
+            let told = make_with_by(
+                0,
+                None,
+                COSMOS_UNDER_FIVE,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(tasks.hand_overs(), 0, "{judged}: {told}");
+            assert!(asked_watch_judge(&sent[1]), "{judged}: {sent:?}");
+            let middle = middle_forms(&sent);
+            if judged {
+                assert_eq!(told["made"], "cosmos-watch", "never bitcoin-check: {told}");
+                assert_eq!(middle.len(), 2, "the middle form asked twice: {sent:?}");
+                assert!(
+                    middle[0].contains(crate::make_no_cannot::ON_ITS_OWN),
+                    "told it runs on its own: {}",
+                    middle[0]
+                );
+                assert!(
+                    middle[1].contains(crate::make_no_cannot::ASKED_ONLY)
+                        && middle[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+                    "asked again for its trigger: {}",
+                    middle[1]
+                );
+            } else {
+                assert_eq!(told["made"], "bitcoin-check", "{told}");
+                assert_eq!(middle.len(), 1, "the middle form asked once: {sent:?}");
+                assert!(
+                    !middle[0].contains("runs on its own on the lamp's clock"),
+                    "told nothing more: {}",
+                    middle[0]
+                );
+                assert!(helper.unwrap().join().unwrap()["install_made"].is_string());
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        lamp_c0a4_here(None);
     }
 
     /// The guards of [`ungranted_asked_task`]: a skill its asks start with

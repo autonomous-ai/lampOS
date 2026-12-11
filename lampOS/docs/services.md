@@ -128,10 +128,6 @@ connected apps.
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (with `LAMP_CLOUD=on`), `lamp-voice` and `lamp-services` | `lamp-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `lamp-services` opens no socket and exits |
-| `LAMP_SERVICES_WRITE=on` (on in the product's `lamp-services.service`) | `lamp-services` | `service_write` answers "writing to services is off on this lamp", and nothing is prepared or sent; reads are as before |
-| `LAMP_CALENDAR_EDITS=on` (on in the product's `lamp-services.service` since 11 Nov) | `lamp-services`, with `LAMP_SERVICES_WRITE=on` | `service_write`'s `update_event` and `delete_event` answer "changing or cancelling a calendar event is off on this lamp" before anything is read, held or sent, and `tools.json` lists only `create_event` for Google Calendar ("Changing or cancelling a calendar event", below) |
-| `LAMP_CALENDAR_EVENT_SEARCH=on` (tracker row C132; off in the product until its lamp check) | `lamp-services`, with `LAMP_CALENDAR_EDITS=on` | A Calendar `events` read takes no words: a `query` is ignored, and the read lists the next events from its start, so an event weeks away or behind a busy day is never found to move or cancel ("Finding an event to move or cancel", below) |
-| `LAMP_GMAIL_DRAFT_EDITS=on` (off in the product until its lamp check) | `lamp-services`, with `LAMP_SERVICES_WRITE=on` | `service_write`'s `update_draft` and `delete_draft` are unknown actions, answered with Gmail's list of writes as any other ("gmail writes: send_mail …, save_draft …") before anything is read, held or saved, and `tools.json` lists only `send_mail` and `save_draft` for Gmail ("Changing or deleting a saved Gmail draft", below) |
 | `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, off in the product until its rows) | `lamp-services` | `tools.json` names every service the lamp can link, linked or not, with every read's and write's fields (about 7.8 KB of the voice's request). On, it names only the linked ones: their codes in the `service` enums, their lines in what each reads and writes, and only the fields those lines name (`service`, `what`, `action`, `send_id`, `said` always). A read or a write no linked service has is left out, so with nothing linked the voice is offered `services_connected` alone, which still says what the lamp can link. It is written at start and again after each link, unlink and wipe on the admin socket, one write at a time under a lock (the newest list always wins, and the file is never torn), and the voice reads it for each request, so a link counts from the next turn. Measured offline on the product's spoken turn: 49,064 B with every service, 46,522 B with Gmail and Calendar, 45,539 B with Gmail alone, 43,249 B with nothing linked. **Off in every product unit until a privacy condition is met (#6476 read):** the file is declared on every request, whoever speaks, so with the switch on a guest's line, the room's, a held one, an app text and a scheduled turn would see the linked codes, where "The voice is told what is linked" keeps them to the owner's line. It is turned on only after non-owner lines are given the whole catalog (or `services_connected` alone), or after the memory and privacy owner accepts in writing that linked names reach every line, with this row saying so |
 | `LAMP_SERVICES_TOLD=on` (#5523) | `lamp-voice`'s two routes, with `LAMP_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
 | `LAMP_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `lamp-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
@@ -158,8 +154,7 @@ lamp-75c9, a dev lamp never set up from the app, it failed in a loop on
 units, `lamp-services.service`, `lamp-cloud.service` and
 `lamp-voice.service`, each set `LAMP_SERVICES=on`: read on lamp-9adf on
 build 9928's own binaries on 4 Nov. A drop-in setting `LAMP_SERVICES=off`
-turns them off. Since 4 November `lamp-services.service` also sets
-`LAMP_SERVICES_WRITE=on`, and `lamp-voice.service` sets
+turns them off. Since 4 November `lamp-voice.service` sets
 `LAMP_SAME_VOICE_MODEL` (CAM++, pinned in `deploy/product/models.json`) with
 `LAMP_SAME_VOICE_FOR=services`, so a "send" and a read in full have a voice
 print, made for the services alone; every conversation rule reads none.
@@ -171,8 +166,7 @@ services only").
 Before it, with no print, every send on lamp-9adf was refused for its voice
 ([switches.md](switches.md)). Without the model or `lamp-same-voice` in the
 voice's folder the check is off after three starts (`MOST_UNREADY`), and
-every send is refused and every read brief, as before. A drop-in setting
-`LAMP_SERVICES_WRITE=off` leaves reads only. A lamp updated by a `lamp-update` older than
+every send is refused and every read brief, as before. A lamp updated by a `lamp-update` older than
 the one that installs `lamp-services` has no tools folder until its next
 switch, and the voice then declares no services' functions.
 
@@ -292,7 +286,7 @@ refresh goes to the lamp's backend, never to Google).
 
 | Code | Name | Hosts | Reads (`what`) | Writes (`action`) |
 |---|---|---|---|---|
-| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (an app password); `gmail.googleapis.com` (a Google sign-in) | `recent {count}`, `search {query}`, `drafts {count}` (an app password only), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (an app password only); with `LAMP_GMAIL_DRAFT_EDITS=on`, `update_draft {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}` (an app password only) |
+| `gmail` | Gmail | `imap.gmail.com`, `smtp.gmail.com` (an app password); `gmail.googleapis.com` (a Google sign-in) | `recent {count}`, `search {query}`, `drafts {count}` (an app password only), `message {id}`, `attachment {id, name \| index}` | `send_mail {to, cc, subject, text}`, `save_draft {to, cc, subject, text}` (an app password only); `update_draft {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}` (an app password only) |
 | `gmail-app` | Gmail with Google sign-in | `gmail.googleapis.com` | none: it only sends | `send_mail {to, cc, subject, text}` |
 | `google_calendar` | Google Calendar | `www.googleapis.com` | `events {from, to, calendar, count}` | `create_event {title, start, end, calendar, attendees, text}` |
 | `google_drive` | Google Drive | `www.googleapis.com` | `files {query, count}`, `file {id}`, `text {id}` | `create_doc {title, text}`, `create_sheet {title, rows}`, `create_file {title, text}`: one new file in My Drive |
@@ -379,7 +373,7 @@ sign-in, as Google Calendar does. Each credential goes to its own hosts
 alone: an app password never to `gmail.googleapis.com`, which refuses it,
 and a sign-in's token never to IMAP or SMTP. Both kinds keep every rule
 below: the same `service_read` answer and limits, security mails masked in
-your own reads and left out of a made skill's, a write only on a spoken "send" with `LAMP_SERVICES_WRITE`, the owner's
+your own reads and left out of a made skill's, a write only on a spoken "send", the owner's
 heard line only, nothing kept.
 
 **An app password:**
@@ -458,7 +452,7 @@ heard line only, nothing kept.
   `draft_id` the new draft's id in Drafts from `APPEND`'s
   `[APPENDUID <validity> <uid>]` (UIDPLUS, RFC 4315; left out when the
   server names none), so the draft can be changed or deleted later
-  (`LAMP_GMAIL_DRAFT_EDITS`) and its service record keeps it as its result
+  (`update_draft`, `delete_draft`) and its service record keeps it as its result
   id; a refused `APPEND` is "not saved: Gmail couldn't be reached". The prepare's `next` says
   "Nothing is saved yet. Read read_back to the person in full; save the
   draft only if they agree, in any words."
@@ -796,8 +790,7 @@ an answer read as `application/json` or a `text/event-stream`.
   before its read-back, as is an allowed one whose arguments carry
   `archived`, `in_trash`, `is_archived` or `trashed` at any depth
   (`mcp::WRITE_KEYS_REFUSED`). An allowed write is still read back with its
-  tool and target and sent only on the owner's "send", behind
-  `LAMP_SERVICES_WRITE`. The other MCP services have no such list.
+  tool and target and sent only on the owner's "send". The other MCP services have no such list.
 
 ## Reads
 
@@ -1035,7 +1028,7 @@ every other service.
 
 ## Writes: read back, then a spoken yes
 
-Off unless `LAMP_SERVICES_WRITE=on`. Two phases (`writes.rs`):
+Two phases (`writes.rs`):
 
 1. **`service_write` without `send_id`** checks what was asked, holds it in
    memory and answers `{"read_back", "send_id", "sent": false, "next"}`.
@@ -1196,12 +1189,9 @@ in Google's words (`ACCESS_TOKEN_SCOPE_INSUFFICIENT` or
 after "not sent: " (for a service not in the table, `<what>` is "make this
 change"). Any other 401 or 403 keeps its words.
 
-### Changing or cancelling a calendar event (`LAMP_CALENDAR_EDITS`)
+### Changing or cancelling a calendar event
 
-Off unless `LAMP_CALENDAR_EDITS=on` and `LAMP_SERVICES_WRITE=on` in
-`lamp-services` (both on in the product's `lamp-services.service` since
-11 Nov; a drop-in with `LAMP_CALENDAR_EDITS=off` turns it off). On, Google
-Calendar's actions in `tools.json` add `update_event {event_id, title, start,
+Google Calendar's actions in `tools.json` add `update_event {event_id, title, start,
 end, text, calendar}` and `delete_event {event_id, calendar}`
 (`writes::CALENDAR_EDITS`), and `service_write` takes an `event_id`: the id a
 calendar read or a create gave (a confirmed `create_event` now answers
@@ -1263,7 +1253,7 @@ them within the 1,024 bytes its link takes.
   there, and offer to create it again with create_event." (after "not sent:
   " on a send). Nothing is held.
 
-### Finding an event to move or cancel (`LAMP_CALENDAR_EVENT_SEARCH`)
+### Finding an event to move or cancel
 
 Tracker row C132. An event made in an earlier conversation has no
 `event_id` in the talk, so "cancel my dentist" reads the calendar first,
@@ -1271,24 +1261,21 @@ and a Calendar `events` read took no words: it listed the next events from
 its start, at most 10, and `LAMP_SERVICE_READ_IDS_KEPT` keeps only the
 first 5. An event weeks away, or behind a busy day, was never in the list.
 
-Off unless `LAMP_CALENDAR_EVENT_SEARCH=on` and `LAMP_CALENDAR_EDITS=on` in
-`lamp-services` (off in the product until its lamp check). On, a Google
+A Google
 Calendar `events` read may carry `query`, the person's words (one line, at
 most 300 characters, as Gmail's and Drive's searches take them), asked as
-Calendar's own `q` (`reads::plan_with`):
+Calendar's own `q` (`reads::plan`):
 
 - **A bounded window.** From the asked `from`, or now, never more than a day
   ago (`reads::EVENT_SEARCH_BACK_SECS`), to the asked `to`, or 90 days after
   that start, never later (`reads::EVENT_SEARCH_AHEAD_SECS`); both sent in
   UTC, the answer still in the lamp's own zone. An end before its start is
   refused before Calendar is asked (`reads::EVENT_SEARCH_WINDOW`).
-- **Without words** a read is as before, switch on or off. Off, a `query`
-  changes nothing.
+- **Without words** a read lists the next events from its start.
 - **What the model is told.** `tools.json`'s `query` field says it, for
   `google_calendar` events, is the person's words for the one event to move
   or cancel (`reads::CALENDAR_SEARCH_QUERY`); the read's own description,
-  at its 1,024 bytes, is unchanged. With `LAMP_SERVICES_LINKED_TOOLS` on and
-  only the calendar linked, the read keeps its `query` field.
+  at its 1,024 bytes, is unchanged. With `LAMP_SERVICES_LINKED_TOOLS` on and only the calendar linked, the read keeps its `query` field.
 - **Everything else stays.** The read is a read: owner-only as every
   service read, quoted as data, and the after-read rule ("After a read",
   below) still refuses a write in its own request. With
@@ -1300,13 +1287,11 @@ Calendar's own `q` (`reads::plan_with`):
   kept or told. The words reach only the owner's own linked calendar, and
   nothing new is stored.
 
-### Changing or deleting a saved Gmail draft (`LAMP_GMAIL_DRAFT_EDITS`)
+### Changing or deleting a saved Gmail draft
 
 On a tester's lamp on 11 Nov, "add my address and 'wear something casual'"
 to a draft the lamp had saved could only prepare a second draft, which left
-the old one in Drafts. Off unless `LAMP_GMAIL_DRAFT_EDITS=on` and
-`LAMP_SERVICES_WRITE=on` in `lamp-services` (off in the product until its
-lamp check). On, Gmail's actions in `tools.json` add `update_draft
+the old one in Drafts. Gmail's actions in `tools.json` add `update_draft
 {draft_id, to, cc, subject, text}` and `delete_draft {draft_id}`
 (`writes::GMAIL_DRAFT_EDITS`), and `service_write` takes a `draft_id`. The
 write's description lists Gmail as `send_mail, save_draft, update_draft,
@@ -2238,7 +2223,7 @@ shell) is refused at the door (`Services::skill_caller`). The run's line is
 **What `lamp-services` checks,** in order. A refusal names no recipient
 and no text:
 
-1. `LAMP_SKILL_WRITES=on` and `LAMP_SERVICES_WRITE=on`.
+1. `LAMP_SKILL_WRITES=on`.
 2. Not signed out: after a wipe (a sign-out, an unpairing or a reset), no
    skill's write goes until a service is linked again, even if the wipe
    failed. This is held in memory. A restart clears it, because the wipe
@@ -3050,7 +3035,7 @@ up as the skills' folders are), routed to its `call.sock` and nowhere else,
 and never taken from the executive's or a skill's folder.
 
 - **`services_connected {}`**: `{"connected": [{"service", "name",
-  "account", "expired"}], "writes": <LAMP_SERVICES_WRITE>}`. Its
+  "account", "expired"}], "writes": true}`. Its
   description names each service the lamp can link, by its catalogue name
   once ("The lamp can link only: Gmail, Gmail with Google sign-in, Google
   Calendar, …, Notion."), and tells the model: "If the person names a service
@@ -3068,8 +3053,7 @@ and never taken from the executive's or a skill's folder.
   attachment; google_calendar: events, get; …" (#7498: on lamp-a63e on 17
   Nov Gmail reads with a `what` none of Gmail's kinds were refused four
   times, and only each retry with `search` answered). With no kind offered
-  (only a send-only `gmail-app` linked, under
-  `LAMP_SERVICES_LINKED_TOOLS=on`), `what` names no empty `enum`, and its
+  (only a send-only `gmail-app` linked, under `LAMP_SERVICES_LINKED_TOOLS=on`), `what` names no empty `enum`, and its
   read hears how to link Gmail for reading. A `what` none of the
   service's kinds is refused before anything is asked of it, with the same
   kinds, so the next call is right: "what is one of gmail's kinds of read,
@@ -3350,8 +3334,7 @@ after a cancelled event needs nothing repeated, and "move it to 8 PM" or
   instead (`redo::EVENT_DONE`). `event_id`'s description in `tools.json`
   says the same. A `done` Gmail draft (`save_draft` or `update_draft`) is
   never saved again beside the old one. While lamp-services' `tools.json`
-  lists `update_draft` (`LAMP_GMAIL_DRAFT_EDITS=on`, a switch of
-  lamp-services alone, so the voice reads it from the write's own words
+  lists `update_draft` (as it does with Gmail linked, so the voice reads it from the write's own words
   each time it reads the functions), it is refused with the way to change
   it, `redo::DRAFT_DONE`: "call service_write with action update_draft (or
   delete_draft) and from_record set to its key, giving only what changed".
@@ -3367,7 +3350,7 @@ after a cancelled event needs nothing repeated, and "move it to 8 PM" or
   unless the call gives one, and only what the call gave is laid on;
   nothing else of the record is filled. The services then read the event,
   read the change back and send it only on a yes, as any edit ("Changing
-  or cancelling a calendar event", above, with `LAMP_CALENDAR_EDITS` on).
+  or cancelling a calendar event", above).
   A record with no `result_id` is refused: "Not done: that record keeps no
   event id, so the event can't be found from it. …" (`NO_EVENT_ID`).
   `from_record`'s description says so in one sentence.
@@ -3620,6 +3603,5 @@ after 60 minutes, stopping before a word, stopping with "I'll tell you the
 rest later." when someone comes, and the lines said; one read at a time
 (two due together said one after the other, a minute apart; one queued
 behind another skipping at its own hour). `-p lamp-update` (the unit installed with `LAMP_SERVICES=on` in it, as in
-`lamp-cloud.service` and `lamp-voice.service`, `LAMP_SERVICES_WRITE=on` in
-`lamp-services.service` alone, `LAMP_SAME_VOICE_FOR=services` beside the
+`lamp-cloud.service` and `lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` beside the
 pinned model in `lamp-voice.service`, no `--enable`, the reset plan's hash) and `-p lamp-setup` (`tests/it/reset.rs`).

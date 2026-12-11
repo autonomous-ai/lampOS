@@ -461,19 +461,16 @@ mod tests {
             .find(|(name, _)| *name == "lamp-addons.service")
             .unwrap();
         assert!(!switches(addons).iter().any(|name| name == "LAMP_ADDONS"));
-        // Linked services (Queue #4710): on in all three units, and sends
-        // on in lamp-services', a switch install guards; the unit passes no
+        // Linked services (Queue #4710): on in all three units; the unit passes no
         // `--enable`, so a drop-in's `LAMP_SERVICES=off` still stops it.
         let (_, services) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "lamp-services.service")
             .unwrap();
-        let services_switches = switches(services);
-        assert!(services_switches.iter().any(|name| name == "LAMP_SERVICES"));
         assert!(
-            services_switches
+            switches(services)
                 .iter()
-                .any(|name| name == "LAMP_SERVICES_WRITE")
+                .any(|name| name == "LAMP_SERVICES")
         );
         for unit in ["lamp-cloud.service", "lamp-voice.service"] {
             let (_, text) = crate::install::PRODUCT
