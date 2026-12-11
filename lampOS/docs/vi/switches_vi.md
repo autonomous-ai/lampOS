@@ -720,8 +720,9 @@ tắt) quyết định có giữ bật hay không.
 
 ## Tới 24 dòng về chính mình (#9388, `LAMP_MEMORY_ABOUT_ME_MORE`)
 
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`); lamp-memory tự đọc
-từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`, hàng
+ON của art 1208m), chỉ được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật
+(ở đó đang bật); lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
 không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
 thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
 nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
@@ -730,7 +731,6 @@ gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k mộ
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
 15/16. Chỗ 3.735 byte của ghi chú chứa khoảng 18 dòng 160 ký tự kèm lúc nói, và
-khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte, nên 24 dòng chỉ tới phần đuôi
-khi các dòng của người đó ngắn. Tắt thì 6
-dòng, từng byte như trước. Bật trong unit sản phẩm; ROW của đêm 1211 (bật so với
-tắt) quyết định có giữ bật hay không.
+khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
+1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
+khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.

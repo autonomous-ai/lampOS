@@ -35494,8 +35494,9 @@ mod tests {
     }
 
     /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
-    /// with no voice change: from a 24-line answer, a 1,748-byte summary and
-    /// lines of 72 bytes, more than 12 lines are told, the answer's first
+    /// with no voice change: from a 24-line answer, a 1,748-byte summary
+    /// (dump 1114's, memory-builder `score-v2/FIX-9395.md:53`) and lines of
+    /// 72 bytes, more than 12 lines are told, the answer's first
     /// ones in its order, and the byte cut drops only the tail.
     #[test]
     fn the_about_me_note_tells_past_twelve_lines_beside_a_corpus_sized_summary() {
