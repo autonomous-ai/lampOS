@@ -195,7 +195,9 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
   lamp-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
   (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
-  second signs, and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
+  second signs, the words rule's (`LAMP_NAME_WORDS` and its bars, `LAMP_NAME_WORDS_LATE`, `LAMP_NAME_QUIET` and its bars,
+  `LAMP_HEARD_CALL_TAKES_NEXT_LINE`; lamp-name then runs with `--steps 0.1`, as `deploy/product/lamp-name.service` has it, so
+  the voice reads its steps), and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
   unit drops is not set, and a test fails when the unit gains a `LAMP_NAME*` or `LAMP_CALL_*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
   stand-in voice has no call logic of its own and is given none: the body's turn is what a keyless lamp shows. Sleep wake by
   name is not wired (it needs the second microphone's sleep audio).
