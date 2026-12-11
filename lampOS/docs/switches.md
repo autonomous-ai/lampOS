@@ -1064,7 +1064,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_SECOND_SPEECH_SOCKET_MODEL` | Nothing you'd notice: picks the voice engine for the early speech connection, keeping one voice per answer. |
 | `LAMP_SECOND_STAGE_CLOCKS` | Times the wait for your final words and the first text of the reply. |
 | `LAMP_SECOND_CHAT_SECOND_TRY` | When a reply is slow to start, the lamp asks once more, so fewer turns end with "my thoughts are slow". |
-| `LAMP_SECOND_CHAT_WAIT_LONGER` | When a reply is slow to start, the lamp waits a few seconds longer after its little waiting sound, so fewer questions go unanswered. |
+| `LAMP_SECOND_CHAT_WAIT_LONGER` | When a reply is slow to start, the lamp waits longer after its "hmm", so fewer questions go unanswered. |
 | `LAMP_CUT_IN_KEEPS_LISTENING` | The lamp still stops if you keep talking over it, even after two earlier pauses came to nothing. |
 | `LAMP_ONSET_FADE` | The lamp lowers its voice the moment you start talking over it, so it hears you better. |
 | `LAMP_CUT_IN_NEAR_ASKER` | While answering you, the lamp no longer stops for quieter talk from farther back in the room. |
