@@ -4648,24 +4648,32 @@ gone ([switches.md](switches.md)). What happens:
      off, in no product unit; #10046): kit-10046c-jade's s13 on lamp-361f
      on 11 Dec, "When I say urgent, read urgent emails." heard whole on two
      tries, called `make_skill` on try 14 and `remember` on try 29 (round 1
-     `make_ask=n forced=none`). With the switch, the force above also reads,
-     from the heard words, a one-sentence line with no question that opens
-     with a phrase trigger set off by a comma and then a lamp act
-     (`make_skill_asked::asks_standing`): "when (whenever, if) I say X,
-     <act>", or "when I say, X, <act>", past a greeting in its own clause
-     or the lamp's name. A question, an act that opens with a pronoun, a
-     question word or an article, words to say back or a way to answer
-     ("say", "reply", "call me", "remember", "keep", "be": `ANSWERS`, a
-     keep rule's or a reminder's; "tell me" before a greeting, a kind word,
-     a person or "to": `TOLD_BACK`, while "tell me US gas prices" is a
-     fetch), a
-     `DOUBT` word or a take-back in the act, a second sentence and a line
-     heard with no comma are asked as before. Clock asks ("every morning,
-     …") are never read here. The journal does not keep the heard words,
-     so whether speech to text sets that comma off is unverified; a line
-     heard without one is not forced. It acts only where
-     `LAMP_MAKE_SKILL_ASKED` does. Round 1's line ends `standing=y` or `n`
-     for every line, with the switch on or off.
+     `make_ask=n forced=none`), a miss on 1 of 2 tries. With the switch, the
+     force above also reads, from the heard words, a one-sentence line with
+     no question that opens with a phrase trigger set off by a comma and
+     then a lamp act or a fetch (`make_skill_asked::asks_standing`): "when
+     (whenever, if) I say X, <act>", or "when I say, X, <act>", past a
+     greeting in its own clause ("good morning", "good night", "hello
+     there") or the lamp's name. The act, past "just", "always", "then",
+     "only", "also", "simply", "please" or "from now on", must open with a
+     verb from `ACTS`, taken from the corpus's 35 "when I say" asks (read,
+     check, sum up, summarize, turn, flash, dim, brighten, play, show, look
+     up, find, search, count, list, make the, hum, fade, glow, set the
+     light, flicker, name), or "tell me" before a fetch (never before a
+     greeting, a kind word, a pronoun or "to": `TOLD_BACK`). Every other act
+     is the model's: "use shorter answers", "greet me", "say hi back",
+     "always call me boss", "remind me to …", "note that …". A `DOUBT` word
+     or a take-back in the act, a second sentence and a line heard with no
+     comma are asked as before. Clock asks ("every morning, …") are never
+     read here. Misses that fail safe (asked as before): other greetings
+     before the opening, a `DOUBT` word inside the act ("stop the music",
+     "make sure …", "…, not spam"), "keep the light bright", "tell me good
+     news". The journal does not keep the heard words, so whether speech to
+     text sets that comma off is unverified; a line heard without one is not
+     forced. It acts only where `LAMP_MAKE_SKILL_ASKED` does. Round 1's line
+     ends `standing=y` or `n` for every person's line, with the switch on or
+     off, and `standing=?` when the round's last message is no person's
+     line.
    - **Round 1 says what it was forced to call** (#8022 case 2: on
      lamp-52e6 on 20 Nov a 23-word make ask went to `start_agent_task`
      twice of two, and nothing in the journal said whether the force had
