@@ -35,10 +35,15 @@ case $url in
       echo "0000  $name.tar.gz" > "$to"
     fi
     [ -z "$code" ] || printf 200 ;;
-  *.tar.gz) cp "$FAKE/$file" "$to" ;;
+  *.tar.gz)
+    # $FAKE/drops: how many tries of this download die half way, as a reset stream does.
+    left=$(cat "$FAKE/drops" 2>/dev/null || echo 0)
+    [ "$left" -le 0 ] || { echo $((left - 1)) > "$FAKE/drops"; head -c 10 "$FAKE/$file" > "$to"; exit 92; }
+    cp "$FAKE/$file" "$to" ;;
 esac
 CURL
 chmod +x "$work/bin/curl"
+printf '#!/bin/sh\n' > "$work/bin/sleep"; chmod +x "$work/bin/sleep" # the waits between tries
 fetch() { # fetch SUM [OPTION...]: runs the script as `curl | bash` does, with a fresh cache
   rm -rf "$work/home"; mkdir -p "$work/home"
   printf '%s' "$1" > "$work/fake/sum"
@@ -58,6 +63,14 @@ given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* //p'; }
 [ "$(given "$said")" = "--kit --page" ] || fail "the page by default" "$said"
 said=$(fetch good --no-page --listen "127.0.0.1:1 x") || fail "--no-page" "$said"
 [ "$(given "$said")" = "--kit --listen 127.0.0.1:1 x" ] || fail "--no-page" "$said"
+# A download that dies is tried again, five times in all, and never run half.
+echo 4 > "$work/fake/drops"
+said=$(fetch good) || fail "a download that died four times" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release after retries" "$said"
+echo 5 > "$work/fake/drops"
+said=$(fetch good) && fail "a download that never finished was run" "$said"
+case $said in *"could not download"*) ;; *) fail "download never finished" "$said" ;; esac
+rm "$work/fake/drops"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
 # A bundle with the forwarder runs with --agent: no relay key, nothing fetched; with one, the agent's

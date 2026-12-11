@@ -19,12 +19,28 @@ repo=autonomous-ai/lampOS
 # (an older line's release may be the newer one), comes in pages, and weighs 16 MB a page.
 kit_versions() {
   local refs
-  refs=$(curl -fsSL "https://api.github.com/repos/$repo/git/matching-refs/tags/lampos-kit-") || {
+  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/lampos-kit-") || {
     echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
   printf '%s\n' "$refs" | grep -o 'refs/tags/lampos-kit-[0-9][0-9.]*"' | sed 's/.*lampos-kit-//; s/"$//' \
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+# get URL TO: a large download that died (a computer that slept, a reset stream) goes on from where it stopped, five tries in all.
+get() {
+  local url=$1 to=$2 try code
+  rm -f "$to.part"
+  for try in 1 2 3 4 5; do
+    code=0
+    curl -fsSL -C - --speed-limit 1 --speed-time 60 -o "$to.part" "$url" || code=$?
+    [ "$code" != 0 ] || { mv "$to.part" "$to"; return 0; }
+    case $code in 22 | 33 | 36) rm -f "$to.part" ;; esac # what is there cannot be gone on from
+    [ "$try" != 5 ] || break
+    echo "native-sim: the download stopped; trying again" >&2
+    sleep $((try * 3))
+  done
+  rm -f "$to.part"
+  return 1
+}
 
 # The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
@@ -39,7 +55,7 @@ agent_parts() {
   if [ "$(cat "$to/stamp" 2>/dev/null)" != "$stamp" ]; then
     echo "native-sim: fetching the agent, once: OpenClaw and its Node, about 900 MB in $to" >&2
     rm -rf "${to:?}" && mkdir -p "$to/node" \
-      && curl -fsSL -o "$to/node.tar.gz" "https://nodejs.org/dist/v$node/node-v$node-$os.tar.gz" \
+      && get "https://nodejs.org/dist/v$node/node-v$node-$os.tar.gz" "$to/node.tar.gz" \
       && [ "$(sum_of "$to/node.tar.gz")" = "$sha" ] \
       && tar -C "$to/node" --strip-components=1 -xzf "$to/node.tar.gz" && rm "$to/node.tar.gz" \
       && cp "$from/openclaw/package.json" "$from/openclaw/package-lock.json" "$to/" \
@@ -73,7 +89,7 @@ mujoco_ready() {
   want=$(cut -d' ' -f1 < "$asset.sha256")
   if [ -n "$from" ] && { [ ! -f "$asset" ] || [ "$(sum_of "$asset")" != "$want" ]; }; then
     echo "native-sim: downloading the MuJoCo world (about 11 MB)" >&2
-    curl -fsSL -o "$asset" "$from/lamp-sim-mujoco.tar.gz" || { echo "native-sim: could not download the MuJoCo world" >&2; return 1; }
+    get "$from/lamp-sim-mujoco.tar.gz" "$asset" || { echo "native-sim: could not download the MuJoCo world" >&2; return 1; }
   fi
   [ -f "$asset" ] && [ "$(sum_of "$asset")" = "$want" ] || { rm -f "$asset"; echo "native-sim: the MuJoCo world does not match its .sha256" >&2; return 1; }
   rm -rf "${cache:?}/mujoco/world"
@@ -134,7 +150,7 @@ elif [ -n "$from_tag" ]; then
   want=$(cut -d' ' -f1 < "$bundle.sha256")
   if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
     echo "native-sim: downloading the virtual lamp of $from_tag" >&2
-    curl -fsSL -o "$bundle" "$url"
+    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of $from_tag" >&2; exit 1; }
     [ "$(sum_of "$bundle")" = "$want" ] \
       || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
@@ -145,7 +161,7 @@ else
   for version in $(printf '%s\n' "$versions" | head -n 20); do
     url=https://github.com/$repo/releases/download/lampos-kit-$version/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
-    code=$(curl -sSL -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
+    code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
       200) bundle=$cache/$version/$name.tar.gz; break ;;
       404) ;;
@@ -158,7 +174,7 @@ else
   want=$(cut -d' ' -f1 < "$bundle.sha256")
   if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
     echo "native-sim: downloading the virtual lamp of kit $version" >&2
-    curl -fsSL -o "$bundle" "$url"
+    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of kit $version" >&2; exit 1; }
     [ "$(sum_of "$bundle")" = "$want" ] \
       || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
