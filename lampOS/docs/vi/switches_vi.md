@@ -672,3 +672,47 @@ không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms 
 `remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+
+## Hỏi về chính mình (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD`)
+
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật (cùng `LAMP_SECOND_MEMORY_HITS`), một
+lượt nói của người đã được nhận ra mà hỏi về chính họ (khung câu hỏi
+có/không "có … không" được bỏ trước: "bạn có biết gì về tôi không?" như "bạn
+biết gì về tôi") ("about me", "who am
+I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
+tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
+họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
+tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
+byte, từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
+byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
+khác; lượt không ai được nhận ra thì như trước (với
+`LAMP_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, worker của tuyến thứ hai
+coi chủ đèn duy nhất là đã được nhận ra, nên lượt đó được kể của chủ đèn). Tắt
+thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
+các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
+được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
+một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
+không nằm trong lần tìm nào, 3 đến từ một câu "what do you know about me?" không
+tìm gì vì không còn từ nội dung, và 3 từ một câu "sum me up" chỉ tìm "sum"
+(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). ROW của đêm 1211
+(bật so với tắt) quyết định có giữ bật hay không.
+
+### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)
+
+Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
+cho worker của tuyến thứ hai. Khi bật cùng `LAMP_MEMORY_ABOUT_ME_TOLD`, ghi
+chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
+(`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
+`ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
+dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
+không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
+thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
+của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
+một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần trong giới hạn
+của lần tìm, nên lượt đó có thể chờ gấp đôi giới hạn ấy (120 ms với 60 ms của
+sản phẩm) trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
+này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
+memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
+`LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
+tắt) quyết định có giữ bật hay không.
