@@ -10,7 +10,7 @@ log=$(mktemp)
 sim=
 trap '[ -z "$sim" ] || kill "$sim" 2>/dev/null; rm -f "$log"' EXIT
 run() { # run MUJOCO_GL: starts it and waits for "up"
-  MUJOCO_GL=$1 bash "$tools/native-sim.sh" "$bundle" --mujoco --kit=8797 --listen 127.0.0.1:7797 > "$log" 2>&1 &
+  MUJOCO_GL=$1 bash "$tools/native-sim.sh" "$bundle" --verbose --mujoco --kit=8797 --listen 127.0.0.1:7797 > "$log" 2>&1 &
   sim=$!
   for _ in $(seq 1 1800); do grep -q 'lamp-sim: up on' "$log" && return 0; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
   cat "$log"; echo "the lamp did not come up" >&2; return 1
