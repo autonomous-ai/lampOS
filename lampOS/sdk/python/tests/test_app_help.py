@@ -62,3 +62,46 @@ def test_a_refusal_with_no_words_says_so():
     text = str(LampError("", code="refused"))
     assert "no reason" in text and not text.endswith(": ")
     assert str(LampError("out of reach", code="refused")) == "refused: out of reach"
+
+
+def test_the_edges_of_the_stores_limits(tmp_path):
+    def errors(help_):
+        return [e for e in check(folder(tmp_path, help_)).errors]
+
+    assert not errors({"en": "x" * 300})  # 300 bytes pass, 301 do not (above)
+    assert not errors({"en": "a\nb\nc"})  # 3 lines pass, 4 do not (above)
+    eight = {"en": "hi", **{f"l{c}": "hi" for c in "abcdefg"}}
+    assert len(eight) == 8 and not errors(eight)
+    assert any("at most 8 languages" in e for e in errors({**eight, "lh": "hi"}))
+
+
+def test_a_lone_surrogate_is_refused_not_a_crash(tmp_path):
+    app = folder(tmp_path, {"en": "ok"})
+    (app / "app.json").write_text(json.dumps({**json.loads((app / "app.json").read_text()), "help": {"en": "a\ud800b"}}))
+    assert any("help.en: not valid text" in e for e in check(app).errors)
+
+
+def test_a_link_is_quoted_as_the_store_quotes_it(tmp_path):
+    word = "https://example.com/" + "a" * 40
+    found = [e for e in check(folder(tmp_path, {"en": f"see {word} now"})).errors if "links" in e]
+    assert found and f'(found "{word[:32]}")' in found[0]
+
+
+def test_a_refusal_with_no_words_and_no_advice_says_it_once():
+    class Odd(LampError):
+        code = "error"
+
+    said = str(Odd(""))
+    assert said.count("gave no reason") == 1, said
+
+
+@pytest.mark.parametrize("level", [0, 6, -1, 3.0, "3", True])
+def test_light_refuses_a_level_outside_one_to_five_before_sending(level):
+    import asyncio
+
+    from lampos import Lamp
+    from lampos.errors import BY_CODE
+
+    lamp = object.__new__(Lamp)  # the guard answers before anything is sent: no connection is needed
+    with pytest.raises(BY_CODE["bad_request"], match="level is a whole number from 1 to 5"):
+        asyncio.run(lamp.light("red", level=level))
