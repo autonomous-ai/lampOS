@@ -1258,6 +1258,55 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
     }
 }
 
+/// Nova, 11 Dec 13:1x (scene B, `LAMP_NAME_ALONE_LOOKS` on): "Hey Lamp."
+/// was called and held with the look, and the question began 2.6 s into
+/// its 4.6 s wait. Not shown said by the name (no voice check, no face),
+/// it found no carry yet, since the carry was set only at the wait's end,
+/// and it was held: 4 of 20 answered against 11 without the switch. The
+/// held call's carry runs from the hold: a line begun inside the wait and
+/// not joined to a called name is the call's, let out and asked; after an
+/// uncalled name, or at night, it stays held.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls() {
+    for (called, night, asked_it) in [
+        (true, false, true),
+        (false, false, false),
+        (true, true, false),
+    ] {
+        let played = script(&["Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &judged,
+            Some(Joined::Not(
+                "no voice check, and no one face was seen speaking both".to_owned(),
+            )),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .resting_through_sounds(Arc::new(move || night));
+        say_the_name(&mut engine, called, true);
+        say_after(&mut engine, &now, Duration::from_millis(2_600)).await;
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
+        let the_question = asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with("What time is it?"))
+        });
+        assert_eq!(
+            the_question, asked_it,
+            "called {called}, night {night}: {asked:?}"
+        );
+    }
+}
+
 /// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
 /// after the lamp's answer) ends a held call's carry as a hand's does. The
 /// question 3 s after it, still inside the call's 15 s, stays held under

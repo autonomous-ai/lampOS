@@ -14354,6 +14354,20 @@ async fn spoken(
         if let Ok(mut waits) = shared.name_waits.lock() {
             *waits = Some(wait);
         }
+        // A held call keeps its carry by day, from the wait's end, as if
+        // answered there and let out as a call without the switch. It is set
+        // now, not at the wait's end: a line begun inside the wait ends this
+        // one, and when it isn't joined to the name it would find no carry
+        // (Nova, 11 Dec 13:1x, scene B: the question began 2.6 s into a
+        // 4.6 s wait and was held). Not at night, whose stirred call was
+        // never let out (the Reviewer-lead's P2 (G)).
+        if shared.name_alone_looks
+            && called
+            && held == Some(NAME_LOOKS_HELD)
+            && let Ok(mut held_call) = shared.held_call.lock()
+        {
+            *held_call = Some(tokio::time::Instant::now() + left);
+        }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
         // With `LAMP_NAME_ALONE_LOOKS`, a held name is kept a little longer
@@ -14362,16 +14376,6 @@ async fn spoken(
             if shared.name_alone_looks && held.is_some() {
                 if let Some(wait) = waits.as_mut().filter(|wait| wait.request == request) {
                     wait.late_until = Some(tokio::time::Instant::now() + LATE_START_GRACE);
-                }
-                // A held call keeps its carry by day: without the switch it
-                // would be answered here and let out as a call. Not at night,
-                // whose stirred call was never let out (the Reviewer-lead's
-                // P2 (G)).
-                if called
-                    && held == Some(NAME_LOOKS_HELD)
-                    && let Ok(mut held_call) = shared.held_call.lock()
-                {
-                    *held_call = Some(tokio::time::Instant::now());
                 }
             } else {
                 waits.take_if(|wait| wait.request == request);
