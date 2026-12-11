@@ -150,9 +150,6 @@ Environment=LAMP_SIMPLE_CALL=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
-# A hearing of the name inside one line's sound stays with that line: on lamp-4ace on 26 Oct (6919) a hearing in
-# "Can you pass me the charger? The white one." counted for the desk line begun 0.7 s after it, which was answered.
-Environment=LAMP_NAME_STAYS_IN_ITS_LINE=on
 # The line's end: a 0.5 s line is a line, a short one gets the end-of-turn model's verdict, an unsure one waits.
 Environment=LAMP_ENDPOINT_LEAST_SPEECH_MS=500
 Environment=LAMP_ENDPOINT_SHORT_VERDICT=on
@@ -302,7 +299,6 @@ Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
-Environment=LAMP_RECALL_CHECKING_LINE=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on

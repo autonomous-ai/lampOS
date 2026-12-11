@@ -412,7 +412,7 @@ pub const CHECKING: &str = "Let me check.";
 pub const THINKING: &str = "Let me think.";
 /// What the lamp says over a turn whose first round only calls
 /// [`recall_line_read`] reads (recall, desk time, reminders listed), with
-/// [`RECALL_LINE_ENVIRONMENT`] on: one of these by the request, so the same
+/// The recall-checking line (#9784): one of these by the request, so the same
 /// filler is not said every time (rule 8).
 pub const RECALL_LINES: [&str; 2] = [CHECKING, THINKING];
 
@@ -1017,17 +1017,6 @@ pub const FEW_TOOLS_ENVIRONMENT: &str = "LAMP_SECOND_FEW_TOOLS";
 /// search really runs, so it never promises one that isn't made (#4595).
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
 
-/// Where the worker reads whether a spoken turn whose first round only
-/// calls `recall`, `desk_time` or `list_reminders` ([`recall_line_read`]),
-/// with no words of its own, says one of [`RECALL_LINES`] once if nothing is
-/// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
-/// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
-/// and nothing else. Recall turns took a median 3.55 s to their first audio
-/// against 1.91 s with no tool; desk time 3.70 s (n=31) and the reminder ask
-/// 3.26 s (n=29) from the words heard (#9784,
-/// ~/lamp-rows/seventh-goal2/CHECKING-LINE-FIGURES-1209.md).
-pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
-
 /// Where the worker reads whether a due reminder said on time, alone and
 /// not again is said as the lamp's own line, with no chat asked
 /// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
@@ -1274,12 +1263,6 @@ pub(crate) fn not_anothers_on() -> bool {
         std::env::var(NAME_NOT_ANOTHERS_ENVIRONMENT).is_ok_and(|value| value == "on")
     })
 }
-
-/// Where the worker reads whether a hearing of the lamp's name inside one
-/// line's sound stays with that line, never counting for the one begun
-/// after it (`on`, and nothing else;
-/// [`worker::Heeding::keeping_the_name_in_its_line`]).
-pub const NAME_STAYS_ENVIRONMENT: &str = "LAMP_NAME_STAYS_IN_ITS_LINE";
 
 /// Where the worker reads whether the lamp's name opening a line is no call
 /// by its text when the line's opening words repeat the closing words of the
@@ -7903,7 +7886,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_RECALL_CHECKING_LINE=on` ([`RECALL_LINE_ENVIRONMENT`], #9784):
+    /// The recall-checking line (#9784):
     /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
     /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
     /// and nothing said yet, says one of [`RECALL_LINES`] once if still
@@ -21478,7 +21461,7 @@ async fn said_while_recalls<T>(
     let after = at.saturating_duration_since(tokio::time::Instant::now());
     let (answer, said) = said_if_slow(after, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\"",
             APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line.to_owned()).await
@@ -23860,7 +23843,7 @@ async fn answer(
                             if !queue.started && !shared.newer_line_began(request) {
                                 let line = recall_line(shared, request);
                                 eprintln!(
-                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\"",
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;

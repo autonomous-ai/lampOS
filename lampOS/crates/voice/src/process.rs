@@ -3648,7 +3648,6 @@ fn second_route_worker_environment(
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
         crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
         // A sure start past a word said to a person, the same rule.
-        crate::second_provider::NAME_STAYS_ENVIRONMENT,
         // A repeat of the line before's end is no call by its text (#3923).
         crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
         // "One," as the lamp's name, and a retry no reply (#4710).
@@ -3764,7 +3763,6 @@ fn second_route_worker_environment(
         crate::live_fact::ENVIRONMENT,
         crate::second_provider::CHECKING_LINE_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
-        crate::second_provider::RECALL_LINE_ENVIRONMENT,
         // A plain due reminder said as a fixed line (#9784).
         crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
@@ -4228,7 +4226,6 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
             crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
-            crate::second_provider::NAME_STAYS_ENVIRONMENT,
             crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_provider::net::key_terms::ENVIRONMENT,
@@ -4250,7 +4247,6 @@ mod tests {
             crate::action_claim::NUDGE_ENVIRONMENT,
             crate::live_fact::ENVIRONMENT,
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
-            crate::second_provider::RECALL_LINE_ENVIRONMENT,
             crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
@@ -5760,7 +5756,6 @@ mod tests {
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
                     || name == crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT
-                    || name == crate::second_provider::NAME_STAYS_ENVIRONMENT
                     || name == crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
@@ -5792,7 +5787,6 @@ mod tests {
                     || name == crate::action_claim::NUDGE_ENVIRONMENT
                     || name == crate::live_fact::ENVIRONMENT
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
-                    || name == crate::second_provider::RECALL_LINE_ENVIRONMENT
                     || name == crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
@@ -6176,7 +6170,6 @@ mod tests {
                     "LAMP_NAME_NOT_ANOTHERS=on",
                     "LAMP_NAME_QUIET=on",
                     "LAMP_NAME_REPEAT_NOT_A_CALL=on",
-                    "LAMP_NAME_STAYS_IN_ITS_LINE=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
                     "LAMP_NAME_WORDS_BARS=on",
@@ -6204,7 +6197,6 @@ mod tests {
                     "LAMP_PERSON_SCOPE_SEEN=on",
                     "LAMP_PLACE=Hanoi, Vietnam",
                     "LAMP_QUIET_GOING_ON_SAME_ONE=on",
-                    "LAMP_RECALL_CHECKING_LINE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
                     "LAMP_RELAY_ROUTES=on",
