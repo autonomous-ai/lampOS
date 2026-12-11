@@ -34,7 +34,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | "Claude Code has it, I'll tell you when it's done" | `docs/tasks.md:1735-1745` |
 | The lamp tells you at a good moment, unasked | `docs/tasks.md:1735-1745`; `LAMP_TASK_NEWS=skill`, `deploy/product/lamp-voice.service:338` |
 | A question from the helper is told; you answer at the computer | `docs/tasks.md:1750`, `:1777` |
-| Only the named helper gets the work | `deploy/product/lamp-voice.service:310` (`LAMP_TASKS_NAMED_ONLY=on`), `docs/switches.md:409` |
+| Only the named helper gets the work | `--tasks-named-only`, always on in the voice with the tasks part (`crates/voice/src/agent_tasks.rs`); `docs/tasks.md`, "Who gets the work" |
 | The lamp can't check the work | `docs/tasks.md:30-34` (completion is "unverified") |
 | Work goes to computers, not phones | `docs/tasks.md:1030`, `docs/switches.md:534`; a phone is a `viewer` session and only a `computer` or `team` session takes work: Harness `backend/src/lib/harnessSession.ts:95,158`, `adapterWs.ts:199`, `ssoAuth.ts:226-228` (checked by Mobile, openharness `1347c2481`). Harness can also run cloud machines for an account (`backend/src/routes/mobile.ts:56-63`) |
 | Install page and platforms | harness.autonomous.ai/desktop loads and offers the downloads (checked live by Mobile); macOS 12+, Windows 10/11 (unsigned), Ubuntu 22.04+: `website/src/app/desktop/DesktopDownload.tsx:28-35`, `website/src/lib/desktopPlatform.ts:40-63` |

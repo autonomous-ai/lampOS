@@ -362,7 +362,7 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   talking at the grace's decision point, takes the turn and cuts the
   second piece, and the chain asks the three as one line carrying "make a
   skill" with `make_skill` offered. That line has three sentences, so
-  `LAMP_MAKE_SKILL_ASKED`'s one-sentence rule does not force the call:
+  the plain make-a-skill ask's one-sentence rule does not force the call:
   the model decides with all the words. A pause past the grace still
   splits and its short tail is let go either way; the recovery is the
   lamp's own follow-up question, whose answer is let in (the answer has
