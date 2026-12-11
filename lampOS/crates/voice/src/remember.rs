@@ -3770,9 +3770,12 @@ fn about_someone(text: &str) -> bool {
 }
 
 /// The words of a text for [`names_them`]: NFC, lowercased, split at
-/// anything that is not a letter or a digit.
+/// anything that is not a letter or a digit; with `LAMP_KEEP_DATES`, never
+/// a word of a date it put in ([`dates::matched`]): "(Thu 10 Dec)" names
+/// no Thu.
 fn name_words(text: &str) -> Vec<String> {
-    text.nfc()
+    dates::matched(text)
+        .nfc()
         .collect::<String>()
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -4600,9 +4603,13 @@ fn words_of(text: &str) -> Vec<String> {
     words
 }
 
-/// The words of a kept text, folded ([`about_fold`]).
+/// The words of a kept text, folded ([`about_fold`]); with
+/// `LAMP_KEEP_DATES`, never a word of a date it put in
+/// ([`dates::matched`]): "(Thu 10 Dec)" folds to "thu", "(thứ Năm 10/12)"
+/// to "thu nam", "(Tue …)" or "(thứ Ba …)" to "ba", and a forget about Thu,
+/// May or Ba must never take a dated keep by them.
 fn kept_words(text: &str) -> Vec<String> {
-    words_of(&about_fold(text))
+    words_of(&about_fold(&dates::matched(text)))
 }
 
 /// The key words of `about`: its words, accents kept, without
@@ -13214,9 +13221,13 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 
 /// The words of `text` as [`root_tokens`] reads them: composed, a curly
 /// apostrophe straight, split at anything but a letter, digit or
-/// apostrophe, a possessive's `'s` off.
+/// apostrophe, a possessive's `'s` off; with `LAMP_KEEP_DATES`, never a
+/// word of a date it put in ([`dates::matched`]).
 fn root_words(text: &str) -> Vec<String> {
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    let text: String = dates::matched(text)
+        .nfc()
+        .collect::<String>()
+        .replace('\u{2019}', "'");
     text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
         .map(|word| word.strip_suffix("'s").unwrap_or(word))
@@ -14192,7 +14203,8 @@ fn correction_candidates(
         .iter()
         .filter(|(whose, id, text)| {
             whose.as_deref() == person && shown.contains(id) && {
-                let old = content_words(text);
+                // A correction never takes a keep by its written date.
+                let old = content_words(&dates::matched(text));
                 denied.iter().all(|word| old.contains(word))
             }
         })
@@ -14607,9 +14619,21 @@ fn hits_told(
                 .and_then(|on| day_it_is_about(on, today));
             // `LAMP_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
             let focus = hits_told_on() && lookup_focus_on();
+            // With `LAMP_KEEP_DATES`, a word only its written date has
+            // ("fri", "dec") matches by root alone, and only a whole weekday
+            // or month asked ([`dates::names_day`]): "Friday" finds "(Fri 11
+            // Dec)", "the sun", "my friend" or a "May" never do. Off, every
+            // word as before.
+            let said = dates::on().then(|| hit_words(&dates::matched(text)));
             let shared = hit_words(text)
                 .iter()
                 .filter(|word| {
+                    if said.as_ref().is_some_and(|said| !said.contains(word)) {
+                        return focus
+                            && wanted
+                                .iter()
+                                .any(|asked| dates::names_day(asked, word, text));
+                    }
                     wanted.contains(word)
                         || (focus && wanted.iter().any(|asked| same_root(asked, word)))
                 })
@@ -21746,6 +21770,99 @@ fn owner_forgets_rows_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With `LAMP_KEEP_DATES`, a forget about Thu, May or Ba (a name, or a
+    /// word "(Tue …)" / "(thứ Ba …)" folds to) never takes a dated keep by
+    /// its written date, while a real topic word still finds it; a
+    /// correction never takes one by it either. Off, every matcher reads
+    /// the text as before (#10033).
+    #[test]
+    fn a_forget_about_a_name_takes_no_keep_by_its_written_date() {
+        let thu = "Call the bank tomorrow (Thu 10 Dec)";
+        let may = "Lunch tomorrow (Fri 1 May)";
+        let ba = "Họp ngày mai (thứ Ba 15/12)";
+        let dentist = "Dentist tomorrow (Fri 11 Dec)";
+        let about = |want: &str| ForgetWant::About(want.to_owned());
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(names_about(thu, "Thu"), !on, "{on}");
+            assert_eq!(names_about(ba, "Ba"), !on, "{on}");
+            assert!(!on || !names_about(may, "May"));
+            assert!(names_about(dentist, "dentist"));
+            let entries = vec![
+                (1, thu.to_owned()),
+                (2, "Thu's birthday is in March".to_owned()),
+            ];
+            assert_eq!(one_kept_of(&entries, &about("Thu")).is_ok(), on, "{on}");
+            if on {
+                assert_eq!(one_kept_of(&entries, &about("Thu")).unwrap().0, 2);
+                assert!(one_kept_of(&[(1, may.to_owned())], &about("May")).is_err());
+                assert!(one_kept_of(&[(1, ba.to_owned())], &about("Ba")).is_err());
+            }
+            let dated = vec![(1, dentist.to_owned()), (2, thu.to_owned())];
+            assert_eq!(one_kept_of(&dated, &about("dentist")).unwrap().0, 1);
+        }
+        dates::set_on_for_test(false);
+    }
+
+    /// With `LAMP_KEEP_DATES`, a date the voice wrote makes no false name
+    /// or root match: no hit for "is the sun out", "my friend", a May, June
+    /// or Thu; no told-floor root for "sun"; no name for the room's hold. A
+    /// whole weekday asked still finds its dated keep by root ("Friday"
+    /// names "Fri"). Off, every matcher reads the text as before.
+    #[test]
+    fn a_written_date_makes_no_false_name_or_root_match() {
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let found = |kept: &str, asked: &str| {
+            let answer = json!({"ok":true,"entries":[{"id":4,"at_unix_ms":NOW,"text":kept}]});
+            hits_told(&answer, asked, NOW, None, false).is_some()
+        };
+        let sun = "Dentist tomorrow (Sun 13 Dec)";
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(found(sun, "is the sun out"), !on, "{on}");
+            assert_eq!(
+                found("Dentist tomorrow (Fri 11 Dec)", "how is my friend"),
+                !on,
+                "{on}"
+            );
+            assert_eq!(found("Lunch tomorrow (Fri 1 May)", "what did May say"), !on);
+            assert_eq!(
+                found("Call the bank tomorrow (Thu 10 Dec)", "what did Thu say"),
+                !on
+            );
+            assert_eq!(found("Trip tomorrow (Mon 1 Jun)", "what did June say"), !on);
+            assert_eq!(
+                found("Trip tomorrow (Mon 3 Aug)", "what did August say"),
+                !on
+            );
+            assert!(found(
+                "Dentist tomorrow (Fri 11 Dec)",
+                "what do I have on Friday"
+            ));
+            // A Vietnamese written date is no English weekday's: "thứ"
+            // folds to "thu", which "Thursday" must not take. (Off, the
+            // root rule reads it as before.)
+            assert_eq!(
+                found("Khám răng ngày mai (thứ Sáu 11/12)", "what's on Thursday"),
+                !on,
+                "{on}"
+            );
+            assert_eq!(
+                shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "sun").is_some(),
+                !on
+            );
+            assert_eq!(
+                names_them("Call the bank tomorrow (Thu 10 Dec)", "Thu"),
+                !on
+            );
+            assert!(names_them("Thu calls tomorrow (Fri 11 Dec)", "Thu"));
+        }
+        dates::set_on_for_test(false);
+        set_hits_told_for_test(false);
+        set_lookup_focus_for_test(false);
+    }
 
     /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
     /// the product's `lamp-voice.service` sets it on with the rest of the
