@@ -13,7 +13,8 @@ dir=
 trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
 
 mkdir "$work/$name"
-for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-phonon lamp-ears lamp-name lamp-tasks; do
+for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-phonon lamp-ears lamp-name lamp-tasks \
+  lamp-schedule lamp-expression lamp-controls; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
@@ -57,6 +58,13 @@ served=
 for _ in $(seq 1 50); do kit call skills/call '{"name":"my_nod","args":{}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done
 [ -n "$served" ] || { cat "$work/skill.log" "$dir/skills.log"; echo "the pushed skill did not run" >&2; exit 1; }
 kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
+# The schedule, the expression and the controls answer, and no part ended.
+kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli "$@" 2>&1 || true; }
+need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
+need 'status: committed' "$(kit call actions/call '{"name":"set_timer","args":{"text":"tea","seconds":60}}')" lamp-schedule
+need 'enabled: true' "$(kit echo expression/state --once --seconds 10)" lamp-expression
+need 'enabled: true' "$(kit echo controls/state --once --seconds 10)" lamp-controls
+! grep 'ended; the lamp goes on without it' "$work/sim.log" || { cat "$work/sim.log"; exit 1; }
 
 bytes() { wc -c < "$1" | tr -d ' '; }
 total=0; while IFS= read -r part; do total=$((total + $(bytes "$part"))); done < <(find "$work/run/$name" -type f)
