@@ -113,6 +113,21 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+Cuối cùng, không có ngưỡng riêng: một lần nghe từ 0.99 trở lên
+(`name_rule::HIGH_WORDS_BAR`) là lời gọi khi chính chữ của dòng có từ 3 từ trở
+lên (`HIGH_WORDS_LEAST`, tính cả từ đệm) và không mở đầu bằng lời chào và một
+tên khác, không bằng "OK Lamp", cũng không phải dòng không có chữ (đường
+`line_high`). Đường này được thử sau lần đọc thứ hai, nên "OK Lamp" của lần đọc
+đó vẫn bác bỏ, và dòng chờ lần đọc đó như một dòng do lần đọc quyết định. Lý do
+(#9697, 11/12): trong lượt DAY trên lamp-dbda, luật chữ bỏ lỡ 2 lời gọi mà
+ngưỡng 0.9 của sản phẩm nghe được, đều là dòng `other` 13 và 6 từ, điểm 0.998
+và 0.996. Ở 0.93, cùng ô này lấy thêm một lời gọi (0.939) nhưng mở 2 lượt nền
+và lượt không phải lời gọi ngoài vòng lặp video của đèn bên cạnh và 5 lượt trên
+vòng lặp đó, tất cả từ 0.930 đến 0.989; ở 0.99 nó không mở dòng nào trong số đã
+đọc (nền của thứ Năm và của DAY, 100 và 400 lượt phát không phải lời gọi, 1,63
+giờ trò chuyện). Khớp trên chính các dòng ấy; các chặng tiếp theo là lần đọc
+mới đầu tiên.
+
 `LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
 luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
 cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
