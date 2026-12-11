@@ -1372,8 +1372,8 @@ pub enum ProviderOutput {
     },
     /// The second route answered `request` as a stop said over, or just
     /// after, the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`): a reminder's ring
-    /// that line cut is held, not rung once more (`LAMP_RING_STOP_ENDS_IT`,
-    /// the Reviewer-lead's P2 on #5351).
+    /// that line cut is held, not rung once more (always, the
+    /// Reviewer-lead's P2 on #5351).
     StopAnswered {
         request: u64,
     },

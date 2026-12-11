@@ -152,14 +152,14 @@ pub const NAMED_ONLY_FLAG: &str = "--tasks-named-only";
 /// of the one waiting ([`Place::correct`], #2838): always with the tasks
 /// part.
 pub const CORRECT_FLAG: &str = "--tasks-correct";
-/// Where it reads whether a spoken hand-over needs only one yes
-/// ([`Place::one_yes`], #5169): `start_agent_task` is called before the
-/// read-back, and confirming with nothing prepared says to prepare it
-/// first. `on` only. A plain yes heard after a read-back said only in words
-/// may start the task prepared in its own turn with the switch or without
-/// it (#6547 A), and so may a confirm with nothing prepared after such a
-/// yes say to prepare it first ([`yes_to_a_question`]).
-pub const ONE_YES_ENVIRONMENT: &str = "LAMP_TASKS_ONE_YES";
+/// A spoken hand-over needs only one yes ([`Place::one_yes`], #5169):
+/// `start_agent_task` is called before the read-back, and confirming with
+/// nothing prepared says to prepare it first. Always with the tasks part:
+/// its switch, `LAMP_TASKS_ONE_YES`, was removed on 11 Dec 2026 (the
+/// owner: features ship on). A plain yes heard after a read-back said only
+/// in words may start the task prepared in its own turn too (#6547 A), and
+/// so may a confirm with nothing prepared after such a yes say to prepare
+/// it first ([`yes_to_a_question`]).
 pub const ONE_YES_FLAG: &str = "--tasks-one-yes";
 /// The person may name one of their sessions for the work
 /// ([`Place::reply_named`], #5535): [`START`] takes a `session`, sent to
@@ -2178,7 +2178,7 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
     } else {
         CLAUDE_CODE
     };
-    // With LAMP_TASKS_ONE_YES (#5169, folding in #5119), the model calls
+    // With one yes (#5169, folding in #5119), the model calls
     // rather than asking what the work should have, with the whole ask (#6527).
     let task = json!({
         "type": "string",
@@ -4129,8 +4129,8 @@ impl Place {
 /// start of its answer before a call, work asked of the staff is handed
 /// over every time, work goes only to the agent named, a corrected ask is
 /// prepared in place of the one waiting, a session may be named and work
-/// may be stopped: each always (their switches were removed, 11 Dec),
-/// passed to the worker as its flags.
+/// may be stopped, and a hand-over needs one yes: each always (their
+/// switches were removed, 11 Dec), passed to the worker as its flags.
 pub fn arguments_from_environment() -> Vec<String> {
     let var = |name: &str| std::env::var(name).ok();
     let mut arguments = arguments(
@@ -4153,9 +4153,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     if now(&arguments, var(NOW_ENVIRONMENT).as_deref()) {
         arguments.push(NOW_FLAG.to_owned());
     }
-    if one_yes(&arguments, var(ONE_YES_ENVIRONMENT).as_deref()) {
-        arguments.push(ONE_YES_FLAG.to_owned());
-    }
+    arguments.push(ONE_YES_FLAG.to_owned());
     arguments.push(REPLY_NAMED_FLAG.to_owned());
     if harness_status(&arguments, var(STATUS_ENVIRONMENT).as_deref()) {
         arguments.push(STATUS_FLAG.to_owned());
@@ -4179,12 +4177,6 @@ pub(crate) fn sign_in_app(arguments: &[String], value: Option<&str>) -> bool {
 /// Whether [`NOW_FLAG`] goes after `arguments`: `on`, and only with the
 /// tasks part; it needs no other switch.
 fn now(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && !arguments.is_empty()
-}
-
-/// Whether [`ONE_YES_FLAG`] goes after `arguments`: `on`, and only with the
-/// tasks part; it needs no other switch.
-fn one_yes(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && !arguments.is_empty()
 }
 
@@ -8730,7 +8722,7 @@ pub(crate) mod tests {
 
     const MOON_BACK: &str = "Claude Code will write a two-line poem about the moon on your office computer. Shall I start it?";
 
-    /// #5169, with `LAMP_TASKS_ONE_YES`: a plain spoken yes to a read-back
+    /// #5169, with one yes ([`ONE_YES_FLAG`]): a plain spoken yes to a read-back
     /// said in words starts the task prepared in its own request, and only
     /// that; everything else keeps `may_confirm`'s refusal.
     #[test]
@@ -9213,7 +9205,7 @@ pub(crate) mod tests {
         assert!(NOTHING_PREPARED.contains(START) && NOTHING_PREPARED.contains(CONFIRM));
     }
 
-    /// #5169: without `LAMP_TASKS_ONE_YES` every description is as before;
+    /// #5169: without [`ONE_YES_FLAG`] (a place of its own) every description is as before;
     /// with it, only the read-back sentence of `start_agent_task` changes,
     /// to call first and say the task back from the answer.
     #[test]
@@ -9514,13 +9506,10 @@ pub(crate) mod tests {
         );
     }
 
+    /// #5169: one yes is always on with the tasks part (its switch removed
+    /// on 11 Dec), passed and taken as its flag.
     #[test]
-    fn the_one_yes_switch_is_on_only_with_the_tasks_part() {
-        let tasks = vec![FLAG.to_owned(), "/run/t".to_owned()];
-        assert!(one_yes(&tasks, Some("on")));
-        assert!(!one_yes(&tasks, Some("1")));
-        assert!(!one_yes(&tasks, None));
-        assert!(!one_yes(&[], Some("on")));
+    fn one_yes_is_taken_from_its_flag() {
         let flags: Vec<String> = [FLAG, "/run/t", CORRECT_FLAG, ONE_YES_FLAG, "--next"]
             .map(str::to_owned)
             .to_vec();
@@ -14114,7 +14103,7 @@ pub(crate) mod tests {
                     // `LAMP_TASKS_NOW` (#4342): its own description, and
                     // check_agent_task's with what it says of it.
                     switched.now = now;
-                    // `LAMP_TASKS_ONE_YES`'s read-back sentence (#5169).
+                    // [`ONE_YES_FLAG`]'s read-back sentence (#5169).
                     switched.one_yes = one_yes;
                     // The lamp's own target (#5978) changes start_agent_task's
                     // description and parameters; with the session's too.
@@ -18698,7 +18687,7 @@ pub(crate) mod tests {
                 ),
             ],
         );
-        // No `--tasks-correct` (a test's own place), no LAMP_TASKS_ONE_YES.
+        // No `--tasks-correct` (a test's own place), no `--tasks-one-yes`.
         let place = correcting(&directory, false);
         let call = |name: &str, args: Value| ToolCall {
             id: "c".into(),
@@ -18904,7 +18893,7 @@ pub(crate) mod tests {
     }
 
     /// Heron's P2 on #6572: a yes said at length is no new ask. Each line
-    /// starts the task waiting, with `LAMP_TASKS_ONE_YES` on and off, and
+    /// starts the task waiting, with one yes ([`ONE_YES_FLAG`]) and without, and
     /// nothing is cancelled.
     #[test]
     fn a_yes_said_at_length_starts_the_waiting_task() {
@@ -19035,7 +19024,7 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    /// #6547 A, without `LAMP_TASKS_ONE_YES`: the lamp said the task back in
+    /// #6547 A, without [`ONE_YES_FLAG`] (a place of its own): the lamp said the task back in
     /// words only, with nothing prepared, and the person said yes. The
     /// confirm says to prepare it, the START in the yes's own request is
     /// told the yes was given, and the confirm then starts it: one yes.
@@ -19720,7 +19709,7 @@ pub(crate) mod tests {
     /// #7027: a plain no taken in code (#6582) leaves the model's own
     /// `confirm_agent_task` in that request nothing to redo: never told to
     /// prepare the task again ([`NOTHING_PREPARED`], with
-    /// `LAMP_TASKS_ONE_YES`), only that it was dropped.
+    /// [`ONE_YES_FLAG`]), only that it was dropped.
     #[test]
     fn a_plain_no_taken_in_code_leaves_the_models_confirm_nothing_to_redo() {
         let _one = ONE_AT_A_TIME

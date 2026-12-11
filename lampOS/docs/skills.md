@@ -10250,13 +10250,14 @@ Tests: `made_skill::tests::a_made_skill_started_by_its_words_carries_its_asks_on
 lamp-skills' `a_skill_started_by_its_own_words_loads_and_runs_now_only_with_its_switch`
 and `an_uploaded_files_trigger_phrases_load_as_its_tools_asks`.
 
-#### A make held to what was heard (`LAMP_MADE_UNRELATED_REFUSED=on`, off)
+#### A make held to what was heard (always on)
 
-Off unless `LAMP_MADE_UNRELATED_REFUSED=on`, in no product unit (#7621: on
+Always on since 11 Dec 2026, when its switch, `LAMP_MADE_UNRELATED_REFUSED`,
+was removed (the owner: features ship on; #7621: on
 c0a4 "every day at four fifteen in the morning, look up the title of the
 example dot com web page and tell me what it says" was made as `moon-time`,
 a say on "moon time", and as `morning-skip`, a dance at 04:15, and each was
-kept and put on). On, and only while the lamp's language is English, a
+kept and put on). While the lamp's language is English, a
 voice make's skill is held to the person's own line for it
 (`thread.heard_in_own_line`, never the newest words heard) and the request,
 in `made_skill::keep_asked`, before anything is kept, a said start too:
@@ -10289,8 +10290,7 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   you say it again?", never what was nearly made.
 
 The app's make has no judge and is never refused by it. In another language
-the check is skipped and journaled. `lamp-voice` passes the exact `on` to its
-`provider` and `second` workers. Off, every make is byte for byte as before.
+the check is skipped and journaled.
 
 #### Nothing asked (`LAMP_MAKE_NO_ASKS=on`, on in the product)
 
@@ -10432,7 +10432,7 @@ reset still ask. On (`crate::make_no_asks`):
   "forget everything" deletes `undo.json` and `undo/` whole, as their voice
   print goes.
 - **Unsure, not acted on.** A make judged not what was asked
-  (`LAMP_MADE_UNRELATED_REFUSED`), or a call with no request, makes nothing
+  (above, always on), or a call with no request, makes nothing
   and asks nothing: no "Could you say it again?".
 - **Never "on" while off.** A put-on that fails is said in one plain line
   with why ("I made it but couldn't put it on: …"), and leaves nothing to
