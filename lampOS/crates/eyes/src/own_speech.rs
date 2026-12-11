@@ -76,9 +76,13 @@
 //!   the study's `gen_probs.py` ran it (variant `g50k20`).
 //!   `LAMP_EYES_SPEECH_BURST` ([`BURST_ENVIRONMENT`], `on` for
 //!   [`BURST_WINDOWS`] or a count): the windows wait for a burst's worth
-//!   and are read back to back, the same probabilities a little later (the
-//!   first of 4 up to 96 ms of sound, 100 ms in 20 ms blocks). Off, the
-//!   detector reads every window as it comes, as before.
+//!   and are read back to back, each timed as one at a time, the same
+//!   probabilities a little later (the first of 4 up to 96 ms of sound,
+//!   100 ms in 20 ms blocks; at most 6, [`BURST_MOST`]): a span opens that
+//!   much later and the line lasts up to that much longer into a pause. The
+//!   spans' lock is taken for each push alone ([`SpansAt`]), never across
+//!   a model call. Off, the detector reads every window as it comes, as
+//!   before.
 //!
 //! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
 //! start, and only with `LAMP_EYES_SPEAKING_HEARD` in force: off, nothing
@@ -176,8 +180,12 @@ pub const GATE_HOLD_WINDOWS: u32 = 20;
 /// The windows of a burst with `LAMP_EYES_SPEECH_BURST=on`: 128 ms, its
 /// first window's probability up to 96 ms of sound later.
 pub const BURST_WINDOWS: usize = 4;
-/// The most windows a burst may be set to: 256 ms, up to 224 ms later.
-pub const BURST_MOST: usize = 8;
+/// The most windows a burst may be set to: 192 ms, the first up to 160 ms
+/// later. In steady talk the newest window read is then at most 188 ms
+/// behind the newest block, inside [`GAP_US`], so a look at that block's
+/// own time still reads the line; with 7 it could fall 220 ms behind and
+/// looks mid-talk would read none.
+pub const BURST_MOST: usize = 6;
 
 /// Whether the switch is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
@@ -831,14 +839,38 @@ impl Shared {
     }
 }
 
+/// Where a [`Feed`] changes the spans: its own (a test, the WAV example), or
+/// the detector's behind the lock the looks read them under
+/// ([`Shared`]), taken for each change alone, never across a model call,
+/// so a look waits for no window, a burst's included.
+pub trait SpansAt {
+    /// `change` on the spans; `None` if they cannot be had (a poisoned lock).
+    fn at<T>(&mut self, change: impl FnOnce(&mut Spans) -> T) -> Option<T>;
+}
+
+impl SpansAt for Spans {
+    fn at<T>(&mut self, change: impl FnOnce(&mut Spans) -> T) -> Option<T> {
+        Some(change(self))
+    }
+}
+
+impl SpansAt for &Shared {
+    fn at<T>(&mut self, change: impl FnOnce(&mut Spans) -> T) -> Option<T> {
+        self.with(change)
+    }
+}
+
 /// Blocks of sound in, windows to the model, spans out: the detector's
 /// thread's work, without the bus, so a test can give it blocks.
 pub struct Feed<P: Probability> {
     model: P,
     smoother: Smoother,
-    /// Samples not yet in a window, and the first one's time.
+    /// Samples not yet read: the whole windows waiting for their burst,
+    /// each one's start in `ready`, then those not yet in a window, the
+    /// first of them at `partial_from_us`.
     samples: Vec<f32>,
-    samples_from_us: u64,
+    ready: VecDeque<u64>,
+    partial_from_us: u64,
     last_sequence: Option<u64>,
     /// The first block of this run of the voice's sequence, and its time.
     first_block: Option<u64>,
@@ -876,7 +908,8 @@ impl<P: Probability> Feed<P> {
             model,
             smoother: Smoother::default(),
             samples: Vec::with_capacity((cost.burst + 1) * WINDOW),
-            samples_from_us: 0,
+            ready: VecDeque::with_capacity(cost.burst),
+            partial_from_us: 0,
             last_sequence: None,
             first_block: None,
             delays: VecDeque::with_capacity(DELAYS_KEPT),
@@ -907,7 +940,7 @@ impl<P: Probability> Feed<P> {
     ///
     /// The blocks' timing starts over too: after a mute or sleep the next
     /// block's count may follow the last one's though much time has passed.
-    pub fn broke(&mut self, spans: &mut Spans) {
+    pub fn broke(&mut self, spans: &mut impl SpansAt) {
         if self.flush(spans) {
             self.afresh(spans);
         }
@@ -915,16 +948,17 @@ impl<P: Probability> Feed<P> {
 
     /// Reads the whole windows still waiting for their burst, as at the end
     /// of a file. False if the model failed, which starts it afresh.
-    pub fn flush(&mut self, spans: &mut Spans) -> bool {
-        let waiting = self.samples.len() / WINDOW;
+    pub fn flush(&mut self, spans: &mut impl SpansAt) -> bool {
+        let waiting = self.ready.len();
         waiting == 0 || self.read_windows(waiting, spans)
     }
 
     /// Whatever was open ends, and the model starts afresh; nothing waiting
     /// is read.
-    fn afresh(&mut self, spans: &mut Spans) {
+    fn afresh(&mut self, spans: &mut impl SpansAt) {
         if let Some(last) = self.last_window_end_us.take() {
-            self.smoother.broke(last, spans);
+            let smoother = &mut self.smoother;
+            spans.at(|spans| smoother.broke(last, spans));
             self.breaks += 1;
         }
         // Whatever comes next starts no span before itself.
@@ -932,6 +966,7 @@ impl<P: Probability> Feed<P> {
         self.model.reset();
         self.gate = Gate::default();
         self.samples.clear();
+        self.ready.clear();
         self.last_sequence = None;
         self.first_block = None;
         self.delays.clear();
@@ -939,14 +974,21 @@ impl<P: Probability> Feed<P> {
     }
 
     /// The voice began again: as a break.
-    pub fn restarted(&mut self, spans: &mut Spans) {
+    pub fn restarted(&mut self, spans: &mut impl SpansAt) {
         self.broke(spans);
     }
 
     /// One block: its samples, the voice's sequence for it, when it was
     /// published (`at_us`, the monotonic clock) and whether the bus lost any
     /// before it (`gap`).
-    pub fn block(&mut self, pcm: &[i16], sequence: u64, at_us: u64, gap: bool, spans: &mut Spans) {
+    pub fn block(
+        &mut self,
+        pcm: &[i16],
+        sequence: u64,
+        at_us: u64,
+        gap: bool,
+        spans: &mut impl SpansAt,
+    ) {
         if pcm.is_empty() {
             return;
         }
@@ -982,16 +1024,27 @@ impl<P: Probability> Feed<P> {
         self.delays.push_back(delay);
         let base = self.delays.iter().copied().min().unwrap_or(0);
         let start_us = (base + (count * block_us) as i64).max(0) as u64;
-        if self.samples.is_empty() {
-            self.samples_from_us = start_us;
+        // The samples not yet in a window are timed from the block they
+        // began in, and each whole window takes its time as it is made, as
+        // one at a time: a window's time never depends on the burst, though
+        // the timing's base moves.
+        let mut partial = self.samples.len() - self.ready.len() * WINDOW;
+        if partial == 0 {
+            self.partial_from_us = start_us;
         }
         self.samples
             .extend(pcm.iter().map(|sample| f32::from(*sample) / 32_768.0));
+        partial += pcm.len();
+        while partial >= WINDOW {
+            self.ready.push_back(self.partial_from_us);
+            self.partial_from_us += WINDOW_US;
+            partial -= WINDOW;
+        }
         // One window at a time (`cost.burst` 1) each is read as it comes;
         // with LAMP_EYES_SPEECH_BURST they wait for a burst's worth and are
         // read back to back, each into the smoother at its own time.
         let burst = self.cost.burst.max(1);
-        while self.samples.len() >= burst * WINDOW {
+        while self.ready.len() >= burst {
             if !self.read_windows(burst, spans) {
                 return;
             }
@@ -1002,14 +1055,14 @@ impl<P: Probability> Feed<P> {
     }
 
     /// Reads the first `count` whole windows waiting, in order, each into
-    /// the smoother. False if the model failed: then the model starts
+    /// the smoother, the spans taken for each push alone (the model runs
+    /// with them free). False if the model failed: then the model starts
     /// afresh and what was waiting is let go.
-    fn read_windows(&mut self, count: usize, spans: &mut Spans) -> bool {
+    fn read_windows(&mut self, count: usize, spans: &mut impl SpansAt) -> bool {
         for _ in 0..count {
-            if self.samples.len() < WINDOW {
+            let Some(window_us) = self.ready.pop_front() else {
                 break;
-            }
-            let window_us = self.samples_from_us;
+            };
             let began = Instant::now();
             match self.window() {
                 Ok((probability, read)) => {
@@ -1020,7 +1073,8 @@ impl<P: Probability> Feed<P> {
                         self.skipped += 1;
                         self.skipped_spent += took;
                     }
-                    self.smoother.push(probability, window_us, spans);
+                    let smoother = &mut self.smoother;
+                    spans.at(|spans| smoother.push(probability, window_us, spans));
                     self.last_window_end_us = Some(window_us + WINDOW_US);
                 }
                 Err(_) => {
@@ -1030,7 +1084,6 @@ impl<P: Probability> Feed<P> {
                 }
             }
             self.samples.drain(..WINDOW);
-            self.samples_from_us = window_us + WINDOW_US;
         }
         true
     }
@@ -1066,7 +1119,7 @@ impl<P: Probability> Feed<P> {
         gap: bool,
         restarted: bool,
         held: bool,
-        spans: &mut Spans,
+        spans: &mut impl SpansAt,
     ) -> bool {
         if held {
             self.broke(spans);
@@ -1081,7 +1134,7 @@ impl<P: Probability> Feed<P> {
 
     /// No sound has come since `now_us - GAP_US` or longer: the sound broke,
     /// once for any block since the last break, a window read or not.
-    pub fn quiet_since(&mut self, last_block_us: u64, now_us: u64, spans: &mut Spans) {
+    pub fn quiet_since(&mut self, last_block_us: u64, now_us: u64, spans: &mut impl SpansAt) {
         if now_us.saturating_sub(last_block_us) >= GAP_US
             && (self.first_block.is_some() || self.last_window_end_us.is_some())
         {
@@ -1168,7 +1221,9 @@ enum Took {
 /// stamp, unclamped (as the stand-in timed it); otherwise its framing and
 /// timing are let go ([`Filler::close`]). Then the detector's own read as
 /// before: `held` asked only of a block of its sound, its time the stamp no
-/// later than `now_us`.
+/// later than `now_us`, the spans' lock taken for each change alone
+/// ([`SpansAt`]), so the looks never wait for the model; spans that cannot
+/// be had (a poisoned lock) leave the block unread, as held.
 ///
 /// [`Filler::close`]: crate::asd::mfcc::Filler::close
 fn take<P: Probability>(
@@ -1195,22 +1250,19 @@ fn take<P: Probability>(
     };
     let resting = held();
     let at_us = block.stamp_us.min(now_us);
-    let read = spans.with(|spans| {
-        feed.take(
-            pcm,
-            sequence,
-            at_us,
-            block.gap,
-            block.restarted,
-            resting,
-            spans,
-        )
-    });
-    if read == Some(true) {
-        Took::Read
-    } else {
-        Took::Held
+    if spans.0.is_poisoned() {
+        return Took::Held;
     }
+    let read = feed.take(
+        pcm,
+        sequence,
+        at_us,
+        block.gap,
+        block.restarted,
+        resting,
+        &mut &*spans,
+    );
+    if read { Took::Read } else { Took::Held }
 }
 
 /// The minute line's end for the CPU savers ([`Cost`]): with either on,
@@ -1334,7 +1386,7 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
                     }
                 }
                 let now_us = lamp_ipc::monotonic_us();
-                spans.with(|spans| feed.quiet_since(last_block_us, now_us, spans));
+                feed.quiet_since(last_block_us, now_us, &mut &spans);
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);

@@ -215,7 +215,8 @@ fn the_switches_are_read_as_named() {
     for count in 1..=BURST_MOST {
         assert_eq!(burst_windows(Some(&count.to_string())), count);
     }
-    for value in ["0", "9", "+4", " 4", "4 ", "-4", "ON", "four", ""] {
+    assert_eq!(BURST_MOST, 6);
+    for value in ["0", "7", "8", "9", "+4", " 4", "4 ", "-4", "ON", "four", ""] {
         assert_eq!(burst_windows(Some(value)), 1, "{value:?}");
     }
     assert_eq!(burst_windows(None), 1);
@@ -258,7 +259,7 @@ fn the_gate_reads_as_the_study_ran_it() {
     let pcm = sound();
     let held = held_of(&pcm);
     let want = study(&mut Carried::new(Rc::default()), &as_f32(&pcm), &held);
-    for burst in [1, 2, 4, 8] {
+    for burst in [1, 2, 4, 6] {
         let (got, feed) = through_feed(Cost { gate: true, burst }, &pcm, &held);
         assert_eq!(got, want, "bursts of {burst}");
         let unheld = held.iter().filter(|held| !**held).count() as u64;
@@ -490,7 +491,7 @@ fn bursts_give_the_same_probabilities_and_spans() {
     for gate in [false, true] {
         let (one, one_spans, one_feed) = through_blocks(Cost { gate, burst: 1 }, &pcm);
         assert_eq!(one_feed.bursts, 0);
-        for burst in [2, 3, 4, 6, 8] {
+        for burst in [2, 3, 4, 5, 6] {
             let (calls, spans, feed) = through_blocks(Cost { gate, burst }, &pcm);
             let plain = |calls: &[(Call, u64)]| calls.iter().map(|(c, _)| *c).collect::<Vec<_>>();
             assert_eq!(plain(&calls), plain(&one), "gate {gate}, bursts of {burst}");
@@ -625,4 +626,130 @@ fn with_the_model_the_gate_and_bursts_read_as_the_study() {
         assert_eq!(feed.model.out, want, "bursts of {burst}");
         assert_eq!(feed.skipped as usize, unread);
     }
+}
+
+/// Blocks of steady talk from block 0, published at `at(k)`: the spans with
+/// bursts of `burst`, and whether a look at each block's own time (no frame
+/// lag) read the line, from `looks_from` on.
+fn steady_talk(
+    burst: usize,
+    blocks: u64,
+    at: impl Fn(u64) -> u64,
+    talk: std::ops::Range<u64>,
+    looks_from: u64,
+) -> (Spans, Vec<bool>) {
+    let mut feed = Feed::with_cost(Carried::new(Rc::default()), Cost { gate: false, burst });
+    let mut spans = Spans::default();
+    let mut looks = Vec::new();
+    for k in 0..blocks {
+        let level = if talk.contains(&k) { 10_000 } else { 0 };
+        feed.block(&[level; 320], k, at(k), false, &mut spans);
+        if (looks_from..talk.end).contains(&k) {
+            looks.push(spans.speech_at(at(k)));
+        }
+    }
+    assert!(feed.flush(&mut spans));
+    (spans, looks)
+}
+
+/// The timing's base moves (the smallest publish delay of the last 5 s
+/// drops 8 ms at block 129): each window is timed as one at a time times
+/// it, whatever the burst, so every span is the same to the microsecond
+/// (before, in fours the windows kept the old base until the buffer next
+/// emptied, 32 blocks on, and a span began 8 ms later).
+#[test]
+fn a_moving_base_times_the_windows_as_one_at_a_time() {
+    let t0 = 1_000_000_000;
+    let at = |k: u64| t0 + (k + 1) * 20_000 + if k < 129 { 20_000 } else { 12_000 };
+    let (one, _) = steady_talk(1, 400, at, 140..300, 0);
+    assert_eq!(one.opened, 1);
+    let from = one.closed[0].0;
+    // On the new base: the talk's first window starts at block 140's first
+    // sample or later, 12 ms after its nominal time, less the pre-roll.
+    assert_eq!((from + PRE_US - t0 - 12_000) % 1_000, 0);
+    assert!(from + PRE_US >= t0 + 140 * 20_000 + 12_000, "{from}");
+    for burst in 2..=BURST_MOST {
+        let (spans, _) = steady_talk(burst, 400, at, 140..300, 0);
+        assert_eq!(spans.closed, one.closed, "bursts of {burst}");
+    }
+}
+
+/// In steady talk a look at the newest block's own time (no frame lag)
+/// reads the line with bursts of up to [`BURST_MOST`]: the newest window
+/// read is at most 188 ms behind, inside `GAP_US`. With 7 it could fall
+/// 220 ms behind and looks mid-talk would read none, so 7 is refused.
+#[test]
+fn in_steady_talk_bursts_up_to_the_most_drop_no_look() {
+    let at = |k: u64| 1_000_000_000 + (k + 1) * 20_000;
+    // From 1 s into the talk, well after any burst's span has opened.
+    for burst in 1..=BURST_MOST {
+        let (spans, looks) = steady_talk(burst, 1_000, at, 0..950, 50);
+        assert!(spans.is_open());
+        let dropped = looks.iter().filter(|read| !**read).count();
+        assert_eq!(
+            dropped,
+            0,
+            "bursts of {burst}: {dropped} of {}",
+            looks.len()
+        );
+    }
+    for burst in [7, 8] {
+        let (_, looks) = steady_talk(burst, 1_000, at, 0..950, 50);
+        assert!(looks.iter().any(|read| !*read), "bursts of {burst}");
+    }
+}
+
+/// A model that, at each window, notes whether the spans' lock was free.
+struct Probe {
+    shared: Shared,
+    free: Vec<bool>,
+}
+
+impl Probability for Probe {
+    fn probability(&mut self, _window: &[f32]) -> Result<f32> {
+        self.free.push(self.shared.0.try_lock().is_ok());
+        Ok(1.0)
+    }
+
+    fn skip(&mut self, _window: &[f32]) {}
+
+    fn reset(&mut self) {}
+}
+
+/// On the detector's thread the spans' lock is taken for each change alone:
+/// the model runs with it free, a burst's windows too, so a look never
+/// waits for one.
+#[test]
+fn the_model_runs_with_the_spans_lock_free() {
+    let shared = Shared::default();
+    let probe = Probe {
+        shared: shared.clone(),
+        free: Vec::new(),
+    };
+    let mut feed = Feed::with_cost(
+        probe,
+        Cost {
+            gate: false,
+            burst: 4,
+        },
+    );
+    let mut mfcc = None;
+    let now_us = 50_000_000;
+    let pcm = [10_000i16; 320];
+    for k in 0..100u64 {
+        let block = Block {
+            restarted: false,
+            gap: false,
+            stamp_us: now_us - 2_000_000 + (k + 1) * 20_000,
+            sound: Some((k, &pcm)),
+        };
+        assert_eq!(
+            take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
+            Took::Read
+        );
+    }
+    assert_eq!(feed.model.free.len(), 60);
+    assert!(feed.model.free.iter().all(|free| *free));
+    // And the spans were made all the same.
+    assert!(shared.with(|spans| spans.opened).unwrap() >= 1);
 }
