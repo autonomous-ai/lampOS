@@ -23,7 +23,7 @@
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -307,6 +307,48 @@ pub fn parse(line: &str) -> Option<([u16; 5], [u16; 5])> {
     Some((five("positions", 4095)?, five("loads", 1000)?))
 }
 
+/// `--mujoco-world W --mujoco-python PY` (tools/native-sim.sh): lamp-sim starts the world itself, `PY W/world/mujoco_body.py` on `DIR`, with
+/// the model in `W/lamp/build`. The program and its arguments; the servos then follow `DIR/world.sock`, as with `--mujoco`.
+pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<String>)>, String> {
+    let after = |flag: &str| {
+        let at = args.iter().position(|arg| arg == flag)?;
+        args.get(at + 1).map(PathBuf::from)
+    };
+    let (world, python) = match (after("--mujoco-world"), after("--mujoco-python")) {
+        (None, None) => return Ok(None),
+        (Some(world), Some(python)) => (world, python),
+        _ => return Err("--mujoco-world DIR and --mujoco-python PATH go together".to_owned()),
+    };
+    let script = world.join("world/mujoco_body.py");
+    let model = world.join("lamp/build/lamp.xml");
+    for needed in [&script, &model] {
+        if !needed.is_file() {
+            return Err(format!("--mujoco-world: {} is not there", needed.display()));
+        }
+    }
+    let mut given = vec![
+        script.display().to_string(),
+        "--dir".to_owned(),
+        dir.display().to_string(),
+        "--lamp-xml".to_owned(),
+        model.display().to_string(),
+    ];
+    given.extend(args.iter().filter(|a| *a == "--stand-in").cloned());
+    // With the browser page, the room's front wall takes its camera (page.rs).
+    if args
+        .iter()
+        .any(|a| a == "--page" || a.starts_with("--page="))
+    {
+        given.push("--screen-feed".to_owned());
+    }
+    Ok(Some((python, given)))
+}
+
+/// Whether this run's body is a MuJoCo world's: one that is there (`--mujoco SOCKET`) or lamp-sim's own (`--mujoco-world`).
+pub fn asked(args: &[String]) -> bool {
+    wanted(args).is_some() || args.iter().any(|arg| arg == "--mujoco-world")
+}
+
 /// The socket asked with `--mujoco SOCKET`, if any.
 pub fn wanted(args: &[String]) -> Option<PathBuf> {
     args.iter()
@@ -523,5 +565,50 @@ mod tests {
         std::thread::sleep(FRESH + Duration::from_millis(50));
         assert_eq!(link.answer(), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lamp_sim_starts_its_own_world_only_with_both_flags_and_the_files() {
+        let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+        let dir = std::env::temp_dir().join(format!("lamp-sim-mjw-{}", std::process::id()));
+        assert_eq!(own_world(&args(&["run"]), &dir), Ok(None));
+        assert!(own_world(&args(&["--mujoco-world", "/w"]), &dir).is_err());
+        std::fs::create_dir_all(dir.join("world")).unwrap();
+        std::fs::create_dir_all(dir.join("lamp/build")).unwrap();
+        let both = args(&[
+            "--mujoco-world",
+            dir.to_str().unwrap(),
+            "--mujoco-python",
+            "py",
+        ]);
+        assert!(own_world(&both, &dir).is_err());
+        std::fs::write(dir.join("world/mujoco_body.py"), b"").unwrap();
+        std::fs::write(dir.join("lamp/build/lamp.xml"), b"").unwrap();
+        let (python, given) = own_world(&both, &dir).unwrap().unwrap();
+        assert_eq!(python, PathBuf::from("py"));
+        assert_eq!(given[1..3], ["--dir".to_owned(), dir.display().to_string()]);
+        assert!(!given.contains(&"--screen-feed".to_owned()));
+        let mut paged = both.clone();
+        paged.push("--page".to_owned());
+        let (_, given) = own_world(&paged, &dir).unwrap().unwrap();
+        assert!(given.contains(&"--screen-feed".to_owned()), "{given:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// lamp-sim's own world is a MuJoCo run too: the body is lamp-75c9's, which the world is compared with.
+    #[test]
+    fn its_own_world_gives_the_body_lamp_75c9s_counts_as_a_given_one_does() {
+        let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+        for given in [
+            args(&["run", "d", "--mujoco-world", "w", "--mujoco-python", "py"]),
+            args(&["run", "d", "--mujoco", "s"]),
+        ] {
+            assert!(asked(&given), "{given:?}");
+            assert_eq!(
+                crate::servo::counts_for(None, asked(&given)).unwrap(),
+                crate::servo::L75C9
+            );
+        }
+        assert!(!asked(&args(&["run", "d"])));
     }
 }

@@ -13,7 +13,7 @@ case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; cas
 S
 printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
 chmod +x "$T/bin/docker" "$T/bin/uname"
-run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} ${PH_IN:+-e LAMPOS_PHONON=$PH_IN} ${HAS_IN:+-e STUB_HAS=$HAS_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
+run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} ${SPK_IN:+-e LAMP_SIM_SPEAKER=$SPK_IN} ${HAS_IN:+-e STUB_HAS=$HAS_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
 fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
 v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
 case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
@@ -25,14 +25,13 @@ grep -q -- '-p 127.0.0.1:8765:8765' "$T/docker.log" || fail "the developer kit's
 : > "$T/docker.log"
 run --no-kit >"$T/out1k" 2>&1 || fail "--no-kit launch died: $(tail -n 3 "$T/out1k")"
 grep -q -- '-e LAMP_KIT=off' "$T/docker.log" && ! grep -q -- ':8765' "$T/docker.log" && ! grep -q -- '--no-kit' "$T/docker.log" || fail "--no-kit must publish no 8765, set LAMP_KIT=off and not reach the container: $(cat "$T/docker.log")"
-# Phonon's first start is said once, before its voice is kept; not with the switch off, not once the model is there.
-grep -q 'downloading the voice' "$T/out1" && fail "no Phonon line with the switch off: $(cat "$T/out1")"
-phrun() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin -e LAMPOS_PHONON=on bash:3.2 bash /lamp/virtual-lamp-docker.sh; }
-phrun >"$T/outp1" 2>&1 || fail "a first launch with Phonon on died: $(tail -n 3 "$T/outp1")"
-[ "$(grep -c 'not ready: downloading the voice' "$T/outp1")" = 1 ] || fail "the first start must say once that the voice is downloading: $(cat "$T/outp1")"
+# A keyless lamp talks with Phonon: its first start is said once, before its voice is kept; not once the model is there.
+[ "$(grep -c 'not ready: downloading the voice' "$T/out1")" = 1 ] || fail "the first start must say once that the voice is downloading: $(cat "$T/out1")"
+grep -q -- ':/phonon ' "$T/docker.log" || fail "a keyless lamp must keep Phonon's voice in its folder: $(cat "$T/docker.log")"
 mkdir -p "$T/home/.lampos-virtual/phonon/phonon-31m-en" && echo x > "$T/home/.lampos-virtual/phonon/phonon-31m-en/model.q8.gguf"
-phrun >"$T/outp2" 2>&1 || fail "a later launch with Phonon on died: $(tail -n 3 "$T/outp2")"
+run >"$T/outp2" 2>&1 || fail "a later launch died: $(tail -n 3 "$T/outp2")"
 grep -q 'downloading the voice' "$T/outp2" && fail "with the model kept the line must not be said: $(cat "$T/outp2")"
+rm -rf "$T/home/.lampos-virtual/phonon"
 : > "$T/docker.log"
 run keys set relay >"$T/out2" 2>&1 || fail "keys path died under Bash $v: $(tail -n 3 "$T/out2")"
 grep -q -- ' keys set relay' "$T/docker.log" || fail "keys path did not hand 'keys set relay' to docker: $(cat "$T/docker.log")"
@@ -53,11 +52,15 @@ TZ_IN='<+07>-7' run >"$T/out6" 2>&1 || fail "launch with a POSIX TZ died: $(tail
 grep -q -- '-e TZ=Europe/Paris' "$T/docker.log" || fail "a rejected TZ must fall through to /etc/localtime's name: $(cat "$T/docker.log")"
 rm -f "$T/bin/readlink"
 : > "$T/docker.log"
-PH_IN=on HAS_IN=1 run >"$T/out7" 2>&1 || fail "a launch with Phonon on and an image without it died: $(tail -n 3 "$T/out7")"
-grep -q 'has no Phonon' "$T/out7" && grep -q -- '-e LAMP_PHONON=on' "$T/docker.log" || fail "an image without Phonon must be said, and the lamp still started: $(cat "$T/out7")"
-PH_IN=on HAS_IN=0 run >"$T/out8" 2>&1 || fail "a launch with Phonon on died: $(tail -n 3 "$T/out8")"
+HAS_IN=1 run >"$T/out7" 2>&1 || fail "a launch with an image without Phonon died: $(tail -n 3 "$T/out7")"
+grep -q 'has no Phonon' "$T/out7" && ! grep -q 'downloading the voice' "$T/out7" && grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "an image without Phonon must be said, with no download line, and the lamp still started: $(cat "$T/out7")"
+HAS_IN=0 run >"$T/out8" 2>&1 || fail "a launch died: $(tail -n 3 "$T/out8")"
 grep -q 'has no Phonon' "$T/out8" && fail "no warning for an image that has Phonon: $(cat "$T/out8")"
-: > "$T/docker.log"
-run >"$T/out9" 2>&1 || fail "launch died: $(tail -n 3 "$T/out9")"
-grep -q -- '--entrypoint test' "$T/docker.log" && fail "with Phonon off the image must not be asked: $(cat "$T/docker.log")"
+off() {  # $1: why this lamp starts no Phonon
+  ! grep -q -- ':/phonon ' "$T/docker.log" && ! grep -q -- '--entrypoint test' "$T/docker.log" && ! grep -q 'downloading the voice' "$T/outo" || fail "$1 must leave Phonon out: $(cat "$T/docker.log" "$T/outo")"
+}
+: > "$T/docker.log"; SPK_IN=silent run >"$T/outo" 2>&1 || fail "launch died: $(tail -n 3 "$T/outo")"; off "a silent run"
+grep -q -- '-e LAMP_SIM_SPEAKER=silent' "$T/docker.log" || fail "silent must reach the container: $(cat "$T/docker.log")"
+echo '[relay]' > "$T/home/.lampos-virtual/keys/voice-keys.toml"
+: > "$T/docker.log"; run >"$T/outo" 2>&1 || fail "launch died: $(tail -n 3 "$T/outo")"; off "a relay key (the real voice speaks)"
 echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"

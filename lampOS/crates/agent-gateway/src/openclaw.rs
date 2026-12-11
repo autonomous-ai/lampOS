@@ -90,11 +90,42 @@ pub struct Config {
     pub restart_connect_timeout: Duration,
 }
 
+/// The token file a simulated lamp names, in a `sim-paths` build only: a
+/// laptop has no /var/lib/lampos-openclaw. A product build never reads it.
+#[cfg(feature = "sim-paths")]
+pub fn sim_token() -> Option<PathBuf> {
+    named(std::env::var_os(SIM_TOKEN_ENV))
+}
+#[cfg(not(feature = "sim-paths"))]
+pub fn sim_token() -> Option<PathBuf> {
+    None
+}
+/// [`sim_token`]'s variable.
+pub const SIM_TOKEN_ENV: &str = "LAMP_SIM_OPENCLAW_TOKEN";
+
+/// An absolute path only: a relative one would follow the working folder.
+#[cfg(any(test, feature = "sim-paths"))]
+fn named(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.map(PathBuf::from).filter(|path| path.is_absolute())
+}
+
+#[cfg(test)]
+mod sim_token_tests {
+    #[test]
+    fn only_an_absolute_path_names_the_token() {
+        let named = |value: &str| super::named(Some(value.into()));
+        assert_eq!(named("/x/gateway-token"), Some("/x/gateway-token".into()));
+        assert_eq!(named("gateway-token"), None);
+        assert_eq!(named(""), None);
+        assert_eq!(super::named(None), None);
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
             url: GATEWAY_URL.to_owned(),
-            token_path: PathBuf::from(TOKEN_PATH),
+            token_path: sim_token().unwrap_or_else(|| PathBuf::from(TOKEN_PATH)),
             session_key: SESSION_KEY.to_owned(),
             client_id: frames::CLIENT_ID.to_owned(),
             client_version: env!("CARGO_PKG_VERSION").to_owned(),

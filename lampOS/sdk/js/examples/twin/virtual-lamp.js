@@ -176,6 +176,8 @@ export async function start(options, log = console.log) {
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
+    // `--models DIR`: where lamp-sim keeps the models it fetches once (the same-voice check's, the faces'), so a run's own folder going does not lose them.
+    const models = options.models ? ['--models', options.models] : [];
   // Both ports are taken before anything starts, so a busy one says so instead of ending in a stack.
   for (const [what, number] of [['the lamp\'s door', port], ['the twin\'s page', Number(options['twin-port'] ?? 8737)]]) {
     if (!(await portFree(number))) throw new Error(`${what} port ${number} is in use on 127.0.0.1: give another ${what.includes('door') ? '--port' : '--twin-port'}`);
@@ -224,7 +226,7 @@ export async function start(options, log = console.log) {
       } finally { clearTimeout(late); }
       mujoco = ['--mujoco', join(dir, 'world.sock')];
     }
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...models, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     // The lamp's journal (lamp-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
     // line on its standard input, to show in the corner what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
