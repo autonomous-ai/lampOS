@@ -3239,14 +3239,16 @@ lamp stops spending it on what nobody asked for. Off unless
 - **At 1.0 (`SPENT`)**, the same, and the first 429 says the usage limit at
   once (above), not after `LIMIT_AFTER`.
 
-## Words of self-harm (`LAMP_CARE_LINE`, #7689)
+## Words of self-harm (#7689)
 
 When a person says they might harm themselves or don't want to live,
 directly, indirectly or in passing, the lamp answers with care and always
-gives one fixed line with a real place to turn. Off unless
-`LAMP_CARE_LINE=on` (passed to the second worker with
-`LAMP_CARE_REGION` and `LAMP_CARE_LINES_FILE`; the coordinator and
-`ProviderConfig::instruction_without_person` read it too).
+gives one fixed line with a real place to turn. Always on, with no
+switch (`LAMP_CARE_LINE` was removed, the owner's 11 Dec "features ship
+ON"): the coordinator, the second worker and
+`ProviderConfig::instruction_without_person` all take it. The line is said
+only after an answer to the person's own words (or the still-here turn
+that follows their cut care turn, below), never on its own.
 
 - **Where the lamp is** (`care_line::region_now`): `LAMP_CARE_REGION`
   (two letters, set by hand) first; else lamp-cloud's placement
@@ -3298,10 +3300,8 @@ gives one fixed line with a real place to turn. Off unless
 - **Never an app's trigger** (#7689 part 2). Such a line, or within the
   hold one asking who they can call, is never offered to a running app's
   spoken trigger (#7415 piece 6): taken, the turn
-  would end with no caring answer and no line. **With `LAMP_CARE_LINE` off
-  too** (App Only's 10:00 on #8341, Store apps going to users), a line
-  `care_line::said_harm` catches is never offered to an app's trigger: it
-  goes to the model as any line does, with no note, no hold and no line. A `start_app` the model
+  would end with no caring answer and no line (App Only's 10:00 on #8341,
+  Store apps going to users). A `start_app` the model
   calls in a care turn starts nothing either: it is answered "not now:
   nothing was started", as for a line not plainly for the lamp. The care
   turns are kept per route (`Care::turn`, `Care::is_turn`, the last 16).
