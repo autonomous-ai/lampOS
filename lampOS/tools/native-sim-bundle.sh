@@ -39,10 +39,11 @@ now() { python3 -c 'import time; print(time.monotonic())'; }
 start=$(now)
 LAMP_PHONON=off LAMP_SIM_SPEAKER=silent "$work/run/$name/lamp-sim" run "$dir" --kit=8799 --listen 127.0.0.1:7799 2> "$work/sim.log" &
 sim=$!
-for _ in $(seq 1 300); do grep -q 'lamp-sim: up on' "$work/sim.log" && break; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
-grep -q 'lamp-sim: up on' "$work/sim.log" || { cat "$work/sim.log"; echo "the lamp did not come up" >&2; exit 1; }
+# Waits on the kit itself, not on a line of the log: lamp-sim and its parts share that stderr, and a line can be torn mid-write.
+door() { python3 -c 'import socket; socket.create_connection(("127.0.0.1", 8799), 1)' 2>/dev/null; }
+for _ in $(seq 1 300); do door && break; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
+door || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
 up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
-grep -q 'the developer kit is on 127.0.0.1:8799' "$work/sim.log" || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
 kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli "$@"; }
 kit hello || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; echo "lm hello failed" >&2; exit 1; }
 # A built-in skill runs; lamp-skills may still be reading the folders just after "up".

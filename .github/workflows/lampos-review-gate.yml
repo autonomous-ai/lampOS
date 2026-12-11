@@ -1,0 +1,68 @@
+name: lampOS review gate
+
+# The review gate for lamp-voice's merge queue (the owner, 11 Dec; Pipeline,
+# #9674): the commit status "lampOS review gate" passes only when the pull
+# request's head has a READ-OK from a reader other than its author and no HOLD
+# after it, and it breaks no README rule (.github/scripts/lampos-review-gate.py
+# says how verdicts are read). The ruleset on lamp-voice requires the status.
+#
+# - A pull request into lamp-voice: gated on each push, edit or draft change.
+# - A comment with a READ-OK or HOLD on a pull request: that pull request is
+#   gated again, and so is every open train (first/train-*) that lists it.
+#   Comment workflows run from the default branch, lamp-voice.
+# - A merge group: the pull request it adds is gated again and the status set
+#   on the group's commit, so a HOLD posted after a pull request was queued
+#   stops it at its group.
+#
+# The script is always lamp-voice's own (checked out by branch, never the pull
+# request's), so a pull request can't change the gate that judges it. It reads
+# comments and diffs through the API alone: no build, about 20 seconds.
+on:
+  pull_request:
+    branches: ['lamp-voice']
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+  issue_comment:
+    types: [created, edited, deleted]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: lampos-review-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.merge_group.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: review gate (sets the "lampOS review gate" status)
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request &&
+       (contains(github.event.comment.body, 'READ-OK') || contains(github.event.comment.body, 'HOLD')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lamp-voice
+          sparse-checkout: .github/scripts
+      - name: the gate's own tests
+        run: python3 -B -I .github/scripts/lampos-review-gate-test.py
+      - name: the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          GROUP_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          case "$EVENT" in
+            merge_group) python3 -B -I .github/scripts/lampos-review-gate.py --merge-group-ref "$GROUP_REF" --status-sha "$GROUP_SHA" ;;
+            pull_request) python3 -B -I .github/scripts/lampos-review-gate.py --pr "$PR" --status-sha "$HEAD" ;;
+            *) python3 -B -I .github/scripts/lampos-review-gate.py --pr "$PR" --status-head --also-trains ;;
+          esac
