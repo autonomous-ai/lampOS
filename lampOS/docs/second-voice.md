@@ -237,7 +237,7 @@ each line plays exactly as before.
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`LAMP_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
-| The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (`LAMP_ACTION_CLAIM_CHECKED`, on in the product, #5215) | the owner's words (`language::fixed_in`) |
+| The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
@@ -570,7 +570,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   how_you_sound's sentence prompts, #3769; a face from a photo's ask in
   English, `photo_faces::turn`, #5907) asks no chat at all: its words are said at
   once. A full look
-  (`LAMP_LOOK_FULL=on`) whose still never came arrives as the no-look note
+  whose still never came arrives as the no-look note
   without `look`, and is a look all the same: 5 s, then the line.
   With `LAMP_SECOND_WAIT_CUE=on` (sixth-P3), a spoken turn whose first
   round has not begun 1.5 s after the words makes one soft sound ("Hmm.",
@@ -4777,9 +4777,9 @@ after a take-over, but now for every turn:
   `a rename said done after a yes with no call is the face miss`,
   `remember::tests::a_rename_said_done_is_a_face_claim` and
   `remember::tests::a_vietnamese_face_save_is_a_face_claim`.
-- **With `LAMP_ACTION_CLAIM_CHECKED=on`, a reply never says a light,
-  volume or timer action was done with no call that did it** (on in the
-  product; #5215: lamp-52e6 at 9928, 4 Nov 09:38, "Lamp, set a timer to one
+- **A reply never says a light,
+  volume or timer action was done with no call that did it** (always on;
+  #5215: lamp-52e6 at 9928, 4 Nov 09:38, "Lamp, set a timer to one
   minute." heard right got "Timer set. It rings at 9:39 am." with no call in
   any round and no timer; in an earlier run 4 of 14 device asks got
   "Louder." twice, "Brighter." or "Cooler." and no call). The claim test is
@@ -4833,17 +4833,17 @@ after a take-over, but now for every turn:
   the turn): not said, asked again (LAMP_ACTION_CLAIM_CHECKED)`, and `…
   claims again an action no call made (…): said it wasn't done`. Answers
   that claim nothing ("It's 9:39.", "You have one timer, for tea, at 9:39
-  am.", "Okay, louder.") and a turn that made the call are byte for byte as
-  off; so is everything with the switch off. Not on a turn offered no
+  am.", "Okay, louder.") and a turn that made the call are byte for byte
+  as they came. Not on a turn offered no
   function. Only English replies can match: in another language the
   model's words are never the acting part's English lines. Tests:
   `second_provider::tests::action_claim::*` and `action_claim::tests::*`.
   **A light act told as under way** (`LAMP_ACTION_CLAIM_DOING=on`, off by
-  default, only beside `LAMP_ACTION_CLAIM_CHECKED`; #7285: lamp-52e6 core w2
+  default; #7285: lamp-52e6 core w2
   on 13333, 13417 and 13495, "Hold on, hey Lamp, make the light a little
   warmer." answered in three words with `calls=none`): the phrase runs
-  read only what was done or promised, and `LAMP_ACTION_CLAIM_WORDED` is
-  on in the product's `lamp-voice.service`. With this switch a reply whose first sentence past
+  read only what was done or promised, and the worded claims (below) are
+  always read. With this switch a reply whose first sentence past
   lead words opens with a verb acting on the light in "-ing"
   (`action_claim::LIGHT_VERBS`: warm, cool, dim, brighten, switch, turn,
   change, make, set, each held by a test to the light functions' text; not
@@ -5014,8 +5014,8 @@ after a take-over, but now for every turn:
   English only. Tests:
   `second_provider::tests::live_fact::*`, `live_fact::tests::*` and
   `held_forget::a_take_back_is_said_before_a_held_live_figure_asks_again`.
-- **With `LAMP_ACTION_CLAIM_WORDED=on` too, a claim the model words its own
-  way is held the same way** (off; #5215's open shape: on 10441, 5 Nov
+- **A claim the model words its own
+  way is held the same way** (always on; #5215's open shape: on 10441, 5 Nov
   04:24, "Hey Lamp, keep the light on until ten." got `calls=none` and
   "I've kept the light on until ten.", and nothing held the light, so
   claimed-not-done stayed at 1). `action_claim::claim_as` reads, beside the
@@ -5149,9 +5149,8 @@ after a take-over, but now for every turn:
   `(LAMP_ACTION_CLAIM_CHECKED, in other words: LAMP_ACTION_CLAIM_WORDED)`
   and the said-not-done line reads `(<kind>, in other words:
   LAMP_ACTION_CLAIM_WORDED; N call(s) in the turn)`. A turn that
-  made its call, an answer that claims nothing and the switch off are byte
-  for byte as without it; it does nothing without
-  `LAMP_ACTION_CLAIM_CHECKED` (the worker's start line says so). Tests:
+  made its call and an answer that claims nothing are byte
+  for byte as without it. Tests:
   `second_provider::tests::action_claim::*worded*`, `*other_words*`,
   `a_status_answer_to_a_question_is_untouched_by_the_worded_claims`,
   `a_strict_claim_to_a_question_is_still_held_with_the_worded_claims`,
@@ -6602,6 +6601,46 @@ after a take-over, but now for every turn:
         by the worker, off) and the worker's
         `a_held_line_carrying_a_going_on_lines_words_may_be_declined_as_it_could_be`
         and `a_carry_is_declinable_only_right_after_and_never_for_its_work`.
+      - **The same caller** (with `LAMP_SIMPLE_CALL=on`, no switch of its
+        own, under the owner's word of 11 Dec 07:37; the PM at 06:46 and
+        07:51 on 11 Dec, agreed with Quiet). Before the rule holds
+        the attention in `judge`, the worker reads the line's cosine to its
+        caller (`Heeding::caller_of`): `like_asker` on the product's own
+        prints (`Heeding::kept_voices`, the services' or the join's), which
+        no conversation rule's reading changes, and never the line's one
+        judgement. The caller's print is the print of the line that began
+        the conversation, never the conversation's voice, which takes in
+        each answered line. Right after the `SIMPLE_HEARD_CALL` override,
+        every `SIMPLE_GOING_ON` line gets the counts line `lamp-voice second:
+        request N: the same caller: path …; caller cosine … against the bar
+        …` (or `caller: its print had not come`, `no print of its
+        own`, `no caller's print`, `no prints on this lamp`), `face
+        turned|not turned|unknown; line … ms, under|over the 600 ms length
+        bar (shown only); voiced … ms of … ms (…), levels …/…; confidence …
+        mean, … least, of … finals; the lamp's words ended … ms before it;
+        moving … ms of the 15 s before it (last …), sounding … ms (last …);
+        held: another voice than the caller's|let out`, never a word. For it the coordinator
+        sends `ProviderInput::Voiced` before each line's `End`
+        (`coordinator::voiced_note`; never for a local-only turn, nor into
+        the `End`'s last slot), the speech to text's confidence is noted at
+        the line's end (`same_caller::heard_with`, from Nova's finals), and
+        `body/joint_states` and `voice/sound` are read every 100 ms
+        (`same_caller::Gate::read_own_acts`). A `SIMPLE_GOING_ON` line whose cosine is under
+        `same_voice::DIFFERENT_BELOW` (0.30) is held (`same_caller::HELD`); a
+        line with no cosine and every other path stand as before. On 10–11
+        Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
+        printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
+        62 have no print and stand) (#9697 c7605444103). Why: on
+        lamp-dbda a clip with speech, looping near the lamp, kept the
+        going-on window open (10–11 Dec), as a TV or a video at home would.
+        Its limits: a line under 1.5 s has no print and stands (68% of
+        Thursday's 256 heads), and 96 of Thursday's 126 chains began with a
+        call from the loop itself, which is then the caller (#9697
+        c7604602643). Tests: `same_caller`'s own, the worker's
+        `simple_call::same_caller` (another voice held, the caller's own voice
+        goes on, a short line stands, a new call is its own caller,
+        unchecked, no prints, only with the simple rule), `call_wait::the_voiced_note_goes_only_with_the_simple_rule_and_a_free_slot`
+        and `stt::the_finals_confidence_is_kept_for_the_same_caller`.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
         model could not decline a line let out only as the conversation
         going on, though it may be people's talk.
@@ -7630,7 +7669,7 @@ after a take-over, but now for every turn:
   Held talk, talk past the lamp, another voice and the same speaker's
   carry are unchanged. Off, one look is enough, as before. If the looks
   cannot be subscribed to, two faces make no room busy, said once.
-- **The owner named by default in a reply** (`LAMP_PERSON_NAME_BY_DEFAULT=on`,
+- **The owner named by default in a reply** (always on,
   #3884, the first builder's call on 28 Oct): with `LAMP_PERSON_NAME`, each
   reply is told the person speaking is most likely the one who set the lamp
   up (`person::by_default`), unless there is a sign of someone else now
@@ -8331,7 +8370,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     keeps none of their desk questions.
     Not yet tried on a lamp.
 - **The look by its own call.** With a full look (`LAMP_EYES_LOOK_FILE` and
-  `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
+  `LAMP_EYES_FULL_LOOK_FILE`), spoken turns are offered `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
   (`worker::LOOK_CALL_NOTE`). The look's description names what they
@@ -8389,7 +8428,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   character's "say exactly "Let me look." and nothing else" and
   `take_a_look`'s note and description; and each look is kept in the
   history as one exchange of words, "Let me look." and what was seen
-  (`LAMP_LOOK_KEPT_WITH_ASK`), with no call in it, which is the shape those
+  (memory.md, "A look kept with its question"), with no call in it, which is the shape those
   answers copied. With the switch, a spoken turn's answer is read as it
   streams, before every other hold, by the coordinator's own rule
   (`speak_up::look_opening`, which `asks_to_look` reads): its words pass
@@ -8401,8 +8440,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   by its `take_a_look` call, or, with no call, the worker asks the look as
   the call would (`ask_look`, with the line's words for the look turn) and
   the turn ends with no further round; that look turn gets the call's
-  head-still note (and, with `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`,
-  the asking line as a call with no arguments), and its still is taken
+  head-still note (and the asking line as a call with no arguments), and its still is taken
   once the lamp has finished saying "Let me look.", as a call's is. A hold
   is one round's (`look_first_for_round`, #9612's review): every round
   starts watching afresh, so a round asked again (a skill-choice retry,
@@ -10125,7 +10163,7 @@ Reported by the builders:
   newest picture with its words, as an OpenAI image part (a JPEG `data:`
   URL) to this route's `llm_base_url` (the company relay and the model
   behind it, not Gemini; Google's Gemini API with `LAMP_SECOND_CHAT=gemini`), read from `LAMP_EYES_LOOK_FILE` with the Live route's bounds (1 s
-  and 64 KiB; with `LAMP_LOOK_FULL`, a full look's still and 184 KiB). The
+  and 64 KiB; with `LAMP_EYES_FULL_LOOK_FILE`, a full look's still and 184 KiB). The
   picture goes in that turn's first chat round only, never into a round
   after a tool, the thread or a later turn; a picture the chat refuses is
   asked once more with the no-look note, within the look's 5 s bound.

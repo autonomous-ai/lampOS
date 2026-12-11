@@ -2539,6 +2539,62 @@ fn waiting_owner_with_head_sleep(directory: &Directory) -> (HandControls, SyncSe
     (owner, sender)
 }
 
+/// The PM on #9697, 11 Dec 02:54 (Amendment 15): a durable mute with head
+/// touch off (`LAMP_HEAD_TOUCH=off`, a night kit's setting) made no
+/// publisher, so `voice/mute` was never said by the running voice and every
+/// reader saw the last voice's value, 2 h 55 min stale, and held. With a
+/// durable mute it is said whatever head touch says: open at once, again
+/// within about a second unchanged, and the button's mute through the
+/// owner's poll, said as the person's.
+#[test]
+fn voice_mute_is_said_with_a_durable_mute_and_head_touch_off() {
+    let directory = Directory::new();
+    let bus = Bus::new(directory.0.join("b")).unwrap();
+    let mut heard = bus
+        .subscribe_typed(VoiceMute::TOPIC, "mute_test", VoiceMute::TYPE)
+        .unwrap();
+    let mut options = options(false, Some(&directory.file()));
+    options.bus_root = Some(directory.0.join("b"));
+    options.wait = true;
+    assert!(!options.head_touch && !options.head_sleep());
+    let (mut owner, sender) = fixture(options);
+    owner.start_pump(sender.clone()).unwrap();
+    let said = |heard: &mut Subscriber| -> VoiceMute {
+        let message = heard
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("voice/mute is said with head touch off");
+        assert_eq!(message.header.source, "voice");
+        message.parse().unwrap()
+    };
+    let open = said(&mut heard);
+    assert!(!open.muted && open.muted_by.is_none(), "{open:?}");
+    let again = std::time::Instant::now();
+    assert!(!said(&mut heard).muted);
+    // Said again within its 1 s period, bounded by `said`'s own 2 s wait so
+    // a loaded runner does not flake (Reviewer 1's P3 on #10146).
+    assert!(
+        again.elapsed() < Duration::from_millis(2_000),
+        "{:?}",
+        again.elapsed()
+    );
+    let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    let seen = observe(
+        &mut owner,
+        &sender,
+        state(1, 4_000_000, Some(mute)),
+        4_000_000,
+    );
+    assert!(seen.muted && seen.mute_changed);
+    // Since #9036 a hold on the button asks sleep, so it is said as one, head touch off or on.
+    let muted = said(&mut heard);
+    assert!(
+        muted.muted && muted.muted_by == Some(MutedBy::Sleep),
+        "{muted:?}"
+    );
+    assert!(muted.asleep());
+}
+
 /// The reviewer on #1456: with head sleep on, the owner shares its latch on
 /// every poll, and the coordinator polls every 2 to 5 ms. An unchanged latch
 /// does not wake a waiting pump: polled every 2 ms for a second, it passes

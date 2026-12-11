@@ -642,11 +642,11 @@ voice. Compare it, and the eyes' processor time, at both sizes on lamp-4ace
 and lamp-52e6 and write the numbers here; if the full size is too slow,
 640x480 is the knob.
 
-On the voice service's side, `LAMP_LOOK_FULL=on` ([speaking-first.md](speaking-first.md),
+On the voice service's side, a full look needs `LAMP_EYES_FULL_LOOK_FILE` ([speaking-first.md](speaking-first.md),
 "Taking a look"). The voice asks for a still when the lamp says it will
 look, or when a skill's tool that looks is called (#941), whatever the
 model says then. The two are turned on together: eyes with `--full-look`
-and a voice service without it look with the working frame, as before. Privacy is as before: the still goes with the one look it
+and a voice service without that file look with the working frame, as before. Privacy is as before: the still goes with the one look it
 was taken for, is on the lamp for at most 15 s, in memory, and is never kept
 or logged.
 
@@ -2362,10 +2362,9 @@ With the switch:
   on the call as before
   (`known_faces::tests::a_new_face_is_kept_only_on_a_yes_to_keeping_it`).
 - **A known face only, when the known file let the save past the face
-  question** (`LAMP_FACE_SAVE_KNOWN_ONLY=on`, lamp-voice; off unless set,
-  on in the product unit; #7704). The known file stays up to its 3 s after a
+  question** (always, #7704). The known file stays up to its 3 s after a
   known face leaves, so a stranger who steps in and gives a name in that
-  gap was saved as a new person with no face question. With the switch,
+  gap was saved as a new person with no face question. Now
   that save alone (the face question skipped only because the known file
   named a face; never with `LAMP_FACE_NO_ASK`) is sent with
   `"known_only":true`. The eyes refuse a capture recognised as nobody,
@@ -2379,8 +2378,7 @@ With the switch:
   (`a_save_for_a_known_face_only_refuses_a_face_known_as_nobody`,
   `with_known_only_a_face_the_eyes_do_not_know_is_asked_the_face_question`).
   `known_only` is sent only when true: eyes from before it refuse a field
-  they don't know, so voice and eyes ship in one build. Off, the line is
-  as before.
+  they don't know, so voice and eyes ship in one build.
 - **A question is no ask, and a known face is told so**
   (`LAMP_FACE_QUESTION_NOT_ASK=on`, on in the product unit; lamp-74ff,
   19 Nov: "Did you remember my face then?" and "Do you remember my face?",

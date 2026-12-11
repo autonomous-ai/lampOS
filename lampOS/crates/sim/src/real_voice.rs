@@ -509,7 +509,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_CONVERSATION_CARRIED_MEMORY`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
+/// `LAMP_SECOND_MEMORY_HITS`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
 /// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`, `LAMP_SECOND_OWN_ECHO_CUT_END` and
 /// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
@@ -520,7 +520,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_DAYS", "on"),
     ("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on"),
     ("LAMP_MEMORY_KEEP_ASKED", "on"),
-    ("LAMP_CONVERSATION_CARRIED_MEMORY", "on"),
     ("LAMP_MEMORY_OBSERVE", "on"),
     ("LAMP_MEMORY_EVENTS", "on"),
     ("LAMP_MEMORY_THREADS", "on"),
@@ -738,7 +737,7 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
             // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
             // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`LAMP_CUT_IN_*`,
-            // `LAMP_FIRST_WORDS`, `LAMP_ASKER_FIRST`), which stay out here with the other feature switches.
+            // `LAMP_FIRST_WORDS`), which stay out here with the other feature switches; the asker's record is always on.
             "--turn-taking".to_owned(),
             "duplex".to_owned(),
             // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window
@@ -3644,7 +3643,6 @@ mod tests {
                     || [
                         "LAMP_SESSION_PERSON",
                         "LAMP_SECOND_MEMORY_HITS",
-                        "LAMP_CONVERSATION_CARRIED_MEMORY",
                         "LAMP_DESK_OWNER_HOLD",
                         "LAMP_LAMP_LINES_OWNER",
                         "LAMP_NIGHTLY_RETRY_ONCE",

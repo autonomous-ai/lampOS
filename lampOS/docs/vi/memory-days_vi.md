@@ -2444,7 +2444,7 @@ trước của bạn» (`heard::done_last_turn`, `Thread::answered_between_but`)
 chấm dứt nó (P2 của Reviewer-lead trên #5607). Cùng công tắc ấy, một lần quên đã
 xong được báo trên lời «có» sẽ đỡ cho câu «Đã quên.» của lượt đó
 (`heard::done_backs_a_forget`, trạng thái `forget` có `forgotten` và `already`,
-`after_forget::done_already`), nên `LAMP_ACTION_CLAIM_CHECKED` không giữ lại và
+`after_forget::done_already`), nên bước kiểm tra lời nhận đã làm không giữ lại và
 hỏi lại; một lần giữ thì không bao giờ được đỡ như vậy. Lời «có» ấy không chạy
 lệnh quên nào, nên một lệnh quên chạy sau đó trong cùng lượt bắt đầu cuộc trò
 chuyện mới mà không có trạng thái ấy (`after_forget::context`, các P3 trên #8680). Trên lamp-06c1 (25/11,
@@ -3176,7 +3176,7 @@ Trên lamp-06c1 (10/11, bản 11091, yêu cầu 30), câu «Lamp, forget that.»
 khuôn mặt đứng yên được trả lời «I've forgotten the thing about your
 umbrella.» nhưng không có lệnh gọi nào (`calls=none`): `forget` vẫn được đưa
 cho mô hình, mô hình không gọi, và chiếc ô vẫn còn trong bộ nhớ. Với
-`LAMP_ACTION_CLAIM_CHECKED` (bật trong sản phẩm), trên một câu nói yêu cầu
+bước kiểm tra lời nhận đã làm (luôn bật), trên một câu nói yêu cầu
 quên, câu trả lời mà câu đầu tiên nói đã quên điều gì đó
 (`action_claim::forget_claim`) chỉ được nói khi trong lượt đó có một lệnh
 quên thật sự xóa được (`forgotten`, `everything` hoặc khuôn mặt đã quên là
@@ -3284,7 +3284,7 @@ chỉ nhận `forget_person`. lamp-cloud chỉ hỏi nó khi `LAMP_FACES_PAGE=on
 khi công tắc đó còn tắt thì không có gì thay đổi với người dùng; khi nó bật, xóa
 một người trong app cũng xóa những gì bộ nhớ giữ về họ.
 
-## Một lần nhìn được giữ cùng câu hỏi, của người hỏi (`LAMP_LOOK_KEPT_WITH_ASK`, #7814)
+## Một lần nhìn được giữ cùng câu hỏi, của người hỏi (#7814)
 
 Khi model tự nhìn bằng hàm `take_a_look` trong một lượt có người nói, câu trả
 lời của lần nhìn đến trong một lượt do đèn viết, sau «Let me look.». Lượt viết
@@ -3292,7 +3292,7 @@ lời của lần nhìn đến trong một lượt do đèn viết, sau «Let me
 nhìn bị giữ thành hai: câu hỏi với «Let me look.» trong phạm vi của người, và
 điều đèn thấy, không kèm lời nào, trong phạm vi căn phòng (lamp-06c1, 17/11).
 
-Khi bật (bật trong bản sản phẩm):
+Nay (luôn bật):
 
 - **Phạm vi.** Lượt nhìn đi tiếp trong phạm vi của lượt hỏi, đọc từ lease của
   lượt ấy lúc lần nhìn được gọi (`look_asked_by_call`, giữ trong `LookAsk`:
@@ -3322,13 +3322,12 @@ Khi bật (bật trong bản sản phẩm):
   thúc (khi «Let me look.» được nói, trước khi có ảnh) không bao giờ bỏ lần
   nhìn: trên lamp-06c1 điều đó đã bỏ 17 trên 17 lần nhìn (ROW trên #8019).
 - **Chỉ lời.** Không giữ gì của bức ảnh: không ảnh, không byte, không tham chiếu.
-- **Không đổi.** Lần nhìn đèn tự bắt đầu, lần nhìn của một skill, và mọi lượt
-  khi công tắc tắt.
+- **Không đổi.** Lần nhìn đèn tự bắt đầu và lần nhìn của một skill.
 
 Một lệnh quên về nó lấy đi trao đổi ấy như mọi lời nói khác của họ
 (`exchanges_forget`).
 
-Cùng lúc, với `LAMP_LOOK_TOLD`, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
+Cùng lúc, hàm nhìn nhận hai đối số tuỳ chọn do model viết,
 `question` (điều họ hỏi) và `told` (điều họ đã nói về nó), đặt cạnh bức ảnh,
 trước ghi chú, kèm các mục bộ nhớ (`LAMP_SECOND_MEMORY_HITS`) cho câu hỏi trong
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự

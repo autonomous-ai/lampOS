@@ -1591,7 +1591,9 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   or no, those words are taken as said while the write waits
   (`second_provider::answer_on_the_way`, docs/not-speech.md): "Wait, not
   that one." then "Okay." is no answer. Any other words on the way are
-  thrown away and counted in the journal. Those words are read for a line
+  thrown away and counted in the journal, unless lamp-name heard the line
+  called at its start: then it is answered on them (#9697,
+  docs/not-speech.md). Those words are read for a line
   in the clear only with `LAMP_SECOND_UNFINISHED_WAIT` on; without it,
   nothing changes. On lamp-9adf
   on 13 Nov the owner's "Yes." to a calendar move came back as 0 words and
@@ -3238,7 +3240,7 @@ with `LAMP_SERVICE_RECORDS` on; the connector records plan, PR 1b,
   words but never their `service_write` calls (`LAMP_HISTORY_KEEPS_CALLS`
   keeps no call with arguments), and the records said those writes were
   done. No reply check holds a read-back or a "done" said with no services
-  call in the turn yet (`LAMP_ACTION_CLAIM_CHECKED` covers the light, the
+  call in the turn yet (the action-claim check covers the light, the
   volume, the Schedule and forgets only). Read from what the voice holds, never waited for; after a
   start the owner's records are asked of the memory once beside the turns
   (an answer asked before a forget that ran since is dropped), and a write

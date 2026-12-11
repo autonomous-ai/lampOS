@@ -103,7 +103,8 @@ pub struct ControlsOptions {
     /// The head pads' requests on `controls/touch` (#711): a qualified touch
     /// stops the lamp while it speaks. With `mute_record` too, a hand held on
     /// the head puts it to sleep (the software mute, reason `sleep`), a tap
-    /// wakes it, and `voice/mute` says which. `LAMP_HEAD_TOUCH=on`; off
+    /// wakes it, and `voice/mute` says which (it is said with the durable
+    /// mute alone too, [`Self::says_mute`]). `LAMP_HEAD_TOUCH=on`; off
     /// unless set.
     pub head_touch: bool,
     /// The pump waits on its sockets instead of looking every 2 ms
@@ -137,6 +138,15 @@ impl ControlsOptions {
     /// Sleep from the head needs both its switch and the durable mute.
     pub fn head_sleep(&self) -> bool {
         self.head_touch && self.mute_record.is_some()
+    }
+
+    /// `voice/mute` is said wherever there is a durable mute, whatever head
+    /// touch says: the button's mute, the restart guard's and an untrusted
+    /// record are the voice's to say with head touch off too, and with no
+    /// publisher every reader keeps the last voice's value, stale (the PM
+    /// on #9697, 11 Dec 02:54: `LAMP_HEAD_TOUCH=off`, 2 h 55 min stale).
+    pub fn says_mute(&self) -> bool {
+        self.mute_record.is_some()
     }
 
     /// Shape checks only: disabled options never open a path or start a thread.
@@ -1114,7 +1124,7 @@ impl HandControls {
             None
         };
         let head_touch = options.head_touch;
-        let say_mute = options.head_sleep();
+        let say_mute = options.says_mute();
         let (finished, completion) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("voice-hand-controls".into())
@@ -1297,10 +1307,10 @@ impl HandControls {
         self.control_held
     }
 
-    /// The live latch for the pump to say on `voice/mute`, only where sleep
-    /// from the head is on.
+    /// The live latch for the pump to say on `voice/mute`, wherever there
+    /// is a durable mute ([`ControlsOptions::says_mute`]).
     fn share_latch(&self) {
-        if !self.options.head_sleep() {
+        if !self.options.says_mute() {
             return;
         }
         let latch = if !self.muted() {

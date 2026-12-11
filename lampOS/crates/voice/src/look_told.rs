@@ -1,5 +1,5 @@
-//! A look the person asked for, told and kept with what they said
-//! (`LAMP_LOOK_TOLD`, `LAMP_LOOK_KEPT_WITH_ASK`).
+//! A look the person asked for, told and kept with what they said: both
+//! always on, as the product ran them (their switches are removed).
 //!
 //! On lamp-06c1 (17 Nov) the person said several times that the toy on the
 //! desk was their red toy motorcycle, and the lamp had kept it; each of
@@ -7,24 +7,24 @@
 //! only the fixed note beside the picture, and what the person said sat far
 //! up in the history, so each new picture overrode the conversation.
 //!
-//! - With [`TOLD_ENVIRONMENT`] the route's own look function
+//! - The route's own look function
 //!   (`take_a_look`) takes two optional arguments the model writes:
 //!   `question`, what they asked, and `told`, what they already said about
 //!   it. They go beside the picture, before the note, with memory's hits for
 //!   the question under the asker's scope ([`turn_text`]). The model judges
 //!   what fits: no word lists. With no arguments the note is as before.
-//! - With [`KEPT_ENVIRONMENT`] the look's turn goes on from the turn that
+//! - The look's turn goes on from the turn that
 //!   asked it: told and kept in the asker's scope (the room's for a held,
 //!   carried or unknown asker), and kept as one exchange with the
 //!   question (`thread::Thread::look_asked`). Words only: never the picture.
 
 use serde_json::{Value, json};
 
-/// The switch for the look's arguments and their place beside the picture:
-/// `on`, and nothing else.
+/// The old switch for the look's arguments, read nowhere now: kept only
+/// while `process.rs` still names it in its pass list.
 pub const TOLD_ENVIRONMENT: &str = "LAMP_LOOK_TOLD";
-/// The switch for the look kept with its question, in the asker's scope:
-/// `on`, and nothing else.
+/// The old switch for the look kept with its question, read nowhere now:
+/// kept only while `process.rs` still names it in its pass list.
 pub const KEPT_ENVIRONMENT: &str = "LAMP_LOOK_KEPT_WITH_ASK";
 
 /// The switch for the look's description naming a question about a thing
@@ -37,14 +37,16 @@ pub fn about_on() -> bool {
     switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
-/// Whether [`TOLD_ENVIRONMENT`] is on in this process.
+/// A look is told with what they asked and said: always (the product's
+/// value; its switch is removed).
 pub fn told_on() -> bool {
-    switch(std::env::var(TOLD_ENVIRONMENT).ok().as_deref())
+    true
 }
 
-/// Whether [`KEPT_ENVIRONMENT`] is on in this process.
+/// A look is kept with the turn that asked it, in the asker's scope:
+/// always (the product's value; its switch is removed).
 pub fn kept_on() -> bool {
-    switch(std::env::var(KEPT_ENVIRONMENT).ok().as_deref())
+    true
 }
 
 fn switch(value: Option<&str>) -> bool {
@@ -55,7 +57,7 @@ fn switch(value: Option<&str>) -> bool {
 pub const QUESTION_ABOUT: &str = "What they asked you about what you will see, in their words, such as \"what movie is this toy from?\". Leave it out if they only asked you to look.";
 pub const TOLD_ABOUT: &str = "What they already told you about it in this conversation, such as \"my red toy motorcycle\". Leave it out if they told you nothing about it.";
 
-/// The look function's parameters with [`TOLD_ENVIRONMENT`]: both optional.
+/// The look function's parameters: both optional.
 pub fn parameters() -> Value {
     json!({
         "type": "object",
@@ -105,7 +107,7 @@ impl LookArgs {
 /// Said beside the picture when they told the lamp what it is.
 pub const TOLD_LINE: &str = "Answer from what you see. If it doesn't clearly look like what they told you, say what you can make out and that it may be what they mean; don't name it as something else.";
 
-/// The look turn's words with [`TOLD_ENVIRONMENT`]: the question and what
+/// The look turn's words: the question and what
 /// they told the lamp, each quoted as data, then memory's `hits`, then the
 /// look's own `note` (the fixed note and anything after it), all beside the
 /// picture. With no arguments and no hits, `note` alone, as before.

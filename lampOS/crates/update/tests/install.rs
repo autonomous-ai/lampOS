@@ -3778,25 +3778,6 @@ fn the_product_tells_each_turn_the_light() {
     );
 }
 
-/// A reply claiming a light, volume or timer action no call made is never
-/// said as it is (`LAMP_ACTION_CLAIM_CHECKED`, #5215): on lamp-52e6 at 9928
-/// (4 Nov) "Lamp, set a timer to one minute." got "Timer set. It rings at
-/// 9:39 am." and no call, and earlier "Louder.", "Brighter." and "Cooler."
-/// came with none.
-#[test]
-fn the_product_never_says_an_action_no_call_made() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_ACTION_CLAIM_CHECKED=on"),
-        "the voice lacks LAMP_ACTION_CLAIM_CHECKED"
-    );
-}
-
 /// A reply saying a made skill was removed, turned off or on, with no call
 /// that did it, is asked again, never said (`LAMP_SKILL_CLAIM_CHECKED`,
 /// #7730): on lamp-9adf a false "Space facts is off." came with no call.
@@ -3888,7 +3869,7 @@ fn the_product_keeps_a_repeated_thing_once() {
 }
 
 /// A known person's own turn is told their name on the second route
-/// (`LAMP_SECOND_FACE_NAME`, #2539), only beside the switches that bind a
+/// (#2539, always), only beside the switches that bind a
 /// turn to the face seen speaking it: without them a silent face in view
 /// would name an off-camera caller (reviewer-two on #3371).
 #[test]
@@ -3900,7 +3881,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_SECOND_FACE_NAME=on",
         "Environment=LAMP_PERSON_SCOPE_SEEN=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
         "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
@@ -3909,92 +3889,8 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
     }
 }
 
-/// Within a conversation going on, a known person's line no face was seen
-/// speaking stays theirs to be told from (`LAMP_CONVERSATION_CARRIES`, #4339),
-/// beside the scope by sight it acts with: on lamp-3e83 on 29 Oct one such
-/// line dropped to the room's and the lamp asked its question again.
-#[test]
-fn the_product_carries_a_conversation_through_an_unseen_line() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line's keep waits for that person's seen yes
-/// (`LAMP_CONVERSATION_CARRIED_SAVES`, #4339, approved 30 Oct; #4508),
-/// beside the carry and the scope by sight it acts with: "we booked the Pine
-/// Hill Hotel" said with the face slipped was lost ("I can't save that just
-/// now").
-#[test]
-fn the_product_saves_a_carried_line_into_its_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_SAVES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A silent face doesn't count against a carry
-/// (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`, #4339): on lamp-3e83 on 30 Oct the
-/// known face was in all 30 looks of a line and alone in none, so 4 lines
-/// carried while one conversation split in two.
-#[test]
-fn the_product_carries_a_conversation_past_a_silent_face() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_JOIN_CUT_WORDS=on",
-        "Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line keeps the person's memory conversation going
-/// (`LAMP_CARRIED_LINES_KEEP_TALK`), beside the carry it acts with: on
-/// lamp-06c1 on 5 Nov about 97 s of carried lines let the writer's
-/// conversation idle out mid-talk and its earlier piece was dropped.
-#[test]
-fn the_product_keeps_a_talk_going_through_carried_lines() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CARRIED_LINES_KEEP_TALK=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
 /// The lamp's name at a line's start is dated from the line's usual start,
-/// not the soft start's lead (`LAMP_NAME_START_USUAL`, #4226), which only
+/// not the soft start's lead (#4226, always), which only
 /// matters with soft starts on: #5234's 3+3 on lamp-c0a4 (4 Nov) held no
 /// "Lamp, …" for a late name in 6 rounds, answered 3/3 on and 2/3 off.
 #[test]
@@ -4005,12 +3901,8 @@ fn the_product_dates_the_name_from_a_lines_usual_start() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_NAME_START_USUAL=on",
-        "Environment=LAMP_SOFT_START=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_SOFT_START=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// An answer cut by a line or a stop is kept as the words that were played
@@ -4059,49 +3951,6 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
         "the product sets LAMP_STOP_WORDS (#5905: off until the stop keyword)"
     );
     assert!(voice.contains("PARKED (#5905)"), "the parked line is gone");
-}
-
-/// A person's turn is also told the room's lines of the same conversation
-/// (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339): on lamp-3e83 on 30 Oct a
-/// search answered in the room's thread was unknown to the person's next
-/// turn.
-#[test]
-fn the_product_tells_a_person_the_rooms_lines_of_their_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A known person's turn is also told the lines the lamp began itself, a
-/// nudge, a reminder, task news (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364):
-/// on 2 Dec a posture nudge, then "what did you just say?" found nothing.
-/// On exactly once in the voice's unit.
-#[test]
-fn the_product_tells_a_person_the_lines_the_lamp_began() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let lines: Vec<_> = service
-        .into_iter()
-        .filter(|line| line.starts_with("Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD="))
-        .collect();
-    assert_eq!(
-        lines,
-        ["Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD=on"],
-        "the voice's unit has LAMP_CONVERSATION_LAMP_LINES_TOLD=on exactly once"
-    );
 }
 
 /// Each spoken turn is told what memory holds that may fit its words
@@ -4179,7 +4028,7 @@ fn the_product_lets_a_one_face_line_hear_its_persons_reminders() {
 
 /// A line narrowed to the room for want of a face seen speaking it is still
 /// told the person's name, only that, when their own known face was the one
-/// face in view and no other voice was heard (`LAMP_SECOND_NAME_ONE_FACE`):
+/// face in view and no other voice was heard (always, beside these):
 /// on lamp-06c1 on 5 Nov the test face alone in 11 of 11 looks, read still
 /// in 6, had no name. The memory owner's call, 5 Nov ("the 'talking'
 /// detection is not trustable"), the risk accepted for the memory hits.
@@ -4193,7 +4042,6 @@ fn the_product_names_a_lone_known_face_by_the_one_face_count() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_SECOND_NAME_ONE_FACE=on",
         "Environment=LAMP_PERSON_SCOPE_SEEN=on",
         "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
     ] {
@@ -4267,7 +4115,6 @@ fn the_product_counts_only_faces_at_the_desk() {
     let service = section(voice, "Service");
     for line in [
         "Environment=LAMP_FACES_AT_DESK_ONLY=on",
-        "Environment=LAMP_PERSON_NAME_BY_DEFAULT=on",
         "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
@@ -4293,9 +4140,9 @@ fn the_product_summarises_a_long_conversation() {
 }
 
 /// Each recent exchange is told to the model once (#6218's history side,
-/// C131): the owner's yes on 16 Nov. `LAMP_HISTORY_SAID_ONCE` leaves the
-/// history's exchanges out of the thread text, and `LAMP_HISTORY_AFTER_NOTE`
-/// those a stored running note holds out of both, which needs the summary.
+/// C131): the owner's yes on 16 Nov. The voice always leaves the history's
+/// exchanges out of the thread text, and those a stored running note holds
+/// out of both, which needs the summary.
 #[test]
 fn the_product_tells_each_exchange_once() {
     let voice = install::PRODUCT
@@ -4305,8 +4152,6 @@ fn the_product_tells_each_exchange_once() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_HISTORY_SAID_ONCE=on",
-        "Environment=LAMP_HISTORY_AFTER_NOTE=on",
         "Environment=LAMP_CONVERSATION_SUMMARY=on",
         "Environment=LAMP_VOICE_ROUTE=second",
     ] {
@@ -4571,26 +4416,6 @@ fn the_energy_level_is_on_in_every_product_part_that_reads_it() {
     }
 }
 
-/// A lone known face's line is told and read as theirs, and a carried line
-/// recalls and keeps as its person's, never forgets (the memory owner's call,
-/// switched on 10 Nov after lamp-3e83 answered its known person from the
-/// room's memory).
-#[test]
-fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for switch in [
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_MEMORY=on",
-    ] {
-        assert!(service.contains(&switch), "the voice lacks {switch}");
-    }
-}
-
 /// Bedtime and Morning comes on in the product with its night caps (#5753):
 /// the skill installed enabled, and the output caps on in each part that
 /// keeps them, Actions (the store and the mixer), Skills (its `[limits]`)
@@ -4676,23 +4501,6 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
             .any(|line| line.split_whitespace().collect::<Vec<_>>()
                 == ["d", "/run/lampos-photos", "0700", "lampos", "lampos", "-"]),
         "lampos.conf does not make /run/lampos-photos"
-    );
-}
-
-/// A first word said as a sentence of its own, written as another word, is the
-/// name when lamp-name heard it near (#6078, its lamp check on lamp-52e6 on
-/// 10 Nov: first "Lamp, ..." lines taken 0/5 off, 3/5 on).
-#[test]
-fn the_product_takes_a_misheard_name_said_as_a_sentence() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_NAME_AS_A_SENTENCE=on"),
-        "the voice lacks LAMP_NAME_AS_A_SENTENCE=on"
     );
 }
 
@@ -8958,11 +8766,6 @@ fn the_product_full_look_is_on_in_both_units_with_one_file() {
     assert!(
         exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
         "{exec}"
-    );
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_LOOK_FULL=on")
     );
     assert!(
         voice

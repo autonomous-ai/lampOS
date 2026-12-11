@@ -1666,7 +1666,9 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   "không" trơn, các chữ đó được tính là đã nói khi lệnh ghi còn chờ
   (`second_provider::answer_on_the_way`, docs/not-speech.md): "Wait, not
   that one." rồi "Okay." không phải câu trả lời. Mọi chữ khác trên đường đi
-  bị bỏ và được đếm trong journal. Với một câu bắt đầu khi đèn im, các chữ
+  bị bỏ và được đếm trong journal, trừ khi lamp-name nghe thấy câu đó được
+  gọi ngay ở đầu câu: khi đó đèn trả lời theo các chữ ấy (#9697,
+  docs/not-speech.md). Với một câu bắt đầu khi đèn im, các chữ
   đó chỉ được đọc khi bật `LAMP_SECOND_UNFINISHED_WAIT`; tắt thì không gì
   thay đổi. Trên lamp-9adf ngày 13/11
   câu "Yes." của chủ đèn cho một lần dời lịch trả về 0 chữ và lệnh ghi bị
@@ -3275,7 +3277,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   (`LAMP_HISTORY_KEEPS_CALLS` không giữ lệnh gọi có tham số), và các bản ghi
   nói những lần ghi đó đã `done`. Chưa có kiểm tra câu trả lời nào chặn một
   câu đọc lại hay một câu "done" nói ra khi lượt không gọi dịch vụ
-  (`LAMP_ACTION_CLAIM_CHECKED` chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
+  (bước kiểm tra lời nhận đã làm chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
   khi khởi động, các bản ghi của chủ được hỏi memory một lần bên cạnh các
   lượt (câu trả lời hỏi trước một lần quên chạy sau đó bị bỏ), và một lần
   ghi còn `prepared` qua lần khởi động lại thành `timed_out` ("no send came

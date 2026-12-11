@@ -2126,3 +2126,155 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
         );
     }
 }
+
+/// The same caller (#9697 goal 2), through the product's own
+/// prints (the join's, `LAMP_JOIN_SAME_VOICE`): a stand-in printer makes A's
+/// voice of a line whose first sample is 1, B's of -1.
+mod same_caller {
+    use super::*;
+    use crate::second_provider::Heard;
+    use crate::second_provider::same_caller::HELD;
+
+    #[derive(Default)]
+    struct Voice(std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>);
+    impl crate::same_voice::Printer for Voice {
+        fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
+            let print = if samples[0] > 0 {
+                vec![1.0, 0.0]
+            } else {
+                vec![0.0, 1.0]
+            };
+            self.0.push_back((request, Ok(print)));
+            true
+        }
+        fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
+            self.0.pop_front()
+        }
+    }
+
+    /// The product's heeding: the simple rule, with the caller checked
+    /// (`checked`) or not, and the join's prints.
+    fn checked(caller: bool) -> Heeding {
+        let mut heeding = heeding(true, Some(5));
+        heeding.checking_the_voice_for_the_join(Box::new(Voice::default()));
+        if caller {
+            heeding.checking_the_caller();
+        }
+        heeding
+    }
+
+    /// A line of `seconds` in `voice`, heard with the lamp quiet, then
+    /// judged, `request` × 4 s on: a "Hey Lamp" call, or a line in the
+    /// going-on window.
+    fn line(
+        heeding: &mut Heeding,
+        request: u64,
+        voice: i16,
+        seconds: f32,
+        call: bool,
+    ) -> Option<&'static str> {
+        heeding.hear(
+            request,
+            Heard::Began {
+                over_the_lamps_voice: false,
+            },
+        );
+        heeding.hear(
+            request,
+            Heard::Samples(&vec![voice; (seconds * 16_000.0) as usize]),
+        );
+        heeding.hear(request, Heard::Ended);
+        // Each line 4 s after the one before, all in the window.
+        let now = monotonic_us() + (request - 1) * 4 * S;
+        if call {
+            judged(
+                heeding,
+                request,
+                now,
+                "Hey Lamp, what time is it?",
+                call_at(now),
+            )
+        } else {
+            judged(
+                heeding,
+                request,
+                now,
+                "And what about tomorrow?",
+                signs(None, crate::room_told::Room::Unknown, vec![]),
+            )
+        }
+    }
+
+    #[test]
+    fn another_voice_than_the_callers_is_held_and_the_callers_goes_on() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        assert_eq!(
+            line(&mut heeding, 2, -1, 3.0, false),
+            Some(HELD),
+            "B, going on"
+        );
+        assert_eq!(line(&mut heeding, 3, 1, 3.0, false), None, "A, going on");
+        assert_eq!(
+            line(&mut heeding, 4, -1, 0.8, false),
+            None,
+            "B in a line too short to print: it stands"
+        );
+    }
+
+    #[test]
+    fn unchecked_nothing_is_held() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut unchecked = checked(false);
+        assert!(!unchecked.gates_by_caller());
+        assert_eq!(line(&mut unchecked, 1, 1, 3.0, true), None);
+        assert_eq!(line(&mut unchecked, 2, -1, 3.0, false), None);
+    }
+
+    #[test]
+    fn a_call_in_another_voice_is_a_call_and_its_own_caller() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, true), None, "B's own call");
+        assert_eq!(
+            line(&mut heeding, 3, -1, 3.0, false),
+            None,
+            "B going on after B's call: B is the caller"
+        );
+        assert_eq!(
+            line(&mut heeding, 4, 1, 3.0, false),
+            Some(HELD),
+            "A, now another"
+        );
+    }
+
+    #[test]
+    fn with_no_prints_on_the_lamp_nothing_is_held() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = heeding(true, Some(5));
+        heeding.checking_the_caller();
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None);
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), None);
+    }
+
+    #[test]
+    fn the_caller_is_checked_with_the_simple_rule_only() {
+        let switches = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_owned())
+            }
+        };
+        let read = |pairs: &'static [(&'static str, &'static str)]| {
+            let mut heeding = Heeding::new(true, false, None, None);
+            heeding_by_switches(&mut heeding, &switches(pairs));
+            heeding.gates_by_caller()
+        };
+        assert!(read(&[("LAMP_SIMPLE_CALL", "on")]));
+        assert!(!read(&[]));
+    }
+}

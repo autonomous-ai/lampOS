@@ -294,6 +294,24 @@ a reminder." và nội dung, vừa với một khoảng lặng trong cuộc nói
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
+## Câu tiếp lời chỉ được trả lời khi là giọng của người gọi (#9697, cùng `LAMP_SIMPLE_CALL`, không có công tắc)
+
+Từ 11/12, cùng quy tắc đơn giản `LAMP_SIMPLE_CALL` và không có công tắc riêng
+(`second_provider::same_caller`): câu chỉ được cho qua vì bắt đầu trong 20 s
+sau lời của đèn (`SIMPLE_GOING_ON`) bị giữ lại khi độ tương đồng cosine CAM++
+của nó với dấu giọng của người gọi (câu đã mở cuộc nói chuyện,
+`same_voice::Voices::like_asker`, đọc từ dấu giọng sẵn có của sản phẩm) dưới
+`same_voice::DIFFERENT_BELOW` (0,30). Câu không có cosine thì giữ nguyên: ngắn
+hơn 1,5 s, bắt đầu khi đèn đang nói, dấu giọng chưa tới, hoặc chưa có dấu giọng
+người gọi. Lời gọi, câu sau lời gọi và lời gọi nghe được giữ đường đi cũ. Mỗi
+câu tiếp lời có một dòng nhật ký chỉ có số: cosine với người gọi (hoặc lý do
+không có), khuôn mặt, độ dài, số liệu tiếng nói (`ProviderInput::Voiced`), độ
+tin cậy của nhận dạng giọng nói, cách lời của đèn bao lâu, chuyển động và âm
+thanh của đèn trong 15 s trước đó, và câu có bị giữ không. Lý do: một đoạn âm
+thanh có tiếng nói phát lặp lại gần lamp-dbda giữ cửa sổ 20 s mở (10–11/12);
+TV hay video ở nhà cũng vậy. Trên mic2 đêm đó nó giữ 48 trong 256 câu đầu chuỗi
+và không câu nào trong 10 câu tiếp lời có dấu giọng của 72 cặp mục tiêu.
+
 ## Câu bị giữ mang lời của câu tiếp lời cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CARRY_MAY_DECLINE`)
 
 Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
@@ -570,3 +588,15 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 Các đường dẫn, socket và móc thử nghiệm (`LAMP_*_SOCKET`, `LAMP_*_DIR`,
 `LAMP_*_FILE`, `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
+
+## `voice/mute` được nói cả khi tắt chạm đầu (#9697, `lamp-voice --controls-mute`)
+
+Có bản ghi tắt tiếng bền (`--controls-mute`) thì giọng nói nói trạng thái tắt
+tiếng của nó trên `voice/mute` mỗi giây, dù `LAMP_HEAD_TOUCH` bật hay tắt
+(`ControlsOptions::says_mute`). Trước 11/12, nó chỉ được nói khi bật chạm đầu:
+với `LAMP_HEAD_TOUCH=off` (cài đặt của một kit ban đêm), giọng nói đang chạy
+không tạo bên phát nào, nên mọi bên đọc chỉ thấy giá trị cuối của giọng nói
+trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại giữ mãi (PM trên #9697,
+11/12 02:54, Amendment 15). Kiểm thử:
+`hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
+Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
