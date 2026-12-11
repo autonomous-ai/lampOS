@@ -64,8 +64,11 @@ pub struct CameraImage {
     /// The file's absolute path, as every message says it.
     path: String,
     out: Publisher,
-    /// When the last frame was said, by the monotonic clock; none since the
-    /// camera opened.
+    /// When the last frame said was captured, by the monotonic clock (when
+    /// it was said, for a frame the driver gave no time); none since the
+    /// camera opened. [`EVERY`] is measured from it to the next frame's
+    /// capture, so two frames read together but captured a frame's interval
+    /// apart are both said (Reviewer 3's P1 on #10226).
     said_at_us: Option<u64>,
     /// A frame that could not be said has been told to the journal since
     /// the last one that was: once, not four times a second.
@@ -152,7 +155,8 @@ impl CameraImage {
     /// The camera's newest frame, captured at `captured_us` by
     /// CLOCK_MONOTONIC (0 when the driver gave no time) and read under the
     /// permission's `hold` (the same on both sides of its dequeue): kept
-    /// and said if [`EVERY`] has passed since the last one, and only while
+    /// and said if it was captured [`EVERY`] or more after the last one said
+    /// (by when each was said, where the driver gave no time), and only while
     /// `held()`, the permission's hold now, is still that one. Whether it
     /// was.
     pub fn frame(
@@ -193,9 +197,14 @@ impl CameraImage {
         if self.hold.is_some_and(|kept| kept != hold) {
             self.closed();
         }
+        // Paced by capture time, not by when a frame is offered: a turn
+        // that drains two frames offers them a moment apart, and both go if
+        // the camera made them EVERY apart. A frame captured no later than
+        // the last one said (out of order, or the same) is refused.
+        let paced_us = if captured_us > 0 { captured_us } else { now_us };
         if self
             .said_at_us
-            .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64)
+            .is_some_and(|at| paced_us.saturating_sub(at) < EVERY.as_micros() as u64)
         {
             return false;
         }
@@ -254,7 +263,7 @@ impl CameraImage {
                 jpeg.len() / 1024
             );
         }
-        (self.said_at_us, self.told) = (Some(now_us), false);
+        (self.said_at_us, self.told) = (Some(paced_us), false);
         true
     }
 
@@ -597,7 +606,7 @@ mod tests {
             }
             permit.held()
         };
-        assert!(!image.frame_at(&frame, 1, first, &shutting, 1_000_000, 1));
+        assert!(!image.frame_at(&frame, 1_000_000, first, &shutting, 1_000_000, 1));
         assert_eq!(fs::read(&at.beside).unwrap(), frame);
         assert!(image.pending() && !at.path.exists());
         // Taken back and given again between two turns, as another hold.
@@ -621,11 +630,11 @@ mod tests {
         // the same way, leaving it beside the file. The next turn under the
         // same hold removes the leftover and keeps the frame in place.
         let held = || permit.held();
-        assert!(image.frame_at(&frame, 2, second, &held, 2_000_000, 2));
+        assert!(image.frame_at(&frame, 2_000_000, second, &held, 2_000_000, 2));
         assert!(at.follow.recv(Duration::from_secs(2)).unwrap().is_some());
         asked.set(0);
         let next = jpeg(24, 16);
-        assert!(!image.frame_at(&next, 3, second, &shutting, 3_000_000, 3));
+        assert!(!image.frame_at(&next, 3_000_000, second, &shutting, 3_000_000, 3));
         assert_eq!(fs::read(&at.beside).unwrap(), next);
         folder(0o700).unwrap();
         image.alive(permit.held());
@@ -708,8 +717,8 @@ mod tests {
         assert_eq!(kept.parse::<ImageRef>().unwrap(), said);
         // Within EVERY (66 ms) of it the next frame waits; the file stays.
         let second = jpeg(32, 24);
-        let soon = now_us + 40_000;
-        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 40_000));
+        let soon = now_us + 30_000;
+        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 30_000));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), frame);
         // Once that has passed, it replaces the file and is said.
@@ -748,6 +757,40 @@ mod tests {
         drop(image);
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Reviewer 3's P1 on #10226: a turn drains two frames and offers them
+    /// a moment apart; both go when the camera captured them a frame's
+    /// interval apart, and one captured within EVERY of the last is refused.
+    #[test]
+    fn frames_are_paced_by_capture_not_by_when_they_are_offered() {
+        let mut at = place("lci-pace");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let held = || Some(HOLD);
+        let frame = jpeg(16, 16);
+        // Captured at 100 and 200 ms, both read and offered at about 210 ms.
+        assert!(image.frame_at(&frame, 100_000, HOLD, &held, 210_000, 1));
+        assert!(image.frame_at(&frame, 200_000, HOLD, &held, 211_000, 2));
+        // One captured 40 ms after the last said: refused, however late it
+        // is offered.
+        assert!(!image.frame_at(&frame, 240_000, HOLD, &held, 400_000, 3));
+        // A frame captured no later than the last one said: refused.
+        assert!(!image.frame_at(&frame, 150_000, HOLD, &held, 401_000, 4));
+        // With no capture time from the driver, paced by when it is offered.
+        assert!(image.frame_at(&frame, 0, HOLD, &held, 500_000, 5));
+        assert!(!image.frame_at(&frame, 0, HOLD, &held, 520_000, 6));
+        let mut said = 0;
+        while at
+            .follow
+            .recv(Duration::from_millis(200))
+            .unwrap()
+            .is_some()
+        {
+            said += 1;
+        }
+        assert_eq!(said, 3);
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
     }
 
     #[test]
