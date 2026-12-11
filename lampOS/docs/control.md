@@ -159,7 +159,7 @@ the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
   each with its own fixed name (`glad-lift-75`, `-50`, `-25`), because the body
   keeps a sent move by name and allows only 4 MiB of changed moves a run
   (`MOST_REPLACED_BYTES`). Each still passes `moves.rs`'s check. Under 0.0625
-  no move is sent, but the light shows and the ask counts against the rate.
+  no move is sent, but the light shows.
   Nothing is ever bigger than the skill's, and a move's way back past rest
   (`low`'s lift back) stays the skill's own, so a weak droop still comes up. `low`
   goes no smaller than three quarters, so that lift back keeps the lead a
@@ -176,8 +176,7 @@ the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
   move goes alone.
 - **Not carried:** the skill's triggers, waits, caps and quiet hours, which are
   the lamp's unprompted life. Nor whether the owner turned the skill off: the
-  owner's say here is the `body` and `light` grants. A computer asking is held to `express`'s rate,
-  20 a minute.
+  owner's say here is the `body` and `light` grants.
 - **The answer** is `{"to":"body","move":"glad-lift","light":true}`, with
   `move` the one sent (`glad-lift-50` at 0.25, null under 0.0625) and `light`
   the reason when none was shown. Its move's `done` follows as a
@@ -285,8 +284,8 @@ The admin socket's `{"clients": true}` answer also says `listening`: whether the
 - **The owner's developer setting:** control.set {"on": true|false} remains the sole owner choice. On a product carrying lamp-bridge.service, the helper holds the update lock (at most 8 seconds to acquire), writes the one shared setting, restarts Control (its network door follows the setting) and the running Eyes and Tasks, starts or stops Bridge, and responds only after the service operations finish. The lifecycle does not write separate Eyes or Tasks environment settings. A repeated successful On does not restart Tasks. Off stops Bridge, clears the local-agent choice, and restarts Control without its network door while keeping local product sockets. Failure is a refusal with pending closure debt, never a claim that the kit is closed or ready. While that recovery keeps failing, each update round closes only the kit: it removes both choices, stops Bridge, and restarts Control without its door unless that round's change left it restarted (files gone prove nothing about a running Control), so Eyes, Tasks and Control keep running; a part the failed change itself stopped comes back at the next successful recovery. Cloud waits up to 120 seconds for this group; a timeout is failure, not success. See [developer kit product lifecycle](developer-kit-product.md) for exact persistence and recovery. The helper acquires the updater lock before choosing installed-kit versus legacy Control-only behavior. Both On and Off keep it through any write/restart before replying, including when installation finishes during the wait. Older installations still change only Control. Reset clears the owner choice.
 - **The parts it reaches:** `--mood-socket` (the body's gestures and moves), `--say-socket` (the voice), `--actions-socket` (lamp-actions' `call.sock`, for `volume`), `--bus-root` (light requests out; events and state in) and `--boot-id` (the clock a light request names, `/proc/sys/kernel/random/boot_id` by default). A part not given is refused with "not reachable from lamp-control here".
 - **The body's lease:** with `--lease-socket` (lamp-body's, docs/body.md "Held by lamp-control"), while a computer holds `body` the door holds the body too, so the lamp's own life (the rest glance, Expression's offsets, a stand timing out) stands back. It holds for 30 s, renewed every 10 s, and lets go when no computer holds `body`. The body's own end of it (`lost` for a hand, privacy, a pause, a sleep, a slump or a lapse) ends the computer's `body` lease with that why, a lapse as `expired`; a why the door doesn't know, or a hold the body refuses, ends it as `released`, so a computer never thinks the lamp's own life stands back when it doesn't. A body that restarts is held again at the next 250 ms check, and a line from a connection the door has dropped is ignored. A body that can't be reached is journaled once, and the lamp's own life goes on.
-- **Following a hand:** a `look` at `hand` under the `body` lease has each hold say `"follow":"hand"` (`{"hold":{"for_ms":30000,"follow":"hand"}}`), said at once when it starts or stops, not at the next renewal; a hold without it follows nothing. The fast loop is meant to be lamp-body's, on the lamp, from `humans/hands/tracked`, so the picture and the loop never leave it. lamp-control says on the bus whether a hand is wanted, `humans/hands/wanted` (`true` while a computer's `look` at `hand` stands, looked at every 100 ms, told at every change and again every 10 s while it stands, `lamp_msgs::HandsWanted`), so the eyes look for a hand only then. It is in development: lamp-body does not know `follow` yet, and the eyes do not yet publish `humans/hands/tracked` (`lamp_msgs::HandTrack`). It ends with the holder's `stop` (never rated), another look once it is taken (rated as motion, one a second; a refused look, such as one at `face`, leaves it following), or the lease ending, and a new holder never starts out following. A body that doesn't know `follow` refuses the hold, which ends the lease as `released`, as any refused hold does.
-- **Rates off, the default** (the person's decision, 30 Oct 02:1x: "remove the rate"): unless `--rates default` (or `LAMP_CONTROL_RATES=default`; the flag wins; `off` is the default) turns them back on, lamp-control lifts every rate in the table below: `express`, motion, `joints`, `light`, `say`/`sound`, `skill.push`, `skill.list`/`skill.remove`. Three stay: the refused actions' guard (20 a second, then the connection closes); the phrase changes (6 a minute), which bound `hear` for privacy, not pace: lifted, a program could cycle a word list to learn what people near the lamp say; and `agent.task` (one a minute and 20 a day), since each starts the lamp's agent on the grant alone, with no spoken yes. Hello's `limits` then says `"rates": "off"`, with only the `refused` and `phrases` windows, so a client doesn't pace itself to rates the door doesn't hold. The body still bounds every move itself (below). It's read once at start, journaled ("rates off" or "rates on"), and a bad value stops lamp-control. The product unit sets neither, so it runs with the rates off.
+- **Following a hand:** a `look` at `hand` under the `body` lease has each hold say `"follow":"hand"` (`{"hold":{"for_ms":30000,"follow":"hand"}}`), said at once when it starts or stops, not at the next renewal; a hold without it follows nothing. The fast loop is meant to be lamp-body's, on the lamp, from `humans/hands/tracked`, so the picture and the loop never leave it. lamp-control says on the bus whether a hand is wanted, `humans/hands/wanted` (`true` while a computer's `look` at `hand` stands, looked at every 100 ms, told at every change and again every 10 s while it stands, `lamp_msgs::HandsWanted`), so the eyes look for a hand only then. It is in development: lamp-body does not know `follow` yet, and the eyes do not yet publish `humans/hands/tracked` (`lamp_msgs::HandTrack`). It ends with the holder's `stop` (never rated), another look once it is taken (a refused look, such as one at `face`, leaves it following), or the lease ending, and a new holder never starts out following. A body that doesn't know `follow` refuses the hold, which ends the lease as `released`, as any refused hold does.
+- **No pacing** (the person's decision, 30 Oct 02:1x: "remove the rate"): no action is rated by how often it is asked. Three limits stay: the refused actions' guard (20 a second, then the connection closes); the phrase changes (6 a minute), which bound `hear` for privacy, not pace: unbounded, a program could cycle a word list to learn what people near the lamp say; and `agent.task` (one a minute and 20 a day), since each starts the lamp's agent on the grant alone, with no spoken yes. Hello's `limits` says `"rates": "off"`, with only the `refused` and `phrases` windows, so a client doesn't pace itself. The body still bounds every move itself (below).
 - **The quiet hours, off by default** (the owner's "no limits for developers", 30 Oct): `--quiet-hours HH:MM-HH:MM` (or `LAMP_CONTROL_QUIET`; the flag wins) sets this lamp's window and turns them on; unset, or `off`, they are off. It is read once at the start, and a bad value (a window whose ends are the same minute too) stops lamp-control there. The window, or `off`, is journaled at start and said in hello's `limits`. `--zone` (an IANA name, or `system`, the default) is the lamp's local time for the quiet hours below. With a window set, a zone that can't be read is journaled, and every computer's `say` and `sound` is refused as quiet until it can, never a silent UTC; with them off, the time is never asked and nothing is refused.
 - **Skill push:** with `--manage-socket` (root's manage helper, `/run/lampos-skills-manage/manage.sock`), the skill ops are served and a pushed package is kept in `--state-dir`'s `push/` for the helper ("Skills pushed from a computer" below). Without it, each is refused with "skill push is not on this lamp". The product unit doesn't pass it, so skill push is not yet on customer lamps.
 - **The certificate:** made on first start in `--state-dir` (`/var/lib/lampos-control`): P-256, valid to 2100, `cert.der` and `key.der`, the key 0600. Its pin, the certificate's SHA-256 in hex, is returned with every pairing code; the journal at start keeps only its first 8 characters (the ones the lamp says aloud), never the whole pin (#5299).
@@ -490,9 +489,7 @@ so one made for pairing can never stand as a hello's, or the other way round
 `unpaired` and the connection closes. One `hello` a connection: a second is
 `bad_request`. A revoked computer's open connections close at once, a
 listener's included, after its leases' `lost`, and its leases end; they also end when its last
-connection closes. `limits` says the rates the door holds, so an
-SDK can keep under them. With the rates off, the default, it says `"rates": "off"` and only the `refused` and `phrases` windows. With `--rates default`, it gives for each class (`joints`, `motion`, `light`, `say`,
-`express`, `refused`, `phrases`) a list of `{"most": N, "within_ms": M}`. Either way it says
+connection closes. `limits` says `"rates": "off"` (no action is paced; a lamp before this build could send per-class windows) and the `refused` and `phrases` windows, each a list of `{"most": N, "within_ms": M}`. It also says
 `hold_max_ms`, a light's longest `for_ms` (30000, as before, so a client that sizes a light or a renewal from it still works), `lease_max_ms`, the longest one lease take or renewal asks for (600000), `say_max_bytes`, the longest say's text in
 UTF-8 bytes (900, the voice's own cap, lamp-voice's `MOST_WORDS_BYTES`), and `quiet_hours`: this lamp's window,
 `{"from": "22:00", "to": "07:00"}`, or `"off"`, the default. There is no ceiling on renewing, and a say is counted
@@ -839,7 +836,7 @@ each joint to its own reach, and the SDK fakes to today's caps (200, 200, 250,
 
 A pushed skill may carry moves of its own in its package, `SKILL/moves/NAME.json`, in the body's move format ([body.md](body.md#moves-from-files)). When `skill.push` is installed (the helper answered `done`, installed or held for the owner's yes), lamp-control reads them from the package it still holds, before it deletes it, checks each as a computer's `move` is checked, and keeps the good ones for that computer under the state folder's `moves/CLIENT/SKILL.json`, one file for each skill, written aside and renamed, so a push again of the same skill replaces its moves whole or not at all. The install's answer says what became of them: `moves: {"kept": ["wave"], "left_out": [{"name": "far", "why": "frame 1 takes joint 2 600 counts, farther than 150, …"}]}`. A move that fails is left out and the skill installs all the same; at most 64 moves a skill are kept (the first by name), a file over 256 KiB or one whose `name` is not its file's is left out.
 
-`play` with a `name` finds the move among this computer's pushed skills and sends its frames as a `move`: the same body lease, the same motion rate, the same door pre-check, the same body check and anti-tip rule as the body begins, the same answer, `{to: "body"}`, and a new motion replaces the one playing. Nothing about it is looser than a `move`, since the frames are ones the computer could have sent. Refused `refused`, in the lamp's words:
+`play` with a `name` finds the move among this computer's pushed skills and sends its frames as a `move`: the same body lease, the same door pre-check, the same body check and anti-tip rule as the body begins, the same answer, `{to: "body"}`, and a new motion replaces the one playing. Nothing about it is looser than a `move`, since the frames are ones the computer could have sent. Refused `refused`, in the lamp's words:
 
 - "no move NAME in your pushed skills: skill.push one with moves/NAME.json";
 - "the move NAME is in more than one of your skills (a, b): say which with skill", so an ambiguous name is never guessed; `skill` names the one;
@@ -932,8 +929,7 @@ listening. The person wins over each, as "Who wins" says.
 ```
 
 - **`turn.start`** is held to `say`'s quiet hours, with or without a
-  `prompt`, before the rate, and counts in `say`'s rate class when the rates
-  are on. It needs no lease, and another computer's `voice` lease doesn't
+  `prompt`. It needs no lease, and another computer's `voice` lease doesn't
   stop it, as it doesn't stop a `say`. It goes to the voice as
   `{"skill":"control","turn":"start","expires_in_ms":30000}`, the prompt as
   `text`. The reply is `{"to":"voice"}` once it is handed on; then `done`:
@@ -1019,8 +1015,7 @@ paired computer. OpenClaw or Hermes takes it, whichever is the lamp's default.
   lamp-tasks' own words for its other refusals (its agent not ready, say);
   `rate`, "One task a minute and 20 a day from a computer.", with
   `retry_ms`.
-- **Rate:** one a minute and 20 a day (24 h) for each computer, held even
-  with `--rates off`.
+- **Rate:** one a minute and 20 a day (24 h) for each computer.
 - **Taken back first:** the owner revoking the computer, taking `agent`
   from it, or its last connection closing before lamp-tasks confirms the
   task keeps it from starting: no confirm is sent, and the answer is
@@ -1079,26 +1074,18 @@ and back), the 22 mm centre-of-gravity rule (`cog.rs`), its force limit,
 strain rests and heat stop. `joints` goals get the same caps at each step.
 There is no raw servo or register access.
 
-Rates a client is held to with `--rates default`. By default the rates are off, and only the last four rows hold: actions a part refused, the phrase cap, changing the phrases and `agent.task` (see "Rates off, the default" above):
+What a client is held to (no pacing otherwise, "No pacing" above):
 
 | what | at most |
 |---|---|
-| `joints` | 40 a second |
-| `gesture`, `move`, `play`, `look` | 1 a second |
-| `light` | 5 a second |
-| `say`, `sound`, `turn.start` | 6 a minute and 60 an hour |
-| `express` | 20 a minute |
-| `skill.push` | 1 every 10 s and 20 an hour, counted once at part 0 |
-| `skill.list`, `skill.remove` | 6 a minute; one at a time for a computer, and 4 with the helper at once on the lamp (`busy` past either) |
-| `app.push` | 1 every 10 s and 20 an hour, counted once at part 0; one push in flight on the lamp |
-| `app.list`, `app.remove` | 6 a minute; one at a time for a computer, shared with the skill helper's asks |
+| `skill.list`, `skill.remove`, `app.list`, `app.remove` | one at a time for a computer, and 4 with the helper at once on the lamp (`busy` past either) |
+| `app.push` | one push in flight on the lamp |
 | actions a part refused | 20 a second, then the connection closes |
 | registered phrases | 16 a computer, across all its connections; each of 64 characters at most and 8 letters at least, so no short word or pair ("is a"; "ok lamp" too, at 6 letters: "okay lamp" passes). The floor is friction, not a guard: what keeps `hear` narrow is the owner's grant, this cap, the rate on changing them, and that only the registered phrase leaves the lamp |
 | changing the phrases | 6 a minute; the same phrases again cost nothing |
-| `agent.task` | 1 a minute and 20 a day (24 h) for a computer; held with the rates off too: "One task a minute and 20 a day from a computer." |
+| `agent.task` | 1 a minute and 20 a day (24 h) for a computer: "One task a minute and 20 a day from a computer." |
 
-The rates bound how often a computer asks, never what a move may do. The
-body bounds every move itself, whatever the rate:
+The body bounds every move itself, however often it is asked:
 - **Its own check:** reach, speed, length and starting at home (`lamp_body::moves::check`), run again by the body on every sent move (`moves::Sent::keep`).
 - **Its own pose rule:** may a move play now, from this pose (the anti-tip rule, `cog.rs`).
 - **Priority and caller caps:** with `--arbitration` and `--caller-caps`, it holds a computer to `skill` priority.
@@ -1109,7 +1096,7 @@ A computer's new `gesture`, `move` or `express` move interrupts the motion playi
 
 **On stable 10824 and older** there is no replace: a `gesture`, `move` or `express` move asked while the door's last motion still plays is refused `busy`, "busy: a motion plays for N ms more", with `retry_ms` (#4209). Wait `retry_ms` and ask again. The replace above is from the build after 10824.
 
-`express` is counted only in its own class: not in motion, though it moves the body, and not in `light`, though it lights the ring. The ring's own arbitration and the light rate bound its light.
+The ring's own arbitration bounds `express`'s light.
 
 `express` sends the same built-in move each time. The body plays the kept one again (`Sent::keep`) and never counts it against the 4 MiB of changed moves a run (`MOST_REPLACED_BYTES`).
 
@@ -1128,7 +1115,7 @@ are refused inside it with `quiet_hours`, the window in its why ("quiet hours: 2
 to 07:00 local, this lamp's setting"), and so are they while the lamp's
 local time isn't known (its clock not yet set, or its zone unreadable:
 "quiet hours: the lamp's local time isn't known"). A refusal reaches no
-part and isn't counted against the rate, and it's journaled once a
+part, and it's journaled once a
 computer a night. With no window, or `off`, nothing is refused, even while
 its time isn't known. **A skill's run is held to the lamp's quiet hours
 whatever that setting** (#7625): a run's `say` (but a make's tried run's, below), `sound`
@@ -1412,9 +1399,6 @@ a revoke that deletes everything.
   the computer already keeps, not on the request), and replacing a key
   counts only the difference. Hello's `limits.notes` tells all of these and the
   rates.
-- **Rates.** `notes.set` and `notes.delete` (each a write to the lamp's disk, counted
-  whether or not it took): 30 a minute. `notes.get` and `notes.list`: 120 a minute. Over it: `rate`, with
-  `retry_ms`, as the others.
 - **Answers.** `notes.set`: `{key, bytes}` (the value serialized). `notes.get`:
   `{key, found: true, value}`, or `{key, found: false}` for a key not kept (not an
   error; a stored `null` is found). `notes.delete`: `{key, deleted}` (`false` when
@@ -1429,8 +1413,7 @@ a revoke that deletes everything.
   A computer let go while its write runs keeps nothing. So a `notes.get`
   or `notes.list` sent before the answer to a `notes.set` sees the old notes
   (a program that pipelines them should wait for the answer), and a
-  `notes.delete` sent meanwhile is `busy` too. A busy refusal is not counted in
-  the write rate. The first read of a computer's notes loads its file (at most
+  `notes.delete` sent meanwhile is `busy` too. The first read of a computer's notes loads its file (at most
   about 256 KB) under the door's lock.
 - **Kept.** One file for each computer, `notes/<client>.json` in the state
   folder (folder 0700, file 0600), `{"v":1,"keys":{…}}`. Each change is written

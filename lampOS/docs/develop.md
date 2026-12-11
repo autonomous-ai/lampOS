@@ -150,19 +150,14 @@ then `heard: good night lamp` and `lease: held`.
   `why`) and drop a `say` (its `done` says `dropped`). A `say` is at
   most 900 UTF-8 bytes, the voice's own cap, a gesture may be any of the body's clips, and a
   `look` any angle: the body clamps it to its reach.
-- **The rates are off by default** (the person's decision, 30 Oct 02:1x): hello's `limits`
-  says `"rates": "off"`, and only the refused actions' guard and the phrase
-  changes (6 a minute) hold. `lamp-control --rates default` (or
-  `LAMP_CONTROL_RATES=default`) turns the rates below back on. Either way
-  the body bounds every move, whatever the rate.
-- **A rate is a ceiling, not a target, and so is no rate.** With the rates
-  on, a computer may ask for a motion each second and an `express` 20 times
-  a minute, but a lamp switching
-  feelings every 3 s reads as twitchy, a machine, not a living thing (rule
-  8). Ask for a feeling when something happened, and let the move finish:
-  a feeling's move lasts 2.5 to 7 s, and a new motion asked while one
-  plays cuts it short (smoothly, from where the body is), unless the
-  person is using the lamp.
+- **No pacing** (the person's decision, 30 Oct 02:1x): hello's `limits`
+  says `"rates": "off"`; only the refused actions' guard, the phrase
+  changes (6 a minute) and `agent.task` hold. The body bounds every move.
+- **No rate is not a target.** A lamp switching feelings every 3 s reads as
+  twitchy, a machine, not a living thing (rule 8). Ask for a feeling when
+  something happened, and let the move finish: a feeling's move lasts 2.5 to
+  7 s, and a new motion asked while one plays cuts it short (smoothly, from
+  where the body is), unless the person is using the lamp.
 - **A body lease** (`lamp.lease("body")`) is needed for `look`, `move`,
   `play` and `joints`. For a gesture it keeps the lamp's own idle life
   back. It is renewed for you every 15 s, held as long as it is renewed
