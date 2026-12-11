@@ -3888,8 +3888,6 @@ fn second_route_worker_environment(
         // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
         crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
@@ -4390,8 +4388,6 @@ mod tests {
             crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
             crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
@@ -5965,8 +5961,6 @@ mod tests {
                     || name == crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT
                     || name == crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT
@@ -6142,8 +6136,6 @@ mod tests {
                     "LAMP_CONVERSATION_CARRIES=on",
                     "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
                     "LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
-                    "LAMP_CONVERSATION_LAMP_LINES_TOLD=on",
-                    "LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
