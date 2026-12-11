@@ -1,5 +1,5 @@
-// The virtual lamp's own page (lamp-sim --page, page.rs): this browser is the lamp's microphone and speaker. Nothing is opened before a
-// button, and the microphone only after the browser's own question.
+// The virtual lamp's own page (lamp-sim --page, page.rs): this browser is the lamp's microphone, speaker and camera. All three are on
+// by default: the person's yes is the browser's own question. What a person turns off here stays off, over reloads and later runs.
 import { createAudio } from './audio.js';
 
 const element = (id) => document.getElementById(id);
@@ -65,32 +65,69 @@ const hush = () => {
   playing = null;
 };
 
-element('speaker').addEventListener('click', async () => {
-  if (speaking) { speaking = false; hush(); tell({ speaker: false }); labels(); return; }
+const off = (what) => localStorage.getItem(`lamp-off-${what}`) === '1';
+const keep = (what, on) => { if (on) localStorage.removeItem(`lamp-off-${what}`); else localStorage.setItem(`lamp-off-${what}`, '1'); };
+// A browser plays nothing before a click or a key in the page, so until then the lamp's voice stays where it was.
+const clicked = () => navigator.userActivation?.hasBeenActive ?? true;
+const hint = () => { element('hint').textContent = !speaking && !off('speaker') && !clicked() ? 'Click anywhere to hear the lamp.' : ''; };
+
+const speakerOn = async () => {
   const answer = await audio.speaker();
   if (!answer.ok) { log(`The browser did not give its speaker: ${answer.why}`); return; }
   speaking = true;
   tell({ speaker: true });
   labels();
+  hint();
+};
+element('speaker').addEventListener('click', async () => {
+  keep('speaker', !speaking);
+  if (speaking) { speaking = false; hush(); tell({ speaker: false }); labels(); return; }
+  await speakerOn();
+});
+document.addEventListener('click', (event) => {
+  if (event.target !== element('speaker') && !element('speaker').disabled && !speaking && !off('speaker')) speakerOn();
 });
 
+const micOn = async () => { await audio.start(); labels(); };
 element('mic').addEventListener('click', async () => {
-  if (audio.state() === 'listening') audio.mute(); else await audio.start();
-  labels();
+  const listening = audio.state() === 'listening';
+  keep('mic', !listening);
+  if (listening) { audio.mute(); labels(); return; }
+  await micOn();
 });
-element('camera').addEventListener('click', async () => {
-  if (allowed) { stopEyes(); labels(); return; }
+let asking = false; // one camera question at a time
+const cameraOn = async () => {
+  if (allowed || asking) return;
+  asking = true;
   try {
     // The browser's own question now, at the button; the camera is closed again until the lamp looks.
     (await navigator.mediaDevices.getUserMedia({ video: true, audio: false })).getTracks().forEach((track) => track.stop());
-  } catch (error) { log(`No camera: ${error.message}`); return; }
+  } catch (error) { log(`No camera: ${error.message}`); return; } finally { asking = false; }
+  if (socket.readyState !== WebSocket.OPEN || off('camera')) return;
   allowed = true;
   eyes = new WebSocket(`ws://${location.host}/see`);
   eyes.onopen = () => eyes.send(JSON.stringify({ t: token }));
   eyes.onmessage = (event) => { wanted = JSON.parse(event.data).wanted === true; look(); };
   eyes.onclose = () => { if (allowed) { stopEyes(); labels(); } };
   labels();
+};
+element('camera').addEventListener('click', async () => {
+  keep('camera', !allowed);
+  if (allowed) { stopEyes(); labels(); return; }
+  await cameraOn();
 });
+// The microphone and the camera in one question; each is then turned on by itself, and says why if it cannot be.
+const turnOn = async () => {
+  hint();
+  const wants = { audio: !off('mic'), video: !off('camera') };
+  if (wants.audio && wants.video) {
+    try { (await navigator.mediaDevices.getUserMedia(wants)).getTracks().forEach((track) => track.stop()); } catch { /* said below */ }
+  }
+  if (socket.readyState !== WebSocket.OPEN) return;
+  if (!off('speaker') && clicked()) speakerOn();
+  if (!off('mic')) micOn();
+  if (!off('camera')) cameraOn();
+};
 audio.events.addEventListener('denied', (event) => { log(event.detail?.why ?? 'No microphone.'); labels(); });
 
 const line = (message) => {
@@ -134,6 +171,7 @@ socket.onmessage = (event) => {
     element('speaker').disabled = false;
     element('mic').disabled = false;
     element('camera').disabled = false;
+    turnOn();
   } else if (message.type === 'say') line(message);
   else if (message.type === 'stop') hush();
 };
@@ -146,5 +184,6 @@ socket.onclose = () => {
   element('camera').disabled = true;
   element('speaker').disabled = true;
   element('mic').disabled = true;
+  element('hint').textContent = '';
   say('Not connected: the lamp ended, another page took over, or this link is old. Open the link lamp-sim printed.');
 };
