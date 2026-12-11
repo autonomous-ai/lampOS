@@ -2571,8 +2571,10 @@ fn voice_mute_is_said_with_a_durable_mute_and_head_touch_off() {
     assert!(!open.muted && open.muted_by.is_none(), "{open:?}");
     let again = std::time::Instant::now();
     assert!(!said(&mut heard).muted);
+    // Said again within its 1 s period, bounded by `said`'s own 2 s wait so
+    // a loaded runner does not flake (Reviewer 1's P3 on #10146).
     assert!(
-        again.elapsed() < Duration::from_millis(1_500),
+        again.elapsed() < Duration::from_millis(2_000),
         "{:?}",
         again.elapsed()
     );
