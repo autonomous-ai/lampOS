@@ -41,6 +41,12 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
+[features]
+# The simulator's native bundle only: the OpenClaw gateway's token file may be
+# named (LAMP_SIM_OPENCLAW_TOKEN), and then lamp-tasks writes no OpenClaw
+# settings. A lamp's build leaves it off.
+sim-paths = ["lamp-agent-gateway/sim-paths"]
+
 [dev-dependencies]
 tempfile = "3"
 # The direct path's tests against the real Hermes adapter and its scripted
