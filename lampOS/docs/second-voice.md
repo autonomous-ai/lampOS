@@ -10727,15 +10727,14 @@ Reported by the builders:
   it is judged for whom it answers, published on `attention/addressed`, and
   in a busy room it lets the line out. Only as the lamp's only voice (a
   standby beside Live publishes nothing). Off unless set; off on lamp-4ace.
-- **The name signal (`LAMP_NAME_SIGNAL=on`)** offers spoken turns
-  `heard_my_name`, as the Live route's sessions are offered it, given at
-  once with `LAMP_SECOND_FEW_TOOLS`. Its call is answered as declined and
-  runs nothing. The journal says `request N: the model said it heard its
-  name`, then, at the answer's first audio, `request N: first sound M ms
-  after the model said it heard its name` (or that it has not). On this
-  route the call comes in a chat round of its own, so a line where the
-  model calls it is answered a round later. A measurement switch, off, as
-  on the Live route (attention.md, "One more thing was tried").
+- **The name signal (`LAMP_NAME_SIGNAL`) was removed on 11 December as
+  measured worse** (attention.md, "One more thing was tried": heard 6 of 7
+  calls, answered 1). The voice no longer reads it and never passes the
+  worker `--name-signal` (a worker given it still starts, with it off).
+  The worker's own side stays in its code until its owner drops it, but
+  nothing turns it on: it would offer spoken turns `heard_my_name`, a call
+  answered as declined a chat round later, and journal `request N: first
+  sound M ms after the model said it heard its name`.
 - **Deepgram direct uses nova-3 on `/v1/listen`.** V1's default
   (`hal/drivers/voice/stt/deepgram.py`) is `flux-general-en` on Deepgram's v2
   protocol.

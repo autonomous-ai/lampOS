@@ -4227,8 +4227,8 @@ mod tests {
         );
     }
 
-    /// #799: with every switch of the voice's own on, the name signal
-    /// included, none of its functions is one the link would refuse.
+    /// #799: with every switch of the voice's own on, none of its functions
+    /// is one the link would refuse.
     #[test]
     fn with_every_switch_on_the_voices_own_functions_are_a_list_the_link_takes() {
         let settings = Settings {
@@ -4284,8 +4284,7 @@ mod tests {
             devices: false,
             watch: false,
         };
-        let mut tools = declared(&settings);
-        tools.push(crate::attention::name_tool());
+        let tools = declared(&settings);
         let count = tools.len();
         let (kept, left_out) = admitted(tools);
         assert!(left_out.is_empty(), "{left_out:?}");

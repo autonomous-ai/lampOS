@@ -12,7 +12,7 @@
 //!   sound's `a sound (request N)`, a reminder's `reminder request N` or a
 //!   picture's `went with request N`, which name it later in the line); its
 //!   answer begun, its first sound (`request N: first sound…`, said only
-//!   with `LAMP_NAME_SIGNAL`) or its answer judged played (`request N: its
+//!   with the since-removed `LAMP_NAME_SIGNAL`) or its answer judged played (`request N: its
 //!   answer is played: …`, said whenever attention judges); and held back,
 //!   `request N: its answer is held back: …`.
 

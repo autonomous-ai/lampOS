@@ -607,30 +607,28 @@ pub fn about_its_work(heard: &str) -> bool {
         .any(|word| WORK.iter().any(|work| word.eq_ignore_ascii_case(work)))
 }
 
-/// Where the coordinator reads whether the model is asked to say when it
-/// hears the lamp's name. `on` only. A measurement switch: it changes
-/// nothing the lamp does, and exists to count whether the model's own sign
-/// can stand where the heard text could not.
-pub const NAME_ENVIRONMENT: &str = "LAMP_NAME_SIGNAL";
-/// The provider worker's flag for it.
+/// The name signal (`LAMP_NAME_SIGNAL`, a measurement switch: the model
+/// asked to say when it hears the lamp's name) was removed as measured
+/// worse (attention.md, 13 Oct: heard 6 of 7 calls, answered 1). Its flag,
+/// still taken off a worker's flags so a worker started with it starts.
 pub const NAME_FLAG: &str = "--name-signal";
-/// The function the model calls when it hears the name.
+/// The function the model was offered when it heard the name. The second
+/// route's worker still names it, and a call to it is still no answer
+/// ([`answers`]).
 pub const HEARD_MY_NAME: &str = "heard_my_name";
 
-/// The provider worker's argument for that switch in the environment.
+/// The provider worker's arguments for the removed name signal: none. Kept
+/// only because the coordinator still asks for them.
 pub fn name_arguments_from_environment() -> Vec<String> {
-    if std::env::var(NAME_ENVIRONMENT).ok().as_deref() == Some("on") {
-        vec![NAME_FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+    Vec::new()
 }
 
-/// Take a leading `--name-signal` off a worker's flags.
-pub fn take_name(flags: &[String]) -> (bool, &[String]) {
+/// Take a leading `--name-signal` (the removed name signal's flag) off a
+/// worker's flags. It turns nothing on.
+pub fn take_name(flags: &[String]) -> &[String] {
     match flags {
-        [flag, rest @ ..] if flag == NAME_FLAG => (true, rest),
-        _ => (false, flags),
+        [flag, rest @ ..] if flag == NAME_FLAG => rest,
+        _ => flags,
     }
 }
 

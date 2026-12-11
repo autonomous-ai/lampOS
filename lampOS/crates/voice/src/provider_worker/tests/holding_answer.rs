@@ -5,7 +5,6 @@ use super::*;
 fn options(enabled: bool) -> Options {
     Options {
         holding_answer: enabled,
-        name_signal: true,
         ..Options::reporting(Reporting::Typed)
     }
 }
@@ -118,31 +117,6 @@ async fn off_substantive_answers_and_transcript_overflow_emit_no_holding_observa
         );
         rig.stop().await;
     }
-}
-
-#[tokio::test]
-async fn even_a_silent_name_function_disqualifies_a_holding_answer() {
-    let mut rig = LiveRig::start_with(quick_policy(), options(true));
-    let mut dial = rig.ready().await;
-    let request = rig.speak(&mut dial, false, true).await;
-    dial.service.send(transcript("One moment.")).await;
-    dial.service
-        .send(function_call("name-1", crate::attention::HEARD_MY_NAME))
-        .await;
-    let response = rig.service_message(&mut dial).await;
-    assert_eq!(
-        response["toolResponse"]["functionResponses"][0]["scheduling"],
-        "SILENT"
-    );
-    dial.service.send(idle_complete()).await;
-    let seen = ended(&mut rig, request).await;
-    assert!(
-        !seen
-            .iter()
-            .any(|event| matches!(event, ProviderOutput::HoldingAnswer { .. })),
-        "{seen:?}"
-    );
-    rig.stop().await;
 }
 
 #[tokio::test]
