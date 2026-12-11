@@ -950,7 +950,8 @@ not read is `failed`.
 `codex` and `claude` (#9646, #9647, part 2) are said as `openclaw` is, from
 their own records (`codex-install.json`, `claude-install.json`, without
 `node`), but only while their switch in lamp-update's unit is `tap`
-(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `off` in the product) and
+(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in the product since
+ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145, 11-12 Dec <ROW-LINK>) and
 OpenClaw is on (`docs/install.md`, "Codex and Claude Code on the lamp").
 Otherwise one Harness says installed stays as Harness says it, and one
 Harness says anything else of is `off`; lamp-cloud answers a tap for a

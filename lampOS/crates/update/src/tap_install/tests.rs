@@ -242,7 +242,8 @@ fn a_tap_installs_and_a_round_alone_never_does() {
 }
 
 /// The switch: `tap` exactly; `on`, `off`, anything else or none is off.
-/// Neither is on by a product lamp's default.
+/// Neither is on by the build's own default (unset); the product's
+/// lamp-update unit sets each `tap` (#9646, #9647, after their ROW).
 #[test]
 fn the_switch_is_tap_exactly_and_off_by_default() {
     assert!(switch_on(Some("tap")));
@@ -252,17 +253,24 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     const { assert!(!codex_install::PRODUCT_DEFAULT && !claude_install::PRODUCT_DEFAULT) };
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");
     assert_eq!(claude_install::SWITCH, "LAMP_CLAUDE_ON_LAMP");
-    // No product unit turns either on: lamp-update's names each off.
+    // The product's lamp-update unit sets each `tap` exactly once and names
+    // it in no other line; it never turns OpenClaw, whose Node runs npm, off.
     let unit = include_str!("../../../../deploy/product/lamp-update.service");
     for engine in ENGINES {
-        assert!(
+        let set = format!("Environment={}={TAP}", engine.switch);
+        assert_eq!(unit.lines().filter(|line| *line == set).count(), 1, "{set}");
+        assert_eq!(
             unit.lines()
-                .any(|line| line == format!("Environment={}=off", engine.switch)),
+                .filter(|line| !line.starts_with('#') && line.contains(engine.switch))
+                .count(),
+            1,
             "{}",
             engine.switch
         );
-        assert!(!unit.contains(&format!("{}={TAP}", engine.switch)));
     }
+    assert!(!unit.lines().any(|line| !line.starts_with('#')
+        && line.contains(openclaw_install::SWITCH)
+        && !line.ends_with("=on")));
 }
 
 /// The switch off: anything an install left (its wrapper, its folder) is

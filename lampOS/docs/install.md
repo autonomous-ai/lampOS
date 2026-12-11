@@ -3283,9 +3283,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
    `claude_install.rs`). Two more engines for Harness, installed **only when
    the person taps install in the app**: no round installs either on its
-   own, and no product lamp has them by default.
+   own, and no product lamp has them installed until that tap.
    - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
-     `lamp-update.service`'s environment, `off` there in the product;
+     `lamp-update.service`'s environment, `tap` there in the product
+     (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145, 11-12 Dec <ROW-LINK>, with OpenClaw on);
      `tap` exactly lets a tap install the agent, any other value or none is
      off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
      forwarder token exists with it). Off, a round that reached the channel
@@ -3294,8 +3295,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      build's or an earlier one's, never Harness's own or the agent
      namespace's; its namespace script; then the agent's whole folder, so
      the disk is freed) and its
-     record; the same path Hermes's and OpenClaw's switch-off take. Off
-     (every product lamp), `engines` says the agent `off` when Harness says
+     record; the same path Hermes's and OpenClaw's switch-off take. Off,
+     `engines` says the agent `off` when Harness says
      it in any state but `installed` (`installed` stays so; one Harness
      doesn't name is left out), and lamp-cloud refuses a tap for it. There
      is no uninstall tap yet: it needs a remove field in
