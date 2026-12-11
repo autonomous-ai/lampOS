@@ -91,7 +91,7 @@ reads a person's words.
   nothing played. See `run.sh` for the flags and `hillclimb.md` for A/B.
 - **Scenes** (`scenes.py`):
   - A: 20 calls;
-  - B: 10 "Hey Lamp" … pause … question;
+  - B: 10 "Hey Lamp" … pause … question (pauses 1.5, 2.5, 3.5, 4.5 s by line index, the same in both arms, #10173; `--pause` sets one for all);
   - C: 10 follow-ups in the 20 s window;
   - D: 15 min of room talk with a water timer due in the middle;
   - E: 6 room questions.

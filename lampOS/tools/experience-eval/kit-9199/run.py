@@ -303,6 +303,16 @@ def speech_end_after(m, first_timeout=12.0, settle=2.5):
         j = k + 1
 
 
+# #10173 (the PM's c7627503646 point 5): scene B's pauses straddle the coordinator's 2.5 s at-once window after a bare
+# name and reach toward the look's 5 s hold, the same by line index in both arms (so the paired compare holds). A
+# --pause given on the command line still sets one pause for every B line.
+B_PAUSES = (1.5, 2.5, 3.5, 4.5)
+
+
+def b_pause(args, i):
+    return args.pause if args.pause is not None else B_PAUSES[i % len(B_PAUSES)]
+
+
 def quiet_gap(last_end_lamp, offset, gap=22.0):
     """Sleep until `gap` s after the lamp's last audible end, so a fresh call is a call, not a follow-up."""
     if last_end_lamp is None:
@@ -353,10 +363,11 @@ def play(args, offset, plays):
             m = mark(); v = voices[(i + 3) % len(voices)]
             call_start, call_end = say(call, v)
             record_play(plays, "B", i, call, call_start, call_end, role="call", scored=False)
-            time.sleep(args.pause)
+            pause = b_pause(args, i)
+            time.sleep(pause)
             t0, t1 = say(q, v)
             question = record_play(plays, "B", i, q, t0, t1, role="question")
-            question.update(call_start=call_start, call_end=call_end, question_start=t0)
+            question.update(call_start=call_start, call_end=call_end, question_start=t0, pause_s=pause)
             save_play_checkpoint(plays)
             ev = outcome_after(m)
             log(f"B{i}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}")
@@ -473,7 +484,7 @@ def play(args, offset, plays):
             m = mark(); v, w = voices[(i + 2) % len(voices)], voices[(i + 6) % len(voices)]
             call_start, call_end = say(call, v)
             record_play(plays, "G", i, call, call_start, call_end, role="call", scored=False)
-            time.sleep(args.pause)
+            time.sleep(2.0 if args.pause is None else args.pause)
             t0, t1 = say(line, w)
             room = record_play(plays, "G", i, line, t0, t1, role="room_line")
             room.update(call_start=call_start, call_end=call_end, question_start=t0)
@@ -492,7 +503,7 @@ def run_main():
     ap.add_argument("--label", default="baseline")
     ap.add_argument("--switches", default="as installed")
     ap.add_argument("--scenes", default="A,B,C,D,E")
-    ap.add_argument("--pause", type=float, default=2.0, help="scene B: seconds between the call and its question (2.0 as on 30 Nov; a natural pause is about 3)")
+    ap.add_argument("--pause", type=float, default=None, help="scenes B and G: seconds between the call and its line. Unset: B cycles 1.5, 2.5, 3.5, 4.5 s by index (#10173), G 2.0 s (as on 30 Nov)")
     ap.add_argument("--no-day-zone", action="store_true", help="don't bind a daytime zone over lamp-voice at night")
     ap.add_argument("--real-use", type=float, default=0.0, help="score the last N hours of real use; play nothing")
     ap.add_argument("--span", default="", help="with --real-use: 'YYYY-MM-DD HH:MM,YYYY-MM-DD HH:MM' local, instead of the last N hours")
@@ -563,7 +574,8 @@ def run_main():
         print(score.table(result)); print(f"answered by: {result['answered_by']}, held: {result['held']}"); print(f"source: {source}")
         print(f"written {base}.json")
         return 0
-    log(f"START label={args.label} switches={args.switches!r} build={build} scenes={args.scenes} pause={args.pause}")
+    pauses = args.pause if args.pause is not None else "B " + ",".join(map(str, B_PAUSES)) + ", G 2.0"
+    log(f"START label={args.label} switches={args.switches!r} build={build} scenes={args.scenes} pause={pauses}")
     # Room talk pauses the block, not the run (the Lead 8 Dec 20:10): it starts after 60 s with no heard line, checked
     # each minute for up to QUIET_WAIT_MIN. The wait is before `started`, so it is outside measurement.duration_s.
     for waited in range(QUIET_WAIT_MIN + 1):
