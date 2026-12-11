@@ -10883,7 +10883,20 @@ Each second read belongs to its turn. The turn's end, a stop, a mute, a
 privacy change and the voice's own end each end it: from then on not one
 more block of the turn's sound is sent, whether the read's stream was still
 opening or its queue was full, and a result that comes afterwards counts
-for nothing. While the microphone or the camera is not allowed, no sound is
+for nothing. One turn is not ended that way: a line whose rule waits on its
+read when a newer line takes over (its start, or its authority) keeps the
+read, and if its turn is dropped then, its rule finishes on its own, within
+the same 3.0 s (`Ruler::turn_dropped`, #9697). In a busy room the next line
+began about a second into the wait and the line was never ruled (lamp-dbda,
+11 Dec, the busy-room replay's requests 103 and 158, calls at 0.942 and
+0.993). A call it makes, by the sure path or its read, goes to the next
+line's judgement as a call no line took, so with
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE` the first line with words begun within
+15 s is its question. A stop, a mute or a privacy change still ends it, and
+then no call is kept. Each says
+`lamp-voice second: request 103: name words: given up for a newer line while its rule waited: a call path=segment score=0.942, kept for the line after it (LAMP_NAME_WORDS)`,
+or `no call`, or `retired meanwhile, no call kept`: codes and a score
+only. While the microphone or the camera is not allowed, no sound is
 kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
 
