@@ -4061,49 +4061,6 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
     assert!(voice.contains("PARKED (#5905)"), "the parked line is gone");
 }
 
-/// A person's turn is also told the room's lines of the same conversation
-/// (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339): on lamp-3e83 on 30 Oct a
-/// search answered in the room's thread was unknown to the person's next
-/// turn.
-#[test]
-fn the_product_tells_a_person_the_rooms_lines_of_their_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A known person's turn is also told the lines the lamp began itself, a
-/// nudge, a reminder, task news (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364):
-/// on 2 Dec a posture nudge, then "what did you just say?" found nothing.
-/// On exactly once in the voice's unit.
-#[test]
-fn the_product_tells_a_person_the_lines_the_lamp_began() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let lines: Vec<_> = service
-        .into_iter()
-        .filter(|line| line.starts_with("Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD="))
-        .collect();
-    assert_eq!(
-        lines,
-        ["Environment=LAMP_CONVERSATION_LAMP_LINES_TOLD=on"],
-        "the voice's unit has LAMP_CONVERSATION_LAMP_LINES_TOLD=on exactly once"
-    );
-}
-
 /// Each spoken turn is told what memory holds that may fit its words
 /// (`LAMP_SECOND_MEMORY_HITS`), on by the memory owner's call of 4 Nov,
 /// who accepted reviewer-two's off-camera risk (#3371): scoped first to the
