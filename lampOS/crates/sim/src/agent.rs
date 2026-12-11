@@ -59,6 +59,8 @@ pub struct Plan {
     lamp_tools: Option<PathBuf>,
     path: OsString,
     key: String,
+    /// The mark native-sim.sh keeps (its fetcher's pid) while OpenClaw is still downloading.
+    coming: Option<PathBuf>,
 }
 
 /// Where OpenClaw's package tree is: `LAMP_SIM_AGENT_DIR`, else
@@ -95,11 +97,13 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     let (forwarder, tasks) = (part("lamp-forwarder")?, part("lamp-tasks")?);
     let packages = packages(environment).ok_or("no home folder")?;
     let openclaw = packages.join("node_modules/.bin/openclaw");
-    if !openclaw.is_file() {
+    let coming = Some(packages.with_file_name("agent.fetching")).filter(|mark| mark.is_file());
+    if !openclaw.is_file() && coming.is_none() {
         return Err(format!("OpenClaw is not in {}", packages.display()));
     }
-    let lamp_tools = Some(packages.join("venv/bin"))
-        .filter(|venv| venv.join("lamp").is_file() && venv.join("lamp-mcp").is_file());
+    let lamp_tools = Some(packages.join("venv/bin")).filter(|venv| {
+        coming.is_some() || (venv.join("lamp").is_file() && venv.join("lamp-mcp").is_file())
+    });
     // A Node of its own beside the packages, else the computer's.
     let mut path = packages.join("node/bin").into_os_string();
     path.push(":");
@@ -115,8 +119,12 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
         lamp_tools,
         path,
         key,
+        coming,
     })
 }
+
+/// A shell's wait for the download's mark to go, or its fetcher to end.
+const AWAIT: &str = "while [ -f \"$COMING\" ] && kill -0 \"$(cat \"$COMING\")\" 2>/dev/null && kill -0 \"$OWNER\" 2>/dev/null; do sleep 2; done; ";
 
 /// OpenClaw's settings here, written at every start.
 fn settings(token: &str, workspace: &Path, lamp_mcp: Option<(&Path, &Path)>) -> Value {
@@ -186,6 +194,11 @@ fn part(program: &Path, before: &str, path: &OsString, log: &Path) -> io::Result
 }
 
 impl Plan {
+    /// The download's mark, while OpenClaw is not in yet.
+    pub fn coming(&self) -> Option<PathBuf> {
+        self.coming.clone()
+    }
+
     /// Starts the three; lamp-tasks serves `tasks_folder` for lamp-control.
     pub fn start(
         self,
@@ -257,8 +270,20 @@ impl Plan {
                 _ => return Err(io::Error::other("the model forwarder did not start")),
             }
         };
+        let mut openclaw = part(
+            &self.openclaw,
+            if self.coming.is_some() { AWAIT } else { "" },
+            &self.path,
+            &home.join("openclaw.log"),
+        )?;
+        if let Some(mark) = &self.coming {
+            openclaw.env("COMING", mark);
+            eprintln!(
+                "lamp-sim: --agent: the agent is still downloading (about 900 MB); the lamp talks meanwhile, and says here when the agent is in"
+            );
+        }
         children.push(
-            part(&self.openclaw, "", &self.path, &home.join("openclaw.log"))?
+            openclaw
                 .args(["gateway", "run"])
                 .current_dir(&state)
                 .env("HOME", &oc_home)
@@ -268,7 +293,17 @@ impl Plan {
                 .spawn()?,
         );
 
-        let mut tasks = part(&self.tasks, "", &self.path, &home.join("tasks.log"))?;
+        // While the agent downloads, a stand-in has these sockets (kit_stand_ins.rs); lamp-tasks takes them once it is in.
+        let take = format!("{AWAIT}rm -f \"$TASKS\"/request.sock \"$TASKS\"/voice.sock; ");
+        let mut tasks = part(
+            &self.tasks,
+            if self.coming.is_some() { &take } else { "" },
+            &self.path,
+            &home.join("tasks.log"),
+        )?;
+        if let Some(mark) = &self.coming {
+            tasks.env("COMING", mark).env("TASKS", tasks_folder);
+        }
         tasks.env("HOME", &tasks_home);
         tasks.env("LAMP_SIM_OPENCLAW_TOKEN", &token_file);
         // The product unit's switches, less skills' run steps and V1's tools.
@@ -326,7 +361,14 @@ impl Plan {
         let control = bin.join("lamp-control");
         let home = dir.join("agent/mcp");
         let (admin, listen, path) = (dir.join("a.sock"), listen.to_owned(), self.path.clone());
+        let coming = self.coming.clone();
         Some(move || {
+            if let Some(fetching) = coming {
+                while fetching.is_file() {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+                eprintln!("lamp-sim: --agent: the agent is in");
+            }
             let mark = home.join("paired-at");
             if fs::read_to_string(&mark).is_ok_and(|at| at == listen) {
                 return;
