@@ -312,7 +312,7 @@ A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `lm doctor`
 ## `sim` · A simulated lamp, with no lamp
 
 Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
-your programs at it. Run it in one terminal:
+your programs at it. A test stand-in: the [simulated lamp](README.md#1-set-up) is closer. Run:
 
 ```sh
 lm sim --port 51234
@@ -570,7 +570,7 @@ removed heartbeat
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real lamp: on `lm sim`, each says the simulated lamp doesn't run Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real or simulated lamp; `lm sim` runs no Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.

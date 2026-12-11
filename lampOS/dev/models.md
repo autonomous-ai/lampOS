@@ -24,7 +24,7 @@ with lamp.listen("ears/level") as messages:
         was_loud = loud
 ```
 
-Run `python model.py` and make a noise. On `lm sim`, make it from a second terminal:
+Run `python model.py` and make a noise. The simulated lamp hears your computer. On `lm sim`:
 
 ```sh
 lm pub ears/level '{"level_db": -20, "floor_db": -60}' --latest

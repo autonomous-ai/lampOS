@@ -232,42 +232,32 @@ an exit 0 starts it again too. More in the [CLI guide](cli.md).
                      └── lm rm ──▶ gone, files and all
 ```
 
-## Real lamp and simulated lamp: `lm sim`
+<a id="real-lamp-and-simulated-lamp-lm-sim"></a>
 
-No lamp yet? `lm sim` runs a simulated lamp on your laptop: the same protocol and names, with
-made-up senses you publish yourself, and `lm deploy` works on it too. It can't tell you about real
-sensing, motion or timing: try those on a lamp.
-Use two terminals in the same folder, with the venv active in both. Paste the sim's printed
-`export LAMP=…` line into the second terminal; `51234` below is an example port.
-To play the room while a program runs, open a third terminal the same way.
+## Real lamp and simulated lamp
+
+With a lamp, everything here is that lamp. Without one, the simulated lamp runs the lamp's own
+control and body programs on your computer ([start it](README.md#1-set-up); Apple silicon Mac or
+x86_64 Linux, no Docker). Neither your programs nor `lm` change: only `LAMP` does.
 
 ```text
-  TERMINAL 1                         TERMINAL 2
-  $ . .venv/bin/activate              $ . .venv/bin/activate
-  $ lm sim
-  export LAMP=127.0.0.1:51234 ──────▶ $ export LAMP=127.0.0.1:51234
-                                     $ lm deploy heartbeat.py
-                                     $ lm logs heartbeat
-                                     $ lm mirror
-
-  For a program that listens to senses, publish after it starts listening:
-  $ lm pub room/presence '{"someone": false, "nobody_s": 90}'
-  $ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
-    (a clap; an event isn't kept)
-
   THE SIMULATED LAMP
-     has      room/presence, room/stood_up, ears/sudden, voice/say, body/mood and body/gesture,
-              the ring's word on lights, think fast and think slow with made-up answers; lm deploy,
-              run on your laptop
-     has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks; the
-              body drops only what a lamp refuses (lm sim --drop: everything)
-     Mirror   lm mirror opens its 3D page, served by lm sim from 0.1.50
+     senses   your browser's camera and microphone; its page also plays the room: someone comes or
+              leaves, a wave, sounds, touch, air, words said to it
+     does     speaks, moves in 3D (lm mirror), takes light requests, runs Physical Skills
+     thinks   think fast and think slow answer with stand-in lines; with your relay key, think slow
+              is a real agent
+     not      a real servo or ring; lm deploy (a real lamp only)
 ```
 
-Want the lamp's real programs instead of made-up answers? The virtual lamp runs them on Linux
-x86_64 or macOS arm64 with no Docker and no build, from the first kit release that carries it
-([what is in it](../crates/sim/README.md#without-a-build-or-docker)):
+It can't tell you about real sensing, motion or timing: try those on a lamp. More:
+[what is in it](../crates/sim/README.md#without-a-build-or-docker).
+
+For tests with no browser or download, `lm sim` is a lighter stand-in in the kit: you publish its
+senses yourself, in a second terminal with its printed `export LAMP=…` line
+([cli.md](cli.md#sim--a-simulated-lamp-with-no-lamp)):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+lm pub room/presence '{"someone": false, "nobody_s": 90}'
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
