@@ -832,13 +832,13 @@ language, even one that sounds a word short, is answered only after calling
 this in that turn, not recall; and never list reminders unasked (rule 8).
 The wording and language part is #7987's: on lamp-52e6 (gate 1079) "Hey
 Lamp, what reminders do I have?" heard as 6 of its 7 words was not one of
-`LAMP_REMINDERS_ASKED`'s exact phrases, so no call was forced, and the
+the reminders question's exact phrases, so no call was forced, and the
 model answered with no call. The forced call then took the exact phrases
 only; since #7987's second fix it also takes a phrase of 4 words or more
 heard one word short (one word lost or misheard, never "reminders" or
 "my", never beside a word that changes the ask), after the gate's Mac
-volume 45 heard the 7-word line whole in about 17 of 60 plays (switches.md,
-`LAMP_REMINDERS_ASKED`). Every other line is the model's choice, which
+volume 45 heard the 7-word line whole in about 17 of 60 plays (the
+reminders question, always on since its switch was removed). Every other line is the model's choice, which
 this text makes. The description as it was before is
 kept as `LIST_DESCRIBED_BEFORE`, for the probe's old arm. Both routes
 declare the same catalog, so the Live route and the second route are told
@@ -865,7 +865,7 @@ asks (in kit-8206c, #8206's ROW on 22 Nov, that line got no call in 2 of
 (`crates/voice/src/tools/reminders_asked.rs`). Whether the model calls
 `list_reminders` mid-conversation is a played row's. That line was 7 of
 7 words heard and still not forced, and the journal could not say which
-word fell outside the exact phrases. So with `LAMP_REMINDERS_ASKED` on, a
+word fell outside the exact phrases. So a
 person's line with a word of "remind" in it that the force refuses, as
 said and past the lamp's name (`second_provider::forced_past_the_name`),
 now says why, right after round 1's line, in counts only: `request N:
@@ -1168,13 +1168,13 @@ tool despite its descriptions. Host catalog assertions cannot establish that
 choice or acoustic delivery timing. Third has no lamp or live-provider result
 for this follow-up.
 
-### A plain ask must set it (`LAMP_SCHEDULE_ASKED`)
+### A plain ask must set it (always on)
 
 On lamp-4ace on 25 Oct, on the ship build 6819 and its product unit, "Lamp,
 remind me in three minutes to call my sister." was answered "Three minutes,
 call your sister." with no call: nothing was set, and nothing was said three
-minutes later. The two asks before it had called `set_timer`. With
-`LAMP_SCHEDULE_ASKED=on` (the second route; on in the product unit), a line
+minutes later. The two asks before it had called `set_timer`. On
+the second route (always on; its switch was removed), a line
 that plainly asks for a timer or a reminder at a sentence's start
 (`tools::schedule_asked::asks_to_set`) makes its first chat round call the
 function that sets it (`tool_choice`): `set_timer` for a duration from now,
@@ -1255,7 +1255,7 @@ ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP
   not known, and an owner's language other than English check nothing.
   Because the refusal is an error, `LAMP_SECOND_SAY_WITH_CALL`'s at-once line
   never says "Timer set." for it (`second_provider::timer_line` needs a
-  committed answer). `LAMP_SCHEDULE_ASKED` forces a call only on a line with
+  committed answer). The schedule ask forces a call only on a line with
   its time, which passes.
 
 Test: `a_timer_whose_length_was_not_heard_asks_and_sets_nothing`
@@ -2038,11 +2038,10 @@ Test:
 `an_unofferable_oldest_does_not_silence_later_items_and_each_failure_is_journaled`
 (`reminders/consumer/tests.rs`).
 
-**A fence ahead of the store (#5560, `LAMP_LEDGER_REFENCE`, off unless
-exactly `on`; on in the product unit since 9 Nov).** Without the switch a ledger fenced ahead of its store (a
-store put back to an older revision under the same `store_id`) refuses
-every item as above, and a timer set then says "Timer set." and never
-rings. With it:
+**A fence ahead of the store (#5560; always on, its switch removed).**
+Without the re-fence a ledger fenced ahead of its store (a store put back
+to an older revision under the same `store_id`) refused every item as
+above, and a timer set then said "Timer set." and never rang. Now:
 
 - **Re-fence at start.** The consumer arms the ledger as it opens it
   (`DeliveryLedger::refence_at_start`) and spends it on its first tick with

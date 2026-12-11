@@ -50,8 +50,8 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_NAME_SECOND_SIGN` | #1722 | ~~Two played tests with #2376's line's-start sign: day lines 12 of 12 and scene 2 at most 1~~ (b0701 and b0717, 21 Oct: 12 of 12 both, scene 2 at 0 both). Left: the 18:20 shape, with someone facing the lamp and not speaking. | Mac (a screen face, silent) | #1712 |
 | `LAMP_SAME_VOICE_MODEL` | #1030 | Seventh's run sheet on #2341, arms A to C: played with `LAMP_SPOKEN_TO`, only ever one sign beside a face, lips and the name. | Mac (played) | #1712 |
 | `LAMP_TASKS_ASKED` | #859 | `handovers.sh` passes whole on the merged build (told 4/4, offered 0, handed 3/3), then "ask Claude Code to …" said by a person (morning list 4). | Mac (played), then real person (one hand-over line: speech to text mishears a played "Claude Code") | #1712 |
-| `LAMP_TASKS_WHO` | #769 | `LAMP_STAFF_NOTE`'s count shows each hand-over named by agent landing on that agent. | Mac (played) | #1712 |
-| `LAMP_STAFF_NOTE` | #1173 | With `LAMP_TASKS_WHO` and `LAMP_TASKS_ASKED`: a Codex haiku, a Claude Code poem, code; count "in time" against "after its input was closed". | Mac (played) | #1712 |
+| `LAMP_TASKS_WHO` | #769 | The staff note's count shows each hand-over named by agent landing on that agent. | Mac (played) | #1712 |
+| The staff note (always on, its switch removed) | #1173 | With `LAMP_TASKS_WHO` and `LAMP_TASKS_ASKED`: a Codex haiku, a Claude Code poem, code; count "in time" against "after its input was closed". | Mac (played) | #1712 |
 | `LAMP_TASKS_NAMED_ASK` | #1722 | The played hand-over test, after El's fix for b0701's two faults (one ask went to the wrong agent, one got `not_for_me`). | Mac (played) | #1712 |
 | `LAMP_REPLY_END_REACH` | #1722 | "Hey Lamp, ask Codex …" handed over 3 of 3, its `heard N words` at 10. | Mac (played) | #1712 |
 | `LAMP_TOOL_LEAD_IN` | #810 | `provider-check --tool-turns` with and without, then a played hand-over and `turn-times` (#799). | Mac (played) | #1712 |

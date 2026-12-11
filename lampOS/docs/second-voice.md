@@ -7007,7 +7007,7 @@ after a take-over, but now for every turn:
   `called::BEFORE_US` before the line, is asked with the note beside its
   words. With `LAMP_NAME_NOTE_BUSY=face`, in a busy room only with someone
   turned to the lamp or the name heard surely; the journal says why not.
-  So is the staff note (`LAMP_STAFF_NOTE`).
+  So is the staff note (always on).
 - **Named to a face, answered** (`LAMP_NAMED_ALWAYS=on`, #2191; with
   `--attention`). On a production floor (#1722, hw-first-P1 finding 4) the
   name was heard at 0.976 to 0.978 and a face seen in 36 to 40 of 40 looks,
@@ -10171,7 +10171,7 @@ only after calling this in that turn", in it the probe refuses to run).
 Six lines ask about a reminder ("what did I ask you to remind me about?",
 "when is my reminder?", "when did I set that reminder?", "do I have any
 reminders for tomorrow?", "Hey Lamp, what reminders do I?", a question heard
-a word short, which `LAMP_REMINDERS_ASKED` forces too since #7987, and "Mình có
+a word short, which the reminders question forces too since #7987, and "Mình có
 những lời nhắc nào?", the same question in Vietnamese; #7987) and are right
 with `list_reminders` first; four
 are right with anything else (a memory question, a new reminder, yesterday's
