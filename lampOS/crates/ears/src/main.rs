@@ -6,7 +6,6 @@ use std::{
     process::ExitCode,
 };
 
-#[cfg(target_os = "linux")]
 mod privacy_runtime;
 
 const USAGE: &str = "usage: lamp-ears [--device ALSA_NAME] [--rise-db DB] [--bus-root ABSOLUTE_DIR]\n       lamp-ears check [--rise-db DB] FILE...";
@@ -37,10 +36,8 @@ lamp-ears check FILE... runs the same listening over files of sound (16 kHz, one
 what quiet, for how long) and the file's quiet and loudest level. It touches no bus.";
 
 /// The name it publishes under, and reports as.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const NAME: &str = "ears";
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn log(line: &str) {
     let _ = writeln!(io::stderr(), "lamp-ears: {line}");
 }
@@ -402,6 +399,23 @@ fn main() -> ExitCode {
     }
     #[cfg(not(target_os = "linux"))]
     {
+        // The bus's microphone is read on any system (a developer's computer beside lamp-sim).
+        if lamp_ears::bus_input::is_bus_device(&arguments.device)
+            && lamp_ears::privacy::enabled(std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
+        {
+            return match lamp_ears::bus_input::refuse_with_export(
+                &arguments.device,
+                std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+            )
+            .and_then(|()| privacy_runtime::run(&arguments))
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("lamp-ears: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         eprintln!(
             "lamp-ears: listening to {} needs the lamp's Linux; `check` runs anywhere",
             arguments.device
