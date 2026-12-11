@@ -4612,18 +4612,28 @@ with the known face's id the eyes keep beside the known file
       the quiet room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud
       office 180 of 222, 60 of 323, 17 of 178, against 177, 56 and 17 off.
     - **Bursts** (`LAMP_EYES_SPEECH_BURST`, `on` for 4 or a count from 1 to
-      8): the windows wait until that many have come and are read back to
-      back, each into the spans at its own time. The probabilities and the
-      spans' times are the same; they are known later. In fours a window's
-      probability, and so a span's opening, comes 0 to 96 ms of sound later,
-      at most 100 ms in the voice's 20 ms blocks (48 ms on average over a
-      steady stream); on the four recordings the 231 spans opened 0 to
-      100 ms later, 41 to 51 ms on average by recording. A break reads the
-      whole windows waiting before it (a mute: when it is seen, 0.2 s after
-      the last block). Light-ASD's sound (`LAMP_EYES_ASD_MFCC=own`) is made
-      from each block as it comes, not from the windows, and SPAN's veto
-      begins at the span's own start, so neither moves: only the line's
-      opening is later. Scored with each window's probability coming with
+      6; 7 or more is one window at a time): the windows wait until that
+      many have come and are read back to back, each into the spans at its
+      own time, and each timed as one at a time times it (from the block its
+      first sample came in, though the timing's base moves). The
+      probabilities and the spans' times are the same; they are known later.
+      In fours a window's probability comes 0 to 96 ms of sound later, at
+      most 100 ms in the voice's 20 ms blocks (48 ms on average over a
+      steady stream); in sixes at most 160 ms (80 on average). On the four
+      recordings, in fours, the 231 spans opened 0 to 100 ms later, 41 to
+      51 ms on average by recording. A break reads the whole windows waiting
+      before it (a mute: when it is seen, 0.2 s after the last block). The
+      model runs with the spans' lock free, taken for each window's push
+      alone, so a look never waits for a burst. Light-ASD's sound
+      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not
+      from the windows, and SPAN's veto begins at the span's own start, so
+      neither moves. **What moves is the line, both ways:** it opens up to
+      that much later, and it also lasts up to that much longer into a
+      pause, until the pause's first window is read (never past 0.2 s after
+      the last speech window, `GAP_US`). In steady talk the newest window
+      read is at most 188 ms behind the newest block with 6, inside those
+      0.2 s, so a look mid-talk still reads the line; with 7 it could be
+      220 ms behind and looks would be dropped, hence the cap. Scored with each window's probability coming with
       its burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
       talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
       with the gate too, 192, 25 and 12, and 178, 59 and 17. Under tract one
