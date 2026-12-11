@@ -133,10 +133,16 @@ pub fn undated(text: &str) -> Cow<'_, str> {
 }
 
 /// A text without the dates [`keep_text`] and [`told_text`] put in, for
-/// the words it is matched by (`remember::hit_words`, `content_words`,
-/// `said_kept_words`, `kept_words`, `same_numbers`); every other
+/// the words it is matched by (`remember::content_words`,
+/// `said_kept_words`, `kept_words`, `same_numbers`, `name_words`, the
+/// journal's kept-thing check); every other
 /// parenthetical stays. One rule with lamp-memory's search words.
 pub use lamp_local_time::without_dates;
+
+/// [`without_dates`] with the date keys a date asked for matches
+/// (`lamp_local_time::date_keys`), for `remember::hit_words` and
+/// `root_words`: one rule with lamp-memory's search index and query.
+pub use lamp_local_time::with_date_keys;
 
 /// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
 /// unchanged, so `LAMP_KEEP_DATES` reads a keep exactly as before

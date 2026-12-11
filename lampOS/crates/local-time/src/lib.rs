@@ -416,23 +416,15 @@ impl SystemZone {
 /// parenthetical stays, with a digit or not ("(room 4B)", "(level 3)",
 /// "(school ends 3:30)"). For the words a kept or told line is matched by,
 /// so its date never matches "friend", "May" or "Thu" on its own; what is
-/// stored and shown keeps it.
+/// stored and shown keeps it. [`with_date_keys`] gives the date back as
+/// keys only a date asked for matches.
 pub fn without_dates(text: &str) -> std::borrow::Cow<'_, str> {
     let mut left = String::new();
     let mut copied = 0;
-    let mut from = 0;
-    while let Some(open) = text[from..].find(" (").map(|at| from + at) {
-        from = open + 2;
-        let Some(close) = text[from..].find(')').map(|at| from + at) else {
-            break;
-        };
-        let inner = &text[from..close];
-        if inner.split('–').count() <= 2 && inner.split('–').all(is_written_day) {
-            left.push_str(&text[copied..open]);
-            copied = close + 1;
-            from = copied;
-        }
-    }
+    written_dates(text, |open, close, _| {
+        left.push_str(&text[copied..open]);
+        copied = close + 1;
+    });
     if copied == 0 {
         return std::borrow::Cow::Borrowed(text);
     }
@@ -440,14 +432,231 @@ pub fn without_dates(text: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(left)
 }
 
-/// Whether `part` is one day as [`without_dates`] reads it.
-fn is_written_day(part: &str) -> bool {
-    const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-    const MONTHS: [&str; 12] = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
+/// [`without_dates`] with the date keys of `text` ([`date_keys`]) put
+/// first, for the words a line is matched by on the lexical paths (the
+/// memory's search index and its query, the voice's hit words and root
+/// words): a dated keep "Dentist tomorrow (Fri 11 Dec)" and the ask "what
+/// do I have on Friday?" both carry `0fri`, so they match, while "is the
+/// sun out", "my friend" or a person called Thu or May carry no key.
+pub fn with_date_keys(text: &str) -> std::borrow::Cow<'_, str> {
+    let keys = date_keys(text);
+    if keys.is_empty() {
+        return without_dates(text);
+    }
+    std::borrow::Cow::Owned(format!("{} {}", keys.join(" "), without_dates(text)))
+}
+
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+const FULL_DAYS: [&str; 7] = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+const FULL_MONTHS: [&str; 12] = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+/// "thứ hai" to "thứ bảy" (Monday to Saturday), the word after "thứ".
+const VI_DAYS: [&str; 6] = ["hai", "ba", "tư", "năm", "sáu", "bảy"];
+/// A month's number word after "tháng": "tháng tư" is April. "mười" is
+/// read with the word after it ("tháng mười hai" is December).
+const VI_MONTHS: [(&str, u32); 11] = [
+    ("giêng", 1),
+    ("một", 1),
+    ("hai", 2),
+    ("ba", 3),
+    ("tư", 4),
+    ("bốn", 4),
+    ("năm", 5),
+    ("sáu", 6),
+    ("bảy", 7),
+    ("tám", 8),
+    ("chín", 9),
+];
+
+/// The keys of the days and months `text` names as dates, each once, in
+/// the order found: a weekday `0fri`, a month `0dec`, a day of a month
+/// three characters ([`day_key`]). A written
+/// date suffix ([`without_dates`]) gives all three of its day. In the rest
+/// of the text only a date word counts, English or Vietnamese: a whole
+/// weekday or month name ("friday", "december", "thứ sáu", "chủ nhật",
+/// "tháng mười hai", "tháng 12"), and a written date ("11/12", day then
+/// month; "11 Dec", "December 11th", "ngày 11 tháng 12"). Never a short
+/// form alone ("fri", "thu", "dec"), nor "may" without a day number by it:
+/// a name ("Thu", "May") or "sun" is no date. Read from composed text, as
+/// speech-to-text gives it. The keys' shape shares no first letters with a
+/// word, nor four with another key, so a matcher's prefix or root
+/// comparison never joins two days, two months, or a key and a word.
+pub fn date_keys(text: &str) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut add = |key: String| {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    };
+    written_dates(text, |_, _, days| {
+        for (weekday, day, month) in days {
+            add(format!("0{}", DAYS[weekday]));
+            add(format!("0{}", MONTHS[month as usize - 1]));
+            add(day_key(day, month));
+        }
+    });
+    let lower = without_dates(text).to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !(c.is_alphanumeric() || c == '/'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let day_number = |word: Option<&&str>| {
+        word.and_then(|word| {
+            let digits = ["st", "nd", "rd", "th"]
+                .iter()
+                .find_map(|end| word.strip_suffix(end))
+                .unwrap_or(word);
+            number(digits, 31)
+                .then(|| digits.parse::<u32>().ok())
+                .flatten()
+        })
+    };
+    for (at, word) in words.iter().enumerate() {
+        let next = words.get(at + 1);
+        if let Some(weekday) = FULL_DAYS.iter().position(|day| day == word) {
+            add(format!("0{}", DAYS[weekday]));
+        }
+        let month = FULL_MONTHS
+            .iter()
+            .position(|month| month == word)
+            .or_else(|| MONTHS.iter().position(|month| month == word))
+            .map(|month| month as u32 + 1);
+        if let Some(month) = month {
+            let day = day_number(next)
+                .or_else(|| at.checked_sub(1).and_then(|at| day_number(words.get(at))));
+            if let Some(day) = day {
+                add(format!("0{}", MONTHS[month as usize - 1]));
+                add(day_key(day, month));
+            } else if *word != "may" && FULL_MONTHS.contains(word) {
+                add(format!("0{}", MONTHS[month as usize - 1]));
+            }
+        }
+        if let Some((day, month)) = word.split_once('/').and_then(|(day, rest)| {
+            let month = rest.split('/').next()?;
+            if number(day, 31) && number(month, 12) {
+                Some((day.parse().ok()?, month.parse().ok()?))
+            } else {
+                None
+            }
+        }) {
+            add(day_key(day, month));
+        }
+        if *word == "thứ"
+            && let Some(weekday) = next.and_then(|next| {
+                VI_DAYS.iter().position(|day| day == next).or_else(|| {
+                    (number(next, 7) && *next != "1")
+                        .then(|| next.parse::<usize>().ok().map(|n| n - 2))
+                        .flatten()
+                })
+            })
+        {
+            add(format!("0{}", DAYS[weekday]));
+        }
+        if *word == "chủ" && next == Some(&"nhật") {
+            add("0sun".to_owned());
+        }
+        if *word == "tháng"
+            && let Some(month) = next.and_then(|next| {
+                if *next == "mười" {
+                    return Some(match words.get(at + 2) {
+                        Some(&"một") => 11,
+                        Some(&"hai") => 12,
+                        _ => 10,
+                    });
+                }
+                if *next == "chạp" {
+                    return Some(12);
+                }
+                VI_MONTHS
+                    .iter()
+                    .find(|(name, _)| name == next)
+                    .map(|(_, month)| *month)
+                    .or_else(|| number(next, 12).then(|| next.parse().ok()).flatten())
+            })
+        {
+            add(format!("0{}", MONTHS[month as usize - 1]));
+            if at >= 2
+                && words[at - 2] == "ngày"
+                && let Some(day) = day_number(words.get(at - 1))
+            {
+                add(day_key(day, month));
+            }
+        }
+    }
+    keys
+}
+
+/// A day of a month's key ([`date_keys`]): "0" and two letters for the
+/// day's place in the year (31 a month), the first from letters no weekday
+/// or month key starts with, the second never an `s` (a plural ending a
+/// matcher may take off), so it shares no root with any other key.
+fn day_key(day: u32, month: u32) -> String {
+    const FIRST: &[u8] = b"bceghiklpqruvxyz";
+    const SECOND: &[u8] = b"abcdefghijklmnopqrtuvwxyz";
+    let at = ((month - 1) * 31 + day - 1) as usize;
+    format!(
+        "0{}{}",
+        char::from(FIRST[at / SECOND.len()]),
+        char::from(SECOND[at % SECOND.len()])
+    )
+}
+
+/// Whether `text` is a number from 1 to `most` in one or two ASCII digits.
+fn number(text: &str, most: u32) -> bool {
+    (1..=2).contains(&text.len())
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && text.parse().is_ok_and(|n: u32| (1..=most).contains(&n))
+}
+
+/// Calls `found(open, close, days)` for each written date in `text`, in
+/// order: the byte offsets of its " (" and ")", and each day it holds as
+/// (weekday from Monday 0, day, month).
+fn written_dates(text: &str, mut found: impl FnMut(usize, usize, Vec<(usize, u32, u32)>)) {
+    let mut from = 0;
+    while let Some(open) = text[from..].find(" (").map(|at| from + at) {
+        from = open + 2;
+        let Some(close) = text[from..].find(')').map(|at| from + at) else {
+            break;
+        };
+        let inner = &text[from..close];
+        let days: Option<Vec<_>> = (inner.split('–').count() <= 2)
+            .then(|| inner.split('–').map(written_day).collect())
+            .flatten();
+        if let Some(days) = days {
+            found(open, close, days);
+            from = close + 1;
+        }
+    }
+}
+
+/// One day as [`without_dates`] reads it: (weekday from Monday 0, day,
+/// month), or none.
+fn written_day(part: &str) -> Option<(usize, u32, u32)> {
     // As written lower-cased, and without accents.
-    const VI_DAYS: [&str; 14] = [
+    const VI_WRITTEN: [&str; 14] = [
         "thứ hai",
         "thứ ba",
         "thứ tư",
@@ -463,28 +672,103 @@ fn is_written_day(part: &str) -> bool {
         "thu bay",
         "chu nhat",
     ];
-    let number = |text: &str, most: u32| {
-        (1..=2).contains(&text.len())
-            && text.bytes().all(|byte| byte.is_ascii_digit())
-            && text.parse().is_ok_and(|n: u32| (1..=most).contains(&n))
-    };
     let part = part.to_lowercase();
     if let Some((day, date)) = part.rsplit_once(' ')
-        && VI_DAYS.contains(&day)
+        && let Some(weekday) = VI_WRITTEN.iter().position(|known| *known == day)
     {
-        return date
-            .split_once('/')
-            .is_some_and(|(date, month)| number(date, 31) && number(month, 12));
+        let (date, month) = date.split_once('/')?;
+        if !(number(date, 31) && number(month, 12)) {
+            return None;
+        }
+        return Some((weekday % 7, date.parse().ok()?, month.parse().ok()?));
     }
-    matches!(
-        part.split(' ').collect::<Vec<_>>()[..],
-        [day, date, month] if DAYS.contains(&day) && number(date, 31) && MONTHS.contains(&month)
-    )
+    match part.split(' ').collect::<Vec<_>>()[..] {
+        [day, date, month] if number(date, 31) => Some((
+            DAYS.iter().position(|known| *known == day)?,
+            date.parse().ok()?,
+            MONTHS.iter().position(|known| *known == month)? as u32 + 1,
+        )),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
 mod written_date_tests {
-    use super::without_dates;
+    use super::{DAYS, MONTHS, date_keys, day_key, with_date_keys, without_dates};
+
+    /// A dated keep and an ask that names its day or month as a date carry
+    /// the same key; a name, a short form or "sun" carries none.
+    #[test]
+    fn date_keys_join_a_date_asked_and_a_date_kept() {
+        let dec11 = day_key(11, 12);
+        let may1 = day_key(1, 5);
+        for (text, keys) in [
+            (
+                "Dentist tomorrow (Fri 11 Dec)",
+                vec!["0fri", "0dec", &dec11],
+            ),
+            (
+                "Khám răng ngày mai (thứ Sáu 11/12)",
+                vec!["0fri", "0dec", &dec11],
+            ),
+            ("hop (thu sau 11/12)", vec!["0fri", "0dec", &dec11]),
+            ("what did I have on Friday?", vec!["0fri"]),
+            ("anything in December?", vec!["0dec"]),
+            ("thứ sáu có lịch gì?", vec!["0fri"]),
+            ("thứ 6 có gì", vec!["0fri"]),
+            ("chủ nhật này", vec!["0sun"]),
+            ("lịch tháng mười hai", vec!["0dec"]),
+            ("lịch tháng mười", vec!["0oct"]),
+            ("tháng 12 có gì", vec!["0dec"]),
+            ("ngày 11 tháng 12", vec!["0dec", &dec11]),
+            ("what is on 11/12?", vec![&dec11]),
+            ("what about Dec 11th", vec!["0dec", &dec11]),
+            ("on 1 May", vec!["0may", &may1]),
+        ] {
+            assert_eq!(date_keys(text), keys, "{text}");
+        }
+        for text in [
+            "is the sun out",
+            "what did my friend Thu say",
+            "May called about the shop",
+            "I may go later",
+            "fri dec thu sun",
+            "room 4B, level 3",
+            "Pick up the kids (school ends 3:30)",
+        ] {
+            assert!(date_keys(text).is_empty(), "{text}: {:?}", date_keys(text));
+        }
+        assert_eq!(
+            with_date_keys("Dentist tomorrow (Fri 11 Dec)"),
+            format!("0fri 0dec {dec11} Dentist tomorrow")
+        );
+        assert_eq!(with_date_keys("Parking (level 3)"), "Parking (level 3)");
+    }
+
+    /// No two keys share four first letters, nor is one the start of
+    /// another: the voice's `same_root` and the memory's prefix search
+    /// never join two days or two months.
+    #[test]
+    fn date_keys_share_no_root() {
+        let mut keys: Vec<String> = DAYS.iter().map(|day| format!("0{day}")).collect();
+        keys.extend(MONTHS.iter().map(|month| format!("0{month}")));
+        for month in 1..=12 {
+            keys.extend((1..=31).map(|day| day_key(day, month)));
+        }
+        for (at, one) in keys.iter().enumerate() {
+            for other in &keys[at + 1..] {
+                let shared = one
+                    .chars()
+                    .zip(other.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                assert!(
+                    shared < 4 && shared < one.len().min(other.len()),
+                    "{one} {other}"
+                );
+            }
+        }
+    }
 
     /// Only a written day goes, raw, lower-cased or without accents, one or
     /// a span; every other parenthetical keeps its words.

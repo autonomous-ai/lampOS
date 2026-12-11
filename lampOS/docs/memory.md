@@ -3059,19 +3059,36 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the text is byte for byte as before. With the switch a kept thing is
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
-  - **Match words:** the date put in is no word a kept thing is matched
-    by (`dates::without_dates` in `remember::hit_words`, `content_words`,
-    `said_kept_words` and the told floor's `root_words`;
-    `lamp_local_time::without_dates` in lamp-memory's `search::text` and
-    `search::names_in`: only a date exactly as written, so "(room 4B)"
-    keeps its words): a turn's hits, the journal lines' "already told"
-    check, linking, corrections, a said-back keep, and lamp-memory's
-    search, ranking, name rank and forget walk match on the said words,
-    so "(Fri 11 Dec)" never makes "fri", "dec" or "sun" a hit for
-    "friend", "December" or "the sun", and "Thu" or "May" asked as a name
-    never ranks a keep by its date. Shown and stored text keep the date;
-    semantic search embeds the stored text as before. On in the product
-    unit (11 Dec, #10033): the 1208j/k/m corpus ON arms ran with it.
+  - **Match words:** the date put in matches only a date asked. Its
+    short forms are no word a kept thing is matched by
+    (`lamp_local_time::without_dates`: only a date exactly as written, so
+    "(room 4B)" keeps its words); in their place it carries date keys
+    (`lamp_local_time::date_keys`: weekday `0fri`, month `0dec`, and a
+    three-character key for the day of the month), and so does an ask that
+    names a day or month as a date: a whole weekday or month name, English
+    or Vietnamese ("Friday", "December", "thứ sáu", "chủ nhật", "tháng
+    mười hai", "tháng 12"), or a written date ("11/12" day then month, "11
+    Dec", "December 11th", "ngày 11 tháng 12"). Never a short form alone
+    ("fri", "Thu", "dec"), nor "May" without a day number by it. The keys
+    are in the voice's `remember::hit_words` (a turn's kept hits) and the
+    told floor's `root_words`, and in lamp-memory's search index and query
+    (`search::indexed`); their shape shares no root with a word or another
+    key. So "what did I have on Friday?", "anything in December?" or "thứ
+    sáu có lịch gì?" finds "Dentist tomorrow (Fri 11 Dec)", while "is the
+    sun out", "my friend" or a person called Thu or May never does. Every
+    other matcher reads the said words alone: `content_words` (linking,
+    corrections), `said_kept_words`, `kept_words` (forget about),
+    `same_numbers` (said again), the journal's "already told" check,
+    `name_words` (the room-after-forget hold), and lamp-memory's
+    `content_words` (ranking, the forget walk, corrections) and
+    `search::names_in` (name rank). Limits: a forget about the date itself
+    ("quên lịch thứ sáu") does not find a keep by its written date; a row
+    indexed before this build has no keys until it is indexed again. The
+    memory's `once` compares the date too: "Dentist tomorrow" kept again
+    on another day is a new appointment, not a copy; a lasting fact has no
+    day word and no date. Shown and stored text keep the date; semantic
+    search embeds the stored text as before. On in the product unit (11
+    Dec, #10033): the 1208j/k/m corpus ON arms ran with it.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).

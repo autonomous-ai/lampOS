@@ -1091,14 +1091,29 @@ Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.s
 nguyên chữ và có thêm ngày trong ngoặc, theo ngày địa phương của đèn: "Khám răng
 ngày mai" được giữ là "Khám răng ngày mai (thứ Sáu 11/12)", "Dentist tomorrow"
 là "Dentist tomorrow (Fri 11 Dec)". Nhờ vậy vài ngày sau đèn vẫn biết "ngày mai"
-là ngày nào. Ngày thêm vào không phải là từ để khớp
-(`lamp_local_time::without_dates`, dùng chung cho giọng nói và lamp-memory): các
-lần khớp của lượt nói, kiểm tra "đã kể", liên kết, sửa lời, nói lại một điều
-đã giữ, các từ gốc của ngưỡng kể (`root_words`), và tìm kiếm, xếp hạng, xếp theo tên, lần đi
-quên của lamp-memory đều chỉ dùng lời đã nói, nên "(Fri 11 Dec)" không bao giờ
-làm "fri", "dec" hay "sun" khớp với "friend", "December" hay "the sun", và
-"Thu" hay "May" hỏi như một cái tên không kéo điều đã giữ lên chỉ vì ngày của
-nó. Chỉ bỏ đúng dạng ngày mà đèn viết; ngoặc khác như "(room 4B)", "(level 3)"
-giữ nguyên chữ. Văn bản lưu và hiển thị vẫn có ngày; tìm theo nghĩa vẫn nhúng
-văn bản lưu như trước. Giới hạn: quên theo chính ngày ("quên lịch thứ sáu")
-không còn tìm thấy điều đã giữ theo ngày đã viết. Tắt thì từng byte như trước.
+là ngày nào. Ngày thêm vào chỉ khớp với một ngày được hỏi. Dạng viết tắt của
+nó không phải là từ để khớp (`lamp_local_time::without_dates`); thay vào đó
+nó mang các khóa ngày (`lamp_local_time::date_keys`: thứ `0fri`, tháng `0dec`,
+và một khóa ba ký tự cho ngày trong tháng), và câu hỏi cũng mang khóa đó khi
+nó gọi tên một ngày hay một tháng như một ngày: tên đầy đủ của thứ hay tháng,
+tiếng Anh hay tiếng Việt ("Friday", "December", "thứ sáu", "chủ nhật", "tháng
+mười hai", "tháng 12"), hoặc một ngày viết ra ("11/12" là ngày rồi tháng, "11
+Dec", "ngày 11 tháng 12"). Không bao giờ là dạng tắt đứng một mình ("fri",
+"Thu", "dec"), hay "May" không có số ngày đi kèm. Khóa nằm trong `hit_words`
+và `root_words` của giọng nói, và trong chỉ mục cùng câu truy vấn tìm kiếm của
+lamp-memory (`search::indexed`), nên "thứ sáu có lịch gì?", "what did I have
+on Friday?" hay "anything in December?" tìm thấy "Dentist tomorrow (Fri 11
+Dec)", còn "is the sun out", "my friend" hay một người tên Thu hay May thì
+không bao giờ. Mọi bộ khớp khác chỉ đọc lời đã nói: `content_words` (liên
+kết, sửa lời), `said_kept_words`, `kept_words` (quên theo chủ đề),
+`same_numbers` (nói lại), kiểm tra "đã kể" của journal, `name_words` (giữ lại
+sau khi quên), và `content_words` (xếp hạng, lần đi quên) cùng
+`search::names_in` (xếp theo tên) của lamp-memory. Chỉ bỏ đúng dạng ngày mà
+đèn viết; ngoặc khác như "(room 4B)", "(level 3)" giữ nguyên chữ. Văn bản lưu
+và hiển thị vẫn có ngày; tìm theo nghĩa vẫn nhúng văn bản lưu như trước. Giới
+hạn: quên theo chính ngày ("quên lịch thứ sáu") không tìm thấy điều đã giữ
+theo ngày đã viết; dòng được lập chỉ mục trước bản build này chưa có khóa cho
+tới khi được lập chỉ mục lại. `once` của lamp-memory so cả ngày: "Khám răng
+ngày mai" giữ lại vào một ngày khác là một lịch hẹn mới, không phải bản sao;
+một sự thật lâu dài không có từ chỉ ngày nên không có ngày.
+Tắt thì từng byte như trước.

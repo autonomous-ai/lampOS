@@ -1461,7 +1461,10 @@ fn write(
     let rid = tx.last_insert_rowid();
     tx.execute(
         "INSERT INTO search(rowid,body) VALUES(?,?)",
-        params![rid, search::text(&format!("{} {}", item.also, item.text))],
+        params![
+            rid,
+            search::indexed(&format!("{} {}", item.also, item.text))
+        ],
     )?;
     for cite in &item.cites {
         if let Some(source) = apply.sources.get(cite) {

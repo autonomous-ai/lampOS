@@ -4143,7 +4143,13 @@ fn own_text(same: &str) -> &str {
 }
 
 /// The words `once` compares in `person`'s scope: [`same_text`], in a
-/// person's own scope [`own_text`] too, and in either [`digit_text`].
+/// person's own scope [`own_text`] too, and in either [`digit_text`]. A
+/// date the voice put in (`LAMP_KEEP_DATES`, "(Fri 11 Dec)") is compared
+/// too, unlike the voice's said-again numbers (`remember::same_numbers`):
+/// only a keep with a relative day word carries one, so "Dentist tomorrow"
+/// kept again a week later is the next appointment, not a copy of the last
+/// one, while the same line twice on one day carries the same date and is
+/// one keep. A lasting fact has no relative day word, so no date.
 fn once_text(person: &Person, text: &str) -> String {
     let same = same_text(text);
     if person.as_str() != Person::EVERYONE {
@@ -4481,7 +4487,7 @@ pub(crate) fn insert_record(
         "INSERT INTO search(rowid,body) VALUES(?,?)",
         params![
             rid,
-            search::text(&format!("{} {} {}", r.heard, r.said, r.text))
+            search::indexed(&format!("{} {} {}", r.heard, r.said, r.text))
         ],
     )?;
     for id in &r.source_ids {
@@ -5833,6 +5839,22 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A kept date stays in what `once` compares (#10033): "Dentist
+    /// tomorrow" a week later is a new appointment.
+    #[test]
+    fn once_text_keeps_a_kept_date() {
+        let person = Person::new("p-b2471d941bf88836").unwrap();
+        let once = |text: &str| once_text(&person, text);
+        assert_ne!(
+            once("Dentist tomorrow (Fri 11 Dec)"),
+            once("Dentist tomorrow (Fri 18 Dec)")
+        );
+        assert_eq!(
+            once("Dentist tomorrow (Fri 11 Dec)"),
+            once("My dentist tomorrow (Fri 11 Dec).")
+        );
+    }
+
     /// C81: number words and digits are the same words to `once`, word by
     /// word: a run of single digits is one number, other words keep theirs.
     #[test]
@@ -6727,7 +6749,7 @@ mod tests {
             let rid = tx.last_insert_rowid();
             tx.execute(
                 "INSERT INTO search(rowid,body) VALUES(?1,?2)",
-                params![rid, search::text(&format!("{heard} {said} {text}"))],
+                params![rid, search::indexed(&format!("{heard} {said} {text}"))],
             )
             .unwrap();
             for parent in parents {
@@ -7514,7 +7536,7 @@ mod origin_walk {
         let rid = db.last_insert_rowid();
         db.execute(
             "INSERT INTO search(rowid,body) VALUES(?1,?2)",
-            params![rid, search::text(&format!("{heard} {text}"))],
+            params![rid, search::indexed(&format!("{heard} {text}"))],
         )
         .unwrap();
         rid

@@ -240,11 +240,12 @@ fn a_labelled_note_stays_within_its_cap() {
 }
 
 /// A date the voice put in a kept thing (`LAMP_KEEP_DATES`: "(Thu 10 Dec)",
-/// "(thứ Sáu 11/12)") is no search word: a search for "Thu" or "sáu"
-/// finds no keep on its date alone, and the keep's own words still find it,
-/// told with its date as stored.
+/// "(thứ Sáu 11/12)") is found by a date asked ("Thursday", "December",
+/// "thứ sáu", "11/12"), never by a short form or a name on its own ("Thu",
+/// "dec", "sáu", "May"); the keep's own words still find it, told with its
+/// date as stored.
 #[test]
-fn a_kept_date_is_no_search_word() {
+fn a_kept_date_is_found_only_by_a_date_asked() {
     let scratch = Scratch::new("dated");
     let mut store = scratch.open();
     for text in [
@@ -256,13 +257,39 @@ fn a_kept_date_is_no_search_word() {
             json!({"op":"remember","person":PERSON,"at_unix_ms":NOW-1_000,"text":text}),
         );
     }
-    for query in ["Thu", "dec", "sáu", "thu sau", "11/12"] {
-        let found = send(
-            &mut store,
-            json!({"op":"search","person":PERSON,"query":query}),
-        );
-        assert_eq!(found["entries"], json!([]), "{query}: {found}");
+    let texts = |query: &str, store: &mut Days| {
+        let found = send(store, json!({"op":"search","person":PERSON,"query":query}));
+        let mut texts: Vec<String> = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["text"].as_str().unwrap().to_owned())
+            .collect();
+        texts.sort();
+        texts
+    };
+    for query in ["Thu", "dec", "sáu", "thu sau", "May"] {
+        assert!(texts(query, &mut store).is_empty(), "{query}");
     }
+    assert_eq!(
+        texts("what about Thursday", &mut store),
+        ["Dentist tomorrow (Thu 10 Dec)"]
+    );
+    assert_eq!(
+        texts("thứ sáu có lịch gì", &mut store),
+        ["Khám răng ngày mai (thứ Sáu 11/12)"]
+    );
+    assert_eq!(
+        texts("11/12", &mut store),
+        ["Khám răng ngày mai (thứ Sáu 11/12)"]
+    );
+    assert_eq!(
+        texts("anything in December", &mut store),
+        [
+            "Dentist tomorrow (Thu 10 Dec)",
+            "Khám răng ngày mai (thứ Sáu 11/12)"
+        ]
+    );
     let found = send(
         &mut store,
         json!({"op":"search","person":PERSON,"query":"dentist"}),
