@@ -225,33 +225,49 @@ const SAYING: &[&[&str]] = &[
     &["if", "i", "say"],
 ];
 /// A greeting's words, which may stand in a clause of their own before the
-/// opening ("Good morning, when I say …"), beside [`BEFORE`].
-const GREETING: &[&str] = &["good", "morning", "afternoon", "evening"];
-/// A first word that makes the act no command: a question, a statement
-/// about someone ("you read it", "I did"), or a thing named ("the light
-/// turns red").
-const NOT_AN_ACT: &[&str] = &[
-    "i", "i'm", "i'd", "i'll", "i've", "you", "you're", "you'll", "we", "we're", "he", "she", "it",
-    "it's", "they", "that", "that's", "this", "there", "what", "what's", "how", "why", "who",
-    "which", "where", "when", "do", "does", "did", "is", "are", "was", "were", "can", "could",
-    "will", "would", "should", "shall", "may", "might", "has", "have", "had", "the", "my", "your",
-    "our", "a", "an",
+/// opening ("Good morning, …", "Good night, …", "Hello there, …"), beside
+/// [`BEFORE`].
+const GREETING: &[&str] = &["good", "morning", "afternoon", "evening", "night", "there"];
+/// Words that may stand before the act's verb: "…, just read …", "…, from
+/// now on dim …".
+const ADVERBS: &[&[&str]] = &[
+    &["just"],
+    &["always"],
+    &["then"],
+    &["only"],
+    &["also"],
+    &["simply"],
+    &["please"],
+    &["from", "now", "on"],
 ];
-/// An act that is words to say back, a way to answer or a thing to keep:
-/// `keep_rule`'s, a reminder's or `remember`'s, never a make ("when I say
-/// hi, call me boss", "when I say good morning, say good morning back").
-const ANSWERS: &[&[&str]] = &[
-    &["say"],
-    &["reply"],
-    &["respond"],
-    &["answer"],
-    &["call", "me"],
-    &["call", "us"],
-    &["remember"],
-    &["keep"],
-    &["be"],
-    &["speak"],
-    &["talk"],
+/// The verbs that open a lamp act or a fetch, whole, from the corpus's 35
+/// "when I say" asks (kit-10046): any other act ("use shorter answers",
+/// "greet me", "say hi back", "call me boss", "remind me to …") is a keep
+/// rule's, a reminder's or the model's. "Tell me" is read on its own
+/// ([`TOLD`]).
+const ACTS: &[&[&str]] = &[
+    &["read"],
+    &["check"],
+    &["sum", "up"],
+    &["summarize"],
+    &["turn"],
+    &["flash"],
+    &["dim"],
+    &["brighten"],
+    &["play"],
+    &["show"],
+    &["look", "up"],
+    &["find"],
+    &["search"],
+    &["count"],
+    &["list"],
+    &["make", "the"],
+    &["hum"],
+    &["fade"],
+    &["glow"],
+    &["set", "the", "light"],
+    &["flicker"],
+    &["name"],
 ];
 /// "Tell me" is words back, not a fetch, before a greeting, a kind word,
 /// a person or "to"/"that": "tell me good night", "tell me I'm great",
@@ -286,19 +302,20 @@ const TOLD_BACK: &[&str] = &[
 ];
 
 /// Whether what the person said, one sentence and no question, opens with a
-/// phrase trigger set off by a comma and then a lamp act (#10046,
-/// kit-10046c-jade's s13 on lamp-361f, 11 Dec: "When I say urgent, read
-/// urgent emails." heard whole called `make_skill` on try 14 and `remember`
-/// on try 29): "when (whenever, if) I say X, <act>", or "when I say, X,
-/// <act>" as speech to text may set the phrase off, past a greeting or the
-/// lamp's name. Never a question ("when I say X, what happens?"), the past
-/// ("when I said X, you …"), an act that is no command ("…, I mean …"),
-/// words to say back or a way to answer ([`ANSWERS`]: "…, say good morning
-/// back", "…, call me boss"; "tell me" words back: [`TOLD_BACK`]), a
-/// word of [`DOUBT`] or a take-back in the act (the phrase said is theirs:
-/// "when I say stop, …" holds), or no comma: a line heard with none is
-/// the model's. Clock asks ("every morning, …") are not read here: the
-/// model makes them, and a force would take alarms and reminders.
+/// phrase trigger set off by a comma and then a lamp act or a fetch
+/// (#10046, kit-10046c-jade's s13 on lamp-361f, 11 Dec: "When I say
+/// urgent, read urgent emails." heard whole called `make_skill` on try 14
+/// and `remember` on try 29): "when (whenever, if) I say X, <act>", or
+/// "when I say, X, <act>" as speech to text may set the phrase off, past a
+/// greeting or the lamp's name. The act, past [`ADVERBS`], must open with
+/// one of [`ACTS`] or "tell me" before a fetch (never [`TOLD_BACK`]); any
+/// other act is the model's: a question, the past, words to say back, a way
+/// to answer ("…, say hi back", "…, call me boss", "…, use shorter
+/// answers"), a reminder ("…, remind me to …"). Never with a word of
+/// [`DOUBT`] or a take-back in the act (the phrase said is theirs: "when I
+/// say stop, …" holds), nor a line heard with no comma. Clock asks ("every
+/// morning, …") are not read here: the model makes them, and a force would
+/// take alarms and reminders.
 pub fn asks_standing(said: &str) -> bool {
     if said.contains('?') || sentences(said).len() != 1 {
         return false;
@@ -323,15 +340,11 @@ pub fn asks_standing(said: &str) -> bool {
         return false;
     }
     let mut act: Vec<String> = clauses.flatten().collect();
-    let before = act
-        .iter()
-        .take_while(|word| BEFORE.contains(&word.as_str()))
-        .count();
-    act.drain(..before);
-    !act.is_empty()
-        && !one_of(&act, 0, NOT_AN_ACT)
-        && phrase_at(&act, 0, ANSWERS).is_none()
-        && phrase_at(&act, 0, TOLD).is_none_or(|told| !one_of(&act, told, TOLD_BACK))
+    while let Some(taken) = phrase_at(&act, 0, ADVERBS) {
+        act.drain(..taken);
+    }
+    let fetch = phrase_at(&act, 0, TOLD).is_some_and(|told| !one_of(&act, told, TOLD_BACK));
+    (fetch || phrase_at(&act, 0, ACTS).is_some())
         && !act.iter().any(|word| DOUBT.contains(&word.as_str()))
         && !crate::remember::asked::withdrawn(&act.join(" "))
 }
@@ -545,6 +558,13 @@ mod tests {
             "When I say, urgent, read urgent emails.",
             // A greeting in a clause of its own before the opening.
             "Good morning, when I say urgent, read urgent emails.",
+            "Good night, when I say lights out, turn the light off.",
+            "Hello there, when I say urgent, read urgent emails.",
+            // An adverb before the act's verb.
+            "When I say urgent, just read urgent emails.",
+            "When I say focus, from now on dim the light.",
+            "When I say urgent, always read my urgent emails first.",
+            "When I say urgent, then please check my inbox.",
             "Lamp, whenever I say focus, dim the light and play rain sounds.",
             "If I say movie time, turn the light down low.",
             "When I say space news, please tell me the latest launch.",
@@ -579,6 +599,27 @@ mod tests {
             "When I say quiet, be quiet.",
             "When I say slow, talk slower.",
             "When I say Mom, remember I mean Sarah.",
+            // The pre-review's acts outside the allow-list (#10046 round 2):
+            // a keep rule's, a reminder's or the model's.
+            "When I say short, use shorter answers.",
+            "When I say Spanish, switch to Spanish.",
+            "When I say brief, give me shorter answers.",
+            "When I say hi, greet me by name.",
+            "When I say boss, address me as boss.",
+            "When I say secret, whisper.",
+            "When I say birthday, wish me a happy birthday.",
+            "When I say water, remind me to drink water.",
+            "When I say idea, note that I had an idea.",
+            "When I say hi, say hi back.",
+            "When I say hi, always call me boss.",
+            "When I say hi, then say hello.",
+            // The fail-safe misses the docs name: a doubt word in the act,
+            // "keep" and "tell me" before a kind word.
+            "When I say quiet, stop the music.",
+            "When I say mail, make sure you read my new emails.",
+            "When I say inbox, read my emails, not spam.",
+            "When I say bright, keep the light bright.",
+            "When I say cheer, tell me good news.",
             // Nothing after the opening.
             "When I say urgent.",
             "When I say, read urgent emails.",
