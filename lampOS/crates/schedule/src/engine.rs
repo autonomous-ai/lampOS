@@ -611,7 +611,7 @@ pub struct Engine<P: Persistence> {
     /// zone: a new reminder at a clock time with no zone of its own is
     /// refused, as it would ring hours off (#1680).
     no_wall_clock: bool,
-    /// `LAMP_SCHEDULE_EVERY=on` ([`Self::allow_every`]): a new reminder may
+    /// [`Self::allow_every`] (the service always does): a new reminder may
     /// repeat every so many minutes or hours. Off, one is refused as a kind
     /// this build doesn't take, as an older build refuses it.
     every: bool,
@@ -867,7 +867,7 @@ impl<P: Persistence> Engine<P> {
     }
 
     /// Lets a new reminder repeat every so many minutes or hours
-    /// (`LAMP_SCHEDULE_EVERY=on`). One already kept is served either way.
+    /// (allowed by the service). One already kept is served either way.
     pub fn allow_every(&mut self, on: bool) {
         self.every = on;
     }

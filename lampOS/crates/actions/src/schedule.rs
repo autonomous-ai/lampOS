@@ -19,24 +19,6 @@ use std::{
 };
 
 pub const DEFAULT_SOCKET: &str = "/run/lampos-schedule/call.sock";
-/// `on`: `repeat_reminder` also takes a reminder every so many minutes or
-/// hours (`interval`), as `lamp-schedule` with the same switch keeps one.
-pub const EVERY_SWITCH: &str = "LAMP_SCHEDULE_EVERY";
-
-/// Whether [`EVERY_SWITCH`] is `on` in this process's environment.
-pub fn every_from_environment() -> bool {
-    std::env::var_os(EVERY_SWITCH).as_deref() == Some(OsStr::new("on"))
-}
-/// `on`: a list asked by the room's line (no person) also tells how many
-/// reminders and timers it left out as someone's own, a count only, with
-/// [`HIDDEN`] (the memory owner's option 2, 4 Nov, 29e7's "only call your
-/// dad"). Off, the list is exactly what it was.
-pub const HIDDEN_SWITCH: &str = "LAMP_REMINDERS_HIDDEN_COUNT";
-
-/// Whether [`HIDDEN_SWITCH`] is `on` in this process's environment.
-pub fn hidden_from_environment() -> bool {
-    std::env::var_os(HIDDEN_SWITCH).as_deref() == Some(OsStr::new("on"))
-}
 /// `on` (#8840): `move_reminder` changes the time of a reminder the person
 /// set, keeping its words and how it repeats. Off, the catalog is as it was
 /// and the name is refused.
@@ -73,7 +55,7 @@ pub fn catalog_moving(mut catalog: Vec<Function>, moving: bool) -> Vec<Function>
 const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with `clock` and how it repeats, only after moved is true.";
 pub const DEADLINE: Duration = Duration::from_millis(1250);
 /// Told beside a list that left out `hidden` reminders or timers as
-/// someone's own ([`HIDDEN_SWITCH`]): never told as the whole list, and
+/// someone's own ([`HIDDEN`]): never told as the whole list, and
 /// nothing of them guessed.
 pub const HIDDEN: &str = "hidden: how many more reminders or timers are set that belong to someone, left out of this list. Never call this list all that is set, or say none are set, and never guess what they are, when, or whose. Say there are that many more that belong to someone, and if they are theirs, to ask again where you can see their face.";
 /// Told beside a list asked `pending_only` that left out items set but not
@@ -168,7 +150,7 @@ pub fn asks_how_long_from_environment() -> bool {
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
     catalog_moving(
-        asking_how_long(catalog_with(every_from_environment()), true),
+        asking_how_long(catalog_with(true), true),
         moving_from_environment(),
     )
 }
@@ -199,8 +181,8 @@ const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
 const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. If the person's words give no time, never choose one: set nothing and ask only, in a few words, 'What time?', then set it from their answer. Ask for missing or ambiguous intent; to ask what it is for, ask only 'What should I remind you about?'. Never calculate a Unix timestamp.";
 
-/// [`catalog`] with [`EVERY_SWITCH`] on (`every`) or off: off, it is the
-/// catalog as it was, byte for byte.
+/// [`catalog`] with a reminder every so often (`every`), as a lamp has it, or
+/// without, for a test.
 pub fn catalog_with(every: bool) -> Vec<Function> {
     let text = json!({"type":"string","description":"A short label: 1 to 300 UTF-8 bytes, without control characters."});
     let seconds = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS});
@@ -291,9 +273,10 @@ pub struct Adapter {
     socket: PathBuf,
     /// [`DEADLINE`] for every product path.
     deadline: Duration,
-    /// [`EVERY_SWITCH`]: `repeat_reminder` takes `interval`.
+    /// `repeat_reminder` takes `interval` (a reminder every so often).
     every: bool,
-    /// [`HIDDEN_SWITCH`]: the room's list tells how many it left out.
+    /// The room's list tells how many it left out as someone's own, a count
+    /// only, with [`HIDDEN`] (the memory owner's option 2, 4 Nov).
     hidden: bool,
     /// [`MOVE_SWITCH`]: `move_reminder` is offered and taken.
     moving: bool,
@@ -305,13 +288,13 @@ impl Adapter {
         Ok(Self {
             socket,
             deadline: DEADLINE,
-            every: every_from_environment(),
-            hidden: hidden_from_environment(),
+            every: true,
+            hidden: true,
             moving: moving_from_environment(),
         })
     }
 
-    /// The same adapter with [`EVERY_SWITCH`] taken as `every`, for a test.
+    /// The same adapter with reminders every so often taken as `every`, for a test.
     pub fn with_every(mut self, every: bool) -> Self {
         self.every = every;
         self
@@ -323,7 +306,7 @@ impl Adapter {
         self
     }
 
-    /// The same adapter with [`HIDDEN_SWITCH`] taken as `hidden`, for a test.
+    /// The same adapter with the left-out count taken as `hidden`, for a test.
     pub fn with_hidden(mut self, hidden: bool) -> Self {
         self.hidden = hidden;
         self
@@ -1152,7 +1135,7 @@ struct Reminder {
 enum Every {
     Daily,
     Weekly,
-    /// Every so many minutes or hours ([`EVERY_SWITCH`]).
+    /// Every so many minutes or hours (`interval`).
     Interval,
 }
 #[derive(Deserialize)]
@@ -1278,7 +1261,7 @@ fn calendar(time_of_day: &str, zone: Option<&str>) -> Result<(), Failure> {
     }
     Ok(())
 }
-/// `every`: [`EVERY_SWITCH`] is on, so `repeat_reminder` takes `interval`.
+/// `every`: `repeat_reminder` takes `interval`.
 fn parse(name: &str, value: &Value, every: bool) -> Result<Call, Failure> {
     let call = match name {
         "set_timer" => {

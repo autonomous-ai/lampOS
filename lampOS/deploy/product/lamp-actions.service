@@ -34,13 +34,11 @@ Environment=LAMP_SCHEDULE_TOOLS=on
 Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 # A reminder every so many minutes or hours, 15 minutes to 24 hours (repeat_reminder's interval, #4710 2 Nov):
 # on lamp-9adf on 3 Nov "remind me to drink water every fifteen minutes" was set and came due on time.
-Environment=LAMP_SCHEDULE_EVERY=on
 # move_reminder changes a reminder's time and keeps its words and repeat (#8840): on lamp-52e6 on 27 Nov the
 # lamp could not move a daily 4 PM reminder to 4:30, and a cancel and a set left both.
 Environment=LAMP_SCHEDULE_MOVE=on
 # The room's reminder list says how many more belong to someone, a count only, never what or whose
-# (LAMP_REMINDERS_HIDDEN_COUNT, the memory owner's option 2, 4 Nov): never told as the whole list.
-Environment=LAMP_REMINDERS_HIDDEN_COUNT=on
+# (the memory owner's option 2, 4 Nov): never told as the whole list.
 # A light or volume change it made is answered short, with its own words ("Warmer."), which the voice says at once
 # (#2135, #4700). Here only: the voice's own unit leaves LAMP_SHORT_DONE off, so with an
 # owner's language chosen it never says these English words.
