@@ -116,21 +116,26 @@ pub const HIGH_WORDS_BAR: f32 = 0.99;
 /// [`HIGH_WORDS_BAR`]'s least words in the line's own read, fillers too.
 pub const HIGH_WORDS_LEAST: usize = 3;
 
-/// Whether the two more steps rule, are only journalled, or are off.
+/// Whether the two more steps rule, are only journalled, or are off; or
+/// only the first rules, the whole line's score, without the second, a
+/// greeting and another name (`Whole`, #9697: on LATE-NOW 3's talk legs
+/// the second made the one off-loop would-call, ud's request 219).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum More {
     Off,
     Shadow,
     On,
+    Whole,
 }
 
 impl More {
-    /// From [`MORE_ENVIRONMENT`]'s value: `shadow` or `on` exactly; anything
-    /// else, unset included, is off.
+    /// From [`MORE_ENVIRONMENT`]'s value: `shadow`, `on` or `whole`
+    /// exactly; anything else, unset included, is off.
     pub fn from(value: Option<&str>) -> Self {
         match value {
             Some("on") => Self::On,
             Some("shadow") => Self::Shadow,
+            Some("whole") => Self::Whole,
             _ => Self::Off,
         }
     }
@@ -140,7 +145,19 @@ impl More {
             Self::Off => "off",
             Self::Shadow => "shadow",
             Self::On => "on",
+            Self::Whole => "whole",
         }
+    }
+
+    /// Whether its ruling is the line's: `on` or `whole`.
+    pub fn rules(self) -> bool {
+        matches!(self, Self::On | Self::Whole)
+    }
+
+    /// Whether a greeting and another name is a call from
+    /// [`ANOTHER_BAR`] in its ruling, said or ruled: all but `whole`.
+    pub fn another(self) -> bool {
+        self != Self::Whole
     }
 }
 
@@ -619,10 +636,12 @@ pub fn decide_more(
     line: Option<&Opening>,
     segment: Option<&Opening>,
     bars: &Bars,
+    another: bool,
 ) -> Result<Path, Refused> {
     match decide(score, line, segment, bars) {
         Err(Refused::NoPath)
-            if score >= ANOTHER_BAR
+            if another
+                && score >= ANOTHER_BAR
                 && line.is_some_and(|line| line.class == Class::GreetingAnotherName) =>
         {
             if segment.is_some_and(|segment| segment.class == Class::OkLamp) {
@@ -1171,7 +1190,7 @@ impl Ruled {
         bars: &Bars,
         more: More,
     ) -> bool {
-        if more != More::On {
+        if !more.rules() {
             return self.calls_now(began_us, line, bars);
         }
         let (from, to) = Self::window(began_us);
@@ -1188,7 +1207,7 @@ impl Ruled {
         let read = first
             .filter(|first| decided_by_the_line(*first, line, bars).is_none())
             .and_then(|_| self.window_read_back(from, to));
-        decide_more(whole, line, read.as_ref(), bars).is_ok()
+        decide_more(whole, line, read.as_ref(), bars, more.another()).is_ok()
     }
 
     /// The second read of the window `from..=to`'s segment, if it is back.
@@ -2481,6 +2500,10 @@ mod tests {
     fn the_more_steps_are_shadow_or_on_exactly_and_off_otherwise() {
         assert_eq!(More::from(Some("on")), More::On);
         assert_eq!(More::from(Some("shadow")), More::Shadow);
+        assert_eq!(More::from(Some("whole")), More::Whole);
+        assert!(More::Whole.rules() && More::On.rules());
+        assert!(!More::Shadow.rules() && !More::Off.rules());
+        assert!(!More::Whole.another() && More::On.another() && More::Shadow.another());
         for off in [
             None,
             Some(""),
@@ -2587,26 +2610,26 @@ mod tests {
             Err(Refused::NoPath)
         );
         assert_eq!(
-            decide_more(0.97, Some(&another), None, &bars),
+            decide_more(0.97, Some(&another), None, &bars, true),
             Ok(Path::LineAnother)
         );
         assert_eq!(
-            decide_more(ANOTHER_BAR, Some(&another), None, &bars),
+            decide_more(ANOTHER_BAR, Some(&another), None, &bars, true),
             Ok(Path::LineAnother)
         );
         assert_eq!(
-            decide_more(0.94, Some(&another), None, &bars),
+            decide_more(0.94, Some(&another), None, &bars, true),
             Err(Refused::NoPath)
         );
         // Only the line's own words: another name in the second read alone
         // is no call.
         let other = opening("What time is it?");
         assert_eq!(
-            decide_more(0.97, Some(&other), Some(&another), &bars),
+            decide_more(0.97, Some(&other), Some(&another), &bars, true),
             Err(Refused::NoPath)
         );
         assert_eq!(
-            decide_more(0.97, None, Some(&another), &bars),
+            decide_more(0.97, None, Some(&another), &bars, true),
             Err(Refused::NoPath)
         );
         // OK Lamp in the second read refuses, also where decide does not
@@ -2621,22 +2644,32 @@ mod tests {
             Err(Refused::NoPath)
         );
         assert_eq!(
-            decide_more(0.97, Some(&another), Some(&ok), &unread),
+            decide_more(0.97, Some(&another), Some(&ok), &unread, true),
             Err(Refused::OkLamp)
         );
         assert_eq!(
-            decide_more(0.97, Some(&another), Some(&ok), &bars),
+            decide_more(0.97, Some(&another), Some(&ok), &bars, true),
             Err(Refused::OkLamp)
         );
         assert_eq!(
-            decide_more(0.97, Some(&ok), None, &bars),
+            decide_more(0.97, Some(&ok), None, &bars, true),
             Err(Refused::OkLamp)
+        );
+        // `whole`: no greeting and another name is a call, at any score;
+        // every other ruling as with it.
+        assert_eq!(
+            decide_more(0.97, Some(&another), None, &bars, false),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide_more(0.9995, Some(&another), None, &bars, false),
+            decide_more(0.9995, Some(&another), None, &bars, true)
         );
         // What decide rules a call, it rules the same.
         let call = opening("Hey Lamp, what time is it?");
         for (score, line) in [(0.2, Some(&call)), (0.9995, Some(&another)), (0.9995, None)] {
             assert_eq!(
-                decide_more(score, line, None, &bars),
+                decide_more(score, line, None, &bars, true),
                 decide(score, line, None, &bars),
                 "{score}"
             );

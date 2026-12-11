@@ -144,7 +144,7 @@ vòng lặp đó, tất cả từ 0.930 đến 0.989; ở 0.99 nó không mở d
 giờ trò chuyện). Khớp trên chính các dòng ấy; các chặng tiếp theo là lần đọc
 mới đầu tiên.
 
-`LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
+`LAMP_NAME_WORDS_MORE` (`shadow`, `on` hoặc `whole`; mặc định tắt) thêm hai bước cho
 luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
 cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
 2,5 giây đầu; và khi không đường nào đạt, một dòng mà chính chữ của nó mở đầu
@@ -152,7 +152,10 @@ bằng lời chào và **một tên khác** là lời gọi từ điểm 0.95 (�
 `line_another`), trừ khi lần đọc thứ hai mở đầu bằng "OK Lamp". Mọi quyết định
 khác vẫn theo thứ tự cũ của luật. `shadow`: mỗi dòng
 vẫn được quyết như cũ, và nhật ký ghi thêm một dòng nói hai bước này sẽ quyết
-gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. Trên bản ghi
+gì (chỉ lớp và điểm, không có chữ). `on`: hai bước này quyết. `whole`: chỉ
+bước đầu quyết, điểm của cả dòng; dòng mở đầu bằng lời chào và một tên khác
+không là lời gọi theo nó (trên các chặng nói chuyện của LATE-NOW 3, bước thứ
+hai tạo ra lần "sẽ gọi" duy nhất ngoài vòng, yêu cầu 219 của ud ở 0.997). Trên bản ghi
 của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ lại nghe được
 192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
 nào trong cuộc họp.

@@ -362,8 +362,14 @@ impl Ruler {
                 };
                 whole.and_then(|whole| {
                     let read = first.map_or(Read::None, |(_, _, read)| read);
-                    let theirs = decide_more(whole, line.as_ref(), read.opening(), &self.kept.bars);
-                    if more == More::On {
+                    let theirs = decide_more(
+                        whole,
+                        line.as_ref(),
+                        read.opening(),
+                        &self.kept.bars,
+                        more.another(),
+                    );
+                    if more.rules() {
                         Some((whole, theirs, read))
                     } else {
                         eprintln!(
@@ -1057,6 +1063,55 @@ mod tests {
         ruler.settle(7, 10_000_000).await;
         assert!(began.elapsed() >= Duration::from_millis(2_000));
         assert_eq!(ruler.rule(7, 10_000_000), Some((0.914, Ok(Path::Segment))));
+    }
+
+    /// `LAMP_NAME_WORDS_MORE=whole` (#9697): the whole line's score rules,
+    /// so Play 128's late steps make a line whose own words open with the
+    /// call a call at its start ([`Path::Line`]), as `on` does; but a line
+    /// opening with a greeting and another name is no call at any score,
+    /// the one off-loop would-call on LATE-NOW 3's talk legs (ud's request
+    /// 219, `line_another` at 0.997).
+    #[tokio::test(start_paused = true)]
+    async fn with_more_whole_the_line_rules_on_its_whole_but_another_name_is_no_call() {
+        let another: Vec<(u64, f32)> = PLAY_128
+            .iter()
+            .map(|(at, score)| (*at, if *score > 0.9 { 0.997 } else { *score }))
+            .collect();
+        for (more, steps, words, ruled) in [
+            (
+                More::Whole,
+                &PLAY_128[..],
+                "Hey Lamp, what time is it?",
+                Some((0.914, Ok(Path::Line))),
+            ),
+            (
+                More::On,
+                &another[..],
+                "Hey Sam, what time is it?",
+                Some((0.997, Ok(Path::LineAnother))),
+            ),
+            (
+                More::Whole,
+                &another[..],
+                "Hey Sam, what time is it?",
+                Some((0.997, Err(Refused::NoPath))),
+            ),
+        ] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = Ruler::unread_more(Bars::FROZEN, more);
+            for (at, score) in steps {
+                ruler.step(*at, *score);
+            }
+            ruler.sound_heard_by(
+                fake(Some("Hey Sam."), 300, &taken),
+                7,
+                &vec![3; 16_000 * 5],
+                16_500_000,
+            );
+            ruler.words(7, words);
+            ruler.settle(7, 10_000_000).await;
+            assert_eq!(ruler.rule(7, 10_000_000), ruled, "{more:?} {words}");
+        }
     }
 
     /// The Reviewer-lead's P2 on #10018: with `LAMP_NAME_WORDS_MORE=on` the
