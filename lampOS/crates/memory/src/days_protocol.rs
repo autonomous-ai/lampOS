@@ -197,8 +197,8 @@ enum Extra {
         /// on its own. The room's is always null. Absent, as before.
         #[serde(default)]
         role: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, a proposal off
-        /// unless set): a known person's note is up to `max_bytes` (default
+        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, off unless set, on
+        /// in the product): a known person's note is up to `max_bytes` (default
         /// `RICH_NOTE_BYTES`, at most `RICH_NOTE_MOST`) with their summary,
         /// and every note's facts are ranked (`Days::session_open_rich`).
         /// Absent, as before; an older memory refuses the field.
@@ -217,8 +217,8 @@ enum Extra {
         /// refuses the field.
         #[serde(default)]
         nightly_summary: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (a proposal off unless
-        /// set): with `nightly_summary`, `"about"` is cut to at most this
+        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
+        /// in the product, #9674): with `nightly_summary`, `"about"` is cut to at most this
         /// many bytes (`Days::session_open_about`). Absent, as before; an
         /// older memory refuses the field.
         #[serde(default)]

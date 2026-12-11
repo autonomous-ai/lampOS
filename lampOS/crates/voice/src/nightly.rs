@@ -47,7 +47,7 @@
 //! only a second failure closes it empty. Nothing of it is
 //! ever said or shown: the module has no speech, ring or bus of its own.
 //!
-//! With [`ANY_QUIET_ENVIRONMENT`] on too (#9396, a proposal), the hours
+//! With [`ANY_QUIET_ENVIRONMENT`] on too (#9396, on in the product, #9674), the hours
 //! are dropped: at any hour, once a day has ended, at the first look where
 //! the quiet, the slide and the budget hold, the budget counted per local
 //! day with the same caps; weekly chapters follow the same gate. From the
@@ -92,13 +92,13 @@ pub const RETRY_ENVIRONMENT: &str = "LAMP_NIGHTLY_RETRY_ONCE";
 /// from Days at the thread's start (#9396): `on` only, with [`ENVIRONMENT`]
 /// on; off unless set.
 pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
-/// Nightly summaries (#9395, a proposal): `on` only, and only with
+/// Nightly summaries (#9395, on in the product, #9674): `on` only, and only with
 /// [`ENVIRONMENT`] on. A known person with a day applied tonight gets one
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
-/// Settle (#9682, a proposal): `on` only, and only with [`ENVIRONMENT`]
-/// on. A day's prepare also gives the person's older facts, profile lines
+/// Settle (#9682; in no product unit until Reviewer-three's two post-merge
+/// P2s on #9772 are fixed): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
 /// and kept things like its records (`similar`), in the same call, and
 /// each new fact or profile line says how it settles against them: add,
 /// update (the old one superseded), retire (superseded, nothing new) or

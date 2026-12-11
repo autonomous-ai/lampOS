@@ -1924,6 +1924,52 @@ fn the_product_writes_a_weekly_chapter() {
     );
 }
 
+/// The measured memory profile's batch 1 is on in the product (#9674): each
+/// setting whose code is on lamp-voice, as the corpus ON arms ran it (its ROW
+/// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
+/// `[Service]` and named by no other product unit.
+/// `LAMP_MEMORY_NIGHTLY_SETTLE` stays in no unit until Reviewer-three's two
+/// post-merge P2s on #9772 are fixed. `LAMP_OWNER_AWAY_KEEP` turns on with
+/// #9565 (owner-away fail-closed) after that PR's own row, not here.
+#[test]
+fn the_product_runs_the_measured_memory_profile() {
+    for (want, line) in [
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_JOURNAL=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_TOLD=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_NOTE_ABOUT_MOST=640"),
+        ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SUMMARY=on"),
+        ("lamp-voice.service", "LAMP_NIGHTLY_ANY_QUIET=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_HITS_WITHIN_MS=400"),
+        ("lamp-voice.service", "LAMP_MEMORY_RECALL_STEM=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_TOLD_SAID_DAY=on"),
+    ] {
+        let set = format!("Environment={line}");
+        let switch = format!("{}=", line.split_once('=').unwrap().0);
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|have| **have == set)
+                .count();
+            let named = text
+                .lines()
+                .filter(|have| !have.starts_with('#') && have.contains(&switch))
+                .count();
+            let expected = usize::from(*unit == want);
+            assert_eq!(on, expected, "{unit}: {set}");
+            assert_eq!(named, expected, "{unit}: {switch}");
+        }
+    }
+    for (unit, text) in install::PRODUCT {
+        assert!(
+            !text
+                .lines()
+                .any(|have| !have.starts_with('#') && have.contains("LAMP_MEMORY_NIGHTLY_SETTLE")),
+            "{unit} sets LAMP_MEMORY_NIGHTLY_SETTLE (#9772's P2s first)"
+        );
+    }
+}
+
 /// What a caller said before their face was known becomes theirs once it is
 /// (`LAMP_MEMORY_FOLLOWS_FACE`, #2176): the memory owner's call on 4 Nov. It
 /// moves nothing without the Days memory, the second route and the eyes'
@@ -10891,9 +10937,10 @@ fn developer_think_is_not_a_product_unit_default() {
     assert!(docs.contains("| Connect SDK (Tasks fast) |"));
 }
 
-/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until the merged all-on memory
-/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec; #9303): the
-/// voice's unit never names it, not even in a commented-out line.
+/// `LAMP_ONE_FACE_FORGETS_ON_YES` is off in the product until its own row leg
+/// (#9303; the lead's 5 Dec condition, a gain with 0 privacy leaks, is met,
+/// but it was in neither kit's ON arm): the voice's unit never names it, not
+/// even in a commented-out line.
 #[test]
 fn the_product_voice_unit_names_no_9303_switch() {
     let voice = install::PRODUCT

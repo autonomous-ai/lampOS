@@ -1,5 +1,5 @@
-//! Nightly summaries (#9395, a proposal behind the voice's
-//! `LAMP_MEMORY_NIGHTLY_SUMMARY`): one short "who this person is" summary
+//! Nightly summaries (#9395, behind the voice's
+//! `LAMP_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
 //! per known person, rewritten by the voice's night thread after that
 //! person's day was applied, from the previous summary and the person's
 //! current nightly items (what pass B already checked and kept), never from

@@ -2913,8 +2913,8 @@ pub fn switch_profile(on: bool) -> bool {
     *PROFILE.get_or_init(|| on)
 }
 
-/// Only the exact value `on`, with the Days client (#9389, a proposal off
-/// unless set): a session open asks Days for a rich note (`"rich":true`):
+/// Only the exact value `on`, with the Days client (#9389, off unless set,
+/// on in the product): a session open asks Days for a rich note (`"rich":true`):
 /// a known person's note up to [`note_rich_bytes`] with their summary (their
 /// latest weekly chapter, else their newest talk note), told as background,
 /// and every note's facts ranked by kind weight and age. Off, the request
@@ -2955,7 +2955,7 @@ pub fn rich_note_bytes(value: Option<&str>) -> u64 {
 }
 
 /// Only the exact value `on`, with the Days client and a rich note
-/// ([`NOTE_RICH_ENVIRONMENT`]) (#9395, a proposal off unless set): a known
+/// ([`NOTE_RICH_ENVIRONMENT`]) (#9395, off unless set, on in the product): a known
 /// person's session open also asks for their nightly summary
 /// (`"nightly_summary":true`, written at night with
 /// `LAMP_MEMORY_NIGHTLY_SUMMARY`), which their note then holds first as
@@ -2986,8 +2986,8 @@ fn nightly_summary_field(open: &mut Value, person: bool, on: bool) {
     }
 }
 
-/// A whole number of bytes, with the Days client (a proposal off unless
-/// set): a person's open that asks for their nightly summary
+/// A whole number of bytes, with the Days client (off unless set, 640 in
+/// the product, #9674): a person's open that asks for their nightly summary
 /// ([`NOTE_NIGHTLY_SUMMARY_ENVIRONMENT`]) also asks for it cut to at most
 /// that many bytes (`"about_most"`), at a sentence's end, so the note's
 /// first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB of a 4 KiB

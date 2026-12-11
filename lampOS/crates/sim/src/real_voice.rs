@@ -509,7 +509,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
+/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
 /// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`, `LAMP_SECOND_OWN_ECHO_CUT_END` and
 /// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
@@ -565,6 +565,15 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_SECOND_OWN_ECHO_CUT_END", "on"),
     ("LAMP_TOLD_DATES", "on"),
     ("LAMP_MEMORY_ROLE", "on"),
+    ("LAMP_MEMORY_HITS_JOURNAL", "on"),
+    ("LAMP_MEMORY_HITS_TOLD", "on"),
+    ("LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
+    ("LAMP_MEMORY_NOTE_ABOUT_MOST", "640"),
+    ("LAMP_MEMORY_NIGHTLY_SUMMARY", "on"),
+    ("LAMP_NIGHTLY_ANY_QUIET", "on"),
+    ("LAMP_MEMORY_HITS_WITHIN_MS", "400"),
+    ("LAMP_MEMORY_RECALL_STEM", "on"),
+    ("LAMP_MEMORY_TOLD_SAID_DAY", "on"),
     ("LAMP_MEMORY_RECALL_FUSED", "on"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_OVERALL_SPAN", "on"),
@@ -3657,6 +3666,7 @@ mod tests {
                         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "LAMP_SECOND_OWN_ECHO_CUT_END",
                         "LAMP_TOLD_DATES",
+                        "LAMP_NIGHTLY_ANY_QUIET",
                     ]
                     .contains(name)
             })
