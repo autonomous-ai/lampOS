@@ -524,7 +524,8 @@ câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ đ
 hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
-`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+`LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`; `LAMP_MEMORY_TOLD_MOST`
+đặt nó, 8 trong sản phẩm), và một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
 `LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
 hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
@@ -1066,3 +1067,37 @@ các lần chạy bộ thử nhìn trên lamp-6baf ngày 11 Dec: 04:37 với
 ([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)),
 06:11 với cả hai ([verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md)); số liệu của từng công tắc ở mục
 riêng của nó ở trên.
+
+## Tám dòng được kể (#9674, `LAMP_MEMORY_TOLD_MOST`)
+
+Một số nguyên từ 1 đến 20; không đặt, không phải số hoặc ngoài khoảng đó thì là 6
+(`remember::FOCUS_JOURNAL`), đọc một lần (`remember::told_most`). Bằng 8 trong unit
+sản phẩm (`lamp-voice.service`), có tác dụng cùng `LAMP_MEMORY_HITS_TOLD`, mà unit đó
+cũng bật (#9933); điều phối chỉ chuyển nó cho worker của tuyến thứ
+hai. Với `LAMP_MEMORY_HITS_TOLD` và `LAMP_MEMORY_LOOKUP_FOCUS`, đó là số dòng nhiều
+nhất một lượt nói được kể (`remember::hits_with_journal_told`: lượt nói và lưới
+"không biết"), của họ và của căn phòng chung một giới hạn như giới hạn 6 trước đây:
+dòng của họ trước, của phòng vào chỗ họ để lại, dòng được đánh dấu của
+`LAMP_MEMORY_TOLD_MEANING` vào chỗ cả hai để lại (vẫn tối đa 2), và câu hỏi tổng quát
+(`LAMP_MEMORY_OVERALL_SPAN`) cũng dưới giới hạn này. Lần tìm vẫn hỏi số chỗ như cũ
+(8, 10 với `LAMP_MEMORY_RECALL_STEM`, 20 với `LAMP_MEMORY_HITS_PLACES_20`), nên dòng ở
+chỗ thứ 7 hay 8 được kể, điều mà giới hạn 6 bỏ ra. Mỗi dòng bị cắt ở 160 ký tự
+(`remember::HIT_CHARS`); không có giới hạn byte nào áp lên các dòng được kể. Mỗi dòng
+thêm là thêm một chỗ cho một từ cùng gốc kể nhầm (#10126, với
+`LAMP_MEMORY_RECALL_STEM`). Lần tìm của căn phòng được hỏi mỗi khi dòng của chính họ còn để
+trống một chỗ kể (`own < most`), nên với 8, một lượt có 6 hay 7 dòng của họ giờ gửi thêm
+yêu cầu thứ hai đó, trong giới hạn `LAMP_MEMORY_HITS_WITHIN_MS` (400 trong sản phẩm); và 2
+chỗ thêm có thể mang dòng của căn phòng («someone here said») tới người hỏi, với các rào
+chắn của căn phòng như trước: chỉ lượt của một người được nhận ra, đóng bằng
+`HITS_ROOM_NOT_ASKER_NOTE` (không bao giờ kể như của họ), `private_line` (không dòng sức
+khoẻ, thuốc hay tiền), không dòng nào về một người trong ngày họ đã xoá hết
+(`forgot_today`). Không đặt thì 6, như trước.
+
+Bench offline của memory-builder (11/12, không gọi model, 16 chủ đèn của art 1208m
+trên te1211 490e2e42a8 cùng các dòng của #9933): dòng được hỏi được kể ở 249 trên
+317 câu hỏi của chủ đèn với 8, so với 236 với 6; không câu nào đã được kể ở 6 bị
+mất ở 8. Các dòng được kể của một lượt trung bình 368 byte (tối đa 705) so với 311
+(tối đa 517); trên lamp-voice 788138e11e có `LAMP_MEMORY_HITS_PLACES_20`, 250 so với
+236. Có model (mara, tobias, june, mỗi người một lần chạy): word 53 trên 64 với 8 so
+với 56 trên 64 với 6, derived strict 48 trên 64 cả hai: chưa tách được bên nào
+(memory-builder `bench-offline/README.md`, mục "Told cap 8").
