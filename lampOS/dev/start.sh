@@ -87,7 +87,7 @@ main() {
     if [ "${major%%.*}" -ge 22 ] 2>/dev/null; then
         [ -z "$js" ] || echo "JavaScript: Node $node is here. Set up the library: $guide"
     elif [ -z "$node" ] || [ -n "$js" ]; then
-        echo "JavaScript? It needs Node 22 or newer (${node:-no node} here). See $guide (Python or ROS only: skip this)."
+        echo "JavaScript? It needs Node 22 or newer (${node:-no node} here). See $guide (Python only: skip this)."
         # One line, so that nvm is loaded into the terminal it is pasted in and node is found there.
         echo '  To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22'
     fi
