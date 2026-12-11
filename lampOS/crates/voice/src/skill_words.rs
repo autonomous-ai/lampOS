@@ -253,7 +253,7 @@ pub struct NewsWords {
     #[serde(default = "failed_closed")]
     pub failed_closed: String,
     /// ...or as reopening it could not be confirmed yet (lamp-tasks'
-    /// `session_resume_unconfirmed`, `LAMP_TASKS_RESUME_CLOSED`): the same,
+    /// `session_resume_unconfirmed`): the same,
     /// and that they may try again in a moment. A skill without it says
     /// the built-in words.
     #[serde(default = "failed_closed_soon")]
@@ -304,7 +304,7 @@ pub struct NewsWords {
     pub joined_asked: String,
     /// Said after [`Self::joined`] or [`Self::joined_asked`] for a session
     /// that was closed and reopened for the work (lamp-tasks'
-    /// `LAMP_TASKS_RESUME_CLOSED`, `dispatch.joined.resumed`): with its earlier
+    /// `dispatch.joined.resumed`): with its earlier
     /// conversation...
     #[serde(default = "joined_reopened")]
     pub joined_reopened: String,

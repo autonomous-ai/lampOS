@@ -4915,6 +4915,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         at: Instant::now(),
         task: None,
         reach: None,
+        in_place: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
     assert_eq!(prepared.misfit(&base, &[], "Lamp, what time is it?"), None);
@@ -5775,7 +5776,14 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
     assert!(at >= Duration::from_secs(5) && at < Duration::from_millis(5_010));
     engine.retire_through(1);
     tokio::task::yield_now().await;
-    assert_eq!(Arc::strong_count(&script.token), 1, "the chat was dropped");
+    // Retired by a newer owner, its words kept for the next line: its round
+    // goes on with them, for a line answering them in their place (#9697,
+    // `kept_round`). Nothing of it is output.
+    assert_eq!(
+        Arc::strong_count(&script.token),
+        2,
+        "the round is kept with its words"
+    );
     tokio::time::advance(Duration::from_secs(3)).await;
     tokio::task::yield_now().await;
     assert!(
@@ -19215,6 +19223,56 @@ async fn an_empty_final_on_a_called_line_takes_its_words_on_the_way() {
         );
         assert_eq!(asked, 0, "{heard:?}: {out:?}");
     }
+}
+
+/// #9697 (lamp-dbda, 11 Dec: in an office of people talking, answers cut by
+/// wordless lines before they played): a line whose round 1 a wordless line
+/// cut is answered in that line's place from the round already under way,
+/// not a new one. One chat asked, and its words said.
+#[tokio::test]
+async fn a_round_cut_by_a_wordless_line_is_answered_from_itself_in_its_place() {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("It's ten."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    // Its round asked, none of it back yet.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while script.asked.lock().unwrap().is_empty() {
+        assert!(
+            std::time::Instant::now() < until,
+            "request 1's round is asked"
+        );
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+    }
+    // A sound with no words takes the turn.
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    let mut said = Vec::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(3), engine.next())
+            .await
+            .expect("request 2's turn ends");
+        match event {
+            ProviderOutput::Transcript {
+                request: Some(2),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { request: 2, .. }
+            | ProviderOutput::TurnFailed { request: 2, .. } => break,
+            _ => {}
+        }
+    }
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "no round of its own");
+    assert_eq!(said.concat(), "It's ten.");
 }
 
 /// #1712, item 4 (`LAMP_FOLLOWS_ON`): a line begun soon after the lamp's

@@ -639,6 +639,47 @@ async fn a_calls_words_back_after_the_next_line_began_still_carry() {
     }
 }
 
+/// #9697, Core Loop's case (c7613845236): the coordinator's call, its words
+/// still out on a slow link, then a line with no words 3 s after it, past
+/// the call's 2.5 s; the call's words back 6 s after it. The call is
+/// answered once, in the wordless line's place. A line with words of its own
+/// there is judged as its own, and the late words go nowhere.
+#[tokio::test(start_paused = true)]
+async fn a_calls_words_back_late_go_to_a_wordless_line_after_it_and_are_answered_once() {
+    for (second, answered) in [("", true), ("I need a gift for my sister.", false)] {
+        let played = Arc::new(Script {
+            finish_after: Some(Duration::from_millis(6_000)),
+            ..Arc::into_inner(script(&["Hey Lamp, what's the weather?", second])).unwrap()
+        });
+        let judged = Judged::default();
+        let (mut engine, now) = lamp(&played, true, &judged);
+        say_the_name(&mut engine, true, false);
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        *now.lock().unwrap() += Duration::from_millis(3_000);
+        engine.retire_through(1);
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 3_000_000));
+        engine.submit(ended(2, false));
+        let heard = turn_within(&mut engine, Duration::from_secs(15)).await;
+        assert_eq!(heard.last().unwrap(), "complete", "{second:?}: {heard:?}");
+        let asked = asked(&played);
+        if answered {
+            assert_eq!(asked.len(), 1, "{second:?}: answered once: {asked:?}");
+            assert_eq!(
+                last_words(&asked[0]),
+                Some(&Message::user("Hey Lamp, what's the weather?")),
+                "{second:?}"
+            );
+        } else {
+            assert!(
+                !asked.iter().any(|asked| last_words(asked)
+                    == Some(&Message::user("Hey Lamp, what's the weather?"))),
+                "{second:?}: the late words carried to a line with words: {asked:?}"
+            );
+        }
+    }
+}
+
 /// With the switch off, as before: the name misheard ("Life.", with the
 /// coordinator's `Called`) and marked a short sound is held at once, and
 /// the line 2 s after it is held as said to nobody, the request lost as in

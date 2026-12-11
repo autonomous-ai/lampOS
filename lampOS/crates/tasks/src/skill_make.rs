@@ -1520,7 +1520,7 @@ pub enum MakeAgent {
 /// `harness new <engine>` per make in the make's folder, through the one
 /// run path's runner ([`crate::skill_task::HarnessRunner`] with `makes`),
 /// its session closed `--now` and its folder removed however it ends.
-/// When #7258's one session (`LAMP_TASKS_ONE_SESSION`) is on, it takes
+/// When #7258's one session is open, it takes
 /// this step over by sending the make as a message into the shared pane
 /// instead of a session per make: implement this trait there and hand it
 /// to [`MakeGateway::turn`]; nothing else of the make changes.
