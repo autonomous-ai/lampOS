@@ -307,6 +307,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_rank_match_first();
             log("rank_match_first=on");
         }
+        // #10033: the voice's written dates name nobody, off unless exactly `on`.
+        if std::env::var("LAMP_KEEP_DATES").as_deref() == Ok("on") {
+            store.enable_keep_dates();
+            log("keep_dates=on");
+        }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
         match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {
