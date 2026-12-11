@@ -1523,7 +1523,7 @@ camera, so I can't take photos…" with `calls=none`.
   `LAMP_USE_SKILL` is on) that take **no choice and no yes-or-no**
   (`use_skill::takes_nothing`), never a core skill's (the tools file's
   `core`): the lamp's own skills are asked by their own words, some with a
-  choice the model makes, and `LAMP_SKILL_ASKED` forces them. A skill from
+  choice the model makes, and the plain skill ask (`tools::skill_asked`) forces them. A skill from
   the Store, pushed from a computer or made at the lamp is matched. One
   that takes a choice or a yes-or-no ("white noise", rain or ocean) is the
   model's, which gives it one.
@@ -1598,7 +1598,7 @@ camera, so I can't take photos…" with `calls=none`.
   stop ("stop it", "stop the music"), the lamp's own words for what it
   does itself ("turn off the light", "good night", "remind me in ten
   minutes") or a phrase of its first-round rules (`LAMP_MEMORY_KEEP_ASKED`,
-  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, `LAMP_SKILL_ASKED`: "light
+  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, the plain skill ask: "light
   show", "remember that", "what reminders do I have"), only words said
   around an ask ("hey lamp"), or nothing of the skill's own beside them
   ("turn on the light", "play some music"). No word list judges whether a
@@ -4616,14 +4616,13 @@ gone ([switches.md](switches.md)). What happens:
      answered "I can't run a script or check a temperature" with no call).
      With every switch on the description stays within 1,024 bytes with no
      "yes". Off, the function is as before, word for word.
-   - **A plain ask to make one calls it** (`LAMP_MAKE_SKILL_ASKED=on`,
-     `tools::make_skill_asked`, the second route, on in the product
-     unit, only where `LAMP_MAKE_SKILL` is; #6835 gap 3): on lamp-52e6
+   - **A plain ask to make one calls it** (always on,
+     `tools::make_skill_asked`, the second route, only where
+     `LAMP_MAKE_SKILL` is; #6835 gap 3): on lamp-52e6
      on 13 Nov (build 12635, #6755's words in the description), the same
      ask was still answered "I can't read my
      own processor temperature, so I can't make that happen on my own. A
-     skill can, though… Want me to make one?" with no call. With the
-     switch, a line whose sentence opens with a make ("make (me) a (new)
+     skill can, though… Want me to make one?" with no call. Now a line whose sentence opens with a make ("make (me) a (new)
      skill", "create", "build", "write", "set up" or "add" in its place;
      "can you …", "I want you to …", "let's …" before it; or "I want / I'd
      like / I need a skill"), past a greeting, the lamp's name and
@@ -4698,7 +4697,7 @@ gone ([switches.md](switches.md)). What happens:
      above, with the line's kept `named`): the keep ask
      (`LAMP_MEMORY_KEEP_ASKED`), the schedule ask (`LAMP_SCHEDULE_ASKED`),
      the reminders question (`LAMP_REMINDERS_ASKED`), the skill ask
-     (`LAMP_SKILL_ASKED`) and the face ask (`LAMP_SECOND_REMEMBER_ASKED`)
+     (`tools::skill_asked`) and the face ask (`LAMP_SECOND_REMEMBER_ASKED`)
      all go through it, and `make_asked` reads the same `past_the_name`.
      The named agent ask (`LAMP_TASKS_NAMED_ASK`) and a known face's other
      name (`LAMP_NAMES_RENAME_ASKED`) read the whole line, not its
@@ -7673,12 +7672,10 @@ the same code for both writers.
   folder and the skills, and lamp-control's `control.sock` but never
   `admin.sock`. Its terminal and tools work only inside that namespace,
   and no token is minted.
-- **On OpenClaw too, through the one run path
-  (`LAMP_MAKE_AGENT_ONE_PATH=on`, on in the product's lamp-voice; #7245).**
-  The app's MAKE IT takes it too, read from the coordinator's own
-  environment (`Agent::for_app`), so a make typed in the app on an
+- **On OpenClaw too, through the one run path (always on; #7245).**
+  The app's MAKE IT takes it too (`Agent::for_app`), so a make typed in the app on an
   OpenClaw lamp goes to OpenClaw as a spoken one does; before, the app's
-  make went to Hermes only. With it, the make is handed to the lamp's agent whenever lamp-tasks says
+  make went to Hermes only. The make is handed to the lamp's agent whenever lamp-tasks says
   it takes runs, Hermes or OpenClaw (`make_skill_agent::ONE_PATH_ENGINES`),
   and its line carries `"one_path":true`. lamp-tasks keeps Hermes's
   namespace runner for Hermes; for OpenClaw it sends the rules as one turn
@@ -7993,14 +7990,8 @@ the same code for both writers.
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule did not hold before #9798
-  (Twelve's P3 on #8706) and does not with its switch off: #7742's route stands, the held answer handed to OpenClaw to
-  write as code granted `net`, with no DeepSeek repair after it (only
-  OpenClaw's own) and no middle-form watch, pinned by
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
-  (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
-  and `net_made` takes it to the middle form, told it runs on its own).
-  With `LAMP_MAKE_WATCH_ON_OPENCLAW` on (#9798; off unless set, and on
-  in the product since its ROW PASS on #9851, 9 Dec), the rule holds there too: an answer held as a watch on
+  (Twelve's P3 on #8706). Since #9798 (always on; its ROW PASS on #9851,
+  9 Dec) the rule holds there too: an answer held as a watch on
   the web (`needs_net_watch`, the same `web_watch` read as on Hermes) is
   not handed to OpenClaw but goes to `net_made`, so the middle form keeps
   its clock watch (every 90 minutes, `LEAST_WATCH_SECS`; granted `net`;
@@ -8014,9 +8005,9 @@ the same code for both writers.
   with the bare line, and OpenClaw wrote it as code). Every other web
   make, or one judged no watch, unsure or late, still goes to OpenClaw as
   code
-  (`with_the_switch_on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
-  `with_the_switch_on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
-  `with_the_switch_on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
+  (`on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script
@@ -8217,7 +8208,6 @@ the same code for both writers.
   `a_web_watch_skips_the_repair_rounds_before_the_agent`,
   `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
   `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
   `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
   `the_same_draft_printing_anything_else_is_still_kept_as_made`,
   `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
@@ -8532,7 +8522,7 @@ the same code for both writers.
   second after the lamp's last turn (`app_make::say_waiting_at`, once, not
   begun after 15 s). Never when the hand-over failed at once, nor when the
   turn was cut already. The made line is the same either way.
-- **With `LAMP_MAKE_AGENT_ONE_PATH` on (#7371).** An agent's make takes
+- **On the one run path (#7371).** An agent's make takes
   about a minute warm (lamp-c0a4, 16 Nov: 63 s from the waiting line to the
   result) and about three cold (lamp-c0a4, 18 Nov: 184 s after a gateway
   restart), so the waiting line says how long: "This can take a few
@@ -8589,8 +8579,7 @@ the same code for both writers.
   `a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long`,
   `a_long_thinkings_joints_are_kept_awake_through_its_wander`,
   `a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long` and
-  `a_kept_down_lamps_long_thinking_moves_nothing`. Off: today's line,
-  and no second. Tests: `the_one_path_waiting_line_says_how_long`,
+  `a_kept_down_lamps_long_thinking_moves_nothing`. Tests: `the_one_path_waiting_line_says_how_long`,
   `a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_more`,
   `a_one_path_makes_waiting_line_completes_its_generation_after_its_audio`
   and `a_one_path_makes_wait_shows_thinking_between_its_waiting_line_and_the_answer`.
@@ -9184,7 +9173,7 @@ with the real `lamp-skills` `made::loosened_a_key_the_check_refuses_is_left_out_
 `made::loosened_a_step_the_check_refuses_is_left_out_and_nothing_left_is_refused`
 and `made::loosened_a_trigger_the_check_refuses_is_never_loosened`.
 
-#### Asked for in the app (#2813, `LAMP_APP_MAKE_SKILL=on`, on in the product)
+#### Asked for in the app (#2813, always on; lamp-cloud's `LAMP_APP_MAKE_SKILL=on`)
 
 The same maker, from words typed in the app; put on as above, at once,
 with no spoken yes (#5977; the owner, 10 Nov: the app's MAKE IT is the
@@ -9669,8 +9658,8 @@ rewrites a word of it (`made_skill::Written`, `made_skill::keep_written`,
 
 1. **The ask.** `lamp-cloud` sends `{"written": {"name", "when",
    "instructions", "request_id"}}` to the app-make socket, which then also
-   listens with only this switch on (and answers only this request;
-   `make` and `ready` stay `LAMP_APP_MAKE_SKILL`'s). Its line may be up to
+   always listens (and answers `written` only with this switch on;
+   `make` and `ready` are always answered). Its line may be up to
    64 KiB. Each field is trimmed at its ends and kept as it is between them
    (`Written::new`): the name a lowercase letter, then lowercase letters,
    digits and `-`, at most 40 bytes (so its function's name fits
@@ -10141,7 +10130,7 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    line that calls the lamp by its name heard as another word ("Hey,
    Lynn. Mail check.") is matched past that word too, on a line that
    names the lamp (`second_provider::past_the_name_heard_as`, which
-   `LAMP_MAKE_SKILL_ASKED`'s force reads too; #8022's kit-8043 ROW,
+   the plain make-a-skill ask's force reads too; #8022's kit-8043 ROW,
    lamp-52e6, 20 Nov 09:14: such a line got `calls=none`). Host test:
    `skill_named_words::a_made_skill_runs_past_the_lamps_name_heard_as_another_word`. A
    no, a question, a phrase two skills give, a part of the name, or a line
@@ -10886,7 +10875,7 @@ line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
   lamp's own settings now: the lamp's agent is OpenClaw; its text model is
   DeepSeek's deepseek-flash, through Autonomous's relay." The agent is the
   `lamp` target's engine in lamp-tasks' `targets` answer, its default, as
-  the voice reads it every 30 s with `LAMP_TASKS_WHO`
+  the voice reads it every 30 s with the tasks part
   (`agent_tasks::lamp_agent_name`); the model is the second route's chat as
   it started, its name and whose key or relay, never a key or URL
   (`second_provider::worker::text_model_said`, kept by `services`; a

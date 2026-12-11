@@ -2641,9 +2641,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      group) and lamp-tasks' side (`lamp-tasks.service`) are turned on by
      the units' own change. lamp-tasks' `--engines-from-machines` (without
      it the lamp's own Hermes is never looked for, and the lamp is no
-     target) and `--reply-named`, `LAMP_TASKS_REPLY_NAMED` (lamp-voice) and
-     `LAMP_TASKS_RESUME_CLOSED` (lamp-tasks) come with the routing that
-     reads them (#6094).
+     target) and `--reply-named` and `LAMP_TASKS_RESUME_CLOSED` (lamp-tasks)
+     come with the routing that reads them, the voice's side always on (#6094).
    - **lamp-tasks, straight to Hermes's gateway** (`LAMP_TASKS_HERMES_DIRECT=on`
      in lamp-tasks' own environment; on in the product's
      `lamp-tasks.service`; docs/switches.md, its row; docs/tasks.md,

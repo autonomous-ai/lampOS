@@ -212,7 +212,7 @@ ngay trong code (`agent_tasks::yes_taken`, gắn vào engine bằng
 - câu bắt đầu khi đèn không nói và ngoài đuôi vọng lại của lời đèn (không
   `over_the_lamps_voice`, không `in_echo_tail_of`), và không bị giữ như tiếng
   vọng của chính đèn;
-- việc không có phiên nào được nêu tên (`LAMP_TASKS_REPLY_NAMED`), như với
+- việc không có phiên nào được nêu tên (#6274), như với
   quy tắc một tiếng có;
 - câu ngay trước đó của đèn đọc lại việc đúng như quy tắc một tiếng có đòi
   hỏi (`read_back_heard`: trong 120 s, không bị cắt, kết thúc bằng câu hỏi,
@@ -1755,14 +1755,13 @@ giờ), không bao giờ `run_failed`.
 Tắt thì dòng bị từ chối `off` và các lần tạo như trước
 ([services_vi.md](services_vi.md)).
 
-### Một lần tạo bằng giọng nói trên OpenClaw, qua đường chạy chung (`LAMP_MAKE_AGENT_ONE_PATH`, bật, #7245)
+### Một lần tạo bằng giọng nói trên OpenClaw, qua đường chạy chung (luôn bật, #7245)
 
 Trên lamp-c0a4 (bản build 13333, OpenClaw là mặc định, 16/11 11:46) một
 lần tạo DeepSeek không giữ được chưa bao giờ được giao: "the lamp's agent
 is OpenClaw: only Hermes has a namespace runner for a make today". Sau
 #7133, đèn OpenClaw chạy được việc của một kỹ năng nhưng chưa tạo được kỹ
-năng. Với `LAMP_MAKE_AGENT_ONE_PATH=on` của lamp-voice (bật trong unit
-lamp-voice của sản phẩm; [switches.md](../switches.md)), lần tạo được giao cho
+năng. Nay lamp-voice luôn giao lần tạo cho
 agent của đèn mỗi khi lamp-tasks báo agent đó nhận lần chạy, Hermes hay
 OpenClaw, qua đường chạy chung, không có runner thứ hai:
 
@@ -4462,7 +4461,7 @@ chạy thì không có câu này: lamp-tasks chạy từng việc một (OpenCla
 "waiting for the task before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`;
 hàng đợi của phiên duy nhất sau lượt đang chạy, `LAMP_TASKS_ONE_SESSION=on`),
 nên agent đang bận chứ không phải đang khởi động, và câu đó sẽ sai (P2 của
-Jarvis trên #8510); với `LAMP_TASKS_BEHIND=on`, việc đó được nói ngay trong
+Jarvis trên #8510); việc đó được nói ngay trong
 câu trả lời của lần giao (mục #8966 bên dưới). Các id được giữ để không nói lần hai chỉ là 8 id mới
 nhất (`hand_wait::SAID_KEPT`). OpenClaw direct đưa lượt vào hàng đợi ngay
 lúc giao, nên bản ghi đọc `working` ngay, trong khi gateway khởi động lạnh
@@ -4487,13 +4486,11 @@ câu bị dịch vụ say từ chối ghi `lamp-voice: tasks: work N after 20 s:
 line: the say service refused: <why>`, và một câu đã bắt đầu mà không nói
 xong, hoặc bị bỏ, ghi `... the line not said: <outcome>`.
 
-## Việc chờ sau việc trước, và cùng một lời nhờ lần nữa (#8966, tắt trừ khi `LAMP_TASKS_BEHIND=on`)
+## Việc chờ sau việc trước, và cùng một lời nhờ lần nữa (#8966, luôn bật)
 
 Trên lamp-52e6, việc 85 chạy 695 s; việc 86, được giao trong lúc đó, chờ
 sau nó mà không có câu nào (`work 86 after 20 s: no line: behind earlier
-work`), và cùng lời nhờ nói lại tạo ra việc 87. Với `LAMP_TASKS_BEHIND=on`
-(bật trong `lamp-voice.service` của sản phẩm, chỉ chuyển cho worker của
-tuyến thứ hai):
+work`), và cùng lời nhờ nói lại tạo ra việc 87. Nay:
 
 - **Nói ngay trong hơi của lần giao.** Sau câu "có", `confirm_agent_task`
   đọc `{"op":"work_list","limit":10}` một lần trên socket request, giới hạn
@@ -4547,9 +4544,9 @@ tuyến thứ hai):
   bị từ chối hoặc không có trả lời, hoặc việc không có trong danh sách).
   Start như vậy là việc mới, như trước. Chưa giao gì: không đọc gì.
 
-Khi tắt, cả hai câu trả lời như trước và không đọc gì thêm. Test:
+Test:
 `agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
-`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
+`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_or_unread`,
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
 `agent_tasks::tests::a_start_that_does_not_join_says_why`,
 `agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
@@ -4591,13 +4588,13 @@ cho mô hình thêm hàm `harness_status`. Hàm này trả lời "Harness đăng
   `harness_status_refused_says_it_lightly`,
   `harness_status_signed_out_with_the_lamps_own_target_says_computers_need_the_sign_in`.
 
-## Dừng việc đó (`stop_agent_task`, khi `LAMP_TASKS_STOP=on` hoặc `LAMP_TASKS_NOW=on`)
+## Dừng việc đó (`stop_agent_task`, luôn có khi có phần tasks)
 
 Người dùng có thể bảo đèn dừng một việc đã giao mà vẫn đang chạy ("dừng việc
 đó", "hủy cái bài thơ"). Đây là nửa của giọng nói (`voice/src/task_stop.rs`).
-Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` khi
-`LAMP_TASKS_STOP=on` (#8995), một mình: khi đó `tasks_now` không được khai
-báo. Lời dừng chỉ thấy việc của chính người nói (`task_stop::handed_by`):
+Nửa của phần tasks là op `stop`. Giọng nói luôn khai báo `stop_agent_task`
+khi có phần tasks (`LAMP_TASKS_DIR`, #8995), một mình: `tasks_now` không
+được khai báo nếu không có `LAMP_TASKS_NOW=on`. Lời dừng chỉ thấy việc của chính người nói (`task_stop::handed_by`):
 việc giọng nói này bắt đầu theo lời "có" của chủ đèn, được nghe
 (`agent_tasks::Asker::person`, từ `services::owner_of`), khi người nói là chủ
 đèn đó. Việc đang chạy của người khác không bao giờ được đọc, nêu tên, hỏi
@@ -4609,10 +4606,10 @@ nhất): việc bắt đầu trước khi khởi động lại, hoặc từ nơi
 nói đều được tính là chủ đèn, nên bất kỳ ai trong phòng cũng được biết và dừng
 các việc giọng nói đã bắt đầu; quy tắc chỉ-chủ-đèn chỉ áp dụng khi
 `LAMP_PRIVATE_ROOM` tắt. Kiểm thử: `task_stop::tests::stop_only_the_speakers_own_work`.
-`LAMP_TASKS_NOW=on` cũng
-khai báo nó, bên cạnh `tasks_now`; cả hai tìm việc đang chạy trong cùng bản
-ghi. Unit sản phẩm bật `LAMP_TASKS_STOP=on` và để `LAMP_TASKS_NOW` tắt. Không
-có công tắc nào thì hàm không được khai báo, không bao giờ chạy, và lời dừng
+`LAMP_TASKS_NOW=on` khai báo
+thêm `tasks_now` bên cạnh nó; cả hai tìm việc đang chạy trong cùng bản
+ghi. Unit sản phẩm để `LAMP_TASKS_NOW` tắt. Không
+có phần tasks thì hàm không được khai báo, không bao giờ chạy, và lời dừng
 không bao giờ được đưa tới model (`Place::stops`). Kiểm thử:
 `agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Mô tả
 của hàm bảo model gọi nó cho một lời xin dừng ngay cả khi không chắc có việc
@@ -4628,7 +4625,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   Lời dừng có nêu việc của agent thì được đưa tới model, nên "Stop that
   task." nói ngay sau "I'm still getting ready; I'll start in a moment." sẽ
   gọi `stop_agent_task`, không bao giờ báo đã dừng khi việc chưa dừng. Điều
-  đó chỉ đúng khi công tắc này bật và việc giọng nói này đã giao có thể vẫn
+  đó chỉ đúng khi `stop_agent_task` được đưa ra (có phần tasks) và việc giọng nói này đã giao có thể vẫn
   đang chạy (`agent_tasks::work_handed`, giữ trong bộ nhớ, nên lần kiểm tra
   không đọc gì). Nêu việc (`spoken_stop::names_agent_work`) nghĩa là "the",
   "that", "this", "my" hoặc "your", rồi tối đa ba từ gọi tên việc, rồi
@@ -4640,9 +4637,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   của chính đèn. Một từ như "about", "at", "me" hay "telling" ở giữa nghĩa là
   cụm đó không phải đối tượng của lời dừng. "Stop, I need to work", "Stop
   talking about work", "Stop the job talk" và "Stop the task talk now" là
-  lời dừng lời nói của đèn. Khi cả `LAMP_TASKS_STOP` và `LAMP_TASKS_NOW` tắt thì không kiểm tra điều
+  lời dừng lời nói của đèn. Không có phần tasks thì không kiểm tra điều
   này, nên câu cố định vẫn như cũ.
-  Khi cả hai công tắc tắt, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
+  Khi không có phần tasks, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
   định, cuộc hội thoại được đóng và lời nhờ đang gửi agent bị quên (P2 của
   Reviewer-lead trên #8996).
 
@@ -4791,8 +4788,8 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   Task news ("It's stopped now.", có sẵn cho kỹ năng không có nó) đúng một
   câu đó, qua các cổng tin tức thường lệ, không bao giờ như một bản tin đã
   dừng. Quá 30 s thì vẫn im lặng. Kết thúc kiểu khác (xong, thất bại) vẫn là
-  tin tức như trước. Chỉ khi `LAMP_TASKS_STOP` hoặc `LAMP_TASKS_NOW` bật, lúc `stop_agent_task`
-  được đưa ra. Kiểm thử:
+  tin tức như trước. Chỉ khi `stop_agent_task` được đưa ra (có phần
+  tasks). Kiểm thử:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
   `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
@@ -5346,8 +5343,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   Ghi chú của lời nhờ mới nói một lần gọi `start_agent_task` với lời nhờ đó
   sẽ thay việc đang chờ, việc cũ sẽ không chạy. Không có gì được đánh dấu
   khi dựng ghi chú, trước khi model đọc câu: chỉ một `start_agent_task`
-  trong chính request của lời nhờ mới mới thay việc đang chờ, có hay không
-  có `LAMP_TASKS_CORRECT`, và hủy nó lúc đó bằng op `cancel` của phần
+  trong chính request của lời nhờ mới mới thay việc đang chờ, và hủy nó lúc đó bằng op `cancel` của phần
   tasks, như khi sửa lời nhờ (journal `lamp-voice: tasks: request N: a
   corrected or new ask replaces task <id>, which this voice no longer
   confirms`); tiếng yes sau đó chỉ khởi động việc mới. Trước khi có lần gọi
@@ -5374,9 +5370,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   việc (trong code trước vòng chat, hoặc theo luật này) trả lời
   `already_handed_over` và không hỏi gì.
   Và một việc khác được chuẩn bị từ request sau, được phép xác nhận việc
-  đang chờ, giờ luôn thay việc đó, hủy nó và báo là declined, có hay không
-  có `LAMP_TASKS_CORRECT` và dù câu đó có được đọc là lời nhờ mới hay
-  không: trước đây start như vậy ghi đè lặng lẽ, không bao giờ hủy. Test:
+  đang chờ, giờ luôn thay việc đó, hủy nó và báo là declined, dù câu đó có
+  được đọc là lời nhờ mới hay không: trước đây start như vậy ghi đè lặng lẽ, không bao giờ hủy. Test:
   `agent_tasks::tests::a_start_called_on_a_plain_yes_while_a_task_waits_confirms_that_task`,
   `agent_tasks::tests::a_different_start_while_a_task_waits_cancels_it_never_drops_it_silently`.
 - **Việc được nhờ bằng lời không bao giờ bị bỏ lặng lẽ (#8462).** Luật của
@@ -5424,9 +5419,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   không phải engine của đèn) bị từ chối, không chuẩn bị gì, và model được
   báo là chưa ghép máy tính nào, hãy hỏi người dùng có muốn agent của đèn
   làm không: không bao giờ lặng lẽ thành việc của đèn (P1 của V2 trên
-  12587, row-6547 của Fifth: claude, garbled, doc, mac); khi công tắc
-  `LAMP_TASKS_WHO` tắt, nơi staff không bao giờ được đọc, nó đi tới target
-  đã cấu hình như trước. Khi chưa có lần đọc staff nào trả về (chưa đọc
+  12587, row-6547 của Fifth: claude, garbled, doc, mac). Khi chưa có lần đọc staff nào trả về (chưa đọc
   lần nào, hoặc mọi lần đến giờ đều lỗi), staff rỗng, tức là coi như chưa
   ghép máy nào: `computer` bị bỏ khỏi `where`. Một lần đọc lỗi sau đó giữ
   staff của lần đọc gần nhất. Test:
@@ -6044,14 +6037,15 @@ codex, và quay về claude ở lần xem đầu tiên sau khi claude đăng nh�
 engine nào được biết đã cài thì vẫn là `ENGINE` như trước. File do người khác
 ghi vẫn không bao giờ bị ghi đè. Test: `the_engine_chosen_is_one_that_can_run`.
 
-## Mở hoặc hỏi một phiên đã có theo tên (#6274, tắt trừ khi `LAMP_TASKS_REPLY_NAMED=on`)
+## Mở hoặc hỏi một phiên đã có theo tên (#6274, luôn bật khi có phần tasks)
 
 Người dùng hay nói "mở phiên customer survey" hoặc "phiên customer survey đến
 đâu rồi", nhưng không nói việc gì cần làm. Trên lamp-c0a4, mô hình không gọi
 hàm nào (`calls=none`): `start_agent_task` bắt buộc có `task`, còn
 `check_agent_task` chỉ biết việc đèn đã giao. Vì vậy `named_session` của
-lamp-tasks không bao giờ chạy. Khi bật cả hai công tắc (`LAMP_TASKS_REPLY_NAMED`
-của giọng nói và `lamp-tasks --reply-named`):
+lamp-tasks không bao giờ chạy. Nay giọng nói luôn làm việc này khi có phần
+tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
+`lamp-tasks --reply-named`:
 
 - **Chỉ cho chủ đèn.** Chỉ chủ đèn, khi chính họ nói ra, mới được mở hay
   hỏi một phiên, giống cách các dịch vụ kiểm tra một lần đọc
@@ -6117,11 +6111,10 @@ của giọng nói và `lamp-tasks --reply-named`):
   từ 8 chữ trở lên được lệch tối đa 2. Từ dưới 4 chữ thì không được lệch.
   Phiên có ít chữ lệch nhất được chọn, hai phiên gần ngang nhau, trên một
   máy hay hai máy, là `session_ambiguous`. "api" vẫn không bao giờ khớp "rapid-prototype".
-- **Schema.** Khi bật công tắc, `start_agent_task` không có `required`: chỉ có
+- **Schema.** `start_agent_task` không có `required`: chỉ có
   session là đủ, không có cả hai thì trả "Say what the work is.". Mô tả của
   `session` thêm "Sent with no task, it opens it.".
-  `check_agent_task` thêm `session` và một câu. Khi tắt, cả hai giữ nguyên từng
-  chữ, kể cả `required: ["task"]`.
+  `check_agent_task` thêm `session` và một câu.
 - **Test:** `tests/harness.rs` `a_name_said_nearly_right_finds_the_one_closest_session`,
   `a_name_as_it_is_on_a_computer_beats_a_near_one_on_the_lamp`,
   `a_near_name_never_reopens_a_closed_session`,

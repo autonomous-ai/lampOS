@@ -354,8 +354,8 @@ and none of the skills' own (`crate::use_skill`):
     such a call, from the skills' tools file, with no model call; the
     journal says "the heard words set kind=… all=… (the model sent …)".
     The rules and the word map are in [skills.md](skills.md), row `[stop]`.
-- **A plain ask that must call its skill** (`LAMP_SKILL_ASKED=on`, the
-  second route, on in the product unit; #5744, #5745): a line that is only
+- **A plain ask that must call its skill** (always, on the second
+  route; #5744, #5745): a line that is only
   "movie light", "reading light", "night light", "light show", "party
   lights" and the like, beside a greeting, the lamp's name, "wait",
   "please" or a request said before it ("show me a", "can you", "I'd
@@ -406,8 +406,7 @@ and none of the skills' own (`crate::use_skill`):
   code as round 1, through the round's call path (the Policy's hold, a
   look its answer asks for), and the model words the result; see
   [skills.md](skills.md#a-skill-asked-for-by-its-name-runs-in-code-6772).
-- **A plain ask to make a skill** (`LAMP_MAKE_SKILL_ASKED=on`, the second
-  route, on in the product unit; #6835): a line that is one sentence, opens with "make (me) a (new) skill" or the
+- **A plain ask to make a skill** (always, on the second route; #6835): a line that is one sentence, opens with "make (me) a (new) skill" or the
   like, says what it does, and has no word that may take it back, doubt it
   or put it off ("no", "wait", "actually", "not", "later", …) has its first chat round sent
   with `tool_choice` naming `make_skill`, when `make_skill` is declared
@@ -1040,19 +1039,19 @@ A written request is not speech. These times leave out the lamp's end of
 speech, its 350 ms playout start and the speaker, and measure only what
 the model adds; the first sound in the room comes later by those.
 
-**The lead-in (`LAMP_TOOL_LEAD_IN=on`, off unless set).** The owner ruled
+**The lead-in (always on).** The owner ruled
 out fillers ("uh huh", "Sure, one sec"); the first builder asked on #799
 (15:48) for words that carry the answer instead, said in the same turn
-before the call, what a person says while they reach for something. With
-`LAMP_TOOL_LEAD_IN=on` in the voice's unit (passed to the provider worker as
-`--tasks-lead-in`), the three agent-task functions ask for that
+before the call, what a person says while they reach for something. The
+provider worker is always passed `--tasks-lead-in` with the tasks part, and
+the three agent-task functions ask for that
 (`crates/voice/src/agent_tasks.rs`):
 
 | Function | Said before the call | Told after its answer (`next`) |
 |---|---|---|
 | `start_agent_task` | the read-back, as a statement: the task in one short sentence (with who will do it, when there is a choice); then the call at once | if that was said, only the question whether to start it ("Shall I start it?"); if not, the read-back and the question |
 | `confirm_agent_task` | in a few words that it is giving it to whoever will do it ("Okay, giving that to Claude Code.") | they have heard that; add only, in a few words, that you will tell them when it is done, unless already said |
-| `check_agent_task` | in a few words that it is looking ("Let me see how it's going.") | as without the switch |
+| `check_agent_task` | in a few words that it is looking ("Let me see how it's going.") | as without the lead-in |
 
 For `start_agent_task` the lead-in is the read-back itself, not a word
 before it, so the turn does not say the task twice. Its question comes after
@@ -1099,16 +1098,15 @@ and made up what became of the work. Two causes, both mended:
   the read-back is, as a statement, "then call it at once", and the
   question comes from the answer. The functions, their
 parameters and their order are the same either way (a test). Without the
-switch every description and every `next` is byte for byte as before
+lead-in (as only tests now leave it) every description and every `next` is byte for byte as before
 (`without_the_switch_or_anyone_else_to_name_the_functions_are_exactly_as_before`,
 `without_the_lead_in_what_the_model_is_told_after_a_call_is_as_before`).
 
-`provider-check --tool-turns` declares and answers them the same way when
-`LAMP_TOOL_LEAD_IN=on` is set for it, and its summary says `lead_in`; so the
-two can be compared without a sound:
+`provider-check --tool-turns` declares and answers them the same way, always
+with the lead-in, and its summary says `lead_in`; so it is measured without a
+sound:
 
     lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5
-    LAMP_TOOL_LEAD_IN=on lamp-voice provider-check /etc/lampOS/voice/provider.json --tool-turns 5
 
 `--hand-overs ROUNDS` runs #854's requests instead (`tool_turns::HAND_OVERS`):
 a story asked of Claude Code, the comma version, the plain imperative, a
@@ -1124,11 +1122,9 @@ scene: three stories in a row shows the third, after two in the session.
 Each summary line counts per request how often the model called what was
 expected (`as_expected`), how many of those spoke before the call
 (`lead_ins`), how often what the lamp said named Claude Code
-(`offered`), and says `asked_switch` and `lead_in`:
+(`offered`), and says `asked_switch` and `lead_in` (both always true now):
 
     lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
-    LAMP_TASKS_ASKED=on lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
-    LAMP_TASKS_ASKED=on LAMP_TOOL_LEAD_IN=on lamp-voice provider-check /etc/lampOS/voice/provider.json --hand-overs 5
 
 **The route, not only the start (#6547).** `--hand-overs` also asks 30
 requests labelled `route_`, each with the route it should take

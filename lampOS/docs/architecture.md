@@ -548,7 +548,7 @@ sequenceDiagram
     V-->>P: the result, said when it's ready
 ```
 
-- **An app gives Lamp's model tools.** The person talks to one Lamp, and Lamp's model holds the conversation ([app-tools.md](app-tools.md)); `LAMP_APP_TOOLS` and `LAMP_APP_TRIGGERS` are on in the product. An app reaches the lamp only through lamp-control's apps socket.
+- **An app gives Lamp's model tools.** The person talks to one Lamp, and Lamp's model holds the conversation ([app-tools.md](app-tools.md)); the voice's side of both, an app's tools and its spoken trigger, is always on; lamp-control's `LAMP_APP_TOOLS` is on in the product. An app reaches the lamp only through lamp-control's apps socket.
 - **Work reaches an agent three ways:** from the voice, after the person's heard yes; from a skill's task (`do.task`); and from the phone app, which can ask the lamp to make a skill or upload a skill file that runs through the lamp's Hermes. The task-news skill tells the result through the say service, and the voice tells it itself if no skill asks within 10 s.
 
 ## Setup and first run
