@@ -642,7 +642,10 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// a yes taken in code kept nothing, and the next turn's "how far is it?"
 /// got `calls=none` and "How far is what?" (#7930). Read at call time:
 /// `check_agent_task` with no task answers the newest work.
-pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: the task was handed over then and runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" after it is about it: call check_agent_task, which with no task answers the newest work.)";
+/// A new ask, even one in the same words, is a task of its own: on b028
+/// (kit-9646 AT, 11 Dec) the same spoken ask 2 min after a done task got
+/// `check_agent_task` and the old task read back, 3 of 13 tries (#10207).
+pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task. A new ask, even in the same words, needs its own start_agent_task.)";
 
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
