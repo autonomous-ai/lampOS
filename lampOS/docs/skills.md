@@ -1598,7 +1598,7 @@ camera, so I can't take photos…" with `calls=none`.
   stop ("stop it", "stop the music"), the lamp's own words for what it
   does itself ("turn off the light", "good night", "remind me in ten
   minutes") or a phrase of its first-round rules (`LAMP_MEMORY_KEEP_ASKED`,
-  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, the plain skill ask: "light
+  the schedule ask, the reminders question, the plain skill ask: "light
   show", "remember that", "what reminders do I have"), only words said
   around an ask ("hey lamp"), or nothing of the skill's own beside them
   ("turn on the light", "play some music"). No word list judges whether a
@@ -4695,8 +4695,8 @@ gone ([switches.md](switches.md)). What happens:
      force on the line as said and, when that forces nothing, on the line
      past the lamp's name (`second_provider::past_the_name`: the reading
      above, with the line's kept `named`): the keep ask
-     (`LAMP_MEMORY_KEEP_ASKED`), the schedule ask (`LAMP_SCHEDULE_ASKED`),
-     the reminders question (`LAMP_REMINDERS_ASKED`), the skill ask
+     (`LAMP_MEMORY_KEEP_ASKED`), the schedule ask, the reminders
+     question (both always on), the skill ask
      (`tools::skill_asked`) and the face ask (`LAMP_SECOND_REMEMBER_ASKED`)
      all go through it, and `make_asked` reads the same `past_the_name`.
      The named agent ask (`LAMP_TASKS_NAMED_ASK`) and a known face's other
@@ -5887,16 +5887,14 @@ and put on. Any other turn claiming a make with no call is still held. Test:
 `a_not_made_notes_made_claim_is_held`.
 
 A made skill with code of its own that is not on is never said to be on
-(`LAMP_MADE_NOT_ON_TOLD=on`, #7270; off unless set, on in the product's
-lamp-voice;
-`crate::made_not_on`). On lamp-9adf (16 Nov, build 13383) a voice make the
+(#7270, always on: its switch was removed; `crate::made_not_on`). On lamp-9adf (16 Nov, build 13383) a voice make the
 lamp's agent wrote took about four minutes; its say-back ended "It waits for
 you to agree before it runs any code.", and the person's "Yeah." came over
 200 s after those words, past the wait's 120 s (`skill_write_yes::YES_WITHIN`),
 with no conversation going on. The model was shown no skill waiting, made no
 call (`calls=none`) and said "The skill is on the lamp. Next time you sit at
-your desk, the lamp will read your newest email …": nothing was on. With the
-switch, on a heard line after such a say-back, while that skill's wait is
+your desk, the lamp will read your newest email …": nothing was on. Now,
+on a heard line after such a say-back, while that skill's wait is
 neither answered, dropped nor taken by its yes and began at most 15 minutes
 before (`made_not_on::TOLD_FOR`; `skill_write_yes::code_not_on`; never a
 write's wait, since a skill that writes is on already, a remove's or a
@@ -9201,7 +9199,7 @@ lamp's agent when DeepSeek fails", "The app's MAKE IT too").
 
 1. `lamp-voice` listens at `LAMP_APP_MAKE_SOCKET`
    (`/run/lampos-app-make/make.sock` unset), opened to
-   `LAMP_APP_MAKE_GROUP`, `lampos` unset, for `lamp-cloud` alone: the
+   the group `lampos` (fixed, `app_make::DEFAULT_GROUP`), for `lamp-cloud` alone: the
    peer is read by `SO_PEERCRED`, and only `lamp-cloud.service` run as the
    `lampos` user is answered (`app_make::APP_CALLER_USER`; the voice runs
    as root); any other caller is closed with no answer

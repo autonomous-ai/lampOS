@@ -300,7 +300,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             .unwrap_or_else(|| lamp_control::agent_tasks::TASKS_DIR.to_owned()),
     );
     // A computer's own clips: kept in the state folder's `sounds`, which
-    // the voice plays from (its LAMP_SAY_CLIPS), with the voice only.
+    // the voice plays from (its fixed `say::DEFAULT_CLIPS`), with the voice only.
     let clips = state.join(lamp_control::sounds::SOUNDS_FOLDER);
     if say.is_some() {
         door = door.with_sound_folder(clips.clone());

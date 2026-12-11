@@ -143,7 +143,7 @@ def _streams(args: argparse.Namespace) -> bool:
     finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "echo":
         return not args.once and args.count is None
-    return args.command in ("hz", "mcp", "ros2") or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
 # A command someone guesses that lm has none of, and the line that does it.
@@ -236,13 +236,6 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
     mcp.add_argument("--try", dest="try_words", nargs="*", metavar="TOOL [JSON]",
                      help="no agent: call one tool yourself and read its answer (no tool: list them)")
-    ros2 = command("ros2", _ros2, "your lamp's topics and services in ROS 2 on this computer, until Ctrl-C (needs ROS)")
-    _lamp_argument(ros2)
-    ros2.add_argument("--lan", action="store_true",
-                      help="let ROS nodes on other computers use the lamp through this one (default: this computer only)")
-    ros2.add_argument("--namespace", default="lamp", help="the ROS namespace they are under (default: lamp)")
-    ros2.add_argument("--publish", action="append", default=[], metavar="TOPIC",
-                      help="also take /lamp/pub/TOPIC for a topic of your own, not on the lamp yet (repeatable)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -1094,13 +1087,6 @@ def _mcp(args: argparse.Namespace) -> int:
         return mcp_server.try_once(target, args.try_words, actions=args.allow_actions,
                                    private=args.allow_private, as_json=bool(args.json))
     mcp_server.run(target, actions=args.allow_actions, private=args.allow_private)
-    return 0
-
-
-def _ros2(args: argparse.Namespace) -> int:
-    from . import ros2
-
-    ros2.run(_target(args), namespace=args.namespace, publish=tuple(args.publish), lan=args.lan)
     return 0
 
 

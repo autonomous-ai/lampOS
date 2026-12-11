@@ -453,7 +453,7 @@ duration must not be rounded into its minute-only `HH:MM` field. See the
 [relative-time examples and lamp check](schedule.md#relative-time-follow-up-on-the-lamp).
 
 A plain question about the person's reminders must read them
-(`LAMP_REMINDERS_ASKED=on`, the second route, on in the product unit): a
+(the second route, always on): a
 line that is only "what reminders do I have", "do I have any reminders",
 "what are my reminders", "list my reminders" and the like, beside a
 greeting, the lamp's name, "please", "can you", "tell me" or a day
@@ -1092,7 +1092,7 @@ and made up what became of the work. Two causes, both mended:
   (`tools.json`, above) are read alike on both routes and stay held to
   1,024. The lead-in
   sentence is the shortest that says it (1,005 bytes with three of the staff, and 1,014 with the staff's note,
-  `LAMP_STAFF_NOTE`, as `agent_tasks::CHOSE_NOTED` says).
+  always on, as `agent_tasks::CHOSE_NOTED` says).
 - The read-back and its question were asked for before the call. Now only
   the read-back is, as a statement, "then call it at once", and the
   question comes from the answer. The functions, their

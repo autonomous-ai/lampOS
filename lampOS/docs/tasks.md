@@ -10317,7 +10317,7 @@ with the read-back. **Not shown yet.** Most likely wrong: the note alone may
 not hold the stories in a session that has already handed over, which only
 `handovers.sh` shows.
 
-### Named in the words, told in time (`LAMP_STAFF_NOTE=on`, on in the product)
+### Named in the words, told in time (always on)
 
 On lamp-4ace on 2026-10-16 (stack36, `LAMP_TASKS_WHO=on`,
 `LAMP_TASKS_ASKED=on`) "Hey Lamp, ask Codex to write a haiku about coffee."
@@ -10327,8 +10327,9 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
-`--policy-holds-actions`; only with the tasks part), `crate::staff_note`:
+Always on (the provider worker's `--staff-note`, after
+`--policy-holds-actions`, always given; only with the tasks part),
+`crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
   began last, all its pieces so far each time one comes
@@ -10578,7 +10579,7 @@ both always passed with the tasks part), once the staff are read:
   "Nothing was handed over: Codex isn't set up on this lamp. Say so plainly
   in a few words ("Codex isn't set up on this lamp."), and do not give the
   work to anyone else unless the person asks you to."
-- the staff's note (`LAMP_STAFF_NOTE`) matches any agent the voice knows, so
+- the staff's note matches any agent the voice knows, so
   "ask Codex" is noted as a hand-over where only Claude Code is set up.
 - nobody named is the default, as before; one of the staff named gets it.
 
@@ -11712,15 +11713,11 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   does not tick like a clock. Each
   beat after the first comes 0, 1 or 2 thirtieths of `EVERY` later by the
   task's number (0, 3 or 6 s by default), so two tasks' beats seldom fall
-  together. At most `MOST` beats a task:
-  `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 to 3600; 30 until #9308, when the
-  product owner chose "quieter"),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 to 3600, and at least 20:
-  `EVERY_LEAST_S`, a value under it is 20 with a journal line, so the gap
-  is always over the 15 s quiet window and never the 10 s a beat waits
-  after talk; #8977 review) and
-  `LAMP_PROGRESS_STILL_MOST` (2, 1 to 20; 4 until #9308); a value out of range or not a
-  whole number is its default, with a journal line. A beat not said within
+  together. At most `MOST` beats a task. The three are fixed in code
+  (`task_news::Still::PRODUCT`; their settings are gone): `FIRST` 60 s
+  (30 until #9308, when the product owner chose "quieter"), `EVERY` 90 s
+  (over the 15 s quiet window, checked at build, and never the 10 s a
+  beat waits after talk; #8977 review) and `MOST` 2 (4 until #9308). A beat not said within
   15 s of its time (`BEAT_LATE`, or `EVERY` if shorter; 10 s until 28 Nov,
   when on lamp-ee17 all three beats of a long task were dropped) is dropped, never
   said late or twice: on lamp-ee17 (27 Nov) one held 12 s was said 4 s

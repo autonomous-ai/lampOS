@@ -205,8 +205,8 @@ Environment=LAMP_NOT_FOR_ME_WORDS=on
 # a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
 # dropped 5/5 with it off; name 2/2, face 3/3, quiet room 3/3 still cut it (2 Nov).
 Environment=LAMP_OWN_LINE_OVER_TALK=on
-# The weather for any place and day. A known face's name is told beside LAMP_PERSON_SCOPE_SEEN, which binds a
-# turn to the person seen speaking it (reviewer-two's condition on #3371).
+# The weather for any place and day. A known face's name is told only on a line bound to the person seen speaking it
+# (reviewer-two's condition on #3371).
 Environment=LAMP_SECOND_WEATHER=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=LAMP_SECOND_MEMORY_HITS=on
@@ -258,7 +258,6 @@ Environment=LAMP_FACE_SAVE_KNOWN_ONLY=on
 # LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
-Environment=LAMP_STAFF_NOTE=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 Environment=LAMP_LIGHT_REQUESTS=on
@@ -381,11 +380,8 @@ Environment=LAMP_TASKS_DIR=/run/lampos-tasks
 Environment=LAMP_TASKS_NEEDS=/usr/local/bin/harness
 # LAMP_TASK_NEWS: its why and rules are its row in docs/switches.md (#1038, #1722).
 Environment=LAMP_TASK_NEWS=skill
-# LAMP_PROGRESS_NEWS=still: a short "still working" line in a long task, at most 2 (#9308); not the Policy's progress. Settings, at defaults:
+# LAMP_PROGRESS_NEWS=still: a short "still working" line in a long task, at most 2 (#9308); not the Policy's progress. Its times are fixed in code (60 s, then 90 s).
 Environment=LAMP_PROGRESS_NEWS=still
-#Environment=LAMP_PROGRESS_STILL_FIRST_S=60
-#Environment=LAMP_PROGRESS_STILL_EVERY_S=90
-#Environment=LAMP_PROGRESS_STILL_MOST=2
 # A skill made for the person by voice or the app goes on at once once kept (#1685, #2813, #4914, #4946, #5977); one with code with the make flow below (#8180).
 Environment=LAMP_MAKE_SKILL=on
 # #7783, docs/switches.md; first builder, 19 Nov (#7819: a voice make is on at once, one line with its undo, never asked)
@@ -394,8 +390,6 @@ Environment=LAMP_MAKE_NO_ASKS=on
 Environment=LAMP_MAKE_SKILL_AGENT=on
 # #7245, docs/skills.md: a make on the agent gets the skill guide too (with V1's tools on in lamp-tasks, its lamp-skills pack check)
 Environment=LAMP_MAKE_AGENT_GUIDE=on
-# #7270, docs/skills.md; owner, 16 Nov
-Environment=LAMP_MADE_NOT_ON_TOLD=on
 # A skill added from a file in the app, on a spoken yes (#5080): lamp-cloud hands it over the app-make socket,
 # the same line in lamp-cloud.service; it never starts on its own.
 Environment=LAMP_SKILL_UPLOAD=on
@@ -455,8 +449,6 @@ Environment=LAMP_TASK_NO_YES=on
 Environment=LAMP_SCHEDULE_SPEAK=skill
 Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 Environment=LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/schedule-delivery
-# LAMP_LEDGER_REFENCE: its why and rules are its row in docs/switches.md (#5560).
-Environment=LAMP_LEDGER_REFENCE=on
 Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_MEMORY_DAYS=on
 # LAMP_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.
@@ -464,24 +456,12 @@ Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on
 # A line that plainly asks the lamp to keep something calls remember in its first round, so the lamp never says
 # it kept what it didn't (lamp-4ace, 25 Oct: "remember that I take my coffee black" got "Noted" and no call).
 Environment=LAMP_MEMORY_KEEP_ASKED=on
-# And a line that plainly asks for a timer or a reminder calls the function that sets it (lamp-4ace, 25 Oct:
-# "remind me in three minutes to call my sister" got "Three minutes, call your sister." and no call).
-Environment=LAMP_SCHEDULE_ASKED=on
 # A timer or reminder with no heard length or time is asked, never set (#8182); same line in lamp-actions.
 Environment=LAMP_TIMER_ASKS_HOW_LONG=on
-# And a line that is only a plain question about the person's reminders calls list_reminders (lamp-52e6, 9 Nov:
-# "what reminders do I have?" was answered in words with no call in 2 of 8 asks).
-Environment=LAMP_REMINDERS_ASKED=on
 # An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
 Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov
 Environment=LAMP_TOLD_WHEN_ASKED=on
-# A line is a known person's only when their own face was seen speaking it, else the room's (#3437, reviewer-three's
-# P1 and P2 on #3435): so what the memory keeps without being asked, and "forget everything about me", reach only
-# the person who said it.
-Environment=LAMP_PERSON_SCOPE_SEEN=on
-# LAMP_PERSON_SCOPE_ONE_FACE: its why and rules are its row in docs/switches.md (#3997, #4584).
-Environment=LAMP_PERSON_SCOPE_ONE_FACE=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_ONE_FACE_REMINDERS=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).

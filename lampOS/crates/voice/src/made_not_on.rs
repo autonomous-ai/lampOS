@@ -1,5 +1,6 @@
 //! A made skill with code of its own that is not on is never said to be on
-//! (`LAMP_MADE_NOT_ON_TOLD`, #7270; off unless set, on in the product's lamp-voice).
+//! (#7270; always on: it was `LAMP_MADE_NOT_ON_TOLD`, on in the product's
+//! lamp-voice).
 //!
 //! On lamp-9adf (16 Nov, build 13383) a voice make the lamp's agent wrote
 //! took about four minutes, and its say-back ended "It waits for you to
@@ -9,7 +10,7 @@
 //! said "The skill is on the lamp. Next time you sit at your desk, the lamp
 //! will read your newest email …". Nothing was on.
 //!
-//! With the switch, on a heard line after such a say-back while the skill
+//! On a heard line after such a say-back while the skill
 //! is still not on (its wait neither answered, dropped nor taken by its yes,
 //! within [`TOLD_FOR`] of its start):
 //!
@@ -35,17 +36,19 @@
 //!
 //! Once the skill's yes is taken (its wait gone), nothing is held: "It's on
 //! now." after a yes that ran is said. A skill that writes is on already
-//! and its wait is for its sends, so it is never one of these. Off, or with
-//! no such skill, the turn is byte for byte as before.
+//! and its wait is for its sends, so it is never one of these. With no such
+//! skill, the turn is byte for byte as before.
 use crate::second_provider::net::Message;
 use std::time::{Duration, Instant};
 
-/// The switch: `on`, and nothing else.
+/// The removed switch's name, kept only for `process.rs`'s code that still
+/// names it; it is read nowhere.
 pub const ENVIRONMENT: &str = "LAMP_MADE_NOT_ON_TOLD";
 
-/// Whether the switch is on in this process's environment.
+/// Always on: the switch was removed, as the product's unit had it on. The
+/// `on` arguments below stay for the second route's callers, which pass this.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// How long after its wait began a made skill with code that is not on is

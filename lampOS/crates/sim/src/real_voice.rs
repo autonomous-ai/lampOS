@@ -633,9 +633,7 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_SCHEDULE_TOOLS", "on"),
     ("LAMP_SCHEDULE_SPEAK", "skill"),
-    ("LAMP_SCHEDULE_ASKED", "on"),
     ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
-    ("LAMP_REMINDERS_ASKED", "on"),
 ];
 
 /// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
