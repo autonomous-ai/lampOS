@@ -4644,13 +4644,58 @@ gone ([switches.md](switches.md)). What happens:
      before a keep ask, a schedule ask and a skill ask. The start says it
      once: "a line that plainly asks the lamp to make a skill must call
      make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
+   - **A phrase trigger ask is forced too** (`LAMP_STANDING_MAKE_ASKED=on`,
+     off, in no product unit; #10046): kit-10046c-jade's s13 on lamp-361f on
+     11 Dec, "When I say urgent, read urgent emails." heard whole on two
+     tries, called `make_skill` on try 14 and `remember` on try 29 (round 1
+     `make_ask=n forced=none`), a miss on 1 of 2 tries. With the switch, the
+     force above also reads, from the heard words, a one-sentence line with
+     no question that opens with a phrase trigger set off by a comma and then
+     a lamp act or a fetch (`make_skill_asked::asks_standing`): "when
+     (whenever, if) I say X, <act>", or "when I say, X, <act>", past a
+     greeting in its own clause ("good morning", "good night", "hello there")
+     or the lamp's name. The act, past "just", "always", "then", "only",
+     "also", "simply", "please", "from now on" and a greeting word ("okay"),
+     must open with a verb from `ACTS`: from the 35 of 35 "When I say" asks
+     in the 103-line kit-10046 corpus (read, check, sum up, summarize, turn,
+     flash, dim, brighten, play, show, look up, find, search, count, list,
+     make the, hum, fade, glow, set the light, flicker, name); head moves
+     (nod, wave, look at me, shake your head, spin); light acts (change the
+     light, set the lights, switch off, switch on, switch the light(s), light
+     up, pulse, and "make it" before a colour); fetch; or "tell me" before a
+     fetch ("tell me how many …" is one; never before a greeting, a kind
+     word, a pronoun, "to", "a compliment", or "how" before you, I, I'm,
+     great, are or am: `TOLD_BACK`). A read of their memory or reminders
+     ("read me my notes", "list my reminders") is a fetch and forced. Never
+     "name me/us" (`REFUSED`), an act holding "call me/us" anywhere
+     (`NAMING`: "wave and call me boss"), nor one holding "celsius",
+     "fahrenheit", "answer" or "answers" (`ANSWERING`), words back after its
+     first verb ("say", "reply", "respond": `SAYS_BACK`, "turn and say hello
+     back") or a trailing take-back ("kidding", "joking", "haha", "jk":
+     `KIDDING`). Every other act is the model's: "use shorter answers", "give
+     me shorter answers", "switch to Spanish", "greet me", "say hi back",
+     "always call me boss", "remind me to …", "note that …", "set a timer …".
+     A `DOUBT` word or a take-back in the act, a second sentence and a line
+     heard with no comma are asked as before. Clock asks ("every morning, …")
+     are never read here. Misses that fail safe (asked as before): other
+     greetings before the opening, a `DOUBT` word inside the act ("stop the
+     music", "make sure …", "…, not spam"), "keep the light bright", "tell me
+     good news", "give me the …", "get me the …", "look at my calendar",
+     "make it" before anything but a colour, a bare "switch", a timer, and
+     any verb not listed. The journal does not keep the heard words, so
+     whether speech to text sets that comma off is unverified; a line heard
+     without one is not forced. It acts only where `make_skill` is declared
+     (offered), as the always-on make force above does. Round 1's line ends
+     `standing=y` or `n` for every person's line, with the switch on or off,
+     and `standing=?` when the round's last message is no person's line.
    - **Round 1 says what it was forced to call** (#8022 case 2: on
      lamp-52e6 on 20 Nov a 23-word make ask went to `start_agent_task`
      twice of two, and nothing in the journal said whether the force had
      fired). Every round 1 the chat is asked (not a skill called in code by
      its name, not a quoted line) says, on the messages it is asked:
      `lamp-voice second: request N: round 1: task_offered=y make_offered=y
-     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name`.
+     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
+     standing=n`.
      `task_offered` and
      `make_offered` are whether `start_agent_task` and `make_skill` were
      given; `forced` the function its `tool_choice` named (`none` for

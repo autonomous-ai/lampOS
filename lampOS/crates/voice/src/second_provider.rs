@@ -18622,7 +18622,10 @@ impl TurnTools {
 /// (`crate::tools::make_skill_asked::ask_sentence`, `none` for none) and how
 /// the line opens: with the lamp's own name set off (`name`,
 /// [`name_call_rest`]), its name heard as another word on a line that names
-/// it (`misheard`, [`wake_heard_as`]) or neither (`none`). `?` where the
+/// it (`misheard`, [`wake_heard_as`]) or neither (`none`); and whether it
+/// reads as a phrase trigger ask
+/// (`crate::tools::make_skill_asked::standing_asked`, #10046), with its
+/// switch on or off. `?` where the
 /// services cannot say, or where the last message is no person's line.
 /// Names, `y`/`n` and counts: never a word.
 fn round_one_line(
@@ -18638,6 +18641,7 @@ fn round_one_line(
         .filter(|message| message.role == "user")
         .and_then(Message::words);
     let make_ask = said.map(crate::tools::make_skill_asked::make_asked);
+    let standing = said.map(crate::tools::make_skill_asked::standing_asked);
     let sentences = said.map(crate::tools::make_skill_asked::sentence_count);
     let named = said.is_some_and(crate::tools::make_skill_asked::named);
     let ask_in = said.map(|said| {
@@ -18654,7 +18658,7 @@ fn round_one_line(
         }
     });
     format!(
-        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={} make_ask={} sentences={} ask_in={} opening={}",
+        "lamp-voice second: request {request}: round 1: task_offered={} make_offered={} forced={} make_ask={} sentences={} ask_in={} opening={} standing={}",
         offered(crate::agent_tasks::START),
         offered(crate::made_skill::MAKE),
         forced.map_or("?", |forced| forced.unwrap_or("none")),
@@ -18662,6 +18666,7 @@ fn round_one_line(
         sentences.map_or("?".to_owned(), |count| count.to_string()),
         ask_in.as_deref().unwrap_or("?"),
         opening.unwrap_or("?"),
+        standing.map_or("?", yes),
     )
 }
 

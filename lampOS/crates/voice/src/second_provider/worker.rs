@@ -3693,6 +3693,14 @@ pub fn serve(
             crate::made_skill::MAKE,
             crate::tools::make_skill_asked::ENVIRONMENT
         );
+        // A phrase trigger ask is read as one too (#10046).
+        if crate::tools::make_skill_asked::trigger_on() {
+            eprintln!(
+                "lamp-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
+                crate::made_skill::MAKE,
+                crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
+            );
+        }
         crate::tools::make_skill_asked::force()
     });
     // The person's line right after a skill's task said back, or a made
