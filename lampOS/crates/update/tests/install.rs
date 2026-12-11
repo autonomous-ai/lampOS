@@ -1868,6 +1868,29 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     );
 }
 
+/// The told lines' two switches are on in the product: each set `=on`
+/// exactly once in the voice's unit and named by no other product unit.
+/// Each acts only beside `LAMP_MEMORY_HITS_TOLD`.
+#[test]
+fn the_product_voice_unit_turns_the_told_switches_on() {
+    for switch in ["LAMP_MEMORY_TOLD_RANKED", "LAMP_MEMORY_TOLD_OWN_PRIVATE"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(switch))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
+}
+
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly
@@ -4257,6 +4280,30 @@ fn the_product_tells_a_known_person_their_rich_note() {
             .any(|line| line.contains("LAMP_MEMORY_NOTE_BYTES")),
         "the voice sets LAMP_MEMORY_NOTE_BYTES"
     );
+}
+
+/// A turn's own search is fused (`LAMP_MEMORY_HITS_MEANING`, #9771) and its
+/// lines only meaning found are told in free places
+/// (`LAMP_MEMORY_TOLD_MEANING`, #9388): each set `=on` exactly once in the
+/// voice's unit and named by no other product unit.
+#[test]
+fn the_product_voice_unit_tells_lines_only_meaning_found() {
+    for switch in ["LAMP_MEMORY_HITS_MEANING", "LAMP_MEMORY_TOLD_MEANING"] {
+        let line = format!("Environment={switch}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(&format!("{switch}=")))
+                .count();
+            let want = usize::from(*unit == "lamp-voice.service");
+            assert_eq!(on, want, "{unit}: {line}");
+            assert_eq!(mentioned, want, "{unit}: {switch}");
+        }
+    }
 }
 
 /// A recall ranks keyword, meaning and names together
@@ -10776,7 +10823,7 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
 /// voice's unit, and named by no other product unit. Among them #9304's
 /// three (`LAMP_SECOND_OWN_ECHO_CUT_END`, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER`,
 /// `LAMP_MEMORY_DONE_YES_AGAIN`), parked off until that corpus (the lead,
-/// 5 Dec).
+/// 5 Dec). Art 1208m's ON-arm voice switches join it, each with its PR.
 #[test]
 fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
@@ -10788,6 +10835,9 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_SECOND_OWN_ECHO_CUT_END",
         "LAMP_MEMORY_HITS_ROOM_NOT_ASKER",
         "LAMP_MEMORY_DONE_YES_AGAIN",
+        "LAMP_MEMORY_NOTICED_IN_RANK",
+        "LAMP_MEMORY_TOLD_LATER_HOLDS",
+        "LAMP_MEMORY_HITS_PLACES_20",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
