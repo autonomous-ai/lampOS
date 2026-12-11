@@ -66,7 +66,7 @@ pub fn cant_tell_on() -> bool {
 /// the first wording ("Never name an object you can't clearly see") still
 /// named 5 of 75 confidently wrong, from close-ups and moiré ("a golden
 /// dog" for a teddy bear). Replayed on the 165 stills of the 07:17 and 19:31
-/// runs, 2 answers each (the vision evals' `look-confident-20261209`):
+/// runs, 2 answers each (`docs/verification/look-cant-tell-20261211`):
 /// confidently wrong 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct
 /// 87.0 % to 88.7 %, plain wrong 5 to 9, and on can't-tell scenes
 /// confidently wrong 4 to 2 of 44. When they

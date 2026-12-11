@@ -18917,11 +18917,12 @@ pub(crate) const HEAD_STILL_NOTE: &str = "\n\n(Your head did not move for this l
 /// gets both answered: on lamp-6baf's 9 Dec 22:56 run (obj-19) "What
 /// time?" carried the still of "Can you tell me what this is?" and the
 /// answer, told "do only that", was the time alone. Replayed
-/// (`replay-carry-both`, 8 runs a scene): obj-19 answered the look and the
+/// (`docs/verification/look-carries-still-20261211`, 8 runs a scene):
+/// obj-19 answered the look and the
 /// time 8 of 8, and the 7 Dec room lines (obj-32, obj-37, read-11) the look
 /// 8 of 8. A line said to another person by name is left alone: "Mike, what
 /// time is your meeting?" was answered 3 of 8 and "Anna, can you pass me
-/// the stapler?" 0 of 8 (5 and 2 of 8 without that sentence). A line that
+/// the stapler?" 0 of 8. A line that
 /// takes the look back is left to the model, with no word list in code:
 /// "Forget that. What time is it in Tokyo?" still described what it saw 3
 /// of 8 and "Don't worry about that. ..." 8 of 8. Answering a look taken
