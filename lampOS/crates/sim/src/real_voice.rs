@@ -598,7 +598,7 @@ const TASKS_SWITCHES: &[(&str, &str)] = &[
 ];
 
 /// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
-/// passes it when it starts them, so `LAMP_SKILLS=off` does not): the voice's skills and schedule switches are set only then.
+/// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.
 pub fn services_outside(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--services-outside")
 }

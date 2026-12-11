@@ -73,7 +73,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
 `ears/level`, `ears/sudden`, `ears/classes` and `ears/body` are the lamp's own code; it works only on the privacy route
 (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. It is refused with `LAMP_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. It is refused with `LAMP_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).. See `simulator-lamp.md` (real room sounds).
 
 ## Optional microphone privacy boundary (#755)
 

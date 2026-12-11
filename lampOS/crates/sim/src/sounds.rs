@@ -1,26 +1,20 @@
-//! The room's sound chain on the simulator, behind one switch: `LAMP_SOUNDS=on` starts the real `lamp-ears` (the room sound classes
-//! and the body sounds, YAMNet on the CPU) and the real `lamp-name` ("Hey Lamp"), both reading the lamp's microphone off the bus
-//! (`mic1/audio`, which `--microphone` or `--page` publishes). On when the variable is exactly `on`, and by itself with
-//! `--kit --page` where both programs are beside lamp-sim (the bundle of `tools/native-sim.sh`; the variable set to anything
-//! else, `off` say, stops that). Otherwise the stand-ins stay and their timing is untouched.
+//! The room's sound chain on the simulator: with a microphone on (`--microphone`, or the page's with `--page`/`--page-audio`), the real
+//! `lamp-ears` (the room sound classes and the body sounds, YAMNet on the CPU) and the real `lamp-name` ("Hey Lamp") read it off the bus
+//! (`mic1/audio`), when both programs are beside lamp-sim.
 //!
-//! The switch, or the page's microphone button, IS the developer's yes to hearing their own room and their own voice from their
-//! own microphone: the yes the product's code asks for is written inside the lamp's own folder (`DIR/consent/room-sounds.json`, [`give_yes`]), never under
-//! `/var/lib`, and lamp-ears is told where it is (`LAMP_EARS_ROOM_SOUNDS_FILE`, read only with `--device bus:mic1`). lamp-sim
-//! says once what is heard and from which microphone. Nothing is recorded: lamp-ears keeps only its two-second
-//! classifier window in memory and no bus recorder is started (`LAMP_BUS_AUDIO` is not set); lamp-name keeps no sound at all.
+//! Turning the microphone on (the flag, or the browser's permission for the page) IS the developer's yes to hearing their own room and
+//! voice: the yes the product's code asks for is written inside the lamp's own folder (`DIR/consent/room-sounds.json`, [`give_yes`]),
+//! never under `/var/lib`, and lamp-ears is told where it is (`LAMP_EARS_ROOM_SOUNDS_FILE`, read only with `--device bus:mic1`). lamp-sim
+//! says once what is heard. Nothing is recorded: lamp-ears keeps only its two-second classifier window in memory and no bus recorder is
+//! started (`LAMP_BUS_AUDIO` is not set); lamp-name keeps no sound at all.
 //!
 //! The microphone lease is the voice's, as on a lamp: lamp-ears' privacy route (`no-slide`) opens the microphone only while
 //! `voice/privacy` says it is permitted. The real voice says it when it runs; with no key the stand-in voice says exactly the
 //! same lease (`voice.rs` `standing`: no slide, permitted, renewed every 10 ms) and nothing more, so the chain works keyless too.
-//! The switch needs a microphone: `--microphone` (the host's) or `--page` (the browser's); without one it is refused in words
-//! before anything starts. `--page-audio` alone (the container's try-it page) is not read.
 //!
 //! The weights are the product's own, fetched once on first use by `models::ensure` against `deploy/product/models.json`'s pins.
 use std::path::{Path, PathBuf};
 
-/// The switch.
-pub const SWITCH: &str = "LAMP_SOUNDS";
 pub const EARS: &str = "lamp-ears";
 pub const NAME: &str = "lamp-name";
 
@@ -28,34 +22,14 @@ pub const NAME: &str = "lamp-name";
 pub const YAMNET: [&str; 2] = ["yamnet.onnx", "yamnet.data"];
 pub const NAME_FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "name.onnx"];
 
-/// Whether the switch is on: exactly `on`.
-pub fn wanted(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the chain runs: asked for, or the variable unset on a kit lamp with its own page and both programs there.
-pub fn asked(value: Option<&str>, kit_with_page: bool, bin: &Path) -> bool {
-    wanted(value)
-        || (value.is_none()
-            && kit_with_page
-            && [EARS, NAME]
-                .iter()
-                .all(|program| bin.join(program).is_file()))
-}
-
-/// Why the chain cannot start with these options, or nothing.
-pub fn refusal(microphone: bool, bin: &Path) -> Option<String> {
-    if !microphone {
-        return Some(format!(
-            "{SWITCH}=on needs a microphone: start with --page (the browser's) or --microphone (this computer's)"
-        ));
-    }
+/// Why the chain cannot run here, or nothing: both programs beside lamp-sim.
+pub fn missing(bin: &Path) -> Option<String> {
     [EARS, NAME]
         .into_iter()
         .find(|program| !bin.join(program).is_file())
         .map(|program| {
             format!(
-                "{SWITCH}=on needs {program} in {} (build it: cargo build --release -p {program})",
+                "lamp-sim: room sounds and \"Hey Lamp\" are not heard: no {program} in {} (build it: cargo build --release -p {program})",
                 bin.display()
             )
         })
@@ -87,16 +61,7 @@ pub fn apply(launch: &Launch, command: &mut std::process::Command) {
 }
 
 /// The said-once line: what is heard and from which microphone.
-pub fn told(page: bool) -> String {
-    let microphone = if page {
-        "the browser's microphone, once its page turns it on"
-    } else {
-        "this computer's microphone"
-    };
-    format!(
-        "lamp-sim: room sounds (speech, music, laughter, door, footsteps, coughs, sneezes, sniffs, wheezes) and \"Hey Lamp\" are heard from {microphone}; nothing is kept ({SWITCH}=off stops it)"
-    )
-}
+pub const TOLD: &str = "lamp-sim: the microphone is on, so the room's sounds (speech, music, laughter, door, footsteps, and coughs, sneezes, sniffs, wheezes) and the name \"Hey Lamp\" are heard from it, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
 
 /// `lamp-ears --device bus:mic1` with the room-sound classes and the body sounds, on the lamp's bus, the no-slide route the real voice's lease rides.
 pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
@@ -116,7 +81,7 @@ pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
                 "LAMP_EARS_CLASSES_MODEL",
                 folder.join(YAMNET[0]).display().to_string(),
             ),
-            // The yes is the switch's, kept in the lamp's own folder.
+            // The yes is the microphone's, kept in the lamp's own folder.
             ("LAMP_EARS_ROOM_SOUNDS_FILE", yes.display().to_string()),
         ]
         .map(|(name, value)| (name.to_owned(), value))
@@ -157,7 +122,7 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
 }
 
 /// The developer's yes to room sounds, in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), as the product's
-/// readers read it (`lamp_msgs::consent`). Given by the switch, said at start, kept only in that folder. The file's path.
+/// readers read it (`lamp_msgs::consent`). Given by turning the microphone on, said at start, kept only in that folder. The file's path.
 pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -198,7 +163,7 @@ fn ensure_weights_through(
 /// The one line said when the weights cannot be had: what failed, what the lamp does without them, and how to try again.
 pub fn without_weights(why: &str) -> String {
     format!(
-        "lamp-sim: no room sounds this run: {why}. The lamp goes on without room sounds or the name; check the network (or the proxy) and start again to retry"
+        "lamp-sim: room sounds and \"Hey Lamp\" are off for this run: {why}. The lamp goes on without room sounds or the name; check the network (or the proxy) and start again to retry"
     )
 }
 
@@ -227,44 +192,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_exact_word_turns_it_on() {
-        assert!(wanted(Some("on")));
-        for other in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("1"),
-            Some("on "),
-        ] {
-            assert!(!wanted(other), "{other:?}");
-        }
-    }
-
-    #[test]
-    fn a_kit_lamp_with_its_page_hears_by_itself_only_with_both_programs() {
-        let bin = crate::test_root().join(format!("lamp-sim-asked-{}", std::process::id()));
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::write(bin.join(EARS), "").unwrap();
-        assert!(!asked(None, true, &bin), "lamp-name is missing");
-        std::fs::write(bin.join(NAME), "").unwrap();
-        assert!(asked(None, true, &bin));
-        assert!(!asked(None, false, &bin));
-        assert!(!asked(Some("off"), true, &bin));
-        assert!(asked(Some("on"), false, &bin));
-        let _ = std::fs::remove_dir_all(&bin);
-    }
-
-    #[test]
-    fn it_is_refused_in_words_without_a_microphone_or_the_binaries() {
+    fn it_runs_only_with_both_programs_beside_lamp_sim_and_says_which_is_missing() {
         let bin = crate::test_root().join(format!("lamp-sim-sounds-{}", std::process::id()));
         std::fs::create_dir_all(&bin).unwrap();
-        assert!(refusal(false, &bin).unwrap().contains("--microphone"));
-        assert!(refusal(true, &bin).unwrap().contains("lamp-ears"));
+        assert!(missing(&bin).unwrap().contains("lamp-ears"));
         std::fs::write(bin.join(EARS), "").unwrap();
-        assert!(refusal(true, &bin).unwrap().contains("lamp-name"));
+        assert!(missing(&bin).unwrap().contains("lamp-name"));
         std::fs::write(bin.join(NAME), "").unwrap();
-        assert_eq!(refusal(true, &bin), None);
+        assert_eq!(missing(&bin), None);
         let _ = std::fs::remove_dir_all(&bin);
     }
 
