@@ -392,6 +392,8 @@ struct VoicePlan {
     services_outside: bool,
     /// `--faces=...who`: the eyes' request socket the voice asks to remember, forget and say who is at the lamp (who_here.rs).
     who_socket: Option<PathBuf>,
+    /// The real ears and name run beside the lamp: `LAMP_SOUNDS=on` and their weights in hand.
+    sounds: bool,
 }
 
 impl VoicePlan {
@@ -459,8 +461,8 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::say_environment(&self.dir));
-        // `LAMP_SOUNDS=on`: lamp-name says the name on the bus, so the voice hears a call as the product's unit has it.
-        if lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref()) {
+        // With the sounds, lamp-name says the name on the bus, so the voice hears a call as the product's unit has it.
+        if self.sounds {
             launch.set.extend(lamp_sim::real_voice::name_environment());
         }
         if self.services_outside {
@@ -653,6 +655,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 region,
                 tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
                 services_outside: lamp_sim::real_voice::services_outside(args),
+                sounds,
                 who_socket: lamp_sim::faces::who_asked(args)
                     .then(|| lamp_sim::who_here::socket_of(dir)),
                 look_file: args
@@ -960,7 +963,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
-    let mut body = body_command(&bin, dir, &bus_root)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, sounds)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real lamp-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1197,7 +1200,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root).and_then(|mut c| c.spawn()) {
+                match body_command(&bin, dir, &bus_root, sounds).and_then(|mut c| c.spawn()) {
                     Ok(next) => {
                         body = next;
                         eprintln!("lamp-sim: lamp-body started again");
@@ -1274,7 +1277,7 @@ const GAZE: &str = "428,341";
 
 /// The real `lamp-body` on the simulated servo bus; its exit reports go to
 /// `DIR/body.log`, one after another.
-fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
+fn body_command(bin: &Path, dir: &Path, bus_root: &Path, sounds: bool) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
     // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
@@ -1359,10 +1362,8 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         &rustix::process::getuid().as_raw().to_string(),
     ]);
     command.args(["--reach-map-owner-self", "on"]);
-    // `LAMP_SOUNDS=on`: with the real lamp-name on the bus the body turns to a call, as the product unit has it.
-    command.args(lamp_sim::sounds::body_arguments(lamp_sim::sounds::wanted(
-        std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref(),
-    )));
+    // With the real lamp-name on the bus the body turns to a call, as the product unit has it.
+    command.args(lamp_sim::sounds::body_arguments(sounds));
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1566,7 +1567,13 @@ mod tests {
     fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
         let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let command = body_command(
+            Path::new("/nowhere"),
+            &dir,
+            Path::new("/nowhere/bus"),
+            false,
+        )
+        .unwrap();
         let env: std::collections::HashMap<_, _> = command
             .get_envs()
             .filter_map(|(key, value)| {

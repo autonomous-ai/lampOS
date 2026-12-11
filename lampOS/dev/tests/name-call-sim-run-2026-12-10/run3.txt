@@ -1,3 +1,0 @@
-call 1 at 2707661.35 s: body/gesture called none within 12 s
-call 2 at 2707684.35 s: body/gesture called began after 0.01 s
-call 3 at 2707695.36 s: body/gesture called began after 0.02 s

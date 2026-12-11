@@ -1,1 +1,0 @@
-call 1 at 2707574.56 s: body/gesture called began after 6.66 s
