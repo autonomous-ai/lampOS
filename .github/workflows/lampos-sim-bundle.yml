@@ -82,7 +82,8 @@ jobs:
         run: |
           cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge \
             -p lamp-actions -p lamp-phonon -p lamp-ears -p lamp-name -p lamp-tasks \
-            -p lamp-schedule -p lamp-expression -p lamp-controls --features lamp-tasks/sim-paths
+            -p lamp-schedule -p lamp-expression -p lamp-controls \
+            -p lamp-voice -p lamp-same-voice -p lamp-memory -p lamp-policy --features lamp-tasks/sim-paths
           cargo build --release --locked -p lamp-cloud --example forwarder
           cargo build --release --locked -p lamp-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit
@@ -140,5 +141,5 @@ jobs:
       - name: attach both bundles and their checksums
         working-directory: bundles
         run: |
-          for part in linux-x64 macos-arm64 mujoco; do sha256sum -c "lamp-sim-$part.tar.gz.sha256"; done
+          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do sha256sum -c "lamp-sim-$part.tar.gz.sha256"; done
           gh release upload "$TAG" lamp-sim-*.tar.gz lamp-sim-*.tar.gz.sha256 --clobber

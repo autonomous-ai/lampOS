@@ -27,6 +27,7 @@ case $url in
     [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
     grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
     name=${file%.tar.gz.sha256}
+    mkdir -p "$FAKE/../made/$name" # a part beside the bundle (voice, full) is made as it is asked for
     echo "lampos-kit-$version" > "$FAKE/../made/$name/from"
     tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
     if [ "$(cat "$FAKE/sum")" = good ]; then
@@ -44,6 +45,7 @@ esac
 CURL
 chmod +x "$work/bin/curl"
 printf '#!/bin/sh\n' > "$work/bin/sleep"; chmod +x "$work/bin/sleep" # the waits between tries
+printf '#!/bin/sh\nexit 1\n' > "$work/bin/uv"; chmod +x "$work/bin/uv" # no Python is set up here
 fetch() { # fetch SUM [OPTION...]: runs the script as `curl | bash` does, with a fresh cache
   rm -rf "$work/home"; mkdir -p "$work/home"
   printf '%s' "$1" > "$work/fake/sum"
@@ -59,7 +61,7 @@ ran() { printf '%s\n' "$1" | tail -1; }
 said=$(fetch good) || fail "the highest release with a bundle" "$said"
 [ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
 # The browser page is on unless turned off; --no-page is the script's own and lamp-sim is not given it.
-given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* //p'; }
+given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* --log [^ ]* //p'; }
 [ "$(given "$said")" = "--kit --page" ] || fail "the page by default" "$said"
 said=$(fetch good --no-page --listen "127.0.0.1:1 x") || fail "--no-page" "$said"
 [ "$(given "$said")" = "--kit --listen 127.0.0.1:1 x" ] || fail "--no-page" "$said"
@@ -73,21 +75,36 @@ case $said in *"could not download"*) ;; *) fail "download never finished" "$sai
 rm "$work/fake/drops"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
+# The terminal's few lines: the rest is in the lamp's log.
+logged() { cat "$work/home/.lampsim/native/sim.log"; }
 # A bundle with the forwarder runs with --agent: no relay key, nothing fetched; with one, the agent's
 # parts are fetched first, and a fetch that fails (here: no Node to download) still starts the lamp.
 cp "$work/made/$name/lamp-sim" "$work/lamp-sim.plain"
 cat > "$work/made/$name/lamp-sim" <<'SIM'
 #!/bin/sh
 [ "$1" != voice-keys ] || { echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
-echo "ran with ${3:-} ${4:-} ${5:-}"
+shift 4
+echo "ran with $*"
 SIM
 printf '#!/bin/sh\n' > "$work/made/$name/lamp-forwarder"; chmod +x "$work/made/$name/lamp-forwarder"
 mkdir -p "$work/made/$name/agent/openclaw"; echo '{}' > "$work/made/$name/agent/openclaw/package-lock.json"
 said=$(fetch good) || fail "an agent bundle with no key" "$said"
 [ "$(ran "$said")" = "ran with --kit --page --agent" ] || fail "--agent" "$said"
 case $said in *"fetching the agent"*) fail "fetched with no key" "$said" ;; esac
+case $said in *"no relay key"*"not words"*) ;; *) fail "no key is not said" "$said" ;; esac
 said=$(FAKE_RELAY="set (file)" fetch good) || fail "a failed agent fetch stopped the lamp" "$said"
-case $said in *"fetching the agent, once"*"could not be fetched"*"ran with --kit --page --agent"*) ;; *) fail "a failed agent fetch" "$said" ;; esac
+# With a key: the voice's own download, the real voice asked for, and the agent fetched beside the lamp, never before it.
+case $said in *"ran with --kit --page --agent --real-voice=second"*) ;; *) fail "the real voice with a key" "$said" ;; esac
+case $said in *"could not be fetched"*) ;; *) fail "a failed agent fetch is not said" "$said" ;; esac
+case $(logged) in *"fetching the agent, once"*) ;; *) fail "the agent's fetch is not logged" "$(logged)" ;; esac
+case $said in *"fetching the agent"*|*"downloading"*) fail "the terminal is noisy" "$said" ;; esac
+said=$(fetch good --verbose) || fail "--verbose" "$said"
+case $said in *"downloading the virtual lamp"*) ;; *) fail "--verbose says everything" "$said" ;; esac
+said=$(FAKE_RELAY="set (file)" fetch good --page=9) || fail "--page=PORT" "$said"
+case $said in *"ran with "*"--real-voice=second"*) ;; *) fail "--page=PORT keeps the voice" "$said" ;; esac
+# --full also takes memory and the policy.
+said=$(fetch good --full 2>&1) || fail "--full" "$said"
+case $said in *"ran with --kit --page --agent --full"*) ;; *) fail "--full" "$said" ;; esac
 mv "$work/lamp-sim.plain" "$work/made/$name/lamp-sim"
 rm -r "$work/made/$name/lamp-forwarder" "$work/made/$name/agent"
 # GitHub failing is said, never read as "no bundle here" and an older one run.

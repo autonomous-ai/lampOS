@@ -146,13 +146,15 @@ fn refused_off_linux() -> String {
 
 /// Why the voice cannot be started with these flags and this bin folder, said before anything starts.
 pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
-    if !cfg!(target_os = "linux") {
+    // The browser as the microphone (`--page-audio`, `--page`): no host microphone is opened, so the Mac's rule is not in play.
+    let page = args
+        .iter()
+        .any(|arg| arg == "--page-audio" || arg == "--page" || arg.starts_with("--page="));
+    let host = args.iter().any(|arg| arg == "--microphone");
+    if !cfg!(target_os = "linux") && (host || !page) {
         return Err(refused_off_linux());
     }
-    if !args
-        .iter()
-        .any(|arg| arg == "--microphone" || arg == "--page-audio")
-    {
+    if !host && !page {
         return Err(format!(
             "{FLAG} needs --microphone (the host's) or --page-audio (the page's): the voice hears the room through a microphone on the lamp's bus"
         ));

@@ -85,6 +85,7 @@ pub mod phonon_run;
 pub mod phonon_say;
 pub mod pose;
 pub mod pty;
+pub mod quiet;
 pub mod reach;
 pub mod real_voice;
 pub mod ring;

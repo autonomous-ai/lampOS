@@ -42,16 +42,22 @@ get() {
   return 1
 }
 
+# The version of Node and of OpenClaw's tree the bundle at $1/agent asks for.
+node=24.22.2
+agent_stamp() { echo "$node-$(sum_of "$1/openclaw/package-lock.json")"; }
+# Whether the agent is installed as this bundle asks.
+agent_in() { [ -x "$cache/agent/node_modules/.bin/openclaw" ] && [ "$(cat "$cache/agent/stamp" 2>/dev/null)" = "$(agent_stamp "$1/agent")" ]; }
+
 # The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
 # start until it installs.
 agent_parts() {
-  local from=$1/agent to=$cache/agent node=24.22.2 os sha stamp
+  local from=$1/agent to=$cache/agent os sha stamp
   case $platform in
     linux-x64) os=linux-x64 sha=361718c444e49af2ca5a110c83ba6a8901143f23ab285ebbef0341f391f482a9 ;;
     macos-arm64) os=darwin-arm64 sha=aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a ;;
   esac
-  stamp=$node-$(sum_of "$from/openclaw/package-lock.json")
+  stamp=$(agent_stamp "$from")
   if [ "$(cat "$to/stamp" 2>/dev/null)" != "$stamp" ]; then
     echo "native-sim: fetching the agent, once: OpenClaw and its Node, about 900 MB in $to" >&2
     rm -rf "${to:?}" && mkdir -p "$to/node" \
@@ -70,17 +76,49 @@ agent_parts() {
   fi
 }
 
+# A line for the person: on the terminal, and in the log.
+tell() {
+  echo "$1" >&3
+  [ -z "${log:-}" ] || echo "$1" >&2
+}
+
+# The release a downloaded bundle came from (nothing for a bundle given as a file).
+release_of() {
+  local from
+  case $1 in
+    "$2"/*)
+      from=$(basename "$(dirname "$1")")
+      case $from in [0-9]*) from=lampos-kit-$from ;; esac
+      echo "https://github.com/$repo/releases/download/$from" ;;
+  esac
+}
+
+# extra PART WHAT: a heavier part of the lamp, its own download beside the bundle (lamp-sim-PART-OS.tar.gz), unpacked into the bundle's folder.
+extra() {
+  local asset=lamp-sim-$1-$platform file from want
+  file=$(dirname "$bundle")/$asset.tar.gz
+  from=$(release_of "$bundle" "$cache")
+  if [ -n "$from" ]; then
+    curl -fsSL --retry 3 -o "$file.sha256" "$from/$asset.tar.gz.sha256" \
+      || { tell "native-sim: no $asset on this release: $2 is not in this run"; return 1; }
+  fi
+  [ -f "$file.sha256" ] || { tell "native-sim: no $asset.tar.gz beside $bundle: $2 is not in this run"; return 1; }
+  want=$(cut -d' ' -f1 < "$file.sha256")
+  if [ -n "$from" ] && { [ ! -f "$file" ] || [ "$(sum_of "$file")" != "$want" ]; }; then
+    echo "native-sim: downloading $2" >&2
+    get "$from/$asset.tar.gz" "$file" || { tell "native-sim: could not download $asset: $2 is not in this run"; return 1; }
+  fi
+  [ -f "$file" ] && [ "$(sum_of "$file")" = "$want" ] \
+    || { rm -f "$file"; tell "native-sim: $asset does not match its .sha256: $2 is not in this run"; return 1; }
+  tar -C "$cache/bin/$name" -xzf "$file"
+}
+
 # `--mujoco`: the world and its model (lamp-sim-mujoco.tar.gz, beside the bundle on its release) and a Python of its own with the pinned,
 # hashed packages. Sets mujoco_world and mujoco_python; says why and returns 1 if it cannot be had.
 mujoco_ready() {
-  local bundle=$1 cache=$2 asset want from=
+  local bundle=$1 cache=$2 asset want from
   asset=$(dirname "$bundle")/lamp-sim-mujoco.tar.gz
-  case $bundle in
-    "$cache"/*)
-      from=$(basename "$(dirname "$bundle")")
-      case $from in [0-9]*) from=lampos-kit-$from ;; esac
-      from=https://github.com/$repo/releases/download/$from ;;
-  esac
+  from=$(release_of "$bundle" "$cache")
   if [ -n "$from" ]; then
     curl -fsSL -o "$asset.sha256" "$from/lamp-sim-mujoco.tar.gz.sha256" \
       || { echo "native-sim: could not fetch the MuJoCo world's checksum from $from" >&2; return 1; }
@@ -100,7 +138,7 @@ mujoco_ready() {
   uv=$(command -v uv) || uv=$cache/uv/uv
   if [ ! -x "$uv" ]; then
     echo "native-sim: installing uv (https://docs.astral.sh/uv/) into $cache/uv, for the world's Python" >&2
-    curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$cache/uv" sh >&2 || { echo "native-sim: uv did not install" >&2; return 1; }
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$cache/uv" sh >>"${log:-/dev/stderr}" 2>&1 || { echo "native-sim: uv did not install" >&2; return 1; }
     uv=$cache/uv/uv
   fi
   venv=$cache/mujoco/venv-$(sum_of "$mujoco_world/requirements.lock" | cut -c1-12)
@@ -108,8 +146,8 @@ mujoco_ready() {
   if [ ! -f "$venv/ready" ]; then
     echo "native-sim: setting up the world's Python and packages, once (about 40 MB, more if a Python must be fetched)" >&2
     rm -rf "${venv:?}"
-    "$uv" venv --quiet --python 3.12 "$venv" >&2 \
-      && VIRTUAL_ENV=$venv "$uv" pip install --quiet --require-hashes -r "$mujoco_world/requirements.lock" >&2 \
+    "$uv" venv --quiet --python 3.12 "$venv" >>"${log:-/dev/stderr}" 2>&1 \
+      && VIRTUAL_ENV=$venv "$uv" pip install --quiet --require-hashes -r "$mujoco_world/requirements.lock" >>"${log:-/dev/stderr}" 2>&1 \
       && : > "$venv/ready" || { echo "native-sim: the world's Python packages did not install" >&2; return 1; }
   fi
 }
@@ -124,15 +162,34 @@ name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
 # A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
+full= # `--full`: also the MuJoCo body, memory and the policy
 mujoco=
 from_tag=
 options=()
 while [ $# -gt 0 ]; do
-  case $1 in --from=*) from_tag=${1#--from=}; shift; continue ;; esac
+  case $1 in --from=*) from_tag=${1#--from=}; shift; continue ;; --full) full=yes mujoco=yes; shift; continue ;; esac
   if [ "$1" = --mujoco ] && { [ $# -eq 1 ] || [ "${2#--}" != "$2" ]; }; then mujoco=yes; else options+=("$1"); fi
   shift
 done
 set -- ${options[@]+"${options[@]}"}
+# The terminal says only what a person needs; everything else goes to the lamp's log (`--verbose` prints it all instead).
+echo "native-sim: starting the simulated lamp (a first start downloads it)…" >&2
+dir=$HOME/.lampsim/native
+mkdir -p -m 700 "$HOME/.lampsim" "$dir"
+log=$dir/sim.log
+[ ! -f "$log" ] || mv "$log" "$log.old"
+for _ in "$@"; do
+  option=$1; shift
+  if [ "$option" = --verbose ]; then log=; else set -- "$@" "$option"; fi
+done
+exec 3>&2
+if [ -n "$log" ]; then
+  : >"$log"
+  chmod 600 "$log"
+  exec 2>>"$log"
+  # An end before lamp-sim takes over is one line on the terminal.
+  trap 'status=$?; [ $status = 0 ] || { last=$(tail -n 1 "$log"); echo "native-sim: the lamp did not start: ${last#native-sim: } (log: $log)" >&3; }' EXIT
+fi
 
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift
@@ -182,18 +239,19 @@ fi
 mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
 tar -C "$cache/bin" -xzf "$bundle"
-mkdir -p -m 700 "$HOME/.lampsim"
 if [ -n "$mujoco" ]; then
   if mujoco_ready "$bundle" "$cache"; then
     set -- "$@" --mujoco-world "$mujoco_world" --mujoco-python "$mujoco_python"
   else
-    echo "native-sim: --mujoco is OFF for this run (above): the lamp starts with its plain body" >&2
+    tell "native-sim: --mujoco is OFF for this run${log:+ (why: $log)}: the lamp starts with its plain body"
   fi
 fi
 kit=--kit
 page=--page # the browser as the lamp's camera, microphone and speaker; lamp-sim prints its link
+mic= # the person gave a microphone of their own choosing
 for _ in "$@"; do
   option=$1; shift
+  case $option in --page | --page=* | --page-audio) mic=yes ;; --microphone) [ "$(uname -s)" != Linux ] || mic=yes ;; esac
   case $option in
     --no-page) page=; continue ;; # this script's own, not lamp-sim's
     --kit | --kit=*) kit= ;;
@@ -201,17 +259,36 @@ for _ in "$@"; do
   esac
   set -- "$@" "$option"
 done
+if [ -n "$full" ] && extra full "memory and the policy (about 13 MB)"; then
+  set -- "$@" --full
+fi
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
-# A bundle with the forwarder has the agent; with no relay key lamp-sim says so and stands in.
+# Talking: with a relay key, the lamp's real voice (its own download) and, in the background so it never delays the start, the agent.
+# A bundle with the forwarder has the agent; with no relay key lamp-sim stands in.
 agent=
+voice=
 if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   agent=--agent
   # voice-keys names which keys are set, never a value.
   if "$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null | grep -q '^relay\.key: set'; then
-    agent_parts "$cache/bin/$name" || echo "native-sim: the agent could not be fetched ($cache/agent/npm.log); the stand-in answers" >&2
+    if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
+      voice=--real-voice=second
+    fi
+    rm -f "$cache/agent.fetching"
+    # Marked as coming only when it is not in yet.
+    agent_in "$cache/bin/$name" || (
+      sleep 1 # its mark is written first
+      agent_parts "$cache/bin/$name" || tell "native-sim: the agent could not be fetched ($cache/agent/npm.log)"
+      rm -f "$cache/agent.fetching"
+    ) >>"${log:-/dev/stderr}" 2>&1 &
+    agent_in "$cache/bin/$name" || echo $! > "$cache/agent.fetching"
+  else
+    tell "native-sim: no relay key: the lamp hears \"Hey Lamp\" and room sounds, not words ($cache/bin/$name/lamp-sim keys set relay)"
   fi
 fi
-exec "$cache/bin/$name/lamp-sim" run "$HOME/.lampsim/native" ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} "$@"
+trap - EXIT
+exec 2>&3 3>&- # lamp-sim keeps the terminal for its few lines
+exec "$cache/bin/$name/lamp-sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
 }
 
 main "$@"

@@ -30,6 +30,18 @@ done
 "$bin/lamp-update" product-skills --skills "$repo/skills" --out "$work/$name/builtin-skills"
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && { sha256sum "$name.tar.gz" 2>/dev/null || shasum -a 256 "$name.tar.gz"; } > "$name.tar.gz.sha256")
+# The heavier parts, each its own download (native-sim.sh): the real voice, fetched when a key is set; memory and the policy, with --full.
+pack() {
+  local asset=lamp-sim-$1-$2 part
+  shift 2
+  mkdir "$work/$asset"
+  for part in "$@"; do cp "$bin/$part" "$work/$asset/"; strip "$work/$asset/$part"; done
+  tar -C "$work/$asset" -czf "$out/$asset.tar.gz" "$@"
+  (cd "$out" && { sha256sum "$asset.tar.gz" 2>/dev/null || shasum -a 256 "$asset.tar.gz"; } > "$asset.tar.gz.sha256")
+}
+platform=${name#lamp-sim-}
+pack voice "$platform" lamp-voice lamp-same-voice
+pack full "$platform" lamp-memory lamp-policy
 
 # The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)
 mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"
