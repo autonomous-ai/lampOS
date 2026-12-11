@@ -62,7 +62,8 @@ jobs:
         run: python -m pip install -e lampOS/dev/python
       - name: start the virtual lamp
         run: |
-          nohup bash lampOS/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
+          # Phonon off here: this run compares timings with a real lamp's recordings, and a fresh start would still be downloading the voice.
+          LAMPOS_PHONON=off nohup bash lampOS/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
           python - <<'EOF'
           import sys, time, lamp
           for _ in range(120):
