@@ -18,7 +18,7 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, decide_more,
-    more_shadowed, opening, ruled, ruled_late,
+    more_shadowed, opening, ruled, ruled_late, turn_read_said,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -188,11 +188,41 @@ impl Ruler {
         if self.kept.private.load(Ordering::SeqCst) {
             return;
         }
-        let due = {
+        let (due, turn_reads) = {
             let mut ruled = self.ruled();
             ruled.sound(request, samples, end_us);
-            ruled.due(&self.kept.bars, Instant::now())
+            let due = ruled.due(&self.kept.bars, Instant::now());
+            (due, ruled.take_turn_reads())
         };
+        say_turn_reads(request, &turn_reads);
+        self.send(&listen, request, due);
+    }
+
+    /// The voice sent the last of `request`'s sound, its line's end: a
+    /// wake segment its sound never held whole is sent for its read from
+    /// the turn's own sound, now, before the turn is retired
+    /// ([`super::name_rule::TURN_AFTER_US`]). Within a tokio runtime.
+    pub fn ended(&self, services: &Arc<dyn Services>, request: u64) {
+        self.ended_heard_by(|| services.listen_in(None), request);
+    }
+
+    /// [`Self::ended`], each second read on the stream `listen` opens.
+    pub fn ended_heard_by(&self, listen: impl Fn() -> Listening, request: u64) {
+        if self.kept.private.load(Ordering::SeqCst) {
+            return;
+        }
+        let (due, turn_reads) = {
+            let mut ruled = self.ruled();
+            let due = ruled.ended(request, &self.kept.bars, Instant::now());
+            (due, ruled.take_turn_reads())
+        };
+        say_turn_reads(request, &turn_reads);
+        self.send(&listen, request, due);
+    }
+
+    /// Each of `due`'s segments sent for its second read as `request`'s,
+    /// on a stream `listen` opens: its result goes back to the rule.
+    fn send(&self, listen: &impl Fn() -> Listening, request: u64, due: Vec<(u64, Vec<i16>)>) {
         for (segment, sound) in due {
             let listening = listen();
             let kept = Arc::clone(&self.kept);
@@ -431,6 +461,14 @@ impl Ruler {
     pub fn missed(&self) -> (u64, u64) {
         let ruled = self.ruled();
         (ruled.late, ruled.failed)
+    }
+}
+
+/// Each read of a turn's own sound sent for `request`, said in the
+/// journal ([`turn_read_said`]).
+fn say_turn_reads(request: u64, turn_reads: &[(u64, u64)]) {
+    for (_, held_ms) in turn_reads {
+        eprintln!("{}", turn_read_said(request, *held_ms));
     }
 }
 
@@ -963,6 +1001,49 @@ mod tests {
         ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 5], 16_500_000);
         ruler.words(7, line);
         ruler
+    }
+
+    /// Play 39's shape through the ruler (#9697): the call's turn holds
+    /// 0.81 s around the hearing and ends before its window does. Its
+    /// line's end sends the turn's own 0.81 s, the line waits for the read
+    /// and is a call by it. A turn retired before its end sends nothing
+    /// (Reviewer-three's P2 on #9732).
+    #[tokio::test(start_paused = true)]
+    async fn play_39s_call_is_read_from_its_turn_at_the_lines_end() {
+        let run = |retired: bool| {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let listen = fake(Some("Hey Lamp."), 300, &taken);
+            let ruler = Ruler::unread(Bars::FROZEN);
+            ruler.step(10_500_000, 0.45);
+            ruler.step(10_580_000, 0.62);
+            ruler.sound_heard_by(&listen, 7, &vec![3; 16 * 810], 10_900_000);
+            if retired {
+                ruler.retire(7);
+            }
+            ruler.ended_heard_by(&listen, 7);
+            ruler.words(7, "What time is it?");
+            drop(listen);
+            (ruler, taken)
+        };
+        let (ruler, taken) = run(false);
+        let began = tokio::time::Instant::now();
+        ruler.settle(7, 10_000_000).await;
+        let waited = began.elapsed();
+        assert!(
+            waited >= Duration::from_millis(300) && waited < Duration::from_millis(340),
+            "{waited:?}"
+        );
+        assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), 16 * 810);
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
+        assert_eq!(ruler.missed(), (0, 0));
+
+        let (ruler, taken) = run(true);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(taken.lock().unwrap().is_empty(), "retired");
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.62, Err(Refused::NoPath)))
+        );
     }
 
     /// Play 128's shape. Off, as on the lamp: with no step in the line's

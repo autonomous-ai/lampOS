@@ -82,6 +82,18 @@ impl LateRule {
     }
 }
 
+/// A wake segment whose window its turn's sound never holds whole is read
+/// from that turn's own sound as far as it goes ([`Ruled::turn_due`]): from
+/// the window's start or the turn's, whichever is later, to the window's
+/// end plus this, or the turn's end, if 0.6 s or more. Without it such a
+/// segment was never read: on lamp-dbda's w of 10 Dec, play 39's turn ended
+/// 0.05 s before its window did and play 281's began 0.04 s after the
+/// hearing, so neither call had a second read, and each was missed
+/// (#9697). Only the turn in hand's sound, which the voice already sends to
+/// the speech to text, and only before the turn is retired: nothing more
+/// leaves the lamp. No switch: new work ships on (the owner, 11 Dec).
+pub const TURN_AFTER_US: u64 = 1_000_000;
+
 /// With the two more steps, a line whose own words open with a greeting and
 /// another name is a call from this score ([`Path::LineAnother`]).
 ///
@@ -716,6 +728,14 @@ pub fn ruled(
     )
 }
 
+/// The journal's line for a read of a turn's own sound
+/// ([`TURN_AFTER_US`]): its request and how much sound it held. No word.
+pub fn turn_read_said(request: u64, held_ms: u64) -> String {
+    format!(
+        "lamp-voice second: request {request}: name words turn read: sent held_ms={held_ms}, the turn's own sound, its window not whole ({ENVIRONMENT})"
+    )
+}
+
 /// Scores are kept this long: a line's window and a read's wait are inside it.
 pub const STEPS_KEPT_US: u64 = 20_000_000;
 /// A step at the segment's bar after this long with none there begins a new
@@ -847,6 +867,12 @@ pub struct Ruled {
     /// Turns through this request are over or were stopped: no sound of
     /// theirs is kept or read again.
     retired_through: u64,
+    /// Wake segments whose window the turn in hand began inside: its own
+    /// sound may still be read for them ([`Self::turn_due`]).
+    clipped: std::collections::VecDeque<u64>,
+    /// Reads of a turn's own sound sent and not yet said in the journal:
+    /// each segment's start and how much sound it held, in ms.
+    turn_reads: Vec<(u64, u64)>,
     /// Second reads that came too late, and that failed.
     pub late: u64,
     pub failed: u64,
@@ -885,6 +911,8 @@ impl Ruled {
         if self.sound_of != Some(request) {
             self.sound.clear();
             self.sound_of = Some(request);
+            // The turn whose start cut them is over: its own sound is gone.
+            self.clipped.clear();
         }
         self.sound.extend(samples.iter().copied());
         let over = self.sound.len().saturating_sub(SOUND_KEPT);
@@ -926,14 +954,128 @@ impl Ruled {
                 .unwrap_or(0.0);
             let at = |us: u64| (us.saturating_sub(sound_from_us) * 16 / 1_000) as usize;
             let (first, last) = (at(from.max(sound_from_us)), at(to).min(self.sound.len()));
-            if !reads_the_segment(best, bars) || last.saturating_sub(first) < SEGMENT_LEAST {
+            if !reads_the_segment(best, bars) {
+                *reading = Reading::Done(Read::None);
+                continue;
+            }
+            if last.saturating_sub(first) < SEGMENT_LEAST {
+                // The turn began inside the window, so it holds too little of
+                // it: the segment waits for its own sound past the window
+                // ([`Self::turn_due`]).
+                if !self.sound.is_empty() && sound_from_us > from && sound_from_us < to {
+                    if !self.clipped.contains(segment) {
+                        if self.clipped.len() == READINGS_KEPT {
+                            self.clipped.pop_front();
+                        }
+                        self.clipped.push_back(*segment);
+                    }
+                    continue;
+                }
                 *reading = Reading::Done(Read::None);
                 continue;
             }
             out.push((*segment, self.sound.range(first..last).copied().collect()));
             *reading = Reading::Sent(now, self.sound_of.unwrap_or(0));
         }
+        out.extend(self.turn_due(bars, now, false));
         out
+    }
+
+    /// The voice sent the last of `request`'s sound (its line's end): the
+    /// wake segments its sound never held whole are read from what it
+    /// holds, now, while the turn is still in hand ([`TURN_AFTER_US`]).
+    /// Nothing for a turn not in hand or retired.
+    pub fn ended(
+        &mut self,
+        request: u64,
+        bars: &Bars,
+        now: std::time::Instant,
+    ) -> Vec<(u64, Vec<i16>)> {
+        if self.sound_of != Some(request) || request <= self.retired_through {
+            return Vec::new();
+        }
+        self.turn_due(bars, now, true)
+    }
+
+    /// The reads of a turn's own sound ([`TURN_AFTER_US`]): each wake
+    /// segment the turn in hand began inside the window of, once its sound
+    /// reaches [`TURN_AFTER_US`] past the window or the turn ends; and at
+    /// the turn's end (`ended`), each whose hearing it holds but whose
+    /// window it ended before. Each is read from the turn's own sound, from
+    /// the window's start or the turn's, whichever is later, to the
+    /// window's end plus [`TURN_AFTER_US`] or the turn's end, if 0.6 s or
+    /// more and its hearing is not sure already; the rule waits for it and
+    /// takes it as the segment's read.
+    pub fn turn_due(
+        &mut self,
+        bars: &Bars,
+        now: std::time::Instant,
+        ended: bool,
+    ) -> Vec<(u64, Vec<i16>)> {
+        let mut out = Vec::new();
+        let Some(of) = self.sound_of else {
+            return out;
+        };
+        if self.sound.is_empty() {
+            return out;
+        }
+        let sound_us = self.sound.len() as u64 * 1_000_000 / 16_000;
+        let sound_from_us = self.sound_end_us.saturating_sub(sound_us);
+        let mut segments: Vec<u64> = self.clipped.iter().copied().collect();
+        if ended {
+            segments.extend(
+                self.readings
+                    .iter()
+                    .filter(|(segment, reading)| {
+                        let to = segment.saturating_add(SEGMENT_AFTER_US);
+                        *reading == Reading::Waiting
+                            && self.sound_end_us < to
+                            && *segment < self.sound_end_us
+                            && sound_from_us < to
+                            && !self.clipped.contains(segment)
+                    })
+                    .map(|(segment, _)| *segment),
+            );
+        }
+        for segment in segments {
+            let (from, to) = (
+                segment.saturating_sub(SEGMENT_BEFORE_US),
+                segment.saturating_add(SEGMENT_AFTER_US),
+            );
+            let until = to.saturating_add(TURN_AFTER_US);
+            if !ended && self.sound_end_us < until {
+                continue;
+            }
+            self.clipped.retain(|clipped| *clipped != segment);
+            let Some(at_reading) = self
+                .readings
+                .iter()
+                .position(|(of, reading)| *of == segment && *reading == Reading::Waiting)
+            else {
+                continue;
+            };
+            let best = self
+                .steps
+                .best(segment.saturating_sub(LINE_AFTER_US), to)
+                .unwrap_or(0.0);
+            let at = |us: u64| (us.saturating_sub(sound_from_us) * 16 / 1_000) as usize;
+            let (first, last) = (at(from.max(sound_from_us)), at(until).min(self.sound.len()));
+            let held = last.saturating_sub(first);
+            if reads_the_segment(best, bars) && held >= SEGMENT_LEAST {
+                out.push((segment, self.sound.range(first..last).copied().collect()));
+                self.readings[at_reading].1 = Reading::Sent(now, of);
+                self.turn_reads.push((segment, held as u64 / 16));
+            } else {
+                self.readings[at_reading].1 = Reading::Done(Read::None);
+            }
+        }
+        out
+    }
+
+    /// The reads of a turn's own sound sent since last asked: each
+    /// segment's start and the sound it held, in ms. For the journal.
+    pub fn take_turn_reads(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.turn_reads)
     }
 
     /// The second read of the segment begun at `segment_us` ended as `read`.
@@ -962,6 +1104,7 @@ impl Ruled {
         if in_hand {
             self.sound.clear();
             self.sound_of = None;
+            self.clipped.clear();
         }
         for (_, reading) in &mut self.readings {
             match reading {
@@ -2127,6 +2270,130 @@ mod tests {
             ruled.rule(10_000_000, Some(&long), &B),
             Some((0.62, Ok(Path::Segment), Read::Back(opening("Hey Lamp"))))
         );
+    }
+
+    /// A rule with a hearing whose wake segment begins at 10.5 s (its window
+    /// 9.1 to 10.95 s).
+    fn turn_heard() -> Ruled {
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.45, 0.62, 0.55]);
+        ruled
+    }
+
+    /// Play 39's shape on lamp-dbda's w of 10 Dec (#9697): the call's turn
+    /// ran from 0.41 s before the hearing to 0.40 s after it, 0.05 s short
+    /// of its window's end, so its segment was never read and the call was
+    /// missed. Now the turn's own 0.81 s is read at its end, before it is
+    /// retired, and the line waits for it and is ruled by it.
+    #[test]
+    fn play_39s_turn_that_ends_short_of_its_window_is_read_at_its_end() {
+        let now = std::time::Instant::now();
+        let long = opening("What time is it?");
+        let call = Read::Back(opening("Hey Lamp"));
+        let sound = |ruled: &mut Ruled| {
+            ruled.sound(4, &vec![7; 16 * 810], 10_900_000);
+            ruled.due(&B, now)
+        };
+
+        let mut ruled = turn_heard();
+        assert!(sound(&mut ruled).is_empty(), "not whole: waits");
+        assert_eq!(ruled.waits_until(10_000_000, Some(&long), &B), None);
+        assert!(ruled.ended(3, &B, now).is_empty(), "not the turn in hand");
+        let due = ruled.ended(4, &B, now);
+        assert_eq!(due.len(), 1);
+        assert_eq!((due[0].0, due[0].1.len()), (10_500_000, 16 * 810));
+        assert_eq!(ruled.take_turn_reads(), [(10_500_000, 810)]);
+        assert!(ruled.take_turn_reads().is_empty(), "said once");
+        assert!(ruled.ended(4, &B, now).is_empty(), "once");
+        assert_eq!(
+            ruled.waits_until(10_000_000, Some(&long), &B),
+            Some(now + SEGMENT_WAIT)
+        );
+        ruled.back(10_500_000, call);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&long), &B),
+            Some((0.62, Ok(Path::Segment), call))
+        );
+
+        // A turn retired first, or holding under 0.6 s, is never read.
+        let mut ruled = turn_heard();
+        assert!(sound(&mut ruled).is_empty());
+        ruled.retire(4);
+        assert!(ruled.ended(4, &B, now).is_empty());
+        let mut ruled = turn_heard();
+        ruled.sound(4, &vec![7; 16 * 500], 10_900_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert!(ruled.ended(4, &B, now).is_empty());
+        assert!(ruled.take_turn_reads().is_empty());
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&long), &B),
+            Some((0.62, Err(Refused::NoPath), Read::None))
+        );
+    }
+
+    /// Play 281's shape (#9697): the call's turn began 0.04 s after the
+    /// hearing and ran to 0.77 s after it, so it held 0.41 s of the window,
+    /// under 0.6 s: never read. Now the turn's own sound is read: at its
+    /// end, from its start; or, if it goes on, to 1 s past the window.
+    #[test]
+    fn play_281s_turn_begun_after_its_hearing_is_read_on_its_own_sound() {
+        let now = std::time::Instant::now();
+        let long = opening("What time is it?");
+        let call = Read::Back(opening("Hey Lamp"));
+        let begun = |ruled: &mut Ruled| {
+            ruled.sound(4, &vec![7; 16 * 410], 10_950_000);
+            ruled.due(&B, now)
+        };
+
+        // The turn ends 0.77 s past the hearing: read at its end.
+        let mut ruled = turn_heard();
+        assert!(begun(&mut ruled).is_empty());
+        ruled.sound(4, &vec![7; 16 * 320], 11_270_000);
+        assert!(ruled.due(&B, now).is_empty(), "not 1 s past the window");
+        let due = ruled.ended(4, &B, now);
+        assert_eq!((due.len(), due[0].1.len()), (1, 16 * 730));
+        ruled.back(10_500_000, call);
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&long), &B),
+            Some((0.62, Ok(Path::Segment), call))
+        );
+
+        // The turn goes on: read 1 s past the window's end (11.95 s), once,
+        // and not again at its end.
+        let mut ruled = turn_heard();
+        assert!(begun(&mut ruled).is_empty());
+        ruled.sound(4, &vec![7; 16 * 1_000], 11_950_000);
+        let due = ruled.due(&B, now);
+        assert_eq!((due.len(), due[0].1.len()), (1, 16 * 1_410));
+        assert!(ruled.ended(4, &B, now).is_empty(), "once");
+
+        // A new turn's sound before its end: the cut turn's sound is gone,
+        // and the segment is not read from the new turn's.
+        let mut ruled = turn_heard();
+        assert!(begun(&mut ruled).is_empty());
+        ruled.sound(5, &vec![7; 16 * 2_000], 13_000_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert!(ruled.ended(5, &B, now).is_empty());
+        assert!(ruled.take_turn_reads().is_empty());
+    }
+
+    #[test]
+    fn a_turn_read_is_said_with_no_word() {
+        assert_eq!(
+            turn_read_said(281, 730),
+            "lamp-voice second: request 281: name words turn read: sent held_ms=730, the turn's own sound, its window not whole (LAMP_NAME_WORDS)"
+        );
+    }
+
+    /// A sure hearing is never read, by the turn's own sound either.
+    #[test]
+    fn a_sure_hearing_is_not_read_from_its_turn() {
+        let now = std::time::Instant::now();
+        let mut ruled = Ruled::default();
+        heard(&mut ruled, 10_500_000, &[0.45, 0.9995]);
+        ruled.sound(4, &vec![7; 16 * 810], 10_900_000);
+        assert!(ruled.due(&B, now).is_empty());
+        assert!(ruled.ended(4, &B, now).is_empty());
     }
 
     /// How far a read's first two words are from the call, in letter edits
