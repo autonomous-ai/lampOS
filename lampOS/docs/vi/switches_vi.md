@@ -123,6 +123,15 @@ riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi 
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
 ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
 
+Mỗi lần đọc lại được ghi vào nhật ký cùng cách nó kết thúc và sau bao nhiêu ms
+kể từ lúc được yêu cầu (`name words second read: back class=… words=… at …
+ms`, chỉ lớp và số đếm). Một lần đọc quá thời gian chờ 3 giây được quyết là
+trễ, không gửi thêm âm nào, và vẫn được nghe thêm tối đa 7 giây
+(`name_rule::LATE_READ_MEASURED_FOR`) chỉ để ghi nó trễ bao lâu và thuộc lớp
+nào (`late past 3000 ms, then … at … ms, measured only`); điều đó không đổi
+quyết định nào (#9697: 2 trong 80 lần đọc bị trễ trên lamp-dbda ngày 10 và
+11/12, một là lời gọi bị lỡ, và không dòng nào ghi trễ bao lâu).
+
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
 mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 `0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
