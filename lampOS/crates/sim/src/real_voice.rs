@@ -166,6 +166,36 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What the voice's same-voice check needs (the second route runs it, as the product's unit does): `lamp-same-voice` beside the voice (the
+/// voice starts it as its own process) and the model, fetched once on first use into `models` from the product's pin (`models.rs`). The
+/// model's path, or why there is no check this run.
+pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
+    if !bin.join(SAME_VOICE_PROGRAM).is_file() {
+        return Err(format!(
+            "no {SAME_VOICE_PROGRAM} in {} (build it: cargo build --release -p lamp-same-voice)",
+            bin.display()
+        ));
+    }
+    crate::models::ensure(models, crate::models::SAME_VOICE)
+}
+
+/// The program the voice starts beside itself (`lamp-voice`'s `same_voice::EXECUTABLE`; lamp-sim does not link the voice).
+pub const SAME_VOICE_PROGRAM: &str = "lamp-same-voice";
+
+/// What the voice is set to for the check: the three the product's lamp-voice.service sets for the check
+/// (`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, and `LAMP_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
+/// prints it makes stay in the voice's memory and are never written.
+pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
+    vec![
+        (
+            "LAMP_SAME_VOICE_MODEL".to_owned(),
+            model.display().to_string(),
+        ),
+        ("LAMP_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
+        ("LAMP_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
+    ]
+}
+
 /// The one line when no key is found: where to put it, and what runs instead.
 pub fn no_key_line(file: Option<&Path>) -> String {
     format!(
@@ -1611,6 +1641,25 @@ mod tests {
 
     use super::*;
     use crate::keys::{self, Origin};
+
+    #[test]
+    fn same_voice_is_the_products_three_switches() {
+        let model = Path::new("/models/campplus.onnx");
+        let set = same_voice_environment(model);
+        let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
+        assert_eq!(get("LAMP_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
+        assert_eq!(get("LAMP_SAME_VOICE_FOR"), Some("services"));
+        assert_eq!(get("LAMP_JOIN_SAME_VOICE"), Some("on"));
+        assert_eq!(set.len(), 3);
+    }
+
+    #[test]
+    fn same_voice_says_when_its_program_is_missing_and_fetches_nothing() {
+        let dir = folder("same-voice-needs");
+        let refused = same_voice_model(&dir, &dir.join("models"));
+        assert!(refused.unwrap_err().contains(SAME_VOICE_PROGRAM));
+        assert!(!dir.join("models").exists());
+    }
     use std::os::unix::fs::PermissionsExt;
 
     const FAKE_KEY: &str = "test-key-not-real-for-the-voice";
