@@ -19,6 +19,7 @@ lamp-bus = { path = "../bus" }
 lamp-ipc = { path = "../ipc" }
 lamp-msgs = { path = "../msgs" }
 serde.workspace = true
+getrandom = "0.4"
 serde_json.workspace = true
 # Real faces on request (`--faces`, faces.rs): the eyes' own library, so the detector, the mesh, the speaking judge and the seems reader are the lamp's
 # code (pure Rust ONNX under tract, on x86 and aarch64 alike), and the SHA-256 of a model fetched on first use (models.rs).

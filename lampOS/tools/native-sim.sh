@@ -8,6 +8,9 @@
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
 # 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
+#
+# The lamp's agent answers with a stand-in until you give it your relay key (`lamp-sim keys set relay`):
+# then the next start fetches OpenClaw and its Node once and runs the real one, with no command or file tool.
 set -euo pipefail
 repo=autonomous-ai/lampOS
 
@@ -21,6 +24,34 @@ kit_versions() {
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+
+# The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
+# version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
+# start until it installs.
+agent_parts() {
+  local from=$1/agent to=$cache/agent node=24.22.2 os sha stamp
+  case $platform in
+    linux-x64) os=linux-x64 sha=361718c444e49af2ca5a110c83ba6a8901143f23ab285ebbef0341f391f482a9 ;;
+    macos-arm64) os=darwin-arm64 sha=aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a ;;
+  esac
+  stamp=$node-$(sum_of "$from/openclaw/package-lock.json")
+  if [ "$(cat "$to/stamp" 2>/dev/null)" != "$stamp" ]; then
+    echo "native-sim: fetching the agent, once: OpenClaw and its Node, about 900 MB in $to" >&2
+    rm -rf "${to:?}" && mkdir -p "$to/node" \
+      && curl -fsSL -o "$to/node.tar.gz" "https://nodejs.org/dist/v$node/node-v$node-$os.tar.gz" \
+      && [ "$(sum_of "$to/node.tar.gz")" = "$sha" ] \
+      && tar -C "$to/node" --strip-components=1 -xzf "$to/node.tar.gz" && rm "$to/node.tar.gz" \
+      && cp "$from/openclaw/package.json" "$from/openclaw/package-lock.json" "$to/" \
+      && (cd "$to" && PATH="$to/node/bin:$PATH" npm ci --ignore-scripts --no-audit --no-fund >npm.log 2>&1) \
+      && printf '%s' "$stamp" > "$to/stamp" || return 1
+  fi
+  # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look.
+  [ ! -x "$to/venv/bin/lamp-mcp" ] || return 0
+  if ! { python3 -m venv "$to/venv" && "$to/venv/bin/pip" install -q "$from/sdk/python" "$from/sdk/mcp"; } >"$to/pip.log" 2>&1; then
+    rm -rf "$to/venv"
+    echo "native-sim: the agent cannot say, light or look: it needs Python 3.10+ with venv (Ubuntu: sudo apt install python3-venv), then start again; $to/pip.log" >&2
+  fi
+}
 
 main() { # all of it in a function: a download cut short through `curl | bash` runs nothing
 case "$(uname -s)-$(uname -m)" in
@@ -79,7 +110,16 @@ for _ in "$@"; do
   set -- "$@" "$option"
 done
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
-exec "$cache/bin/$name/lamp-sim" run "$HOME/.lampsim/native" ${kit:+"$kit"} ${page:+"$page"} "$@"
+# A bundle with the forwarder has the agent; with no relay key lamp-sim says so and stands in.
+agent=
+if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
+  agent=--agent
+  # voice-keys names which keys are set, never a value.
+  if "$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null | grep -q '^relay\.key: set'; then
+    agent_parts "$cache/bin/$name" || echo "native-sim: the agent could not be fetched ($cache/agent/npm.log); the stand-in answers" >&2
+  fi
+fi
+exec "$cache/bin/$name/lamp-sim" run "$HOME/.lampsim/native" ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} "$@"
 }
 
 main "$@"

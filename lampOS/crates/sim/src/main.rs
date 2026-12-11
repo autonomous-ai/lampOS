@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -557,6 +557,14 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(port) = kit_port {
         lamp_sim::kit::ready(&bin, port).map_err(std::io::Error::other)?;
     }
+    // `--agent`: the real agent (agent.rs), or why not, before anything starts.
+    let mut agent = None;
+    if lamp_sim::agent::wanted(args) {
+        match lamp_sim::agent::plan(&bin, &|name| std::env::var_os(name)) {
+            Ok(plan) => agent = Some(plan),
+            Err(why) => eprintln!("lamp-sim: --agent: {why}; the stand-in answers instead"),
+        }
+    }
     let listen = option(args, "--listen").unwrap_or_else(|| "127.0.0.1:7731".to_owned());
     // Say so here, not as a pairing failure later: another lamp-sim (or any
     // program) already has the door's address.
@@ -640,7 +648,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 bin: bin.clone(),
                 bus_root: bus_root.clone(),
                 region,
-                tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
+                tasks_folder: (lamp_sim::tasks::outside(args) || agent.is_some())
+                    .then(|| lamp_sim::tasks::folder(dir)),
                 services_outside: lamp_sim::real_voice::services_outside(args),
                 who_socket: lamp_sim::faces::who_asked(args)
                     .then(|| lamp_sim::who_here::socket_of(dir)),
@@ -710,9 +719,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }));
     }
     // `--tasks`: a stand-in lamp-tasks for `agent.task` (tasks.rs): no real agent runs, and it says so.
-    let tasks_stand_in = lamp_sim::tasks::wanted(args);
+    // `--agent` with no agent: the kit's own stand-in answers think slow (kit_stand_ins.rs); with no kit, `--tasks`' one.
+    let tasks_stand_in = agent.is_none()
+        && (lamp_sim::tasks::wanted(args) || (lamp_sim::agent::wanted(args) && kit_port.is_none()));
     // `--tasks-outside`: the real lamp-tasks serves the same folder (the container), so lamp-control is given it and no stand-in listens.
-    let tasks_on = tasks_stand_in || lamp_sim::tasks::outside(args);
+    let agent_on = agent.is_some();
+    let tasks_on = tasks_stand_in || agent_on || lamp_sim::tasks::outside(args);
     if tasks_stand_in {
         let (folder, tasks_bus) = (lamp_sim::tasks::folder(dir), bus.clone());
         threads.push(spawn_named("tasks stand-in", move || {
@@ -965,6 +977,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    let mut agent_parts: Vec<Child> = Vec::new();
+    if let Some(plan) = agent {
+        if let Some(pair) = plan.pairing(dir, &bin, &listen) {
+            // Not in `threads`: it ends once paired, and an ended one ends the lamp.
+            drop(spawn_named("agent pairing", pair));
+        }
+        agent_parts = plan.start(dir, &lamp_sim::tasks::folder(dir), &bus_root, &boot_id)?;
+        eprintln!(
+            "lamp-sim: --agent: OpenClaw is starting, with no command or file tool (logs in {})",
+            dir.join("agent").display()
+        );
+    }
     // Room sounds, their weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
@@ -1067,9 +1091,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
         if !lamp_sim::tasks::outside(args) {
-            lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), !tasks_stand_in)?;
+            // With the real agent, think slow is its lamp-tasks'; think fast
+            // stays a stand-in (a Mac or laptop has no /run socket of its own).
+            let slow = !tasks_stand_in && !agent_on;
+            lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), slow)?;
             eprintln!(
-                "lamp-sim: think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
+                "lamp-sim: {}",
+                if agent_on {
+                    "think slow asks your agent; think fast is a stand-in here and answers a fixed line"
+                } else {
+                    "think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
+                }
             );
         }
         if page_camera || (!camera_on_mark && !camera_always) {
@@ -1205,6 +1237,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-control ended");
             ended = true;
         }
+        // The agent going is not the lamp going: stop its other parts and say where to look.
+        if agent_parts
+            .iter_mut()
+            .any(|c| matches!(c.try_wait(), Ok(Some(_))))
+        {
+            eprintln!(
+                "lamp-sim: --agent: a part of the agent ended, so the lamp goes on without it; see the logs in {}",
+                dir.join("agent").display()
+            );
+            lamp_sim::agent::stop(&mut agent_parts);
+        }
         if let Some(running) = voice.as_mut() {
             match running.poll() {
                 lamp_sim::real_voice::Poll::Running => {}
@@ -1237,6 +1280,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.push(body);
             children.extend(controls);
             children.extend(kit);
+            lamp_sim::agent::stop(&mut agent_parts);
             children.extend(
                 voice
                     .as_mut()
