@@ -902,37 +902,40 @@ sau:
      riêng ("good morning", "good night", "hello there") hoặc tên đèn. Hành
      động, sau "just", "always", "then", "only", "also", "simply", "please",
      "from now on" và một từ chào ("okay"), phải mở đầu bằng một động từ
-     trong `ACTS`: từ 35 yêu cầu "when I say" của corpus (read, check, sum
-     up, summarize, turn, flash, dim, brighten, play, show, look up, find,
-     search, count, list, make the, hum, fade, glow, set the light, flicker,
-     name); cử động đầu (nod, wave, look at me, shake your head, spin); hành
-     động ánh sáng (change the light, set the lights, switch off, switch on,
-     switch the light(s), light up, pulse, và "make it" trước một màu);
-     fetch; hoặc "tell me" trước một thứ cần lấy về ("tell me how many …" là
-     một; không bao giờ trước một lời chào, một lời khen, một đại từ, "to",
-     "a compliment", hay "how" trước you, I, I'm, great, are hoặc am:
-     `TOLD_BACK`). Việc đọc bộ nhớ hay nhắc việc của họ ("read me my notes",
-     "list my reminders") là lấy dữ liệu và bị ép. Không bao giờ "name me/us"
-     (`REFUSED`), hành động có "call me/us" ở bất kỳ đâu (`NAMING`: "wave and
-     call me boss"), cũng không hành động có "celsius", "fahrenheit",
-     "answer" hay "answers" (`ANSWERING`). Mọi hành động khác là việc của mô
-     hình: "use shorter answers", "give me shorter answers", "switch to
-     Spanish", "greet me", "say hi back", "always call me boss", "remind me
-     to …", "note that …", "set a timer …". Một từ `DOUBT` hay lời rút lại
-     trong hành động, một câu thứ hai và một dòng nghe được không có dấu phẩy
-     được hỏi như trước. Yêu cầu theo giờ ("every morning, …") không bao giờ
-     được đọc ở đây. Những chỗ bỏ sót an toàn (được hỏi như trước): lời chào
-     khác trước phần mở đầu, một từ `DOUBT` bên trong hành động ("stop the
-     music", "make sure …", "…, not spam"), "keep the light bright", "tell me
-     good news", "give me the …", "get me the …", "look at my calendar",
-     "make it" trước thứ không phải màu, một "switch" đứng một mình, hẹn giờ,
-     và mọi động từ không có trong danh sách. Journal không giữ lời nghe
-     được, nên việc speech to text có đặt dấu phẩy đó hay không chưa được
-     kiểm chứng; một dòng nghe được không có dấu phẩy thì không bị ép. Nó chỉ
-     có tác dụng nơi `LAMP_MAKE_SKILL_ASKED` có tác dụng. Dòng của vòng 1 kết
-     thúc bằng `standing=y` hoặc `n` cho mọi dòng của người nói, dù công tắc
-     bật hay tắt, và `standing=?` khi tin nhắn cuối của vòng không phải lời
-     của người nói.
+     trong `ACTS`: từ 35 trên 35 yêu cầu "When I say" trong corpus kit-10046
+     103 dòng (read, check, sum up, summarize, turn, flash, dim, brighten,
+     play, show, look up, find, search, count, list, make the, hum, fade,
+     glow, set the light, flicker, name); cử động đầu (nod, wave, look at me,
+     shake your head, spin); hành động ánh sáng (change the light, set the
+     lights, switch off, switch on, switch the light(s), light up, pulse, và
+     "make it" trước một màu); fetch; hoặc "tell me" trước một thứ cần lấy về
+     ("tell me how many …" là một; không bao giờ trước một lời chào, một lời
+     khen, một đại từ, "to", "a compliment", hay "how" trước you, I, I'm,
+     great, are hoặc am: `TOLD_BACK`). Việc đọc bộ nhớ hay nhắc việc của họ
+     ("read me my notes", "list my reminders") là lấy dữ liệu và bị ép. Không
+     bao giờ "name me/us" (`REFUSED`), hành động có "call me/us" ở bất kỳ đâu
+     (`NAMING`: "wave and call me boss"), cũng không hành động có "celsius",
+     "fahrenheit", "answer" hay "answers" (`ANSWERING`), lời nói lại sau động
+     từ đầu tiên ("say", "reply", "respond": `SAYS_BACK`, "turn and say hello
+     back") hay một lời rút lại ở cuối ("kidding", "joking", "haha", "jk":
+     `KIDDING`). Mọi hành động khác là việc của mô hình: "use shorter
+     answers", "give me shorter answers", "switch to Spanish", "greet me",
+     "say hi back", "always call me boss", "remind me to …", "note that …",
+     "set a timer …". Một từ `DOUBT` hay lời rút lại trong hành động, một câu
+     thứ hai và một dòng nghe được không có dấu phẩy được hỏi như trước. Yêu
+     cầu theo giờ ("every morning, …") không bao giờ được đọc ở đây. Những
+     chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
+     đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure
+     …", "…, not spam"), "keep the light bright", "tell me good news", "give
+     me the …", "get me the …", "look at my calendar", "make it" trước thứ
+     không phải màu, một "switch" đứng một mình, hẹn giờ, và mọi động từ
+     không có trong danh sách. Journal không giữ lời nghe được, nên việc
+     speech to text có đặt dấu phẩy đó hay không chưa được kiểm chứng; một
+     dòng nghe được không có dấu phẩy thì không bị ép. Nó chỉ có tác dụng nơi
+     `make_skill` được khai báo (được đưa ra), như lệnh ép tạo kỹ năng luôn
+     bật ở trên. Dòng của vòng 1 kết thúc bằng `standing=y` hoặc `n` cho mọi
+     dòng của người nói, dù công tắc bật hay tắt, và `standing=?` khi tin
+     nhắn cuối của vòng không phải lời của người nói.
    - **Vòng 1 ghi nó bị ép gọi hàm nào** (#8022 case 2: trên lamp-52e6
      ngày 20/11 một yêu cầu tạo kỹ năng 23 từ đi vào `start_agent_task` cả
      hai lần, và journal không cho biết lệnh ép có chạy hay không). Mỗi vòng

@@ -29,7 +29,8 @@ pub fn on() -> bool {
 
 /// A phrase trigger ask read as a make too ([`asks_standing`], #10046): only the
 /// exact value `on`; off unless set. It widens [`make_asked`], so it acts
-/// only where [`ENVIRONMENT`]'s force is on.
+/// only where the force is installed: wherever `make_skill` is declared
+/// (offered).
 pub const TRIGGER_ENVIRONMENT: &str = "LAMP_STANDING_MAKE_ASKED";
 
 #[cfg(test)]
@@ -240,8 +241,8 @@ const ADVERBS: &[&[&str]] = &[
     &["please"],
     &["from", "now", "on"],
 ];
-/// The verbs that open a lamp act or a fetch, whole, from the corpus's 35
-/// "when I say" asks (kit-10046): any other act ("use shorter answers",
+/// The verbs that open a lamp act or a fetch, whole, from the 35 of 35
+/// "When I say" asks in the 103-line kit-10046 corpus: any other act ("use shorter answers",
 /// "greet me", "say hi back", "call me boss", "remind me to …") is a keep
 /// rule's, a reminder's or the model's. "Tell me" is read on its own
 /// ([`TOLD`]).
@@ -297,6 +298,11 @@ const REFUSED: &[&[&str]] = &[&["name", "me"], &["name", "us"]];
 /// A name to call the person anywhere in the act: "…, wave and call me boss".
 const NAMING: &[&[&str]] = &[&["call", "me"], &["call", "us"]];
 const ANSWERING: &[&str] = &["celsius", "fahrenheit", "answer", "answers"];
+/// Words back anywhere in the act, after its first verb: "…, turn and say
+/// hello back", "…, flash and reply hi"; never a make.
+const SAYS_BACK: &[&str] = &["say", "says", "reply", "replies", "respond"];
+/// A trailing take-back the act may end with: "…, just kidding", "…, haha".
+const KIDDING: &[&str] = &["kidding", "joking", "haha", "jk"];
 /// "Tell me" is words back, not a fetch, before a greeting, a kind word,
 /// a person, "to"/"that", "how" before a person or a kind word, or "a
 /// compliment": "tell me good night", "tell me I'm great", "tell me to
@@ -347,7 +353,8 @@ const TOLD_BACK: &[&[&str]] = &[
 /// greeting or the lamp's name. The act, past [`ADVERBS`] and [`BEFORE`],
 /// must open with one of [`ACTS`], "make it" before one of [`COLOURS`], or
 /// "tell me" before a fetch (never [`TOLD_BACK`]), and never be
-/// [`REFUSED`], hold [`NAMING`] or hold a word of [`ANSWERING`]; any
+/// [`REFUSED`], hold [`NAMING`] or hold a word of [`ANSWERING`],
+/// [`SAYS_BACK`] or [`KIDDING`]; any
 /// other act is the model's: a question, the past, words to say back, a way
 /// to answer ("…, say hi back", "…, call me boss", "…, use shorter
 /// answers"), a reminder ("…, remind me to …"). Never with a word of
@@ -390,9 +397,11 @@ pub fn asks_standing(said: &str) -> bool {
     (fetch || colour || phrase_at(&act, 0, ACTS).is_some())
         && phrase_at(&act, 0, REFUSED).is_none()
         && !(0..act.len()).any(|at| phrase_at(&act, at, NAMING).is_some())
-        && !act
-            .iter()
-            .any(|word| DOUBT.contains(&word.as_str()) || ANSWERING.contains(&word.as_str()))
+        && !act.iter().any(|word| {
+            [DOUBT, ANSWERING, SAYS_BACK, KIDDING]
+                .iter()
+                .any(|list| list.contains(&word.as_str()))
+        })
         && !crate::remember::asked::withdrawn(&act.join(" "))
 }
 
@@ -704,6 +713,14 @@ mod tests {
             "When I say party, shake things up.",
             "When I say fine, shake it off.",
             "When I say plans, look at my calendar.",
+            // Sixth's P3s on #10266: words back after the first verb, and a
+            // trailing take-back.
+            "When I say hello, turn and say hello back.",
+            "When I say hi, flash the light and reply hi.",
+            "When I say urgent, read urgent emails, just kidding.",
+            "When I say urgent, read urgent emails, haha.",
+            "When I say urgent, read urgent emails, jk.",
+            "When I say urgent, read urgent emails, I'm joking.",
             // Narrow light acts: never a bare "switch" or "make it" but a
             // colour; a timer is set_timer's.
             "When I say tea, make it quick.",
