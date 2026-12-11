@@ -12976,9 +12976,8 @@ fn journal_told_up_to(
     // own [`OVERALL_ASKED`] places): the first places' lines are told
     // first, free places and all, exactly as without the switch; the extra
     // places' lines, by the same rule, only in what that leaves.
-    let first = (hits_places_20_on() && !every).then(|| {
-        hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice))
-    });
+    let first = (hits_places_20_on() && !every)
+        .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -37398,7 +37397,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(hits_first_places(&entries(100)), HITS_JOURNAL_ASKED);
-        assert_eq!(hits_first_places(&entries(1_000)), 4, "4,000 of 4,096 bytes");
+        assert_eq!(
+            hits_first_places(&entries(1_000)),
+            4,
+            "4,000 of 4,096 bytes"
+        );
         assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES)), 1);
         assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES + 1)), 0);
         set_recall_stem_for_test(true);
