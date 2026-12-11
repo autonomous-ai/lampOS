@@ -58,6 +58,14 @@ class Recheck(unittest.TestCase):
         self.assertEqual(result["pause"], {"blocks": 1, "matched": 0})
         self.assertEqual(result["off"], {"blocks": 1, "matched": 1})
 
+    def test_a_later_profiles_key_is_unset_before_hashing(self):
+        run = self.run_folder([("off", "a" * 32), ("end", "b" * 32)])
+        later = ENV + b"LAMP_NAME_WORDS_LATE=on\0"
+        sets = ["LAMP_SECOND_PREPARED=on", "LAMP_SECOND_STAGE_CLOCKS=on"]
+        self.assertEqual(sum(r["matched"] for r in rc.recheck(run, later, argv("f" * 32), sets).values()), 0)
+        result = rc.recheck(run, later, argv("f" * 32), sets, unsets=["LAMP_NAME_WORDS_LATE"])
+        self.assertEqual(result, {"end": {"blocks": 1, "matched": 1}, "off": {"blocks": 1, "matched": 1}})
+
     def test_without_the_runs_drop_in_keys_nothing_matches(self):
         run = self.run_folder([("off", "a" * 32), ("end", "b" * 32)])
         result = rc.recheck(run, ENV, argv("f" * 32))

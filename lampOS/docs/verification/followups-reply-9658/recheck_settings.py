@@ -1,13 +1,14 @@
 """Recheck a three-arm run's per-block settings hashes (#9658, 11 Dec): did the arms
 differ only in their own three keys and the voice's per-start sessions folder?
 
-    python3.12 -I recheck_settings.py RUN ENVIRON CMDLINE [--set KEY=VALUE ...] [--argv0 PATH]
+    python3.12 -I recheck_settings.py RUN ENVIRON CMDLINE [--set KEY=VALUE ...] [--unset KEY ...] [--argv0 PATH]
 
 RUN is friday_run.py's output folder: ledger.jsonl and cases/NNN-before.json.
 ENVIRON and CMDLINE are raw copies of one running voice's /proc/<pid>/environ and
 /proc/<pid>/cmdline, kept on the Mac that holds them; nothing from them is printed.
 --set adds or replaces a LAMP_ key before hashing (the run's drop-in gave every arm
-LAMP_SECOND_PREPARED=on and LAMP_SECOND_STAGE_CLOCKS=on); --argv0 replaces the
+LAMP_SECOND_PREPARED=on and LAMP_SECOND_STAGE_CLOCKS=on); --unset drops a key the
+captured voice has and the run's didn't (a later profile's drop-in); --argv0 replaces the
 program path (the stage's binary, if it ran from another path).
 
 For each block (one voice invocation), the captured command line gets that block's
@@ -78,8 +79,10 @@ def blocks(run):
     return list(seen.values())
 
 
-def recheck(run, environ, cmdline, sets=(), argv0=None):
+def recheck(run, environ, cmdline, sets=(), argv0=None, unsets=()):
     env = lamp_env(environ)
+    for key in unsets:
+        env.pop(key.encode(), None)
     for item in sets:
         key, sep, value = item.encode().partition(b"=")
         if not sep or not key.startswith(b"LAMP_"):
@@ -99,9 +102,10 @@ def main(argv=None):
     parser.add_argument("environ", type=Path)
     parser.add_argument("cmdline", type=Path)
     parser.add_argument("--set", action="append", default=[], dest="sets")
+    parser.add_argument("--unset", action="append", default=[], dest="unsets")
     parser.add_argument("--argv0")
     args = parser.parse_args(argv)
-    result = recheck(args.run, args.environ.read_bytes(), args.cmdline.read_bytes(), args.sets, args.argv0)
+    result = recheck(args.run, args.environ.read_bytes(), args.cmdline.read_bytes(), args.sets, args.argv0, args.unsets)
     print(json.dumps(result, sort_keys=True))
     every = all(r["matched"] == r["blocks"] for r in result.values())
     print("ALL BLOCKS MATCH" if every else "NOT ALL BLOCKS MATCH")
