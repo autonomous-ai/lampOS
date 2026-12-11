@@ -272,7 +272,6 @@ Environment=LAMP_FACE_SAVE_KNOWN_ONLY=on
 # LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
-Environment=LAMP_STAFF_NOTE=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 Environment=LAMP_LIGHT_REQUESTS=on
@@ -409,8 +408,6 @@ Environment=LAMP_MAKE_NO_ASKS=on
 Environment=LAMP_MAKE_SKILL_AGENT=on
 # #7245, docs/skills.md: a make on the agent gets the skill guide too (with V1's tools on in lamp-tasks, its lamp-skills pack check)
 Environment=LAMP_MAKE_AGENT_GUIDE=on
-# #7270, docs/skills.md; owner, 16 Nov
-Environment=LAMP_MADE_NOT_ON_TOLD=on
 # A skill added from a file in the app, on a spoken yes (#5080): lamp-cloud hands it over the app-make socket,
 # the same line in lamp-cloud.service; it never starts on its own.
 Environment=LAMP_SKILL_UPLOAD=on
@@ -470,8 +467,6 @@ Environment=LAMP_TASK_NO_YES=on
 Environment=LAMP_SCHEDULE_SPEAK=skill
 Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock
 Environment=LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/schedule-delivery
-# LAMP_LEDGER_REFENCE: its why and rules are its row in docs/switches.md (#5560).
-Environment=LAMP_LEDGER_REFENCE=on
 Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_MEMORY_DAYS=on
 # LAMP_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.
@@ -479,14 +474,8 @@ Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on
 # A line that plainly asks the lamp to keep something calls remember in its first round, so the lamp never says
 # it kept what it didn't (lamp-4ace, 25 Oct: "remember that I take my coffee black" got "Noted" and no call).
 Environment=LAMP_MEMORY_KEEP_ASKED=on
-# And a line that plainly asks for a timer or a reminder calls the function that sets it (lamp-4ace, 25 Oct:
-# "remind me in three minutes to call my sister" got "Three minutes, call your sister." and no call).
-Environment=LAMP_SCHEDULE_ASKED=on
 # A timer or reminder with no heard length or time is asked, never set (#8182); same line in lamp-actions.
 Environment=LAMP_TIMER_ASKS_HOW_LONG=on
-# And a line that is only a plain question about the person's reminders calls list_reminders (lamp-52e6, 9 Nov:
-# "what reminders do I have?" was answered in words with no call in 2 of 8 asks).
-Environment=LAMP_REMINDERS_ASKED=on
 # An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
 Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov

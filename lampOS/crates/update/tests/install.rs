@@ -2864,21 +2864,20 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
     }
 }
 
-/// The skill flow's three switches (the owner, 16 Nov: "Every task must be
+/// The skill flow's two switches (the owner, 16 Nov: "Every task must be
 /// doable; no 'couldn't' here"), each `on` once in the units whose part
 /// reads it and in no other: a made skill started by its own words
 /// (`LAMP_MADE_SKILL_ASKS`, #7233) in lamp-voice, which makes it, and the
 /// four that load it (lamp-skills, its manage helper, lamp-cloud's skills
 /// page and lamp-control's token), and lamp-tasks for an agent make's own
 /// `lamp-skills pack` check (#7245), so such a skill is never refused at
-/// install, not loaded or listed as not loaded; a made skill not on never
-/// said on (`LAMP_MADE_NOT_ON_TOLD`, #7270) in lamp-voice alone; and a
-/// skill's task made sure of (`LAMP_SKILL_TASK_SURE`, #7239) in lamp-skills
+/// install, not loaded or listed as not loaded; and a skill's task made
+/// sure of (`LAMP_SKILL_TASK_SURE`, #7239) in lamp-skills
 /// alone. A `cannot:` made a task for the lamp's agent
 /// (`LAMP_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
 #[test]
-fn the_product_turns_the_skill_flows_three_switches_on_where_they_are_read() {
-    let switches: [(&str, &[&str]); 3] = [
+fn the_product_turns_the_skill_flows_two_switches_on_where_they_are_read() {
+    let switches: [(&str, &[&str]); 2] = [
         (
             lamp_voice::made_skill::ASKS_ENVIRONMENT,
             &[
@@ -2892,21 +2891,13 @@ fn the_product_turns_the_skill_flows_three_switches_on_where_they_are_read() {
             ],
         ),
         (
-            lamp_voice::made_not_on::ENVIRONMENT,
-            &["lamp-voice.service"],
-        ),
-        (
             lamp_skills::task_sure::ENVIRONMENT,
             &["lamp-skills.service"],
         ),
     ];
     assert_eq!(
         switches.map(|(name, _)| name),
-        [
-            "LAMP_MADE_SKILL_ASKS",
-            "LAMP_MADE_NOT_ON_TOLD",
-            "LAMP_SKILL_TASK_SURE",
-        ]
+        ["LAMP_MADE_SKILL_ASKS", "LAMP_SKILL_TASK_SURE"]
     );
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
@@ -4360,23 +4351,6 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-}
-
-/// A delivery ledger fenced ahead of its store is re-fenced at the voice's
-/// start in the product (#5560, its played row on lamp-52e6 on 8 Nov), so a
-/// lamp whose store was put back rings its new timers again.
-#[test]
-fn the_product_refences_a_ledger_ahead_of_its_store() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_LEDGER_REFENCE=on"),
-        "the voice lacks LAMP_LEDGER_REFENCE=on"
-    );
 }
 
 /// "I'm unplugging you" folds the arm first in the product (#5747, #1674):

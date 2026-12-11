@@ -456,9 +456,7 @@ impl VoicePlan {
                 .extend(lamp_sim::real_voice::skills_environment(&self.dir));
             // Timers and reminders: the voice's switches as the product unit sets them, and the lamp-schedule the container runs.
             launch.set.retain(|(name, _)| {
-                !name.starts_with("LAMP_SCHEDULE_")
-                    && name != "LAMP_TIMER_ASKS_HOW_LONG"
-                    && name != "LAMP_REMINDERS_ASKED"
+                !name.starts_with("LAMP_SCHEDULE_") && name != "LAMP_TIMER_ASKS_HOW_LONG"
             });
             launch
                 .set
