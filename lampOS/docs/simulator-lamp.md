@@ -238,8 +238,7 @@ starts the voice with a dummy key and an address that never resolves, and it sta
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
-Same voice (on by default with `--real-voice=second`; `--same-voice=off`, `LAMPOS_SAME_VOICE=off` on the launcher or `LAMP_SAME_VOICE=off` in
-the container leaves it out): the real voice's same-voice check, set as the product's lamp-voice.service sets it
+Same voice (with `--real-voice=second`, so in the container): the real voice's same-voice check, set as the product's lamp-voice.service sets it
 (`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, `LAMP_JOIN_SAME_VOICE=on`). The voice starts `lamp-same-voice` beside itself, which
 prints each line it answered (CAM++, 3D-Speaker, pure Rust), and a line whose voice is plainly not the conversation's is no part of it; one
 person's cut words join. It shows only with two voices in the room: with one speaker the lamp answers as without it. The model (about 30 MB) is

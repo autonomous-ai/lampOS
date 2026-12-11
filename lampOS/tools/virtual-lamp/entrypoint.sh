@@ -66,10 +66,8 @@ fi
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
-# The voice's same-voice check (CAM++, as the product's unit sets it) is on with that voice; the model is fetched once, first run. LAMP_SAME_VOICE=off leaves it out.
-if [ "${LAMP_VOICE:-on}" = on ]; then
-  if [ "${LAMP_SAME_VOICE:-on}" = off ]; then voice+=(--same-voice=off); elif [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
-fi
+# The voice's same-voice check (CAM++, as the product's unit sets it) fetches its model once: into the launcher's mounted folder, so it stays.
+if [ "${LAMP_VOICE:-on}" = on ] && [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
 # The real lamp-skills, lamp-actions and lamp-schedule (started below with LAMP_SKILLS on): lamp-sim sets the voice's skills and schedule switches only then.
 if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -x /usr/local/bin/lamp-actions ] && [ -x /usr/local/bin/lamp-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.

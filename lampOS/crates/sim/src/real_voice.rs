@@ -166,27 +166,13 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The voice's same-voice check on the second route, as the product's unit sets it: on there unless `--same-voice=off`.
-pub const SAME_VOICE_FLAG: &str = "--same-voice";
-
-/// Whether to set the check up: asked for, or the second route (where the product runs it) without `--same-voice=off`.
-pub fn same_voice_wanted(args: &[String]) -> bool {
-    !args.iter().any(|arg| arg == "--same-voice=off")
-        && (second_wanted(args) || args.iter().any(|arg| arg == SAME_VOICE_FLAG))
-}
-
-/// What the check needs, said before anything starts when it is missing: the second route (the check reads the lines that route
-/// answers), `lamp-same-voice` beside the voice (the voice starts it as its own process), and the model, fetched once on first use into
-/// `models` from the product's pin (`models.rs`). The model's path.
-pub fn same_voice_model(args: &[String], bin: &Path, models: &Path) -> Result<PathBuf, String> {
-    if !second_wanted(args) {
-        return Err(format!(
-            "{SAME_VOICE_FLAG} belongs to the voice's second route: add {FLAG_SECOND}"
-        ));
-    }
+/// What the voice's same-voice check needs (the second route runs it, as the product's unit does): `lamp-same-voice` beside the voice (the
+/// voice starts it as its own process) and the model, fetched once on first use into `models` from the product's pin (`models.rs`). The
+/// model's path, or why there is no check this run.
+pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
     if !bin.join(SAME_VOICE_PROGRAM).is_file() {
         return Err(format!(
-            "{SAME_VOICE_FLAG} needs {SAME_VOICE_PROGRAM} in {} (build it: cargo build --release -p lamp-same-voice)",
+            "no {SAME_VOICE_PROGRAM} in {} (build it: cargo build --release -p lamp-same-voice)",
             bin.display()
         ));
     }
@@ -196,7 +182,7 @@ pub fn same_voice_model(args: &[String], bin: &Path, models: &Path) -> Result<Pa
 /// The program the voice starts beside itself (`lamp-voice`'s `same_voice::EXECUTABLE`; lamp-sim does not link the voice).
 pub const SAME_VOICE_PROGRAM: &str = "lamp-same-voice";
 
-/// What the voice is set to with `--same-voice`: the three the product's lamp-voice.service sets for the check
+/// What the voice is set to for the check: the three the product's lamp-voice.service sets for the check
 /// (`LAMP_SAME_VOICE_MODEL`, `LAMP_SAME_VOICE_FOR=services`, and `LAMP_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
 /// prints it makes stay in the voice's memory and are never written.
 pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
@@ -1598,7 +1584,7 @@ mod tests {
     use crate::keys::{self, Origin};
 
     #[test]
-    fn same_voice_is_the_products_three_switches_and_only_when_asked_for() {
+    fn same_voice_is_the_products_three_switches() {
         let model = Path::new("/models/campplus.onnx");
         let set = same_voice_environment(model);
         let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
@@ -1606,27 +1592,14 @@ mod tests {
         assert_eq!(get("LAMP_SAME_VOICE_FOR"), Some("services"));
         assert_eq!(get("LAMP_JOIN_SAME_VOICE"), Some("on"));
         assert_eq!(set.len(), 3);
-        let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
-        assert!(same_voice_wanted(&args(&[FLAG_SECOND])));
-        assert!(same_voice_wanted(&args(&[FLAG_SECOND, "--same-voice"])));
-        assert!(!same_voice_wanted(&args(&[
-            FLAG_SECOND,
-            "--same-voice=off"
-        ])));
-        // The first route has no check: only the flag asks, and is told so.
-        assert!(!same_voice_wanted(&args(&["--real-voice"])));
     }
 
     #[test]
-    fn same_voice_says_what_is_missing_before_anything_starts() {
+    fn same_voice_says_when_its_program_is_missing_and_fetches_nothing() {
         let dir = folder("same-voice-needs");
-        let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
-        // Not the second route.
-        let refused = same_voice_model(&args(&["--real-voice", "--same-voice"]), &dir, &dir);
-        assert!(refused.unwrap_err().contains(FLAG_SECOND));
-        // The second route, but no program beside the voice.
-        let refused = same_voice_model(&args(&[FLAG_SECOND, "--same-voice"]), &dir, &dir);
+        let refused = same_voice_model(&dir, &dir.join("models"));
         assert!(refused.unwrap_err().contains(SAME_VOICE_PROGRAM));
+        assert!(!dir.join("models").exists());
     }
     use std::os::unix::fs::PermissionsExt;
 
