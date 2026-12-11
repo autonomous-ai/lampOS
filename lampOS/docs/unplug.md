@@ -317,8 +317,7 @@ and the body has one path for both:
   changed catalog only between conversations); with no Skills request in
   force, or one already cancelled, the call is refused. No skill may declare
   that tool name.
-- **Timeout.** After `LAMP_UNPLUG_STAY_MIN` unbroken minutes Ready (default
-  10, whole minutes over zero) with the same Skills process still up, Skills
+- **Timeout.** After 10 unbroken minutes Ready with the same Skills process still up, Skills
   cancels once with "I'm still plugged in, so I'm getting back up." The timer
   starts only for a request that process made, and looks every 500 ms; a look
   that is not Ready (stale, or proving the fold again after a gap) starts the

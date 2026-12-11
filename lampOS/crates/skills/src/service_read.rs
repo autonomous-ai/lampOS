@@ -48,7 +48,7 @@
 //!   `lamp-services` before they come here, and are not said at all.
 //! - **The journal**: counts and the gate's outcome only ([`run`]'s words),
 //!   never a title, a sender or a subject.
-//! - **Not linked** ([`LINK_NOTE_ENVIRONMENT`], off unless `on`): a read
+//! - **Not linked**: a read
 //!   refused because its service isn't linked (`lamp_services::serve::
 //!   NOT_LINKED`, never one that couldn't be reached) says so once, as
 //!   exact words behind the same gate, kept per skill ([`Room::link_note`])
@@ -67,15 +67,6 @@ pub const ENVIRONMENT: &str = "LAMP_SKILL_READS";
 /// Whether a skill's reads are on in this process.
 pub fn on() -> bool {
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The switch for saying once that a made skill's service isn't linked,
-/// in `lamp-skills`' unit. `on` only.
-pub const LINK_NOTE_ENVIRONMENT: &str = "LAMP_SKILL_LINK_NOTE";
-
-/// Whether [`LINK_NOTE_ENVIRONMENT`] is on in this process.
-pub fn link_note_on() -> bool {
-    std::env::var(LINK_NOTE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The file in `--state-dir` that keeps the skills told their service
@@ -2192,7 +2183,7 @@ mod tests {
         assert!(lamp.said.is_empty());
     }
 
-    /// With `LAMP_SKILL_LINK_NOTE` on: a read refused as not linked says
+    /// A read refused as not linked says
     /// `lamp-services`' words once, kept, and not again; a read that then
     /// succeeds lets it be said again when the link is lost again. A read
     /// that couldn't be reached says nothing, and with the note off a

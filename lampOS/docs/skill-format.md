@@ -50,7 +50,7 @@ are read and both are required:
 
 One more is read when there: `when`, one line of at most 200 bytes saying
 only when the model calls the skill's tool and when not, and any rule on
-what the lamp says as it calls. With `LAMP_USE_SKILL_SUMMARY=on` the voice
+what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
 
@@ -231,9 +231,7 @@ Keys of a trigger:
 - `yields_to = { skill, trigger }`: it gives way to another skill's
   trigger.
 - `sooner = { topic, field, above, for }`: a shorter `for` while that
-  topic's field is above the line, on a trigger with a `for`. It is kept
-  only with `LAMP_YAWN_SOONER=on`; off, it is read, checked and ignored
-  (#3709).
+  topic's field is above the line, on a trigger with a `for` (#3709).
 - `instead_of = "NAME"`: with `once_per_day`, this trigger's run takes the
   chance of a later trigger of the skill on the same topic, whose cooldown
   begins then: one run, not two (#5207, Welcome back's day's first hello).
