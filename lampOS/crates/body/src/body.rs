@@ -5052,8 +5052,8 @@ struct PoseWait {
 /// (the home given is itself outside the head's start window). The ranges
 /// are those checks' bounds: inside the start window beside the base when
 /// not waking, within `start_reach` (150 off the base) of `home_found`, or
-/// within `WAKE_REACH` of it when waking, and anywhere for a roll or a base
-/// that `--limp` takes as found. Let go are the three this body commands,
+/// within `WAKE_REACH` of it when waking, and anywhere for a base that `--limp`
+/// takes as found (a roll is woken home from up to half a turn). Let go are the three this body commands,
 /// and the shoulder and the elbow too for a body that stands (found folded).
 fn pose_wait(
     limits: &Limits,
@@ -6880,10 +6880,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             return report;
         }
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
-            // `--limp on`: a head roll or a base that a hand left far off,
-            // as after the lamp slumped, is taken hold of where it lies, as
-            // V1 did, and it runs from there: its home moved there. Never
-            // the head's pitch, which carries the head.
+            // `--limp on`: a base that a hand left far off, as after the lamp
+            // slumped, is taken hold of where it lies, as V1 did, and it
+            // runs from there: its home moved there. Only the base: never
+            // the head's pitch, which carries the head, and never the roll,
+            // which is brought home like any joint found off, from up to
+            // half a turn (#9092), so that every client's degrees keep
+            // counting from `--home`'s roll.
+            if limits.limp && index == 1 {
+                to_wake = true;
+                continue;
+            }
             if limits.limp && index != 0 {
                 let moved = i32::from(home[index]) + i32::from(found_pose[index])
                     - home_found[index].round() as i32;

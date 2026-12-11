@@ -1,0 +1,15 @@
+# 2-s stretches, recounted 11 Dec 2026 from the existing per-frame scores (asd-ft-var-ft2-all-<meeting>/<MEETING>-?.npz)
+# with asd_ft_eval.py's own run() at W 1 s, bars 0 and 0.4. Each line equals its line in originals/all-*-eval-valbar.txt.
+# A look (4 a second) says yes when the mean of the last second's frame scores is over the bar, only while a line is
+# heard. A talk stretch is caught if any look from its start to 1 s after its end says yes; a silent stretch (at least
+# 1 s from any talk or vocal sound) is false if any look in it does. Seated stretches only. "9796" is #9796's rule.
+# Counts are stretches: caught/talk stretches, false/silent stretches, listener false/silent stretches overlapping
+# someone else's speech.
+== asd-ft-var-ft2-all-is1009a  recordings: IS1009a-A IS1009a-B IS1009a-C IS1009a-D  W 1.0
+  test  9796                   caught  75.6% (217/287)  false  16.7% (174/1041)  listener false  20.7% (166/801)
+  test  asd>0.0                caught  96.2% (276/287)  false   2.3% (24/1041)  listener false   3.0% (24/801)
+  test  asd>0.4                caught  94.8% (272/287)  false   0.9% (9/1041)  listener false   1.1% (9/801)
+== asd-ft-var-ft2-all-es2004a  recordings: ES2004a-A ES2004a-B ES2004a-C ES2004a-D  W 1.0
+  test  9796                   caught  88.4% (274/310)  false  24.0% (336/1398)  listener false  30.6% (322/1052)
+  test  asd>0.0                caught  96.1% (298/310)  false   4.4% (61/1398)  listener false   5.8% (61/1052)
+  test  asd>0.4                caught  94.5% (293/310)  false   2.1% (29/1398)  listener false   2.8% (29/1052)

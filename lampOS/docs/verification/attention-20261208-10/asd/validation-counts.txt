@@ -1,0 +1,12 @@
+# Validation, recounted 11 Dec 2026 from asd-ft2-valdump/all.npz (the 14-meeting fine-tune's scores on the last 20%
+# of each training recording, 10,658 one-second windows, 21 of 25 frames arriving). First line: asd_sec_bars.py's own
+# pick, re-run (same as originals/validation-all.json). Then the same rule as counts: a window reads speaking when at
+# least half its 25 frames are over the bar; gated as per-second-counts.txt. The pick: the most speaking windows
+# caught at 2% or fewer silent ones false, on a 0.05 grid. Gated, that is bar 0.4.
+{"half-ungated": {"bar": 0.65, "caught": 64.7, "false": 1.86}, "half-gated": {"bar": 0.4, "caught": 69.4, "false": 1.94}, "mean-ungated": {"bar": 0.6, "caught": 65.5, "false": 2.0}, "mean-gated": {"bar": 0.4, "caught": 69.1, "false": 1.95}, "windows": {"speaking": 2055, "silent": 8603, "gated_open": 8718}}
+validation half ungated  bar  0.00  caught  76.2% (1566/2055)  false 4.17% (359/8603)
+validation half gated    bar  0.00  caught  76.0% (1562/2055)  false 3.41% (293/8603)
+validation half ungated  bar  0.40  caught  69.5% (1428/2055)  false 2.52% (217/8603)
+validation half gated    bar  0.40  caught  69.4% (1426/2055)  false 1.94% (167/8603)
+validation half ungated  bar  0.65  caught  64.7% (1330/2055)  false 1.86% (160/8603)
+validation half gated    bar  0.65  caught  64.7% (1330/2055)  false 1.36% (117/8603)

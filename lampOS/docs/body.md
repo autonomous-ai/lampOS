@@ -806,7 +806,8 @@ is found is its home and there is nothing to wake to):
   joints are.
 - A head found outside its start window, or a commanded joint found farther
   from its home than it may start (60 counts folded, or the widest of
-  `--reach`) is not refused: within 400 counts on a lamp found folded, from
+  `--reach`) is not refused: within 400 counts on a lamp found folded (a head roll under
+  `--limp on` from up to half a turn, below), from
   anywhere in its range after a power-up fold (`RECOVER_REACH`, #5693). Before
   the body runs, the three joints are brought to their home the way
   something alive wakes, not the way a machine homes (the repository's
@@ -3039,8 +3040,10 @@ holds:
 
 It is `there` once the arm's goals have not moved for 10 steps and each of
 the roll, the shoulder and the elbow is within 6 counts of its goal, or has
-stopped (its position still within a count) within 50 counts of it
-(`POSE_SAG_WITHIN`): a standing arm sags under its own load (lamp-75c9 on
+stopped (its position still within a count) within 50 counts of it for the
+shoulder and the elbow (`POSE_SAG_WITHIN`) and within 20 for the roll
+(`ROLL_SETTLE_WITHIN`: lamp-52e6's roll captures end 16 short, still; a roll
+30 short that has not moved is on its way or held, #9093): a standing arm sags under its own load (lamp-75c9 on
 2 Nov, at its stand: goals 2,639 and 2,570, positions 2,620 and 2,535, loads
 88 and 152). One stopped farther short is held by something: the pose stays
 owed and is cut short in time. `there` says the degrees the positions
@@ -4055,11 +4058,13 @@ the one `--overload release` makes ("Letting go under overload"):
   second trip within ten minutes is `--overload release`'s alone. On
   lamp-52e6 the first version's run ended on the base's load (236) with a
   hand still on it after it was taken again.
-- **Found far off at start.** A head roll or a base further from home
-  than waking brings back (400), as a hand may leave it after a slump, is
-  taken hold of where it lies and the lamp runs from there, its home moved
-  by as much, as V1 took hold where the joints lay; never the head's
-  pitch, which carries the head. Without `--limp on` it is refused as
+- **Found far off at start.** A base further from home than waking
+  brings back (400), as a hand may leave it after a slump, is taken hold
+  of where it lies and the lamp runs from there, its home moved by as
+  much, as V1 took hold where the joints lay; never the head's pitch,
+  which carries the head, nor its roll: a roll found up to half a turn off
+  is woken home slowly like any joint, so that its degrees keep counting
+  from `--home` (#9092). Without `--limp on` it is refused as
   before (on lamp-52e6 the base 545 counts off was refused at every
   restart, and the lamp had no body).
 - **A shorter push** (a bump, or a hand that lets go within the second)

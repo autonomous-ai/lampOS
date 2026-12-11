@@ -79,7 +79,7 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, TryLockError,
+        Arc, Mutex, PoisonError, TryLockError,
         atomic::{AtomicU64, Ordering},
         mpsc::{SyncSender, TrySendError},
     },
@@ -144,7 +144,7 @@ pub const PRINT_OUTPUTS: usize = 1;
 
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
 /// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
-/// frames, int16 inside; `npu-tools/convert_asd.sh`) and its pin.
+/// frames, int16 inside; `training/npu-yunet/convert_asd.sh`) and its pin.
 pub const ASD_VISUAL_OP: &str = "asd_visual";
 pub const ASD_VISUAL_MODEL_FILE: &str = "asd_visual_conv3d_int16.nb";
 pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_684_624;
@@ -767,6 +767,9 @@ pub struct Answer {
 pub struct Counts {
     pub answered: AtomicU64,
     pub refused: AtomicU64,
+    /// Light-ASD's asks answered `unavailable` because its thread has
+    /// stopped.
+    pub asd_stopped: AtomicU64,
     pub peers_refused: AtomicU64,
 }
 
@@ -1281,7 +1284,10 @@ impl Faces {
                         Some(ASD_BUSY_RETRY),
                     ));
                 }
-                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+                // The gate guards no data, only the NPU's turn: one left by
+                // a thread that panicked holding it is free, and taken as
+                // is, never a panic on the socket's thread.
+                Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             }
         } else {
             None
@@ -1313,10 +1319,12 @@ impl Faces {
         }
         let loaded = self.loaded(slot, &mut net, now)?;
         // Light-ASD's encoders wait for the NPU: at most a look's run, a few
-        // milliseconds.
+        // milliseconds; at start, or after a look's model failed to load,
+        // that look's load too (it holds the gate through `loaded`, its
+        // `busy` coming before any budget is spent), at most LOAD_DEADLINE.
         let _gate = match gate {
             Some(gate) => gate,
-            None => self.npu.lock().expect("npu"),
+            None => self.npu.lock().unwrap_or_else(PoisonError::into_inner),
         };
         *self.clock(slot).lock().expect("running") =
             Some((Instant::now(), self.config.run_deadline));
@@ -1539,7 +1547,9 @@ pub fn serve_within(
             .spawn(move || {
                 let _ = worker.preload_asd(Instant::now());
                 for pending in receive {
-                    pending.finish(&worker, worker_conditions.as_ref());
+                    // Its frame's wait starts now, after the asks before it.
+                    let until = Instant::now() + pending.wait;
+                    pending.finish(&worker, worker_conditions.as_ref(), until);
                 }
             })
             .expect("Light-ASD's thread");
@@ -1592,10 +1602,12 @@ fn one(
     asd: Option<&SyncSender<Pending>>,
 ) {
     let _ = stream.set_write_timeout(Some(wait));
+    // A look's whole ask, its line and its frame, has `wait` from now.
+    let until = Instant::now() + wait;
     let (line, leftover) = {
         let mut reader = BufReader::new(Within {
             stream: &stream,
-            until: Instant::now() + wait,
+            until,
         });
         let mut line = String::new();
         if (&mut reader)
@@ -1628,10 +1640,9 @@ fn one(
     };
     match (asd, pending.asked["op"].as_str()) {
         (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
-            if let Err(TrySendError::Full(pending) | TrySendError::Disconnected(pending)) =
-                asd.try_send(pending)
-            {
-                answer(
+            match asd.try_send(pending) {
+                Ok(()) => {}
+                Err(TrySendError::Full(pending)) => answer(
                     &pending.stream,
                     faces,
                     Err(Refused::new(
@@ -1639,10 +1650,31 @@ fn one(
                         format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
                         Some(Duration::from_millis(100)),
                     )),
-                );
+                ),
+                // Its thread has stopped (it panicked): nothing will run
+                // Light-ASD again until lamp-npu restarts, so its asks are
+                // `unavailable`, never a `busy` that says they wait.
+                Err(TrySendError::Disconnected(pending)) => {
+                    let stopped = faces.counts.asd_stopped.fetch_add(1, Ordering::Relaxed) + 1;
+                    // The first, then each hundredth.
+                    if stopped == 1 || stopped.is_multiple_of(100) {
+                        eprintln!(
+                            "[lamp-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
+                        );
+                    }
+                    answer(
+                        &pending.stream,
+                        faces,
+                        Err(Refused::new(
+                            "unavailable",
+                            "Light-ASD's thread has stopped",
+                            None,
+                        )),
+                    );
+                }
             }
         }
-        _ => pending.finish(faces, conditions),
+        _ => pending.finish(faces, conditions, until),
     }
 }
 
@@ -1653,20 +1685,22 @@ struct Pending {
     asked: Value,
     /// The frame's bytes already read with the line.
     leftover: Vec<u8>,
-    /// How long the asker has for the rest of its frame, from when it is
-    /// read (on Light-ASD's thread, after the asks before it).
+    /// How long a Light-ASD asker has for the rest of its frame, from when
+    /// its thread takes it (after the asks before it); a look's frame has
+    /// what is left of its line's.
     wait: Duration,
 }
 
 impl Pending {
-    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions) {
+    /// Its frame read by `until`, then run and answered.
+    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions, until: Instant) {
         let answered = match faces.frame_bytes(&self.asked) {
             Err(refused) => Err(refused),
             Ok(bytes) => {
                 let mut frame = vec![0u8; bytes];
                 let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
                     stream: &self.stream,
-                    until: Instant::now() + self.wait,
+                    until,
                 });
                 if reader.read_exact(&mut frame).is_err() {
                     return;

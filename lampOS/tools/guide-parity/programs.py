@@ -75,8 +75,6 @@ KNOWN: dict[str, str] = {
 # line out once its cause is fixed.
 KNOWN_VIRTUAL: dict[str, dict[str, str]] = {
     "p4-focus-buddy": {
-        r"actions: 10 virtual, 11 real; first differ at \[10\]: nothing virtual, publish focus/state real":
-            "move() never returned: the program was not sent the move's \"began\" (body/gesture, new listener)",
         r"joint shoulder at the end: 0\.8[34]\d* virtual, 0\.905 real ":
             "the shoulder ends about 4 degrees short of the recording's",
         r"actions\[6\] focus/state: after 0\.\d+ s virtual, 3\.\d+ s real ":

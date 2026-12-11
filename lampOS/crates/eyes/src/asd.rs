@@ -70,10 +70,13 @@ pub const MFCC_SOCKET: &str = "/run/lampos-voice-eyes/mfcc.sock";
 /// A frame scored over this reads speaking: lossAV's logit for "speaking",
 /// as Columbia_test reads it. 0.4 is the bar picked on validation only for
 /// the encoders #9821 pins and their head ([`HEAD_SHA256`]): a second with
-/// half its frames over it caught 75.4 and 75.1% of the held-out meetings'
-/// speaking seconds at 2.6 and 2.4% false, read only while a line is heard;
-/// bar 0 caught about 81% at 4.1 and 4.4% false (lamp-vision-evals
-/// `data/attention-climb-20261208/RESULTS.md`).
+/// half its frames over it caught 75.4% (494 of 655) and 75.1% (538 of 716)
+/// of the held-out meetings' speaking seconds at 2.6% (67 of 2,535) and 2.4%
+/// (79 of 3,334) false, read only while a line is heard; bar 0 caught 80.5%
+/// (527 of 655) and 81.7% (585 of 716) at 4.1% (105 of 2,535) and 4.4% (148
+/// of 3,334) (lamp-vision-evals `data/attention-climb-20261208/RESULTS.md`,
+/// #9827's replay at ad7d19da24, counted in
+/// `docs/verification/attention-20261208-10/asd/`).
 pub const ASD_BAR: f32 = 0.4;
 /// Light-ASD's crop scale (`cropScale`).
 pub const CROP_SCALE: f64 = 0.40;
@@ -918,7 +921,29 @@ pub fn take_records(buffer: &mut Vec<u8>) -> Result<Vec<MfccRecord>, String> {
 #[derive(Debug, Default)]
 pub struct Sound {
     frames: VecDeque<(u64, [f32; MFCC])>,
+    /// Whether the voice's MFCC socket is connected now
+    /// ([`spawn_sound_reader`]). It sends the sound of heard lines only, so
+    /// while it is connected a due second with none is silence between its
+    /// lines, not a read that failed ([`Cropper`]). The connection's, not
+    /// sound: a clear keeps it.
+    voice_connected: bool,
+    /// When the voice's socket last closed ([`Sound::voice_gone`]), while it
+    /// stays closed: until [`SOCKET_GONE_GRACE_US`] past it a second with no
+    /// sound is a reconnect's gap, not a failed read
+    /// ([`Sound::no_sound_fails`]). None while connected, and before the
+    /// socket ever connected.
+    gone_since_us: Option<u64>,
 }
+
+/// How long after the voice's MFCC socket closes a due second with no sound
+/// is still not a failed read. The voice closes it on privacy, mute, sleep
+/// or a mic break, and the reader connects again a second after
+/// ([`spawn_sound_reader`]), so each close would count at least one failed
+/// second: two closes half a minute apart in a quiet room, where no read
+/// lands between, would lose the reads ([`READS_LOST_AFTER_US`]). A socket
+/// gone longer than this is the sound's source missing. A design bound, not
+/// measured: the reader's 1 s wait with room for the voice to listen again.
+pub const SOCKET_GONE_GRACE_US: u64 = 5_000_000;
 
 impl Sound {
     pub fn push(&mut self, record: &MfccRecord) {
@@ -947,6 +972,42 @@ impl Sound {
     /// while it crops.
     pub fn copy_from(&mut self, other: &Sound) {
         self.frames.clone_from(&other.frames);
+        self.voice_connected = other.voice_connected;
+        self.gone_since_us = other.gone_since_us;
+    }
+
+    /// The voice's MFCC socket connected or not ([`Sound::voice_connected`]),
+    /// with no close to time: a second with no sound while it is not
+    /// connected fails at once.
+    pub fn set_voice_connected(&mut self, connected: bool) {
+        self.voice_connected = connected;
+        self.gone_since_us = None;
+    }
+
+    /// The voice's MFCC socket, connected, closed at `at_us` (CLOCK_MONOTONIC
+    /// µs, the frames' clock): [`SOCKET_GONE_GRACE_US`] of grace follows.
+    pub fn voice_gone(&mut self, at_us: u64) {
+        self.voice_connected = false;
+        self.gone_since_us = Some(at_us);
+    }
+
+    /// Whether a due second ending at `end_us` with no sound is a failed
+    /// read: never while the voice's socket is connected (silence between
+    /// its lines), nor up to [`SOCKET_GONE_GRACE_US`] after it closed (a
+    /// reconnect's gap); otherwise, the sound's source missing, it is. With
+    /// `LAMP_EYES_ASD_MFCC=own` the socket is never read, so it always is.
+    pub fn no_sound_fails(&self, end_us: u64) -> bool {
+        !self.voice_connected
+            && self
+                .gone_since_us
+                .is_none_or(|gone| end_us.saturating_sub(gone) > SOCKET_GONE_GRACE_US)
+    }
+
+    /// Whether the voice's MFCC socket is connected now: a second with no
+    /// sound is then silence between its lines. Never with
+    /// `LAMP_EYES_ASD_MFCC=own`, whose sound is made whatever the line.
+    pub fn voice_connected(&self) -> bool {
+        self.voice_connected
     }
 
     /// When the newest frame began, if any.
@@ -1016,9 +1077,15 @@ pub fn connect_mfcc(socket: &Path) -> std::io::Result<UnixStream> {
 
 /// Reads the voice's MFCCs into `sound` for as long as the eyes run: one
 /// connection at a time, again a second after it ends or fails, said in the
-/// journal the first time each way only.
-pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc<Mutex<Counts>>) {
-    let _ = std::thread::Builder::new()
+/// journal the first time each way only. An error only if its thread could
+/// not be started: the read is then not started ([`Asd::start`]), never left
+/// with no sound and nothing said.
+pub fn spawn_sound_reader(
+    socket: PathBuf,
+    sound: Arc<Mutex<Sound>>,
+    counts: Arc<Mutex<Counts>>,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
         .name("asd-sound".to_owned())
         .spawn(move || {
             let mut said_missing = false;
@@ -1026,6 +1093,7 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                 match connect_mfcc(&socket) {
                     Ok(mut stream) => {
                         said_missing = false;
+                        sound.lock().expect("sound").set_voice_connected(true);
                         eprintln!("lamp-eyes: {ENVIRONMENT}: the voice's MFCCs connected at {}", socket.display());
                         let mut buffer = Vec::new();
                         let mut chunk = vec![0u8; 16 * 1024];
@@ -1051,7 +1119,9 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                             }
                         }
                         // The line's sound is not kept past its connection.
-                        sound.lock().expect("sound").clear();
+                        let mut sound = sound.lock().expect("sound");
+                        sound.clear();
+                        sound.voice_gone(lamp_ipc::monotonic_us());
                     }
                     Err(error) => {
                         if !said_missing {
@@ -1065,7 +1135,8 @@ pub fn spawn_sound_reader(socket: PathBuf, sound: Arc<Mutex<Sound>>, counts: Arc
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }
-        });
+        })
+        .map(drop)
 }
 
 // ---------------------------------------------------------------------------
@@ -1126,7 +1197,12 @@ pub struct Verdicts {
 /// and `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading
 /// until one lands. A failure is lamp-npu refusing or failing a read
 /// (`asd_visual` or `asd_audio` not loaded, its breaker open, the head's
-/// numbers refused) or a due second with no sound for it; a second with too
+/// numbers refused) or a due second with no sound for it, unless the
+/// voice's MFCC socket is connected ([`Sound::voice_connected`]: it sends
+/// heard lines' sound only, so a second with none is silence) or closed at
+/// most [`SOCKET_GONE_GRACE_US`] before (a reconnect's gap,
+/// [`Sound::no_sound_fails`]); with `LAMP_EYES_ASD_MFCC=own` the sound is
+/// made whatever the line, so a second with none counts. A second with too
 /// few frames of a face says nothing of the reads. Counted across lines: on
 /// a lamp without the models every line's reads fail, and a line half a
 /// minute after the first failure is read without SPAN.
@@ -1905,10 +1981,21 @@ impl Cropper {
             let start = at_us - WINDOW_US;
             let Some(mfcc) = sound.second(start) else {
                 self.counts.lock().expect("counts").no_sound += 1;
-                if self
-                    .verdicts
-                    .as_ref()
-                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
+                // With the voice's socket connected, a second with no sound
+                // is silence between its lines (it sends heard lines' sound
+                // only), not a failed read: counted as one, half a minute of
+                // a face in a quiet room would lose the reads, and the next
+                // line, however short, would read without SPAN until one
+                // landed (#10092's HOLD P2). Just after the socket closed it
+                // is the reconnect's gap, not a failed read either
+                // ([`SOCKET_GONE_GRACE_US`]). With the socket gone longer, or
+                // the eyes' own sound (made whatever the line), it is the
+                // sound's source missing.
+                if sound.no_sound_fails(at_us)
+                    && self
+                        .verdicts
+                        .as_ref()
+                        .is_some_and(|verdicts| verdicts.read_failed(at_us))
                 {
                     say_reads(true);
                 }
@@ -2281,6 +2368,13 @@ impl AskQueue {
     }
 }
 
+/// A thread's start, `started`: failed, the NPU thread's queue is closed
+/// first, so that thread, already waiting on it, ends instead of waiting
+/// forever for reads no crop thread will hand it (#9827's HOLD P3).
+fn closed_if_not_started<T>(started: std::io::Result<T>, asks: &AskQueue) -> std::io::Result<T> {
+    started.inspect_err(|_| asks.close())
+}
+
 /// The read's handle in the eyes' look loop: frames offered while a line is
 /// heard go to its crop thread, which hands due seconds to its NPU thread;
 /// the verdicts come back through [`Asd::verdicts`].
@@ -2314,7 +2408,9 @@ impl Asd {
     /// `faces_socket`, the voice's MFCCs at `mfcc_socket`.
     pub fn start(head: Head, faces_socket: PathBuf, mfcc_socket: PathBuf) -> std::io::Result<Self> {
         let asd = Self::start_with(head, Npu::new(faces_socket))?;
-        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone());
+        // Failing, `asd` goes: its crop thread finds the frames' channel
+        // closed and closes the NPU thread's queue, so both end.
+        spawn_sound_reader(mfcc_socket, asd.sound.clone(), asd.counts.clone())?;
         Ok(asd)
     }
 
@@ -2407,7 +2503,7 @@ impl Asd {
         let crop_held = held.clone();
         let crop_oldest = oldest.clone();
         let crop_asks = asks.clone();
-        std::thread::Builder::new()
+        let crop = std::thread::Builder::new()
             .name("asd".to_owned())
             .spawn(move || {
                 let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
@@ -2508,7 +2604,8 @@ impl Asd {
                     crop_held.store(cropper.held(), Ordering::SeqCst);
                     crop_oldest.store(cropper.oldest_us().unwrap_or(u64::MAX), Ordering::SeqCst);
                 }
-            })?;
+            });
+        closed_if_not_started(crop, &asks)?;
         Ok(Self {
             sender,
             verdicts,

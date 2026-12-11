@@ -326,12 +326,16 @@ design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
 them, only a development lamp runs them, by path.
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
-  inside; `npu-tools/convert_asd.sh`). Their weights are Light-ASD's AVA
+  inside; `training/npu-yunet/convert_asd.sh`). Their weights are Light-ASD's AVA
   weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
   (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
   picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
-  75.1% of speaking seconds at 2.6 and 2.4% false (gated by heard lines),
-  against 69.3 and 68.4% for the earlier 2-meeting fine-tune.
+  75.1% of speaking seconds (494 of 655 and 538 of 716) at 2.6 and 2.4%
+  false (67 of 2,535 and 79 of 3,334 silent seconds; gated by heard lines),
+  against 69.3 and 68.4% (454 of 655 and 490 of 716) for the earlier
+  2-meeting fine-tune, its own bar 0.25 (each counted in
+  `docs/verification/attention-20261208-10/asd/per-second-counts.txt`, the
+  folder the attention figures' docs fix adds).
   - `asd_visual_conv3d_int16.nb`, 24,684,624 bytes, SHA-256
     `d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f`: the
     authors' Conv3d visual encoder, `[1, 1, 25, 112, 112]` in, `[1, 25, 128]`
@@ -349,8 +353,9 @@ them, only a development lamp runs them, by path.
       scores wrong with no error, so lamp-eyes refuses any head but the
       pinned one;
     - the bar 0.4: a second reads speaking with half its frames over it.
-      It was picked on validation only; bar 0 catches about 81% at 4.1
-      and 4.4% false.
+      It was picked on validation only; bar 0, gated, catches 80.5 and
+      81.7% (527 of 655 and 585 of 716) at 4.1 and 4.4% false (105 of 2,535
+      and 148 of 3,334), in the same `per-second-counts.txt`.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
   with `raw`; an app's model of such an input is refused at its load). The
   eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
@@ -372,8 +377,11 @@ them, only a development lamp runs them, by path.
   `faces`.
 - **Their own thread, and a look never waits behind them.** The NPU runs
   one network at a time: on lamp-6baf a YuNet run asked during the visual
-  encoder's waited for it (`vpm_run`, 8 Dec: YuNet alone p95 3.0 ms,
-  beside the visual encoder p95 367 ms and max 396 ms). So:
+  encoder's waited for it (`vpm_run`, 8 Dec, the probe script asking 200
+  YuNet runs alone, then 200 beside 40 visual runs: YuNet alone p95 3.0 ms,
+  beside the visual encoder p95 367 ms and max 396 ms). These three have no
+  source to check: the probe's output, with the counts it printed, was not
+  kept, and they are as #9821's comment of 8 Dec 15:58 quotes them. So:
   - Light-ASD's asks are read, loaded and run on a thread of their own,
     at most three waiting (`faces::ASD_QUEUE`; one more is `busy`), their
     25 MB models checked and loaded there, never on the socket's thread;
@@ -382,7 +390,10 @@ them, only a development lamp runs them, by path.
     once, with `retry_ms` 50 (`Spec::first`, `faces::ASD_BUSY_RETRY`), and the
     eyes do that look on the CPU, never against their breaker (`busy` is
     not a failure, eyes.md); a Light-ASD ask waits for a look's run, a few
-    milliseconds;
+    milliseconds, and at start, or after a look's model failed to load, for
+    that look's load too, at most `LOAD_DEADLINE` (30 s): a look takes the
+    NPU before its budget and its load, so its `busy` comes before any
+    budget is spent;
   - each thread has its own watchdog clock (`Faces::hung`).
 - **The pinned files on lamp-6baf's NPU** (9 Dec 05:05, `vpm_run`, the
   same 12 one-second chunks of AMI's held-out IS1009a, 6 talking and 6
@@ -409,7 +420,7 @@ them, only a development lamp runs them, by path.
     | | a look's round trip, p50 / p95 / max | answered |
     |---|---|---|
     | looks alone | 6.9 / 11.0 / 13.1 ms | 120 of 120 on the NPU |
-    | looks beside Light-ASD | 3.8 / 9.3 / 11.7 ms | 64 on the NPU, 176 `busy` at once (p95 7.4 ms) |
+    | looks beside Light-ASD | 3.8 / 9.3 / 11.7 ms | 64 on the NPU, 176 `busy` at once (their p95 7.4 ms: no source, below) |
     | `asd_visual` | 354 / 392 / 397 ms | 120 of 120 |
     | `asd_audio` | 4.0 / 6.8 / 7.8 ms | 60 of 60 |
 
@@ -418,6 +429,16 @@ them, only a development lamp runs them, by path.
     heard line, so about three looks in four are told `busy` and run on the
     eyes' CPU meanwhile (with one face, about one in three). The eyes' read
     (part 3) is to measure that CPU against the NPU goal's bound.
+- **The sources of these figures** are in
+  `docs/verification/npu-light-asd-lamp-6baf-20261208/`, its README giving
+  each figure's file and line: the lamp's `vpm_run` comparisons of 8 and 9
+  Dec, the bar check at 0 and 0.4, and the socket run of 8 Dec; the held-out
+  seconds are counted in `docs/verification/attention-20261208-10/asd/`. The
+  two runs beside a look (the table above, and `vpm_run`'s YuNet beside the
+  visual encoder) kept no output: their scripts are there, and their figures
+  are as #9821's comment of 8 Dec 15:58 gives them. The `busy` looks' p95 of
+  7.4 ms is not in that comment either: it was written here from the run's
+  printed last line, so no file or comment holds it.
 
 ### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`)
 
@@ -434,6 +455,7 @@ and its journal lines). The table gives lamp-npu's side of each failure.
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | a look's ask: `busy` at once, `retry_ms` 50; never queued behind it | CPU for that look; no breaker | nothing |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
+| Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[lamp-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `LAMP_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until lamp-npu restarts |
 
 ## Models and heads
 

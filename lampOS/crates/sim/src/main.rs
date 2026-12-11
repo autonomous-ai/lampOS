@@ -587,7 +587,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // is read into its file here and dropped (zeroed) at once.
     // `--page-audio`: the page is the lamp's microphone and speaker (page_audio.rs), for a laptop or a container with
     // no host microphone; one microphone only.
-    let page_audio = args.iter().any(|a| a == "--page-audio");
+    // `--page` (page.rs): the same, and lamp-sim serves the page itself, for the bundle that has no try-it page.
+    let page_port = lamp_sim::page::wanted(args).map_err(std::io::Error::other)?;
+    let page_audio = page_port.is_some() || args.iter().any(|a| a == "--page-audio");
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
@@ -770,6 +772,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         pose: servo_pose.clone(),
         gain,
     });
+    let warp_for_page = warp.clone();
     let mut camera = Camera::new(&sight, warp);
     // The host's camera is off unless asked for. `--camera=always`: open for the
     // lamp's whole life, as the eyes' is (the host's camera light stays on).
@@ -781,7 +784,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--camera-opens-on-demand`, which is passed. Each picture still goes only
     // while the ring shows the camera's mark.
     let camera_always = args.iter().any(|a| a == "--camera=always");
-    let camera_on_mark = !camera_always && args.iter().any(|a| a == "--camera");
+    // `--page`: the camera is the browser's, opened by the page on the same rule as `--camera` (page.rs); the host's is not opened.
+    let page_camera = page_port.is_some();
+    let camera_on_mark = !camera_always && (page_camera || args.iter().any(|a| a == "--camera"));
+    if page_camera {
+        lamp_sim::page::sight_at(&sight, warp_for_page);
+    }
     // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
     // Off unless asked for: the stand-ins stay the default. It reads `sight.jpg`, so the host's webcam must be open for the lamp's whole life.
     if let Some(words) = args
@@ -854,6 +862,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
+    // Bound before the microphone's thread, so a taken port ends the start; the link's file goes with the lamp.
+    let page = page_port
+        .map(|port| lamp_sim::page::Page::bind(dir, port))
+        .transpose()?;
+    let _page_link = page
+        .as_ref()
+        .map(|page| lamp_sim::page::LinkGuard(page.link_file().to_owned()));
     if let (true, Some(feed)) = (page_audio, mic_feed.clone()) {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         let socket = dir.join("page-audio.sock");
@@ -862,6 +877,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("lamp-sim: the page's audio ended: {error}");
             }
         }));
+    }
+    if let Some(page) = &page {
+        let socket = dir.join("page-audio.sock");
+        let serving = page.server()?;
+        lamp_sim::page::serving_this_lamp();
+        threads.push(spawn_named("page", move || serving.serve(&socket)));
     }
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
@@ -886,14 +907,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
-    let kit_camera =
-        std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT).map(std::path::PathBuf::from);
+    // With `--page` a kit program that reads the camera counts as looking: the kit's bridge writes this file while one does.
+    let kit_wanted_here = (page_camera && kit_port.is_some()).then(|| dir.join("camera.wanted"));
+    if let Some(file) = &kit_wanted_here {
+        let _ = std::fs::remove_file(file);
+    }
+    let kit_camera = std::env::var_os(lamp_sim::eyes::KIT_WANTED_ENVIRONMENT)
+        .map(std::path::PathBuf::from)
+        .or_else(|| kit_wanted_here.clone());
     threads.push(spawn_named("ring", move || {
         let mut tick = 0u32;
         loop {
             if ring.step(&clock_id).is_err() {
                 thread::sleep(Duration::from_millis(100));
             }
+            let kit_looking =
+                lamp_sim::eyes::kit_wants(kit_camera.as_deref(), std::time::SystemTime::now());
             let marked = ring.camera_marked_us != 0
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
             // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
@@ -903,11 +932,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 camera_on_mark,
                 marked,
                 lamp_sim::eyes::permitted(std::time::SystemTime::now()),
-                lamp_sim::eyes::kit_wants(kit_camera.as_deref(), std::time::SystemTime::now()),
+                kit_looking,
             );
             lamp_sim::eyes::note_host(host_open);
             match &world {
                 Some(world) => world.camera(head_open),
+                None if page_camera => lamp_sim::page::camera_step(host_open || kit_looking),
                 None => camera.step(host_open),
             }
             if tick.is_multiple_of(5) {
@@ -1026,6 +1056,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     );
     // The kit's door, under the same watcher; "up" is said once it takes a connection.
     let mut kit: Option<Child> = None;
+    // The kit's own copy of the picture goes at the lamp's end, on every way out.
+    let mut _kit_picture = None;
     if let Some(port) = kit_port {
         let run = lamp_sim::kit::run_folder(dir)?;
         // What the container's entrypoint starts for itself (it never passes `--kit`): the lamp's own lamp-actions, and stand-ins for the
@@ -1049,12 +1081,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 "lamp-sim: think fast and think slow are stand-ins here: no model or agent is asked, each answers a fixed line"
             );
         }
-        if !camera_on_mark && !camera_always {
-            lamp_sim::kit_stand_ins::picture(&run)?;
+        if page_camera || (!camera_on_mark && !camera_always) {
+            _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
         }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
                 .args(lamp_sim::kit::arguments(port, &bus_root, &run))
+                .envs(
+                    kit_wanted_here
+                        .as_ref()
+                        .map(|file| ("LAMP_BRIDGE_CAMERA_WANTED", file)),
+                )
                 .process_group(0)
                 .spawn()?,
         );
@@ -1075,17 +1112,25 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         "lamp-sim: speaker stream on; camera {}; microphone {}",
         if camera_always {
             "open always (--camera=always)"
+        } else if page_camera {
+            "the browser's, once its page turns it on, while a program is looking"
         } else if camera_on_mark {
             "open while a computer's camera mark is on (--camera)"
         } else {
             "off (start with --camera to turn it on)"
         },
-        if microphone_on {
+        if page_audio {
+            "the browser's, once its page turns it on"
+        } else if microphone_on {
             "on (--microphone)"
         } else {
             "off (start with --microphone to turn it on)"
         }
     );
+    // Last, so the link is the line left on the screen.
+    if let Some(page) = &page {
+        page.announce();
+    }
     // The real voice, last (it asks the bus and the door's parts): under the same watcher, with the environment
     // real_voice.rs names and none of the switches a desktop must not pass. If it ends, one line and the lamp stays up.
     let mut voice: Option<lamp_sim::real_voice::Voice<'_>> = match (&real_voice, &voice_plan) {

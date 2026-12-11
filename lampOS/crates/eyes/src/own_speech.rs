@@ -3,11 +3,13 @@
 //! sound itself, so the speaking read's line gate (`LAMP_EYES_SPEAKING_HEARD`,
 //! and `LAMP_EYES_SPEAKING_ONE_FACE` with it) opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
-//! `voice/heard`'s finished lines. The voice's line detector is made for conversation
-//! turns: on the 9 Dec monitor runs its lines covered 73-86% of the played
-//! talk, opened late and missed short or quiet bursts, while the same rule
-//! with the talk itself as its lines caught 94.7-96% of the speaking seconds
-//! (lamp-vision-evals `data/attention-own-vad-20261209/`).
+//! `voice/heard`'s finished lines. The voice's line detector is made for
+//! conversation turns: on 9 Dec's first two monitor runs its lines covered
+//! 73% and 86% of the played talk (172 and 201 of 235 s), opened late and
+//! missed short or quiet bursts, while the same rule with the talk itself as
+//! its lines caught 95.0% of the speaking seconds (433 of 456; lamp-vision-evals
+//! `data/attention-own-vad-20261209/`, counted in
+//! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
 //!   pinned by [`MODEL_SHA256`]), run with tract on this process's own
@@ -42,9 +44,10 @@
 //!   look's frame ([`Spans::speech_at`]) is the line, in place of `voice/heard`
 //!   ([`feed_heard`] into [`crate::mesh::Heard`]). A span still open covers
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
-//!   while its newest window is speech, any later time: a look asked while
-//!   the talk goes on is in it, and a look in a pause is not until the talk
-//!   comes back. `LAMP_EYES_SPEAKING_SPAN`'s line and its veto's start are
+//!   while its newest window is speech, up to [`GAP_US`] past that window's
+//!   end: a look asked while the talk goes on is in it, and a look in a
+//!   pause is not until the talk comes back. `LAMP_EYES_SPEAKING_SPAN`'s
+//!   line and its veto's start are
 //!   [`Spans::span_at`]: the eyes' own span joined with the voice's line by
 //!   its speech marks, kept here since the look's thread reads no
 //!   `voice/activity` with this switch on.
@@ -427,14 +430,29 @@ impl Spans {
         }
     }
 
+    /// The open span's start, if it covers `at_us`: from its start to its
+    /// last speech window's end less the tail, and while its newest window
+    /// is speech, up to [`GAP_US`] past that window's end too (the talk goes
+    /// on as the look asks; a look in a pause reads no line until the talk
+    /// comes back). With no sound for [`GAP_US`] the detector's thread ends
+    /// the span itself ([`Feed::quiet_since`]); bounded here as well, a
+    /// thread that died outside the lock leaves no span covering every later
+    /// look until the eyes restart (#10076's HOLD P3).
+    fn open_at(&self, at_us: u64) -> Option<u64> {
+        // Going on, the newest window was speech, so `open_until_us` is its
+        // end less the tail.
+        let going_on_until = self.open_until_us + TAIL_BACK_US + GAP_US;
+        self.open_from_us.filter(|from| {
+            *from <= at_us
+                && (at_us < self.open_until_us || (self.ongoing && at_us <= going_on_until))
+        })
+    }
+
     /// Whether speech was heard at `at_us`: a kept span covers it, or the
-    /// open one does: its start to its last speech window's end less the
-    /// tail, and while its newest window is speech, any later time too (the
-    /// talk goes on as the look asks; a look in a pause reads no line until
-    /// the talk comes back).
+    /// open one does (`Spans::open_at`), or the voice's own detector had
+    /// speech then ([`Spans::voice_at`]).
     pub fn speech_at(&self, at_us: u64) -> bool {
-        self.open_from_us
-            .is_some_and(|from| from <= at_us && (at_us < self.open_until_us || self.ongoing))
+        self.open_at(at_us).is_some()
             || self
                 .closed
                 .iter()
@@ -556,15 +574,12 @@ impl Spans {
     /// thread, so `mesh::Heard::span`'s own voice line is never fed: this is
     /// where the voice's line joins the union.
     pub fn span_at(&self, at_us: u64) -> Option<u64> {
-        let own = self
-            .open_from_us
-            .filter(|from| *from <= at_us && (at_us < self.open_until_us || self.ongoing))
-            .or_else(|| {
-                self.closed
-                    .iter()
-                    .find(|(from, end)| *from <= at_us && at_us < *end)
-                    .map(|(from, _)| *from)
-            });
+        let own = self.open_at(at_us).or_else(|| {
+            self.closed
+                .iter()
+                .find(|(from, end)| *from <= at_us && at_us < *end)
+                .map(|(from, _)| *from)
+        });
         let voice = self
             .voice_lines
             .iter()

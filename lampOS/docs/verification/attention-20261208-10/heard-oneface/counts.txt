@@ -1,0 +1,49 @@
+replays: old; AMI close-ups 24 (6 meetings), held out IS1009a, IS1009b; desk sessions 4; GRID recordings 3
+today: product mirror
+  desk talk caught 16/31; silent wrong 3 (+2 unlabelled)/377 | solo 2/5 exam 1/5 w3 live 4/8 two 9/13
+  AMI held out (IS1009a+b): caught 969/1179 (82.2%), silent read speaking 334/3687 (9.1%)
+  AMI chosen from:          caught 1098/1749 (62.8%), silent read speaking 997/6864 (14.5%)
+    IS1009a: caught 199/287 (69.3%), silent read speaking 125/1041 (12.0%)
+    IS1009b: caught 770/892 (86.3%), silent read speaking 209/2646 (7.9%)
+  GRID sentences caught 120/120
+HEARD (#9796: heard + product or lips, gate 0.7 s late)
+  desk talk caught 28/31; silent wrong 0 (+0 unlabelled)/377 | solo 4/5 exam 5/5 live 7/8 two 12/13
+  AMI held out (IS1009a+b): caught 1022/1179 (86.7%), silent read speaking 595/3687 (16.1%)
+  AMI chosen from:          caught 1123/1749 (64.2%), silent read speaking 1320/6864 (19.2%)
+    IS1009a: caught 217/287 (75.6%), silent read speaking 174/1041 (16.7%)
+    IS1009b: caught 805/892 (90.2%), silent read speaking 421/2646 (15.9%)
+  GRID sentences caught 119/120
+ONE_FACE v2 floor 0.0 turn 40
+  desk talk caught 31/31; silent wrong 0 (+0 unlabelled)/377 | solo 5/5 exam 5/5 live 8/8 two 13/13
+  AMI held out (IS1009a+b): caught 1067/1179 (90.5%), silent read speaking 2518/3687 (68.3%)
+  AMI chosen from:          caught 1253/1749 (71.6%), silent read speaking 3639/6864 (53.0%)
+    IS1009a: caught 239/287 (83.3%), silent read speaking 656/1041 (63.0%)
+    IS1009b: caught 828/892 (92.8%), silent read speaking 1862/2646 (70.4%)
+ONE_FACE v2 floor 0.0005 turn 40
+  desk talk caught 31/31; silent wrong 0 (+0 unlabelled)/377 | solo 5/5 exam 5/5 live 8/8 two 13/13
+  AMI held out (IS1009a+b): caught 1067/1179 (90.5%), silent read speaking 2512/3687 (68.1%)
+  AMI chosen from:          caught 1251/1749 (71.5%), silent read speaking 3621/6864 (52.8%)
+    IS1009a: caught 239/287 (83.3%), silent read speaking 655/1041 (62.9%)
+    IS1009b: caught 828/892 (92.8%), silent read speaking 1857/2646 (70.2%)
+ONE_FACE v2 floor 0.002 turn 40
+  desk talk caught 30/31; silent wrong 0 (+0 unlabelled)/377 | solo 4/5 exam 5/5 live 8/8 two 13/13
+  AMI held out (IS1009a+b): caught 1064/1179 (90.2%), silent read speaking 1759/3687 (47.7%)
+  AMI chosen from:          caught 1236/1749 (70.7%), silent read speaking 2765/6864 (40.3%)
+    IS1009a: caught 236/287 (82.2%), silent read speaking 518/1041 (49.8%)
+    IS1009b: caught 828/892 (92.8%), silent read speaking 1241/2646 (46.9%)
+ONE_FACE v2 floor 0.004 turn 40
+  desk talk caught 29/31; silent wrong 0 (+0 unlabelled)/377 | solo 4/5 exam 5/5 live 8/8 two 12/13
+  AMI held out (IS1009a+b): caught 1056/1179 (89.6%), silent read speaking 1239/3687 (33.6%)
+  AMI chosen from:          caught 1208/1749 (69.1%), silent read speaking 2151/6864 (31.3%)
+    IS1009a: caught 231/287 (80.5%), silent read speaking 358/1041 (34.4%)
+    IS1009b: caught 825/892 (92.5%), silent read speaking 881/2646 (33.3%)
+ONE_FACE v2 floor 0.0138 turn 40
+  desk talk caught 28/31; silent wrong 0 (+0 unlabelled)/377 | solo 4/5 exam 5/5 live 7/8 two 12/13
+  AMI held out (IS1009a+b): caught 1025/1179 (86.9%), silent read speaking 619/3687 (16.8%)
+  AMI chosen from:          caught 1131/1749 (64.7%), silent read speaking 1365/6864 (19.9%)
+    IS1009a: caught 218/287 (76.0%), silent read speaking 182/1041 (17.5%)
+    IS1009b: caught 807/892 (90.5%), silent read speaking 437/2646 (16.5%)
+desk fit windows' movement: silent n 615 p50 0.0023 p90 0.0111 p95 0.0138; talking n 435 p10 0.0006 p50 0.0038
+  under 0.002 (left out by that floor): silent windows 259/615 (42.1%), talking windows 155/435 (35.6%)
+  under 0.0138 (left out by that floor): silent windows 586/615 (95.3%), talking windows 346/435 (79.5%)
+gate lateness: HEARD after=-0.7 s (0.7 s late), before=2.0 s; ONE_FACE v2 LATE=1.0 s, HOLD=2.0 s

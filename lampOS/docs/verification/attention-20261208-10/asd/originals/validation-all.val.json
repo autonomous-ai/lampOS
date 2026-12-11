@@ -1,0 +1,1 @@
+{"auc": 0.9562, "caught_at_2pct": 0.6555, "caught_at_0": 0.765, "false_at_0": 0.0416, "n_pos": 2055, "n_neg": 8603, "val_windows": 10658, "model": "data/attention-climb-20261208/asd-ft2-all/best.model"}

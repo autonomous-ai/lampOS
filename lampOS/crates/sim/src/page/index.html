@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The virtual lamp</title>
+<style>
+  body { font: 16px system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }
+  button { font: inherit; padding: .5em 1em; margin: 0 .5em .5em 0; }
+  #log { white-space: pre-wrap; color: #555; }
+</style>
+<h1>The virtual lamp</h1>
+<p id="state">Connecting…</p>
+<p><button id="speaker" disabled>Turn the speaker on</button> <button id="mic" disabled>Turn the microphone on</button> <button id="camera" disabled>Turn the camera on</button></p>
+<p id="looking" aria-live="polite"></p>
+<p>The browser asks first. The camera opens only while a program is looking. Close the page to give all three back.</p>
+<div id="log" aria-live="polite"></div>
+<script type="module" src="/page.js"></script>

@@ -1,0 +1,6 @@
+product, the replay's own state              desk 14/31 (45%) wrong 2(+1)/377 | solo 0/5 exam 1/5 w2 live 4/8 two 9/13 | AMI-train 61.7/13.8 AMI-test 81.1/8.4
+lips, the replay's own state                 desk 27/31 (87%) wrong 6(+15)/377 | solo 4/5 exam 5/5 w5 live 7/8 two 11/13 w1 | AMI-train 33.8/16.7 AMI-test 58.7/15.4
+product mirror                               desk 16/31 (52%) wrong 3(+2)/377 | solo 2/5 exam 1/5 w3 live 4/8 two 9/13 | AMI-train 62.8/14.5 AMI-test 82.2/9.1
+lips mirror                                  desk 27/31 (87%) wrong 6(+15)/377 | solo 4/5 exam 5/5 w5 live 7/8 two 11/13 w1 | AMI-train 33.8/16.7 AMI-test 58.7/15.4
+#9796 HEARD (heard + product or lips)        desk 28/31 (90%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 7/8 two 12/13 | AMI-train 64.2/19.2 AMI-test 86.7/16.1
+ONE_FACE v2 floor 0.002 turn 40              desk 30/31 (97%) wrong 0(+0)/377 | solo 4/5 exam 5/5 live 8/8 two 13/13 | AMI-train 70.7/40.3 AMI-test 90.2/47.7

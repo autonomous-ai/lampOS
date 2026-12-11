@@ -1,0 +1,23 @@
+capture lamp-vision-evals/data/attention-live-20261209/monitor-noisy/run-20261209-122952: 3216 looks, 756 step seconds; mapping flashes (rate 1.000067)
+lines                                        rule                         alone caught        alone false       tv false
+all lines (as heard)                         HEARD_SPAN exact        165/228   72.4%     6/332    1.8%  126/196  64.3%
+                                             + ASD run V=-1.75       165/228   72.4%     6/332    1.8%   10/196   5.1%
+                                               lines                49 lines, 314 s; cover 172 of 235 s of the alone talk (73.2%)
+lines on played sound only                   HEARD_SPAN exact        165/228   72.4%     6/332    1.8%  126/196  64.3%
+                                             + ASD run V=-1.75       165/228   72.4%     6/332    1.8%   10/196   5.1%
+                                               lines                49 lines, 314 s; cover 172 of 235 s of the alone talk (73.2%)
+oracle: the played talk as lines             HEARD_SPAN exact        219/228   96.1%     1/332    0.3%  195/196  99.5%
+                                             + ASD run V=-1.75       216/228   94.7%     1/332    0.3%    1/196   0.5%
+                                               lines                51 lines, 443 s; cover 235 of 235 s of the alone talk (100.0%)
+own: played                                  HEARD_SPAN exact        216/228   94.7%    11/332    3.3%  189/196  96.4%
+                                             + ASD run V=-1.75       212/228   93.0%    10/332    3.0%   10/196   5.1%
+                                               lines                77 lines, 442 s; cover 227 of 235 s of the alone talk (96.4%)
+own: room                                    HEARD_SPAN exact        215/228   94.3%    12/332    3.6%  190/196  96.9%
+                                             + ASD run V=-1.75       211/228   92.5%    11/332    3.3%   13/196   6.6%
+                                               lines                77 lines, 444 s; cover 227 of 235 s of the alone talk (96.4%)
+own: room-babble10                           HEARD_SPAN exact        228/228  100.0%   321/332   96.7%  195/196  99.5%
+                                             + ASD run V=-1.75       209/228   91.7%   245/332   73.8%   58/196  29.6%
+                                               lines                15 lines, 814 s; cover 235 of 235 s of the alone talk (100.0%)
+own: room-babble5                            HEARD_SPAN exact        227/228   99.6%   323/332   97.3%  196/196 100.0%
+                                             + ASD run V=-1.75       217/228   95.2%   284/332   85.5%   59/196  30.1%
+                                               lines                8 lines, 814 s; cover 234 of 235 s of the alone talk (99.6%)

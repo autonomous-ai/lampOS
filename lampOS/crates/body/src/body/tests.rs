@@ -11331,6 +11331,32 @@ fn a_base_found_far_from_home_is_taken_hold_of_where_it_lies_only_with_limp() {
     );
 }
 
+/// A restart with the roll far off (a run that ended mid-move, #9092) keeps
+/// `--home`'s roll as the frame: with `--limp on` the roll is brought home,
+/// never taken as the new home, as the base still is.
+#[test]
+fn a_roll_found_far_from_home_is_woken_home_never_taken_as_its_home() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(150));
+    let far = f32::from(HOME[1]) - 1_100.0;
+    (lamp.servos[ROLL].position, lamp.servos[ROLL].goal) = (far, far as u16);
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        limp: true,
+        ..waking()
+    };
+    let report = run(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        || Some((Mood::Resting, 0)),
+        |_| {},
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.home.map_or(HOME[1], |home| home[1]), HOME[1]);
+    assert!((lamp.servos[ROLL].position.round() as u16).abs_diff(HOME[1]) <= 2);
+}
+
 /// A push under a second gives way and comes back with its torque on;
 /// V1's contact floor stops a joint after three steps, before its own
 /// bound's six; the shoulder and the elbow are never let go by a hand.

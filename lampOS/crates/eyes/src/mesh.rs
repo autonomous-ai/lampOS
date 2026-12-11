@@ -189,9 +189,10 @@ pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool
 /// whose end never comes is let go [`LINE_MOST_US`] after its last words.
 /// With `LAMP_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
 /// which is stricter: a line still coming is heard only
-/// [`SPEECH_AFTER_PIECE_US`] past its last piece, a piece of a line already
-/// finished changes nothing, and the voice restarting or its topic going
-/// silent clears it.
+/// [`SPEECH_AFTER_PIECE_US`] past its last piece, and the voice restarting or
+/// its topic going silent clears it. A late piece of a line already finished
+/// is heard as any piece ([`Heard::words`]): its number cannot tell it from
+/// the next line's.
 #[derive(Debug, Default)]
 pub struct Heard {
     until_us: Option<u64>,
@@ -204,7 +205,8 @@ pub struct Heard {
     /// voice's line: [`Heard::span`] is the union of the two.
     own_began: Option<u64>,
     /// The requests whose line has finished, the last few, each with when it
-    /// finished: a piece of one that comes late is not a new line.
+    /// finished: a speech mark made at or before its request's finish is not
+    /// a new line ([`Heard::activity`]).
     finished: std::collections::VecDeque<(u64, u64)>,
 }
 
@@ -219,7 +221,7 @@ pub const LINE_MOST_US: u64 = 15_000_000;
 /// journals), so a line whose end was lost stops counting within 3 s,
 /// not 15.
 pub const SPEECH_AFTER_PIECE_US: u64 = 3_000_000;
-/// The finished requests kept to tell a late piece from a new line.
+/// The finished requests kept to tell a late speech mark from a new line.
 const FINISHED_KEPT: usize = 16;
 /// `on` exactly (development, the live attention check; #9157): the voice's
 /// own detector, `voice/activity`, opens the line too. The product voice says
@@ -234,10 +236,18 @@ pub const SPAN_HOLD_US: u64 = 500_000;
 impl Heard {
     /// Words heard: still coming, or the whole of a line; `request` is the
     /// voice's request id, if the piece carries one.
+    ///
+    /// The voice numbers a piece by the turn whose input began last, so a
+    /// line's late pieces and its finish, written after the next line's
+    /// input began, carry that next line's number (voice `bus_out.rs`,
+    /// `BusOut::heard`): no number tells a late piece of a finished line
+    /// from the next line's own. So every piece is heard, never dropped by
+    /// its number, and the next line is never swallowed (#9796's HOLD
+    /// P2-1): a late piece keeps the speaking read's line only
+    /// [`SPEECH_AFTER_PIECE_US`] (the mesh gate, as any piece,
+    /// [`LINE_MOST_US`]). The product voice says a line on `voice/heard` only
+    /// once it is finished, so it sends no piece to come late.
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
-        if request.is_some_and(|request| self.finished.iter().any(|(done, _)| *done == request)) {
-            return;
-        }
         if finished && let Some(request) = request {
             if self.finished.len() == FINISHED_KEPT {
                 self.finished.pop_front();
@@ -285,12 +295,17 @@ impl Heard {
     /// the union of the voice's own line by its speech marks (from its
     /// request's first speech mark until [`SPAN_HOLD_US`] past its last; the
     /// live form of the climb's HEARD_SPAN, lamp-vision-evals
-    /// `attention-climb-20261208`) and, with `LAMP_EYES_SPEECH_OWN`, the
+    /// `data/attention-climb-20261208/`) and, with `LAMP_EYES_SPEECH_OWN`, the
     /// eyes' own span at the last look ([`Heard::own_span`]). Its start, where
     /// the Light-ASD veto's mean begins, is the earlier of the two that hold
-    /// now: the own-VAD re-score's union (`joint_veto.py`'s `union_looks`,
-    /// 87.3 / 8.0 / 6.6 on 9 Dec's quiet run, matched by lamp-vision-evals
-    /// `attention-live-20261209/scripts/mirror_union.py`).
+    /// now: the own-VAD re-score's union (lamp-vision-evals
+    /// `data/attention-own-vad-20261209/scripts/joint_veto.py`'s
+    /// `union_looks`, 87.3 / 8.0 / 6.6% on 9 Dec's quiet run with the
+    /// long-span veto: 193 of 221, 26 of 324 and 12 of 183). With the voice's
+    /// parts held to their last mark as the lamp holds them (lamp-vision-evals
+    /// `data/attention-live-20261209/scripts/mirror_union.py`) the silent
+    /// false is 24 of 324 (7.4%); counted in
+    /// `docs/verification/attention-20261208-10/span/`.
     pub fn span(&self, now_us: u64) -> Option<u64> {
         let voice = self
             .span
@@ -734,17 +749,71 @@ mod tests {
         assert!(!heard.speech(4_000_001 + AFTER_LINE_US));
     }
 
+    /// A late piece of a finished line cannot be told from the next line's
+    /// own (the same number): it is heard as any piece, the speaking read's
+    /// line for [`SPEECH_AFTER_PIECE_US`] at most.
     #[test]
-    fn a_late_piece_of_a_finished_line_is_no_new_line() {
+    fn a_late_piece_of_a_finished_line_is_heard_three_seconds_at_most() {
         let mut heard = Heard::default();
+        heard.words(false, Some(7), 500_000);
         heard.words(true, Some(7), 1_000_000);
-        // A piece of request 7 arriving after its end changes nothing.
-        heard.words(false, Some(7), 5_000_000);
         assert!(!heard.speech(5_000_000));
-        assert!(!heard.hears(5_000_000));
+        heard.words(false, Some(7), 5_000_000);
+        assert!(heard.speech(5_000_000 + SPEECH_AFTER_PIECE_US));
+        assert!(!heard.speech(5_000_001 + SPEECH_AFTER_PIECE_US));
+        assert!(heard.hears(5_000_000 + LINE_MOST_US));
         // A new request is a new line.
-        heard.words(false, Some(8), 6_000_000);
-        assert!(heard.speech(6_000_000));
+        heard.words(false, Some(8), 9_000_000);
+        assert!(heard.speech(9_000_000));
+    }
+
+    /// #9796's HOLD P2-1: the voice gives line 8's finish, written after
+    /// line 9's input began, line 9's number. That finish must not close
+    /// request 9: line 9's own pieces are a line heard, and its own finish
+    /// then closes it.
+    #[test]
+    fn a_late_finish_numbered_as_the_next_line_never_swallows_that_line() {
+        let mut heard = Heard::default();
+        heard.words(false, Some(8), 1_000_000);
+        // Line 8's finish, numbered 9.
+        heard.words(true, Some(9), 4_000_000);
+        // Line 9's own words, a moment later and after the finish's tail.
+        let next = 4_000_001 + AFTER_LINE_US;
+        assert!(!heard.speech(next));
+        heard.words(false, Some(9), next);
+        assert!(heard.speech(next) && heard.hears(next));
+        heard.words(false, Some(9), next + 1_000_000);
+        assert!(heard.speech(next + 1_000_000 + SPEECH_AFTER_PIECE_US));
+        // Its own finish gives the window's tail.
+        heard.words(true, Some(9), next + 2_000_000);
+        assert!(heard.speech(next + 2_000_000 + AFTER_LINE_US));
+        assert!(!heard.speech(next + 2_000_001 + AFTER_LINE_US));
+        // The reviewer's case: a finish, then a piece of the same number a
+        // moment later, is heard.
+        let mut heard = Heard::default();
+        heard.words(true, Some(9), 1_000_000);
+        heard.words(false, Some(9), 1_100_000);
+        assert!(heard.speech(1_100_000 + SPEECH_AFTER_PIECE_US));
+    }
+
+    /// The combined review's case: line 8's piece, then a late piece of
+    /// line 8 numbered 9 (line 9's input began), then line 8's finish, also
+    /// numbered 9. Line 9's own piece after them is heard, never swallowed.
+    #[test]
+    fn a_late_piece_and_finish_numbered_as_the_next_line_never_swallow_it() {
+        let mut heard = Heard::default();
+        heard.words(false, Some(8), 1_000_000);
+        heard.words(false, Some(9), 2_000_000);
+        heard.words(true, Some(9), 3_000_000);
+        // Line 9's own piece, after the finish's tail.
+        let next = 3_000_001 + AFTER_LINE_US;
+        assert!(!heard.speech(next));
+        heard.words(false, Some(9), next);
+        assert!(heard.speech(next) && heard.hears(next));
+        assert!(heard.speech(next + SPEECH_AFTER_PIECE_US));
+        // Its own finish gives the window's tail.
+        heard.words(true, Some(9), next + 1_000_000);
+        assert!(heard.speech(next + 1_000_000 + AFTER_LINE_US));
     }
 
     #[test]

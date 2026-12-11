@@ -2388,3 +2388,174 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     huge.size = model::MOST_ASD_VISUAL_MODEL_BYTES + 1;
     assert!(huge.check("asd_visual", lamp_npu::BOARD).is_err());
 }
+
+// The HOLD on #9821: the socket's thread and Light-ASD's.
+
+/// [`ask`], its write and read each given at most 2 s: `None` for no
+/// answer, from a socket nobody serves too, never a test that hangs.
+fn ask_within(socket: &Path, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
+    let mut stream = UnixStream::connect(socket).ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    stream
+        .set_write_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let _ = writeln!(stream, "{line}").and_then(|()| stream.write_all(frame));
+    let mut reader = BufReader::new(stream);
+    let mut answer = String::new();
+    if reader.read_line(&mut answer).ok()? == 0 {
+        return None;
+    }
+    let answer: Value = serde_json::from_str(answer.trim_end()).ok()?;
+    let mut bytes = Vec::new();
+    if answer["ok"] == true {
+        bytes.resize(answer["bytes"].as_u64()? as usize, 0);
+        reader.read_exact(&mut bytes).ok()?;
+    }
+    Some((answer, bytes))
+}
+
+/// A stand-in visual encoder whose run panics: Light-ASD's thread dies
+/// holding the NPU's gate.
+struct Panics;
+
+impl Net for Panics {
+    fn input(&self) -> Input {
+        ASD_VISUAL_INPUT
+    }
+
+    fn run(&mut self, _: &[u8]) -> Result<(Vec<Tensor>, lamp_npu::engine::RunMs), String> {
+        panic!("a stand-in visual encoder that panics");
+    }
+}
+
+/// Loads its file as [`Panics`], any other as `others` does.
+struct PanicsOn(PathBuf, ByPath);
+
+impl Backend for PanicsOn {
+    fn load(&self, model: &Path) -> Result<Box<dyn Net>, LoadError> {
+        if model == self.0 {
+            Ok(Box::new(Panics))
+        } else {
+            self.1.load(model)
+        }
+    }
+}
+
+#[test]
+fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_are_unavailable() {
+    // Nothing on the path can panic today. Were Light-ASD's thread to panic
+    // with the NPU's gate held, a look still takes the gate (it guards no
+    // data) and the socket's thread serves on; and Light-ASD's later asks are
+    // told `unavailable`, never a `busy` that says three already wait.
+    let dir = tempfile::tempdir().unwrap();
+    let (path, base) = model(dir.path());
+    let visual = dir.path().join("asd_visual.nb");
+    let audio = dir.path().join("asd_audio.nb");
+    let (visual_bytes, audio_bytes) = (
+        b"a visual encoder that panics".to_vec(),
+        b"an audio encoder".to_vec(),
+    );
+    std::fs::write(&visual, &visual_bytes).unwrap();
+    std::fs::write(&audio, &audio_bytes).unwrap();
+    let config = Config {
+        asd_visual_bytes: visual_bytes.len() as u64,
+        asd_visual_sha256: sha256(&visual_bytes),
+        asd_audio_bytes: audio_bytes.len() as u64,
+        asd_audio_sha256: sha256(&audio_bytes),
+        ..base
+    };
+    let detector = fake();
+    let faces = Faces::with_asd(
+        config,
+        path.clone(),
+        Some((visual.clone(), audio.clone())),
+        Box::new(PanicsOn(
+            visual,
+            ByPath(vec![
+                (path, detector.clone()),
+                (audio, Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs())),
+            ]),
+        )),
+    );
+    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    // The visual run panics: no answer, and Light-ASD's thread is gone.
+    assert_eq!(
+        ask_within(&socket, &faces::asd_visual_ask_line(), &asd_crops()),
+        None
+    );
+    // A look is answered on the NPU, and the next one too.
+    for runs in 1..=2 {
+        let (look, _) =
+            ask_within(&socket, &faces::ask_line(), &frame()).expect("the socket serves on");
+        assert_eq!(look["ok"], true, "{look}");
+        assert_eq!(detector.runs.load(Ordering::SeqCst), runs);
+        std::thread::sleep(Duration::from_millis(110));
+    }
+    // Light-ASD's next ask, once its thread has wound down (one handed to
+    // it meanwhile goes with it, unanswered): `unavailable`.
+    let started = Instant::now();
+    let answered = loop {
+        let answered = ask_within(&socket, &faces::asd_audio_ask_line(), &asd_mfcc());
+        if let Some((answer, _)) = &answered
+            && answer["code"] != "busy"
+        {
+            break answered;
+        }
+        if started.elapsed() > Duration::from_secs(2) {
+            break answered;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (answer, _) = answered.expect("an answer");
+    assert_eq!(answer["code"], "unavailable", "{answer}");
+    assert!(
+        answer["why"].as_str().unwrap().contains("stopped"),
+        "{answer}"
+    );
+    assert!(faces.counts.asd_stopped.load(Ordering::SeqCst) >= 1);
+}
+
+#[test]
+fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
+    // A look's whole ask, its line and its frame, has one `wait` from when
+    // it connects, as before Light-ASD came: a frame past it is never read
+    // or run, however late in the wait its line came.
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let socket = dir.path().join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    {
+        let faces = faces.clone();
+        std::thread::spawn(move || {
+            faces::serve_within(
+                listener,
+                faces,
+                Arc::new(|| OPEN),
+                anyone(),
+                Duration::from_millis(300),
+            )
+        });
+    }
+    // The line 200 ms in and the frame 200 ms after it: each well within
+    // 300 ms of the one before, the frame past 300 ms of the connection.
+    let mut slow = UnixStream::connect(&socket).unwrap();
+    slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    slow.set_write_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    writeln!(slow, "{}", faces::ask_line()).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let _ = slow.write_all(&frame());
+    let mut answer = String::new();
+    let _ = BufReader::new(&slow).read_line(&mut answer);
+    assert_eq!(answer, "", "let go at the deadline, unanswered");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // The socket serves on.
+    let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+}
