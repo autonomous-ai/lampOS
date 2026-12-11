@@ -3,6 +3,7 @@
 #
 #     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
 #     lampOS/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
+#     ... | bash -s -- --from=TAG    the bundle on that release instead: a build to try, which no default ever picks
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
@@ -59,7 +60,10 @@ mujoco_ready() {
   local bundle=$1 cache=$2 asset want from=
   asset=$(dirname "$bundle")/lamp-sim-mujoco.tar.gz
   case $bundle in
-    "$cache"/*) from=https://github.com/$repo/releases/download/lampos-kit-$(basename "$(dirname "$bundle")") ;;
+    "$cache"/*)
+      from=$(basename "$(dirname "$bundle")")
+      case $from in [0-9]*) from=lampos-kit-$from ;; esac
+      from=https://github.com/$repo/releases/download/$from ;;
   esac
   if [ -n "$from" ]; then
     curl -fsSL -o "$asset.sha256" "$from/lamp-sim-mujoco.tar.gz.sha256" \
@@ -105,8 +109,10 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
 # A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
 mujoco=
+from_tag=
 options=()
 while [ $# -gt 0 ]; do
+  case $1 in --from=*) from_tag=${1#--from=}; shift; continue ;; esac
   if [ "$1" = --mujoco ] && { [ $# -eq 1 ] || [ "${2#--}" != "$2" ]; }; then mujoco=yes; else options+=("$1"); fi
   shift
 done
@@ -118,6 +124,19 @@ if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   if [ -f "$bundle.sha256" ]; then
     [ "$(cut -d' ' -f1 < "$bundle.sha256")" = "$(sum_of "$bundle")" ] \
       || { echo "native-sim: $bundle does not match its .sha256" >&2; exit 1; }
+  fi
+elif [ -n "$from_tag" ]; then
+  case $from_tag in *[!A-Za-z0-9._-]*) echo "native-sim: --from takes a release's tag" >&2; exit 2 ;; esac
+  url=https://github.com/$repo/releases/download/$from_tag/$name.tar.gz
+  bundle=$cache/$from_tag/$name.tar.gz
+  mkdir -p "$cache/$from_tag"
+  curl -fsSL -o "$bundle.sha256" "$url.sha256" || { echo "native-sim: release $from_tag has no $name.tar.gz" >&2; exit 1; }
+  want=$(cut -d' ' -f1 < "$bundle.sha256")
+  if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
+    echo "native-sim: downloading the virtual lamp of $from_tag" >&2
+    curl -fsSL -o "$bundle" "$url"
+    [ "$(sum_of "$bundle")" = "$want" ] \
+      || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
 else
   versions=$(kit_versions)
