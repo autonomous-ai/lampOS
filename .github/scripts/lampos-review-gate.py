@@ -14,7 +14,8 @@ A pull request passes when:
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") has a non-author READ-OK at that sha with no HOLD after it.
 
-A verdict is a comment that starts "READ-OK" or "HOLD" (or "Pipeline: **READ-OK"), naming a commit (its
+A verdict is a comment by the team (author_association OWNER, MEMBER or COLLABORATOR: anyone else's is
+passed over) that starts "READ-OK" or "HOLD" (or "Pipeline: **READ-OK"), naming a commit (its
 first 10 hex or more); a comment's first verdict is its verdict. A HOLD naming no commit still holds. Every
 agent posts as one GitHub account, so the reader is told apart from the author by the account first and,
 where that is the same, by the harness marker (`assignee:dee/<name>`) in the comment and in the pull
@@ -41,6 +42,8 @@ VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
 MARKER = re.compile(r"assignee:(dee/[a-z0-9._-]+)")
 MEMBER = re.compile(r"#(\d{3,6})\s+`([0-9a-f]{7,40})`")
+# Only the team's comments are verdicts: anyone else's READ-OK or HOLD on this public repository is passed over.
+TEAM = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 QUEUE_REF = re.compile(r"gh-readonly-queue/[^/]+/pr-(\d+)-[0-9a-f]+$")
 
 
@@ -83,6 +86,8 @@ def verdicts(pr, notes):
     author, own = pr["user"]["login"], marker(pr.get("body"))
     found = []
     for note in notes:
+        if note.get("author_association") not in TEAM:
+            continue
         body = note.get("body") or ""
         hit = VERDICT.search(body)
         if hit:
@@ -149,6 +154,12 @@ def readme_flags(base, head):
     return flags
 
 
+def is_train(pr):
+    """A train is a first/train-* branch of this repository: a fork's branch of that name is not one."""
+    repo = (pr["head"].get("repo") or {}).get("full_name")
+    return pr["head"]["ref"].startswith("first/train-") and repo == REPO
+
+
 def gate(number):
     """(passes, why) for pull request `number` at its head."""
     pr = api(f"repos/{REPO}/pulls/{number}")
@@ -159,7 +170,8 @@ def gate(number):
         return False, f"#{number} is a draft", head
     found = verdicts(pr, comments(number))
     why = []
-    if pr["head"]["ref"].startswith("first/train-"):
+    train = is_train(pr)
+    if train:
         if found and found[-1][1] == "HOLD":
             why.append(f"the train #{number} has a standing HOLD ({found[-1][0]})")
         members = MEMBER.findall(pr.get("body") or "")
@@ -178,7 +190,7 @@ def gate(number):
     why += readme_flags(pr["base"]["sha"], head)
     if why:
         return False, "; ".join(why), head
-    if pr["head"]["ref"].startswith("first/train-"):
+    if train:
         listed = ", ".join(f"#{m}" for m, _ in MEMBER.findall(pr.get("body") or ""))
         return True, f"train: no HOLD on it; {listed} each READ-OK'd at its sha by a non-author", head
     return True, f"READ-OK at {head[:10]} by a reader other than the author, no HOLD after it", head
@@ -187,10 +199,11 @@ def gate(number):
 def trains_listing(number):
     """Open train pull requests (first/train-*) whose body lists #number."""
     out = subprocess.run(["gh", "pr", "list", "-R", REPO, "--state", "open", "--base", "lamp-voice", "--json",
-                          "number,headRefName,body", "-L", "100"], capture_output=True, text=True)
+                          "number,headRefName,body,isCrossRepository", "-L", "100"], capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError(f"open pull requests: {out.stderr.strip()}")
     return [p["number"] for p in json.loads(out.stdout or "[]") if p["headRefName"].startswith("first/train-")
+            and not p["isCrossRepository"]
             and any(int(m) == number for m, _ in MEMBER.findall(p.get("body") or ""))]
 
 
