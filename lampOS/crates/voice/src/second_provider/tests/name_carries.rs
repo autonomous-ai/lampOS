@@ -1266,6 +1266,68 @@ async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the
     }
 }
 
+/// The voice team on #9697 (Nova, 11 Dec, scene B: 6 of 20 calls had the
+/// question's first word in the call's line, were judged by their words
+/// and answered over the question). With `LAMP_SURE_CALL_STANDS` and the
+/// look, "Hey Lamp what" that lamp-name heard at 1.000, then "time is it?"
+/// 1 s later and not joined to it, is one ask: "what time is it?", let
+/// out within the call's carry. Heard at 0.95, with the switch off, or
+/// with a stop past the name ("Hey Lamp stop it"), it is as before: the
+/// call is judged by its words, and no line is begun with them.
+#[tokio::test(start_paused = true)]
+async fn a_sure_calls_words_past_the_name_begin_the_line_after_it() {
+    for (call, score, on, joined_ask) in [
+        ("Hey Lamp what", 1.0_f32, true, true),
+        ("Hey Lamp what", 0.95, true, false),
+        ("Hey Lamp what", 1.0, false, false),
+        ("Hey Lamp stop it", 1.0, true, false),
+    ] {
+        let played = script(&[call, "time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &judged,
+            Some(Joined::Not(
+                "no voice check, and no one face was seen speaking both".to_owned(),
+            )),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .knowing_the_name_in_a_line(Arc::new(move |_| Some(score)))
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .standing_sure_calls(on);
+        say_the_name(&mut engine, true, false);
+        say_after(&mut engine, &now, Duration::from_millis(1_000)).await;
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
+        let past = call
+            .split_whitespace()
+            .skip(2)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let whole = format!("{past} time is it?");
+        let joined = asked
+            .iter()
+            .filter(|ask| {
+                last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| words == whole)
+            })
+            .count();
+        assert_eq!(
+            joined,
+            usize::from(joined_ask),
+            "{call} at {score}, switch {on}: {asked:?}"
+        );
+    }
+}
+
 /// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
 /// after the lamp's answer) ends a held call's carry as a hand's does. The
 /// question 3 s after it, still inside the call's 15 s, stays held under

@@ -3050,8 +3050,13 @@ struct Shared {
     /// With `LAMP_NAME_ALONE_LOOKS` and `LAMP_SIMPLE_CALL`: when a called
     /// name held with the look ended its wait. The line after it within the
     /// call's carry (`worker::CALL_CARRIES_FOR`) is the call's, as it would
-    /// be had the name been answered and let out as a call.
-    held_call: Mutex<Option<tokio::time::Instant>>,
+    /// be had the name been answered and let out as a call. With it, the
+    /// call's own words past the name ([`Engine::standing_sure_calls`]),
+    /// which begin that line.
+    held_call: Mutex<Option<(tokio::time::Instant, String)>>,
+    /// A sure call with a few words past the name stands as a call
+    /// ([`Engine::standing_sure_calls`]).
+    sure_call_stands: bool,
     /// The name whose words wait as words cut short because the line after
     /// it was not shown to be its person's ([`said_by_the_name`]): they are
     /// never joined to that line ([`name_refused`]).
@@ -6142,6 +6147,34 @@ fn call_stands(text: &str) -> bool {
         || past_a_greeting(text).len() <= 1
 }
 
+/// A sure call's line ([`Engine::standing_sure_calls`]): greetings the
+/// attention passes over ([`crate::attention::GREETINGS`]), the name (or
+/// "Lamb"), then 1 to [`NAME_FIRST_MORE`] words, set off as a call
+/// ([`crate::attention::begins_with_the_name`]), never a stop
+/// ([`crate::spoken_stop::is_stop_request`]) nor a line whole as it is
+/// ([`whole_already`]). Its words past the name, which begin the line let
+/// out within the call's carry.
+fn sure_call_shape(text: &str) -> Option<String> {
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let is = |word: &&str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
+    let greetings = words
+        .iter()
+        .take_while(|word| is(word, crate::attention::GREETINGS))
+        .count();
+    let past = words.get(greetings + 1..)?;
+    (words
+        .get(greetings)
+        .is_some_and(|name| is(name, &[net::key_terms::NAME, "lamb"]))
+        && (1..=NAME_FIRST_MORE).contains(&past.len())
+        && crate::attention::begins_with_the_name(text)
+        && !whole_already(text)
+        && !crate::spoken_stop::is_stop_request(text))
+    .then(|| past.join(" "))
+}
+
 /// The most words a short line may have after the lamp's name and still
 /// wait for the line after it ([`name_first`]).
 const NAME_FIRST_MORE: usize = 3;
@@ -6501,6 +6534,7 @@ impl Engine {
                 name_alone_greeted: false,
                 name_waits: Mutex::new(None),
                 held_call: Mutex::new(None),
+                sure_call_stands: false,
                 name_refused: Mutex::new(None),
                 one_speaker: None,
                 name_near: None,
@@ -7867,6 +7901,26 @@ impl Engine {
     pub fn judging_call_words(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.call_words_over_wait = on;
+        }
+        self
+    }
+
+    /// `LAMP_SURE_CALL_STANDS=on`, with [`Self::looking_at_its_name`] (#9784):
+    /// a call lamp-name heard at [`crate::attention::SURE_SCORE`] or more in
+    /// its line ([`Self::knowing_the_name_in_a_line`]), whose words are a
+    /// greeting and the name with at most [`NAME_FIRST_MORE`] words after it
+    /// ([`sure_call_shape`]: "Hey Lamp what", "Hi Lamp. How") and no stop,
+    /// stands as a call though [`call_stands`] would judge it by its words:
+    /// held with the look as the name alone is, and its words past the name
+    /// begin the line let out within the call's carry ("what" + "time is
+    /// it?"). Speech to text often takes the question's first word into
+    /// the call's line: Nova, 11 Dec, scene B, 6 of 20 calls judged by their
+    /// words and answered, each answer over the question (the voice team's
+    /// three bounds on #9697: a sure hearing, the words carried, stops
+    /// stay stops). Without it, or under the bar, as before.
+    pub fn standing_sure_calls(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.sure_call_stands = on;
         }
         self
     }
@@ -13158,12 +13212,34 @@ async fn spoken(
     // line begun with the name and no `Called` is. Read once here: every
     // use of `called` below (the name's wait and carry, a night's hold,
     // `CALLED_NOTE`, the say-back's and clash's name-only line) reads it.
+    // With `LAMP_SURE_CALL_STANDS` and the look (#9784): a sure call whose
+    // few words past the name are the question's first ([`sure_call_shape`])
+    // stands, and those words begin the line let out after it.
+    let mut sure_call_words = None;
     let called = if called && shared.call_words_over_wait && !call_stands(&text) {
-        eprintln!(
-            "lamp-voice second: request {request}: the coordinator ended it as only the lamp's name, but its {} words go past the name: judged by its words, not as a call (LAMP_CALL_WORDS_OVER_WAIT)",
-            text.split_whitespace().count()
-        );
-        false
+        let sure = shared.sure_call_stands
+            && shared.name_alone_looks
+            && shared.name_in_line.as_ref().is_some_and(|best| {
+                best(said.lock().map_or((0, 0), |said| *said))
+                    .is_some_and(|score| score >= crate::attention::SURE_SCORE)
+            });
+        match sure.then(|| sure_call_shape(&text)).flatten() {
+            Some(words) => {
+                eprintln!(
+                    "lamp-voice second: request {request}: a sure call with {} words past the name: it stands as a call, held with the look, and its words begin the line after it (LAMP_SURE_CALL_STANDS)",
+                    words.split_whitespace().count()
+                );
+                sure_call_words = Some(words);
+                true
+            }
+            None => {
+                eprintln!(
+                    "lamp-voice second: request {request}: the coordinator ended it as only the lamp's name, but its {} words go past the name: judged by its words, not as a call (LAMP_CALL_WORDS_OVER_WAIT)",
+                    text.split_whitespace().count()
+                );
+                false
+            }
+        }
     } else {
         called
     };
@@ -13380,7 +13456,10 @@ async fn spoken(
             && held == Some(NAME_LOOKS_HELD)
             && let Ok(mut held_call) = shared.held_call.lock()
         {
-            *held_call = Some(tokio::time::Instant::now() + left);
+            *held_call = Some((
+                tokio::time::Instant::now() + left,
+                sure_call_words.clone().unwrap_or_default(),
+            ));
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
@@ -13734,21 +13813,39 @@ async fn spoken(
     // look, within the call's carry, is still the call's, as after a call
     // answered and let out (Alex, 10 Dec, scene B: 5 of 40 answered with
     // the switch against 26 without).
+    // A sure call's own words past the name begin that line
+    // ([`Engine::standing_sure_calls`]): "what" + "time is it?".
+    let mut call_words = None;
     if heeded == Some(SIMPLE_HELD)
         && shared.name_alone_looks
         && name_of.is_none()
-        && shared
-            .held_call
-            .lock()
-            .ok()
-            .and_then(|at| *at)
-            .is_some_and(|at| at.elapsed() <= crate::second_provider::worker::CALL_CARRIES_FOR)
+        && let Some(words) = shared.held_call.lock().ok().and_then(|held| {
+            held.as_ref()
+                .filter(|(at, _)| at.elapsed() <= crate::second_provider::worker::CALL_CARRIES_FOR)
+                .map(|(_, words)| words.clone())
+        })
     {
         eprintln!(
             "lamp-voice second: request {request}: after a called name held with the look, within the call's carry: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
         );
         heeded = None;
+        call_words = Some(words).filter(|words| !words.is_empty());
     }
+    let text = match call_words {
+        Some(words) => {
+            eprintln!(
+                "lamp-voice second: request {request}: the sure call's {} words past the name begin it (LAMP_SURE_CALL_STANDS)",
+                words.split_whitespace().count()
+            );
+            if let Ok(mut held) = shared.held_call.lock()
+                && let Some((_, kept)) = held.as_mut()
+            {
+                kept.clear();
+            }
+            format!("{words} {}", text.trim())
+        }
+        None => text,
+    };
     // In a busy room, a line going on waits for the Policy's decision
     // (`LAMP_GOING_ON_ASKS`, #1522), as the Live worker keeps such a line's
     // first output; a chat begun on its early words goes on meanwhile. The
@@ -16794,6 +16891,10 @@ pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
 /// Where the worker reads [`Engine::looking_at_its_name`]: `on`, and
 /// nothing else.
 pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
+
+/// Where the worker reads [`Engine::standing_sure_calls`]: `on`, and
+/// nothing else.
+pub const SURE_CALL_STANDS_ENVIRONMENT: &str = "LAMP_SURE_CALL_STANDS";
 
 /// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
 /// else.

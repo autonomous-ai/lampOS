@@ -5198,6 +5198,19 @@ pub fn serve(
                 "lamp-voice second: a line that is only the lamp's name is not answered: the lamp only looks, and a line begun within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
             );
             engine = engine.looking_at_its_name(true);
+            // A sure call with the question's first words in its line
+            // stands, held with the look, and those words begin the line
+            // after it (#9784, the voice team's bounds on #9697).
+            if std::env::var(crate::second_provider::SURE_CALL_STANDS_ENVIRONMENT)
+                .ok()
+                .as_deref()
+                == Some("on")
+            {
+                eprintln!(
+                    "lamp-voice second: a call lamp-name heard surely, with a few words past the name, stands as a call held with the look, its words beginning the line after it (LAMP_SURE_CALL_STANDS)"
+                );
+                engine = engine.standing_sure_calls(true);
+            }
         }
         // The name after any greeting ("Hi Lamp.") is the name alone, as a
         // call, in the 20 s window too (#9995).

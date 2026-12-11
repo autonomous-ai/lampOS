@@ -3681,6 +3681,8 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
+        // A sure call with a few words past the name stands, held (#9784).
+        crate::second_provider::SURE_CALL_STANDS_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
@@ -4358,6 +4360,7 @@ mod tests {
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
+            crate::second_provider::SURE_CALL_STANDS_ENVIRONMENT,
             crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
@@ -5938,6 +5941,7 @@ mod tests {
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
+                    || name == crate::second_provider::SURE_CALL_STANDS_ENVIRONMENT
                     || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
@@ -6428,6 +6432,7 @@ mod tests {
                     "LAMP_SKILL_YES_CARRY=on",
                     "LAMP_SPEAKING_READ_LOOKS=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",
+                    "LAMP_SURE_CALL_STANDS=on",
                     "LAMP_TASKS_AFTER_NEWS=on",
                     "LAMP_TASKS_BEHIND=on",
                     "LAMP_TASKS_NAMED_ASK=on",
