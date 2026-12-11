@@ -61,7 +61,7 @@ pub fn apply(launch: &Launch, command: &mut std::process::Command) {
 }
 
 /// The said-once line: what is heard and from which microphone.
-pub const TOLD: &str = "lamp-sim: the microphone is on, so the room's sounds (speech, music, laughter, door, footsteps, and coughs, sneezes, sniffs, wheezes) and the name \"Hey Lamp\" are heard from the host's microphone, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
+pub const TOLD: &str = "lamp-sim: the microphone is on, so the room's sounds (speech, music, laughter, door, footsteps, and coughs, sneezes, sniffs, wheezes) and the name \"Hey Lamp\" are heard from it, by the product's own lamp-ears and lamp-name; nothing is recorded or kept";
 
 /// `lamp-ears --device bus:mic1` with the room-sound classes and the body sounds, on the lamp's bus, the no-slide route the real voice's lease rides.
 pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
