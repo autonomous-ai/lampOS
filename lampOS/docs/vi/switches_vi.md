@@ -683,9 +683,10 @@ khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba
 những chỗ đầu trong câu trả lời rộng hơn; với `LAMP_MEMORY_CORRECTION_PULL` của
 lamp-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
 của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
-quét hẹp hơn tới được, và không đặt lời sửa được kéo vào nào (tối đa 2 cho mỗi dòng,
-không được đánh dấu, `PULL_PER_LINE`) vào những chỗ đầu mà byte của câu trả lời hẹp
-hơn đã bỏ ra; và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
+quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
+câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng mà byte của câu trả lời hẹp
+hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
+mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
 cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
 bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với `LAMP_MEMORY_RECALL_STEM`)
 trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
