@@ -2014,6 +2014,16 @@ pub const TWO_FACES_SPEAKING: &str = "two faces were seen speaking them";
 /// How [`Joined::Not`]'s why opens when the two lines' voice prints are
 /// two people's, the cosine after it.
 pub const TWO_VOICES: &str = "two voices (cosine";
+/// Why [`Joined::Not`] when no one-speaker check is set
+/// ([`Engine::telling_one_speaker`]).
+pub const NOTHING_TELLS_ONE_SPEAKER: &str = "nothing here tells whether one person said both";
+/// How the last sign in [`Joined::Not`]'s why opens when no room was kept
+/// for a line (the worker's `no_second_person`), its request after it.
+pub const NOTHING_KEPT_OF_THE_ROOM: &str = "nothing kept of the room at request";
+/// How the last sign in [`Joined::Not`]'s why ends when at most one face
+/// was in view at each line, and the room was neither busy nor known to be
+/// quiet (the worker's `no_second_person`).
+pub const ROOM_NOT_KNOWN_QUIET: &str = ", in a room not known to be quiet";
 
 impl Joined {
     /// Whether the verdict told the two lines apart: two faces seen
@@ -2022,6 +2032,24 @@ impl Joined {
     /// only a line nothing could tell apart is held as a split one).
     pub fn told_apart(&self) -> bool {
         matches!(self, Joined::Not(why) if why == TWO_FACES_SPEAKING || why.starts_with(TWO_VOICES))
+    }
+
+    /// Whether the verdict is "not one person" for want of evidence alone
+    /// (`LAMP_CALLED_NAME_JOINS`, #10108): its last sign is that nothing
+    /// tells one speaker, that no room was kept, or that the room, with at
+    /// most one face in view at each line, was not known to be quiet. Any
+    /// other sign is evidence of a second person (two faces or two voices
+    /// telling the lines apart, another voice or two faces speaking in the
+    /// conversation, more than one face in view, a busy room) or a reason
+    /// not known here: false.
+    pub fn for_want_of_a_sign(&self) -> bool {
+        let Joined::Not(why) = self else {
+            return false;
+        };
+        let sign = why.rsplit("; ").next().unwrap_or(why);
+        sign == NOTHING_TELLS_ONE_SPEAKER
+            || sign.starts_with(NOTHING_KEPT_OF_THE_ROOM)
+            || sign.ends_with(ROOM_NOT_KNOWN_QUIET)
     }
 }
 
@@ -2767,6 +2795,10 @@ struct Shared {
     /// A line that was only the lamp's name waits for the line after it,
     /// which is then said by it ([`Engine::carrying_the_name`]).
     name_carries: bool,
+    /// `LAMP_CALLED_NAME_JOINS` (#9784): under `LAMP_SIMPLE_CALL`, a line
+    /// begun in a called name's wait that nothing tells apart from it is
+    /// said by it ([`Engine::joining_a_called_names_line`]).
+    called_name_joins: bool,
     /// A line the coordinator ended as only the lamp's name (`Called`) is
     /// a call only while its heard words are none or only the name
     /// ([`call_stands`], `LAMP_CALL_WORDS_OVER_WAIT`, #8073,
@@ -6549,6 +6581,7 @@ impl Engine {
                 pause_kept: Mutex::new(None),
                 pause_cut: Mutex::new(None),
                 name_carries: false,
+                called_name_joins: false,
                 call_words_over_wait: false,
                 night_rest: None,
                 name_alone_looks: false,
@@ -8109,6 +8142,21 @@ impl Engine {
     pub fn carrying_the_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_carries = on;
+        }
+        self
+    }
+
+    /// `LAMP_CALLED_NAME_JOINS` (#9784), with `LAMP_SIMPLE_CALL` and
+    /// [`Self::carrying_the_name`]: a line begun in the wait of a name whose
+    /// own line the rule lets out as a call (lamp-name heard it at its
+    /// start), and that nothing tells apart from it (no two faces seen
+    /// speaking them, no two voice prints), is said by the name, as the
+    /// rule carries any line begun within 15 s of a call let out; without
+    /// it, only the name is answered in its place ("Yes?") and the question
+    /// is lost. Never asleep for the night. Before any turn only.
+    pub fn joining_a_called_names_line(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.called_name_joins = on;
         }
         self
     }
@@ -17317,8 +17365,11 @@ async fn said_by_the_name(
             )
             .await
         }
-        None => Joined::Not("nothing here tells whether one person said both".to_owned()),
+        None => Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned()),
     };
+    // Not one person only for want of a sign, with no sign of a second
+    // (`LAMP_CALLED_NAME_JOINS`, below).
+    let no_sign = said.for_want_of_a_sign();
     let why = match said {
         Joined::Same(why) => Ok(why.to_owned()),
         Joined::NoSecond(why) => Ok(why),
@@ -17362,7 +17413,7 @@ async fn said_by_the_name(
                 return None;
             }
             let asked = if name_first(&words) {
-                words
+                words.clone()
             } else {
                 CALLED_WORDS.to_owned()
             };
@@ -17376,6 +17427,26 @@ async fn said_by_the_name(
                     name.request
                 );
                 return None;
+            }
+            // `LAMP_CALLED_NAME_JOINS` (#9784): the name's own line is a call,
+            // and nothing tells this line apart from it: it is the call's
+            // question, as the rule carries any line begun within 15 s of a
+            // call let out, so it is said by the name rather than held, with
+            // only "Yes?" answered in its place (Finn, 10 Dec, scene B).
+            if shared.called_name_joins && shared.simple_call && no_sign {
+                eprintln!(
+                    "lamp-voice second: request {request} is said by the name of request {}: its own line is a call and nothing shows a second person (LAMP_CALLED_NAME_JOINS)",
+                    name.request
+                );
+                let put_in = shared.wordless_by_own_words
+                    && (name.put_in || (called && words.trim().is_empty()));
+                return Some(SaidBy {
+                    said_from: name.said_from,
+                    words,
+                    called,
+                    put_in,
+                    late: false,
+                });
             }
             if let Ok(mut cut) = shared.cut.lock()
                 && cut.is_none()
@@ -17698,10 +17769,6 @@ pub const OPEN_NAME_ENVIRONMENT: &str = "LAMP_SECOND_OPEN_NAME";
 /// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
 /// else.
 pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
-
-/// Where the worker reads [`Engine::looking_at_its_name`]: `on`, and
-/// nothing else.
-pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
 
 /// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
 /// else.

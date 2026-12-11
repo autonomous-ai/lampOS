@@ -2010,3 +2010,235 @@ async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_plac
         );
     }
 }
+
+/// `LAMP_CALLED_NAME_JOINS` (#9784, the PM 16:38): under `LAMP_SIMPLE_CALL`,
+/// "Hey Lamp." lamp-name heard, the question 2 s after it, and nothing
+/// shows one person said both (a voice from a speaker, no face seen): on,
+/// the question is said by the name and asked; off, only the name is
+/// answered in its place (Finn, 10 Dec, scene B: the question lost). Two
+/// faces seen speaking them, the name's own line not let out as a call, or
+/// the lamp asleep for the night: as off, or nothing.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart() {
+    use crate::second_provider::{
+        NOTHING_KEPT_OF_THE_ROOM, NOTHING_TELLS_ONE_SPEAKER, ROOM_NOT_KNOWN_QUIET,
+        TWO_FACES_SPEAKING,
+    };
+    // The worker's whys (`same_speaker`, `no_second_person`): what was
+    // missing, then the last sign.
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    // For want of a sign: the room, with no face in view, not known to be quiet.
+    let no_sign = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+        ))
+    };
+    let no_room = || Joined::Not(format!("{MISSING}; {NOTHING_KEPT_OF_THE_ROOM} 1"));
+    let no_check = || Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned());
+    // Signs of a second person (Reviewer 3's HOLD on #10108).
+    let two_faces = || Joined::Not(TWO_FACES_SPEAKING.to_owned());
+    let another = || {
+        Joined::Not(format!(
+            "{MISSING}; another voice or two faces speaking in the conversation (request 3)"
+        ))
+    };
+    let two_in_view = || {
+        Joined::Not(format!(
+            "{MISSING}; 2 faces in view at request 1's end, 1 face in view at request 2's"
+        ))
+    };
+    let busy = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's, in a busy room"
+        ))
+    };
+    // One face in view at each (`one_speaker`, #10173): in a room not known
+    // to be quiet, the want of a sign; in a busy one, a sign of a second.
+    const ONE_EACH: &str = "no sign of a second person: 1 face in view at request 1's end, 1 face in view at request 2's, no other voice heard and no two faces seen speaking in the conversation";
+    let one_each_not_known = || Joined::Not(format!("{ONE_EACH}{ROOM_NOT_KNOWN_QUIET}"));
+    let one_each_busy = || Joined::Not(format!("{ONE_EACH}, but not both in a quiet room"));
+    let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
+    const JOINED: Option<&str> = Some("Hey Lamp. What time is it?");
+    const NAME: Option<&str> = Some("Hey Lamp.");
+    // (switch, the one-speaker verdict, the name's line let out, asleep, asked)
+    type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
+    let cases: [Case; 14] = [
+        (false, no_sign, true, false, NAME),
+        (true, no_sign, true, false, JOINED),
+        (true, one_each_not_known, true, false, JOINED),
+        (true, one_each_busy, true, false, NAME),
+        (true, no_room, true, false, JOINED),
+        (true, no_check, true, false, JOINED),
+        (true, two_faces, true, false, NAME),
+        (true, another, true, false, NAME),
+        (true, two_in_view, true, false, NAME),
+        (true, busy, true, false, NAME),
+        (
+            true,
+            || Joined::Not("two voices (cosine 0.12)".to_owned()),
+            true,
+            false,
+            NAME,
+        ),
+        (true, no_sign, false, false, None),
+        (true, no_sign, true, true, None),
+        (false, || ONE_FACE, true, false, JOINED),
+    ];
+    for (on, said, let_out, asleep, expected) in cases {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(&played, true, &judged, Some(said()), &Kept::default());
+        let mut engine = engine
+            .taking_simple_calls()
+            .joining_a_called_names_line(on)
+            .judging_kept_lines(Arc::new(move |_, _, _| let_out));
+        if asleep {
+            engine = engine.resting_through_sounds(night(true));
+        }
+        say_the_name(&mut engine, true, true);
+        say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asked = asked(&played);
+        let case = format!("on {on}, {:?}, let out {let_out}, asleep {asleep}", said());
+        match expected {
+            Some(words) => {
+                assert_eq!(asked.len(), 1, "{case}: {asked:?}");
+                assert_eq!(
+                    last_words(&asked[0]).and_then(Message::words),
+                    Some(words),
+                    "{case}"
+                );
+            }
+            None => assert!(asked.is_empty(), "{case}: {asked:?}"),
+        }
+    }
+}
+
+/// `LAMP_NAME_ALONE_LOOKS` with `LAMP_CALLED_NAME_JOINS` (#10173, Core Loop):
+/// under `LAMP_SIMPLE_CALL`, a called "Hey Lamp." alone gets the look and no
+/// reply, and the question said after it, with nothing that shows a second
+/// person (a voice from a speaker, no face seen), is said by it and asked
+/// once, as one line. At 2 s, inside the carry, and at 3.5 s, past the 2.5 s
+/// carry but inside the look's 5 s hold: scene B's gaps on Finn ran 2.86 to
+/// 6.67 s (median 3.48 s, #9784). The look alone held these questions on
+/// Alex, 10 Dec (#9784: 20 of 22 begun in the wait held); the join is what
+/// keeps the call. Two faces seen speaking: the question is not joined, and
+/// the name, held by the look, is not answered either.
+#[tokio::test(start_paused = true)]
+async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply() {
+    use crate::second_provider::{ROOM_NOT_KNOWN_QUIET, TWO_FACES_SPEAKING};
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    let no_sign = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+        ))
+    };
+    let two_faces = || Joined::Not(TWO_FACES_SPEAKING.to_owned());
+    // (the one-speaker verdict, the question's gap after the name, asked)
+    type Case = (fn() -> Joined, u64, Option<&'static str>);
+    let cases: [Case; 4] = [
+        (no_sign, 2_000, Some("Hey Lamp. What time is it?")),
+        (no_sign, 3_500, Some("Hey Lamp. What time is it?")),
+        (two_faces, 2_000, None),
+        (two_faces, 3_500, None),
+    ];
+    for (said, gap_ms, expected) in cases {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(&played, true, &judged, Some(said()), &Kept::default());
+        let mut engine = engine
+            .taking_simple_calls()
+            .looking_at_its_name(true)
+            .joining_a_called_names_line(true)
+            .judging_kept_lines(Arc::new(|_, _, _| true));
+        say_the_name(&mut engine, true, true);
+        let case = format!("{:?}, gap {gap_ms} ms", said());
+        // One ask in all, the joined line: nothing was asked for the name
+        // alone, so no "Yes?" landed on the question.
+        say_after(&mut engine, &now, Duration::from_millis(gap_ms)).await;
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asked = asked(&played);
+        match expected {
+            Some(words) => {
+                assert_eq!(asked.len(), 1, "{case}: {asked:?}");
+                assert_eq!(
+                    last_words(&asked[0]).and_then(Message::words),
+                    Some(words),
+                    "{case}"
+                );
+            }
+            None => assert!(
+                asked.iter().all(|ask| {
+                    last_words(ask).and_then(Message::words) != Some("Hey Lamp. What time is it?")
+                }),
+                "{case}: joined: {asked:?}"
+            ),
+        }
+    }
+}
+
+/// Builder 4's busy-room finding on lamp-dbda (#9697, 11 Dec: of 165
+/// answers written, 55 never played, 37 of them with a wordless line next)
+/// at the bare call: a wordless room sound 1.5 s after "Hey Lamp." does not
+/// use up the call. With the look and the join, the question begun 2 s
+/// after that sound (3.5 s after the name, inside the look's 5 s hold) is
+/// still said by the name and asked once, as one line; the sound is never
+/// answered.
+#[tokio::test(start_paused = true)]
+async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question() {
+    use crate::second_provider::ROOM_NOT_KNOWN_QUIET;
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    async fn line(
+        engine: &mut Engine,
+        now: &Arc<Mutex<Instant>>,
+        request: u64,
+        after: Duration,
+        since_us: u64,
+        sound: bool,
+    ) -> u64 {
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        let at_us = since_us + after.as_micros() as u64;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, at_us));
+        engine.submit(ended(request, sound));
+        at_us
+    }
+    let played = script(&["Hey Lamp.", "", "What time is it?"]);
+    let judged = Judged::default();
+    let no_sign = Joined::Not(format!(
+        "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+    ));
+    let (engine, now) = lamp_said(&played, true, &judged, Some(no_sign), &Kept::default());
+    let mut engine = engine
+        .taking_simple_calls()
+        .looking_at_its_name(true)
+        .joining_a_called_names_line(true)
+        .judging_kept_lines(Arc::new(|_, _, _| true));
+    say_the_name(&mut engine, true, true);
+    let at = line(
+        &mut engine,
+        &now,
+        2,
+        Duration::from_millis(1_500),
+        NAME_READ_US,
+        true,
+    )
+    .await;
+    line(
+        &mut engine,
+        &now,
+        3,
+        Duration::from_millis(2_000),
+        at,
+        false,
+    )
+    .await;
+    turn_within(&mut engine, Duration::from_secs(8)).await;
+    let asked = asked(&played);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(
+        last_words(&asked[0]).and_then(Message::words),
+        Some("Hey Lamp. What time is it?")
+    );
+}

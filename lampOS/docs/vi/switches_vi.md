@@ -64,10 +64,11 @@ bị nghe nhầm mà công tắc này không bắt được; chưa biết các l
 sau lời chào hay không. Mặc định
 cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
 
-## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
+## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
 
-Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
-trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
+Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
+cùng `LAMP_SECOND_NAME_CARRIES=on` và `LAMP_SIMPLE_CALL=on` trên route thứ hai,
+luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm
 (`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
 trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
@@ -77,6 +78,10 @@ name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), c
 rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
 đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
 c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
+
+Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà không ghép thì câu
+hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
+26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
 
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
@@ -124,6 +129,21 @@ mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
+Cuối cùng, không có ngưỡng riêng: một lần nghe từ 0.99 trở lên
+(`name_rule::HIGH_WORDS_BAR`) là lời gọi khi chính chữ của dòng có từ 3 từ trở
+lên (`HIGH_WORDS_LEAST`, tính cả từ đệm) và không mở đầu bằng lời chào và một
+tên khác, không bằng "OK Lamp", cũng không phải dòng không có chữ (đường
+`line_high`). Đường này được thử sau lần đọc thứ hai, nên "OK Lamp" của lần đọc
+đó vẫn bác bỏ, và dòng chờ lần đọc đó như một dòng do lần đọc quyết định. Lý do
+(#9697, 11/12): trong lượt DAY trên lamp-dbda, luật chữ bỏ lỡ 2 lời gọi mà
+ngưỡng 0.9 của sản phẩm nghe được, đều là dòng `other` 13 và 6 từ, điểm 0.998
+và 0.996. Ở 0.93, cùng ô này lấy thêm một lời gọi (0.939) nhưng mở 2 lượt nền
+và lượt không phải lời gọi ngoài vòng lặp video của đèn bên cạnh và 5 lượt trên
+vòng lặp đó, tất cả từ 0.930 đến 0.989; ở 0.99 nó không mở dòng nào trong số đã
+đọc (nền của thứ Năm và của DAY, 100 và 400 lượt phát không phải lời gọi, 1,63
+giờ trò chuyện). Khớp trên chính các dòng ấy; các chặng tiếp theo là lần đọc
+mới đầu tiên.
+
 `LAMP_NAME_WORDS_MORE` (`shadow` hoặc `on`; mặc định tắt) thêm hai bước cho
 luật chữ: điểm của một lần nghe là điểm cao nhất trên **cả dòng** (đến mẫu âm
 cuối mà giọng nói gửi cho chính dòng đó, không phải đến lúc quyết), không chỉ
@@ -144,7 +164,14 @@ dòng đó. Nó được xét như một dòng riêng bắt đầu ở đoạn �
 nhất trong cửa sổ của chính nó (từ 0,3 giây trước đến 2,5 giây sau đầu đoạn),
 chữ là lần đọc thứ hai của chính đoạn đó, không bao giờ là chữ mở đầu của dòng.
 Chỉ xét khi phần đầu dòng không thành lời gọi, hoặc không có bước nào ở đó; lời
-gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Nhật ký ghi `path=late` với
+gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Dòng chờ lần đọc thứ hai còn
+đang đi của một đoạn muộn (tối đa 3 giây từ lúc gửi) chỉ khi chưa có lần nghe
+muộn nào đã là lời gọi với những gì có trong tay (chắc chắn theo điểm, hoặc lần
+đọc đã về là lời gọi): khi có, lần đó là của dòng ngay, và lần đọc không được
+chờ không bị tính là muộn. Trong phòng đông, dòng sau bắt đầu khoảng một giây sau
+khi chữ của dòng này về và bỏ dòng còn đang chờ (#9697: yêu cầu 252 của qt1).
+Mỗi dòng như vậy được ghi là `name words: a late call in hand: path=<path>
+reads_not_waited=<n>`, chỉ lớp và số. Nhật ký ghi `path=late` với
 `into_ms` và `by`, chỉ lớp và số, không có chữ. Với `shadow`, lần nghe muộn
 được xét giống vậy bằng những gì có trong tay lúc dòng được xét, và chỉ được ghi
 là `path=late shadow`, không bao giờ hành động. Dòng không chờ thêm gì, kết quả
@@ -389,6 +416,42 @@ người đọc, c7555528225).
 
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.
+
+## Lời gọi tên nhận câu hỏi sau nó (#9784, #10108, luôn bật từ 11/12, #10173)
+
+Luôn bật, không còn công tắc (trước là `LAMP_CALLED_NAME_JOINS`); chỉ có tác dụng cùng
+`LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
+cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
+tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
+nghe thấy tên ở đầu câu), và chỉ "không phải một người" vì thiếu dấu hiệu
+(`Joined::for_want_of_a_sign`: dấu hiệu cuối là không có gì để nhận ra một người
+nói, không giữ được phòng, hoặc phòng, với nhiều nhất một khuôn mặt trong tầm nhìn
+ở mỗi câu, không được biết là yên tĩnh; không bao giờ khi thấy hai khuôn mặt nói
+hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong cuộc trò
+chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
+chờ; một khuôn mặt ở mỗi câu trong phòng chưa biết là yên tĩnh cũng là thiếu dấu
+hiệu, #10173: trước đó bị coi là dấu hiệu, giữ 3 câu hỏi sau lời gọi trần trên
+lamp-dbda ngày 11/12), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
+(`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
+và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
+`called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
+("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
+(`LAMP_REST_THROUGH_SOUNDS`), khi có dấu hiệu hai người, hay khi câu của tên
+không phải lời gọi. Kiểm thử:
+`name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
+
+Lý do: trên Finn ngày 10/12 (14:43–15:33, cảnh B, giọng phát từ loa, không thấy
+mặt), câu hỏi sau một lời gọi được nghe thấy bị giữ ở cả hai nhánh (#9784
+c7581691071; ROW của Seventh,
+~/lamp-rows/seventh-9784/out-b028-1210-144325-live: nhánh A trả lời 20 trên 40,
+giữ 13).
+
+Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
+camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Kiểm thử thêm:
+`name_carries::looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply`
+và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question`
+(một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 

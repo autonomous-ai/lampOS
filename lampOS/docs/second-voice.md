@@ -10939,7 +10939,14 @@ the line's first 2.5 s and within its own sound is ruled as a line of its own
 begun there: its own window's best, its own segment's second read, never the
 line's own words, by the same paths and bars. Only a line its start makes no
 call has its late hearings ruled; the first late call opens the line as a
-call at its start would. The journal says each:
+call at its start would. A late hearing that is a call by what is in hand
+(sure by its score, or its read back as the call) makes the line wait for no
+other late read: in a busy room the next line begins about a second after
+this one's words and drops a line still waiting (lamp-dbda, 11 Dec, qt1's
+request 252: a 36 s line, a sure hearing 26 s in, waiting on a later
+hearing's read, dropped unruled). Such a line says
+`lamp-voice second: request 252: name words: a late call in hand: path=sure reads_not_waited=1 (LAMP_NAME_WORDS_LATE)`,
+so a leg counts the calls made without waiting, by path. The journal says each:
 
 `lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3510 by=segment (LAMP_NAME_WORDS_LATE)`
 
