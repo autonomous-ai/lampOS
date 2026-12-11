@@ -42,7 +42,23 @@ const PATTERNS_RULE: &str = " A pattern is something the person does again and a
 
 const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose words match this day's records. Give each fact and profile line a \"settle\": \"add\" (nothing similar says it), \"update\" (it replaces the item whose id is in \"supersedes\"), \"retire\" (the item in \"supersedes\" is no longer true and nothing replaces it; the claim says so, citing the record) or \"skip\" (an item already says it). When unsure, \"add\".";
 
-const KEEP_DETAILS_RULE: &str = " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"). One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". The health, medicine and money rule above still applies.";
+/// Days' limits past which it drops a whole nightly item, mirrored (the
+/// voice does not link lamp-memory; a test holds them equal):
+/// `lamp_memory::nightly::GIST_BYTES` (a fact's claim),
+/// `lamp_memory::nightly::LINE_BYTES` (a profile line) and
+/// `lamp_memory::nightly::RELATIONSHIP_WORDS` (a relationship line).
+const GIST_BYTES: usize = 300;
+const LINE_BYTES: usize = 200;
+const RELATIONSHIP_WORDS: usize = 8;
+
+/// Keep details' rule (`LAMP_MEMORY_NIGHTLY_KEEP_DETAILS`): the said
+/// specifics, within the limits past which Days drops the whole item, so a
+/// detail that does not fit goes in a fact of its own.
+fn keep_details_rule() -> String {
+    format!(
+        " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"), within its limit: a claim at most {GIST_BYTES} bytes, a profile line at most {LINE_BYTES} bytes; a longer item is dropped whole. A \"relationship\" line stays a name and the relation only, at most {RELATIONSHIP_WORDS} words. A detail that does not fit goes in a separate fact citing the same records. One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". The health, medicine and money rule above still applies."
+    )
+}
 
 const FEELINGS_RULE: &str = " A feeling is one the person said they had, in their words' sense, never your guess at a mood.";
 
@@ -125,7 +141,7 @@ pub fn system(switches: Switches) -> String {
         prompt.push_str(SETTLE_RULE);
     }
     if switches.keep_details {
-        prompt.push_str(KEEP_DETAILS_RULE);
+        prompt.push_str(&keep_details_rule());
     }
     prompt
 }
@@ -241,7 +257,7 @@ mod tests {
 
     #[test]
     fn keep_details_examples_name_no_health_or_money_detail() {
-        let examples: String = KEEP_DETAILS_RULE
+        let examples: String = keep_details_rule()
             .split('"')
             .skip(1)
             .step_by(2)
@@ -264,7 +280,7 @@ mod tests {
                 keep_details: true,
                 ..switches
             });
-            assert_eq!(on, format!("{}{KEEP_DETAILS_RULE}", system(switches)));
+            assert_eq!(on, format!("{}{}", system(switches), keep_details_rule()));
             assert!(!system(switches).contains("verbatim"));
             assert!(on.contains("times, days, dates, amounts, numbers, names and places"));
             assert!(on.contains("keeps every old detail the new words do not change"));
@@ -274,6 +290,31 @@ mod tests {
             assert!(on.contains("Leave out health, medicine, money"));
             assert!(on.contains("The health, medicine and money rule above still applies."));
         }
+    }
+
+    /// Pre-review P2 on #9915: Days drops a whole item past its limit
+    /// (`shape`, `private_kind`), so the rule names each limit (Days'
+    /// constants, mirrored here and held equal), keeps a relationship line
+    /// short and sends what does not fit to a fact of its own.
+    #[test]
+    fn keep_details_names_the_limits_and_keeps_a_relationship_short() {
+        assert_eq!(GIST_BYTES, lamp_memory::nightly::GIST_BYTES);
+        assert_eq!(LINE_BYTES, lamp_memory::nightly::LINE_BYTES);
+        assert_eq!(RELATIONSHIP_WORDS, lamp_memory::nightly::RELATIONSHIP_WORDS);
+        let on = system(Switches {
+            keep_details: true,
+            ..Switches::default()
+        });
+        assert!(on.contains(&format!("a claim at most {GIST_BYTES} bytes")));
+        assert!(on.contains(&format!("a profile line at most {LINE_BYTES} bytes")));
+        assert!(on.contains("a longer item is dropped whole"));
+        assert!(on.contains(&format!(
+            "A \"relationship\" line stays a name and the relation only, at most {RELATIONSHIP_WORDS} words."
+        )));
+        assert!(on.contains("A detail that does not fit goes in a separate fact"));
+        // The schema's own caps say the same numbers.
+        assert!(on.contains(&format!("\"claim\":\"at most {GIST_BYTES} bytes\"")));
+        assert!(on.contains(&format!("\"text\":\"at most {LINE_BYTES} bytes\"")));
     }
 
     #[test]
