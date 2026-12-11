@@ -74,6 +74,7 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
 }
 
 mod held_rename;
+mod kept_round;
 pub mod limit_local;
 pub mod link;
 pub mod name_rule;
@@ -2878,6 +2879,10 @@ struct Shared {
     /// The spoken request being answered and its words, until any of its
     /// answer is heard or its turn ends.
     in_flight: Mutex<Option<Carried>>,
+    /// The spoken line's round 1, kept past a cut so a line answering its
+    /// words in their place takes it, not a round of its own (#9697,
+    /// [`kept_round`]).
+    kept_round: Mutex<Option<kept_round::KeptRound>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -6268,6 +6273,7 @@ impl Engine {
                 look_told: false,
                 look_kept: false,
                 in_flight: Mutex::new(None),
+                kept_round: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -10756,6 +10762,7 @@ impl Engine {
         if let Ok(mut split) = self.shared.split_before.lock() {
             *split = None;
         }
+        kept_round::let_go(&self.shared);
         if let Some(cut) = self.shared.cut.lock().ok().and_then(|mut cut| cut.take()) {
             eprintln!(
                 "lamp-voice second: request {}'s words, cut short, are let go: {why}",
@@ -14062,6 +14069,24 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
+            // Their round 1, kept past the cut (#9697): it stands for this
+            // answer's where it fits, so a sound that cut it costs no round.
+            let in_place = match kept_round::take_for(&shared, carried.request) {
+                Ok(prepared) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
+                        carried.request
+                    );
+                    Some(prepared)
+                }
+                Err(why) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round is not offered for its words: {why} (#9697)",
+                        carried.request
+                    );
+                    None
+                }
+            };
             let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
@@ -14142,7 +14167,7 @@ async fn spoken(
                     None,
                     notes,
                     times,
-                    None,
+                    in_place,
                     Some(owner),
                 )
             );
@@ -15801,6 +15826,8 @@ fn sent_already(shared: &Shared, request: u64, name: &str) -> Option<Value> {
 /// Admission invalidates retained tool content even across copied handles,
 /// late registration and completion. Accounting and human words remain.
 fn forget_carried_context(shared: &Shared) {
+    // A kept round answers words a forget lets go of (#9697).
+    kept_round::let_go(shared);
     let Ok(mut in_flight) = shared.in_flight.lock() else {
         return;
     };
@@ -22573,6 +22600,8 @@ async fn answer(
     // ([`past_the_name_heard_as`]), for its miss line's shape below.
     let skill_words =
         past_the_name_heard_as(&said, named).map_or_else(|| said.clone(), str::to_owned);
+    // The words as round 1 asks them, for a kept round's fit (#9697).
+    let round_words = said.clone();
     let question = match picture {
         Some(jpeg) if attached => {
             Message::user_seeing(format!("{said}{}", crate::attachments::NOTE), &jpeg)
@@ -22753,6 +22782,12 @@ async fn answer(
                     None
                 }
             }
+        });
+        // A spoken line's round 1 asked here is kept past a cut (#9697): what
+        // it is begun with, as a prepared round keeps it.
+        let mut kept_for = (heard && prepared.is_none()).then(|| kept_round::Begun {
+            words: round_words.clone(),
+            notes: notes.clone(),
         });
         // A note beside the request, never anyone's words (as on the Live
         // route, where a note goes beside what the model hears).
@@ -23630,7 +23665,17 @@ async fn answer(
                     }
                     prepared.into_events()
                 }
-                _ => chat_watching(shared, scope.as_ref(), messages.clone(), watch.clone()),
+                _ => match (round, kept_for.take()) {
+                    (1, Some(begun)) => kept_round::start(
+                        shared,
+                        request,
+                        begun,
+                        messages.clone(),
+                        first_reach.clone(),
+                        chat_watching(shared, scope.as_ref(), messages.clone(), watch.clone()),
+                    ),
+                    _ => chat_watching(shared, scope.as_ref(), messages.clone(), watch.clone()),
+                },
             };
             if let (Some(after), Some(first_reach)) = (shared.second_try, first_reach) {
                 let services = shared.services.clone();
