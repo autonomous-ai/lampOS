@@ -1434,6 +1434,57 @@ mod tests {
 
     const B: Bars = Bars::FROZEN;
 
+    /// #9697, C1 in the product: the voice's unit turns the words rule on
+    /// with profile (4a)'s bars, the quiet path at its bars, and the two
+    /// switches they need; LATE stays off; and lamp-name says its steps from
+    /// the rule's lowest bar or under, or the rule hears no step at all.
+    #[test]
+    fn the_product_runs_the_words_rule_as_profile_4a() {
+        let voice = include_str!("../../../../deploy/product/lamp-voice.service");
+        let name = include_str!("../../../../deploy/product/lamp-name.service");
+        let set = |key: &str| {
+            voice
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("Environment="))
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(k, _)| *k == key)
+                .map(|(_, v)| v.to_owned())
+                .collect::<Vec<_>>()
+        };
+        for (key, value) in [
+            ("LAMP_SIMPLE_CALL", "on"),
+            (ENVIRONMENT, "on"),
+            (crate::name_bright::QUIET_ENVIRONMENT, "on"),
+            ("LAMP_HEARD_CALL_TAKES_NEXT_LINE", "on"),
+            (BARS_ENVIRONMENT, "0.999,0.3,0.5,0.1,off,off,0.9"),
+            (crate::name_bright::QUIET_BARS_ENVIRONMENT, "0.999,0.9,-5"),
+        ] {
+            assert_eq!(set(key), [value], "{key}");
+        }
+        assert!(set(LATE_ENVIRONMENT).is_empty(), "C1 runs with LATE off");
+        let bars = Bars::from(set(BARS_ENVIRONMENT).first().map(String::as_str)).unwrap();
+        crate::name_bright::QuietBars::from(
+            set(crate::name_bright::QUIET_BARS_ENVIRONMENT)
+                .first()
+                .map(String::as_str),
+        )
+        .unwrap();
+        let exec: Vec<&str> = name
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("ExecStart="))
+            .flat_map(str::split_whitespace)
+            .collect();
+        let steps: f32 = exec
+            .windows(2)
+            .find(|pair| pair[0] == "--steps")
+            .map(|pair| pair[1].parse().unwrap())
+            .expect("lamp-name runs with --steps");
+        assert!(
+            steps <= bars.lowest().unwrap(),
+            "--steps {steps} over the lowest bar"
+        );
+    }
+
     /// #9697: a late hearing's line is the rule's own form with
     /// `path=late`, so the kit's pattern keeps it, and how far into its line
     /// it began and what it was ruled by after `after_ms`. No word.
