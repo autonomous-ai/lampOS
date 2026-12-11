@@ -3882,48 +3882,25 @@ pub fn serve(
     if let Some(place) = &place {
         eprintln!("lamp-voice second: the lamp's place is {place} (LAMP_PLACE)");
     }
-    // What stays first, and the rest after the exchanges (#1712).
-    let steady_first = std::env::var(crate::second_provider::STEADY_FIRST_ENVIRONMENT)
+    // A spoken turn's request begins with the character and the skills, and
+    // the memory, the time, the room and the thread go after the exchanges
+    // (#1712). The session's memory note told with what stays (#9658).
+    let memory_first = std::env::var(crate::second_provider::MEMORY_FIRST_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
-    if steady_first {
-        eprintln!(
-            "lamp-voice second: a spoken turn's request begins with the character and the skills, and the memory, the time, the room and the thread go after the exchanges (LAMP_SECOND_STEADY_FIRST)"
-        );
-    }
-    // The session's memory note told with what stays (#9658), only beside
-    // steady first.
-    let memory_first = steady_first
-        && std::env::var(crate::second_provider::MEMORY_FIRST_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on");
     if memory_first {
         eprintln!(
             "lamp-voice second: a spoken turn's memory note is told with the character and the skills, before the exchanges, so it is cached with them (LAMP_SECOND_MEMORY_FIRST)"
         );
     }
-    // The known person's name, as the Live route tells it (#2539).
-    let known_name = std::env::var(crate::second_provider::FACE_NAME_ENVIRONMENT)
-        .ok()
+    // The known person's name is told as the Live route tells it (#2539),
+    // and with the eyes' faces in view, a turn with a face at the lamp and
+    // nobody known is told so (#5750, "who is this?").
+    let nobody_known_bus = files
+        .bus_root
         .as_deref()
-        == Some("on");
-    if known_name {
-        eprintln!(
-            "lamp-voice second: a turn that is the known face's own person is told their name, as the Live route tells it (LAMP_SECOND_FACE_NAME)"
-        );
-    }
-    // With it, the eyes' faces in view, so a turn with a face at the lamp
-    // and nobody known is told so (#5750, "who is this?").
-    let nobody_known_bus = known_name
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok())
-        })
-        .flatten();
+        .and_then(|root| lamp_bus::Bus::new(root).ok());
     // The typed name, told only to the owner's line, with
     // LAMP_PERSON_NAME_OWNER_ONLY=on (#2602): out of the character, and
     // judged each turn on its own person and the faces in view. Keyed on
@@ -4190,9 +4167,8 @@ pub fn serve(
                 // which #4090 and #4132 give the owner alone, through the
                 // typed name (the readers' HOLDs on #4158: a silent known
                 // guest's nod would name an off-camera caller's answer).
-                + &known_name_told(known_name, who.as_deref(), named.as_deref())
+                + &known_name_told(who.as_deref(), named.as_deref())
                 + &nobody_known_told(
-                    known_name,
                     who.as_deref(),
                     nobody_known_bus.as_ref().and_then(crate::known_faces::faces_in_view),
                 );
@@ -4229,32 +4205,21 @@ pub fn serve(
                     line.as_ref().map(Option::as_deref),
                 )
             };
-            if steady_first {
-                // The typed name follows the character, the role and the
-                // skills as before; the note, with the switch, after it.
-                let (steady, changing) = steady_parts(
-                    told(format!("{character}{role}{skills}")),
-                    &memory,
-                    &format!("{}{facts}", time.as_deref().unwrap_or_default()),
-                    memory_first,
-                );
-                steady_first_message_withheld(
-                    steady,
-                    &changing,
-                    file.as_deref(),
-                    person.as_deref(),
-                    withheld.as_deref(),
-                )
-            } else {
-                system_message_withheld(
-                    &told(format!("{character}{role}")),
-                    time.as_deref(),
-                    &(memory + &facts + &skills),
-                    file.as_deref(),
-                    person.as_deref(),
-                    withheld.as_deref(),
-                )
-            }
+            // The typed name follows the character, the role and the skills
+            // as before; the note, with `LAMP_SECOND_MEMORY_FIRST`, after it.
+            let (steady, changing) = steady_parts(
+                told(format!("{character}{role}{skills}")),
+                &memory,
+                &format!("{}{facts}", time.as_deref().unwrap_or_default()),
+                memory_first,
+            );
+            steady_first_message_withheld(
+                steady,
+                &changing,
+                file.as_deref(),
+                person.as_deref(),
+                withheld.as_deref(),
+            )
         },
     );
     let told_for = Arc::new(told_for);
@@ -5074,16 +5039,7 @@ pub fn serve(
     }
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135).
-    if std::env::var(crate::second_provider::STT_WARM_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: speech to text's socket for the next line is kept open, the first line's opened before it (LAMP_SECOND_STT_WARM)"
-        );
-        engine = engine.keeping_a_listener_ready(true);
-    }
+    engine = engine.keeping_a_listener_ready(true);
     // A line cut at a thinking pause keeps its answer back for the grace,
     // and a line begun with the lamp's name is never held as a short sound
     // (#4449).
@@ -5142,16 +5098,7 @@ pub fn serve(
     }
     // A line the coordinator ended as only the lamp's name is a call only
     // while its heard words are none or only the name (#8073).
-    if std::env::var(crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a line the coordinator ended as only the lamp's name, with heard words past the name, is judged by its words, not as a call (LAMP_CALL_WORDS_OVER_WAIT)"
-        );
-        engine = engine.judging_call_words(true);
-    }
+    engine = engine.judging_call_words(true);
     // Asleep for the night and resting through sounds
     // (`LAMP_REST_THROUGH_SOUNDS=on`, #4285): the lamp's name alone is not
     // answered, so it only stirs. Read from Expression's newest state when
@@ -5490,18 +5437,9 @@ pub fn serve(
     // A holding-only answer is asked to go on, as on Live
     // (`LAMP_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
     engine = engine.holding_answers(files.holding_answer);
-    // Words said before a call are not said again after it
-    // (`LAMP_SECOND_SAID_ONCE=on`; the first builder at 06:56 on #1722).
-    let said_once = std::env::var(crate::second_provider::SAID_ONCE_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if said_once {
-        eprintln!(
-            "lamp-voice second: a round's words said before its calls are told to the next round, which adds only what is new (LAMP_SECOND_SAID_ONCE)"
-        );
-    }
-    engine = engine.saying_once(said_once);
+    // Words said before a call are not said again after it (the first
+    // builder at 06:56 on #1722).
+    engine = engine.saying_once(true);
     // "Not for me" written as words on a line let out only as the
     // conversation going on is the decline itself
     // (`LAMP_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
@@ -8690,14 +8628,11 @@ pub(crate) fn known_person_for(
     scope.person().map(str::to_owned)
 }
 
-/// The known person's name for a turn (#2539, `LAMP_SECOND_FACE_NAME=on`),
+/// The known person's name for a turn (#2539),
 /// as the Live route tells it (`known_faces::note`): when the face the eyes
 /// know now, in `who`, is `person`, the turn's own ([`known_person_for`]).
 /// A face gone has none.
-pub(crate) fn known_name_told(on: bool, who: Option<&Path>, person: Option<&str>) -> String {
-    if !on {
-        return String::new();
-    }
+pub(crate) fn known_name_told(who: Option<&Path>, person: Option<&str>) -> String {
     let Some(name) = who.and_then(crate::known_faces::known_now) else {
         return String::new();
     };
@@ -8705,9 +8640,7 @@ pub(crate) fn known_name_told(on: bool, who: Option<&Path>, person: Option<&str>
         return String::new();
     }
     // Where a told name came from, never the name (B5186).
-    eprintln!(
-        "lamp-voice second: the seen speaker's known face's name is told to this reply (LAMP_SECOND_FACE_NAME)"
-    );
+    eprintln!("lamp-voice second: the seen speaker's known face's name is told to this reply");
     format!("\n\n{}", crate::known_faces::note(&name))
 }
 
@@ -8715,11 +8648,11 @@ pub(crate) fn known_name_told(on: bool, who: Option<&Path>, person: Option<&str>
 /// know nobody (#5750): no known file and no unsure hold of one, so "who is
 /// this?" is answered "I don't know them" with no call, and a face from a
 /// photo still waiting for its yes stays unnamed. Never a name, a count or
-/// anything of who anyone else is. With [`known_name_told`]'s switch.
+/// anything of who anyone else is.
 // ponytail: a known face in its first second, before the eyes decide, reads
 // as nobody known; a hold on the eyes' own first decision if that shows.
-pub(crate) fn nobody_known_told(on: bool, who: Option<&Path>, in_view: Option<usize>) -> String {
-    let Some(who) = who.filter(|_| on && in_view.unwrap_or(0) > 0) else {
+pub(crate) fn nobody_known_told(who: Option<&Path>, in_view: Option<usize>) -> String {
+    let Some(who) = who.filter(|_| in_view.unwrap_or(0) > 0) else {
         return String::new();
     };
     if crate::known_faces::known_now(who).is_some() || crate::speaking_faces::known_unsure(who) {
@@ -30269,7 +30202,7 @@ mod tests {
         let known = dir.join("known");
         std::fs::write(&known, "Pippa").unwrap();
         let pippa = crate::known_faces::memory_person("Pippa");
-        let told = known_name_told(true, Some(&known), Some(&pippa));
+        let told = known_name_told(Some(&known), Some(&pippa));
         assert_eq!(
             told,
             "\n\n(The person at the lamp now is Pippa: you know their face.)"
@@ -30291,39 +30224,33 @@ mod tests {
             message.text
         );
         let jim = crate::known_faces::memory_person("Jim");
-        for (on, who, person) in [
+        for (who, person) in [
             // The room's turn, or a line narrowed to the room.
-            (true, Some(known.as_path()), None),
+            (Some(known.as_path()), None),
             // Someone else's turn.
-            (true, Some(known.as_path()), Some(jim.as_str())),
-            // The switch off: as today.
-            (false, Some(known.as_path()), Some(pippa.as_str())),
+            (Some(known.as_path()), Some(jim.as_str())),
             // No eyes.
-            (true, None, Some(pippa.as_str())),
+            (None, Some(pippa.as_str())),
         ] {
-            assert_eq!(
-                known_name_told(on, who, person),
-                "",
-                "{on} {who:?} {person:?}"
-            );
+            assert_eq!(known_name_told(who, person), "", "{who:?} {person:?}");
         }
         // The face gone: no known file.
         std::fs::remove_file(&known).unwrap();
-        assert_eq!(known_name_told(true, Some(&known), Some(&pippa)), "");
+        assert_eq!(known_name_told(Some(&known), Some(&pippa)), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// #5750 (row-5750b S2, a stranger at the lamp asked "who is this?"): a
     /// face in view and nobody known is told so, after the memory; a known
-    /// face, an unsure hold of one, nobody in view, no look, no eyes or the
-    /// switch off are told nothing. Made-up names.
+    /// face, an unsure hold of one, nobody in view, no look or no eyes are
+    /// told nothing. Made-up names.
     #[test]
     fn a_face_at_the_lamp_that_nobody_knows_is_told_so() {
         let dir = std::env::temp_dir().join(format!("lv-nobody-known-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let known = dir.join("known");
-        let told = nobody_known_told(true, Some(&known), Some(1));
+        let told = nobody_known_told(Some(&known), Some(1));
         assert_eq!(told, format!("\n\n{NOBODY_KNOWN}"));
         let message = system_message(
             "You are a lamp.",
@@ -30339,25 +30266,20 @@ mod tests {
             "{}",
             message.text
         );
-        for (on, who, in_view) in [
-            (false, Some(known.as_path()), Some(1)),
-            (true, None, Some(1)),
-            (true, Some(known.as_path()), Some(0)),
-            (true, Some(known.as_path()), None),
+        for (who, in_view) in [
+            (None, Some(1)),
+            (Some(known.as_path()), Some(0)),
+            (Some(known.as_path()), None),
         ] {
-            assert_eq!(
-                nobody_known_told(on, who, in_view),
-                "",
-                "{on} {who:?} {in_view:?}"
-            );
+            assert_eq!(nobody_known_told(who, in_view), "", "{who:?} {in_view:?}");
         }
         // A known face: their name is told instead, never this.
         std::fs::write(&known, "Pippa").unwrap();
-        assert_eq!(nobody_known_told(true, Some(&known), Some(1)), "");
+        assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
         // An unsure hold of a known face is not nobody (#5738).
         std::fs::remove_file(&known).unwrap();
         std::fs::write(crate::speaking_faces::known_unsure_of(&known), "Pippa").unwrap();
-        assert_eq!(nobody_known_told(true, Some(&known), Some(1)), "");
+        assert_eq!(nobody_known_told(Some(&known), Some(1)), "");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
