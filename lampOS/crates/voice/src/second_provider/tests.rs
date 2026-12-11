@@ -20778,6 +20778,28 @@ fn a_lamp_in_china_waits_longer_for_the_first_round() {
     assert_eq!(begin_within(true, true, CN_BEGIN_WITHIN), CN_BEGIN_WITHIN);
 }
 
+/// #10046: `LAMP_SECOND_CHAT_WAIT_LONGER` after [`Engine::in_china`] keeps
+/// the longer of China's 4 s and its own 7 s after the wait's sound, and
+/// leaves the no-sound bound as it was; off, China's bounds stand.
+#[tokio::test]
+async fn the_longer_wait_after_china_keeps_the_longer_bound() {
+    let secs = Duration::from_secs;
+    for (china, on, limits) in [
+        (true, true, (CN_BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (true, false, (CN_BEGIN_WITHIN, CN_BEGIN_WITHIN_AFTER_CUE)),
+        (false, true, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (false, false, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)),
+    ] {
+        let (engine, _, _) = scripted(Arc::new(Script::default()));
+        let engine = engine.in_china(china).waiting_longer_after_cue(on);
+        assert_eq!(engine.shared.begin, limits, "china {china}, on {on}");
+    }
+    assert_eq!(
+        BEGIN_WITHIN_AFTER_CUE_LONGER.max(CN_BEGIN_WITHIN_AFTER_CUE),
+        secs(7)
+    );
+}
+
 /// b0701 on lamp-4ace (#1722, 07:19), `LAMP_TASKS_NAMED_ASK`: a line whose
 /// words ask Claude Code by name had its forced call name Codex. With the
 /// named ask, the call goes to the agent the words name: one naming another,
