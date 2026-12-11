@@ -1,4 +1,4 @@
-//! An installed app's tool calls (#8406, `LAMP_APP_TOOLS`, on in the product;
+//! An installed app's tool calls (#8406;
 //! docs/apps.md, "An app's tools"). The voice publishes the model's call on
 //! `apps/call`; lamp-control sends it to the app's socket as `app.call`
 //! `{call, name, args}`, only for a running app whose newest `apps/tools`
@@ -19,35 +19,11 @@ use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_APP_TOOLS";
-/// What an app is told of `app.answer` with the switch off.
-pub const OFF: &str = "app tools are off on this lamp";
 /// How often the calls in flight are looked at for their wait.
 const SWEEP_EVERY: Duration = Duration::from_millis(100);
 /// An `apps/tools` reading older than this is a dead publisher's
 /// (`AppTools::declaration`'s 30 s): no tool is known.
 const TOOLS_LAST: Duration = Duration::from_secs(30);
-
-#[cfg(test)]
-thread_local! {
-    static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether app tools are on (`LAMP_APP_TOOLS=on`).
-pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// The switch as a test on this thread sees it.
-#[cfg(test)]
-pub fn set_on_for_test(on: Option<bool>) {
-    ON_FOR_TEST.with(|cell| cell.set(on));
-}
 
 /// The event an app is sent for the voice's call.
 pub fn call_event(call: &AppCall) -> Value {
@@ -74,12 +50,8 @@ pub fn answer_op(
     name: &str,
     frame: &Map<String, Value>,
     re: u64,
-    on: bool,
     now: Instant,
 ) -> Value {
-    if !on {
-        return refuse(re, ErrorCode::Off, OFF);
-    }
     if let Err(wait) = live.may_answer(name, now) {
         let mut error = Error::new(ErrorCode::Rate, "ten answers a second");
         error.retry_ms = Some(wait.as_millis().max(1) as u64);
@@ -148,13 +120,10 @@ pub fn lists(tools: Option<&(AppTools, Instant)>, app: &str, name: &str, now: In
     })
 }
 
-/// Starts the bus side, only with the switch on: the newest `apps/tools`
+/// Starts the bus side: the newest `apps/tools`
 /// kept, `apps/call` sent on to the app, the calls' wait looked at, and every
 /// end told on `apps/called`. Each part that can't start is said.
 pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
-    if !on() {
-        return;
-    }
     match bus.publisher_declared(AppCalled::TOPIC, &AppCalled::declaration(), "control") {
         Ok(publisher) => {
             let publisher = Mutex::new(publisher);

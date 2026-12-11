@@ -270,7 +270,7 @@ pub enum Grant {
     Agent,
     /// One linked service, read or a write prepared, through lamp-services
     /// (`service.read`, `service.write`): only in a skill run's token, from
-    /// the owner's yes, used only with `LAMP_SKILL_TASKS=on`
+    /// the owner's yes, used by a skill's run
     /// (docs/control.md, "A skill run's linked services"). Never in
     /// [`Grant::ALL`].
     Service(ServiceGrant),
@@ -828,7 +828,7 @@ pub enum Op {
     /// One person's pose in a JPEG of the client's own (a camera frame it
     /// was given), from the lamp's NPU service (`lamp-npu`, docs/npu.md):
     /// 17 COCO keypoints in the picture's pixels and a score. Needs
-    /// `camera`; off unless `LAMP_NPU=on`.
+    /// `camera`.
     #[serde(rename = "pose")]
     Pose { jpeg: String },
     /// The microphone's sound as binary `microphone.audio` frames, each

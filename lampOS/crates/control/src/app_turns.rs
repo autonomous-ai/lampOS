@@ -3,7 +3,7 @@
 //! finished turn on `voice/turn_record`, as the event `turns.finished`. The
 //! record has no words, a speaker or a name (`lamp_msgs::doctor::TurnRecord`);
 //! it goes only to a running app whose installed manifest holds `turns`
-//! ([`crate::server::Shared::offer_turn`]). Behind `LAMP_STORE_APPS` like the
+//! ([`crate::server::Shared::offer_turn`]). On the same socket as the
 //! app socket.
 use crate::server::Shared;
 use lamp_msgs::doctor::TurnRecord;

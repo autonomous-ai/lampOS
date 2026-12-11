@@ -71,7 +71,7 @@ impl Fixture {
         )
         .with_rates_off()
         .with_push_folder(root.join("skills"))
-        .with_app_push(root.join("apps"), true);
+        .with_app_push(root.join("apps"));
         let shared = Shared::new(door, Box::new(parts), String::new());
         let reporter = if enabled {
             Reporter::new(&bus, ActionServer::Control).unwrap()
