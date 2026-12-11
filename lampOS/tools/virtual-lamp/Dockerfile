@@ -60,6 +60,8 @@ COPY lampOS/sdk/python/README.md ./sdk/python/README.md
 COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
 COPY lampOS/sdk/js/examples/twin/audio.js ./sdk/js/examples/twin/audio.js
 COPY lampOS/crates ./crates
+# lamp-policy includes its checked-in local weights (include_bytes!).
+COPY lampOS/models/policy/local-weights.json ./models/policy/local-weights.json
 # The developer kit's bridge (dev/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
 COPY lampOS/dev/bridge ./dev/bridge
@@ -80,20 +82,21 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
       [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
     done \
- && find crates dev deploy skills docs sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && find crates dev deploy skills docs models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
  && if [ -f target/.src.sum ]; then \
       LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
     else \
-      find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
+      find crates dev deploy skills docs models sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge -p lamp-actions -p lamp-schedule -p lamp-expression \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-phonon \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-phonon -p lamp-policy \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/lamp-phonon /out/lamp-phonon \
+ && install -m 0755 target/release/lamp-policy /out/lamp-policy \
  && strip /out/*
 
 # TWO IMAGES (8 Dec): `lite`, the default, and `full` (--target full). Both start from `common`.

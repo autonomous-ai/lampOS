@@ -143,7 +143,9 @@ if [ "${LAMPOS_PHONON:-off}" = on ]; then
   has=0; docker run --rm --entrypoint test "$image" -x /usr/local/bin/lamp-phonon >/dev/null || has=$?
   [ "$has" != 1 ] || echo "virtual-lamp-docker: LAMPOS_PHONON=on, but the image $image has no Phonon, so this lamp will not talk with it. Get a newer image (docker pull $image) or build one from this checkout (--build)." >&2
 fi
-docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
+# lamp-policy (on by default, LAMPOS_POLICY=off leaves it out; docs/simulator-lamp.md): the lamp says its hello and its skills' asks are decided, by the rules, no model, nothing leaves the computer.
+policyarg=(); case "${LAMPOS_POLICY:-on}" in on|'') ;; off) policyarg=(-e LAMP_POLICY=off);; *) echo "LAMPOS_POLICY is on or off" >&2; exit 2;; esac
+docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${policyarg[@]+"${policyarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
