@@ -602,16 +602,8 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
 /// sign-in or status, and `LAMP_TASK_NEWS`), the same values, for a virtual lamp whose real lamp-tasks serves `DIR/tasks` (`--tasks-outside`). `LAMP_TASKS_DIR` (the
 /// folder of lamp-tasks' sockets) and `LAMP_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
-const TASKS_SWITCHES: &[(&str, &str)] = &[
-    ("LAMP_TASKS_ASKED", "on"),
-    ("LAMP_TASKS_WHO", "on"),
-    ("LAMP_TASKS_NAMED_ONLY", "on"),
-    ("LAMP_TASKS_AFTER_NEWS", "on"),
-    ("LAMP_TASKS_BEHIND", "on"),
-    ("LAMP_TASKS_CORRECT", "on"),
-    ("LAMP_TASKS_REPLY_NAMED", "on"),
-    ("LAMP_TASK_NEWS", "skill"),
-];
+const TASKS_SWITCHES: &[(&str, &str)] =
+    &[("LAMP_TASKS_AFTER_NEWS", "on"), ("LAMP_TASK_NEWS", "skill")];
 
 /// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so `LAMP_SKILLS=off` does not): the voice's skills and schedule switches are set only then.
@@ -2083,7 +2075,6 @@ mod tests {
             "LAMP_ONBOARDING",
             "LAMP_SAME_VOICE_FOR",
             "LAMP_SERVICES",
-            "LAMP_APP_MAKE_SKILL",
             "LAMP_FIRST_OUTPUT",
             "LAMP_LIGHT_KEEP",
             "LAMP_STALLS",

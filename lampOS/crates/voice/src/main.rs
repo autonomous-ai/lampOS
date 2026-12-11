@@ -311,13 +311,10 @@ fn run() -> Result<()> {
             let script=if flag=="--hand-overs" { HAND_OVERS } else { SCRIPT };
             let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
             let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
-            // LAMP_TOOL_LEAD_IN=on: the functions and their answers as with the lead-in (#799).
-            let lead_in=std::env::var(lamp_voice::agent_tasks::LEAD_IN_ENVIRONMENT).as_deref()==Ok("on");
-            // LAMP_TASKS_ASKED=on: the functions as with work asked of the staff handed over every time (#854).
-            let asked=std::env::var(lamp_voice::agent_tasks::ASKED_ENVIRONMENT).as_deref()==Ok("on");
-            // LAMP_TASKS_QUESTIONS=on, with asked: a question for the staff is theirs, as a question task.
-            let questions=asked&&std::env::var(lamp_voice::agent_tasks::QUESTIONS_ENVIRONMENT).as_deref()==Ok("on");
-            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in,asked,accounts:false,machine_names:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
+            // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
+            // LAMP_TASKS_QUESTIONS=on: a question for the staff is theirs, as a question task.
+            let questions=std::env::var(lamp_voice::agent_tasks::QUESTIONS_ENVIRONMENT).as_deref()==Ok("on");
+            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,accounts:false,machine_names:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
             let note=lamp_voice::agent_tasks::session_note(&place).unwrap_or_default();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
@@ -385,7 +382,7 @@ fn run() -> Result<()> {
                                 match tokio::time::timeout_at(deadline,connection.next_event()).await {
                                     Ok(Some(Event::ToolCall{call,..})) => {
                                         if timed { timeline.call(&call.name,&call.args,since()); }
-                                        let answer=stand_in(&call.name,&call.args,lead_in);
+                                        let answer=stand_in(&call.name,&call.args,true);
                                         if input.try_tool_response(&call.id,&call.name,&answer).is_ok() && timed { timeline.answered(since()); }
                                     }
                                     Ok(Some(Event::Audio{pcm,..})) => if timed { timeline.audio(pcm.len(),since()); },
@@ -410,9 +407,9 @@ fn run() -> Result<()> {
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
             let mut summary=summary_of(&results,script);
-            summary["asked_switch"]=serde_json::json!(asked);
+            summary["asked_switch"]=serde_json::json!(true);
             summary["thinking_budget"]=serde_json::json!(thinking.map_or("as in CONFIG".to_owned(),|tokens|tokens.to_string()));
-            summary["lead_in"]=serde_json::json!(lead_in);
+            summary["lead_in"]=serde_json::json!(true);
             println!("{summary}");
             // #6547: the routes as a table, a line a request, then the totals by class.
             print!("{}",lamp_voice::tool_turns::table(&summary,script));

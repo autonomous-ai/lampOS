@@ -19,7 +19,7 @@
 //!
 //! A stop that names the agent's work ([`names_agent_work`]: "Stop that
 //! task.", "Stop the research.") is not answered here only while the model
-//! can stop that work: `LAMP_TASKS_STOP` or `LAMP_TASKS_NOW` is on (so
+//! can stop that work: the tasks part's stop is offered (`--tasks-stop`, so
 //! `stop_agent_task` is offered, `crate::task_stop`) and work this voice handed over may still
 //! be going (`agent_tasks::work_handed`). Then it asks to stop work handed
 //! over, not the lamp's words, and goes to the model. On a lamp on 29 Nov,
@@ -94,7 +94,7 @@ const NOT_MODIFIERS: &[&str] = &[
 /// that is not the line's object: "Stop, I need to work", "Stop talking
 /// about work", "Stop the job talk", "Stop it.". A stop that names it may
 /// go to the model, which stops the task with `stop_agent_task`, never
-/// answered with [`LINE`] (only with `LAMP_TASKS_STOP` or `LAMP_TASKS_NOW`
+/// answered with [`LINE`] (only with the stop offered
 /// and work going: the
 /// second route checks, and that is the only place this is asked).
 ///
