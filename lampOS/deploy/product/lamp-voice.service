@@ -693,6 +693,12 @@ Environment=LAMP_LOOK_ANSWER_OUTLASTS=on
 Environment=LAMP_LOOK_SAYS_CANT_TELL=on
 Environment=LAMP_LOOK_FIGURES_SEEN=on
 Environment=LAMP_LOOK_WAITS_LONGER=on
+# LAMP_LOOK_ODD_WORDS: a question about this or these that the ears garbled still calls the look. LAMP_LOOK_SAYS_AT_ONCE:
+# a line the look's force makes look hears "Let me look." as its round is asked, not after the call (#9680). Shown on
+# lamp-6baf's look runs of 11 Dec (04:37 with ODD_WORDS; 06:11 with both), in docs/verification/; their rows
+# in docs/switches.md.
+Environment=LAMP_LOOK_ODD_WORDS=on
+Environment=LAMP_LOOK_SAYS_AT_ONCE=on
 # Only the body opens the servo port. Defence in depth, not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
 # unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:
