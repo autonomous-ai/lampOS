@@ -355,11 +355,6 @@ pub struct Services<H, M> {
     /// its send, whoever confirms it, counts against the skills' bounds
     /// ([`skill_writes::Ledger`]).
     run_held: Mutex<Option<(String, String)>>,
-    /// `LAMP_SKILL_WRITE_AGENT=on` (13 Nov): a run whose token
-    /// `lamp-control` minted for a skill's fixed write
-    /// ([`skill_writes::FIXED_WRITE_RUN`]) sends through
-    /// [`Services::skill_write`] ([`Services::run_fixed_write`]).
-    pub skill_write_agent: bool,
     /// The fixed-write runs that sent, the latest [`FIXED_RUNS_KEPT`]: one
     /// send a run.
     fixed_runs: Mutex<std::collections::VecDeque<String>>,
@@ -540,7 +535,6 @@ impl<H: Http, M: Mail> Services<H, M> {
             skill_send: Mutex::new(()),
             skill_tasks: false,
             run_held: Mutex::new(None),
-            skill_write_agent: false,
             fixed_runs: Mutex::new(std::collections::VecDeque::new()),
             calendar_edits: false,
             calendar_event_search: false,
@@ -646,12 +640,6 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// runs kept for the voice ([`run_calls`]).
     pub fn with_run_calls(mut self, on: bool) -> Self {
         self.run_calls = on.then(run_calls::RunCalls::default);
-        self
-    }
-
-    /// With `LAMP_SKILL_WRITE_AGENT` as `on` gives it.
-    pub fn with_skill_write_agent(mut self, on: bool) -> Self {
-        self.skill_write_agent = on;
         self
     }
 
@@ -895,7 +883,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     }
 
     /// A skill's fixed write sent by its run on the lamp's agent
-    /// (`LAMP_SKILL_WRITE_AGENT`, the owner's ruling, 13 Nov): `args` the
+    /// (`#6824`, the owner's ruling, 13 Nov): `args` the
     /// run's `service_write` as lamp-control sends it on (the skill's own
     /// write, held from the mint, when the call named no content of its
     /// own, `lamp_control::runs::FixedWrite`; else as asked), which goes
@@ -911,12 +899,6 @@ impl<H: Http, M: Mail> Services<H, M> {
         run: &Value,
         args: &Value,
     ) -> Result<Value, String> {
-        if !self.skill_write_agent {
-            return Err(format!(
-                "not sent: a skill's fixed write through the lamp's agent is off on this lamp ({} is not on)",
-                skill_writes::AGENT_ENVIRONMENT
-            ));
-        }
         if name != tools::WRITE {
             return Err("a skill's fixed write's run only sends its write".into());
         }
@@ -4920,7 +4902,7 @@ mod tests {
         .to_string()
     }
 
-    /// LAMP_SKILL_WRITE_AGENT (the owner's ruling, 13 Nov): a skill's fixed
+    /// #6824 (the owner's ruling, 13 Nov): a skill's fixed
     /// write sent by its run on the lamp's agent goes only as the owner's
     /// kept yes has it, once a run, within the day's bounds, into the
     /// sent-log; changed content is refused, never held for a spoken yes;
@@ -4928,9 +4910,7 @@ mod tests {
     #[test]
     fn a_fixed_writes_run_sends_the_approved_content_once_within_the_bounds() {
         let dir = tempfile::tempdir().unwrap();
-        let on = approved(dir.path())
-            .with_skill_tasks(true)
-            .with_skill_write_agent(true);
+        let on = approved(dir.path()).with_skill_tasks(true);
         let sent = run(on.run_tool(&fixed_write_line("task-1-1-1", &arrival_mail())));
         assert_eq!(sent["result"]["sent"], true, "{sent}");
         assert_eq!(on.mail.sent.lock().unwrap().len(), 1);
@@ -4978,18 +4958,6 @@ mod tests {
             skill_writes::PER_SKILL_HOUR,
             "{log}"
         );
-        // The switch off here: nothing is sent.
-        let other = tempfile::tempdir().unwrap();
-        let off = approved(other.path()).with_skill_tasks(true);
-        let refused = run(off.run_tool(&fixed_write_line("task-1-1-7", &arrival_mail())));
-        assert!(
-            refused["error"]
-                .as_str()
-                .unwrap()
-                .contains(skill_writes::AGENT_ENVIRONMENT),
-            "{refused}"
-        );
-        assert!(off.mail.sent.lock().unwrap().is_empty());
     }
 
     /// The link the owner said yes under: unlinked, or linked again as

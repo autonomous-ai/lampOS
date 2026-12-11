@@ -46,7 +46,7 @@ pub const NO_TOKEN: &str = "no token for this run";
 pub trait SkillYes: Send + Sync {
     fn grants(&self, skill: &str) -> Result<BTreeSet<Grant>, String>;
     /// `skill`'s fixed write, when its token is for that write alone, run
-    /// through the lamp's agent (`LAMP_SKILL_WRITE_AGENT`,
+    /// through the lamp's agent (`#6824`,
     /// `task_yes::KeptYes`): its run's service calls then say so to
     /// lamp-services, and its `service.write` is given this write
     /// ([`Run::fixed_write`]).

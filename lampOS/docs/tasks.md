@@ -4560,27 +4560,24 @@ runs its script itself: no agent, no Harness, no prompt
   (`skill_run::tests::a_script_that_ends_well_runs_in_its_own_folder_with_its_token`);
   not yet on a lamp.
 
-### Skills' runs and the voice's share of the day (#7342, `LAMP_SKILL_RUNS_VOICE_SHARE`, on in the product)
+### Skills' runs and the voice's share of the day (#7342)
 
 A skill's run is an agent session. Its chats go through lamp-cloud's model
 forwarder on the voice's key, so they spend the same daily allowance the
 voice talks on. With up to 100 runs a day (#7151), skills must never leave
-the lamp unable to answer. The switch is off unless set; the product's
-`lamp-skills.service` and `lamp-cloud.service` set it `on` (half the day for
-the voice) since 19 Nov, the first builder's DEFAULT-ON on #7814.
+the lamp unable to answer, so half the day is kept for the voice.
 
 - **The meter:** the relay's `X-Usage-Day-Used` header, from 0 to 1, on each
   HTTP answer of a metered route. It is counted the way the relay counts,
-  and absent when the lamp has no day limit (Backend on #7347). With the
-  switch set in lamp-cloud, the forwarder reads it from each answer and
+  and absent when the lamp has no day limit (Backend on #7347). In lamp-cloud
+  the forwarder reads it from each answer and
   keeps it in `/var/lib/lampos-cloud/day-used.json` (`lampos`'s, 0600). The
   file holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
-- **The bound:** with the switch set in lamp-skills, a skill's run is refused
+- **The bound:** in lamp-skills, a skill's run is refused
   before it is handed over once what is left of the day, `1 - used`, is at
-  or below the voice's share. `on` keeps half the day; a decimal between 0
-  and 1 (`0.3`) keeps that share. The share is of the relay's own count,
+  or below the voice's share, half the day. The share is of the relay's own count,
   never a token number guessed on the lamp. The refusal is not counted
   against the day's runs, and its words are plain: "the lamp has used 62%
   of its thinking for today, and the last 50% is kept for talking, so
@@ -5170,12 +5167,10 @@ said back, yes; "apple file" runs it on OpenClaw, the file holding three
 facts; afterwards no `make-*` folder, no Harness session and no
 skill-start run is left; on a Hermes lamp today's make rows still pass.
 
-### A made skill's fixed write on the lamp's Hermes (`LAMP_SKILL_WRITE_AGENT`, on in the product)
+### A made skill's fixed write on the lamp's Hermes
 
 The owner's ruling (13 Nov): everything that touches a linked service runs
-through the lamp's agent. With `LAMP_SKILL_WRITE_AGENT=on` (exactly `on`;
-on in the product's `lamp-skills`, `lamp-tasks`, `lamp-control` and
-`lamp-services` units, each once) and `LAMP_AGENT_SERVICES=on` in
+through the lamp's agent. With `LAMP_AGENT_SERVICES=on` in
 lamp-tasks, the hand-over socket also takes a made skill's fixed write
 (`do.write`, docs/skills.md) as a run (`skill_task::WriteHandOver`,
 `answer_with`):

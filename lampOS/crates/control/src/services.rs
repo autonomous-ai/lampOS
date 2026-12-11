@@ -74,7 +74,7 @@ impl Services {
     }
 
     /// `line` for a run minted for a skill's fixed write
-    /// (`LAMP_SKILL_WRITE_AGENT`): with its run's id beside it
+    /// (`#6824`): with its run's id beside it
     /// (`lamp_services::skill_writes::FIXED_WRITE_RUN`), so lamp-services
     /// sends it only as the owner's kept yes has it, once a run.
     pub fn fixed_write(line: &str, run: &str) -> String {
@@ -141,7 +141,7 @@ mod tests {
         let write: Value =
             serde_json::from_str(&Services::line("s", "r1", true, "github", &Map::new())).unwrap();
         assert_eq!(write["name"], "service_write");
-        // A fixed write's run (LAMP_SKILL_WRITE_AGENT): its run's id beside
+        // A fixed write's run (#6824): its run's id beside
         // it, and nothing else changed.
         let line = Services::line("arrive-mail", "task-1", true, "gmail", &args);
         let fixed: Value = serde_json::from_str(&Services::fixed_write(&line, "task-1")).unwrap();
