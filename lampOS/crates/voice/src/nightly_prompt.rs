@@ -45,18 +45,23 @@ const SETTLE_RULE: &str = " \"similar\" holds the person's older items whose wor
 /// Days' limits past which it drops a whole nightly item, mirrored (the
 /// voice does not link lamp-memory; a test holds them equal):
 /// `lamp_memory::nightly::GIST_BYTES` (a fact's claim),
-/// `lamp_memory::nightly::LINE_BYTES` (a profile line) and
-/// `lamp_memory::nightly::RELATIONSHIP_WORDS` (a relationship line).
+/// `lamp_memory::nightly::LINE_BYTES` (a profile line),
+/// `lamp_memory::nightly::PROFILE_BYTES` (a person's profile lines together,
+/// `profile_cap`) and `lamp_memory::nightly::RELATIONSHIP_WORDS` (a
+/// relationship line).
 const GIST_BYTES: usize = 300;
 const LINE_BYTES: usize = 200;
+const PROFILE_BYTES: usize = 2048;
 const RELATIONSHIP_WORDS: usize = 8;
 
 /// Keep details' rule (`LAMP_MEMORY_NIGHTLY_KEEP_DETAILS`): the said
-/// specifics, within the limits past which Days drops the whole item, so a
-/// detail that does not fit goes in a fact of its own.
+/// specifics, within the limits past which Days drops the whole item. A new
+/// detail that does not fit goes in a fact of its own citing the records
+/// that said it; an old one never does, as that fact would have no link to
+/// the old item and outlive its forget (re-review P2 on #9915).
 fn keep_details_rule() -> String {
     format!(
-        " Every fact and profile line keeps the specifics the person said, verbatim: times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"), within its limit: a claim at most {GIST_BYTES} bytes, a profile line at most {LINE_BYTES} bytes; a longer item is dropped whole. A \"relationship\" line stays a name and the relation only, at most {RELATIONSHIP_WORDS} words. A detail that does not fit goes in a separate fact citing the same records. One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". The health, medicine and money rule above still applies."
+        " Every fact and profile line keeps the person's exact times, days, dates, amounts, numbers, names and places (\"porridge at seven sharp\", not \"porridge in the morning\"), within its limit: a claim at most {GIST_BYTES} bytes, a profile line at most {LINE_BYTES} bytes, all of the person's profile lines together at most {PROFILE_BYTES} bytes; a longer item is dropped whole. A \"relationship\" line stays a name and the relation only, at most {RELATIONSHIP_WORDS} words. A new detail said in this day's records that does not fit goes in a separate fact citing the records that said it. One that updates or corrects an older item (its id in \"supersedes\") keeps every old detail the new words do not change: \"porridge at 7, with Theo at the allotment\", not \"porridge with Theo\". An old detail that does not fit is left in the older item, never copied into a separate fact. The health, medicine and money rule above still applies."
     )
 }
 
@@ -281,7 +286,7 @@ mod tests {
                 ..switches
             });
             assert_eq!(on, format!("{}{}", system(switches), keep_details_rule()));
-            assert!(!system(switches).contains("verbatim"));
+            assert!(!system(switches).contains("exact times"));
             assert!(on.contains("times, days, dates, amounts, numbers, names and places"));
             assert!(on.contains("keeps every old detail the new words do not change"));
             assert!(on.is_ascii());
@@ -300,6 +305,7 @@ mod tests {
     fn keep_details_names_the_limits_and_keeps_a_relationship_short() {
         assert_eq!(GIST_BYTES, lamp_memory::nightly::GIST_BYTES);
         assert_eq!(LINE_BYTES, lamp_memory::nightly::LINE_BYTES);
+        assert_eq!(PROFILE_BYTES, lamp_memory::nightly::PROFILE_BYTES);
         assert_eq!(RELATIONSHIP_WORDS, lamp_memory::nightly::RELATIONSHIP_WORDS);
         let on = system(Switches {
             keep_details: true,
@@ -311,7 +317,19 @@ mod tests {
         assert!(on.contains(&format!(
             "A \"relationship\" line stays a name and the relation only, at most {RELATIONSHIP_WORDS} words."
         )));
-        assert!(on.contains("A detail that does not fit goes in a separate fact"));
+        assert!(on.contains(&format!(
+            "all of the person's profile lines together at most {PROFILE_BYTES} bytes"
+        )));
+        // Only a new detail overflows into a fact of its own; an old one
+        // never does (that fact would outlive the old item's forget).
+        assert!(on.contains(
+            "A new detail said in this day's records that does not fit goes in a separate fact citing the records that said it."
+        ));
+        assert!(on.contains(
+            "An old detail that does not fit is left in the older item, never copied into a separate fact."
+        ));
+        assert!(!on.contains("A detail that does not fit"));
+        assert!(!on.contains("verbatim"));
         // The schema's own caps say the same numbers.
         assert!(on.contains(&format!("\"claim\":\"at most {GIST_BYTES} bytes\"")));
         assert!(on.contains(&format!("\"text\":\"at most {LINE_BYTES} bytes\"")));

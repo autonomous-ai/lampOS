@@ -2000,15 +2000,20 @@ the night runs as before.
 On in the product (`lamp-voice.service`, #9814); off unless set. With the
 voice's `LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 the day's nightly prompt also asks every fact and profile line to keep the
-times, days, dates, amounts, numbers, names and places the person said,
-verbatim ("porridge at seven sharp", not "porridge in the morning"), and a
+person's exact times, days, dates, amounts, numbers, names and places
+("porridge at seven sharp", not "porridge in the morning"), and a
 fact that updates an older one (its id in `supersedes`) to keep every old
 detail the new words do not change. Each stays within the limit past which
 Days drops the whole item, named in the rule (`lamp_memory::nightly`'s
-constants, mirrored in `nightly_prompt` and held equal by its test): a claim at most 300 bytes (`GIST_BYTES`), a profile line at most
-200 bytes (`LINE_BYTES`), and a relationship line still a name and the
-relation in at most 8 words (`RELATIONSHIP_WORDS`); a detail that does not
-fit goes in a separate fact citing the same records. Prompt text only: no
+constants, mirrored in `nightly_prompt` and held equal by its test): a
+claim at most 300 bytes (`GIST_BYTES`), a profile line at most 200 bytes
+(`LINE_BYTES`), all of a person's profile lines together at most 2,048
+bytes (`PROFILE_BYTES`, `profile_cap`), and a relationship line still a
+name and the relation in at most 8 words (`RELATIONSHIP_WORDS`). A new
+detail said in the day's records that does not fit goes in a separate fact
+citing the records that said it; an old detail that does not fit is left in
+the older item, never copied into a separate fact, which would have no
+`supersedes` link to it and would outlive its forget. Prompt text only: no
 call, field or cap added; Days' limits are unchanged. Off, the prompt is as
 before, byte for byte. Its row: [switches.md](switches.md).
 
