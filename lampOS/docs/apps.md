@@ -23,8 +23,9 @@ app's actions become functions Lamp's model calls, as it calls a skill's:
 a `tools` file in the skills' format in the manifest, offered by the voice
 in a section of its own while the app runs, and called through lamp-control's
 `app.call`. It retires `phrases.set` for answers and replaces `apps.ask`;
-phrases stay for a session's fast words. `LAMP_APP_TOOLS` is on in the
-product units (`lamp-voice`, `lamp-control`, `lamp-apps-manage@`; #8386's switch-on).
+phrases stay for a session's fast words. The voice's side is always on;
+`LAMP_APP_TOOLS` is on in the product units of `lamp-control` and
+`lamp-apps-manage@` (#8386's switch-on).
 
 ## Lamp Doctor's types (#8726)
 

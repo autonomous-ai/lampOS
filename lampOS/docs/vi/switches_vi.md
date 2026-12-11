@@ -643,7 +643,7 @@ trong số này; lamp-4ace chỉ đặt hai biến ghi lại của từ dừng.
 | `LAMP_SAME_VOICE_CONFIRM_BAR` | 0.45 | Ngưỡng cosine so với dấu giọng của người đã biết để `LAMP_SAME_VOICE_CONFIRMS` xác nhận câu là của họ; số lớn hơn 0 và tối đa 1 | cài đặt |
 | `LAMP_HAND_OVERS_COMPUTER` | không đặt: không có | `claude` hoặc `codex`: chỉ cho lệnh kiểm tra `provider-check … --hand-overs` chạy từ máy bàn; giọng nói đang chạy không đọc | cài đặt |
 | `LAMP_PROBE_PLAIN` | không đặt: tắt | Đặt bất kỳ giá trị nào: trong `provider-check … --tools … --written`, các hàm riêng của giọng nói được khai báo như hàm thường để so sánh; chỉ là chẩn đoán | tắt |
-| `LAMP_APP_MAKE_GROUP` | `lampos` | Tên nhóm duy nhất được hỏi qua socket của `LAMP_APP_MAKE_SKILL`; nhóm không có thì socket không mở | cài đặt |
+| `LAMP_APP_MAKE_GROUP` | `lampos` | Tên nhóm duy nhất được hỏi qua socket app-make của giọng nói (của `lamp-cloud`); nhóm không có thì socket không mở | cài đặt |
 | `LAMP_NIGHTLY_MEMORY` | không đặt: không có | Đường dẫn tới tệp chạy bộ nhớ: chỉ cho lệnh kiểm tra `nightly-check` chạy từ máy bàn | cài đặt |
 | `LAMP_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 | `LAMP_WEATHER_BACKUP` | tắt | `on`: khi Open-Meteo không mở được hoặc trả lỗi 5xx, dự báo thời tiết lấy từ MET Norway | tắt cho đến khi thử trên đèn |
@@ -701,7 +701,7 @@ quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng đ
 phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
 hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
 của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
-không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms của
-`remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
+đặt cùng `LAMP_MEMORY_HITS_WITHIN_MS=400` (#9674), và 20 chỗ có vừa trong
+đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.

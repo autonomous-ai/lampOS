@@ -20,8 +20,8 @@
 //! `--tasks-dir DIR`. The target is the tasks part's alias `office` unless
 //! `LAMP_TASKS_TARGET` names another.
 //!
-//! Who gets the work (`docs/tasks.md`, "Who gets the work"), off unless
-//! `LAMP_TASKS_WHO=on` (`--tasks-who`): the person is the boss and the
+//! Who gets the work (`docs/tasks.md`, "Who gets the work"), always on
+//! with the tasks part (`--tasks-who`): the person is the boss and the
 //! agents are the staff ("ask Codex to ...", "have Claude Code ..."). The
 //! staff are read from the tasks part's targets (`{"op":"targets"}`, alias
 //! and engine) when the provider worker starts and every 30 s after, never
@@ -35,7 +35,7 @@
 //! the functions and everything sent to the tasks part are as without the
 //! switch.
 //!
-//! A lead-in (#799), off unless `LAMP_TOOL_LEAD_IN=on` (`--tasks-lead-in`):
+//! A lead-in (#799), always on with the tasks part (`--tasks-lead-in`):
 //! a turn with a function call is answered about a second later than a plain
 //! one, because the model makes the call in one generation and speaks in
 //! another, after the answer. With the switch the model is asked to say the
@@ -56,7 +56,7 @@
 //! question whether to start comes after the call, from its answer, while
 //! the read-back still plays: a question ends a spoken turn.
 //!
-//! Asked of the staff (#854), off unless `LAMP_TASKS_ASKED=on`
+//! Asked of the staff (#854), always on with the tasks part
 //! (`--tasks-asked`): on lamp-4ace on 2026-10-15 the person asked "can you
 //! ask Claude Code to write a short story …" twice and the lamp told the
 //! story itself, then went on with it when asked again; a name it could not
@@ -117,17 +117,10 @@ use std::{
 pub const ENVIRONMENT: &str = "LAMP_TASKS_DIR";
 /// Where it reads the target's alias, if not [`DEFAULT_TARGET`].
 pub const TARGET_ENVIRONMENT: &str = "LAMP_TASKS_TARGET";
-/// Where it reads whether the person may name who gets the work. `on` only.
-pub const WHO_ENVIRONMENT: &str = "LAMP_TASKS_WHO";
-/// Where it reads whether the model says the start of its answer before a
-/// call (#799). `on` only.
-pub const LEAD_IN_ENVIRONMENT: &str = "LAMP_TOOL_LEAD_IN";
-/// Where it reads whether work asked of the staff is handed over every time
-/// (#854). `on` only.
-pub const ASKED_ENVIRONMENT: &str = "LAMP_TASKS_ASKED";
 /// Where it reads whether the person's own accounts (calendar, email) are
 /// asked of the computer's agent, and the computer is not called the
-/// office's (#1676). `on` only, and only with [`ASKED_ENVIRONMENT`].
+/// office's (#1676). `on` only; work asked of the staff is always handed
+/// over every time ([`ASKED_FLAG`]).
 pub const ACCOUNTS_ENVIRONMENT: &str = "LAMP_TASKS_ACCOUNTS";
 /// Where it reads whether the person's computers are called by their own
 /// names ("your MacBook Air"), from the tasks part's `targets.names.json`
@@ -136,8 +129,13 @@ pub const NAMES_ENVIRONMENT: &str = "LAMP_TASKS_MACHINE_NAMES";
 /// The provider worker's flags for them.
 pub const FLAG: &str = "--tasks-dir";
 pub const TARGET_FLAG: &str = "--tasks-target";
+/// The person may name who gets the work: always with the tasks part.
 pub const WHO_FLAG: &str = "--tasks-who";
+/// The model says the start of its answer before a call (#799): always with
+/// the tasks part.
 pub const LEAD_IN_FLAG: &str = "--tasks-lead-in";
+/// Work asked of the staff is handed over every time (#854): always with
+/// the tasks part.
 pub const ASKED_FLAG: &str = "--tasks-asked";
 pub const ACCOUNTS_FLAG: &str = "--tasks-accounts";
 pub const NAMES_FLAG: &str = "--tasks-machine-names";
@@ -147,15 +145,12 @@ pub const NAMES_FLAG: &str = "--tasks-machine-names";
 /// not running. Unset, always the latter.
 pub const NEEDS_ENVIRONMENT: &str = "LAMP_TASKS_NEEDS";
 pub const NEEDS_FLAG: &str = "--tasks-needs";
-/// Where it reads whether work goes only to the agent the person named
-/// ([`Place::named_only`], #1722). `on` only, and only with
-/// [`WHO_ENVIRONMENT`].
-pub const NAMED_ONLY_ENVIRONMENT: &str = "LAMP_TASKS_NAMED_ONLY";
+/// Work goes only to the agent the person named ([`Place::named_only`],
+/// #1722): always with the tasks part, and only with [`WHO_FLAG`].
 pub const NAMED_ONLY_FLAG: &str = "--tasks-named-only";
-/// Where it reads whether a "no, I said …" after a read-back prepares the
-/// corrected ask in place of the one waiting ([`Place::correct`], #2838).
-/// `on` only.
-pub const CORRECT_ENVIRONMENT: &str = "LAMP_TASKS_CORRECT";
+/// A "no, I said …" after a read-back prepares the corrected ask in place
+/// of the one waiting ([`Place::correct`], #2838): always with the tasks
+/// part.
 pub const CORRECT_FLAG: &str = "--tasks-correct";
 /// Where it reads whether a spoken hand-over needs only one yes
 /// ([`Place::one_yes`], #5169): `start_agent_task` is called before the
@@ -166,11 +161,10 @@ pub const CORRECT_FLAG: &str = "--tasks-correct";
 /// yes say to prepare it first ([`yes_to_a_question`]).
 pub const ONE_YES_ENVIRONMENT: &str = "LAMP_TASKS_ONE_YES";
 pub const ONE_YES_FLAG: &str = "--tasks-one-yes";
-/// Where it reads whether the person may name one of their sessions for
-/// the work ([`Place::reply_named`], #5535): [`START`] takes a `session`,
-/// sent to the tasks part with the task, which types it into that session
-/// (`lamp-tasks serve --reply-named`). `on` only.
-pub const REPLY_NAMED_ENVIRONMENT: &str = "LAMP_TASKS_REPLY_NAMED";
+/// The person may name one of their sessions for the work
+/// ([`Place::reply_named`], #5535): [`START`] takes a `session`, sent to
+/// the tasks part with the task, which types it into that session
+/// (`lamp-tasks serve --reply-named`). Always with the tasks part.
 pub const REPLY_NAMED_FLAG: &str = "--tasks-reply-named";
 /// The longest session words sent, as the tasks part takes them
 /// (`lamp_tasks::harness::MOST_SESSION_BYTES`).
@@ -199,7 +193,8 @@ pub const AFTER_NEWS_ENVIRONMENT: &str = "LAMP_TASKS_AFTER_NEWS";
 /// work still under way is said so in the hand-over's own reply, and a
 /// repeat of the work still waiting is joined to it, never prepared again
 /// (#8966: lamp-52e6, task 86 waited silently behind task 85's 695 s, and
-/// the same ask said again made task 87). `on` only.
+/// the same ask said again made task 87). Always on: this is the removed
+/// switch's name (11 Dec), kept as the name the coordinator passes on.
 pub const BEHIND_ENVIRONMENT: &str = "LAMP_TASKS_BEHIND";
 /// Where the second route reads whether a spoken line whose own words name
 /// an agent for the work ([`named_for_work`]: "Hey Lamp, OpenClaw, look up
@@ -219,7 +214,7 @@ pub const SIGN_IN_APP_ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN_APP";
 pub const SIGN_IN_APP_FLAG: &str = "--tasks-sign-in-app";
 /// Where it reads whether a question about or for one of the staff is
 /// handed to them as a question task, never answered by the lamp. `on`
-/// only, and only with [`ASKED_ENVIRONMENT`], whose note says it.
+/// only, and only with [`ASKED_FLAG`], whose note says it.
 pub const QUESTIONS_ENVIRONMENT: &str = "LAMP_TASKS_QUESTIONS";
 pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 /// Where it reads whether the model may ask what every recent piece of
@@ -227,12 +222,9 @@ pub const QUESTIONS_FLAG: &str = "--tasks-questions";
 /// and only with the tasks part.
 pub const NOW_ENVIRONMENT: &str = "LAMP_TASKS_NOW";
 pub const NOW_FLAG: &str = "--tasks-now";
-/// Where it reads whether the model may stop a piece of work by voice
-/// ([`crate::task_stop::STOP`], #8995) without [`NOW_ENVIRONMENT`]: "stop
-/// that task" alone, never `tasks_now`'s telling of every recent ask.
-/// [`NOW_ENVIRONMENT`] offers the stop too. `on` only, and only with the
-/// tasks part.
-pub const STOP_ENVIRONMENT: &str = "LAMP_TASKS_STOP";
+/// The model may stop a piece of work by voice ([`crate::task_stop::STOP`],
+/// #8995) without [`NOW_ENVIRONMENT`]: "stop that task" alone, never
+/// `tasks_now`'s telling of every recent ask. Always with the tasks part.
 pub const STOP_FLAG: &str = "--tasks-stop";
 /// Where it reads whether the model may ask how the lamp's Harness is
 /// ([`STATUS`], #6061 part B): signed in or not, which computers and agents
@@ -1914,21 +1906,6 @@ pub fn after_news_on() -> bool {
     std::env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
-#[cfg(test)]
-thread_local! {
-    /// [`BEHIND_ENVIRONMENT`] for this test's thread alone: tests never set
-    /// the process's environment.
-    static BEHIND_IN_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Whether [`BEHIND_ENVIRONMENT`] is `on`.
-pub fn behind_on() -> bool {
-    #[cfg(test)]
-    return BEHIND_IN_TEST.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    std::env::var(BEHIND_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Whether [`NAMED_AGENT_TAKES_LINE_ENVIRONMENT`] is `on`.
 pub fn named_agent_takes_line_on() -> bool {
     std::env::var(NAMED_AGENT_TAKES_LINE_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -2851,7 +2828,7 @@ fn on_the_lamp_description(place: &Place, staff: &[Member]) -> String {
 
 /// What [`START`]'s description adds while `make_skill` is declared (#8022
 /// case 2): on lamp-52e6 on 20 Nov a spoken ask to make a skill whose work
-/// an agent does, not forced to `make_skill` (`LAMP_MAKE_SKILL_ASKED`),
+/// an agent does, not forced to `make_skill` (`tools::make_skill_asked`),
 /// called this twice of two, and the yes started a plain task. The model
 /// still judges; no word is matched.
 pub const MAKE_TOLD: &str = " Making a skill is make_skill's, never this.";
@@ -4147,85 +4124,49 @@ impl Place {
     }
 }
 
-/// The provider worker's arguments for what the environment says.
+/// The provider worker's arguments for what the environment says. With the
+/// tasks part, the person may name who gets the work, the model says the
+/// start of its answer before a call, work asked of the staff is handed
+/// over every time, work goes only to the agent named, a corrected ask is
+/// prepared in place of the one waiting, a session may be named and work
+/// may be stopped: each always (their switches were removed, 11 Dec),
+/// passed to the worker as its flags.
 pub fn arguments_from_environment() -> Vec<String> {
+    let var = |name: &str| std::env::var(name).ok();
     let mut arguments = arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(TARGET_ENVIRONMENT).ok().as_deref(),
-        std::env::var(WHO_ENVIRONMENT).ok().as_deref(),
-        std::env::var(LEAD_IN_ENVIRONMENT).ok().as_deref(),
-        std::env::var(ASKED_ENVIRONMENT).ok().as_deref(),
-        std::env::var(ACCOUNTS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(NAMES_ENVIRONMENT).ok().as_deref(),
-        std::env::var(NEEDS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(SIGN_IN_ENVIRONMENT).ok().as_deref(),
+        var(ENVIRONMENT).as_deref(),
+        var(TARGET_ENVIRONMENT).as_deref(),
+        var(ACCOUNTS_ENVIRONMENT).as_deref(),
+        var(NAMES_ENVIRONMENT).as_deref(),
+        var(NEEDS_ENVIRONMENT).as_deref(),
+        var(SIGN_IN_ENVIRONMENT).as_deref(),
     );
-    if named_only(
-        &arguments,
-        std::env::var(NAMED_ONLY_ENVIRONMENT).ok().as_deref(),
-    ) {
-        arguments.push(NAMED_ONLY_FLAG.to_owned());
+    if arguments.is_empty() {
+        return arguments;
     }
-    if correct(
-        &arguments,
-        std::env::var(CORRECT_ENVIRONMENT).ok().as_deref(),
-    ) {
-        arguments.push(CORRECT_FLAG.to_owned());
-    }
-    if questions(
-        &arguments,
-        std::env::var(QUESTIONS_ENVIRONMENT).ok().as_deref(),
-    ) {
+    if questions(&arguments, var(QUESTIONS_ENVIRONMENT).as_deref()) {
         arguments.push(QUESTIONS_FLAG.to_owned());
     }
-    if sign_in_app(
-        &arguments,
-        std::env::var(SIGN_IN_APP_ENVIRONMENT).ok().as_deref(),
-    ) {
+    if sign_in_app(&arguments, var(SIGN_IN_APP_ENVIRONMENT).as_deref()) {
         arguments.push(SIGN_IN_APP_FLAG.to_owned());
     }
-    if now(&arguments, std::env::var(NOW_ENVIRONMENT).ok().as_deref()) {
+    if now(&arguments, var(NOW_ENVIRONMENT).as_deref()) {
         arguments.push(NOW_FLAG.to_owned());
     }
-    if one_yes(
-        &arguments,
-        std::env::var(ONE_YES_ENVIRONMENT).ok().as_deref(),
-    ) {
+    if one_yes(&arguments, var(ONE_YES_ENVIRONMENT).as_deref()) {
         arguments.push(ONE_YES_FLAG.to_owned());
     }
-    if reply_named(
-        &arguments,
-        std::env::var(REPLY_NAMED_ENVIRONMENT).ok().as_deref(),
-    ) {
-        arguments.push(REPLY_NAMED_FLAG.to_owned());
-    }
-    if harness_status(
-        &arguments,
-        std::env::var(STATUS_ENVIRONMENT).ok().as_deref(),
-    ) {
+    arguments.push(REPLY_NAMED_FLAG.to_owned());
+    if harness_status(&arguments, var(STATUS_ENVIRONMENT).as_deref()) {
         arguments.push(STATUS_FLAG.to_owned());
     }
-    if stop(&arguments, std::env::var(STOP_ENVIRONMENT).ok().as_deref()) {
-        arguments.push(STOP_FLAG.to_owned());
-    }
+    arguments.push(STOP_FLAG.to_owned());
     arguments
-}
-
-/// Whether [`STOP_FLAG`] goes after `arguments`: `on`, and only with the
-/// tasks part; it needs no other switch.
-fn stop(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && !arguments.is_empty()
 }
 
 /// Whether [`STATUS_FLAG`] goes after `arguments`: `on`, and only with the
 /// tasks part; it needs no other switch.
 fn harness_status(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && !arguments.is_empty()
-}
-
-/// Whether [`REPLY_NAMED_FLAG`] goes after `arguments`: `on`, and only with
-/// the tasks part; it needs no other switch.
-fn reply_named(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && !arguments.is_empty()
 }
 
@@ -4253,26 +4194,11 @@ fn questions(arguments: &[String], value: Option<&str>) -> bool {
     value == Some("on") && arguments.iter().any(|flag| flag == ASKED_FLAG)
 }
 
-/// Whether [`CORRECT_FLAG`] goes after `arguments`: `on`, and only with the
-/// tasks part; it needs no other switch.
-fn correct(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && !arguments.is_empty()
-}
-
-/// Whether [`NAMED_ONLY_FLAG`] goes after `arguments`: `on`, and only with
-/// the tasks part and [`WHO_FLAG`], since it is about who is named.
-fn named_only(arguments: &[String], value: Option<&str>) -> bool {
-    value == Some("on") && arguments.iter().any(|flag| flag == WHO_FLAG)
-}
-
-// One value a switch, as the environment gives them, in their flags' order.
-#[allow(clippy::too_many_arguments)]
+// One value a switch, as the environment gives them, in their flags' order;
+// the flags that are always on with the tasks part among them.
 fn arguments(
     directory: Option<&str>,
     target: Option<&str>,
-    who: Option<&str>,
-    lead_in: Option<&str>,
-    asked: Option<&str>,
     accounts: Option<&str>,
     names: Option<&str>,
     needs: Option<&str>,
@@ -4286,18 +4212,10 @@ fn arguments(
         arguments.push(TARGET_FLAG.to_owned());
         arguments.push(target.to_owned());
     }
-    if who == Some("on") {
-        arguments.push(WHO_FLAG.to_owned());
-    }
-    if lead_in == Some("on") {
-        arguments.push(LEAD_IN_FLAG.to_owned());
-    }
-    if asked == Some("on") {
-        arguments.push(ASKED_FLAG.to_owned());
-        // Only with the hand-over asked every time: its note says it.
-        if accounts == Some("on") {
-            arguments.push(ACCOUNTS_FLAG.to_owned());
-        }
+    arguments.extend([WHO_FLAG, LEAD_IN_FLAG, ASKED_FLAG].map(str::to_owned));
+    // Only with the hand-over asked every time: its note says it.
+    if accounts == Some("on") {
+        arguments.push(ACCOUNTS_FLAG.to_owned());
     }
     if names == Some("on") {
         arguments.push(NAMES_FLAG.to_owned());
@@ -4309,6 +4227,7 @@ fn arguments(
     if sign_in == Some("on") {
         arguments.push(SIGN_IN_FLAG.to_owned());
     }
+    arguments.extend([NAMED_ONLY_FLAG, CORRECT_FLAG].map(str::to_owned));
     arguments
 }
 
@@ -6167,16 +6086,14 @@ fn run_for_asked(
             // The same ask as the work handed over last, still waiting
             // (#8966: lamp-52e6, task 87 the same ask as 86, queued behind
             // 85): joined to it, nothing prepared.
-            if behind_on()
-                && let Some(told) = same_ask_waiting(
-                    place,
-                    request,
-                    task,
-                    heard_words(request, heard).as_deref(),
-                    &asked_to(who, session),
-                    left(),
-                )
-            {
+            if let Some(told) = same_ask_waiting(
+                place,
+                request,
+                task,
+                heard_words(request, heard).as_deref(),
+                &asked_to(who, session),
+                left(),
+            ) {
                 return (told, true);
             }
             let Some(status) = ask(
@@ -6576,7 +6493,7 @@ fn run_for_asked(
                     // Behind earlier work still under way (#8966): said
                     // so once, in this same reply, from one bounded read;
                     // unread or nothing ahead, the answer as it was.
-                    let behind = (behind_on() && !crate::made_skill::is_brief(&pending.text))
+                    let behind = (!crate::made_skill::is_brief(&pending.text))
                         .then(|| work_records(&place.directory, OPEN_WORK_DEADLINE.min(left())))
                         .flatten()
                         .and_then(|works| earlier_work(&works, &pending.id.to_string()));
@@ -9615,16 +9532,10 @@ pub(crate) mod tests {
         assert!(!take(&flags).unwrap().0.unwrap().one_yes);
     }
 
-    /// #5535: `LAMP_TASKS_REPLY_NAMED=on` with the tasks part gives
-    /// [`REPLY_NAMED_FLAG`], taken after the other switches; only then does
-    /// [`START`] take a `session`.
+    /// #5535: the tasks part always gives [`REPLY_NAMED_FLAG`], taken
+    /// after the other switches; only then does [`START`] take a `session`.
     #[test]
     fn the_reply_named_switch_is_on_only_with_the_tasks_part_and_adds_session() {
-        let tasks = vec![FLAG.to_owned(), "/run/t".to_owned()];
-        assert!(reply_named(&tasks, Some("on")));
-        assert!(!reply_named(&tasks, Some("1")));
-        assert!(!reply_named(&tasks, None));
-        assert!(!reply_named(&[], Some("on")));
         let flags: Vec<String> = [FLAG, "/run/t", ONE_YES_FLAG, REPLY_NAMED_FLAG, "--next"]
             .map(str::to_owned)
             .to_vec();
@@ -10198,90 +10109,34 @@ pub(crate) mod tests {
 
     #[test]
     fn the_switch_is_an_absolute_directory_and_an_alias_and_is_taken_from_the_front() {
-        assert!(arguments(None, None, None, None, None, None, None, None, None).is_empty());
-        assert!(
-            arguments(
-                Some("relative"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            )
-            .is_empty()
+        assert!(arguments(None, None, None, None, None, None).is_empty());
+        assert!(arguments(Some("relative"), None, None, None, None, None).is_empty());
+        assert_eq!(
+            arguments(Some("/run/t"), None, None, None, None, None),
+            always_with(&[], &[])
+        );
+        assert_eq!(
+            arguments(Some("/run/t"), Some("m2"), None, None, None, None),
+            always_with(&[TARGET_FLAG, "m2"], &[])
+        );
+        assert_eq!(
+            arguments(Some("/run/t"), Some("no spaces"), None, None, None, None),
+            always_with(&[], &[])
         );
         assert_eq!(
             arguments(
                 Some("/run/t"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t"]
-        );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                Some("m2"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t", TARGET_FLAG, "m2"]
-        );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                Some("no spaces"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t"]
-        );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
                 None,
                 None,
                 None,
                 Some("/usr/local/bin/harness"),
                 None
             ),
-            [FLAG, "/run/t", NEEDS_FLAG, "/usr/local/bin/harness"]
+            always_with(&[], &[NEEDS_FLAG, "/usr/local/bin/harness"])
         );
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some("relative"),
-                None
-            ),
-            [FLAG, "/run/t"]
+            arguments(Some("/run/t"), None, None, None, Some("relative"), None),
+            always_with(&[], &[])
         );
         let needs: Vec<String> = [
             "--tasks-dir",
@@ -10433,20 +10288,22 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
+    /// What [`arguments`] gives for the tasks part at `/run/t`: `target`'s
+    /// flags after the directory, the flags always on, and `middle` among
+    /// them where [`take`] reads it (accounts, names, needs, sign-in).
+    pub(crate) fn always_with(target: &[&str], middle: &[&str]) -> Vec<String> {
+        let mut flags = vec![FLAG, "/run/t"];
+        flags.extend(target);
+        flags.extend([WHO_FLAG, LEAD_IN_FLAG, ASKED_FLAG]);
+        flags.extend(middle);
+        flags.extend([NAMED_ONLY_FLAG, CORRECT_FLAG]);
+        flags.into_iter().map(str::to_owned).collect()
+    }
+
     /// The worker's flags for a tasks folder and the sign-in's switch
     /// (`crate::sign_in`'s tests).
     pub(crate) fn arguments_for_sign_in(sign_in: Option<&str>) -> Vec<String> {
-        arguments(
-            Some("/run/t"),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            sign_in,
-        )
+        arguments(Some("/run/t"), None, None, None, None, sign_in)
     }
 
     /// Held by each test that prepares and confirms: they share [`PENDING`].
@@ -10700,7 +10557,7 @@ pub(crate) mod tests {
     /// The reviewer on #1446: a named member keeps its own engine through
     /// `run`. Codex is named, its `office-codex` is gone, and only `office`
     /// (claude) is there: Codex isn't set up, and nothing is prepared on
-    /// Claude Code. With `LAMP_TASKS_WHO`, who is there becomes the staff;
+    /// Claude Code. With [`WHO_FLAG`], who is there becomes the staff;
     /// without it, the staff stay as they were.
     #[test]
     fn a_named_member_whose_target_is_gone_keeps_its_engine_through_run() {
@@ -12611,9 +12468,9 @@ pub(crate) mod tests {
         ]
     }
     /// #8022 case 2, the Reviewer-lead's HOLD at e93e06d22c: with the
-    /// product unit's tasks switches on (`LAMP_TOOL_LEAD_IN`,
-    /// `LAMP_TASKS_WHO`, `_ASKED`, `_NAMED_ONLY`, `_CORRECT`, `_SIGN_IN`,
-    /// `_SIGN_IN_APP`, `_REPLY_NAMED`, `_HARNESS_STATUS`, `_STOP`, `LAMP_STAFF_NOTE`,
+    /// product's tasks flags on (lead-in, who, asked, named only, correct,
+    /// reply named and stop, always; `LAMP_TASKS_SIGN_IN`, `_SIGN_IN_APP`,
+    /// `_HARNESS_STATUS`, `LAMP_STAFF_NOTE`,
     /// `LAMP_MAKE_SKILL`), the lamp's own target and one paired computer
     /// (the `who` read-back), `start_agent_task` as the product's second
     /// route declares it still says a make is make_skill's, within that
@@ -13047,32 +12904,12 @@ pub(crate) mod tests {
         let flags =
             |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some("on"),
-                None,
-                None
-            ),
-            flags(&[FLAG, "/run/t", NAMES_FLAG])
+            arguments(Some("/run/t"), None, None, Some("on"), None, None),
+            always_with(&[], &[NAMES_FLAG])
         );
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some("yes"),
-                None,
-                None
-            ),
-            flags(&[FLAG, "/run/t"])
+            arguments(Some("/run/t"), None, None, Some("yes"), None, None),
+            always_with(&[], &[])
         );
         let given = flags(&[
             FLAG,
@@ -13144,51 +12981,11 @@ pub(crate) mod tests {
             handing_over_next(false, "Claude Code"),
             "Tell them in a few natural words that you are handing it to Claude Code now and will let them know when it is done, the way a chief of staff would (\"Sure, I'm giving that to Claude Code. I'll tell you when it's done.\"). It has not been taken up yet: do not say it has."
         );
+        // Always given with the tasks part, after the target.
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                Some("on"),
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t", LEAD_IN_FLAG]
+            arguments(Some("/run/t"), Some("m2"), None, None, None, None),
+            always_with(&[TARGET_FLAG, "m2"], &[])
         );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                Some("m2"),
-                Some("on"),
-                Some("on"),
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t", TARGET_FLAG, "m2", WHO_FLAG, LEAD_IN_FLAG]
-        );
-        for not_on in [None, Some("yes"), Some("ON"), Some("1")] {
-            assert_eq!(
-                arguments(
-                    Some("/run/t"),
-                    None,
-                    None,
-                    not_on,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None
-                ),
-                [FLAG, "/run/t"]
-            );
-        }
-        assert!(arguments(None, None, None, Some("on"), None, None, None, None, None).is_empty());
         let flags: Vec<String> = [FLAG, "/run/t", WHO_FLAG, LEAD_IN_FLAG, "--other"]
             .map(String::from)
             .into();
@@ -13306,56 +13103,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// `--tasks-accounts` is taken only right after `--tasks-asked`, and the
-    /// environment gives it only with `LAMP_TASKS_ASKED=on`: the note that
-    /// says it is only there with the hand-over asked every time.
+    /// `--tasks-accounts` is taken only right after `--tasks-asked`, which
+    /// the environment always gives with the tasks part: the note that says
+    /// it is only there with the hand-over asked every time.
     #[test]
     fn the_accounts_switch_is_on_only_with_asked_and_taken_after_it() {
         let flags =
             |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
-                Some("on"),
-                Some("on"),
-                None,
-                None,
-                None
-            ),
-            flags(&[FLAG, "/run/t", ASKED_FLAG, ACCOUNTS_FLAG])
+            arguments(Some("/run/t"), None, Some("on"), None, None, None),
+            always_with(&[], &[ACCOUNTS_FLAG])
         );
-        for not_asked in [None, Some("yes")] {
-            assert_eq!(
-                arguments(
-                    Some("/run/t"),
-                    None,
-                    None,
-                    None,
-                    not_asked,
-                    Some("on"),
-                    None,
-                    None,
-                    None
-                ),
-                flags(&[FLAG, "/run/t"])
-            );
-        }
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                None,
-                None,
-                Some("on"),
-                Some("yes"),
-                None,
-                None,
-                None
-            ),
-            flags(&[FLAG, "/run/t", ASKED_FLAG])
+            arguments(Some("/run/t"), None, Some("yes"), None, None, None),
+            always_with(&[], &[])
         );
         let given = flags(&[
             FLAG,
@@ -13439,8 +13200,8 @@ pub(crate) mod tests {
         keep_staff(Vec::new());
     }
 
-    /// `--tasks-questions` comes only with `LAMP_TASKS_ASKED=on`, whose note
-    /// says it, and is taken last, after `--tasks-correct`.
+    /// `--tasks-questions` comes only with `--tasks-asked`, whose note says
+    /// it, and is taken after `--tasks-correct`.
     #[test]
     fn the_questions_switch_is_on_only_with_asked_and_taken_last() {
         let flags =
@@ -13680,7 +13441,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// #8995: `stop_agent_task` on its own switch. `LAMP_TASKS_STOP=on`
+    /// #8995: `stop_agent_task` on its own flag. [`STOP_FLAG`]
     /// alone offers and runs it, never `tasks_now`; `LAMP_TASKS_NOW=on`
     /// alone offers both, as before; neither offers neither. The second
     /// route's spoken-stop hand-off reads the same [`Place::stops`].
@@ -13731,12 +13492,6 @@ pub(crate) mod tests {
         assert_eq!(ran(&stop, stopping).0["stop"], "not_known");
         assert_eq!(ran(&now, stopping).0["stop"], "not_known");
         assert_eq!(ran(&stop, NOW), unavailable);
-        // The switch: `on` only, and only with the tasks part.
-        let tasks = ["--tasks-dir".to_owned(), "/run/t".to_owned()];
-        assert!(super::stop(&tasks, Some("on")));
-        assert!(!super::stop(&tasks, Some("yes")));
-        assert!(!super::stop(&tasks, None));
-        assert!(!super::stop(&[], Some("on")));
         // The flag, last after every other, and nothing without it.
         let flags: Vec<String> = [FLAG, "/run/t", STATUS_FLAG, STOP_FLAG, "--session", "7"]
             .map(str::to_owned)
@@ -14334,7 +14089,7 @@ pub(crate) mod tests {
         // All four the tasks part takes, Devin among them (#1854).
         let four = [three.clone(), vec![member("office-devin", "devin")]].concat();
         let mut refused = Vec::new();
-        // One alone, which `LAMP_TASKS_NAMED_ONLY` offers `who` for (#1722).
+        // One alone, which [`NAMED_ONLY_FLAG`] offers `who` for (#1722).
         let one = vec![member("office-claude", "claude")];
         for staff in [Vec::new(), one, two(), three, four] {
             for ((((asked, lead_in), noted), accounts), named_only) in
@@ -14403,7 +14158,7 @@ pub(crate) mod tests {
     }
 
     /// #3135 with #3131 (the first builder, 23 Oct 05:35): with
-    /// `LAMP_TASKS_CORRECT`, when nothing was waiting, an ask refused for
+    /// [`CORRECT_FLAG`], when nothing was waiting, an ask refused for
     /// want of Harness leaves nothing waiting, so its repeat gets no "not a
     /// yes" note about a task never prepared: it is asked of the tasks part
     /// again and told `NO_HARNESS`'s set-up-later answer again, never
@@ -14476,7 +14231,7 @@ pub(crate) mod tests {
 
     /// The first builder on #2838 (23 Oct 05:08): a repeat is not a yes. On
     /// lamp-75c9 at 04:59 the same ask in other words, while a task waited,
-    /// was taken as the yes and the task started. With `LAMP_TASKS_CORRECT`
+    /// was taken as the yes and the task started. With [`CORRECT_FLAG`]
     /// everything the model is told while a task waits says only their yes
     /// starts it, and a repeat is prepared again: the confirm tool, the
     /// prepared answer's `next`, and the note beside a later line. Off, all
@@ -14871,45 +14626,14 @@ pub(crate) mod tests {
             arguments(
                 Some("/run/t"),
                 Some("office-claude"),
-                Some("on"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t", TARGET_FLAG, "office-claude", WHO_FLAG]
-        );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                Some("on"),
-                None,
-                None,
                 None,
                 None,
                 None,
                 None
             ),
-            [FLAG, "/run/t", WHO_FLAG]
+            always_with(&[TARGET_FLAG, "office-claude"], &[])
         );
-        assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                Some("yes"),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t"]
-        );
-        assert!(arguments(None, None, Some("on"), None, None, None, None, None, None).is_empty());
+        assert!(arguments(None, None, None, None, None, None).is_empty());
         let flags: Vec<String> = [
             FLAG,
             "/run/t",
@@ -15140,35 +14864,9 @@ pub(crate) mod tests {
         assert_eq!(noted(None, Some(&on)), Some(note));
 
         assert_eq!(
-            arguments(
-                Some("/run/t"),
-                None,
-                Some("on"),
-                Some("on"),
-                Some("on"),
-                None,
-                None,
-                None,
-                None
-            ),
-            [FLAG, "/run/t", WHO_FLAG, LEAD_IN_FLAG, ASKED_FLAG]
+            arguments(Some("/run/t"), None, None, None, None, None),
+            always_with(&[], &[])
         );
-        for not_on in [None, Some("yes"), Some("ON"), Some("1")] {
-            assert_eq!(
-                arguments(
-                    Some("/run/t"),
-                    None,
-                    None,
-                    None,
-                    not_on,
-                    None,
-                    None,
-                    None,
-                    None
-                ),
-                [FLAG, "/run/t"]
-            );
-        }
         let flags: Vec<String> = [FLAG, "/run/t", LEAD_IN_FLAG, ASKED_FLAG, "--other"]
             .map(String::from)
             .into();
@@ -15239,7 +14937,7 @@ pub(crate) mod tests {
 
     /// #1722, lamp-4ace on 20 Oct, 17:1x: "Ask codex to write a haiku about
     /// coffee." was heard right and handed to Claude Code, the only one of
-    /// the staff there. With `LAMP_TASKS_NAMED_ONLY`, the model is offered
+    /// the staff there. With [`NAMED_ONLY_FLAG`], the model is offered
     /// `who` even with one of the staff, as any agent the voice knows, and
     /// told who is set up; one named who isn't set up is said plainly not
     /// to be, and nothing is asked of the tasks part, so nothing goes to
@@ -15374,7 +15072,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Without `LAMP_TASKS_NAMED_ONLY` one of the staff gets all the work,
+    /// Without [`NAMED_ONLY_FLAG`] (a test's own place) one of the staff gets all the work,
     /// whoever was named, as before #1722.
     #[test]
     fn without_named_only_the_one_there_is_gets_the_work_as_before() {
@@ -15396,7 +15094,7 @@ pub(crate) mod tests {
         assert_eq!(told[1]["who"], "Claude Code");
     }
 
-    /// With `LAMP_TASKS_NAMED_ONLY` the staff's note names any agent the
+    /// With [`NAMED_ONLY_FLAG`] the staff's note names any agent the
     /// voice knows, so "ask Codex" is handed to `start_agent_task` even
     /// where only Claude Code is set up; without it, as before.
     #[test]
@@ -15444,8 +15142,8 @@ pub(crate) mod tests {
         STAFF.lock().unwrap().clear();
     }
 
-    /// The switch reaches the place only with `LAMP_TASKS_WHO`, after the
-    /// flags before it.
+    /// The flag reaches the place only with [`WHO_FLAG`], after the flags
+    /// before it.
     #[test]
     fn the_named_only_switch_is_on_only_with_who() {
         let flags = |rest: &[&str]| -> Vec<String> {
@@ -15463,13 +15161,10 @@ pub(crate) mod tests {
         let (place, rest) = take(&without).unwrap();
         assert!(!place.unwrap().named_only);
         assert_eq!(rest, [NAMED_ONLY_FLAG]);
-        assert!(named_only(&flags(&[WHO_FLAG]), Some("on")));
-        assert!(!named_only(&flags(&[WHO_FLAG]), Some("yes")));
-        assert!(!named_only(&flags(&[]), Some("on")));
     }
 
-    /// `LAMP_TASKS_CORRECT` (#2838) reaches the place with the tasks part
-    /// alone, after every other flag, and only as `on`.
+    /// [`CORRECT_FLAG`] (#2838) reaches the place with the tasks part
+    /// alone, after every other flag.
     #[test]
     fn the_correct_switch_is_on_only_with_the_tasks_part() {
         let flags = |rest: &[&str]| -> Vec<String> {
@@ -15490,10 +15185,6 @@ pub(crate) mod tests {
         assert!(rest.is_empty());
         let (place, _) = take(&flags(&[])).unwrap();
         assert!(!place.unwrap().correct);
-        assert!(correct(&flags(&[]), Some("on")));
-        assert!(!correct(&flags(&[]), Some("yes")));
-        assert!(!correct(&flags(&[]), None));
-        assert!(!correct(&[], Some("on")));
     }
 
     /// The place for the correction tests: the office's Claude Code.
@@ -15521,7 +15212,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// #2838: with `LAMP_TASKS_CORRECT`, "no, I said tea" after the read-back
+    /// #2838: with [`CORRECT_FLAG`], "no, I said tea" after the read-back
     /// prepares the corrected ask in place of the one waiting, which is
     /// cancelled and no longer confirmed; the yes then starts only the corrected
     /// one, with its own digest.
@@ -15725,16 +15416,14 @@ pub(crate) mod tests {
             "started_ms":started_ms,"done":done,"waiting":false})
     }
 
-    /// #8966: a prepare and its yes with `LAMP_TASKS_BEHIND` as `on` says,
-    /// the hand-over's one `work_list` read answered `works` (none: not
-    /// served, as an older tasks part): what the model was told and the ops
-    /// the tasks part was sent.
-    fn confirmed_behind(tag: &str, on: bool, works: Option<Value>) -> (Value, Vec<String>) {
+    /// #8966: a prepare and its yes, the hand-over's one `work_list` read
+    /// answered `works` (none: not served, as an older tasks part): what the
+    /// model was told and the ops the tasks part was sent.
+    fn confirmed_behind(tag: &str, works: Option<Value>) -> (Value, Vec<String>) {
         let _one = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         *PENDING.lock().unwrap() = None;
-        BEHIND_IN_TEST.with(|behind| behind.set(on));
         let directory =
             std::env::temp_dir().join(format!("agent-tasks-behind-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
@@ -15774,7 +15463,6 @@ pub(crate) mod tests {
             .try_iter()
             .map(|line| line["op"].as_str().unwrap().to_owned())
             .collect();
-        BEHIND_IN_TEST.with(|behind| behind.set(false));
         set_handed(None);
         *PENDING.lock().unwrap() = None;
         std::fs::remove_dir_all(directory).unwrap();
@@ -15791,7 +15479,7 @@ pub(crate) mod tests {
             work_listed("86", "queued", 2_000, "Research the history of coffee"),
             work_listed("85", "working", 1_000, "Research the history of tea"),
         ]});
-        let (told, ops) = confirmed_behind("under-way", true, Some(works));
+        let (told, ops) = confirmed_behind("under-way", Some(works));
         assert_eq!(told["behind"], "Research the history of tea", "{told}");
         let next = told["next"].as_str().unwrap();
         assert!(
@@ -15804,10 +15492,10 @@ pub(crate) mod tests {
         assert_eq!(ops, ["status", "prepare", "status", "confirm", "work_list"]);
     }
 
-    /// #8966: earlier work finished, the records unread, or the switch off:
-    /// the hand-over's answer exactly as before; off, nothing more is read.
+    /// #8966: earlier work finished or the records unread: the hand-over's
+    /// answer exactly as before.
     #[test]
-    fn the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off() {
+    fn the_hand_over_is_as_before_with_nothing_ahead_or_unread() {
         let finished = json!({"ok":true,"works":[
             work_listed("86", "queued", 2_000, "Research the history of coffee"),
             work_listed("85", "done", 1_000, "Research the history of tea"),
@@ -15816,17 +15504,14 @@ pub(crate) mod tests {
             assert!(told.get("behind").is_none(), "{told}");
             assert_eq!(told["next"], handing_over_next(false, CLAUDE_CODE));
         };
-        let (told, ops) = confirmed_behind("finished", true, Some(finished.clone()));
+        let (told, ops) = confirmed_behind("finished", Some(finished));
         as_before(&told);
         assert_eq!(ops.last().map(String::as_str), Some("work_list"));
         let refused = json!({"ok":false,"error":"bad_request"});
-        let (told, _) = confirmed_behind("unread", true, Some(refused));
+        let (told, _) = confirmed_behind("unread", Some(refused));
         as_before(&told);
-        let (told, _) = confirmed_behind("not-served", true, None);
+        let (told, _) = confirmed_behind("not-served", None);
         as_before(&told);
-        let (told, ops) = confirmed_behind("off", false, Some(finished));
-        as_before(&told);
-        assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
     }
 
     /// #8966: the task text of work "86", as lamp-52e6's was: fifteen
@@ -15836,25 +15521,22 @@ pub(crate) mod tests {
     /// #8966: the person's heard words for work "86".
     const FIRST_HEARD: &str = "Hey Lamp, can you look up how tea got from China to Japan";
 
-    /// #8966: a start of `task`, heard as `heard`, with `LAMP_TASKS_BEHIND`
-    /// as `on` says, work "86" ([`FIRST_ASK`], heard as [`FIRST_HEARD`])
+    /// #8966: a start of `task`, heard as `heard`, with work "86" ([`FIRST_ASK`], heard as [`FIRST_HEARD`])
     /// handed over last, and the tasks part answering `answers` on its
     /// request socket: what the model was told and the ops sent.
     fn started_again(
         tag: &str,
-        on: bool,
         task: &str,
         heard: Option<&'static str>,
         answers: Vec<Value>,
     ) -> (Value, Vec<String>) {
-        started_after(tag, on, (FIRST_ASK, FIRST_HEARD), task, heard, answers)
+        started_after(tag, (FIRST_ASK, FIRST_HEARD), task, heard, answers)
     }
 
     /// [`started_again`] with work "86" handed over as `first` (its task
     /// text, its heard words).
     fn started_after(
         tag: &str,
-        on: bool,
         first: (&str, &str),
         task: &str,
         heard: Option<&'static str>,
@@ -15864,7 +15546,6 @@ pub(crate) mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         *PENDING.lock().unwrap() = None;
-        BEHIND_IN_TEST.with(|behind| behind.set(on));
         HEARD_HERE.with(|here| here.set(heard));
         let directory =
             std::env::temp_dir().join(format!("agent-tasks-again-{tag}-{}", std::process::id()));
@@ -15895,7 +15576,6 @@ pub(crate) mod tests {
             .map(|line| line["op"].as_str().unwrap().to_owned())
             .collect();
         HEARD_HERE.with(|here| here.set(None));
-        BEHIND_IN_TEST.with(|behind| behind.set(false));
         set_handed(None);
         *PENDING.lock().unwrap() = None;
         std::fs::remove_dir_all(directory).unwrap();
@@ -15916,7 +15596,7 @@ pub(crate) mod tests {
     /// agent, by its task text or by the person's words, prepares nothing
     /// and is told it is already waiting, behind which work; another ask
     /// (one word apart too), another agent, work taken up, records
-    /// unread, or the switch off: a new task.
+    /// unread: a new task.
     #[test]
     fn a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice() {
         let status =
@@ -15934,14 +15614,13 @@ pub(crate) mod tests {
             assert_eq!(ops, ["work_list"]);
         };
         // The same task text.
-        let (told, ops) = started_again("same", true, FIRST_ASK, None, vec![works("queued")]);
+        let (told, ops) = started_again("same", FIRST_ASK, None, vec![works("queued")]);
         joined(&told, &ops);
         // The task text reworded at its 4th word, as on lamp-52e6, the
         // person's words the same clip again.
         let reworded = "Look up tea origins in China and Japan and write a short summary for me";
         let (told, ops) = started_again(
             "waiting",
-            true,
             reworded,
             Some(FIRST_HEARD),
             vec![works("queued")],
@@ -15949,12 +15628,11 @@ pub(crate) mod tests {
         joined(&told, &ops);
         // Read `working` with `waiting` false behind work 85 still under
         // way (OpenClaw direct before the watch reads it `starting`).
-        let (told, ops) = started_again("behind", true, FIRST_ASK, None, vec![works("working")]);
+        let (told, ops) = started_again("behind", FIRST_ASK, None, vec![works("working")]);
         joined(&told, &ops);
         let new_task = |tag: &str, task: &str, heard, first: Value| {
             let (told, ops) = started_again(
                 tag,
-                true,
                 task,
                 heard,
                 vec![first, status.clone(), prepared.clone()],
@@ -15989,10 +15667,6 @@ pub(crate) mod tests {
             None,
             json!({"ok":false,"error":"bad_request"}),
         );
-        // The switch off: as before, nothing read.
-        let (told, ops) = started_again("off", false, FIRST_ASK, None, vec![status, prepared]);
-        assert!(told["prepared"] == json!(true), "{told}");
-        assert_eq!(ops, ["status", "prepare"]);
     }
 
     /// #8966 (Fifth's P2 on #8974: agent names are no ask words): the same
@@ -16138,7 +15812,6 @@ pub(crate) mod tests {
             ]});
             let (told, ops) = started_after(
                 &format!("pair{n}"),
-                true,
                 (waiting, waiting),
                 other,
                 Some(other),
@@ -16149,7 +15822,6 @@ pub(crate) mod tests {
             // The positive control: the same clip said again joins.
             let (told, ops) = started_after(
                 &format!("same{n}"),
-                true,
                 (waiting, waiting),
                 waiting,
                 Some(waiting),
@@ -16172,7 +15844,6 @@ pub(crate) mod tests {
         let works = json!({"ok":true,"works":[work_listed("86", "queued", 2_000, waiting)]});
         let (told, ops) = started_after(
             "same-dot",
-            true,
             (waiting, waiting),
             waiting,
             Some(waiting),
@@ -16182,7 +15853,6 @@ pub(crate) mod tests {
         assert_eq!(ops, ["work_list"]);
         let (told, ops) = started_after(
             "dot",
-            true,
             (waiting, waiting),
             other,
             Some(other),
@@ -19028,7 +18698,7 @@ pub(crate) mod tests {
                 ),
             ],
         );
-        // As in the product: no LAMP_TASKS_CORRECT, no LAMP_TASKS_ONE_YES.
+        // No `--tasks-correct` (a test's own place), no LAMP_TASKS_ONE_YES.
         let place = correcting(&directory, false);
         let call = |name: &str, args: Value| ToolCall {
             id: "c".into(),

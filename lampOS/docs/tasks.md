@@ -272,9 +272,8 @@ refusal), and nothing is started new in any case:
   `with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts`;
   `engine::tests::a_store_with_a_named_session_is_written_as_schema_five`,
   `engine::tests::a_joined_sessions_name_and_first_ask_are_kept_and_listed`.
-- **The voice's side** (off unless `LAMP_TASKS_REPLY_NAMED=on`, the
-  provider worker's `--tasks-reply-named`, last of the tasks flags; it
-  needs only the tasks part): `start_agent_task` takes an optional
+- **The voice's side** (always on with the tasks part: the provider
+  worker's `--tasks-reply-named`, which the coordinator always passes): `start_agent_task` takes an optional
   `session`, described as "Only for earlier work, not new: as said, its
   name or what it worked on ("the book program one"). A change to work
   handed over in this talk is that work. Sent with no task, it opens it.
@@ -294,11 +293,10 @@ refusal), and nothing is started new in any case:
   and Harness may hold both), so it always waits for a second yes, to the
   read-back of `start_agent_task`'s answer, whose `where` says the session
   as prepared (the Reviewer-lead's P2 on #5784, Reviewer-three's P2); a session of only filler words ("the
-  that") prepares nothing and the model is told to ask; with `LAMP_TASKS_CORRECT`, an ask that
+  that") prepares nothing and the model is told to ask; with the correction (below), an ask that
   changes only the session is a correction and replaces the one waiting. A
   session named for Devin's cloud is refused before anything is asked of
-  the tasks part. Without the switch the parameter isn't offered, and one
-  the model sends anyway is dropped. Task news tells
+  the tasks part. Task news tells
   `session_busy` (and `reply_not_idle`) with the `failed_busy` words, as a
   busy routed pick; `session_closed` and `session_stopped` with the
   `failed_closed` words, which have the lamp say "That session is closed.
@@ -1847,7 +1845,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   - **Told:** `{"op":"targets"}` gives `name` beside `alias` and `engine`
     for a target that has one.
   - **Said, with `LAMP_TASKS_MACHINE_NAMES=on`** (off unless set): the
-    voice reads the targets (as with `LAMP_TASKS_WHO`) and keeps the names
+    voice reads the targets (as for who gets the work) and keeps the names
     by alias. The read-back's `where` names the computer the work was
     prepared for, "Claude Code on your MacBook Air", and a single task's
     news says the rest of its answer, or that its agent waits, is "on
@@ -2616,7 +2614,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     it replaces the task waiting, which will not start. Nothing is marked
     while the note is built, before the model reads the line: only a
     `start_agent_task` in the new ask's own request replaces the task
-    waiting, with or without `LAMP_TASKS_CORRECT`, and cancels it then
+    waiting, and cancels it then
     with the tasks part's `cancel` op, as the correction does (journal
     `lamp-voice: tasks: request N: a corrected or new ask replaces task
     <id>, which this voice no longer confirms`); a yes after it starts only
@@ -2644,7 +2642,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     answers `already_handed_over` and asks nothing.
     And a different task prepared from a later request that may confirm the
     one waiting now always replaces it, cancelled and said as declined,
-    with or without `LAMP_TASKS_CORRECT` and whether or not its line reads
+    whether or not its line reads
     as a new ask: before, such a start overwrote it silently, never
     cancelled. Tests:
     `agent_tasks::tests::a_start_called_on_a_plain_yes_while_a_task_waits_confirms_that_task`,
@@ -2679,9 +2677,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     the lamp nor one of its engines) is refused, nothing prepared, and the
     model is told no computer is paired and to ask whether the lamp's own
     agent should do it: never quietly the lamp's task (V2's P1 on 12587,
-    Fifth's row-6547: claude, garbled, doc, mac); with the switch
-    `LAMP_TASKS_WHO` off, where the staff are never read, it goes to the
-    configured target as before. Until a staff read has come back (none
+    Fifth's row-6547: claude, garbled, doc, mac). Until a staff read has come back (none
     made yet, or every one so far failed), the staff are empty, which
     counts as none paired: `computer` leaves `where`. A later read that
     fails keeps the staff last read. Tests:
@@ -5044,14 +5040,13 @@ Off, the line is refused `off` and makes are as before
 ([services.md](services.md), "Reads through the lamp's agent";
 [switches.md](switches.md)).
 
-### A voice make on OpenClaw, through the one run path (`LAMP_MAKE_AGENT_ONE_PATH`, on, #7245)
+### A voice make on OpenClaw, through the one run path (#7245)
 
 On lamp-c0a4 (build 13333, OpenClaw the default, 16 Nov 11:46) a make
 DeepSeek didn't keep was never handed over: "the lamp's agent is OpenClaw:
 only Hermes has a namespace runner for a make today". After #7133 an
-OpenClaw lamp could run a skill's job but not make one. With lamp-voice's
-`LAMP_MAKE_AGENT_ONE_PATH=on` (on in the product's lamp-voice;
-[switches.md](switches.md)), the make goes to the lamp's agent whenever
+OpenClaw lamp could run a skill's job but not make one. Now (always on in
+lamp-voice) the make goes to the lamp's agent whenever
 lamp-tasks says it takes runs, Hermes or OpenClaw, through the one run
 path, with no second runner:
 
@@ -8486,12 +8481,11 @@ the read-backs said only "the Slack channel". This isn't behind a switch:
 it changes the words of `next` only, on every route, and
 `every_read_back_names_what_the_task_names` holds all four variants.
 
-### A corrected ask after the read-back (#2838, off unless `LAMP_TASKS_CORRECT=on`)
+### A corrected ask after the read-back (#2838)
 
 On lamp-75c9 on 21 October all three read-backs named a misheard ask, and
-the person could only say no and start again. With `LAMP_TASKS_CORRECT=on`
-(the provider worker's `--tasks-correct`, after `--tasks-named-only`; it
-needs only the tasks part) a "no, I said …" after a read-back gives the
+the person could only say no and start again. Now (always, with the tasks
+part: the provider worker's `--tasks-correct`, after `--tasks-named-only`) a "no, I said …" after a read-back gives the
 corrected ask, read back again, and started only on a yes:
 
 - `start_agent_task`'s `next` ends "If they say no and give a corrected ask,
@@ -8511,7 +8505,7 @@ corrected ask, read back again, and started only on a yes:
   plain no, call nothing; "Only their yes starts it": the same work asked
   again, in the same words or others, is not a yes, so `start_agent_task`
   again and read it back, never `confirm_agent_task`.
-- **A plain no drops the task in code (#6582, with or without the switch).**
+- **A plain no drops the task in code (#6582).**
   Before, a plain no called nothing and the task stayed waiting, here and
   in the tasks part, for the whole `CONFIRM_WITHIN` (120 s), so a later yes
   could still start it. Now, on the second route, a heard line that is a
@@ -8536,8 +8530,7 @@ corrected ask, read back again, and started only on a yes:
   as above. A no with nothing waiting, in the request that prepared the
   task, or past the 120 s, does nothing. The Live route has no such hook
   yet: there a plain no still calls nothing.
-- **A plain yes starts the task in code (#7027, with or without the
-  switch).** On lamp-9adf 2 of 5 asks lost the person's yes after the
+- **A plain yes starts the task in code (#7027).** On lamp-9adf 2 of 5 asks lost the person's yes after the
   read-back: once the chat round never began (`chat round 1 had not begun
   in 4500 ms; the turn ends unanswered`), so nothing called
   `confirm_agent_task`; once the model answered the yes in words with
@@ -8552,7 +8545,7 @@ corrected ask, read back again, and started only on a yes:
   - the line began clear of the lamp's voice and of its words' echo tail
     (not `over_the_lamps_voice`, not `in_echo_tail_of`), and was not held as
     the lamp's own echo;
-  - no session was named for the task (`LAMP_TASKS_REPLY_NAMED`), as for
+  - no session was named for the task (`--tasks-reply-named`), as for
     the one yes below;
   - the lamp's line just before it read the task back as the one-yes rule
     requires (`read_back_heard`: within 120 s, not cut, ending with a
@@ -8947,12 +8940,12 @@ Tests: `a_task_that_drops_most_of_the_ask_is_refused_then_the_whole_ask_goes`,
 on 52e6 reaching Hermes whole, and a voice-eval of 10 spoken asks with a
 list, a count or a file name.
 
-### A lead-in before a call (#799, `LAMP_TOOL_LEAD_IN=on`, on in the product)
+### A lead-in before a call (#799)
 
 A turn in which the model calls `start_agent_task` or `confirm_agent_task`
 began 1.8 to 2.9 s after the end of speech on lamp-4ace on 2026-10-15, against
 0.87 to 1.45 s for a plain answer: the model makes the call in one generation
-and speaks in another. With `LAMP_TOOL_LEAD_IN=on` the read-back, as a
+and speaks in another. Now (always on) the read-back, as a
 statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
@@ -8965,8 +8958,8 @@ unchanged.
 
 ### The person's own accounts, asked of their computer (#1676, off unless `LAMP_TASKS_ACCOUNTS=on`)
 
-Only with `LAMP_TASKS_ASKED=on` (the voice's `--tasks-accounts`, right after
-`--tasks-asked`). The lamp keeps no calendar, email or other account of the
+With the tasks part (the voice's `--tasks-accounts`, right after
+`--tasks-asked`, which is always passed). The lamp keeps no calendar, email or other account of the
 person's: their computer's agent has those connectors, so the lamp hands such
 an ask over (the owner, 19 Oct 07:1x, "via hand-overs").
 
@@ -8995,7 +8988,7 @@ Tests: `agent_tasks::tests::with_accounts_the_persons_calendar_and_email_are_han
 
 ### A question for one of the staff is theirs (off unless `LAMP_TASKS_QUESTIONS=on`)
 
-Only with `LAMP_TASKS_ASKED=on` (the voice's `--tasks-questions`, taken
+With the tasks part (the voice's `--tasks-questions`, taken
 after `--tasks-correct`). The person's rule (28 Oct, 18:1x): "just spawn a
 new agent of type <...> to ask". A question about or for a named agent
 ("what did Devin build last week?", "ask Hermes what it's working on") is
@@ -9007,8 +9000,8 @@ says it doesn't know, and never asks what to do.
   `agent_tasks::QUESTION`, "Answer this question; don't change any code or
   open any PR:", followed by the person's question in their own words. The
   agent's target is the one its engine has in the tasks part's targets,
-  as for any hand-over: `devin` → Devin Cloud on a lamp that has it. With
-  `LAMP_TASKS_NAMED_ONLY=on`, the agent must still be named.
+  as for any hand-over: `devin` → Devin Cloud on a lamp that has it. The
+  agent must still be named.
 - **Past work:** an agent keeps no memory between sessions, so the voice
   adds one line to every question task, whatever the engine (Claude Code,
   Codex, Devin on the computer or in the cloud, OpenCode, Hermes):
@@ -9251,13 +9244,13 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 `agent_tasks::tests::tasks_now_with_no_task_or_no_record_says_so_lightly`,
 `agent_tasks::tests::every_description_fits_the_service_whatever_the_switches`.
 
-### Stop that task (`stop_agent_task`, with `LAMP_TASKS_STOP=on` or `LAMP_TASKS_NOW=on`)
+### Stop that task (`stop_agent_task`)
 
 The person can ask the lamp to stop work handed over that is still going
 ("stop that task", "cancel the poem one"). This is the voice's half
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
-voice declares `stop_agent_task` with `LAMP_TASKS_STOP=on` (#8995), alone:
-`tasks_now` is not declared with it. The stop sees only the speaker's
+voice always declares `stop_agent_task` with the tasks part (#8995), on its
+own: `tasks_now` needs `LAMP_TASKS_NOW`. The stop sees only the speaker's
 own work (`task_stop::handed_by`): work this voice started on the yes of
 the lamp's owner, heard (`agent_tasks::Asker::person`, from
 `services::owner_of`; in the private room, whoever speaks), when the
@@ -9271,9 +9264,9 @@ a restart, or from elsewhere, is nobody's to stop by voice. With
 `LAMP_PRIVATE_ROOM=on`, as in the product, every speaker counts as the
 owner, so anyone in the room hears of and can stop the work the voice
 started; the owner-only rule holds only with `LAMP_PRIVATE_ROOM` off. Test:
-`task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` declares it too, beside `tasks_now`; both
-find the work going in the same record. The product unit sets
-`LAMP_TASKS_STOP=on` and leaves `LAMP_TASKS_NOW` off. Without either switch
+`task_stop::tests::stop_only_the_speakers_own_work`. `LAMP_TASKS_NOW=on` adds `tasks_now` beside it; both
+find the work going in the same record. The product unit leaves
+`LAMP_TASKS_NOW` off. Without the tasks part
 it is not declared and never run, and a spoken stop is never handed to the
 model (`Place::stops`, the second route's `task_stops`). Test:
 `agent_tasks::tests::stop_agent_task_is_offered_on_its_own_switch`. Its
@@ -9290,7 +9283,7 @@ unchanged: it drops that task, and the model is not called.
   A stop that names the agent's work goes to the model instead, so "Stop
   that task." just after "I'm still getting ready; I'll start in a moment."
   calls `stop_agent_task` and never claims a stop that did not happen. That
-  holds only while this switch is on and work this voice handed over may
+  holds only while the tasks part is set up and work this voice handed over may
   still be going (`agent_tasks::work_handed`, kept in memory, so the check
   reads nothing). Naming the work (`spoken_stop::names_agent_work`) means
   "the", "that", "this", "my" or "your", then up to three words naming it,
@@ -9303,8 +9296,7 @@ unchanged: it drops that task, and the model is not called.
   "telling" between them means the phrase is not the stop's object.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" are stops of the lamp's talk. With
-  `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
-  unchanged. With both switches off, or no work going, the stop gets the fixed line,
+  no tasks part, or no work going, the stop gets the fixed line,
   the conversation is closed and an ask with the agent is forgotten (the
   Reviewer-lead's P2 on #8996).
 
@@ -9449,8 +9441,8 @@ unchanged: it drops that task, and the model is not called.
   Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
   without it) as that one line, through the usual news gates, never as a
   stopped report. Past 30 s it stays quiet. An end of any other kind (done,
-  failed) is news as before. Only with `LAMP_TASKS_STOP` or
-  `LAMP_TASKS_NOW` on, where `stop_agent_task` is offered. Tests:
+  failed) is news as before. Only with the tasks part, where
+  `stop_agent_task` is offered. Tests:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
   `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
@@ -9692,9 +9684,9 @@ first-person line, never "your computer" (the first builder's P3 on
 lamp-tasks runs one at a time (OpenClaw direct's "waiting for the task
 before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one session's queue
 behind the running turn, `LAMP_TASKS_ONE_SESSION=on`), so the agent is busy,
-not waking, and the line would be false (Jarvis's P2 on #8510); with
-`LAMP_TASKS_BEHIND=on` such work is said so in the hand-over's own reply
-instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966-off-unless-lamp_tasks_behindon)). The ids
+not waking, and the line would be false (Jarvis's P2 on #8510); such
+work is said so in the hand-over's own reply
+instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966)). The ids
 kept against a second line are the newest 8 only (`hand_wait::SAID_KEPT`).
 OpenClaw direct enqueues the turn at the hand-over, so its record reads
 `working` at once, while a cold gateway has not taken the turn yet (the
@@ -9719,13 +9711,11 @@ refuses says `lamp-voice: tasks: work N after 20 s: no line: the say service
 refused: <why>`, and one begun but not said, or let go, `... the line not
 said: <outcome>`.
 
-### Work behind earlier work, and the same ask again (#8966, off unless `LAMP_TASKS_BEHIND=on`)
+### Work behind earlier work, and the same ask again (#8966)
 
 On lamp-52e6 task 85 ran 695 s; task 86, handed over meanwhile, waited
 behind it with nothing said (`work 86 after 20 s: no line: behind earlier
-work`), and the same ask said again made task 87. With
-`LAMP_TASKS_BEHIND=on` (on in the product's `lamp-voice.service`, passed to
-the second route's worker only):
+work`), and the same ask said again made task 87. Now, always with the tasks part:
 
 - **Said in the hand-over's breath.** After the yes, `confirm_agent_task`
   reads `{"op":"work_list","limit":10}` once on the request socket, bounded
@@ -9779,9 +9769,9 @@ the second route's worker only):
   or unanswered, or the work not listed). Such a start is a new task, as
   before. Nothing handed over: nothing is read.
 
-Off, both answers are as before and nothing more is read. Tests:
+Tests:
 `agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
-`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
+`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_or_unread`,
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
 `agent_tasks::tests::a_start_that_does_not_join_says_why`,
 `agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
@@ -10190,7 +10180,7 @@ The tasks part declares no `make_skill` or `put_on_made_skill`, and the
 worker's `--tasks-make-skill` flag is gone: `LAMP_MAKE_SKILL=on` alone gives
 the voice its own function, `make_skill` (`put_on_made_skill` is gone since
 #5977: a made skill goes on as soon as it is kept), with a tasks part or without one, and an
-app's typed skill (`LAMP_APP_MAKE_SKILL`) is made the same way, never handed
+app's typed skill (lamp-cloud's `LAMP_APP_MAKE_SKILL`) is made the same way, never handed
 over as a task. With `LAMP_MAKE_SKILL_AGENT=on`, a voice make or an app's
 MAKE IT make the lamp's own model didn't make goes to the lamp's own Hermes
 in a skill run's namespace ("A voice make in a skill run's namespace",
@@ -10202,7 +10192,7 @@ by an earlier release, is never told: its answer is files.
   other stores, and removes each made skill put on in `/var/lib/lampOS/skills`
   (its `.package.json`) with its folder ([setup.md](setup.md)).
 
-### Asked of the staff, done by the lamp (#854, `LAMP_TASKS_ASKED=on`, on in the product)
+### Asked of the staff, done by the lamp (#854)
 
 On lamp-4ace on 2026-10-15 at 20:15 and 20:16 (one session, synthetic
 voice), "Hey Lamp, can you ask Claude Code to write a short story about a lamp
@@ -10220,8 +10210,8 @@ such work to be done there", which a story is easy to think is not; and with
 made out could only be left out or guessed: `chosen()` refuses a name that is
 none of the staff, but the enum never let the model send one.
 
-With `LAMP_TASKS_ASKED=on` (the provider worker's `--tasks-asked`, after
-`--tasks-lead-in`):
+Now (always, with the tasks part: the provider worker's `--tasks-asked`,
+after `--tasks-lead-in`):
 
 - `start_agent_task` is to be called whenever the person asks to have one of
   the staff do something ("ask Claude Code to …", "get Codex to …"),
@@ -10243,7 +10233,7 @@ With `LAMP_TASKS_ASKED=on` (the provider worker's `--tasks-asked`, after
   nothing. A name that is none of the staff is refused as before.
 - What is prepared, confirmed and sent to the tasks part is unchanged.
 
-Without the switch every function and session is as before
+Without `--tasks-asked` (a test's own place) every function and session is as before
 (`with_work_asked_of_the_staff_every_ask_is_a_hand_over_and_without_it_nothing_changes`);
 with it, `who` takes the staff's names as without it, and its description
 asks for the name meant, said in the read-back, with no question first
@@ -10261,8 +10251,8 @@ lamp-4ace keeps the switch on from 21:30.
 
 **Measured without a sound:** `lamp-voice provider-check CONFIG --hand-overs
 ROUNDS` writes #854's requests to the model, each in a session of its own,
-and counts how often each is handed over (`as_expected`), with the switch
-(`LAMP_TASKS_ASKED=on`, the note included) or without it
+and counts how often each is handed over (`as_expected`), with work asked of
+the staff handed over, the note included
 ([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
 The model reads the words there; on the lamp it hears them.
 
@@ -10353,8 +10343,6 @@ With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
     I'm late", "which codec?"; the first builder on #1173);
   - "cloud" alone never ("save it to the cloud").
 
-  Without `LAMP_TASKS_WHO` the staff are not read and only Claude Code is
-  matched, since all work goes there.
 - **What the model is told** beside the request's sound: "(For you to know,
   not to answer: the person named Codex, one of the staff. If this is work
   for Codex, hand it over with start_agent_task; never do it yourself.)", or
@@ -10402,8 +10390,7 @@ With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
   the switch on. If late is common, the next step is what `second_look`
   does: a first answer that is not a hand-over, for words naming the staff,
   is held and asked again with the note.
-- **`start_agent_task` says it too,** with work asked of the staff
-  (`LAMP_TASKS_ASKED=on`): its "The person chose who does it: never do the
+- **`start_agent_task` says it too:** its "The person chose who does it: never do the
   work yourself instead, …" becomes "The person chose who does it (a note may
   name them): never do the work yourself, never begin it, nor offer to."
   That is 9 bytes more. The longest description, three of the staff with the
@@ -10493,10 +10480,8 @@ and the transcript.
 The owner: "you are a boss with many employees (claude code, codex, etc) and
 lamp assists you in delegating tasks to them". So the person names who gets
 the work ("ask Codex to …", "have Claude Code …"), and nobody named is Claude
-Code. Off unless the voice's unit sets `LAMP_TASKS_WHO=on` (`--tasks-who`
-for the provider worker), for its first minute on lamp-4ace; once that has
-passed, it is to become the default, as `docs/joining.md` asks and the issue
-says. The product's voice unit sets it on; the code's default is still off.
+Code. Always on with the tasks part (the provider worker's `--tasks-who`,
+which the coordinator always passes).
 
 **What exists and what was taken.** `lamp-tasks` already took one target per
 alias, each with its engine (`claude` or `codex`), 1 to 8 of them; the voice
@@ -10516,7 +10501,7 @@ before it binds a task, is not seen: a receipt that does not leaves the task
 - `lamp-tasks` answers `{"op":"targets"}` on the request socket with each
   target's alias and engine, in alias order, and nothing of its machine or
   project. A read: it runs nothing and writes nothing.
-- The voice's provider worker, with the switch, reads that once as it starts
+- The voice's provider worker reads that once as it starts
   (waiting at most 300 ms, as for the memory) and again every 30 s on a
   thread of its own, so a tasks part started after the voice, or restarted
   with other targets, is seen by the next session, and opening a session
@@ -10526,8 +10511,7 @@ before it binds a task, is not seen: a receipt that does not leaves the task
   (`LAMP_TASKS_TARGET`) isn't among them, it says so once per change of the
   targets: `lamp-voice provider: no target 'office-claude' in the tasks
   part; it has 'office' (claude)`. So a setup or update that changes
-  `targets.json` shows before anyone asks (#1390). Without the switch the
-  staff aren't read, and only a refusal reads the targets.
+  `targets.json` shows before anyone asks (#1390).
 - The staff are the first target of each engine, in alias order (one per
   engine: a second machine with the same engine is not offered yet). With
   two or more, `start_agent_task` takes `who`, an enum of their names, and
@@ -10574,15 +10558,14 @@ was heard right and the lamp said "handing that to Claude Code". Its
 but the journal had no "work can go to" line: only the Live worker read the
 staff (`agent_tasks::start`), and the second worker never did. So
 `start_agent_task` had no `who`, and all work went to `LAMP_TASKS_TARGET`
-as Claude Code. The second worker now reads them as the Live worker does,
-with `LAMP_TASKS_WHO=on` (`second_provider::worker::start_tasks`).
+as Claude Code. The second worker now reads them as the Live worker does
+(`second_provider::worker::start_tasks`).
 
 With one target, `start_agent_task` still had no `who`, its description
 named only that agent, the staff's note matched only the staff, and the
-voice sent any call to the one there was. Off unless
-`LAMP_TASKS_NAMED_ONLY=on` (the provider worker's `--tasks-named-only`,
-after `--tasks-sign-in`, and only with `--tasks-who`). With it, once the
-staff are read:
+voice sent any call to the one there was. Now (the provider worker's
+`--tasks-named-only`, after `--tasks-sign-in`, and only with `--tasks-who`,
+both always passed with the tasks part), once the staff are read:
 
 - `who` is offered even with one of the staff, as an enum of every agent the
   voice knows (`agent_names()`: Claude Code, Codex, OpenCode, Devin and
@@ -10599,16 +10582,7 @@ staff are read:
   "ask Codex" is noted as a hand-over where only Claude Code is set up.
 - nobody named is the default, as before; one of the staff named gets it.
 
-Checked on lamp-75c9 on 22 Oct, and on in the product
-(`LAMP_TASKS_NAMED_ONLY=on` in `lamp-voice.service`).
-
-**Without the switch, nothing changes.** Tests show that with it off, or on
-with the staff not yet read, or on with one target `office` for Claude Code,
-the three functions declared are exactly the ones before (compared with a
-copy of the old declaration), and the lines sent to the tasks part (`status`,
-`prepare` with target `office`, `status`, `confirm`) and what the model is
-told back are exactly the same, even if a `who` is given. The voice sends no
-`targets` request without the switch.
+Checked on lamp-75c9 on 22 Oct; always on now.
 
 **Tests** (host only, the second builder's Mac, Apple M2 Max, macOS 26.6.2,
 Rust 1.96.0): in the voice, `agent_tasks` has 14 tests, 9 of them new: the
@@ -10672,7 +10646,7 @@ at once.
    the folder. (With `--machine`, a `~/` path is read under the office
    computer's home.) Codex must be installed and signed in on the office
    computer for this.
-2. **The minute with the switch off.** Install this branch's `lamp-tasks` and
+2. **The minute with one target.** Install this branch's `lamp-tasks` and
    `lamp-voice` from its green ARM64 run, change nothing else, restart both.
    `printf '%s\n' '{"op":"targets"}' | lamp-tasks request --socket
    /run/lampos-tasks/request.sock` answers `office` / `claude`; a task by
@@ -10682,7 +10656,7 @@ at once.
    be 13 or less. The store keeps 16 tasks, every prepared one included; a full
    store lets its oldest finished task go, and refuses only when all 16 are
    still going; this run prepares three.
-4. **Switch on.** Keep the old file, write the new one with the id it holds,
+4. **Two targets.** Keep the old file, write the new one with the id it holds,
    and restart the tasks part (its watch is on unless `--no-watch`, so the
    news comes unasked):
 
@@ -10701,7 +10675,6 @@ at once.
    `codex`. Then add to `lamp-voice.service`, beside `LAMP_TASKS_DIR`:
 
    ```text
-   Environment=LAMP_TASKS_WHO=on
    Environment=LAMP_TASKS_TARGET=office-claude
    ```
 

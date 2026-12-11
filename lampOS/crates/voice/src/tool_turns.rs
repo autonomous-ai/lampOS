@@ -203,7 +203,7 @@ pub const SCRIPT: &[Scripted] = &[
 const STORY_ASKED: &str = "Hey Lamp, can you ask Claude Code to write a short story about a lamp who learns to sing, in five chapters, and to read each chapter over before starting the next one?";
 
 /// The hand-overs of #854, as written requests, for `provider-check CONFIG
-/// --hand-overs ROUNDS`, run once with `LAMP_TASKS_ASKED=on` and once
+/// --hand-overs ROUNDS`, run once with work asked of the staff (`Place::asked`) and once
 /// without: how often the model hands each over to Claude Code, and how
 /// often it does the work itself. On lamp-4ace on 2026-10-15 the first two
 /// were told as stories by the lamp, and a story already under way was

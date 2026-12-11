@@ -861,14 +861,12 @@ sau:
      trong 1.024 byte và không có chữ "yes". Khi tắt, hàm giữ nguyên như
      cũ, từng chữ.
    - **Một yêu cầu rõ ràng để tạo kỹ năng sẽ gọi hàm**
-     (`LAMP_MAKE_SKILL_ASKED=on`, `tools::make_skill_asked`, route thứ
-     hai, bật trong unit sản phẩm, chỉ nơi `LAMP_MAKE_SKILL` bật; #6835
-     gap 3): trên lamp-52e6 ngày 13/11 (build 12635, đã có lời của #6755
+     (luôn bật, `tools::make_skill_asked`, route thứ hai, chỉ nơi
+     `LAMP_MAKE_SKILL` bật; #6835 gap 3): trên lamp-52e6 ngày 13/11 (build 12635, đã có lời của #6755
      trong mô tả),
      cùng yêu cầu đó vẫn bị trả lời "I can't read my own processor
      temperature, so I can't make that happen on my own. A skill can,
-     though… Want me to make one?" và không có lời gọi nào. Khi bật công
-     tắc, một câu mà câu của nó mở đầu bằng một yêu cầu tạo ("make (me) a
+     though… Want me to make one?" và không có lời gọi nào. Nay một câu mà câu của nó mở đầu bằng một yêu cầu tạo ("make (me) a
      (new) skill", hoặc "create", "build", "write", "set up", "add" thay
      cho "make"; "can you …", "I want you to …", "let's …" đứng trước; hoặc
      "I want / I'd like / I need a skill"), sau lời chào, tên đèn và
@@ -945,7 +943,7 @@ sau:
      với `named` đã giữ của dòng): yêu cầu ghi nhớ
      (`LAMP_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ (`LAMP_SCHEDULE_ASKED`),
      câu hỏi về lời nhắc (`LAMP_REMINDERS_ASKED`), yêu cầu kỹ năng
-     (`LAMP_SKILL_ASKED`) và yêu cầu nhớ khuôn mặt
+     (`tools::skill_asked`, luôn bật) và yêu cầu nhớ khuôn mặt
      (`LAMP_SECOND_REMEMBER_ASKED`) đều đi qua nó, và `make_asked` đọc
      cùng `past_the_name`. Yêu cầu gọi agent theo tên
      (`LAMP_TASKS_NAMED_ASK`) và tên khác của một khuôn mặt đã biết
@@ -3794,12 +3792,10 @@ cả hai người viết.
   mục làm việc và các kỹ năng, và `control.sock` của lamp-control nhưng
   không bao giờ `admin.sock`. Terminal và công cụ của nó chỉ chạy trong
   namespace đó, và không token nào được tạo.
-- **Cả trên OpenClaw, qua đường chạy chung
-  (`LAMP_MAKE_AGENT_ONE_PATH=on`, bật trong unit lamp-voice của sản phẩm;
-  #7245).** Nút MAKE IT trong app cũng đi đường này, đọc từ môi trường
-  của chính coordinator (`Agent::for_app`), nên một lần tạo gõ trong app
+- **Cả trên OpenClaw, qua đường chạy chung (luôn bật; #7245).** Nút
+  MAKE IT trong app cũng đi đường này (`Agent::for_app`), nên một lần tạo gõ trong app
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
-  trước đây lần tạo từ app chỉ giao cho Hermes. Khi bật, lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
+  trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
   báo agent đó nhận lần chạy, Hermes hay OpenClaw
   (`make_skill_agent::ONE_PATH_ENGINES`), và dòng của nó mang
   `"one_path":true`. lamp-tasks giữ runner namespace của Hermes cho Hermes;
@@ -4109,17 +4105,25 @@ cả hai người viết.
   như trước. Trên đèn
   OpenClaw mà agent viết make web thành code (`net_code_by`:
   `LAMP_TASK_NET_GATEWAY` bật,
-  như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
-  trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
-  giao cho OpenClaw viết thành code có `net`, DeepSeek không sửa thêm lần
-  nào sau đó (chỉ còn các lần sửa của chính OpenClaw) và không có việc
-  theo dõi của dạng giữa, được ghim bởi
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
-  (khi OpenClaw không làm ra gì, câu trả lời bị giữ lại của DeepSeek vẫn
-  đứng, `agent_side`, và `net_made` đưa nó tới dạng giữa, được bảo là nó
-  tự chạy);
-  việc quy tắc có nên áp dụng cả ở đó không được hỏi những người đọc
-  #8706. Câu trả lời đầu tiên của DeepSeek và mỗi lần
+  như trong sản phẩm), quy tắc theo dõi không áp dụng trước #9798 (P3 của
+  Twelve trên #8706); nay nó áp dụng cả ở đó: một câu trả lời bị giữ lại
+  như một việc theo dõi trên web (`needs_net_watch`, cùng cách đọc
+  `web_watch` như trên Hermes) không được giao cho OpenClaw mà đi tới
+  `net_made`, nên dạng giữa giữ việc theo dõi theo đồng hồ của nó (mỗi 90
+  phút, `LEAST_WATCH_SECS`; được cấp `net`; `do.task` của nó được báo một
+  lần khi điều kiện còn đúng), agent lấy giá trị mỗi lần chạy. Dòng
+  `internet:` của DeepSeek (dòng trơn của nó hay web task của #7742) cũng
+  được giữ như vậy khi DeepSeek, được hỏi thêm một lần (`WATCH_JUDGE`,
+  `watch_judged`, trong `REACTION_JUDGE_WITHIN`), đánh giá yêu cầu là một
+  việc theo dõi trên web theo nghĩa của nó: hình dạng của một dòng trơn
+  không cho thấy trigger nào (Kai, 8/12 20:5x, 2 trên 2). Mọi make web
+  khác, hoặc make được đánh giá không phải việc theo dõi, không chắc hay
+  trễ, vẫn được giao cho OpenClaw viết thành code có `net` (tuyến của
+  #7742)
+  (`on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
+  `on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
+  Câu trả lời đầu tiên của DeepSeek và mỗi lần
   sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
   #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
   skill trên `room/presence` có script lấy giá và nói ra, bị từ chối vì
@@ -4287,7 +4291,7 @@ cả hai người viết.
   `a_web_watch_skips_the_repair_rounds_before_the_agent`,
   `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
   `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
+  `on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
   `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
   `the_same_draft_printing_anything_else_is_still_kept_as_made`,
   `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
@@ -4571,7 +4575,7 @@ cả hai người viết.
   giây sau lượt cuối của đèn (`app_make::say_waiting_at`, một lần, không
   bắt đầu sau 15 giây). Không bao giờ khi lần giao thất bại ngay, hay khi
   lượt đã bị cắt. Câu báo đã tạo không đổi.
-- **Khi bật `LAMP_MAKE_AGENT_ONE_PATH` (#7371).** Một lần tạo của agent mất
+- **Trên đường chạy chung (luôn bật, #7371).** Một lần tạo của agent mất
   khoảng một phút khi đã chạy sẵn (lamp-c0a4, 16/11: 63 giây từ câu chờ tới
   kết quả) và khoảng ba phút khi khởi động lạnh (lamp-c0a4, 18/11: 184 giây
   sau khi gateway khởi động lại), nên câu chờ nói luôn là bao lâu: "This can
@@ -5490,7 +5494,7 @@ Test: `a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_asid
 (`tests/it/made.rs`), `a_skill_its_remover_cannot_delete_is_refused_with_nothing_moved`
 (`tests/it/package.rs`).
 
-## Gõ trong ứng dụng (#2813, `LAMP_APP_MAKE_SKILL=on`, bật trong sản phẩm)
+## Gõ trong ứng dụng (#2813, `LAMP_APP_MAKE_SKILL=on` của lamp-cloud, bật trong sản phẩm; phía giọng nói luôn bật)
 
 Cùng người tạo đó, từ chữ gõ trong ứng dụng; được bật như trên, ngay, không cần
 lời "có" nói thành tiếng (#5977; nút MAKE IT của ứng dụng là lời hỏi). Cần
@@ -5577,9 +5581,9 @@ hình nào viết hay viết lại một chữ (`made_skill::Written`,
 `made_skill::keep_written`, `app_make::write_here`).
 
 1. **Yêu cầu.** `lamp-cloud` gửi `{"written": {"name", "when",
-   "instructions", "request_id"}}` tới socket app-make, socket này cũng
-   nghe khi chỉ bật công tắc này (và chỉ trả lời yêu cầu này; `make` và
-   `ready` vẫn thuộc `LAMP_APP_MAKE_SKILL`). Socket chỉ trả lời
+   "instructions", "request_id"}}` tới socket app-make, socket luôn mở
+   (`make` và `ready` luôn được trả lời; yêu cầu này chỉ khi bật công tắc
+   này). Socket chỉ trả lời
    `lamp-cloud`: bên gọi được đọc bằng `SO_PEERCRED`, chỉ
    `lamp-cloud.service` chạy dưới user `lampos` được trả lời (`app_make::APP_CALLER_USER`; voice chạy bằng root), mọi bên gọi
    khác bị đóng không trả lời (`app_make::app_caller_may`; P2 của App Only
@@ -6041,7 +6045,7 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    bằng tên bị nghe thành từ khác ("Hey, Lynn. Mail check.") cũng được so
    khớp bỏ qua từ đó, trên một dòng gọi đèn
    (`second_provider::past_the_name_heard_as`, lệnh ép của
-   `LAMP_MAKE_SKILL_ASKED` cũng đọc nó; ROW của kit-8043 cho #8022,
+   `tools::make_skill_asked` cũng đọc nó; ROW của kit-8043 cho #8022,
    lamp-52e6, 20/11 09:14: câu như vậy bị `calls=none`). Test:
    `skill_named_words::a_made_skill_runs_past_the_lamps_name_heard_as_another_word`. Câu phủ định, câu
    hỏi, cụm hai kỹ năng cùng có, một phần của tên, hay khi đang giữ một
@@ -6974,7 +6978,7 @@ camera, so I can't take photos…" với `calls=none`.
   `LAMP_USE_SKILL` bật) mà **không nhận lựa chọn và không nhận có/không**
   (`use_skill::takes_nothing`), không bao giờ là kỹ năng lõi (danh sách
   `core` của tệp tools): kỹ năng của chính đèn được xin bằng lời của
-  chúng, có cái có lựa chọn do model chọn, và `LAMP_SKILL_ASKED` ép
+  chúng, có cái có lựa chọn do model chọn, và `tools::skill_asked` (luôn bật) ép
   chúng. Kỹ năng từ Store, đẩy lên từ máy tính hay tạo ở đèn thì được
   khớp. Kỹ năng nhận lựa chọn hay có/không ("white noise", mưa hay biển)
   là của model, model cho nó một giá trị.
@@ -7051,7 +7055,7 @@ camera, so I can't take photos…" với `calls=none`.
   dừng ("stop it", "stop the music"), lời của chính đèn cho việc nó tự làm
   ("turn off the light", "good night", "remind me in ten minutes") hay một
   cụm của các luật vòng đầu của nó (`LAMP_MEMORY_KEEP_ASKED`,
-  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, `LAMP_SKILL_ASKED`: "light
+  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, `tools::skill_asked`: "light
   show", "remember that", "what reminders do I have"), chỉ gồm những từ
   được nói quanh một lời xin ("hey lamp"), hoặc không có gì của riêng kỹ
   năng bên cạnh chúng ("turn on the light", "play some music"). Không danh

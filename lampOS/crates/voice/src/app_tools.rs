@@ -1,5 +1,5 @@
 //! An installed app's tools for the model, on the voice's side (#8406,
-//! `LAMP_APP_TOOLS`, on in the product; docs/app-tools.md). lamp-control lists the tools
+//! always on; docs/app-tools.md). lamp-control lists the tools
 //! of each running app, as checked, on `apps/tools`; on the second route,
 //! on the owner's turn, the model is given them as functions of their own,
 //! `<app>_<tool>`, beside a section of their own in the turn's notes, and
@@ -15,8 +15,8 @@
 //! outcome (`second_provider::kept_args`), and its exchange is kept out of
 //! memory (`remember::keep_out`).
 //!
-//! With the switch off, or no app running, nothing here runs and the
-//! model is given nothing new.
+//! With no app running, nothing here runs and the model is given nothing
+//! new.
 use lamp_msgs::{AppCall, AppCalled, AppTool, AppTools, AppsTools};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -24,7 +24,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
-/// `on`, and nothing else.
+/// The voice's removed switch's name (always on since 11 Dec), kept as the
+/// label the log lines carry and the coordinator passes on; lamp-control
+/// and lamp-apps still read their own.
 pub const ENVIRONMENT: &str = "LAMP_APP_TOOLS";
 /// The app tools' lines in a turn's notes, in bytes (docs/app-tools.md,
 /// `APP_SECTION_MOST_BYTES`): 8 tools at the Store's caps fit whole.
@@ -42,18 +44,14 @@ pub const RESULT_WORDS_MOST: usize = 200;
 /// What the model is told of a call it may not make now.
 pub const NOT_NOW: &str = "not now: nothing was done";
 
-/// Whether [`ENVIRONMENT`] is `on`.
+/// Always on: the voice's switch was removed (it was on in the product).
+/// Kept for the second route's callers.
 pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    true
 }
 
 #[cfg(test)]
 thread_local! {
-    static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static OWNERS_FOR_TEST: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -180,11 +178,8 @@ impl Apps for AppCaller {
 /// The apps the second route asks, set once by its worker.
 static APPS: OnceLock<Arc<dyn Apps>> = OnceLock::new();
 
-/// The worker's apps, with the switch on and a bus: set once a process.
+/// The worker's apps, with a bus: set once a process.
 pub fn start(root: &Path) -> Option<Arc<dyn Apps>> {
-    if !on() {
-        return None;
-    }
     // The process's start, for each call's id.
     std::sync::LazyLock::force(&BOOT_MS);
     if let Some(apps) = APPS.get() {
@@ -428,8 +423,7 @@ pub fn functions(offered: &[Offered]) -> Vec<lamp_gemini::Tool> {
 /// Whether `name` is an app tool's function: one offered from the apps
 /// running now.
 pub fn is_app_function(name: &str) -> bool {
-    on() && with_state(|state| state.declared.iter().any(|declared| declared == name))
-        .unwrap_or(false)
+    with_state(|state| state.declared.iter().any(|declared| declared == name)).unwrap_or(false)
         && current().0.iter().any(|one| one.function == name)
 }
 
@@ -439,7 +433,7 @@ pub fn is_app_function(name: &str) -> bool {
 /// whatever is offered now (an app's `tools` or its stop may take it out
 /// of the offer after its call).
 pub fn was_called(name: &str) -> bool {
-    on() && with_state(|state| state.called.iter().any(|called| called == name)).unwrap_or(false)
+    with_state(|state| state.called.iter().any(|called| called == name)).unwrap_or(false)
 }
 
 /// Marks `name` as given the model as an app's function ([`was_called`]).
@@ -514,9 +508,6 @@ pub fn declared(
     most: usize,
     now_ms: u64,
 ) -> Vec<lamp_gemini::Tool> {
-    if !on() {
-        return declared;
-    }
     // None routed until this request's functions are declared.
     with_state(|state| state.declared.clear());
     if with_state(|state| state.offered_for).flatten().is_none() {
@@ -592,9 +583,6 @@ pub fn notes_for(
     conversation_alone: bool,
     person: Option<&str>,
 ) -> Vec<String> {
-    if !on() {
-        return Vec::new();
-    }
     let owners_turn = crate::person::private_room()
         || person.is_some_and(|person| owners().iter().any(|id| id == person));
     let (offered, left_out, running) = current_with_running();

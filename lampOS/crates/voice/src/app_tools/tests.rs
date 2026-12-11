@@ -72,7 +72,7 @@ fn lessons(since_ms: u64) -> AppsTools {
     }
 }
 
-/// `f` with the switch on, `apps` running, the owner `owner-1` and a
+/// `f` with `apps` running, the owner `owner-1` and a
 /// state of its own.
 fn alone<T>(apps: Vec<AppsTools>, f: impl FnOnce(&Fake) -> T) -> T {
     let fake = Arc::new(Fake {
@@ -80,12 +80,10 @@ fn alone<T>(apps: Vec<AppsTools>, f: impl FnOnce(&Fake) -> T) -> T {
         calls: Mutex::new(Vec::new()),
         answer: Mutex::new(Ok(json!({"ok": true}))),
     });
-    ON_FOR_TEST.with(|cell| cell.set(Some(true)));
     OWNERS_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(vec!["owner-1".into()]));
     APPS_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(fake.clone()));
     STATE_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(Arc::new(Mutex::new(State::default()))));
     let told = f(&fake);
-    ON_FOR_TEST.with(|cell| cell.set(None));
     OWNERS_FOR_TEST.with(|cell| *cell.borrow_mut() = None);
     APPS_FOR_TEST.with(|cell| *cell.borrow_mut() = None);
     STATE_FOR_TEST.with(|cell| *cell.borrow_mut() = None);
@@ -189,24 +187,6 @@ fn no_tool_is_offered_or_run_off_the_owners_plain_turn() {
             NOT_NOW
         );
         assert!(fake.calls.lock().unwrap().is_empty());
-    });
-}
-
-/// The switch off: nothing is told, declared or answered, whatever runs.
-#[test]
-fn with_the_switch_off_nothing_changes() {
-    alone(vec![coach()], |_| {
-        ON_FOR_TEST.with(|cell| cell.set(Some(false)));
-        assert!(owners_turn(1, 1_000).is_empty());
-        assert_eq!(
-            names(&declared(lamps(), 64, 1_000)),
-            ["set_volume", "use_skill"]
-        );
-        assert!(!is_app_function("gym_coach_set_plan"));
-        assert_eq!(
-            crate::second_provider::kept_args("gym_coach_set_plan", &json!({"days": 3})),
-            None
-        );
     });
 }
 
@@ -639,16 +619,6 @@ fn an_apps_function_never_takes_a_lamp_functions_name() {
             NOT_NOW
         );
         assert!(fake.calls.lock().unwrap().is_empty());
-        // Kept exactly as the lamp keeps its own, with the switch off.
-        let args = json!({"level": 3});
-        ON_FOR_TEST.with(|cell| cell.set(Some(false)));
-        let lamps_own = crate::second_provider::kept_args("set_volume", &args);
-        ON_FOR_TEST.with(|cell| cell.set(Some(true)));
-        assert_eq!(
-            crate::second_provider::kept_args("set_volume", &args),
-            lamps_own,
-            "kept as the lamp's own"
-        );
         assert!(!was_called("set_volume"));
         // A narrowed turn after the app's result: still not the app's.
         answer(1, "set_mode", &json!({}), false, 1_000);
@@ -761,33 +731,6 @@ fn the_told_apps_are_matched_as_lamp_control_tells_them() {
     assert!(told_apps(&running, "end the workout").is_empty());
     assert!(told_apps(&running, "Stop").is_empty());
     assert!(told_apps(&running, "").is_empty());
-}
-
-/// With the switch off a phrase line changes nothing: no section, no
-/// function, as ever.
-#[test]
-fn with_the_switch_off_a_phrase_line_changes_nothing() {
-    let listening = AppsTools {
-        phrases: vec!["end workout".into()],
-        ..coach()
-    };
-    alone(vec![listening], |_| {
-        ON_FOR_TEST.with(|cell| cell.set(Some(false)));
-        let notes = notes_for(
-            1,
-            "end workout",
-            1_000,
-            false,
-            false,
-            false,
-            Some("owner-1"),
-        );
-        assert!(notes.is_empty());
-        assert_eq!(
-            names(&declared(lamps(), 64, 1_000)),
-            ["set_volume", "use_skill"]
-        );
-    });
 }
 
 /// The owner's ask of 30 Nov: beside each app's title the section says in

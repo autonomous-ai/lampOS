@@ -150,10 +150,8 @@ fn a_line_nothing_takes_goes_back_to_the_model_after_the_hold() {
 }
 
 #[test]
-fn the_switch_is_on_for_on_and_nothing_else() {
-    // Not set here: off.
-    assert_eq!(ENVIRONMENT, "LAMP_APP_TRIGGERS");
-    assert!(!on() || std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
+fn app_triggers_are_always_on() {
+    assert!(on());
 }
 
 #[test]

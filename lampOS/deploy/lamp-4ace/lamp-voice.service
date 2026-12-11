@@ -96,7 +96,6 @@ Environment=LAMP_SPOKEN_TO=on
 Environment=LAMP_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
-Environment=LAMP_TOOL_LEAD_IN=on
 Environment=LAMP_WAIT_KEEPS_ANSWER=on
 # The lamp's own motors take no turn while an answer is awaited (#1712's B, the first builder at 06:44; needs LAMP_BUS=on, set below).
 Environment=LAMP_MOTION_KEEPS_ANSWER=on
@@ -129,11 +128,8 @@ Environment=LAMP_RESTORED_MUTE=on
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
 # Work for Claude Code on the office computer through lamp-tasks.service (lampOS/docs/tasks.md, "The voice's side").
 Environment=LAMP_TASKS_DIR=/run/lampos-tasks
-# Who gets the work (#733, #769): the person names Claude Code or Codex; nobody named is office-claude. On since 2026-10-15 at the owner's word.
-Environment=LAMP_TASKS_WHO=on
+# Who gets the work (#733, #769): the person names Claude Code or Codex; nobody named is office-claude (always on).
 Environment=LAMP_TASKS_TARGET=office-claude
-# Work asked of the staff is handed over every time; a name not made out is asked about (#854, #859). Tried from 2026-10-15 21:30.
-Environment=LAMP_TASKS_ASKED=on
 # A bare call ("Hey Lamp," and a pause) waits up to 2 s for the rest, on lamp-name's early name/rising, and the name
 # carries across a cut (#782, #853; lamp-4ace 2026-10-16 00:27: busy room 3 of 3, from 0 of 3). With --call-wait-ms 2000 above.
 Environment=LAMP_CUT_KEEPS_NAME=on
