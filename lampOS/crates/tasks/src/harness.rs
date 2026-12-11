@@ -346,7 +346,7 @@ pub struct JoinedSession {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
-    /// Closed, and reopened for this hand-over (`LAMP_TASKS_RESUME_CLOSED`):
+    /// Closed, and reopened for this hand-over:
     /// `true` with its earlier conversation, `false` open again in a new
     /// conversation, as `harness resume` says (`resumed`). Absent when it
     /// was open already, and a store without it reads as before.
@@ -385,7 +385,7 @@ pub struct SessionSeen {
     pub about: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_active_unix_ms: Option<u64>,
-    /// Reopened for this look (`LAMP_TASKS_RESUME_CLOSED`): `true` with its
+    /// Reopened for this look: `true` with its
     /// earlier conversation, as [`JoinedSession::resumed`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumed: Option<bool>,
@@ -457,7 +457,7 @@ fn told_taken(bytes: &[u8]) -> bool {
 }
 
 /// How typing into the lamp's one standing pane went ([`Cli::reply_to`],
-/// `LAMP_TASKS_ONE_SESSION`, #7246).
+/// #7246).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     /// Harness took the words for that pane.
@@ -479,7 +479,7 @@ pub enum Typed {
 }
 
 /// What `harness ensure --json` said of the lamp's kept session
-/// (`LAMP_TASKS_KEPT_SESSION`, openharness#4393): how it stands now.
+/// (openharness#4393): how it stands now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ensured {
     /// `live`, `resumed` or `new`.
@@ -1191,7 +1191,7 @@ pub struct CliConfig {
     /// `harness resume` (openharness#3606) and the words typed into it then
     /// ([`Cli::reply_named`]), when the installed Harness has it
     /// ([`Cli::has_resume`], 0.5.98 or newer). Off unless set
-    /// (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' environment,
+    /// (in lamp-tasks,
     /// [`RESUME_CLOSED_SWITCH`]): `not_sent` with `session_closed` or
     /// `session_stopped`.
     pub resume_closed: bool,
@@ -2132,7 +2132,7 @@ impl Cli {
     /// `session_not_found`, `session_ambiguous` (more than one live one
     /// fits, or, by its work, a live one and a stopped one, or two stopped
     /// ones by their last asks), `session_stopped` (only a stopped one
-    /// fits, `LAMP_TASKS_RESUME_CLOSED` off), `session_busy` (working, or
+    /// fits), `session_busy` (working, or
     /// asking the person something), `session_closed` (the reply's
     /// `NOT_RUNNING`: Harness says it was closed or stopped), what
     /// reopening it said ([`Cli::resume_named`]), the reply's other
@@ -2184,7 +2184,7 @@ impl Cli {
         let machine_id = on
             .as_ref()
             .map_or(launch.target.machine_id.clone(), |on| on.machine_id.clone());
-        // Closed, it is reopened once at most (`LAMP_TASKS_RESUME_CLOSED`):
+        // Closed, it is reopened once at most:
         // what `harness resume` said of its conversation, kept on the join.
         let mut resumed: Option<bool> = None;
         if stopped {
@@ -2267,7 +2267,7 @@ impl Cli {
                 // has its own reason, `session_closed`, so the lamp tells the
                 // person to open it in the Harness app or ask for a new one;
                 // nothing is started on its own (the first builder's ruling on
-                // #5784's follow-up). With `LAMP_TASKS_RESUME_CLOSED=on` and a
+                // #5784's follow-up). With a
                 // Harness with `resume` (0.5.98, openharness#3606), it is
                 // reopened once and the words typed again; a second
                 // `NOT_RUNNING` is `session_closed`.
@@ -2292,7 +2292,7 @@ impl Cli {
         }
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): `words` typed into the lamp's one
+    /// #7246: `words` typed into the lamp's one
     /// standing pane, `agent_id` on `machine`, with `harness reply`, the
     /// verb [`Cli::reply_named`] types with, but by the pane's own id:
     /// lamp-tasks opened that pane, so nothing is looked up by name. One
@@ -2348,7 +2348,7 @@ impl Cli {
         }
     }
 
-    /// `LAMP_TASKS_KEPT_SESSION` (openharness#4393): whether this Harness
+    /// openharness#4393: whether this Harness
     /// keeps sessions a program owns, from `harness capabilities --json`
     /// (`programSessions` 1 or more). A Harness without that verb (the
     /// first builds with program sessions have none) is asked `harness
@@ -2610,7 +2610,7 @@ impl Cli {
     /// one", where one idle live session is open to them as it is, one
     /// busy is said to be busy, and one stopped and named as it is (not
     /// only nearly right, [`SessionSeen::near`]) is reopened under
-    /// `LAMP_TASKS_RESUME_CLOSED` as a hand-over reopens it
+    /// Reopening as a hand-over reopens it
     /// ([`Cli::resume_named`], which starts its agent again on that
     /// computer; off: `session_stopped`); not `join` for "how far has the
     /// customer survey one got", where whatever fits is said as it stands,
@@ -3062,7 +3062,7 @@ impl Cli {
         *self.resume.get_or_init(|| has)
     }
 
-    /// `LAMP_TASKS_RESUME_CLOSED`: the named session `agent_id` on
+    /// Reopening: the named session `agent_id` on
     /// `machine`, found stopped or closed, reopened with `harness resume`
     /// (openharness#3606: the same id, name and folder, `hermes --resume`
     /// for Hermes) within what is left of the launch's bound, and waited
@@ -3799,7 +3799,7 @@ impl Cli {
         Ok(reply.stdout)
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): [`Cli::observe`] of the lamp's one
+    /// #7246: [`Cli::observe`] of the lamp's one
     /// standing pane, with a pane Harness no longer has (`UNKNOWN_HARNESS`
     /// or `GONE`, as after a user-manager restart killed every pane) told
     /// apart as `gone`, so it is reopened and not waited on, and whether
@@ -3821,7 +3821,7 @@ impl Cli {
         })
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): `harness resume --machine <id>
+    /// #7246: `harness resume --machine <id>
     /// <agent> --json` of the lamp's one standing pane, stopped or gone,
     /// once: its state after, or why not. A Harness with no `resume` is
     /// `session_closed`, and a fresh `new` follows.
@@ -3927,7 +3927,7 @@ impl Cli {
         self.close_with(machine, agent_id, within, true, false)
     }
 
-    /// `LAMP_TASKS_ONE_SESSION` (#7246): [`Cli::close_now`] of the lamp's
+    /// #7246: [`Cli::close_now`] of the lamp's
     /// one standing pane, with a close Harness refuses because it no longer
     /// has the pane (`UNKNOWN_HARNESS` or `GONE`, read as
     /// [`Cli::observe_pane`] reads them) told apart as
@@ -6180,7 +6180,7 @@ enum Named {
     /// One session fits and it is stopped (closed by the lamp after its
     /// done line was told, `--close-told`, or by the person): its id and how
     /// the person would know it. Reopened with `harness resume` only with
-    /// `LAMP_TASKS_RESUME_CLOSED=on`; else `session_stopped`, nothing typed.
+    /// Reopened; else `session_stopped`, nothing typed.
     Stopped(String, Option<JoinedSession>),
     /// One live session fits and it is not idle (working, asking the
     /// person something, or still starting): nothing is typed into it

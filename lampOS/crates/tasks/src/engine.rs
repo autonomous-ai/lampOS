@@ -1003,7 +1003,7 @@ fn given_on(task: &Task) -> bool {
         .is_some_and(|close| close.state == CloseState::HandedOn)
 }
 /// Whether an earlier task giving its session to a joining one is kept for
-/// the voice (#7600, `LAMP_TASKS_ONE_SESSION` only): its newest kept answer
+/// the voice (#7600 with the one session only): its newest kept answer
 /// is an idle one with words, kept in this boot at most
 /// [`WATCH_AT_MOST_MS`] ago, and untold, as [`Engine::launch_told`] reads
 /// told: no telling claimed or the claimed one still playing, and not told
@@ -1568,7 +1568,7 @@ pub struct Engine<P: Persistence> {
     /// `serve --close-told` (#1390): only a task made while it is on is
     /// marked `closable`, so turning it on later closes no older task.
     close_told: bool,
-    /// `LAMP_TASKS_ONE_SESSION` on (#7600): a task giving its session to a
+    /// #7600: a task giving its session to a
     /// joining one is kept while its answer is untold ([`untold_on_join`]).
     keep_untold: bool,
     /// `LAMP_HERMES_ON_LAMP` with the lamp looked at (#5978): while the
@@ -1735,7 +1735,7 @@ impl<P: Persistence> Engine<P> {
     }
 
     /// Whether a task giving its session to a joining one is kept while its
-    /// answer is untold (`LAMP_TASKS_ONE_SESSION`, #7600).
+    /// answer is untold (#7600).
     pub fn keep_untold(&mut self, on: bool) {
         self.keep_untold = on;
     }
@@ -3079,7 +3079,7 @@ impl<P: Persistence> Engine<P> {
         // store keeps one task a session and this one watches and tells it.
         if let LaunchOutcome::Joined { agent_id: id, .. } = &outcome {
             let before = next.tasks.len();
-            // `LAMP_TASKS_ONE_SESSION` (#7600): one whose answer is still
+            // #7600: one whose answer is still
             // untold is kept, given on, so the voice still tells it once;
             // told, it goes at the next join, as any.
             let keep = |task: &Task| self.keep_untold && untold_on_join(task, now);
