@@ -143,9 +143,8 @@ then `heard: good night lamp` and `lease: held`.
   README.
 - **Actions** return once the lamp has taken them. A refusal is a typed
   error, such as `rate` (with `retry_ms`), `no_grant`, `busy` or
-  `quiet_hours`. Quiet hours are off by default; a lamp that sets them
-  (`--quiet-hours`) refuses `say` and `sound` inside them, and hello's
-  `limits.quiet_hours` says this lamp's window, or `"off"`. Privacy, a
+  `quiet_hours`. A paired computer has no quiet hours; a skill's run is held to the
+  owner's, and its hello's `limits.quiet_hours` says them. Privacy, a
   pause or sleep don't refuse a request: they lose your leases (with that
   `why`) and drop a `say` (its `done` says `dropped`). A `say` is at
   most 900 UTF-8 bytes, the voice's own cap, a gesture may be any of the body's clips, and a
@@ -429,7 +428,7 @@ lamp skill remove desk-hello
 
 A pushed skill keeps running after your computer goes. It is held to what
 your pairing grants now, and turns off if the owner takes a grant back. It
-is held to the live door's rates and to the quiet hours, whatever it
+is held to the owner's quiet hours, whatever it
 declares (control.md, "Skills pushed from a computer").
 
 **Sign it to share it.** Make an author key once. It is apart from your
