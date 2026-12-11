@@ -4889,6 +4889,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         at: Instant::now(),
         task: None,
         reach: None,
+        in_place: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
     assert_eq!(prepared.misfit(&base, &[], "Lamp, what time is it?"), None);
@@ -5749,7 +5750,14 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
     assert!(at >= Duration::from_secs(5) && at < Duration::from_millis(5_010));
     engine.retire_through(1);
     tokio::task::yield_now().await;
-    assert_eq!(Arc::strong_count(&script.token), 1, "the chat was dropped");
+    // Retired by a newer owner, its words kept for the next line: its round
+    // goes on with them, for a line answering them in their place (#9697,
+    // `kept_round`). Nothing of it is output.
+    assert_eq!(
+        Arc::strong_count(&script.token),
+        2,
+        "the round is kept with its words"
+    );
     tokio::time::advance(Duration::from_secs(3)).await;
     tokio::task::yield_now().await;
     assert!(

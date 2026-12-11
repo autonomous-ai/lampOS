@@ -20,12 +20,15 @@
 use super::{ChatEvent, Message, Prepared, Shared, net};
 use futures_util::{StreamExt, stream::BoxStream};
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
     sync::{mpsc, watch},
-    task::JoinHandle,
+    task::{AbortHandle, JoinHandle},
 };
 
 /// The longest a kept round may stand for a line that answers its words in
@@ -78,6 +81,9 @@ pub(super) struct KeptRound {
     reach: Option<Arc<net::Reach>>,
     log: Arc<RoundLog>,
     task: Option<JoinHandle<()>>,
+    /// Set when its line is cut ([`cut`]): from then its line's own reader
+    /// dropping no longer stops it.
+    cut: Arc<AtomicBool>,
 }
 
 impl Drop for KeptRound {
@@ -91,18 +97,44 @@ impl Drop for KeptRound {
     }
 }
 
+/// What a replay holds: the round itself, when no one else does, or, for
+/// its line's own answer, what stops it when that answer lets it go before
+/// its line was cut (a second try that won, the turn over): as a round
+/// asked in the answer's own task stopped.
+enum Guard {
+    /// Held only to be dropped with the stream.
+    Round { _round: KeptRound },
+    Own {
+        abort: AbortHandle,
+        cut: Arc<AtomicBool>,
+    },
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if let Guard::Own { abort, cut } = self
+            && !cut.load(Ordering::Acquire)
+        {
+            abort.abort();
+        }
+    }
+}
+
 /// Round 1 of spoken `request`, asked with `messages` (`begun`'s words and
 /// notes beside the turn's system message and history) as `chat`: kept in
 /// [`Shared::kept_round`], in place of any kept before, and read back for
-/// the line's own answer.
+/// the line's own answer. The stage clocks (`wire`) are taken as it is read
+/// in its own task, as the answer's own reading would take them.
 pub(super) fn start(
     shared: &Shared,
     request: u64,
     begun: Begun,
     messages: Vec<Message>,
     reach: Option<Arc<net::Reach>>,
-    mut chat: BoxStream<'static, net::Result<ChatEvent>>,
+    wire: Option<&super::stage_clocks::Wire>,
+    chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
+    let mut chat = super::stage_clocks::Wire::observing(wire, chat);
     let log = Arc::new(RoundLog::new());
     let writer = Arc::clone(&log);
     let task = tokio::spawn(async move {
@@ -116,6 +148,8 @@ pub(super) fn start(
         }
         writer.end();
     });
+    let abort = task.abort_handle();
+    let cut = Arc::new(AtomicBool::new(false));
     let kept = KeptRound {
         request,
         words: begun.words,
@@ -125,24 +159,31 @@ pub(super) fn start(
         reach,
         log: Arc::clone(&log),
         task: Some(task),
+        cut: Arc::clone(&cut),
     };
     match shared.kept_round.lock() {
         Ok(mut slot) => {
             // The older one, dropped here, stops.
             *slot = Some(kept);
-            replay(log, None)
+            replay(log, Some(Guard::Own { abort, cut }))
         }
         // Not kept: the line's own answer holds it, as before a cut could.
-        Err(_) => replay(log, Some(kept)),
+        Err(_) => replay(log, Some(Guard::Round { _round: kept })),
+    }
+}
+
+/// `request`'s line was cut: its kept round goes on past its own answer.
+pub(super) fn cut(shared: &Shared, request: u64) {
+    if let Ok(slot) = shared.kept_round.lock()
+        && let Some(kept) = slot.as_ref().filter(|kept| kept.request == request)
+    {
+        kept.cut.store(true, Ordering::Release);
     }
 }
 
 /// The kept round's events from the first, as they come; `guard` goes with
 /// the stream, so dropping it stops the round when it is the stream's own.
-fn replay(
-    log: Arc<RoundLog>,
-    guard: Option<KeptRound>,
-) -> BoxStream<'static, net::Result<ChatEvent>> {
+fn replay(log: Arc<RoundLog>, guard: Option<Guard>) -> BoxStream<'static, net::Result<ChatEvent>> {
     let state = log.state.subscribe();
     futures_util::stream::unfold(
         (log, state, 0usize, guard),
@@ -206,7 +247,7 @@ pub(super) fn take_for(shared: &Shared, request: u64) -> Result<Prepared, &'stat
     let log = Arc::clone(&kept.log);
     // The forwarder holds the round: dropping the Prepared stops both.
     let task = tokio::spawn(async move {
-        let mut round = replay(log, Some(kept));
+        let mut round = replay(log, Some(Guard::Round { _round: kept }));
         while let Some(event) = round.next().await {
             if sent.send(event).is_err() {
                 break;
@@ -224,6 +265,7 @@ pub(super) fn take_for(shared: &Shared, request: u64) -> Result<Prepared, &'stat
         at,
         task: Some(task),
         reach,
+        in_place: true,
     })
 }
 
@@ -282,6 +324,56 @@ mod tests {
         assert_eq!(read(first).await, vec![text("Two.")]);
         assert_eq!(second.next().await, Some(text("One.")));
         assert_eq!(read(second).await, vec![text("Two.")]);
+    }
+
+    /// A kept round in a held line's place fits with the held line's notes
+    /// among the cut line's, fewer or the same; one it wasn't asked with
+    /// asks again. The words and the conversation are judged as before.
+    #[test]
+    fn in_a_held_lines_place_a_kept_round_fits_with_no_note_it_wasnt_asked_with() {
+        let base = vec![Message::system("You are a lamp.")];
+        let notes = vec![
+            "(the cut line was a call)".to_owned(),
+            "(said to you)".to_owned(),
+        ];
+        let mut messages = base.clone();
+        messages.extend(notes.iter().cloned().map(Message::system));
+        messages.push(Message::user("What time is it?"));
+        let kept = Prepared {
+            words: "What time is it?".to_owned(),
+            exact_user_text: false,
+            notes: notes.clone(),
+            remembered: None,
+            messages,
+            events: mpsc::unbounded_channel().1,
+            wire: None,
+            at: Instant::now(),
+            task: None,
+            reach: None,
+            in_place: true,
+        };
+        assert_eq!(kept.misfit(&base, &[], "What time is it?"), None);
+        assert_eq!(kept.misfit(&base, &notes[..1], "what time is it"), None);
+        assert_eq!(
+            kept.misfit(
+                &base,
+                &["(another person said first)".to_owned()],
+                "What time is it?"
+            ),
+            Some("a note goes beside the words it wasn't asked with")
+        );
+        assert_eq!(
+            kept.misfit(&base, &[], "What day is it?"),
+            Some("the final words are not the early ones")
+        );
+        assert_eq!(
+            kept.misfit(
+                &[Message::system("Another conversation.")],
+                &[],
+                "What time is it?"
+            ),
+            Some("the conversation changed")
+        );
     }
 
     #[test]
