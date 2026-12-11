@@ -3557,7 +3557,7 @@ pub fn ask_schedule_for(
         return (unavailable(), false);
     }
     // A ring the voice's ledger would refuse is never set, so no line says
-    // it is (#5560's fallback, `LAMP_LEDGER_REFENCE`).
+    // it is (#5560's fallback).
     if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| std::env::var_os(name)) {
         return (told, false);
     }

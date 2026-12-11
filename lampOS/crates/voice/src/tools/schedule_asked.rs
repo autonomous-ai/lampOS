@@ -1,22 +1,24 @@
 //! A line that plainly asks for a timer or a reminder calls the schedule
-//! (`LAMP_SCHEDULE_ASKED`). On lamp-4ace on 25 Oct (20:07, the ship build
+//! (always on; it was `LAMP_SCHEDULE_ASKED`, on in the product). On lamp-4ace on 25 Oct (20:07, the ship build
 //! 6819 on the product unit, a played line), "Lamp, remind me in three
 //! minutes to call my sister." was answered "Three minutes, call your
 //! sister." with no call at all, so nothing was set and nothing was said
 //! three minutes later; the two asks before it had called `set_timer`.
-//! With the switch, such a line's first chat round must call the function
-//! that sets it (`tool_choice`): a duration from now `set_timer`, a clock
-//! time `set_reminder`, as their descriptions ask. A line whose kind isn't
+//! Such a line's first chat round must call the function that sets it
+//! (`tool_choice`): a duration from now `set_timer`, a clock time
+//! `set_reminder`, as their descriptions ask. A line whose kind isn't
 //! plain, a question about what is set, a cancel, and a line that takes the
-//! ask back are asked as before. Off, nothing is forced.
+//! ask back are asked as before.
 use crate::known_faces::lower_words;
 
-/// Only the exact value `on`; off unless set.
+/// The removed switch's name, kept only as the journal's tag and for the
+/// second route's and `process.rs`'s code that still names it; it is
+/// read nowhere.
 pub const ENVIRONMENT: &str = "LAMP_SCHEDULE_ASKED";
 
-/// Whether the switch is on.
+/// Always on: the switch was removed, as the product's unit had it on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The function a duration from now is set with.
