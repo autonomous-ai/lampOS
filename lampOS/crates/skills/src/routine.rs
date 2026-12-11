@@ -21,7 +21,6 @@ use std::{
     time::Duration,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_SKILL_ROUTINES";
 /// Where, in `--state-dir`, the night each routine rested is kept across a
 /// restart (#1672): one line a skill, its name and the local day the night
 /// began (`bedtime-morning 20453`), nothing about a person.
