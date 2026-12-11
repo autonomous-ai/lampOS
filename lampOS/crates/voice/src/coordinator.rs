@@ -5204,6 +5204,7 @@ fn flush_provider_input_with(
             | ProviderInput::Audio { request, .. }
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
+            | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::PauseJoin { request, .. }
             | ProviderInput::StopWords { request, .. }
@@ -7374,6 +7375,9 @@ fn conversation_with_gate_inner(
     // for it to judge (a line with no words is never answered there), and no
     // busy room holds the floor.
     let simple_call = crate::second_provider::simple_call_on();
+    // The same caller (#9697 goal 2): with the one simple rule, each line's
+    // speech goes to the second route before its End ([`voiced_note`]).
+    let same_caller = simple_call;
     // A new sound waits while an answer is awaited unheard
     // (`LAMP_WAIT_KEEPS_ANSWER=on`, #1123), and the candidate it was last
     // recorded for, so that the record says so once. With `words`, its
@@ -12970,6 +12974,17 @@ fn conversation_with_gate_inner(
                             provider_queue_bound,
                         ) {
                             provider_queue.push_back(called);
+                        }
+                        if let Some(voiced) = voiced_note(
+                            same_caller,
+                            &speech_levels,
+                            input_end_us,
+                            current.owner.turn(),
+                            current.local_only.is_some(),
+                            snapshot.microphone_generation(),
+                            (provider_queue.len(), provider_queue_bound),
+                        ) {
+                            provider_queue.push_back(voiced);
                         }
                         // Ended by a confident verdict: its answer is kept
                         // back for the grace (`LAMP_ENDPOINT_PAUSE_JOIN`).
@@ -19822,6 +19837,37 @@ fn call_note(
             request,
             privacy_generation,
         })
+}
+
+/// With the one simple rule (the same caller, #9697): the line's speech by the
+/// detector, to go just before its end ([`ProviderInput::Voiced`]): its
+/// blocks scored 0.5 or more (`speech_levels`, kept 8 s), the span from the
+/// first of them to the line's last block read at `ended_us`, and their
+/// levels' middle and upper tenth. None without the simple rule, for a local-only
+/// turn, or a queue at its bound, whose last slot is the End's.
+fn voiced_note(
+    on: bool,
+    speech_levels: &VecDeque<(u64, u8)>,
+    ended_us: u64,
+    request: u64,
+    local_only: bool,
+    privacy_generation: u64,
+    (queued, pcm_bound): (usize, usize),
+) -> Option<ProviderInput> {
+    if !on || local_only || queued >= pcm_bound {
+        return None;
+    }
+    let began_us = speech_levels.front().map_or(ended_us, |(at, _)| *at);
+    let mut levels: Vec<u8> = speech_levels.iter().map(|(_, level)| *level).collect();
+    levels.sort_unstable();
+    Some(ProviderInput::Voiced {
+        request,
+        privacy_generation,
+        blocks: u32::try_from(levels.len()).unwrap_or(u32::MAX),
+        span_ms: u32::try_from(ended_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
+        median: levels.get(levels.len() / 2).copied().unwrap_or(0),
+        upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
+    })
 }
 
 /// With `LAMP_ENDPOINT_PAUSE_JOIN` (`on`) on the second route: the note that

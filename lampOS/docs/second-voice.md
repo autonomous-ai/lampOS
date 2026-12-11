@@ -6602,6 +6602,46 @@ after a take-over, but now for every turn:
         by the worker, off) and the worker's
         `a_held_line_carrying_a_going_on_lines_words_may_be_declined_as_it_could_be`
         and `a_carry_is_declinable_only_right_after_and_never_for_its_work`.
+      - **The same caller** (with `LAMP_SIMPLE_CALL=on`, no switch of its
+        own, under the owner's word of 11 Dec 07:37; the PM at 06:46 and
+        07:51 on 11 Dec, agreed with Quiet). Before the rule holds
+        the attention in `judge`, the worker reads the line's cosine to its
+        caller (`Heeding::caller_of`): `like_asker` on the product's own
+        prints (`Heeding::kept_voices`, the services' or the join's), which
+        no conversation rule's reading changes, and never the line's one
+        judgement. The caller's print is the print of the line that began
+        the conversation, never the conversation's voice, which takes in
+        each answered line. Right after the `SIMPLE_HEARD_CALL` override,
+        every `SIMPLE_GOING_ON` line gets the counts line `lamp-voice second:
+        request N: the same caller: path …; caller cosine … against the bar
+        …` (or `caller: its print had not come`, `no print of its
+        own`, `no caller's print`, `no prints on this lamp`), `face
+        turned|not turned|unknown; line … ms, under|over the 600 ms length
+        bar (shown only); voiced … ms of … ms (…), levels …/…; confidence …
+        mean, … least, of … finals; the lamp's words ended … ms before it;
+        moving … ms of the 15 s before it (last …), sounding … ms (last …);
+        held: another voice than the caller's|let out`, never a word. For it the coordinator
+        sends `ProviderInput::Voiced` before each line's `End`
+        (`coordinator::voiced_note`; never for a local-only turn, nor into
+        the `End`'s last slot), the speech to text's confidence is noted at
+        the line's end (`same_caller::heard_with`, from Nova's finals), and
+        `body/joint_states` and `voice/sound` are read every 100 ms
+        (`same_caller::Gate::read_own_acts`). A `SIMPLE_GOING_ON` line whose cosine is under
+        `same_voice::DIFFERENT_BELOW` (0.30) is held (`same_caller::HELD`); a
+        line with no cosine and every other path stand as before. On 10–11
+        Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
+        printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
+        62 have no print and stand) (#9697 c7605444103). Why: on
+        lamp-dbda a clip with speech, looping near the lamp, kept the
+        going-on window open (10–11 Dec), as a TV or a video at home would.
+        Its limits: a line under 1.5 s has no print and stands (68% of
+        Thursday's 256 heads), and 96 of Thursday's 126 chains began with a
+        call from the loop itself, which is then the caller (#9697
+        c7604602643). Tests: `same_caller`'s own, the worker's
+        `simple_call::same_caller` (another voice held, the caller's own voice
+        goes on, a short line stands, a new call is its own caller,
+        unchecked, no prints, only with the simple rule), `call_wait::the_voiced_note_goes_only_with_the_simple_rule_and_a_free_slot`
+        and `stt::the_finals_confidence_is_kept_for_the_same_caller`.
       - Why: #9697's goal 2, the follow-on rule: under `SIMPLE_NOTE` the
         model could not decline a line let out only as the conversation
         going on, though it may be people's talk.

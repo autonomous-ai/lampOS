@@ -268,3 +268,49 @@ fn a_sound_in_the_grace_is_decided_by_its_end_and_a_cough_let_go() {
         WhileAnswerWaits::Stop
     );
 }
+
+/// The same caller (#9697 goal 2): the line's speech goes before its
+/// end only with the one simple rule, never for a local-only turn, and never into
+/// the End's last slot; its numbers are the detector's speech blocks.
+#[test]
+fn the_voiced_note_goes_only_with_the_simple_rule_and_a_free_slot() {
+    let levels: VecDeque<(u64, u8)> = [(1_000_000, 30), (1_010_000, 90), (1_020_000, 60)]
+        .into_iter()
+        .collect();
+    let note = |on, local_only, queued| {
+        voiced_note(on, &levels, 1_800_000, 7, local_only, 3, (queued, 64))
+    };
+    assert!(matches!(
+        note(true, false, 0),
+        Some(ProviderInput::Voiced {
+            request: 7,
+            privacy_generation: 3,
+            blocks: 3,
+            span_ms: 800,
+            median: 60,
+            upper_tenth: 90,
+        })
+    ));
+    assert!(
+        note(false, false, 0).is_none(),
+        "without the simple rule nothing more is sent"
+    );
+    assert!(
+        note(true, true, 0).is_none(),
+        "a local-only turn's request never went out"
+    );
+    assert!(note(true, false, 64).is_none(), "the End keeps its slot");
+    assert!(
+        matches!(
+            voiced_note(true, &VecDeque::new(), 1_800_000, 7, false, 3, (0, 64)),
+            Some(ProviderInput::Voiced {
+                blocks: 0,
+                span_ms: 0,
+                median: 0,
+                upper_tenth: 0,
+                ..
+            })
+        ),
+        "no speech block: none voiced"
+    );
+}

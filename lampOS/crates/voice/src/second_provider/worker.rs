@@ -262,6 +262,11 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::Voiced {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
@@ -6613,6 +6618,29 @@ pub fn serve(
         // (`LAMP_DECLINE_SILENT=on`, read above).
         // `LAMP_GOING_ON_MAY_DECLINE` (read above): the one line it lets the
         // model decline, and every other line answered.
+        // The same caller (#9697 goal 2): each line's speech from the
+        // coordinator, and the lamp's own motion and sound from the bus, for
+        // its counts line.
+        let gates_by_caller = heeding
+            .lock()
+            .is_ok_and(|heeding| heeding.gates_by_caller());
+        if gates_by_caller {
+            eprintln!(
+                "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is held when its voice's cosine to the caller's print is under {:.2}; each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
+                crate::second_provider::same_caller::BAR
+            );
+            if let Some(root) = files.bus_root.as_deref()
+                && let Ok(mut heeding) = heeding.lock()
+            {
+                heeding.read_own_acts(root);
+            }
+            let voiced = heeding.clone();
+            engine = engine.telling_lines_voiced(Arc::new(move |request, line| {
+                if let Ok(mut heeding) = voiced.lock() {
+                    heeding.line_voiced(request, line);
+                }
+            }));
+        }
         if going_on_may_decline {
             let carrying = heeding.clone();
             let heeding = heeding.clone();
@@ -9215,6 +9243,8 @@ pub(crate) struct Heeding {
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
     /// ([`Self::letting_going_on_cut_ins_decline`]).
     cut_in_may_decline: bool,
+    /// The same caller ([`Self::checking_the_caller`]).
+    same_caller: Option<crate::second_provider::same_caller::Gate>,
     /// With it, the request last let out only as begun within 20 s of the
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
@@ -10077,6 +10107,10 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     ) {
         heeding.letting_going_on_cut_ins_decline();
     }
+    // The same caller (#9697 goal 2), with the one simple rule.
+    if on(second::SIMPLE_CALL_ENVIRONMENT) {
+        heeding.checking_the_caller();
+    }
 }
 
 /// How a line is heeded, as the coordinator's flags to the worker
@@ -10824,6 +10858,8 @@ pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this 
 struct Seen {
     /// Where the line began, by this process's clock.
     began_us: u64,
+    /// Where it ended, by the same clock.
+    ended_us: u64,
     room: crate::room_told::Room,
     going_on: bool,
     turned: Option<bool>,
@@ -11144,6 +11180,7 @@ impl Heeding {
             unasked: None,
             going_on_may_decline: false,
             cut_in_may_decline: false,
+            same_caller: None,
             declinable: None,
             held_after_declinable: None,
             carried_decline: None,
@@ -11283,6 +11320,60 @@ impl Heeding {
     /// [`SIMPLE_NOTE`] and is never declined ([`Self::never_declined`]).
     pub(crate) fn letting_going_on_decline(&mut self) {
         self.going_on_may_decline = true;
+    }
+
+    /// The same caller (#9697 goal 2), with the one simple rule: a line let
+    /// out only as begun within 20 s of the lamp's words
+    /// ([`SIMPLE_GOING_ON`]) in another voice than the caller's is held, and
+    /// each such line gets a counts line
+    /// ([`crate::second_provider::same_caller`]).
+    pub(crate) fn checking_the_caller(&mut self) {
+        self.same_caller = Some(crate::second_provider::same_caller::Gate::default());
+    }
+
+    /// The line `request`'s likeness to its caller, read from the prints
+    /// every line is fed to ([`Self::kept_voices`]), without using up its
+    /// one judgement or changing what any rule reads.
+    fn caller_of(&mut self, request: u64) -> crate::second_provider::same_caller::Caller {
+        use crate::second_provider::same_caller::Caller;
+        let Some(voices) = self.kept_voices() else {
+            return Caller::NoPrints;
+        };
+        if let Some(like) = voices.like_asker(request).filter(|like| like.is_finite()) {
+            return Caller::Like(like.clamp(-1.0, 1.0));
+        }
+        if voices.print_coming(request) {
+            Caller::Coming
+        } else if voices.printed(request) {
+            Caller::NoCaller
+        } else {
+            Caller::NoPrint
+        }
+    }
+
+    /// With [`Self::checking_the_caller`].
+    pub(crate) fn gates_by_caller(&self) -> bool {
+        self.same_caller.is_some()
+    }
+
+    /// A line's speech, by the coordinator's detector
+    /// (`ProviderInput::Voiced`).
+    pub(crate) fn line_voiced(
+        &mut self,
+        request: u64,
+        voiced: crate::second_provider::same_caller::Voiced,
+    ) {
+        if let Some(gate) = self.same_caller.as_mut() {
+            gate.voiced(request, voiced);
+        }
+    }
+
+    /// With [`Self::checking_the_caller`], the lamp's own motion and
+    /// sound are read from the bus at `root` from now on.
+    pub(crate) fn read_own_acts(&mut self, root: &Path) {
+        if let Some(gate) = self.same_caller.as_mut() {
+            gate.read_own_acts(root);
+        }
     }
 
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on` (#9697), only with
@@ -15041,6 +15132,7 @@ impl Heeding {
         let attention = &mut self.attention;
         let seen = Seen {
             began_us,
+            ended_us,
             room,
             going_on,
             other_voice,
@@ -15324,6 +15416,13 @@ impl Heeding {
         } else {
             None
         };
+        // The same caller: the line's likeness to its caller, read before
+        // the rule holds the attention.
+        let caller = if self.same_caller.is_some() {
+            self.caller_of(request)
+        } else {
+            crate::second_provider::same_caller::Caller::NoPrints
+        };
         let attention = &mut self.attention;
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
@@ -15586,6 +15685,41 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // The same caller (#9697 goal 2): a going-on line in another
+            // voice than the caller's is held, and each going-on line's
+            // cosine, face, length, speech and the lamp's own words, motion
+            // and sound before it go to the journal as counts. Calls and
+            // lines after a call keep theirs.
+            if let Some(gate) = self.same_caller.as_ref()
+                && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+            {
+                let voiced = gate.voiced_of(request);
+                let held = crate::second_provider::same_caller::Gate::holds(caller);
+                let path = SIMPLE_GOING_ON;
+                eprintln!(
+                    "{}",
+                    crate::second_provider::same_caller::line(
+                        &crate::second_provider::same_caller::Judged {
+                            request,
+                            path,
+                            caller,
+                            turned: seen.turned,
+                            line_ms: seen.ended_us.saturating_sub(seen.began_us) / 1_000,
+                            voiced,
+                            confidence: crate::second_provider::same_caller::confidence_of(request),
+                            words_ended_ago_ms: self
+                                .said_until_us
+                                .map(|until| seen.began_us.saturating_sub(until) / 1_000),
+                            acts: gate.own_acts(seen.began_us),
+                            held,
+                        },
+                    )
+                );
+                if held {
+                    own =
+                        crate::attention::Verdict::Hold(crate::second_provider::same_caller::HELD);
+                }
             }
             // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
             // start beside what its words began with, as counts in the
@@ -19862,6 +19996,10 @@ mod tests {
 
     /// #8839: a no-look arithmetic follow-up 15 s after the answer, with
     /// product voice prints and optionally an earlier line recorded as another voice.
+    /// Since 11 Dec (#9697 goal 2, the same caller) a follow-up whose print
+    /// is plainly another voice than the caller's, under 0.30, is held under
+    /// the one simple rule; at 0.30, with no print, or the caller's own, it
+    /// goes on and renews, carried or not.
     #[test]
     fn ordinary_follow_ups_renew_with_a_low_missing_or_carried_print() {
         use crate::room_told::Room;
@@ -19958,11 +20096,17 @@ mod tests {
                 *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
                 (admitted, renewed)
             };
-        for score in [Some(26), Some(29), Some(30), None, Some(100)] {
+        for (score, goes_on) in [
+            (Some(26), false),
+            (Some(29), false),
+            (Some(30), true),
+            (None, true),
+            (Some(100), true),
+        ] {
             for carried in [false, true] {
                 assert_eq!(
                     run_with(true, score, carried, &[]),
-                    (true, true),
+                    (goes_on, goes_on),
                     "{score:?}, carried={carried}"
                 );
             }
@@ -19972,7 +20116,7 @@ mod tests {
         // and every answer renews it; switches.md, the product owner's
         // 27 Nov ruling) takes this line with `LAMP_FOLLOW_UPS` off too.
         assert_eq!(
-            run_with(false, Some(26), false, &[]),
+            run_with(false, Some(30), false, &[]),
             (true, true),
             "follow-ups off, simple call on"
         );
@@ -25248,6 +25392,7 @@ mod tests {
         let heeding = Heeding::new(true, true, None, None);
         let seen = |likeness| Seen {
             began_us: 0,
+            ended_us: 0,
             room: crate::room_told::Room::Quiet,
             going_on: true,
             turned: None,
@@ -34322,6 +34467,12 @@ mod tests {
             ("near_not_the_name", "told of each line"),
             ("words_back", "told of each line"),
             ("line_heard", "told of each line"),
+            ("line_voiced", "told of each line"),
+            ("gates_by_caller", "asks what heeding_by_switches set"),
+            (
+                "read_own_acts",
+                "reads the bus for the same caller, set in heeding_by_switches",
+            ),
             ("keep_unjudged", "told of each line"),
             ("ended_as_cut_in", "told of each line"),
             ("lamp_did", "told of what the lamp did"),
