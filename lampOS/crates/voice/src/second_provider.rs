@@ -1544,7 +1544,6 @@ pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 /// narrows it (reviewer-three's P1 and P2 on #3435).
 pub const PERSON_SCOPE_SEEN_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_SEEN";
 
-
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
 /// awaited after its say-back (#6749 C), the line answering it is carried
 /// for 45 s from the end of that say-back as played, not from the exchange's
@@ -1562,7 +1561,6 @@ pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
 /// still pairs them with a face: a track never restores a removed name.
 /// `on`, and nothing else; off, as before.
 pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
-
 
 /// A line with no words of its own (a cough, a knock, a sound read as a
 /// line) that cut short a line a known person's own face was seen saying,
@@ -1677,8 +1675,6 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
 /// sign of someone else wins. `on`, and nothing else; acts only with
 /// [`PERSON_SCOPE_SEEN_ENVIRONMENT`].
 pub const NAME_ONE_FACE_ENVIRONMENT: &str = "LAMP_SECOND_NAME_ONE_FACE";
-
-
 
 /// With the carry, a silent face doesn't count (#4339): only beside the
 /// scoping by sight it acts with.
