@@ -180,9 +180,8 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
 `task`) keeps a record; makes, skill runs and hard asks are out of this kit. Each leg writes a verdict file under
 `$PLAYED_OUT/scenarios/work-records-LABEL/` (`L0.json` … `putback.json`, `verdict.txt`, `run.log`).
 
-- **L0, setup.** Reads the installed builds and lamp-tasks' `LAMP_LAMP_ENGINE`. Not `openclaw`: a
-  drop-in sets it (`lamp-tasks.service.d/zz-7930-row-engine.conf`), logged to
-  `/home/orangepi/changes.txt`. Stages both binaries (SHA-256 checked on the lamp, the installed ones
+- **L0, setup.** Reads the installed builds and asks lamp-tasks for its lamp target's engine. Not
+  OpenClaw: refused with nothing staged (choose OpenClaw in the app, then run again). Stages both binaries (SHA-256 checked on the lamp, the installed ones
   kept beside a state file in `/var/tmp/work-records-7930`), restarts only lamp-tasks and lamp-voice,
   and waits until lamp-tasks answers with its lamp target on OpenClaw. A state file left by an earlier
   run is put back first (as below, round-aware) and the run goes on; when that put-back fails, it stops
