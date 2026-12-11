@@ -258,7 +258,11 @@ for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ 
 # An emptied /run/systemd/system/<unit>.service.d is left: systemd reads nothing from it, /run is gone at boot, and the state read
 # counts files, not directories.
 systemctl daemon-reload
-systemctl restart $AB_UNITS lamp-update
+# lamp-update is restarted only if it was running when the kit staged ($SD/updater-was, written before anything touched
+# it): a stopped updater is left stopped, and so is one a second put-back finds with $SD already aside (the helper on
+# #9697, c7622120007: coreb's put-back started lamp-dbda's stopped updater, which then fetched 19786).
+U=; [ "\$(cat $SD/updater-was 2>/dev/null)" = active ] && U=lamp-update
+systemctl restart $AB_UNITS \$U
 [ -e $SD ] && mv -n $SD \$AS/staged
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/$LAMP_USER/loans.txt
 echo UNSTAGED
@@ -284,13 +288,18 @@ abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == 
 stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "set -e; umask 022; test ! -e $SD"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
+  # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
+  echo "if systemctl is-active -q lamp-update; then echo active; else echo inactive; fi >$SD/updater-was; echo \"lamp-update as found: \$(cat $SD/updater-was)\""
   echo "systemd-run -q --unit=$DMU --on-active=${DM_MIN}min --setenv=WHO=dead-man /bin/sh $SD/back.sh"
   echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, $DM_MIN min'"
   echo "x=\$(systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1); case \$x in *' --apply on'*) ;; *) echo 'STAGE-STOP lamp-update has no --apply on'; exit 3;; esac"
   echo "install -d -m 0755 /run/systemd/system/lamp-update.service.d; printf '[Service]\nExecStart=\n%s\n' \"\$(printf '%s' \"\$x\" | sed 's/ --apply on/ --apply off/')\" >/run/systemd/system/lamp-update.service.d/$CONF"
-  echo "systemctl daemon-reload; systemctl restart lamp-update"
+  echo "systemctl daemon-reload"
+  # A stopped updater stays stopped: it can install nothing, so it needs no --apply off process (#10173).
+  echo "if [ \"\$(cat $SD/updater-was)\" = active ]; then systemctl restart lamp-update"
   echo "for i in \$(seq 1 20); do um=\$(systemctl show -p MainPID --value lamp-update); [ \"\${um:-0}\" != 0 ] && tr '\\0' ' ' </proc/\$um/cmdline 2>/dev/null | grep -q -- ' --apply off' && break; sleep 0.5; done"
   echo "tr '\\0' ' ' </proc/\$(systemctl show -p MainPID --value lamp-update)/cmdline 2>/dev/null | grep -q -- ' --apply off' || { echo 'STAGE-STOP the running lamp-update has no --apply off'; exit 3; }"
+  echo "else echo 'lamp-update: stopped as found, left stopped'; fi"
   for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2
     echo "x=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${x#ExecStart=}; c=\${c%% *}; b="
     if [[ $w != - ]]; then

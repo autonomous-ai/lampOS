@@ -109,6 +109,7 @@ kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${A
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
+# B = #9820 alone (8 Dec 23:27): no skills, policy or voice line is read or staged (checked below, from the arms.txt line on)
 check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-back OK (AB drop-ins + stage off, lamp-body exe/values as found"' \
   '[[ $(grep -o "arm [AB] readback" "$O/log.txt" | tr -d "\n") == "arm A readbackarm B readbackarm A readbackarm B readbackarm A readback" ]]' \
   '[[ $(ls "$O"/blocks/*-ab-*.json | grep -vc plays) == 4 ]]' 'grep -q "arm A blocks A1 A2" "$O/ab-report.txt"' \
@@ -117,17 +118,18 @@ check ab-pass-2-pairs 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "put-b
   'grep -q "held for the line p50 400.0 ms, p90 400.0 ms (n=6)" "$O/ab-report.txt"' 'grep -q "held for the line p50 None ms, p90 None ms (n=0)" "$O/ab-report.txt"' \
   'grep -q "self-started skill runs: say dropped 2$" "$O/ab-report.txt"' 'grep -q "self-started skill runs: policy reminder wait 6, policy unprompted wait 2$" "$O/ab-report.txt"' \
   'grep -q "lamp-body exe 999999999999$" "$O/ab-report.txt"' 'grep -q "lamp-body exe ${ABSHA:0:12}$" "$O/ab-report.txt"' 'grep -q "installed: build 18407" "$O/ab-report.txt"' \
-  # B = #9820 alone (8 Dec 23:27): no skills, policy or voice line is read or staged
   '! grep -q "lamp-skills\|lamp-policy\|lamp-voice active" "$O/arms.txt"' \
   '! grep -q "LAMP_SKILLS_ASK\|LAMP_REMINDER_WAITS_FOR_POLICY" "$W/stage-body.txt"' \
-  '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body lamp-skills lamp-policy lamp-voice" "$W/ab-arm-A.sh"' \
-  'grep -q "GUARD ab-schedule-speak: .* -> pass" "$O/log.txt"' \ \
+  '! grep -q "STAGE-STOP lamp-skills starts\|STAGE-STOP lamp-voice starts" "$W/stage-body.txt"' 'grep -q "systemctl restart lamp-body; echo ARM-OK" "$W/ab-arm-A.sh"' \
+  '! grep -q "GUARD ab-schedule-speak" "$O/log.txt"' \
   'grep -q "reason zero_events.*ratio_at_least" "$O/ab-report.txt"' 'grep -q "implicit: wakes 6, turns 6, stray_turns 0" "$O/ab-report.txt"' \
   'grep -q "first answer audio p50" "$O/ab-report.txt"' 'grep -q "scene A: answered 2/4" "$O/ab-report.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-body" | cut -d" " -f1) == "$ABSHA" ]]' \
   'grep -qx "{ echo .\[Service\].; if \[ -n \"\$b\" \]; then echo .ExecStart=.; echo \"ExecStart=\$b\${x#ExecStart=\$c}\"; fi; echo .Environment=LAMP_BODY_CALL_NEEDS_LINE=on.; } >/var/lib/ee9784-ab/dropins/lamp-body.conf" "$W/stage-body.txt"' \
   '! grep -q LAMP_HEARD_CALL "$W/stage-body.txt" "$O/log.txt"' 'grep -q "zzzz-ee9784-ab.conf" "$W/stage-body.txt"' \
   '! grep -v "zzzz-ee9784-ab.conf\|rm -rf /var/lib/ee9784-ab" "$W/back-body.txt" | grep -q "rm "' '! grep -q "systemctl revert" "$W/back-body.txt" "$W/stage-body.txt"' \
+  'grep -q "^U=; \[ \"\$(cat /var/lib/ee9784-ab/updater-was 2>/dev/null)\" = active \] && U=lamp-update$" "$W/back-body.txt"' '! grep -q "^systemctl restart .*lamp-update" "$W/back-body.txt"' \
+  'grep -q "^if systemctl is-active -q lamp-update; then echo active; else echo inactive; fi >/var/lib/ee9784-ab/updater-was" "$W/stage-body.txt"' 'grep -q "^if \[ \"\$(cat /var/lib/ee9784-ab/updater-was)\" = active \]; then systemctl restart lamp-update$" "$W/stage-body.txt"' \
   '! grep -v "^gh api " "$W/gh.log" | grep -q .' 'logs lock.log "release seventh row-9784"' '[[ ! -e $W/lock ]]' \
   'grep -q " START lamp-0001: #9784 experience-eval A/B .* about 160 min" "$H/posts.txt"' 'grep -q " END lamp-0001: DONE: AB scored" "$H/posts.txt"' \
   '[[ $(cat $W/macvol) == 35 ]]'
