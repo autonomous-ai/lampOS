@@ -673,7 +673,7 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
         ],
     ),
     // What it says in place of a reply claiming a made skill not on is on
-    // (`LAMP_MADE_NOT_ON_TOLD`, #7270), its yes still taken, then too late.
+    // (`crate::made_not_on`, #7270), its yes still taken, then too late.
     (
         crate::made_not_on::NOT_ON_YET,
         [
