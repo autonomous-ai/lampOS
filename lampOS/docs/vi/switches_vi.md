@@ -123,6 +123,15 @@ riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi 
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
 ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
 
+Một dòng được nói tiếp theo tên của đèn ngay trước nó
+(`LAMP_SECOND_NAME_CARRIES`, khi cho thấy cùng một người nói cả hai) được quyết
+trên cửa sổ của tên (từ âm đầu tiên của dòng tên) và với chính chữ của dòng tên
+như speech to text đã ghi, đặt trước chữ của nó: "Hey Lamp." rồi một dòng không
+có chữ là lời gọi theo đường `line`, chứ không bị quyết trên dòng trống
+(lamp-dbda, 11/12, lượt DAY yw, lượt phát 398, #9697). Chữ được chèn vào cho
+một dòng tên không có chữ (từ gọi của bộ điều phối) không bao giờ được dùng; một
+tên mà chữ của chính nó không phải lời gọi ("Life.") thì không đổi gì.
+
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
 mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 `0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
