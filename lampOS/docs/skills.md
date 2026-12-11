@@ -8274,10 +8274,12 @@ the same code for both writers.
   before any make or queue reads it, only when all of these hold:
   - its `request` carries exactly one `$` mark, and the word just before it
     is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
-    exceed(s), under, below, hits, reaches, or "than" after more, higher,
+    exceed(s), under, below, or "than" after more, higher,
     greater, above, less, lower, cheaper or below); never a change ("drops
     by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
-    words after the mark: "$2.50 in a day") or a sum ("pay $2.20 rent");
+    words after the mark: "$2.50 in a day"), a mark crossed either way
+    ("hits", "reaches": every reading has a direction for the check below)
+    or a sum ("pay $2.20 rent");
   - the words before the threshold name an asset, at most its 3 nearest
     words read back up to "if", "when", "me", "and", "of" and the like
     ("Bitcoin Cash"), and the
@@ -8291,7 +8293,9 @@ the same code for both writers.
     (`Early::keep`, Kai f18, kept only with the switch on); no new search,
     and the make never waits;
   - the line heard is English words with no unit: no letter outside ASCII,
-    no "dollar", "cent", "point", "hundred" and the like, no "2.2" or "2,20",
+    no "dollar", "cent", "point", "hundred" and the like, no fraction
+    ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
+    no "2.2" or "2,20",
     no `$`, and not the mark's digits run together ("over 220": speech to
     text already chose the scale);
   - the mark is more than 10 times off that price either way

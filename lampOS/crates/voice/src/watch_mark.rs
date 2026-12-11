@@ -48,25 +48,25 @@ pub const FAR: f64 = 10.0;
 
 /// Words heard that say a spoken number's unit, so its mark is the person's
 /// own and never read again.
-const UNIT_WORDS: [&str; 7] = [
-    "dollar", "cent", "buck", "point", "hundred", "thousand", "grand",
+/// A fraction ("two and a half") is a stated value too.
+const UNIT_WORDS: [&str; 11] = [
+    "dollar", "cent", "buck", "point", "hundred", "thousand", "grand", "half", "quarter", "third",
+    "fifth",
 ];
 
 /// The word just before a mark ("goes over $2.20") that makes it a watch's
-/// threshold, and the way it holds: above the mark, below it, or `None`
-/// for one crossed either way. Never a change ("drops by $2.50") or a sum
-/// to pay.
-const THRESHOLDS: [(&str, Option<bool>); 10] = [
-    ("over", Some(true)),
-    ("above", Some(true)),
-    ("past", Some(true)),
-    ("beyond", Some(true)),
-    ("exceed", Some(true)),
-    ("exceeds", Some(true)),
-    ("under", Some(false)),
-    ("below", Some(false)),
-    ("hits", None),
-    ("reaches", None),
+/// threshold, and the way it holds: above the mark (`true`) or below it.
+/// Never one crossed either way ("hits"), a change ("drops by $2.50") or a
+/// sum to pay.
+const THRESHOLDS: [(&str, bool); 8] = [
+    ("over", true),
+    ("above", true),
+    ("past", true),
+    ("beyond", true),
+    ("exceed", true),
+    ("exceeds", true),
+    ("under", false),
+    ("below", false),
 ];
 
 /// The words before "than" that say which way it holds.
@@ -152,9 +152,9 @@ pub fn request_at_scale(
     let above = if threshold == "than" {
         let way = rest.last()?.as_str();
         if THAN_ABOVE.contains(&way) {
-            Some(true)
+            true
         } else if THAN_BELOW.contains(&way) {
-            Some(false)
+            false
         } else {
             return None;
         }
@@ -186,7 +186,7 @@ pub fn request_at_scale(
         return None;
     }
     // A watch its new mark would tell at once is no reading to trust.
-    if above.is_some_and(|above| (price >= other.1) == above) {
+    if (price >= other.1) == above {
         return None;
     }
     Some(format!(
@@ -516,6 +516,43 @@ mod tests {
             Some(HEARD),
             Some(&told),
         );
+    }
+
+    #[test]
+    fn a_mark_said_as_a_fraction_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for heard in [
+            "Tell me if Bitcoin Cash goes over two and a half.",
+            "Tell me if Bitcoin Cash goes over two and a quarter.",
+            "Tell me if Bitcoin Cash goes over two and two thirds.",
+            "Tell me if Bitcoin Cash goes over two and three fifths.",
+        ] {
+            assert_eq!(
+                request_at_scale(
+                    true,
+                    "Tell me if Bitcoin Cash goes over $2.50",
+                    Some(heard),
+                    Some(&told)
+                ),
+                None,
+                "{heard}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mark_crossed_either_way_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for asked in [
+            "Tell me if Bitcoin Cash hits $2.20",
+            "Tell me if Bitcoin Cash reaches $2.20",
+        ] {
+            assert_eq!(
+                request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                None,
+                "{asked}"
+            );
+        }
     }
 
     #[test]
