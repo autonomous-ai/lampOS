@@ -80,8 +80,8 @@ c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053
 
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
-Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; không có trong unit sản
-phẩm nào cho đến khi một ROW ở head của nó đạt (#9773). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
+Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong sản phẩm
+(`lamp-voice.service`, #9773, sau ROW PASS trên art 1208m so với nhánh trừ). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
 một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
 gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
 thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
