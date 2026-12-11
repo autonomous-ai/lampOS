@@ -209,21 +209,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
         ),
     }
-    // The rates are off unless `--rates default` (or
-    // LAMP_CONTROL_RATES=default) turns them back on: every rate lifted but
-    // the refused actions' guard and the phrase changes (the person's
-    // decision, 30 Oct 02:1x: "remove the rate").
-    let rates_off = session::rates_off_of(
-        option(arguments, "--rates").as_deref(),
-        std::env::var("LAMP_CONTROL_RATES").ok().as_deref(),
-    )?;
-    if rates_off {
-        eprintln!(
-            "lamp-control: rates off: every rate lifted but refused actions' and phrase changes"
-        );
-    } else {
-        eprintln!("lamp-control: rates on, this lamp's setting");
-    }
     // The build the app shows, from lamp-update's state as the unit hands it in
     // (a credential): left out of the hello when the lamp has none.
     let lamp_build = std::env::var_os("CREDENTIALS_DIRECTORY")
@@ -247,9 +232,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         PathBuf::from,
     ))
     .with_build(lamp_build);
-    if rates_off {
-        door = door.with_rates_off();
-    }
     // Skill push: on with the manage helper's socket, the packages kept in
     // the state folder for it.
     let manage = option(arguments, "--manage-socket").map(PathBuf::from);
