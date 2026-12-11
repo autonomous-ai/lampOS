@@ -89,7 +89,7 @@ const ENVIRONMENT: &[&str] = &[
     "ADAPTER_DATA_DIR",
     "HARNESS_AUTH_DIR",
     "PORT",
-    // The update hold (`LAMP_HARNESS_HOLD_UPDATES`, crate::hold, #5229).
+    // The update hold (crate::hold, #5229).
     crate::hold::DISABLE,
     crate::hold::ENV_FILE,
     // Where Harness finds the lamp's own Hermes' sessions
@@ -1250,8 +1250,8 @@ pub struct CliConfig {
     pub daemon_here: Arc<Mutex<Option<String>>>,
     /// After each `harness start` that succeeded, Harness's `/api/health`
     /// is asked, with no credential, in a thread of its own, and one line
-    /// journaled ([`crate::hold::watch_health`], #5229). Set with the update
-    /// hold (`LAMP_HARNESS_HOLD_UPDATES=on`); off unless set.
+    /// journaled ([`crate::hold::watch_health`], #5229). Set by `serve`; off in
+    /// [`CliConfig::new`].
     pub health_after_start: bool,
     /// `LAMP_OPENCLAW_ON_LAMP` (#6226): each OpenClaw launch first waits,
     /// bounded, for the Gateway lamp-update keeps running to answer

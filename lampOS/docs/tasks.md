@@ -3025,12 +3025,10 @@ call counts alone do not establish that the machines timer was due or that
 the owner finished its pass. Both diagnostic waits are bounded by the test
 helper.
 
-### Harness held at its pinned version (`LAMP_HARNESS_HOLD_UPDATES`, #5229)
+### Harness held at its pinned version (#5229)
 
-On in the product since #5379: the product's `lamp-tasks.service` sets
-`LAMP_HARNESS_HOLD_UPDATES=on`, so a home lamp keeps the pinned Harness and a
-newer one comes only through a new pin in a build. Off unless set elsewhere
-(`crates/tasks/src/hold.rs`). A home lamp installs the Harness
+Always on (#5379): a home lamp keeps the pinned Harness and a newer one comes
+only through a new pin in a build (`crates/tasks/src/hold.rs`). A home lamp installs the Harness
 its build pins (install.md, "The build's own pin"). Without a hold, Harness's
 daemon updates itself to whatever Harness publishes next. From Harness's
 source (openharness main 577954332):
@@ -3038,7 +3036,7 @@ source (openharness main 577954332):
 - The daemon holds its self-update when `ADAPTER_UPDATE_DISABLE=true` is in
   its own environment (`config/env.ts`, `masterProcess.ts:278`). A **Team
   account ignores the hold** on purpose, and a team setup deletes it. That
-  is for the Harness team to change; this switch can't.
+  is for the Harness team to change; the hold can't.
 - `harness start` either spawns the daemon with the caller's environment, or,
   when `harness service install` wrote a user unit, rewrites that unit from
   the caller's values of a fixed list (`lib/platformDaemon.ts:42`). The list
@@ -3047,7 +3045,7 @@ source (openharness main 577954332):
 - The one file Harness loads is `HARNESS_ENV_FILE` (dotenv, not overriding
   the environment). Nothing under `HOME` is loaded by itself.
 
-So, with the switch on, each time lamp-tasks builds its Harness client it
+So, each time lamp-tasks builds its Harness client it
 writes `harness-hold.env` in Harness's home (`/var/lib/lampos-tasks`, 0600,
 whole: `ADAPTER_UPDATE_DISABLE=true`). It then adds `ADAPTER_UPDATE_DISABLE=true`
 and `HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env` to the
@@ -3071,8 +3069,7 @@ written only when that record is a plain absolute path to a `bin/grid` file
 inside `.harness/runtime`. With no grid installed, or on a dev or beta lamp
 where the hold is lifted, there is no line, and the variable isn't given.
 
-**Dev and beta lamps: the hold lifted (#6300, (B)).** With the switch on,
-a lamp whose updater follows the lamp-voice feed is the canary for Harness's
+**Dev and beta lamps: the hold lifted (#6300, (B)).** A lamp whose updater follows the lamp-voice feed is the canary for Harness's
 releases, and every writer of the hold lifts it there instead:
 `harness-hold.env` is written without `ADAPTER_UPDATE_DISABLE=true` (said
 changed on a lamp that held before, so a running daemon is started again once
@@ -3125,12 +3122,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
 - **Where:** lamp-tasks at its start (`hold::pin_at_start`), for lamps
   installed before this; and `lamp-update harness-install` right after it
   installs, before it starts lamp-tasks again
-  (`crates/update/src/harness_install/launcher.rs`). lamp-update reads the
-  switch from lamp-tasks' unit as systemd has it loaded (`systemctl show
-  lamp-tasks.service --property=Environment`), so both follow the one switch
-  (drop-ins included). A failed read is taken as off; either way it says one
-  line (`LAMP_HARNESS_HOLD_UPDATES is not on in lamp-tasks.service: …` or
-  `lamp-tasks.service's environment not read (<why>): … taken as off, …`).
+  (`crates/update/src/harness_install/launcher.rs`).
 - **What is written:** any `export ADAPTER_UPDATE_DISABLE=…` or `export
   HARNESS_ENV_FILE=…` line, and the refusing line, before the first `exec`
   line is taken out, and the three lines above are put just before it. The `exec` line and every other
@@ -3142,7 +3134,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
   is checked, read and its mode and owner taken through that one open file, and
   `.harness.lampos-pin` is unlinked, made new (`O_EXCL`) and renamed in that
   same folder.
-- **Not written:** with the switch off; with no launcher (none is made, one
+- **Not written:** with no launcher (none is made, one
   line said); with a launcher that is a link (`a link, left as it is`; its
   target is not read or written), not a plain file, or has no `exec` line;
   with one that has a second hard link (`hard-linked (N names), left as it

@@ -49,7 +49,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 | After a yes the lamp looks at once for the computers; the targets file is read again each minute | `docs/tasks.md:1237-1238`, `:986-988` |
 | The lamp says plainly when Harness or a computer is missing | `docs/tasks.md:1015-1020` (`handovers_off`: `no_harness`, `no_computer`, `not_signed_in`) |
 | The Harness window can be closed; the service keeps running; after a restart, Windows starts it again, a Mac or Linux needs Harness opened once (or `harness service install`) | Harness `cli/src/cli.ts:1721-1729`, `desktop/macos/Runner/AppDelegate.swift:55`, `desktop/lib/core/windows_status_tray.dart:11`, `cli/scripts/install.ps1:450`, `cli/src/harnessd/platform.ts:132-141` (checked by Mobile) |
-| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; `LAMP_HARNESS_HOLD_UPDATES` (`docs/switches.md:455`, off today). Not on the page |
+| The Harness version the build installs, held there | 0.5.39: `crates/update/src/harness_install/product.rs:51`; held by lamp-tasks (docs/tasks.md, "Harness held at its pinned version"). Not on the page |
 | Sign-in is Harness's own; the lamp only passes the person's answer on | `docs/tasks.md:9-15` (Tasks implements no pairing, login or credential) |
 
 ### Left out because it is not proven

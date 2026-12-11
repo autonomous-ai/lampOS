@@ -267,7 +267,7 @@ follows also decides whether Harness may update itself there. On the
 lamp-voice feed (`--channel-url` exactly
 `https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`:
 a dev or beta lamp, which takes each lamp-voice publish) the
-`LAMP_HARNESS_HOLD_UPDATES` hold is lifted, so Harness's own updater runs and
+hold on Harness's updates is lifted, so Harness's own updater runs and
 these lamps are the canary for Harness's releases. On the stable feed, every
 other feed (a `file:///` folder, a numbered release's folder) and when the line
 can't be read, the hold stays exactly as before, pin and all. The feed is read
