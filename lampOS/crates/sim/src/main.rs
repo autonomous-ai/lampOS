@@ -545,22 +545,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
-    // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
-    let mut sounds =
-        lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
-    if sounds
-        && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
-    {
-        return Err(std::io::Error::other(why));
-    }
-    // The weights before anything starts: the product's pins, fetched once (models.rs). Not had, the lamp starts without the sounds.
-    if sounds
-        && let Err(why) =
-            lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None))
-    {
-        eprintln!("{}", lamp_sim::sounds::without_weights(&why));
-        sounds = false;
-    }
     // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
     let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
     if let Some(port) = kit_port {
@@ -590,6 +574,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--page` (page.rs): the same, and lamp-sim serves the page itself, for the bundle that has no try-it page.
     let page_port = lamp_sim::page::wanted(args).map_err(std::io::Error::other)?;
     let page_audio = page_port.is_some() || args.iter().any(|a| a == "--page-audio");
+    // The room's sounds follow the microphone (sounds.rs): the real lamp-ears and lamp-name, with their weights (the product's pins,
+    // fetched once, models.rs) before anything starts. Without the programs or the weights, one line and the lamp starts without them.
+    let mut sounds = false;
+    if page_audio || args.iter().any(|a| a == "--microphone") {
+        match lamp_sim::sounds::missing(&bin) {
+            Some(why) => eprintln!("{why}"),
+            None => {
+                match lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None)) {
+                    Ok(()) => sounds = true,
+                    Err(why) => eprintln!("{}", lamp_sim::sounds::without_weights(&why)),
+                }
+            }
+        }
+    }
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
@@ -767,7 +765,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut people = People::on(&bus, dir)?;
     let mut stimuli = Stimuli::on(&bus, dir, &clock_id)?;
     let mut senses = Senses::on(&bus, dir, lamp_ipc::monotonic_us())?;
-    // Beside the real voice, or the real ears (`LAMP_SOUNDS=on`), the microphone is real: no `ears/level` is made up.
+    // Beside the real voice, or the real ears, the microphone is real: no `ears/level` is made up.
     if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
     }
@@ -987,7 +985,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
-    // `LAMP_SOUNDS=on`, its weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
+    // The microphone on and the weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
         let yes = lamp_sim::sounds::give_yes(dir)?;
