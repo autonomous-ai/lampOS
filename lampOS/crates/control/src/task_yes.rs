@@ -1,4 +1,4 @@
-//! The owner's yes to a skill's task (#6071 PR 2, #6305; `LAMP_SKILL_TASKS`,
+//! The owner's yes to a skill's task (#6071 PR 2, #6305;
 //! off unless `on`), kept here and nowhere else (the first builder's ruling
 //! on #6059: "The yes record goes to lamp-control, not lamp-skills' state").
 //! It pays off once #6304 mints the one-run token here, from this record.
@@ -33,18 +33,6 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::Mutex;
-
-/// The switch, as in `lamp-voice`, `lamp-skills` and its manage helper.
-/// `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_TASKS";
-
-/// Whether a skill's tasks are on in this process.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What a yes request is told with the switch off.
-pub const OFF: &str = "a skill's tasks are off on this lamp (LAMP_SKILL_TASKS is not on)";
 
 /// In `--state-dir`: the owner's yeses to skills' tasks.
 pub const FILE: &str = "task-yes.json";
@@ -238,12 +226,10 @@ pub const CHANGED: &str =
 /// pushed one's beside it ([`folder_of`]), itself
 /// (`lamp_skills::task::folder_sha256`, never through a link), reads the
 /// grants it declares now, and names them only if [`yes_for_token`] holds a
-/// yes in `state` for exactly that hash and those grants. With `on` false
-/// ([`ENVIRONMENT`] not on in lamp-control), nothing is minted ([`OFF`]).
+/// yes in `state` for exactly that hash and those grants.
 pub struct KeptYes {
     pub state: std::path::PathBuf,
     pub skills: std::path::PathBuf,
-    pub on: bool,
     /// `LAMP_SKILL_WRITE_AGENT=on` ([`WRITE_AGENT_ENVIRONMENT`]): a skill
     /// with no yes here whose only step is a fixed write
     /// (`lamp_skills::service_write::fixed_write_of`) is minted its one
@@ -278,8 +264,8 @@ pub const ASKS_OFF: &str =
 /// (`crate::runs::Run::tried`), so its writes are stubbed.
 pub const MAKE_TRY_SKILL: &str = "make-try";
 
-/// What a tried run's mint is told with the tasks' switch off.
-pub const TRIES_OFF: &str = "a make's tried run is off on this lamp (LAMP_SKILL_TASKS is not on)";
+/// What a tried run's mint is told by a door that keeps no skill's yes.
+pub const TRIES_OFF: &str = "a make's tried run is off on this lamp";
 
 /// The most grants a make's tried run is minted.
 pub const MOST_TRY_GRANTS: usize = 16;
@@ -359,9 +345,6 @@ impl crate::runs::SkillYes for KeptYes {
     /// A make's tried run's grants (#8157): with the tasks' switch on, the
     /// draft's own ([`try_grants_of`]); its writes are stubbed by the door.
     fn try_grants(&self, asked: &[String]) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(TRIES_OFF.into());
-        }
         try_grants_of(asked)
     }
 
@@ -373,9 +356,6 @@ impl crate::runs::SkillYes for KeptYes {
     /// held the ask to the owner's own heard line before lamp-tasks, which
     /// takes it from lamp-voice alone, asked for it.
     fn ask_grants(&self, asked: &[String]) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(OFF.into());
-        }
         if !self.services_to_agent {
             return Err(ASKS_OFF.into());
         }
@@ -406,9 +386,6 @@ impl crate::runs::SkillYes for KeptYes {
     }
 
     fn grants(&self, skill: &str) -> Result<BTreeSet<Grant>, String> {
-        if !self.on {
-            return Err(OFF.into());
-        }
         if !name_ok(skill) {
             return Err(format!("{skill:?} is not a skill's name"));
         }
@@ -458,9 +435,7 @@ impl crate::runs::SkillYes for KeptYes {
     /// The write the run's `service.write` is given
     /// ([`crate::runs::FixedWrite`]): the skill's own, as its file has it.
     fn fixed_write(&self, skill: &str) -> Option<crate::runs::FixedWrite> {
-        if !self.on || self.fixed_write_grant(skill).is_none() {
-            return None;
-        }
+        self.fixed_write_grant(skill)?;
         crate::runs::FixedWrite::of(self.fixed_write_step(skill)?.content())
     }
 }
@@ -624,7 +599,6 @@ pub fn answer(
     state: Option<&Path>,
     asked: &Map<String, Value>,
     from_the_voice: bool,
-    on: bool,
     now_ms: u64,
 ) -> Option<Value> {
     let fields = |value: &Value| serde_json::from_value::<Asked>(value.clone());
@@ -650,9 +624,6 @@ pub fn answer(
     let (key, value) = [RECORD, CHECK]
         .into_iter()
         .find_map(|key| asked.get(key).map(|value| (key, value)))?;
-    if !on {
-        return Some(json!({"error": OFF}));
-    }
     let Some(state) = state else {
         return Some(no_state());
     };
@@ -734,7 +705,6 @@ mod tests {
                 state,
                 &asked(CHECK, value),
                 false,
-                true,
                 0,
             )
             .unwrap()
@@ -748,7 +718,6 @@ mod tests {
             state,
             &asked(RECORD, booth(&sha256, grants.clone())),
             false,
-            true,
             5,
         )
         .unwrap();
@@ -758,7 +727,6 @@ mod tests {
             Path::new("/nonexistent-skills"),
             state,
             &asked(RECORD, booth(&sha256, grants.clone())),
-            true,
             true,
             5,
         )
@@ -796,7 +764,6 @@ mod tests {
                 state,
                 &asked(FORGET, json!("photo-booth")),
                 false,
-                true,
                 0
             ),
             Some(json!({"forgot": true}))
@@ -827,7 +794,6 @@ mod tests {
                     json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -848,7 +814,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -906,7 +871,6 @@ mod tests {
                 st,
                 &asked(CHECK, line(json!(["net"]))),
                 false,
-                true,
                 0,
             )
         };
@@ -915,7 +879,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 st,
                 &asked(RECORD, line(grants)),
-                true,
                 true,
                 5,
             )
@@ -928,7 +891,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -998,7 +960,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -1021,7 +982,6 @@ mod tests {
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
                 false,
-                true,
                 0,
             )
             .unwrap()
@@ -1120,7 +1080,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -1134,7 +1093,6 @@ mod tests {
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
                 false,
-                true,
                 0,
             )
             .unwrap()
@@ -1262,7 +1220,6 @@ mod tests {
                     json!({"name": "morning-mail", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -1304,7 +1261,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -1319,7 +1275,6 @@ mod tests {
                     json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
                 ),
                 true,
-                true,
                 5,
             )
             .unwrap()
@@ -1329,15 +1284,6 @@ mod tests {
             kept.grants("photo-booth").unwrap(),
             BTreeSet::from([Grant::Camera, Grant::Light])
         );
-        // Off: nothing, whatever is kept.
-        let off = KeptYes {
-            state: state.clone(),
-            skills: skills.clone(),
-            on: false,
-            write_agent: false,
-            services_to_agent: false,
-        };
-        assert_eq!(off.grants("photo-booth").unwrap_err(), OFF);
         // A yes for fewer grants than the folder declares names none of them.
         assert_eq!(said(json!(["light"])), json!({"recorded": true}));
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
@@ -1394,10 +1340,9 @@ mod tests {
              to = [\"boss@work.test\"], subject = \"In\", text = \"I'm at my desk.\" }\n",
         )
         .unwrap();
-        let kept = |on: bool, write_agent: bool| KeptYes {
+        let kept = |write_agent: bool| KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on,
             write_agent,
             services_to_agent: false,
         };
@@ -1405,10 +1350,10 @@ mod tests {
             crate::protocol::ServiceGrant::of("gmail", crate::protocol::Access::Write).unwrap(),
         );
         assert_eq!(
-            kept(true, true).grants("arrive-mail").unwrap(),
+            kept(true).grants("arrive-mail").unwrap(),
             BTreeSet::from([gmail_write])
         );
-        let held = kept(true, true).fixed_write("arrive-mail").unwrap();
+        let held = kept(true).fixed_write("arrive-mail").unwrap();
         assert_eq!(held.service(), "gmail-app");
         assert_eq!(
             held.args(),
@@ -1418,15 +1363,13 @@ mod tests {
             .unwrap()
         );
         assert_eq!(format!("{held:?}"), "FixedWrite(..)");
-        // Off, or the skills' tasks off: nothing, as before.
-        assert_eq!(kept(true, false).grants("arrive-mail").unwrap_err(), NO_YES);
-        assert!(kept(true, false).fixed_write("arrive-mail").is_none());
-        assert_eq!(kept(false, true).grants("arrive-mail").unwrap_err(), OFF);
-        assert!(kept(false, true).fixed_write("arrive-mail").is_none());
+        // Off: nothing, as before.
+        assert_eq!(kept(false).grants("arrive-mail").unwrap_err(), NO_YES);
+        assert!(kept(false).fixed_write("arrive-mail").is_none());
         // A task's skill is never a fixed write's: its own yes, as before.
         task_skill(&skills, "photo-booth", r#"["camera"]"#);
-        assert_eq!(kept(true, true).grants("photo-booth").unwrap_err(), NO_YES);
-        assert!(kept(true, true).fixed_write("photo-booth").is_none());
+        assert_eq!(kept(true).grants("photo-booth").unwrap_err(), NO_YES);
+        assert!(kept(true).fixed_write("photo-booth").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1474,7 +1417,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -1488,9 +1430,6 @@ mod tests {
             .join(lamp_skills::core_agent::RUN);
         std::fs::write(&brief, "print(\"Say anything.\")\n").unwrap();
         assert_eq!(kept.grants("sip-of-water").unwrap_err(), NO_YES);
-        // The tasks' switch off: nothing, as before.
-        let off = KeptYes { on: false, ..kept };
-        assert_eq!(off.grants("sip-of-water").unwrap_err(), OFF);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1513,7 +1452,6 @@ mod tests {
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
-            on: true,
             write_agent: false,
             services_to_agent: false,
         };
@@ -1527,7 +1465,6 @@ mod tests {
                 RECORD,
                 json!({"name": "photo-booth", "sha256": sha256, "grants": ["camera", "light"]}),
             ),
-            true,
             true,
             5,
         );
@@ -1594,20 +1531,10 @@ mod tests {
     /// Off, nothing is recorded or checked; bad fields and grants are
     /// refused by name; other requests are not these.
     #[test]
-    fn off_or_bad_fields_record_nothing() {
+    fn bad_fields_record_nothing() {
         let dir = folder("off");
         let state = Some(dir.as_path());
         let sha256 = "ab".repeat(32);
-        let off = answer(
-            Path::new("/nonexistent-skills"),
-            state,
-            &asked(RECORD, booth(&sha256, json!(["light"]))),
-            true,
-            false,
-            0,
-        )
-        .unwrap();
-        assert_eq!(off["error"], OFF);
         for (value, why) in [
             (booth("ab", json!(["light"])), "sha256"),
             (booth(&sha256, json!(["skills"])), "never a script's"),
@@ -1624,7 +1551,6 @@ mod tests {
                 state,
                 &asked(RECORD, value),
                 true,
-                true,
                 0,
             )
             .unwrap();
@@ -1637,7 +1563,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 state,
                 &asked("clients", json!(true)),
-                true,
                 true,
                 0
             )
@@ -1654,8 +1579,6 @@ mod tests {
             (voice::RECORD, voice::CHECK, voice::FORGET),
             (RECORD, CHECK, FORGET)
         );
-        assert_eq!(voice::ENVIRONMENT, ENVIRONMENT);
-        assert_eq!(voice::OFF, OFF);
         assert_eq!(VOICE, lamp_skills::package::VOICE_LINK);
         assert!(voice::CONTROL_SOCKET.ends_with("/admin.sock"));
         let grants: Vec<&str> = voice::GRANTS.iter().map(|(grant, _)| *grant).collect();
@@ -1676,15 +1599,14 @@ mod tests {
     }
 
     /// `LAMP_SERVICES_TO_AGENT` (the owner's ruling, 17 Nov): a live ask is
-    /// minted one service's linked read grant alone, only with the switch and
-    /// the tasks' switch on; anything else, none.
+    /// minted one service's linked read grant alone, only with the switch on;
+    /// anything else, none.
     #[test]
     fn a_live_ask_is_minted_one_services_grants_alone() {
         use crate::runs::SkillYes as _;
-        let kept = |on: bool, services_to_agent: bool| KeptYes {
+        let kept = |services_to_agent: bool| KeptYes {
             state: "/nowhere/state".into(),
             skills: "/nowhere/skills".into(),
-            on,
             write_agent: false,
             services_to_agent,
         };
@@ -1693,22 +1615,12 @@ mod tests {
             crate::protocol::ServiceGrant::of("gmail", crate::protocol::Access::Read).unwrap(),
         );
         assert_eq!(
-            kept(true, true)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap(),
+            kept(true).ask_grants(&asked(&["gmail-read"])).unwrap(),
             BTreeSet::from([read])
         );
         assert_eq!(
-            kept(true, false)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap_err(),
+            kept(false).ask_grants(&asked(&["gmail-read"])).unwrap_err(),
             ASKS_OFF
-        );
-        assert_eq!(
-            kept(false, true)
-                .ask_grants(&asked(&["gmail-read"]))
-                .unwrap_err(),
-            OFF
         );
         for refused in [
             asked(&[]),
@@ -1724,10 +1636,7 @@ mod tests {
             asked(&["gmail-read", "gmail-write"]),
             asked(&["google_calendar-write"]),
         ] {
-            assert!(
-                kept(true, true).ask_grants(&refused).is_err(),
-                "{refused:?}"
-            );
+            assert!(kept(true).ask_grants(&refused).is_err(), "{refused:?}");
         }
         // The names lamp-services and lamp-voice read are this part's.
         assert_eq!(

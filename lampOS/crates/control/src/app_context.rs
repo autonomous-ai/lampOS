@@ -5,7 +5,7 @@
 //! the person's line and never kept.
 //!
 //! The door checks the ask here, by `apps.remember`'s gates and order
-//! ([`crate::app_remember`]): `LAMP_STORE_APPS`, then `LAMP_APP_REMEMBER`,
+//! ([`crate::app_remember`]): `LAMP_APP_REMEMBER`,
 //! the grant, the words (`lamp_msgs::app_fact::tidy`, at most 120
 //! characters, never cut), `for_ms` (1 ms to 10 minutes), the lamp not
 //! private and the rate ([`EVERY`] an app, held across its reconnects). A
@@ -73,9 +73,6 @@ pub fn ask(
     now: Instant,
 ) -> Option<Ask> {
     let re = frame.get("id").and_then(Value::as_u64)?;
-    if !gates.apps {
-        return Some(refuse(re, ErrorCode::Off, crate::app_socket::OFF));
-    }
     if !gates.on {
         return Some(refuse(re, ErrorCode::Off, crate::app_remember::OFF));
     }
@@ -194,7 +191,6 @@ mod tests {
     }
 
     const ALL: Gates = Gates {
-        apps: true,
         on: true,
         granted: true,
         private: false,
@@ -221,7 +217,6 @@ mod tests {
         let t0 = Instant::now();
         let line = frame(json!({"id": 4, "op": OP, "line": "set 2 of 3", "for_ms": 60_000}));
         let with = |gates: Gates, live: &Live| ask(live, "gym-coach", &line, gates, t0);
-        assert_eq!(code(with(Gates { apps: false, ..ALL }, &live)), "off");
         let off = refused(with(Gates { on: false, ..ALL }, &live));
         assert_eq!(off["error"]["why"], crate::app_remember::OFF);
         assert_eq!(off["re"], 4);

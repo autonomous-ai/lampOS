@@ -4,7 +4,7 @@
 //! (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`): the unit
 //! `lamp-app@<name>.service` in `lampos-apps.slice` and nothing below it, never
 //! a name the app says. Its grants are its installed manifest's; the owner's
-//! pairing has no part in it. Behind `LAMP_STORE_APPS` ([`crate::app_yes::on`]).
+//! pairing has no part in it.
 //!
 //! The ops only an app has (`app.took`, `app.settings.get`, `app.panel.set`,
 //! `app.answer`)
@@ -33,8 +33,6 @@ pub const MOST: usize = 32;
 pub const PANEL_TITLE: usize = 40;
 pub const PANEL_LINES: usize = 6;
 pub const PANEL_LINE: usize = 80;
-/// What a connection is told when the lamp's apps are off.
-pub const OFF: &str = "apps are off on this lamp";
 
 /// The app a cgroup's text says, and whether its unit is the `net` one:
 /// `lamp-app@<name>.service` or `lamp-app-net@<name>.service` directly in
@@ -251,14 +249,10 @@ pub fn answer(
     place: &Place<'_>,
     name: &str,
     frame: &Map<String, Value>,
-    on: bool,
     now: Instant,
 ) -> Option<Value> {
     let re = id_of(frame)?;
     let op = frame.get("op")?.as_str()?;
-    if !on {
-        return Some(refuse(re, ErrorCode::Off, OFF));
-    }
     let only = |allowed: &[&str]| {
         frame
             .keys()
@@ -315,9 +309,7 @@ pub fn answer(
         "log.send" => {
             crate::app_report::answer(live, place, name, frame, re, crate::app_report::on(), now)
         }
-        "app.answer" => {
-            crate::app_calls::answer_op(live, name, frame, re, crate::app_calls::on(), now)
-        }
+        "app.answer" => crate::app_calls::answer_op(live, name, frame, re, now),
         _ => {
             let title = frame.get("title").and_then(Value::as_str);
             let lines: Option<Vec<&str>> = frame

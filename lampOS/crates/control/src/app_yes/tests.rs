@@ -39,32 +39,18 @@ fn run(
     op: &str,
     value: Value,
     peer: Peer,
-    on: bool,
 ) -> Value {
-    answer(
-        yeses,
-        live,
-        place,
-        &ask(op, value),
-        peer,
-        on,
-        Instant::now(),
-    )
-    .expect("an op of this module")
+    answer(yeses, live, place, &ask(op, value), peer, Instant::now()).expect("an op of this module")
 }
 
 #[test]
-fn off_refuses_every_op_and_other_ops_are_not_ours() {
+fn other_ops_are_not_ours() {
     let mut yeses = Yeses::default();
     let live = Live::default();
     let place = Place {
         apps: Path::new("/nonexistent"),
         state: None,
     };
-    for op in [RECORD, TAKE, STATE, SETTINGS_SET] {
-        let got = run(&mut yeses, &live, &place, op, json!({}), Peer::Voice, false);
-        assert_eq!(got, json!({"refused": OFF}), "{op}");
-    }
     assert!(
         answer(
             &mut yeses,
@@ -72,7 +58,6 @@ fn off_refuses_every_op_and_other_ops_are_not_ours() {
             &place,
             &ask("clients", json!(1)),
             Peer::Voice,
-            true,
             Instant::now()
         )
         .is_none()
@@ -87,28 +72,20 @@ fn the_yes_is_used_once_and_matches_exactly() {
         state: None,
     };
     let yes = five("install", "demo", json!(["speak", "light"]));
-    let got = run(
-        &mut yeses,
-        &live,
-        &place,
-        RECORD,
-        yes.clone(),
-        Peer::Cloud,
-        true,
-    );
+    let got = run(&mut yeses, &live, &place, RECORD, yes.clone(), Peer::Cloud);
     assert_eq!(got, json!({"ok": true}));
     // Other grants (and an order) never match, and do not spend the yes.
     let other = five("install", "demo", json!(["speak"]));
-    let got = run(&mut yeses, &live, &place, TAKE, other, Peer::Helper, true);
+    let got = run(&mut yeses, &live, &place, TAKE, other, Peer::Helper);
     assert_eq!(got, json!({"refused": "key does not match"}));
     // The internet turned on is another key, though no grant is new.
     let mut net = yes.clone();
     net["net"] = json!(true);
-    let got = run(&mut yeses, &live, &place, TAKE, net, Peer::Helper, true);
+    let got = run(&mut yeses, &live, &place, TAKE, net, Peer::Helper);
     assert_eq!(got, json!({"refused": "key does not match"}));
     let mut logs = yes.clone();
     logs["logs"] = json!(true);
-    let got = run(&mut yeses, &live, &place, TAKE, logs, Peer::Helper, true);
+    let got = run(&mut yeses, &live, &place, TAKE, logs, Peer::Helper);
     assert_eq!(got, json!({"refused": "key does not match"}));
     // The grants in another order are the same grants.
     let reordered = five("install", "demo", json!(["light", "speak", "light"]));
@@ -119,18 +96,9 @@ fn the_yes_is_used_once_and_matches_exactly() {
         TAKE,
         reordered.clone(),
         Peer::Helper,
-        true,
     );
     assert_eq!(got, json!({"ok": true}));
-    let got = run(
-        &mut yeses,
-        &live,
-        &place,
-        TAKE,
-        reordered,
-        Peer::Helper,
-        true,
-    );
+    let got = run(&mut yeses, &live, &place, TAKE, reordered, Peer::Helper);
     assert_eq!(got, json!({"refused": "no record"}));
 }
 
@@ -145,23 +113,15 @@ fn who_may_write_and_take() {
     // Only lamp-cloud records the owner's yes: not the voice (no spoken yes to
     // an app exists), not the helper, not anyone else.
     for peer in [Peer::Helper, Peer::Resume, Peer::Other, Peer::Voice] {
-        let got = run(&mut yeses, &live, &place, RECORD, yes.clone(), peer, true);
+        let got = run(&mut yeses, &live, &place, RECORD, yes.clone(), peer);
         assert!(got.get("refused").is_some(), "{peer:?}");
     }
     assert_eq!(
-        run(
-            &mut yeses,
-            &live,
-            &place,
-            RECORD,
-            yes.clone(),
-            Peer::Cloud,
-            true
-        ),
+        run(&mut yeses, &live, &place, RECORD, yes.clone(), Peer::Cloud),
         json!({"ok": true})
     );
     for peer in [Peer::Voice, Peer::Cloud, Peer::Resume, Peer::Other] {
-        let got = run(&mut yeses, &live, &place, TAKE, yes.clone(), peer, true);
+        let got = run(&mut yeses, &live, &place, TAKE, yes.clone(), peer);
         assert_eq!(got, json!({"refused": "not the apps helper"}), "{peer:?}");
     }
     assert_eq!(yeses.waiting(), 1);
@@ -267,17 +227,9 @@ fn settings_are_checked_whole_kept_and_read_back() {
     // One bad value keeps none.
     let bad = json!({"name": "demo", "values": {"loud": 4, "mode": "z"}});
     assert!(
-        run(
-            &mut yeses,
-            &live,
-            &place,
-            SETTINGS_SET,
-            bad,
-            Peer::Cloud,
-            true
-        )
-        .get("refused")
-        .is_some()
+        run(&mut yeses, &live, &place, SETTINGS_SET, bad, Peer::Cloud)
+            .get("refused")
+            .is_some()
     );
     let got = run(
         &mut yeses,
@@ -286,7 +238,6 @@ fn settings_are_checked_whole_kept_and_read_back() {
         STATE,
         json!({"name": "demo"}),
         Peer::Cloud,
-        true,
     );
     assert_eq!(got["settings"]["loud"], json!(3));
     for bad in [
@@ -303,8 +254,7 @@ fn settings_are_checked_whole_kept_and_read_back() {
                 &place,
                 SETTINGS_SET,
                 bad.clone(),
-                Peer::Cloud,
-                true
+                Peer::Cloud
             )
             .get("refused")
             .is_some(),
@@ -312,25 +262,9 @@ fn settings_are_checked_whole_kept_and_read_back() {
         );
     }
     let good = json!({"name": "demo", "values": {"loud": 4, "mode": "b"}});
-    let got = run(
-        &mut yeses,
-        &live,
-        &place,
-        SETTINGS_SET,
-        good,
-        Peer::Cloud,
-        true,
-    );
+    let got = run(&mut yeses, &live, &place, SETTINGS_SET, good, Peer::Cloud);
     assert_eq!(got, json!({"ok": true, "changed": ["loud", "mode"]}));
-    let got = run(
-        &mut yeses,
-        &live,
-        &place,
-        STATE,
-        json!({}),
-        Peer::Cloud,
-        true,
-    );
+    let got = run(&mut yeses, &live, &place, STATE, json!({}), Peer::Cloud);
     assert_eq!(
         got["apps"]["demo"]["settings"],
         json!({"name": "x", "loud": 4, "on": false, "mode": "b"})
@@ -338,7 +272,7 @@ fn settings_are_checked_whole_kept_and_read_back() {
     assert_eq!(got["apps"]["demo"]["socket"], json!(false));
     // Only lamp-cloud reads or writes them.
     for peer in [Peer::Voice, Peer::Helper, Peer::Resume, Peer::Other] {
-        let got = run(&mut yeses, &live, &place, STATE, json!({}), peer, true);
+        let got = run(&mut yeses, &live, &place, STATE, json!({}), peer);
         assert_eq!(got, json!({"refused": "not the cloud"}), "{peer:?}");
         let got = run(
             &mut yeses,
@@ -347,7 +281,6 @@ fn settings_are_checked_whole_kept_and_read_back() {
             SETTINGS_SET,
             json!({"name": "demo", "settings": {"name": "x"}}),
             peer,
-            true,
         );
         assert_eq!(got, json!({"refused": "not the cloud"}), "{peer:?}");
     }
@@ -433,15 +366,7 @@ fn a_removed_apps_kept_settings_are_gone_and_the_others_stay() {
     for name in ["demo", "other"] {
         let set = json!({"name": name, "values": {"loud": 8}});
         assert_eq!(
-            run(
-                &mut yeses,
-                &live,
-                &place,
-                SETTINGS_SET,
-                set,
-                Peer::Cloud,
-                true
-            )["ok"],
+            run(&mut yeses, &live, &place, SETTINGS_SET, set, Peer::Cloud)["ok"],
             true
         );
     }

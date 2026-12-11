@@ -10908,7 +10908,7 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
 /// (its package reader takes a manifest's `tools`), and in no other product
 /// unit. With it on in the voice alone, no app would have a tool to offer;
 /// in lamp-control alone, an app naming `tools` would be refused at install.
-/// lamp-control and the helper read it only beside `LAMP_STORE_APPS`.
+/// The helper reads it only beside `LAMP_STORE_APPS`.
 #[test]
 fn the_product_offers_an_apps_tools_in_its_three_units() {
     let name = lamp_voice::app_tools::ENVIRONMENT;
@@ -10928,7 +10928,7 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
             .count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
         assert_eq!(mentioned, on, "{unit}: {name}");
-        if on == 1 && *unit != "lamp-voice.service" {
+        if *unit == "lamp-apps-manage@.service" {
             assert!(
                 service.contains(&"Environment=LAMP_STORE_APPS=on"),
                 "{unit} lacks LAMP_STORE_APPS"
