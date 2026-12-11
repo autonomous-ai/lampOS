@@ -244,6 +244,16 @@ check ab-nameb-scenes-b-g-look-and-join 'has "GUARD ab-base: installed build 195
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes B,G$" "$O/run.txt"'
 WBUILD=19326 world abnamec lamp-b028; ARM=nameb abart abnamec lamp-voice; ARM=nameb ABB= DRY_HOUR=23 kab lamp-b028
 check ab-nameb-on-19326-refused 'has "GUARD ab-base: installed build 19326, arm B (#10173) is built on build 19590.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# coreb (11 Dec, Core Loop, #10173): 19326 + the look + #10108; five switches on; every scene by default.
+WBUILD=19326 world abcore lamp-b028; ARM=coreb abart abcore lamp-voice; ARM=coreb ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-coreb-all-scenes-five-switches 'has "GUARD ab-base: installed build 19326, arm B (#10173) is built on build 19326.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "Environment=LAMP_NAME_ALONE_LOOKS=on" "$W/stage-body.txt"' \
+  'grep -q "Environment=LAMP_NAME_ALONE_GREETED=on" "$W/stage-body.txt"' 'grep -q "Environment=LAMP_CALLED_NAME_JOINS=on" "$W/stage-body.txt"' \
+  'grep -q "Environment=LAMP_GOING_ON_MAY_DECLINE=on" "$W/stage-body.txt"' 'grep -q "Environment=LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on" "$W/stage-body.txt"' \
+  '! grep -q "LAMP_RECALL_CHECKING_LINE\|LAMP_REMINDER_SAID_FIXED" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
+WBUILD=19590 world abcorec lamp-b028; ARM=coreb abart abcorec lamp-voice; ARM=coreb ABB= DRY_HOUR=23 kab lamp-b028
+check ab-coreb-on-19590-refused 'has "GUARD ab-base: installed build 19590, arm B (#10173) is built on build 19326.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 # goal2b (10 Dec): goal2 + #10049 on 18765, the scene-D timer row; same switches, SCENES=D only.
 WBUILD=18765 world abg2t lamp-b028; ARM=goal2b abart abg2t lamp-voice; ARM=goal2b ABB= DRY_HOUR=23 kab lamp-b028 SCENES=D; O=$(outd)
 check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765, arm B (#9784) is built on build 18765.s source: the two must match -> pass"' \
@@ -252,7 +262,7 @@ check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765
   'grep -q "^scenes D$" "$O/run.txt"' '! grep -qE "(^|[;&|({ ])(rm|rmdir|unlink)( |$)" "$W/back-body.txt" "$W/stage-body.txt" "$W/arm-A-body.txt" "$W/arm-B-body.txt"' 'grep -q "mv -n" "$W/back-body.txt"' 'grep -q "du -sh /var/lib/ee9784-aside" "$W/back-body.txt"' \
   'sh -n "$W/back-body.txt" && sh -n "$W/stage-body.txt" && sh -n "$W/arm-A-body.txt" && sh -n "$W/arm-B-body.txt"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
-check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb or nameb"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb or coreb"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 

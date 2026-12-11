@@ -1,6 +1,6 @@
 #!/bin/bash
 # THIS COPY (Core Loop, 11 Dec, #10173): Builder 4's fourth/kit-10108 at 9a4cd7df53, plus the loopb arm only (below), on
-# branch core-loop/kit-loopb; and the nameb arm (#10173's second lane).
+# branch core-loop/kit-loopb; and the nameb and coreb arms (#10173).
 # Builder 4's copy (10 Dec, for #10108's ROW, PM 18:27): Seventh's kit-9199 at 9778200e9c (Sixth's KIT READ-OK
 # 17:53, 5f0625665d68), on branch fourth/kit-10108. The delta against 9778200e9c, and nothing else: the 10108b arm below,
 # and scene G (scenes.CALL_THEN_ROOM: a bare call, then another voice's room line 2 s later, truth hold) in run.py,
@@ -125,9 +125,19 @@ case ${AB_ARM:-9861} in
     ART_PIN=7dce1aede340eaead57aea8a8826219d473d42a264e4793d8252dd034ef99219
     AB_B=( "lamp-voice 7282f6fa1d65b45f6b44f8147ca755123ad42bb0e31210cbda6d978337007e15 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb or nameb, not '${AB_ARM:-}'"; exit 64 ;;
+  # coreb (11 Dec, Core Loop, #10173, the PM 11:17): the core loop's fixes on together, on build 19326's source
+  # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from lamp-voice) + #10108's join + a test: branch
+  # core-loop/name-look-joins-19326. B = the look, the greeted name, the join, and #9922's and #9957's going-on declines
+  # (in 19326's source). Every scene, so the bare-name row and every lane's scene-hour total come from one run.
+  # Run with PAIRS=2 (about 2 h 45 min).
+  coreb) AB_PR=10173 AB_HEAD=52d29bd383bae08a4814741619321209cdbc0129 AB_BUILD=19326
+    AB_RUN=48709285094 AB_ART_ID=16486466339
+    ART_PIN=2dc06ca9a9da8e0e8d4452c89c4623e391187ea7e4eaad03cb33c5a2642987f8
+    AB_B=( "lamp-voice 5e0a45ab0e977d6275b9d3b2c6922cab5ff88c286dd9e7ad522d2a644fda613a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on LAMP_GOING_ON_MAY_DECLINE=on LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb or coreb, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145; 10108b, loopb: 19326; nameb: 19590), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145; 10108b, loopb, coreb: 19326; nameb: 19590), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit

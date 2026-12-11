@@ -27,6 +27,8 @@ case $cmd in
           # goal2's arm: lamp-voice reads LAMP_RECALL_CHECKING_LINE and LAMP_REMINDER_SAID_FIXED (both in the read)
           if [[ $body == *LAMP_REMINDER_SAID_FIXED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v LAMP_REMINDER_SAID_FIXED=$v"
           elif [[ $body == *LAMP_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v"
+          # coreb's arm (#10173, Core Loop): lamp-voice reads the look, the greeted name, the join and both declines
+          elif [[ $body == *LAMP_NAME_ALONE_GREETED* && $body == *LAMP_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_CALLED_NAME_JOINS=$v LAMP_GOING_ON_MAY_DECLINE=$v LAMP_GOING_ON_CUT_IN_MAY_DECLINE=$v"
           # nameb's arm (#10173, Core Loop): lamp-voice reads the look, the greeted name and the join (all in the read)
           elif [[ $body == *LAMP_NAME_ALONE_GREETED* && $body == *LAMP_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_CALLED_NAME_JOINS=$v"
           # #9941's arm: lamp-voice is the staged binary (B) and reads only LAMP_NAME_ALONE_LOOKS
