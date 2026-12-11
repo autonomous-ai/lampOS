@@ -53,6 +53,16 @@ pub const ABOUT_ME_MORE_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
 pub fn about_me_more_set(value: Option<&str>) -> bool {
     value == Some("on")
 }
+/// `about_me`'s thread lines at most with [`ABOUT_ME_THREADS_SWITCH`].
+pub const ABOUT_ME_THREAD_LINES: usize = 12;
+/// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
+/// answers up to [`ABOUT_ME_THREAD_LINES`] of the person's own `thread`
+/// observations, newest first, after its other lines, so the voice's byte cut
+/// takes them first. The night files much of what a person told about
+/// themselves as a thread, never as a profile line: on the 13 about-me asks of
+/// the 1208m ON arms, 17 of the 41 asked lines reached only such lines. Off
+/// unless [`Days::enable_about_me_threads`].
+pub const ABOUT_ME_THREADS_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -286,7 +296,8 @@ impl Days {
     /// [`ABOUT_ME_LINES`] ([`ABOUT_ME_MORE_LINES`] with
     /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
     /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
-    /// answer.
+    /// answer; with [`ABOUT_ME_THREADS_SWITCH`], then up to
+    /// [`ABOUT_ME_THREAD_LINES`] of their thread observations, newest first.
     /// Only their own scope: the room, a rules scope and an unknown speaker
     /// are `bad_person`. An app's fact is not theirs (as `kept`).
     pub fn about_me(&mut self, person: &Person) -> Result<Value> {
@@ -297,7 +308,7 @@ impl Days {
             ABOUT_ME_LINES
         };
         let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
-        let lines = statement
+        let mut lines = statement
             .query_map(params![person.as_str(), most as i64], |r| {
                 Ok(
                     json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
@@ -305,6 +316,21 @@ impl Days {
                 )
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        if self.about_me_threads {
+            let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category='thread' AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
+            let threads = statement
+                .query_map(
+                    params![person.as_str(), ABOUT_ME_THREAD_LINES as i64],
+                    |r| {
+                        Ok(
+                            json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+                            "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
+                        )
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            lines.extend(threads);
+        }
         Ok(json!({"ok":true,"summary":summary,"entries":lines}))
     }
 }
@@ -1241,5 +1267,64 @@ mod tests {
             ],
             "{got}"
         );
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774): off, no thread line; on, the
+    /// person's own thread lines after the others, newest first, at most
+    /// [`ABOUT_ME_THREAD_LINES`], never another person's, an inactive one or
+    /// an app's fact.
+    #[test]
+    fn about_me_threads_adds_the_persons_newest_thread_lines_after_the_others() {
+        let mut s = Scratch::new("about-me-threads");
+        for (person, text, at) in [
+            (MAI, "Mai kept thing.".to_owned(), NOW + 30),
+            (LAN, "Lan thread.".to_owned(), NOW + 31),
+            (MAI, "Mai old thread.".to_owned(), NOW + 1),
+            (MAI, "Mai gone thread.".to_owned(), NOW + 32),
+            (MAI, "Mai app thread.".to_owned(), NOW + 33),
+        ]
+        .into_iter()
+        .chain((0..14).map(|n| (MAI, format!("Mai thread {n}."), NOW + 10 + n)))
+        {
+            let kept = s.ask(
+                json!({"op":"remember","person":person,"at_unix_ms":at,"text":text}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        s.1.db
+            .execute(
+                "UPDATE entries SET kind='observation',category='thread' WHERE text LIKE '% thread%'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE text='Mai gone thread.'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app thread.'",
+                [],
+            )
+            .unwrap();
+        let texts = |s: &mut Scratch| -> Vec<String> {
+            let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(texts(&mut s), ["Mai kept thing."]);
+        s.1.enable_about_me_threads();
+        let on = texts(&mut s);
+        assert_eq!(on.len(), 1 + ABOUT_ME_THREAD_LINES, "{on:?}");
+        assert_eq!(on[0], "Mai kept thing.");
+        assert_eq!(on[1], "Mai thread 13.");
+        assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 2.");
     }
 }

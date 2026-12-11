@@ -3031,7 +3031,10 @@ voice).
   `LAMP_MEMORY_ABOUT_ME_MORE=on` trong môi trường của lamp-memory, 6 dòng đầu
   như cũ) điều đã giữ còn hiệu lực và quan sát loại
   `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
-  thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  thật nào của ứng dụng; với `LAMP_MEMORY_ABOUT_ME_THREADS=on` trong môi
+  trường của lamp-memory, sau đó thêm tối đa 12
+  (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
+  họ, mới nhất trước, không có sự thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
   phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
   là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi

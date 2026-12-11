@@ -316,6 +316,15 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_about_me_more();
             log("about_me_more=on");
         }
+        // #9774: about_me answers thread lines too, off unless exactly `on`.
+        if lamp_memory::summaries::about_me_more_set(
+            std::env::var(lamp_memory::summaries::ABOUT_ME_THREADS_SWITCH)
+                .ok()
+                .as_deref(),
+        ) {
+            store.enable_about_me_threads();
+            log("about_me_threads=on");
+        }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
         match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {

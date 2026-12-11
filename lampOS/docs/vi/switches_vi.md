@@ -734,3 +734,22 @@ tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8,
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
 1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
 khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
+
+## Cả các dòng chuyện đang diễn ra (#9774, `LAMP_MEMORY_ABOUT_ME_THREADS`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`), chỉ
+được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật (ở đó đang bật);
+lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_threads=on`
+trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 12
+(`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
+chính người đó, mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
+giọng nói cắt chúng trước; không bao giờ là đích của một lời sửa (chỉ điều đã
+giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người ta kể về mình (nghề,
+con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
+`about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON
+đêm 1208m (bản dump id), 17 trong 41 dòng được hỏi chỉ tới được một dòng
+`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread sau 24 dòng
+thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm tắt 1.500 byte;
+các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
+câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Tắt thì
+như trước, từng byte.

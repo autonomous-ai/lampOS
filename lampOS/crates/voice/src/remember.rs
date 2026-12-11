@@ -12399,7 +12399,8 @@ fn turn_hits_searched(
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
 /// preferences and profile lines (24 with lamp-memory's
-/// `LAMP_MEMORY_ABOUT_ME_MORE`, while [`ABOUT_ME_BYTES`] hold), newest
+/// `LAMP_MEMORY_ABOUT_ME_MORE`, then up to 12 thread lines with its
+/// `LAMP_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
 /// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
