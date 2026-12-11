@@ -140,20 +140,20 @@ run normal 0 \
 [[ -s $T/out/scenarios/cutin-normal.txt ]] || { echo "FAIL normal: no report file"; fail=1; }
 
 # A switch for the run rides on a /run drop-in, removed once at the end.
-CUTIN_ENV="LAMP_CUT_IN_COUNTS_REAL=on" run switched 0 'lamp-voice restarted with LAMP_CUT_IN_COUNTS_REAL=on' \
+CUTIN_ENV="LAMP_CUT_IN_KEEPS_LISTENING=on" run switched 0 'lamp-voice restarted with LAMP_CUT_IN_KEEPS_LISTENING=on' \
   'drop-in removed, lamp-voice restarted without it'
-grep -qF 'Environment=LAMP_CUT_IN_COUNTS_REAL=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
+grep -qF 'Environment=LAMP_CUT_IN_KEEPS_LISTENING=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
 [[ $(grep -c removed "$T/d/put-back") == 1 ]] || { echo "FAIL switched: not put back exactly once"; fail=1; }
 CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value"
 
 # A failed scene or journal read is not a clean measurement: the run exits 1, and still takes the drop-in off.
-CUTIN_ENV="LAMP_CUT_IN_COUNTS_REAL=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \
+CUTIN_ENV="LAMP_CUT_IN_KEEPS_LISTENING=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \
   'scene-fail-idle-1: the scene failed (exit 77); not measured' 'drop-in removed, lamp-voice restarted without it' \
   'some episodes failed (above); not a clean measurement'
 FAKE_JOURNAL_FAIL=1 run journal-fail 1 "journal-fail-cutin-25-1: the lamp's journal could not be read; not measured"
 # A put-back that fails is not clean either, and never hides an earlier failure's code.
-CUTIN_ENV="LAMP_CUT_IN_COUNTS_REAL=on" FAKE_RESTORE_FAIL=1 run restore-fail 6 'putting lamp-voice back FAILED'
-CUTIN_ENV="LAMP_CUT_IN_COUNTS_REAL=on" FAKE_RESTORE_FAIL=1 FAKE_SCENE_FAIL=1 run both-fail 1 'putting lamp-voice back FAILED'
+CUTIN_ENV="LAMP_CUT_IN_KEEPS_LISTENING=on" FAKE_RESTORE_FAIL=1 run restore-fail 6 'putting lamp-voice back FAILED'
+CUTIN_ENV="LAMP_CUT_IN_KEEPS_LISTENING=on" FAKE_RESTORE_FAIL=1 FAKE_SCENE_FAIL=1 run both-fail 1 'putting lamp-voice back FAILED'
 # A scene that writes no file is never read from a same-label scene of an earlier run.
 run stale 0
 KEEP_OUT=1 FAKE_NO_SCENE=1 run stale 1 'stale-aside-8-1: the scene wrote no file; not measured'
