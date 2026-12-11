@@ -3669,9 +3669,12 @@ mod tests {
     /// others, and declares the two functions; anything else declares none.
     #[test]
     fn the_switch_reaches_the_worker_and_declares_the_two_functions() {
-        use crate::agent_tasks::{FLAG, SIGN_IN_FLAG, take};
+        use crate::agent_tasks::{SIGN_IN_FLAG, take};
         let flags = crate::agent_tasks::tests::arguments_for_sign_in(Some("on"));
-        assert_eq!(flags, [FLAG, "/run/t", SIGN_IN_FLAG]);
+        assert_eq!(
+            flags,
+            crate::agent_tasks::tests::always_with(&[], &[SIGN_IN_FLAG])
+        );
         let (taken, rest) = take(&flags).unwrap();
         let place = taken.unwrap();
         assert!(place.sign_in && rest.is_empty());

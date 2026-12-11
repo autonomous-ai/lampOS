@@ -8,7 +8,7 @@
 //! where they are changed, and the voice adds what this lamp has now under
 //! [`KEY`], read at answer time: the lamp's default agent as lamp-tasks'
 //! targets last said it (`agent_tasks`, read every 30 s with
-//! `LAMP_TASKS_WHO`), and the text model the second route started with
+//! the tasks part), and the text model the second route started with
 //! ([`keep_text_model`], from `second.json` and the person's own keys). What
 //! can't be read is said so, never guessed.
 use serde_json::Value;
