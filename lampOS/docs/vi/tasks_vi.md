@@ -4271,7 +4271,8 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   số, kết quả được kể là `TASK_HANDED_OVER` (việc đã được giao lúc đó và tự
   chạy; một câu trống như "how far is it", "is it done" hay "how's it going"
   sau đó là hỏi về việc này: gọi check_agent_task, không có task thì nó trả
-  lời việc mới nhất). Lệnh confirm của chính mô hình đã giao việc cũng được
+  lời việc mới nhất; một yêu cầu mới, kể cả nói đúng những chữ cũ, cần
+  start_agent_task riêng, #10207). Lệnh confirm của chính mô hình đã giao việc cũng được
   giữ với kết quả đó. Trên c0a4 (ROW c0a4-5, L4s en), tiếng "có" được code
   nhận không giữ lại gì, và câu "how far is it?" ở lượt sau ra
   `calls=none` với "How far is what?"
