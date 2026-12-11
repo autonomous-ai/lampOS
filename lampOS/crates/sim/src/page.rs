@@ -146,6 +146,8 @@ struct Eyes {
     page: Option<(u64, mpsc::SyncSender<Message>)>,
     /// The newest picture, as the page gave it, for the kit's own file.
     newest: Option<(Vec<u8>, Instant)>,
+    /// When the page's camera last gave a picture, to the wall or to `sight.jpg`.
+    seen: Option<Instant>,
 }
 
 static EYES: Mutex<Eyes> = Mutex::new(Eyes {
@@ -155,6 +157,7 @@ static EYES: Mutex<Eyes> = Mutex::new(Eyes {
     wanted: false,
     page: None,
     newest: None,
+    seen: None,
 });
 /// The largest picture a page may send.
 const MOST_PICTURE: usize = 512 * 1024;
@@ -199,6 +202,7 @@ impl Wall {
 
 impl Eyes {
     fn forget(&mut self) {
+        self.seen = None;
         self.newest = None;
         if let Some(wall) = &mut self.wall {
             wall.send(&[]);
@@ -232,6 +236,7 @@ impl Eyes {
         if !self.wanted || self.page.as_ref().is_none_or(|(held, _)| *held != page) {
             return;
         }
+        self.seen = Some(now);
         if let Some(wall) = &mut self.wall {
             wall.send(jpeg);
         } else if let Some((sight, warp)) = &self.sight {
@@ -272,6 +277,16 @@ pub fn camera_step(marked: bool) {
     locked(&EYES).step(marked, Instant::now());
 }
 
+/// Whether a page is open: only then is there a camera to look through.
+pub fn connected() -> bool {
+    locked(&EYES).page.is_some()
+}
+
+/// Whether the page's camera is giving pictures now: the real eyes (`--faces`, `--full`) decide who is in view only then.
+pub fn camera_live() -> bool {
+    locked(&EYES).camera_live(Instant::now())
+}
+
 /// What the developer kit's programs see with `--page`.
 #[derive(Debug, PartialEq)]
 pub enum KitSees {
@@ -283,6 +298,14 @@ pub enum KitSees {
 }
 
 impl Eyes {
+    fn camera_live(&self, now: Instant) -> bool {
+        self.wanted
+            && self.page.is_some()
+            && self
+                .seen
+                .is_some_and(|at| now.duration_since(at) < PICTURE_FRESH)
+    }
+
     fn kit_sees(&self, now: Instant) -> KitSees {
         match (&self.page, &self.newest) {
             (None, _) => KitSees::TestPicture,
@@ -941,6 +964,7 @@ mod tests {
             wanted: false,
             page: None,
             newest: None,
+            seen: None,
         };
         let sight = dir.join("sight.jpg");
         std::fs::write(&sight, b"the world's own view").unwrap();
@@ -979,6 +1003,7 @@ mod tests {
             wanted: false,
             page: None,
             newest: None,
+            seen: None,
         };
         eyes.forget();
         assert!(!sight.exists());
@@ -1018,9 +1043,13 @@ mod tests {
         // A page that goes takes its picture with it.
         eyes.step(true, now);
         assert_eq!(eyes.kit_sees(now), KitSees::Nothing);
+        assert!(!eyes.camera_live(now), "no picture from this page yet");
         eyes.picture(1, &jpeg, now);
         assert_eq!(eyes.kit_sees(now), KitSees::Picture(jpeg.to_vec()));
+        assert!(eyes.camera_live(now));
+        assert!(!eyes.camera_live(now + PICTURE_FRESH));
         eyes.gone(1);
+        assert!(!eyes.camera_live(now), "the page went");
         assert_eq!(eyes.kit_sees(now), KitSees::TestPicture);
         assert!(!sight.exists() && eyes.newest.is_none());
         let _ = std::fs::remove_dir_all(&dir);
