@@ -1178,8 +1178,8 @@ fn a_dropped_morning_lets_welcome_back_greet_after_it() {
     assert!(waits < dropped, "{said:?}");
     assert_eq!(
         said.iter().filter(|why| why.contains("waits")).count(),
-        1,
-        "said once: {said:?}"
+        2,
+        "each of its two hellos says it once: {said:?}"
     );
 }
 
@@ -1204,20 +1204,15 @@ fn without_a_rested_night_welcome_back_does_not_wait() {
     }
 }
 
-/// Bedtime and Morning not loaded (disabled, or a routine with
-/// `LAMP_SKILL_ROUTINES` off): welcome-back is as today, and the journal
+/// Bedtime and Morning not loaded (disabled): welcome-back is as today, and the journal
 /// says its `yields_to` is ignored.
 #[test]
 fn without_bedtime_morning_welcome_back_does_not_wait() {
     let root = private_root();
     let welcome = welcome_back(root.path());
     let notes = lamp_skills::yield_notes(std::slice::from_ref(&welcome));
-    assert_eq!(
-        notes,
-        vec![
-            "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait"
-        ]
-    );
+    let note = "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait";
+    assert_eq!(notes, vec![note, note], "one for each of its two hellos");
     let bedtime = bedtime_morning(root.path());
     assert!(lamp_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
     let mut engine = Engine::new(vec![welcome], true)
@@ -1578,16 +1573,6 @@ fn with_the_switch_a_first_arrival_after_noon_is_the_plain_hello() {
     let mut engine = Engine::new(vec![welcome_back_present(root.path())], true)
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     let said = hellos(&mut engine, (13 * 60 - 6, 13 * 60 + 3), 13 * 60);
-    assert_eq!(said, vec![BACK]);
-}
-
-/// Without the switch, the first arrival of the day is greeted as always.
-#[test]
-fn without_the_switch_the_first_arrival_is_the_plain_hello() {
-    let root = private_root();
-    let mut engine = Engine::new(vec![welcome_back(root.path())], true)
-        .with_daily_journal(crate::journal(root.path().join("daily.json")));
-    let said = hellos(&mut engine, (MORNING - 6, MORNING + 3), MORNING);
     assert_eq!(said, vec![BACK]);
 }
 

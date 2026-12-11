@@ -79,9 +79,8 @@ pub const BODY_REQUESTS_ENVIRONMENT: &str = "LAMP_BODY_REQUESTS";
 /// are not loaded, and nothing new is published.
 pub const ADDONS_ENVIRONMENT: &str = "LAMP_ADDONS";
 
-/// `LAMP_SKILL_NEEDS=on` (#9668): a skill whose `needs` names one of
-/// [`NEED_PARTS`] that `lamp/health` says this lamp has none of is not
-/// loaded ([`keep_by_needs`]). Off unless set: `needs` is kept, not checked.
+/// `lamp-cloud`'s switch for the app's "needs a part" mark (#9668).
+/// `lamp-skills` itself always keeps by needs ([`keep_by_needs`]).
 pub const NEEDS_ENVIRONMENT: &str = "LAMP_SKILL_NEEDS";
 
 /// The parts a skill's `needs` may name (docs/skills.md). A need not among
@@ -4543,12 +4542,6 @@ fn trigger(file: TriggerFile) -> Result<Trigger, String> {
 const FOLLOWS_LEAST_US: u64 = 10_000_000;
 const FOLLOWS_MOST_US: u64 = HOUR_US;
 
-/// `LAMP_NUDGES_PRESENT=on`: a skill's `[present]` values stand in for its
-/// own (#5207: the wellbeing nudges often enough to feel present, and the
-/// day's first hello). Off unless set: `[present]` is read, checked and
-/// ignored.
-pub const PRESENT_ENVIRONMENT: &str = "LAMP_NUDGES_PRESENT";
-
 /// The keys a `[present]` table may give: when and how often a skill starts
 /// itself and what it does then, never what it may read or use.
 pub const PRESENT_KEYS: [&str; 10] = [
@@ -4564,15 +4557,10 @@ pub const PRESENT_KEYS: [&str; 10] = [
     "do",
 ];
 
-/// Whether this process runs with [`PRESENT_ENVIRONMENT`] on.
-pub fn present_on() -> bool {
-    std::env::var(PRESENT_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// One skill folder, or why it cannot be loaded: with its `[present]`
-/// values when [`PRESENT_ENVIRONMENT`] is on ([`load_with`]).
+/// One skill folder, or why it cannot be loaded, with its `[present]`
+/// values ([`load_with`]).
 pub fn load(dir: &Path) -> Result<Skill, String> {
-    load_with(dir, present_on())
+    load_with(dir, true)
 }
 
 /// One skill folder, with its `[present]` values standing in for its own
@@ -7084,20 +7072,13 @@ pub fn need_lacked<'a>(needs: &'a [String], lacked: &BTreeSet<String>) -> Option
         .find(|need| NEED_PARTS.contains(need) && lacked.contains(*need))
 }
 
-/// With `on` ([`NEEDS_ENVIRONMENT`]), takes out of `skills` each one that
+/// Takes out of `skills` each one that
 /// needs a part `health` says this lamp lacks ([`parts_lacked`]); its folder
 /// is left as it is, and it loads again once the part is there. Returns the
 /// lines for the journal: each skill taken out, each need that is no part
 /// this build knows (loaded all the same), and, with no `lamp/health` to
 /// read, that every skill loads.
-pub fn keep_by_needs(
-    skills: &mut Vec<Skill>,
-    on: bool,
-    health: Option<&lamp_msgs::Health>,
-) -> Vec<String> {
-    if !on {
-        return Vec::new();
-    }
+pub fn keep_by_needs(skills: &mut Vec<Skill>, health: Option<&lamp_msgs::Health>) -> Vec<String> {
     let mut told: Vec<String> = skills
         .iter()
         .flat_map(|skill| {
@@ -7114,9 +7095,7 @@ pub fn keep_by_needs(
         })
         .collect();
     let Some(health) = health else {
-        told.push(format!(
-            "{NEEDS_ENVIRONMENT}: no lamp/health to read this lamp's parts from: every skill loads"
-        ));
+        told.push("no lamp/health to read this lamp's parts from: every skill loads".to_string());
         return told;
     };
     let lacked = parts_lacked(health);
@@ -13198,7 +13177,7 @@ pub fn replay_with(
 }
 
 /// [`replay_with`] of a skill already loaded: a case with `present = true`
-/// replays the skill with its `[present]` values ([`PRESENT_ENVIRONMENT`]).
+/// replays the skill with its `[present]` values.
 /// A case is what the skill does when on, so one shipped `enabled = false`
 /// (Comfort break off until its switch, #5207) is replayed on.
 fn replay_skill(
@@ -13462,8 +13441,7 @@ struct ExpectFile {
     /// A watch's: the face the eyes know at the lamp, as time goes.
     #[serde(default)]
     known: Vec<KnownAt>,
-    /// The skill with its `[present]` values, as with
-    /// [`PRESENT_ENVIRONMENT`] on (#5207).
+    /// The skill with its `[present]` values, as the lamp loads it (#5207).
     #[serde(default)]
     present: bool,
 }
@@ -14392,7 +14370,7 @@ mod tests {
     fn a_skill_needing_a_part_the_lamp_lacks_is_not_loaded_and_told() {
         let dir = tempfile::tempdir().unwrap();
         let mut skills = vec![needing(dir.path(), "dusty", "[\"air\", \"voice\"]")];
-        let told = keep_by_needs(&mut skills, true, Some(&health_without_air()));
+        let told = keep_by_needs(&mut skills, Some(&health_without_air()));
         assert!(skills.is_empty());
         assert_eq!(
             told,
@@ -14407,7 +14385,7 @@ mod tests {
     fn a_skill_needing_a_part_the_lamp_has_loads() {
         let dir = tempfile::tempdir().unwrap();
         let mut skills = vec![needing(dir.path(), "wave", "[\"body\", \"voice\"]")];
-        let told = keep_by_needs(&mut skills, true, Some(&health_without_air()));
+        let told = keep_by_needs(&mut skills, Some(&health_without_air()));
         assert_eq!(skills.len(), 1);
         assert!(told.is_empty(), "{told:?}");
     }
@@ -14421,7 +14399,7 @@ mod tests {
         let mut skills = vec![needing(dir.path(), "sniff", "[\"aire\"]")];
         let mut health = health_without_air();
         health.items[0].name = "aire".into();
-        let told = keep_by_needs(&mut skills, true, Some(&health));
+        let told = keep_by_needs(&mut skills, Some(&health));
         assert_eq!(skills.len(), 1);
         assert_eq!(
             told,
@@ -14439,9 +14417,7 @@ mod tests {
             needing(dir.path(), "sniff", "[\"aire\"]"),
         ];
         let mut skills = all.clone();
-        assert!(keep_by_needs(&mut skills, false, Some(&health_without_air())).is_empty());
-        assert_eq!(skills, all);
-        let told = keep_by_needs(&mut skills, true, None);
+        let told = keep_by_needs(&mut skills, None);
         assert_eq!(skills.len(), 2);
         assert!(
             told.iter().any(|line| line.contains("every skill loads")),

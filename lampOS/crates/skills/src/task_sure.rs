@@ -1,5 +1,4 @@
-//! A skill's `do.task` made sure of (`LAMP_SKILL_TASK_SURE`, `on` only,
-//! off unless set, on in the product's lamp-skills): two ways its hand-over to
+//! A skill's `do.task` made sure of (#7363): two ways its hand-over to
 //! lamp-tasks ([`crate::task::hand`]) ended with nothing said.
 //!
 //! - **A run that failed is told** ([`failed_line`]): lamp-tasks' `ok:false`
@@ -33,37 +32,12 @@
 //!   (no token, no file; it is counted only as it is handed over, and a
 //!   `busy` try is taken back off the ledger as before), so a stop of
 //!   lamp-skills just ends it.
-//! - **Off**: one try, nothing said of a failure, as before, word for word.
 use crate::service_write::Unrun;
 use std::{
     collections::VecDeque,
     sync::{Condvar, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
-
-/// The switch, in `lamp-skills` alone. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_TASK_SURE";
-
-#[cfg(test)]
-thread_local! {
-    /// The switch as a test of this thread sets it.
-    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether [`ENVIRONMENT`] is on in this process.
-pub fn on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The switch for this test's thread alone.
-#[cfg(test)]
-pub fn set_on_here(on: Option<bool>) {
-    ON_HERE.with(|here| here.set(on));
-}
 
 /// The most tasks in line at once, one being handed over from it among
 /// them: so never more than this wait, even when that one is refused
@@ -226,13 +200,13 @@ impl Dropped {
     pub fn words(self) -> String {
         match self {
             Self::Full => format!(
-                "do.task: not handed over: lamp-tasks is busy and {MOST_WAITING} tasks wait already ({ENVIRONMENT})"
+                "do.task: not handed over: lamp-tasks is busy and {MOST_WAITING} tasks wait already"
             ),
-            Self::Waits => format!(
-                "do.task: not handed over: its last task waits its turn already ({ENVIRONMENT})"
-            ),
+            Self::Waits => {
+                "do.task: not handed over: its last task waits its turn already".to_string()
+            }
             Self::Lapsed => format!(
-                "do.task: not handed over: its turn didn't come in {} minutes ({ENVIRONMENT})",
+                "do.task: not handed over: its turn didn't come in {} minutes",
                 LONGEST_WAIT.as_secs() / 60
             ),
         }
@@ -416,29 +390,22 @@ impl Drop for Place<'_> {
 }
 
 /// `skill`'s task handed over through `try_hand` (the journal's line for
-/// the try, and whether lamp-tasks refused it `busy`), with [`ENVIRONMENT`]
-/// on (`sure`) in its turn in `line`: behind any task already in line, and
+/// the try, and whether lamp-tasks refused it `busy`), in its turn in `line`: behind any task already in line, and
 /// after a `busy`, waiting there until [`Place::turn`] (with `free`, no
 /// hand-over of lamp-skills' under way) and tried again. The last try's
 /// journal line, or why it was let go. `journal` is told each `busy` try
-/// and each wait, never the task's words. Off: one try, as before.
+/// and each wait, never the task's words.
 pub fn hand_in_turn(
-    sure: bool,
     line: &Line,
     skill: &str,
     free: impl Fn() -> bool,
     mut try_hand: impl FnMut() -> (String, bool),
     mut journal: impl FnMut(&str),
 ) -> Result<String, Dropped> {
-    if !sure {
-        return Ok(try_hand().0);
-    }
     let mut place = None;
     if line.anyone() {
         place = Some(line.enter(skill)?);
-        journal(&format!(
-            "do.task: waits its turn behind the tasks in line ({ENVIRONMENT})"
-        ));
+        journal("do.task: waits its turn behind the tasks in line");
     }
     loop {
         if let Some(place) = place.as_mut() {
@@ -457,9 +424,7 @@ pub fn hand_in_turn(
                 place = Some(entered);
             }
         }
-        journal(&format!(
-            "do.task: waits its turn, lamp-tasks busy with another skill's ({ENVIRONMENT})"
-        ));
+        journal("do.task: waits its turn, lamp-tasks busy with another skill's");
     }
 }
 
@@ -753,7 +718,6 @@ mod tests {
         let tasks = tasks(Duration::from_millis(300));
         let first = std::thread::spawn(move || {
             hand_in_turn(
-                true,
                 line,
                 "morning-mail",
                 || tasks.handing.load(Ordering::SeqCst) == 0,
@@ -765,7 +729,6 @@ mod tests {
         let journal = Arc::new(Mutex::new(Vec::new()));
         let kept = journal.clone();
         let second = hand_in_turn(
-            true,
             line,
             "morning-agenda",
             || tasks.handing.load(Ordering::SeqCst) == 0,
@@ -804,7 +767,6 @@ mod tests {
         let _waits = line.enter("a").unwrap();
         let mut tries = 0;
         let full = hand_in_turn(
-            true,
             &line,
             "b",
             || true,
@@ -820,7 +782,6 @@ mod tests {
         let line = Line::new(1, Duration::from_secs(30), Duration::from_secs(10));
         let mut tries = 0;
         let full = hand_in_turn(
-            true,
             &line,
             "b",
             || true,
@@ -847,7 +808,6 @@ mod tests {
         let mut tries = 0;
         let begun = Instant::now();
         let said = hand_in_turn(
-            true,
             &line,
             "morning-agenda",
             || true,
@@ -887,40 +847,5 @@ mod tests {
             Some("Morning agenda didn't finish this time.")
         );
         assert_eq!(tried.failed(), None);
-    }
-
-    /// Off: one try, its line as it is, whatever it says; the line is
-    /// never touched and nothing more is journalled.
-    #[test]
-    fn off_it_is_one_try_as_before() {
-        let line = Line::new(4, Duration::from_secs(30), Duration::from_secs(10));
-        let _waits = line.enter("a").unwrap();
-        let mut tries = 0;
-        let mut journalled = 0;
-        let said = hand_in_turn(
-            false,
-            &line,
-            "b",
-            || false,
-            || {
-                tries += 1;
-                (
-                    "do.task: lamp-tasks did not take it: busy; not counted".to_owned(),
-                    true,
-                )
-            },
-            |_| journalled += 1,
-        );
-        assert_eq!(
-            said.as_deref(),
-            Ok("do.task: lamp-tasks did not take it: busy; not counted")
-        );
-        assert_eq!((tries, journalled), (1, 0));
-        assert_eq!(line.len(), 1);
-        set_on_here(None);
-        assert!(!on() || std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
-        set_on_here(Some(true));
-        assert!(on());
-        set_on_here(None);
     }
 }
