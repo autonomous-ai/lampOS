@@ -580,9 +580,13 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
   off unless set) it waits 7 s after the sound
   (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
-  round still coming is answered rather than dropped (journal at start:
-  `a spoken turn's first round may begin as late as 7000 ms after the
-  wait's sound`).
+  round still coming is answered rather than dropped (journal at start,
+  with the wait sound on: `a spoken turn's first round may begin as late
+  as 7000 ms after the wait's sound`). 7 s is a chosen bound, to be checked
+  by a kit run with the switch on and off. What rides on that bound
+  stretches too: the deadline from a later `LAMP_SECOND_CUE_AFTER_MS`
+  sound, the second try's race, and the own-keys relay's rescue after
+  `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
   lamp-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a

@@ -197,9 +197,15 @@ pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
 /// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
 /// #10046): the time allowed for the first chat event after the wait's
 /// sound in place of [`BEGIN_WITHIN_AFTER_CUE`], 8.5 s from the words with
-/// [`CUE_AFTER`]. A slow first round that is still coming is answered, not
-/// dropped: on Jade on 11 Dec, 19 spoken turns ended unanswered at 4.5 s,
-/// while answered first events reached 8.0 s (p90 3.8 s).
+/// [`CUE_AFTER`], so a slow first round that is still coming is answered,
+/// not dropped. On lamp-361f on 11 Dec spoken turns ended unanswered at the
+/// 4.5 s bound, in a kit run and in its base run
+/// (`~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-361f-live-1211-150925/`,
+/// `…/out-10046-361f-live-1211-141826/`). 7 s is a chosen bound, not one
+/// those runs measured: a kit run with the switch on and off checks it.
+/// Everything else that rides on the bound after the sound stretches with
+/// it: the `LAMP_SECOND_CHAT_SECOND_TRY` race's end, and the deadline from
+/// `LAMP_SECOND_CUE_AFTER_MS`'s sound time.
 pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
 /// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
 /// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
