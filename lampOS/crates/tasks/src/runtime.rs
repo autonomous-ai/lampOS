@@ -3704,7 +3704,7 @@ fn owner<C: Clock>(
                 }
                 None => None,
             };
-            // `LAMP_TASKS_ONE_SESSION` on (#7246): a hand-over for the
+            // #7246: a hand-over for the
             // lamp's pane whose place is not known yet waits for it, at most
             // the queue's wait, then fails `busy`; never the per-run way.
             let place_wait = crate::one_session::LAMP.get().map_or(PlaceWait::Go, |one| {
@@ -3769,7 +3769,7 @@ fn owner<C: Clock>(
                 Some(job) => Some(job),
                 None if start_daemon_due.is_some() => None,
                 None if place_wait != PlaceWait::Go || gateway_hold != PlaceWait::Go => None,
-                // `LAMP_TASKS_ONE_SESSION` on (#7246): a spoken task for
+                // #7246: a spoken task for
                 // the lamp's pane waits queued while the pane is held, and
                 // the spoken task holding it lets go once its answer is read.
                 None if crate::one_session::LAMP.get().is_some_and(|one| {
@@ -6514,7 +6514,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     )
     .map_err(io::Error::other)?;
     engine.close_told(config.close_told);
-    // `LAMP_TASKS_ONE_SESSION` on (#7600), as `serve` opened it.
+    // #7600, as `serve` opened it.
     engine.keep_untold(crate::one_session::LAMP.get().is_some());
     engine.hermes_on_lamp(
         config
@@ -10820,7 +10820,7 @@ mod tests {
         );
     }
 
-    /// #8601 (El's second case on #8666, `LAMP_TASKS_ONE_SESSION` on): two
+    /// #8601 (El's second case on #8666): two
     /// OpenClaw tasks held while the lamp's place is not known, known just
     /// inside [`crate::one_session::QUEUE_WAIT`], then a Gateway that never
     /// answers. The head waits its [`crate::gateway::COLD_WITHIN`] and is

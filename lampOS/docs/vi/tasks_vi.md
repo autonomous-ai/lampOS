@@ -1871,7 +1871,7 @@ OpenClaw, qua đường chạy chung, không có runner thứ hai:
   `a_gateway_make_never_takes_the_rules_example_given_back_in_chat`,
   `a_bare_fence_closes_only_a_block_of_its_mark_and_length`,
   `a_gateway_make_with_an_answer_file_takes_the_file_over_its_chat`.
-- **Một phiên (`LAMP_TASKS_ONE_SESSION`, #7258):** khi bật, lần tạo sẽ vào
+- **Một phiên (#7258):** lần tạo sẽ vào
   phiên chung dưới dạng một tin nhắn thay vì phiên riêng. Lựa chọn nằm ở
   một hàm seam duy nhất, để #7258 tiếp quản tại đó; mỗi lần tạo một phiên
   là phương án dự phòng khi công tắc đó tắt.
@@ -2658,7 +2658,7 @@ Không dòng nào trong số này tự ghi tên engine theo lời của lamp-tas
 default agent` khi Harness báo stopped, hoặc `not known (harness show: …)`
 khi không đọc được câu trả lời. Hermes và OpenClaw đều như vậy.
 
-### Một phiên cho agent mặc định của đèn (#7246, `LAMP_TASKS_ONE_SESSION=on` trong unit lamp-tasks của sản phẩm)
+### Một phiên cho agent mặc định của đèn (#7246)
 
 Giai đoạn 1 của #7246, thiết kế cuối của lead: agent mặc định của đèn giữ
 MỘT pane Harness, và mọi việc nói cùng mọi lần chạy kỹ năng là một tin
@@ -2841,7 +2841,7 @@ một byte (`crates/tasks/src/one_session.rs`).
 - **Câu trả lời chưa nói vẫn còn sau khi bị tiếp quản (#7600).** Lượt kế
   tiếp vào cùng agent và tiếp quản phiên của nó trong store
   (`finish_launch`, ghi journal `tasks: task <B> takes over the session of
-  <n> earlier one(s)`). Khi `LAMP_TASKS_ONE_SESSION` bật, một việc trước
+  <n> earlier one(s)`). Một việc trước
   có câu trả lời mới nhất đã giữ mà vẫn chưa nói thì được giữ lại, không
   bị xoá: câu trả lời idle có chữ, chưa có lần nói nào được nhận (hoặc
   lần phát vẫn đang chạy), chưa được giọng nói kể bằng lời của nó, và
@@ -2933,7 +2933,7 @@ một byte (`crates/tasks/src/one_session.rs`).
 - **Journal.** Id là 8 ký tự đầu của pane; mỗi dòng bắt đầu bằng
   `tasks: one session: ` trừ các dòng theo từng việc và từng lần chạy ở
   cuối.
-  `on (LAMP_TASKS_ONE_SESSION=on)`; `not opened: <why>` (khi chưa có agent
+  `on`; `not opened: <why>` (khi chưa có agent
   sẵn sàng, hoặc `<why>; tried again in <s> s` sau một `new` lỗi);
   `opened <id> (openclaw) in <ms> ms`, sau `reopened after <why>` khi nó
   thay một pane; `adopted <id> (<state>)`, `resumed <id> (<state>)`,
@@ -3057,9 +3057,9 @@ Việc tiếp theo: #7260 (proposal: in the one session, a skill's run keeps the
   `close`), token của mỗi lần chạy kỹ năng được kết thúc và thư mục bị xoá,
   và một việc báo `queued` khi việc khác đang làm.
 
-### Phiên được giữ (openharness#4393, `LAMP_TASKS_KEPT_SESSION=on` trong unit lamp-tasks của sản phẩm)
+### Phiên được giữ (openharness#4393)
 
-Khi `LAMP_TASKS_ONE_SESSION` bật, pane duy nhất có thể là phiên được giữ
+Pane duy nhất có thể là phiên được giữ
 của chính đèn, một phiên Harness do chương trình sở hữu, mà Harness nhận
 reply không cần đăng nhập và không cần cài đặt `programs-reply`
 (`crates/tasks/src/one_session.rs`). Công tắc bật trong unit lamp-tasks của
@@ -3525,7 +3525,7 @@ Khi công tắc bật và đã có phiên:
   quay số kế tiếp xa hơn 2 s; của agent kia vẫn là 30 s. "Retry after" của
   chính gateway và lần thử lại 1 s sau một lần bắt tay chậm không bị giới hạn
   này. Khi đã sẵn sàng và rảnh, nó nhìn lại mỗi 30 s. Pane của một phiên
-  (`LAMP_TASKS_ONE_SESSION`) không được mở, vì nó chỉ nhận lượt của OpenClaw.
+  (một phiên) không được mở, vì nó chỉ nhận lượt của OpenClaw.
 - **Việc nói ra.** Một việc OpenClaw cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng trong phiên trực tiếp và trả lời `joined` với agent id riêng:
   một UUID mới cho mỗi lượt. Kho theo dõi nó như mọi việc `joined`, qua
@@ -3943,7 +3943,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   thường, kể cả qua một lần khởi động lại êm mà Hermes chạy xong nó, giữ
   nguyên phiên.
 - **Vẫn ở Harness.** Phiên trên máy tính (mọi engine trên Mac),
-  `harness reply-named`, `LAMP_TASKS_RESUME_CLOSED`, đăng nhập, và việc tìm
+  `harness reply-named`, việc mở lại phiên, đăng nhập, và việc tìm
   target của `LAMP_HERMES_ON_LAMP`. Khối `hooks:` của Harness trong
   `config.yaml` của Hermes được giữ nguyên.
 
@@ -4459,7 +4459,7 @@ engine người dùng gọi tên, nhận câu ở ngôi thứ nhất, không bao
 "máy tính của bạn" (P3 của first builder trên #8510). Việc đang xếp hàng sau một việc trước còn đang
 chạy thì không có câu này: lamp-tasks chạy từng việc một (OpenClaw direct
 "waiting for the task before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`;
-hàng đợi của phiên duy nhất sau lượt đang chạy, `LAMP_TASKS_ONE_SESSION=on`),
+hàng đợi của phiên duy nhất sau lượt đang chạy),
 nên agent đang bận chứ không phải đang khởi động, và câu đó sẽ sai (P2 của
 Jarvis trên #8510); việc đó được nói ngay trong
 câu trả lời của lần giao (mục #8966 bên dưới). Các id được giữ để không nói lần hai chỉ là 8 id mới
@@ -6077,8 +6077,8 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
 - **Mở (`join`).** Đây là `start_agent_task` có `session` mà không có `task`,
   và chỉ chạy khi người dùng tự nói ra. Một phiên đang chạy và rảnh thì được
   mở như đang có. Phiên đang bận thì nói là bận. Phiên đã dừng và được gọi
-  đúng tên thì được mở lại bằng `harness resume` khi bật
-  `LAMP_TASKS_RESUME_CLOSED`, việc này khởi động lại agent của nó trên máy
+  đúng tên thì được mở lại bằng `harness resume`.
+  Khi mở lại, việc này khởi động lại agent của nó trên máy
   đó; nếu không thì trả `session_stopped`. Phiên đã dừng mà chỉ tìm ra nhờ
   tên nói gần đúng thì không bao giờ được mở lại: đèn nói đó là phiên gần
   nhất, đã đóng, và hỏi người dùng có phải phiên đó không, muốn mở lại thì
@@ -6158,7 +6158,7 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     thì bỏ qua (`sessions_failed` nếu không gì khác khớp). Phiên còn đó theo
     đúng quy tắc của phiên có trong danh sách: rảnh thì vào, bận thì
     `session_busy`, đã dừng thì chỉ được mở lại theo id bằng `harness resume`
-    khi bật `LAMP_TASKS_RESUME_CLOSED` và chỉ khi gọi đúng tên (nếu không thì
+    chỉ khi gọi đúng tên (nếu không thì
     `session_stopped`), sau đó việc giao được gõ vào; hai phiên khớp là
     `session_ambiguous`, không bao giờ đoán. Khi xem (không phải khi giao việc
     gõ vào phiên), tên nói gần đúng được thử với các tên trong chỉ mục như với

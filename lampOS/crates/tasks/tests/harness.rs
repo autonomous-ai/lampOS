@@ -1661,7 +1661,7 @@ fn with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts() {
     assert_eq!(called, ["machines", "ps", "reply"]);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED` (openharness#3606's provisional contract): a
+/// openharness#3606's provisional contract: a
 /// named session `harness reply` finds closed (`NOT_RUNNING`) is reopened
 /// once with `harness resume` and the words typed again, waited for first
 /// while it says it is working; any other end of the resume is
@@ -1881,7 +1881,7 @@ fn with_resume_closed_a_closed_named_session_is_reopened_once_and_typed_into() {
     assert_eq!(called, ["machines", "ps", "reply"]);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED`: a resume that leaves the reply under a second
+/// A resume that leaves the reply under a second
 /// of the launch bound types nothing (`sessions_timeout`).
 #[test]
 fn with_resume_closed_a_resume_that_leaves_no_time_types_nothing() {
@@ -1924,7 +1924,7 @@ fn with_resume_closed_a_resume_that_leaves_no_time_types_nothing() {
     assert_eq!(replies, 1);
 }
 
-/// `LAMP_TASKS_RESUME_CLOSED` on a Harness older than 0.5.98: before the
+/// Reopening on a Harness older than 0.5.98: before the
 /// first resume, `harness --help` is asked once a start whether it has
 /// `resume`, and `harness resume --help` when its help doesn't list it; with
 /// neither, the session is told closed (`session_closed`), as with the
@@ -2016,7 +2016,7 @@ fn shown_stopped(id: &str, ask: &str) -> Value {
 /// folder or work, the newest stopped rows' last asks are read with
 /// `harness show` (at most four, newest first by `lastActive`) and matched
 /// by work as a live row's asks are. Off, one that fits is said stopped,
-/// nothing typed; with `LAMP_TASKS_RESUME_CLOSED=on` it is reopened once
+/// nothing typed; it is reopened once
 /// with `harness resume` and typed into; two that fit are asked about.
 #[test]
 fn a_stopped_session_is_found_by_its_last_ask_and_reopened_with_the_switch() {
@@ -2206,7 +2206,7 @@ fn words_that_name_no_work_read_no_stopped_session() {
 }
 
 /// #5978: a session stopped and found by its name is reopened with
-/// `LAMP_TASKS_RESUME_CLOSED=on`, its last ask never read.
+/// A closed session reopened, its last ask never read.
 #[test]
 fn with_resume_closed_a_stopped_session_found_by_name_is_reopened() {
     let mut rig = Rig::new();
@@ -6990,7 +6990,7 @@ fn a_name_said_nearly_right_finds_the_one_closest_session() {
 /// #6274, the Reviewer-lead's P2 on #6422: "open the costumer survey one"
 /// never reopens a closed session found only by a name said nearly right:
 /// it is told as closed, the closest found, and only its name said as it
-/// is reopens it (`LAMP_TASKS_RESUME_CLOSED`), nothing resumed before.
+/// is reopens it, nothing resumed before.
 #[test]
 fn a_near_name_never_reopens_a_closed_session() {
     let mut rig = Rig::new();
@@ -7081,7 +7081,7 @@ fn a_name_as_it_is_on_a_computer_beats_a_near_one_on_the_lamp() {
 
 /// #6274: a look at the session the person named, with no words to type.
 /// To open it (`join`): one idle live session is open as it is, one busy
-/// says so, one stopped is reopened only with `LAMP_TASKS_RESUME_CLOSED`.
+/// says so, one stopped is reopened.
 /// To say how it is: whatever fits is told as it stands, stopped too, a
 /// session the lamp never handed anything included. More than one fitting
 /// is `session_ambiguous`, none `session_not_found`; nothing is ever typed
@@ -7265,7 +7265,7 @@ fn verbs_named(rig: &Rig) -> Vec<String> {
 /// in `harness ps --all`, so "open the Christmas dates one" found nothing.
 /// Its id and name in the index find it: `show <id>` says it is there and
 /// how, and it is opened or reopened by its id as a listed one is (resume
-/// only with `LAMP_TASKS_RESUME_CLOSED`, the hand-over typed after it).
+/// reopened, the hand-over typed after it).
 #[test]
 fn an_older_session_not_listed_is_found_by_its_name_through_the_index() {
     let none = || step(json!({"you":null,"machine":"lamp","harnesses":[],"next":[]}));
@@ -10265,7 +10265,7 @@ fn issue_6691_named_reads_each_sessions_id_name_and_folder_from_one_ps() {
     );
 }
 
-/// The OpenClaw gateway default's runner with `LAMP_TASKS_ONE_SESSION` on
+/// The OpenClaw gateway default's runner with the one session
 /// (#7246): its one session's queue bounds short, its boot fixed.
 fn one_session_runner(rig: &Rig) -> HarnessRunner {
     let gateway_ns = rig.root.path().join("openclaw-ns");
@@ -10308,7 +10308,7 @@ fn one_session_plan(rig: &Rig) {
     }));
 }
 
-/// #7246: with `LAMP_TASKS_ONE_SESSION` on, an OpenClaw gateway default's
+/// #7246: an OpenClaw gateway default's
 /// skill runs share one Harness pane: one `new` (the pane's own, in its
 /// folder `one-session`, not the run's), each run typed into it with
 /// `reply` after its header line, and no `close` at a run's end; each
