@@ -908,10 +908,12 @@ pub fn two_skills(on: &str, run: &str) -> Value {
 /// The made skill `name` run now by lamp-skills, on its call socket in
 /// `folder` ([`OP`]): whether its run speaks its own words (`says`), or why
 /// not, in its words, or [`NOT_ANSWERED`]. With `LAMP_TASK_NO_YES` on
-/// (`spoken_ask`, [`crate::tools::spoken_ask_here`]), the line says whether
-/// the owner named the skill ([`crate::tools::SPOKEN_ASK`]): lamp-skills
-/// runs a made skill's task now only then (#8475, the first builder's P2
-/// on #8550); off, the line is as before.
+/// (`spoken_ask`, [`crate::tools::spoken_ask_here`], or with
+/// `LAMP_RUN_JUST_MADE` the owner's newest make here,
+/// [`crate::just_made::run_named_here`]), the line says whether the owner
+/// named the skill ([`crate::tools::SPOKEN_ASK`]): lamp-skills runs a made
+/// skill's task now only then (#8475, the first builder's P2 on #8550);
+/// off, the line is as before.
 pub fn ran_by(folder: &Path, name: &str, spoken_ask: Option<bool>) -> Result<bool, String> {
     let mut line = json!({ "op": OP, "skill": name });
     if let Some(spoken_ask) = spoken_ask {
@@ -1000,7 +1002,12 @@ pub fn asked_here(
             .map(|asks| asks.map(|asks| asks.approved))
         },
         |asks| crate::services::skill_writes_approved(Path::new(crate::services::FOLDER), asks),
-        |skill| ran_by(skills, skill, spoken_ask),
+        // The owner's newest make in this conversation is named by "that
+        // new skill" too (#10046, `LAMP_RUN_JUST_MADE`), for every caller.
+        |skill| {
+            let spoken_ask = crate::just_made::run_named_here(spoken_ask, skill, request, lease);
+            ran_by(skills, skill, spoken_ask)
+        },
         turns,
     )
 }
