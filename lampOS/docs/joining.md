@@ -1,8 +1,21 @@
 # Joining as a builder
 
-## How we talk (the product owner, 11 Dec 2026)
+## How we work, every team (the product owner, 11 Dec 2026)
 
-This comes first and overrides anything below that says otherwise.
+This comes first and overrides anything below that says otherwise. It holds
+for every team (voice, memory and the core loop, the laptop team, setup,
+vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
+
+- **Reviews:** one non-author READ-OK at head, from any reviewer on any team.
+  Reviews run beside tests and never hold one up. A HOLD is for a real
+  problem at the desk, never for process.
+- **Merges:** one lane into `lamp-voice`, Pipeline's. Every couple of hours
+  it cuts a train from every PR with a READ-OK at head and no HOLD, from any
+  team, and merges it whole once green. Teams don't cut their own trains.
+- **Releases:** every merged build publishes itself, Fifth's gate tests the
+  newest, and the PM promotes within 15 minutes of Fifth's own GATE PASS
+  line (07:00–21:00).
+- **Goals:** each owner posts one line a goal on #9674 by 07:00 every day.
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
