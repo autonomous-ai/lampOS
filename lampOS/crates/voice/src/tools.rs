@@ -2401,6 +2401,21 @@ fn run_call_with_scope(
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> (&'static str, (Value, bool)) {
+    run_call_routed(route, call, request, heard, lease, false)
+}
+
+/// [`run_call_with_scope`], with `skills`: the route is a skills folder
+/// ([`is_skills`]), so a call of the owner's newest make carries the
+/// voice's word as named ([`spoken_ask_for`], #10046); any other
+/// executive's call (a light) reads nothing for it.
+fn run_call_routed(
+    route: &Route,
+    call: &ToolCall,
+    request: u64,
+    heard: bool,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    skills: bool,
+) -> (&'static str, (Value, bool)) {
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
     }
@@ -3009,7 +3024,7 @@ fn run_call_with_scope(
                 &stop_as_heard(directory, call, request, heard),
                 deadline,
                 None,
-                Some((request, lease)),
+                skills.then_some((request, lease)),
             );
             ("the executive", (answer.told, answered))
         }
@@ -3332,7 +3347,7 @@ fn run_call_with_scope(
                 (Ok(skill), None) => match crate::tools::route(settings, &skill.name) {
                     found @ Route::Executive(_) if is_skills(settings, &found) => {
                         let (whom, (mut told, answered)) =
-                            run_call_with_scope(&found, &skill, request, heard, lease);
+                            run_call_routed(&found, &skill, request, heard, lease, true);
                         if answered {
                             told_ran(settings, &skills, &skill, &mut told);
                         }
@@ -5416,6 +5431,120 @@ mod tests {
         crate::just_made::set_run_here(None);
         crate::person::set_private_room_for_test(None);
         lamp_services::task_no_yes::set_here(None);
+    }
+
+    /// #10046 (pre-review 2): the two call sites that carry the line's
+    /// asker. The spoken skills route (`run_spoken_call_inner`) and
+    /// `use_skill` on the generic route (`run_call_routed`'s Executive arm)
+    /// each say the owner's newest make is named; a light on the
+    /// executive's own folder is never read for it, even one named like
+    /// the make; and a tool named only in the make's installed
+    /// `skill.toml` is matched by it. Fails if either site passes no asker
+    /// or the Executive arm goes back to a bare `ask`.
+    #[test]
+    fn both_call_sites_name_the_skill_just_made_and_a_light_reads_nothing() {
+        let dir = schedule_directory("rjm");
+        let skills = dir.join(SKILLS_DIR);
+        std::fs::create_dir(&skills).unwrap();
+        std::fs::write(
+            dir.join(CATALOG_FILE),
+            json!({"tools":[{"name":"light_0","description":"A light."}]}).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            skills.join(CATALOG_FILE),
+            json!({"tools":[
+                {"name":"fixture_task_skill","description":"A made skill."},
+                {"name":"written_desk_mail","description":"Another made skill."}]})
+            .to_string(),
+        )
+        .unwrap();
+        let settings = Settings {
+            exec: Some(dir.clone()),
+            use_skill: true,
+            ..Default::default()
+        };
+        // The word on the one line `run` sends to the socket in `folder`.
+        let word = |folder: &Path, run: &dyn Fn()| {
+            let socket = folder.join(CALL_SOCKET);
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            });
+            run();
+            served.join().unwrap()[SPOKEN_ASK].as_bool()
+        };
+        let call = |name: &str, args: Value| ToolCall {
+            id: "model-1".into(),
+            name: name.into(),
+            args,
+        };
+        lamp_services::task_no_yes::set_here(Some(true));
+        crate::person::set_private_room_for_test(Some(true));
+        crate::just_made::set_run_here(Some(true));
+        crate::just_made::made_for_test("fixture-task-skill");
+        let own = call("fixture_task_skill", json!({}));
+        let spoken = || {
+            let route = route(&settings, &own.name);
+            assert!(is_skills(&settings, &route), "{route:?}");
+            let (_, _, answered) = run_spoken_call(&settings, &route, &own, 1, true, None);
+            assert!(answered);
+        };
+        assert_eq!(word(&skills, &spoken), Some(true));
+        let by_use_skill = call(
+            crate::use_skill::NAME,
+            json!({"skill": "fixture_task_skill"}),
+        );
+        let generic = || {
+            let route = route(&settings, crate::use_skill::NAME);
+            let (_, (_, answered)) = run_call_with_scope(&route, &by_use_skill, 2, true, None);
+            assert!(answered);
+        };
+        assert_eq!(word(&skills, &generic), Some(true));
+        // The executive's own light, named like a make: never named.
+        crate::just_made::made_for_test("light-0");
+        let light = call("light_0", json!({}));
+        let lit = || {
+            let route = route(&settings, &light.name);
+            assert!(!is_skills(&settings, &route), "{route:?}");
+            let (_, (_, answered)) = run_call_with_scope(&route, &light, 3, true, None);
+            assert!(answered);
+        };
+        assert_eq!(word(&dir, &lit), Some(false));
+        // A tool named only in the newest make's installed skill.toml.
+        let installed = dir.join("installed");
+        std::fs::create_dir_all(installed.join("desk-mail-check")).unwrap();
+        crate::just_made::set_installed_here(Some(installed.clone()));
+        crate::just_made::made_for_test("desk-mail-check");
+        let written = call("written_desk_mail", json!({}));
+        let asked = || {
+            let route = route(&settings, &written.name);
+            let (_, _, answered) = run_spoken_call(&settings, &route, &written, 4, true, None);
+            assert!(answered);
+        };
+        assert_eq!(word(&skills, &asked), Some(false));
+        std::fs::write(
+            installed.join("desk-mail-check").join("skill.toml"),
+            "tool = \"written_desk_mail\"\n",
+        )
+        .unwrap();
+        assert_eq!(word(&skills, &asked), Some(true));
+        // Over 64 KiB, never read as its tool.
+        let padded = format!("tool = \"written_desk_mail\"\n#{}\n", "x".repeat(64 * 1024));
+        std::fs::write(installed.join("desk-mail-check").join("skill.toml"), padded).unwrap();
+        assert_eq!(word(&skills, &asked), Some(false));
+        crate::just_made::set_installed_here(None);
+        crate::just_made::set_run_here(None);
+        crate::person::set_private_room_for_test(None);
+        lamp_services::task_no_yes::set_here(None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

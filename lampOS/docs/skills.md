@@ -2198,7 +2198,12 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   `made_run::asked_here`, through `made_run::ran_named`) and a call of the
   skill's own function or `use_skill` (`tools::ask_with_context`'s
   `spoken_ask_for`; a tool name is matched to the make by its name, `_`
-  for `-`, or the `tool` its installed `skill.toml` names). A make older
+  for `-`, or the `tool` its installed `skill.toml` names, at most 64 KiB
+  read; only a call to a skills folder is read for it, never the
+  executive's own, such as a light). The window is per worker: the
+  conversation's memory is this process's alone (`just_made`, the same
+  limit as #7660), so a make on one route or before a restart of
+  `lamp-voice` names nothing on another. A make older
   than the window, or an older make once another skill was made after it,
   is refused as before. Another person's line is refused only with
   `LAMP_PRIVATE_ROOM` off (none is kept for them, `services::owner_of`);

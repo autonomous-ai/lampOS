@@ -3198,7 +3198,15 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng hoặc
   `use_skill`, `tools::ask_with_context`) được coi là đã gọi tên khi kỹ
   năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này, trong 10
-  phút (`just_made::run_named_here`, một quy tắc chung). Lần tạo quá 10
+  phút (`just_made::run_named_here`, một quy tắc chung; chỉ khi
+  `LAMP_MADE_SKILL_OFF_SAID` cũng bật, vì chỉ khi đó lần tạo mới được giữ
+  lại). Tên hàm khớp với lần tạo khi trùng tên (coi `_` như `-`), hoặc khi
+  `tool` trong `skill.toml` đã cài của kỹ năng đó ghi đúng tên hàm (đọc tối
+  đa 64 KiB); chỉ lời gọi tới thư mục kỹ năng mới được xét, không bao giờ
+  công cụ riêng của executive như đèn. Khoảng 10 phút tính theo từng
+  worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
+  cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
+  `lamp-voice` khởi động lại không gọi tên gì trên route khác. Lần tạo quá 10
   phút, hay lần tạo cũ khi đã có kỹ năng khác tạo sau, vẫn bị từ chối. Câu
   của người khác chỉ bị từ chối khi `LAMP_PRIVATE_ROOM` tắt; khi bật (như
   trong sản phẩm), ai nói trong phòng cũng là chủ đèn, nên khách cũng chạy

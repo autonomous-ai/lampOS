@@ -12,7 +12,11 @@ mọi dòng mang lời của giọng nói cho lần chạy kỹ năng tự tạo
 `run` của `make_skill`, mọi nơi gọi `made_run::asked_here`; gọi hàm riêng của
 kỹ năng hoặc `use_skill`, `tools::ask_with_context`) cũng báo `spoken_ask`
 true cho kỹ năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này,
-trong `just_made::KEPT_FOR` (10 phút) (`just_made::run_named_here`). Lần tạo
+trong `just_made::KEPT_FOR` (10 phút, tính theo từng worker vì bộ nhớ cuộc trò
+chuyện chỉ nằm trong tiến trình đó, cùng giới hạn như #7660)
+(`just_made::run_named_here`; tên hàm khớp khi trùng tên, coi `_` như `-`,
+hoặc theo `tool` trong `skill.toml` đã cài, đọc tối đa 64 KiB; chỉ lời gọi
+tới thư mục kỹ năng). Lần tạo
 cũ hơn 10 phút, hay lần tạo cũ khi đã có kỹ năng khác tạo sau nó, vẫn bị từ
 chối như trước. Câu của người khác chỉ bị từ chối khi `LAMP_PRIVATE_ROOM`
 tắt; khi bật (như trong sản phẩm), ai nói cũng là chủ đèn
