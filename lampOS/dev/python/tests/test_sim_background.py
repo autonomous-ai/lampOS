@@ -73,7 +73,7 @@ def test_light_command_sets_the_lamps_own_light():
             wanted = {"on": True, "colour": "blue", "level": 4}
             with here.listen("light/state", timeout=5) as said:
                 here.publish("light/command", wanted)
-                assert next(state for state in said if state != {"on": True, "colour": "orange", "level": 2}) == wanted
+                assert next(state for state in said if state != {"on": True, "colour": "warm", "level": 1}) == wanted
             assert here.latest("light/drawn") == wanted
             here.publish("light/command", {"on": True, "colour": "plaid", "level": 4})
             assert here.latest("light/state") == wanted
