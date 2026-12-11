@@ -8275,9 +8275,12 @@ the same code for both writers.
   - its `request` carries exactly one `$` mark, and the word just before it
     is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
     exceed(s), under, below, hits, reaches, or "than" after more, higher,
-    greater, less, lower or cheaper); never a change ("drops by $2.50",
-    "rises $2.50", "$2.50 in a day") or a sum ("pay $2.20 rent");
-  - the words before the threshold name an asset ("Bitcoin Cash"), and the
+    greater, above, less, lower, cheaper or below); never a change ("drops
+    by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
+    words after the mark: "$2.50 in a day") or a sum ("pay $2.20 rent");
+  - the words before the threshold name an asset, at most its 3 nearest
+    words read back up to "if", "when", "me", "and", "of" and the like
+    ("Bitcoin Cash"), and the
     price is the middle `$` figure of only the search results whose title
     names every word of it (`watch_mark::price_in`), never one in thousands
     to trillions ("$3.5T", "$3.6B.", "$45.6M,", "$12k" or the word; "$184
@@ -8289,10 +8292,12 @@ the same code for both writers.
     and the make never waits;
   - the line heard is English words with no unit: no letter outside ASCII,
     no "dollar", "cent", "point", "hundred" and the like, no "2.2" or "2,20",
-    no `$`;
+    no `$`, and not the mark's digits run together ("over 220": speech to
+    text already chose the scale);
   - the mark is more than 10 times off that price either way
     (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
-    "$220" as 2.20) is within it, and that reading would not tell at once
+    "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
+    shape) is within it, and that reading would not tell at once
     (a "below $220" watch with the price at $25 is left).
 
   Then the request is told that reading. Off: the request as the model wrote

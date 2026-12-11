@@ -123,15 +123,24 @@ pub fn request_at_scale(
     let [(at, written)] = dollar_amounts(request)[..] else {
         return None;
     };
-    let lower = request.to_lowercase();
     let words = |text: &str| -> Vec<String> {
         text.split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
             .map(str::to_owned)
             .collect()
     };
-    let before = words(&lower[..at]);
-    let after = words(&lower[at + 1 + written.len()..]);
+    // Each slice of `request` lowercased on its own: a lowercase copy's
+    // byte offsets are not the request's ("\u{212A}" is 3 bytes, "k" 1).
+    let before = words(&request[..at].to_lowercase());
+    let after = words(&request[at + 1 + written.len()..].to_lowercase());
+    // The mark's digits run together in the line ("over 220"): speech to
+    // text already chose its scale.
+    let digits: String = written.chars().filter(char::is_ascii_digit).collect();
+    if heard.split(|c: char| !c.is_ascii_digit()).any(|number| {
+        !number.is_empty() && number.trim_start_matches('0') == digits.trim_start_matches('0')
+    }) {
+        return None;
+    }
     if after
         .iter()
         .take(2)
@@ -487,6 +496,40 @@ mod tests {
                 "{heard}"
             );
         }
+    }
+
+    #[test]
+    fn a_letter_whose_lowercase_is_shorter_never_panics() {
+        // U+212A KELVIN SIGN lowercases to a one-byte "k".
+        let told = json!({"results": [
+            {"title": "\u{212A}-coin price", "text": "It trades at $184.23."},
+        ]});
+        let _ = request_at_scale(
+            true,
+            "Tell me when \u{212A}-coin goes over $2.20",
+            Some("Tell me when k coin goes over two twenty."),
+            Some(&told),
+        );
+        let _ = request_at_scale(
+            true,
+            "Tell me when \u{130}-coin goes over $2.20 or so",
+            Some(HEARD),
+            Some(&told),
+        );
+    }
+
+    #[test]
+    fn a_mark_heard_as_its_digits_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        assert_eq!(
+            request_at_scale(
+                true,
+                ASKED,
+                Some("Tell me if Bitcoin Cash goes over 220."),
+                Some(&told)
+            ),
+            None
+        );
     }
 
     #[test]

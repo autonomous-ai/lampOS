@@ -4338,10 +4338,13 @@ cả hai người viết.
   khi lần tạo hay hàng đợi đọc nó, chỉ khi tất cả các điều sau đều đúng:
   - `request` chứa đúng một mốc `$`, và từ ngay trước nó là một ngưỡng
     (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
-    below, hits, reaches, hoặc "than" sau more, higher, greater, less, lower
-    hay cheaper); không bao giờ là mức thay đổi ("drops by $2.50", "rises
-    $2.50", "$2.50 in a day") hay một khoản tiền ("pay $2.20 rent");
-  - các từ trước ngưỡng nêu tên một tài sản ("Bitcoin Cash"), và giá là số
+    below, hits, reaches, hoặc "than" sau more, higher, greater, above, less,
+    lower, cheaper hay below); không bao giờ là mức thay đổi ("drops by
+    $2.50", "rises $2.50", hoặc có "in", "per", "within" hay "a" trong 2 từ
+    sau mốc: "$2.50 in a day") hay một khoản tiền ("pay $2.20 rent");
+  - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
+    ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
+    ("Bitcoin Cash"), và giá là số
     `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
     đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
     nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
@@ -4353,9 +4356,11 @@ cả hai người viết.
     lần tạo không bao giờ chờ;
   - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
     ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
-    không có "2.2" hay "2,20", không có `$`;
+    không có "2.2" hay "2,20", không có `$`, và không có các chữ số của mốc
+    viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
   - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
-    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) nằm
+    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
+    không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
     trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
     $220" khi giá đang $25 thì giữ nguyên).
 
