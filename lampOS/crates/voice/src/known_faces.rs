@@ -69,7 +69,8 @@ pub struct FaceSwitches {
     pub face_no_ask: bool,
     /// With names checked, a new face's save sent past the face question
     /// only because the eyes' known file named a face is kept only for a
-    /// face the eyes know ([`FACE_SAVE_KNOWN_ONLY_ENVIRONMENT`], #7704).
+    /// face the eyes know (#7704; always on in the voice,
+    /// [`face_save_known_only_on`]; tests set either).
     pub face_save_known_only: bool,
     /// A question whether the lamp knows them ("Do you remember my
     /// face?") is no ask to remember them, and a face already known by the
@@ -146,16 +147,17 @@ pub fn face_no_ask_on() -> bool {
 /// face they know (`"known_only":true`); their `not_known` is told as the
 /// face question ([`ASK_FACE_FIRST`]), nothing kept. Not with
 /// `LAMP_FACE_NO_ASK`, which asks nothing. Voice and eyes ship together:
-/// an older eyes build refuses the field. Only with names checked; `on`
-/// only, off unless set.
+/// an older eyes build refuses the field. Only with names checked. Always
+/// on, as the product ran it ([`face_save_known_only_on`]).
+///
+/// The old switch, read nowhere now: kept only while `process.rs` still
+/// names it in its pass list.
 pub const FACE_SAVE_KNOWN_ONLY_ENVIRONMENT: &str = "LAMP_FACE_SAVE_KNOWN_ONLY";
 
-/// Whether [`FACE_SAVE_KNOWN_ONLY_ENVIRONMENT`] is exactly `on`.
+/// A save past the face question is kept only for a face the eyes know:
+/// always (the product's value; its switch is removed).
 pub fn face_save_known_only_on() -> bool {
-    std::env::var(FACE_SAVE_KNOWN_ONLY_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+    true
 }
 
 /// A question whether the lamp knows or remembers them ("Do you remember
@@ -3543,8 +3545,8 @@ fn run_switched(
         return (json!({"error": ASK_FACE_FIRST}), true);
     }
     // Skipped only because the known file named a face, which can still
-    // name someone for its 3 s after a stranger steps in: with
-    // `LAMP_FACE_SAVE_KNOWN_ONLY` the eyes keep it only for a face they
+    // name someone for its 3 s after a stranger steps in: with known-only
+    // saves the eyes keep it only for a face they
     // know, and their `not_known` is the face question (#7704).
     let known_only =
         face_question_skipped && switches.face_save_known_only && !switches.face_no_ask;
@@ -8411,7 +8413,7 @@ mod tests {
 
     /// #7704: the face question is skipped while the eyes' known file names
     /// a face at the lamp, and that file can still name Walter for up to
-    /// 3 s after a stranger steps in. With `LAMP_FACE_SAVE_KNOWN_ONLY` the
+    /// 3 s after a stranger steps in. With known-only saves the
     /// save asks the eyes to keep it only for a face they know
     /// (`known_only`); their `not_known` is the face question
     /// ([`ASK_FACE_FIRST`]) and nothing is kept. Off, the save is sent and
