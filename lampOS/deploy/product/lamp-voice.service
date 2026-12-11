@@ -127,20 +127,14 @@ Environment=LAMP_SECOND_SKILL_LOOK=on
 # Each turn told and kept for the person (or the room) admitted with its request, not the session's owner: the lead's
 # decision of 21 Oct on #1711, after the two-person run on lamp-52e6 (11 of 12, nothing crossed; #1895, #2233).
 Environment=LAMP_SECOND_SCOPED_CONTEXT=on
-# LAMP_SECOND_STEADY_FIRST: its why and rules are its row in docs/switches.md (#2135, #2593).
-Environment=LAMP_SECOND_STEADY_FIRST=on
 Environment=LAMP_SECOND_CHAT_WARM=on
 Environment=LAMP_SECOND_SPEECH_WARM=on
-Environment=LAMP_SECOND_STT_WARM=on
 # LAMP_SECOND_PLAYOUT_START_MS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_PLAYOUT_START_MS=100
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_CARRIES=on
 # LAMP_CALL_TAKES_NEXT_LINE: its why and rules are its row in docs/switches.md (#3396, #3411).
 Environment=LAMP_CALL_TAKES_NEXT_LINE=on
-# LAMP_CALL_WORDS_OVER_WAIT: its why and rules are its row in docs/switches.md (#8073). On since #8100's and #8177's
-# lamp-06c1 ROWs, the first builder's DEFAULT-ON given there.
-Environment=LAMP_CALL_WORDS_OVER_WAIT=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
 Environment=LAMP_FIRST_SECONDS_QUIET=on
 Environment=LAMP_SECOND_OPEN_NAME=on
@@ -217,7 +211,6 @@ Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on
 # On after row-7413q on lamp-52e6, the first builder's DEFAULT-ON given on #7413.
 Environment=LAMP_CUT_IN_LATE_YIELD=on
 Environment=LAMP_CUT_IN_STALE_ONSET=on
-Environment=LAMP_SECOND_SAID_ONCE=on
 # Light, volume or timer turns answered at once with the part's own result, English only (#2135, #4700).
 Environment=LAMP_SECOND_SAY_WITH_CALL=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
@@ -245,7 +238,7 @@ Environment=LAMP_OWN_LINE_OVER_TALK=on
 # A few emotion tags in the second route's speech ([laughs], [sighs], [whispers], [excited]), read by
 # LAMP_SECOND_SPEECH_MODEL's eleven_v4_turbo (#2901): the owner's pick at lamp-52e6 on 28 Oct, first sound unchanged.
 Environment=LAMP_SECOND_SPEECH_TAGS=on
-# The weather for any place and day. LAMP_SECOND_FACE_NAME is on below, beside LAMP_PERSON_SCOPE_SEEN, which binds a
+# The weather for any place and day. A known face's name is told beside LAMP_PERSON_SCOPE_SEEN, which binds a
 # turn to the person seen speaking it (reviewer-two's condition on #3371).
 Environment=LAMP_SECOND_WEATHER=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
@@ -567,8 +560,6 @@ Environment=LAMP_ONE_FACE_REMINDERS=on
 Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on
 # LAMP_SECOND_NAME_ONE_FACE: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_ONE_FACE=on
-# LAMP_SECOND_FACE_NAME: its why and rules are its row in docs/switches.md (#2539, #3371, #4090).
-Environment=LAMP_SECOND_FACE_NAME=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
 Environment=LAMP_MEMORY_OBSERVE=on
 Environment=LAMP_MEMORY_EVENTS=on

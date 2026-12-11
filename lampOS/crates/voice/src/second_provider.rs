@@ -936,8 +936,7 @@ pub type ScopedSystem = Arc<dyn Fn(&crate::memory_scope::ScopeLease) -> Told + S
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Told {
     pub text: String,
-    /// With `LAMP_SECOND_STEADY_FIRST=on` ([`STEADY_FIRST_ENVIRONMENT`]),
-    /// what changes from one turn to the next (the memory note, the time,
+    /// What changes from one turn to the next (the memory note, the time,
     /// the room's facts and the thread), told as a system message after
     /// the exchanges, so `text` keeps only what stays. `None`: all in `text`.
     pub after: Option<String>,
@@ -978,20 +977,12 @@ impl Told {
     }
 }
 
-/// Where the worker reads whether a spoken turn's system message keeps only
-/// what stays (the character and the skills) and tells the rest after the
-/// exchanges ([`Told::after`]): `on`, and nothing else (#1712, the first
-/// builder at 18:56).
-pub const STEADY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_STEADY_FIRST";
-
-/// Where the worker reads whether, with [`STEADY_FIRST_ENVIRONMENT`] on, a
-/// spoken turn's memory note goes in the steady system message, after the
+/// Where the worker reads whether a spoken turn's memory note goes in the steady system message, after the
 /// character, the role and the skills, rather than after the exchanges:
 /// `on`, and nothing else (#9658). The note is the session's, frozen when
 /// the session opens, so a service's prompt cache can hold it for the
 /// session's later turns; the time, the room's facts and the thread stay
-/// after the exchanges. Off, or without steady first, the request is as
-/// before.
+/// after the exchanges. Off, the request is as before.
 pub const MEMORY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_FIRST";
 
 /// Where the worker reads whether, in a quiet room, a line let out only as
@@ -1017,13 +1008,6 @@ pub(crate) const TRUSTED_NOT_CARRIED: &str =
 /// (`worker::few_tools`): `on`, and nothing else (#1712, the first builder
 /// at 18:56).
 pub const FEW_TOOLS_ENVIRONMENT: &str = "LAMP_SECOND_FEW_TOOLS";
-
-/// Where the worker reads whether a round that said words before its calls
-/// tells the next round so ([`Engine::saying_once`]): `on`, and nothing else
-/// (the first builder at 06:56 on #1722: on lamp-4ace "Set a timer for one
-/// minute." got "A minute, starting now. One minute, counting from now —
-/// six forty-four and change.", 2 of the last 4 runs).
-pub const SAID_ONCE_ENVIRONMENT: &str = "LAMP_SECOND_SAID_ONCE";
 
 /// Where the worker reads whether a turn whose calls all changed a light or
 /// the volume, or set one timer, is answered at once with the acting part's
@@ -7977,7 +7961,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_SAID_ONCE=on` ([`SAID_ONCE_ENVIRONMENT`]): a round that
+    /// A round that
     /// said words before its calls ("A minute, starting now." with
     /// `set_timer`) tells the next round, after the calls' results, that the
     /// person heard them ([`said_once_note`]), so it adds only what is new,
@@ -15211,10 +15195,6 @@ async fn answered_if_declined(
     .await;
 }
 
-/// Where the worker reads [`Engine::keeping_a_listener_ready`]: `on`, and
-/// nothing else.
-pub const STT_WARM_ENVIRONMENT: &str = "LAMP_SECOND_STT_WARM";
-
 /// How long a listener kept for the next line is kept: a conversation's
 /// lines come seconds apart, and after this the lamp keeps nothing open
 /// (#1712, the first builder at 00:31: "at most a few minutes").
@@ -16634,10 +16614,6 @@ pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
 /// else.
 pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
 
-/// Where the worker reads [`Engine::judging_call_words`]: `on`, and nothing
-/// else.
-pub const CALL_WORDS_OVER_WAIT_ENVIRONMENT: &str = "LAMP_CALL_WORDS_OVER_WAIT";
-
 /// Where the worker reads whether, right after a start, a line's room not
 /// yet known only for want of history is taken as quiet for a join when the
 /// ears show it is ([`worker::Heeding::showing_the_first_seconds_quiet`]):
@@ -16651,10 +16627,6 @@ pub const OWN_ECHO_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO";
 /// Where the worker reads [`own_echo::CUT_END_ENVIRONMENT`] (#8570): `on`,
 /// and nothing else.
 pub const OWN_ECHO_CUT_END_ENVIRONMENT: &str = own_echo::CUT_END_ENVIRONMENT;
-
-/// The known person's name told to the model each turn, as the Live route
-/// tells it (#2539, the forgotten name): `on`, and nothing else.
-pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
 
 /// Round 1 of a spoken turn's chat begun on the line's early words
 /// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02: the route's
