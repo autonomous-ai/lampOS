@@ -21,7 +21,7 @@ use tokio::{
 };
 
 pub const SOCKET: &str = "/run/lampos-tasks/think.sock";
-const ENDPOINT: &str = "http://127.0.0.1:7741/v1/deepseek/chat/completions";
+pub(crate) const ENDPOINT: &str = "http://127.0.0.1:7741/v1/deepseek/chat/completions";
 pub const MAX_PROMPT_BYTES: usize = 8192;
 pub const MAX_SYSTEM_BYTES: usize = 4096;
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
@@ -128,11 +128,36 @@ pub fn start_lamp(tasks_enabled: bool, stop: Arc<AtomicBool>) -> io::Result<Opti
     )
 }
 
+/// The forwarder's HTTP-only client, waiting at most `model_wait` for an
+/// answer (also `crate::watch_judge`'s, #10046).
+pub(crate) fn client(model_wait: Duration) -> io::Result<reqwest::Client> {
+    // reqwest's TLS features are unified across the workspace. Supply a
+    // private provider so unrelated crates cannot make client construction
+    // panic for lack of a global provider. No roots: this HTTP-only lane
+    // cannot accidentally become an authenticated HTTPS client.
+    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|_| unavailable())?
+    .with_root_certificates(rustls::RootCertStore::empty())
+    .with_no_client_auth();
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .connect_timeout(CONNECT_WAIT)
+        .timeout(model_wait)
+        .build()
+        .map_err(|_| unavailable())
+}
+
 fn unavailable() -> io::Error {
     io::Error::other("think unavailable")
 }
 
-fn read_token(path: &Path) -> io::Result<String> {
+pub(crate) fn read_token(path: &Path) -> io::Result<String> {
     // NONBLOCK prevents a substituted FIFO from blocking startup before fstat.
     let file = OpenOptions::new()
         .read(true)
@@ -166,26 +191,7 @@ fn start(
         .enable_all()
         .build()
         .map_err(|_| unavailable())?;
-    // reqwest's TLS features are unified across the workspace. Supply a
-    // private provider so unrelated crates cannot make client construction
-    // panic for lack of a global provider. No roots: this HTTP-only lane
-    // cannot accidentally become an authenticated HTTPS client.
-    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| unavailable())?
-    .with_root_certificates(rustls::RootCertStore::empty())
-    .with_no_client_auth();
-    let client = reqwest::Client::builder()
-        .tls_backend_preconfigured(tls)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .connect_timeout(CONNECT_WAIT)
-        .timeout(settings.model_wait)
-        .build()
-        .map_err(|_| unavailable())?;
+    let client = client(settings.model_wait)?;
     let (listener, binding) = crate::runtime::bind(&settings.socket).map_err(|_| unavailable())?;
     let stop = Arc::new(AtomicBool::new(false));
     let local_stop = stop.clone();
@@ -303,6 +309,18 @@ async fn complete(
         messages.push(json!({"role":"system", "content":system}));
     }
     messages.push(json!({"role":"user", "content":request.prompt}));
+    ask(client, endpoint, token, messages).await
+}
+
+/// One chat of `messages` through the forwarder at `endpoint` with its
+/// local `token`, thinking off: the reply's text, or why none (also
+/// `crate::watch_judge`'s, #10046).
+pub(crate) async fn ask(
+    client: &reqwest::Client,
+    endpoint: &str,
+    token: &str,
+    messages: Vec<Value>,
+) -> Result<String, &'static str> {
     let body = serde_json::to_vec(
         &json!({"model":crate::hermes_config::MODEL,"stream":false,"messages":messages}),
     )
@@ -383,7 +401,7 @@ async fn write_reply(stream: &mut UnixStream, reply: Value) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{
         io::{BufRead, BufReader, Write},
@@ -395,7 +413,7 @@ mod tests {
         sync::mpsc,
         time::Instant,
     };
-    const TOKEN: &str = "test_local_token_01234567890123456789";
+    pub(crate) const TOKEN: &str = "test_local_token_01234567890123456789";
     const GOOD: &str =
         r#"{"choices":[{"message":{"content":"mock answer"},"finish_reason":"stop"}]}"#;
 
@@ -456,7 +474,7 @@ mod tests {
         BufReader::new(stream).read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
     }
-    fn stub(
+    pub(crate) fn stub(
         status: &str,
         body: &str,
         count: usize,

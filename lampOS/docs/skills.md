@@ -8157,6 +8157,101 @@ the same code for both writers.
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
   `a_runs_version_is_the_one_its_hand_over_line_carries`).
+  **Holding only when it really holds (#10046, `LAMP_WATCH_HOLDS`, on
+  in the product unit):** before, any words in a watch's answer were
+  holding, so the lamp counted on its agent to answer a lone dash when
+  the condition didn't hold (the brief's `make_no_cannot::SCRIPT`). On
+  Alex at 19145 (10 Dec, the 14:54 row) the agent answered in words
+  instead, 118 to 261 bytes, and 8 watches whose mark was not crossed
+  were journaled `its watch holds: told once` and queued as news, false
+  alerts: f06 Solana over 70 at 60.28 ("Solana is at 60.28 dollars,
+  under your 70"), f07 Litecoin under 30 at 35.98, f08 Cardano over 0.15
+  at 0.13, f09 Chainlink under 6 at 7.43, f10 Stellar over 0.15 at 0.12,
+  f12 Polkadot over 0.65 at 0.55, f14 Monero under 300 at 347.28 and f16
+  Avalanche over 7 at 5.69 (a ninth in the 16:19 row, f17 Aave under 70
+  at 91.80; Finn's Hermes one, f18 Bitcoin Cash over 220 at 184.23); the
+  Bitcoin and Ethereum watches that morning passed only because the
+  agent happened to answer the dash. With the switch on, `task::hand`
+  marks a `tell_once` step's line `"watch": true` (`task::WATCH_MARK`),
+  but not a run asked by voice (`task::watch_sent`: lamp-tasks never asks
+  its agent for the head or the dash, so the person who asked hears what
+  it found; the made brief its script prints still asks for a lone dash
+  when it doesn't hold, so the agent may still answer one and the person
+  hear nothing, as before #10046. Its words are never read as holding,
+  so one that ends after the 5-minute asked window says nothing unasked
+  and marks nothing). For a watch run that tells (its
+  runner keeps the agent's answer), lamp-tasks (`HandOver::watch`) asks
+  the agent to start what is said with `holds:` only when what it checks
+  holds now; a single dash only when it is sure it doesn't hold now; and,
+  when it can't tell (no reading, an error), a short sentence with
+  neither (`skill_task::WATCH_LINE`: last in the run's own words, after
+  `TELL_LINE`; before the task's data in the gateway launcher's words,
+  `gateway::prompt`, which stand in for them). The made brief the script
+  prints still asks for "a sentence or two what it found", so an answer
+  may well come without the head; lamp-tasks then judges it by meaning
+  (`watch_judge`: one chat through lamp-cloud's forwarder, the agent's
+  own route and token, thinking off, at most 8 s, given the task's words
+  and the answer as data: yes if it says the condition holds now, no if
+  it gives a reading that shows it doesn't, unsure if it gives no
+  reading) and puts the verdict in its answer as `"holds": true|false`
+  (none when unsure, late or not reached; journal `its watch's answer
+  judged holding|not holding|unsure in N ms`, never the words). A judge
+  late, not reached or odd leaves that run quiet and the told mark as it
+  was; the watch's next run is judged again.
+  lamp-skills reads a marked run by `task::watch_ran`: `holds:` (case,
+  markdown and a list or quote marker, `- `, `> `, `1. `, before the
+  word, and markdown between it and its colon, `**Holds**:`, aside) and words after it hold,
+  unless those words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, or `it`, `it's` or `it is` and then one of them, case
+  aside, a whole word, `task::HOLDS_DENIALS`): "holds: not yet." is read
+  as words with no head, so lamp-tasks judges it (`watch_judge::DENIALS`,
+  the same list) and a judged no is not told (Reviewer 3's P2 on #10101;
+  its ceiling: an idiom that says it holds, "holds: no doubt, it's above
+  $70", is judged too, and unsure without a verdict, never told unasked;
+  and a denial later in the words, such as "holds: SOL isn't over 70",
+  is still read as holding);
+  without it, the verdict decides, `true`
+  holds and `false` doesn't, with nothing to say (the mark cleared, as a
+  dash clears it); a dash or no words don't hold, as before; words with
+  no verdict (a run that couldn't tell), or the head alone, are
+  `Ran::Unsure`: never told unasked, the told mark left as it was
+  (journal `its watch's answer doesn't say it holds: nothing said`), so a
+  run that couldn't tell between two holding runs never makes the second
+  tell again. A crossed mark worded "Solana is at 72, over your 70" is
+  told; one not crossed is not. A dash, or a verdict `false`, between two
+  holding runs clears the told mark, so the watch tells again when its
+  mark is crossed again. The journal says `its watch still holds, told
+  already` only for a holding run. A head the agent wrote as one is never
+  said aloud: at the answer's start, at the start of any line, or after a
+  sentence's end, a comma, a colon or a semicolon ("Checked it, holds:
+  …", "Update:" then "holds: …" on the next line), a list or quote marker
+  before it included, a list number (`1.`) only at the start of a line,
+  so "SOL: 72. holds: …" keeps its 72 (`task::without_holds_heads`, applied by
+  `task::watch_ran` to the raw answer before it is told). `holds` in the
+  agent's own words is kept ("Solana holds: above 70 now", "The shelf
+  holds three books."). Any other reading, and every run with the switch
+  off, says its words as before, but for one change to every run's told
+  words, whatever the switch (`task::told`): a list number opening a line
+  inside a list (the line before or after it opens with one too, read
+  before a head is taken off) is not said at all, so "1. holds: Solana
+  72." then "2. Ethereum 3100." says no "2."; a number opening a
+  sentence ("How many? 4."), alone, or opening a line outside a list
+  ("Your balance went up by" then "12. Nice work.") is said.
+  **lamp-skills and lamp-tasks go on the same train:** an earlier
+  lamp-tasks refuses the marked line (`deny_unknown_fields`); it is sent
+  again without the mark (`task::without_getting_ready_if_refused`) and
+  the run, read as marked with no verdict, stays quiet: a watch may miss
+  an alert while the two parts are a build apart, never give a false one.
+  Off, it is read as before (`task::ran`). Tests:
+  `a_watch_holds_only_when_its_agent_or_the_judge_says_so`,
+  `a_watchs_run_asked_by_voice_goes_unmarked`,
+  `a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet`,
+  `a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds`,
+  `the_judge_asks_the_forwarder_and_reads_its_verdict`,
+  `hand_marks_only_a_watchs_line_and_only_with_the_switch_on`,
+  `a_watchs_answer_that_never_said_it_holds_is_not_told`,
+  `a_watchs_run_asks_its_agent_for_the_holds_head`,
+  `a_watchs_unheaded_answer_is_judged_by_its_meaning`,
+  `only_unheaded_words_are_judged_and_only_yes_or_no_decides`.
   **A no-net refusal once a day:** on a lamp whose agent can't reach the
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in
