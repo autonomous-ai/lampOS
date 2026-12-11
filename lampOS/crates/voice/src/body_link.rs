@@ -126,7 +126,7 @@ impl BodyLink {
     }
 
     /// Whether the lamp keeps still for someone (the care hold,
-    /// `LAMP_CARE_LINE`, #7689): told `{"quiet":true}` as often as a mood,
+    /// #7689): told `{"quiet":true}` as often as a mood,
     /// so a body hearing none lets it go as it lets a mood go, and
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
@@ -189,7 +189,7 @@ impl BodyLink {
 }
 
 /// What of an answer's gesture the body is asked for while the care hold
-/// holds (`LAMP_CARE_LINE`, #7689, the first builder's go of 23 Nov): a
+/// holds (#7689, the first builder's go of 23 Nov): a
 /// nod only. A lamp with someone in distress stays still and turned to
 /// them: no greeting, laugh, surprise or headshake, and no lively fill.
 /// Outside the hold, the gesture as it came.
