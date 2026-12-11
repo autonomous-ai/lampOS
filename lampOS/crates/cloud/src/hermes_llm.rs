@@ -31,7 +31,7 @@
 //! [`AT_ONCE`] requests run at once and [`PER_MINUTE`] start in a minute,
 //! both taken before a body is read. No body, token or key is ever logged.
 //!
-//! With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342, [`Meter`]), each relay
+//! For the voice's share of the day (#7342, [`Meter`]), each relay
 //! answer's day used (`X-Usage-Day-Used`) and each chat answer's `usage` are
 //! kept in `day-used.json` in the state folder, for lamp-skills' bound on
 //! skills' runs (`lamp_skills::relay_share`), and each chat answer has one
@@ -475,7 +475,7 @@ impl Drop for Flight {
 }
 
 /// The relay's day as its answers say it, kept for lamp-skills
-/// (`lamp_skills::relay_share`, #7342): with the switch set only.
+/// (`lamp_skills::relay_share`, #7342).
 #[derive(Clone)]
 struct Meter {
     dir: PathBuf,
@@ -1447,9 +1447,7 @@ pub async fn serve_when(
         let state = state.ok_or("no state folder for the local token")?;
         let token = token(state).map_err(|_| "the local token can't be kept")?;
         let mut forwarder = Forwarder::new(&relay_base(second_json), key, &token)?;
-        if lamp_skills::relay_share::on() {
-            forwarder = forwarder.with_meter(state);
-        }
+        forwarder = forwarder.with_meter(state);
         if let Some(own) = &own {
             forwarder = forwarder.with_own(own);
         }
@@ -1476,9 +1474,8 @@ pub async fn serve_when(
             say(&format!("the Hermes forwarder listens on {at}"));
             if forwarder.meter.is_some() {
                 say(&format!(
-                    "the Hermes forwarder keeps the relay's day used in {} ({})",
-                    lamp_skills::relay_share::FILE,
-                    lamp_skills::relay_share::SWITCH
+                    "the Hermes forwarder keeps the relay's day used in {}",
+                    lamp_skills::relay_share::FILE
                 ));
             }
             for cut in forwarder.serve_until(listener, stop, DRAIN_ON_STOP).await {

@@ -577,18 +577,6 @@ async fn without_the_meter_nothing_is_kept() {
 #[tokio::test]
 async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_share() {
     use lamp_skills::{relay_share, task};
-    let unit = include_str!("../../../../deploy/product/lamp-skills.service");
-    let value = unit
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("Environment=")?
-                .strip_prefix(relay_share::SWITCH)?
-                .strip_prefix('=')
-        })
-        .expect("the product's lamp-skills sets the switch");
-    let share = relay_share::share_from(Some(value)).expect("the product's switch is on");
-    assert_eq!(share, 0.5, "`on` keeps half the day for the voice");
-
     let dir = tempfile::tempdir().unwrap();
     let cloud = dir.path().join("cloud");
     let state = dir.path().join("skills");
@@ -604,7 +592,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     .await;
     let address = metered_forwarder(&base, Some(&cloud)).await;
     task::set_on_here(Some(true));
-    relay_share::set_here(Some(share), Some(&cloud));
+    relay_share::set_here(Some(&cloud));
     // One chat through the forwarder, and the bound as lamp-skills reads it
     // just after.
     let skills = state.as_path();
@@ -658,7 +646,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     let (_, refused) = chat_then_bound("absent again").await;
     assert_eq!(relay_share::read(&cloud).unwrap().used, None);
     assert_eq!(refused, None, "no header lets the run through");
-    relay_share::set_here(None, None);
+    relay_share::set_here(None);
     task::set_on_here(None);
 }
 

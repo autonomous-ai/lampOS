@@ -22,7 +22,7 @@
 //! - **The journal**: the outcome only, never a recipient or a text.
 //! - **Through the lamp's agent** (the owner's ruling, 13 Nov: everything
 //!   that touches a linked service runs through it): with
-//!   `LAMP_SKILL_WRITE_AGENT=on` ([`AGENT_ENVIRONMENT`], on in the
+//!   `LAMP_AGENT_SERVICES=on` (on in the
 //!   product's four units) and `LAMP_AGENT_SERVICES=on` ([`agent`]), this program never
 //!   calls `lamp-services` for the write: it hands it to `lamp-tasks` as a
 //!   skill's run on the `do.task` socket ([`hand`]), with its one grant
@@ -69,37 +69,12 @@ pub fn set_on_here(on: Option<bool>) {
     ON_HERE.with(|here| here.set(on));
 }
 
-/// A skill's fixed write run through the lamp's agent: `on` only, here, in
-/// `lamp-tasks`, `lamp-control` and `lamp-services`.
-pub const AGENT_ENVIRONMENT: &str = skill_writes::AGENT_ENVIRONMENT;
-
-#[cfg(test)]
-thread_local! {
-    /// [`AGENT_ENVIRONMENT`] as a test of this thread sets it.
-    static AGENT_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether [`AGENT_ENVIRONMENT`] is on in this process.
-pub fn agent_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = AGENT_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(AGENT_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// [`agent_on`] for this test's thread alone.
-#[cfg(test)]
-pub fn set_agent_here(on: Option<bool>) {
-    AGENT_HERE.with(|here| here.set(on));
-}
-
-/// Whether a fixed write goes through the lamp's agent: [`agent_on`], and
+/// Whether a fixed write goes through the lamp's agent: with
 /// the agent's connectors on (`LAMP_AGENT_SERVICES`,
 /// [`crate::task::agent_services_on`]), without which its run has no
 /// `service_write`.
 pub fn agent() -> bool {
-    agent_on() && crate::task::agent_services_on()
+    crate::task::agent_services_on()
 }
 
 /// What a write step is told as it loads with the switch off.
@@ -462,23 +437,14 @@ mod tests {
         file("service = \"gmail-app\"\naction = \"send_mail\"\nto = [\"boss@work.test\"]\nsubject = \"In\"\ntext = \"I'm at my desk.\"").unwrap()
     }
 
-    /// LAMP_SKILL_WRITE_AGENT (the owner's ruling, 13 Nov): on only with
-    /// exactly `on`, and with the agent's connectors on too.
+    /// The owner's ruling (13 Nov): through the agent with its connectors on.
     #[test]
-    fn a_write_goes_through_the_agent_only_with_both_switches() {
-        for (write_agent, services, through) in [
-            (Some(true), Some(true), true),
-            (Some(true), Some(false), false),
-            (Some(false), Some(true), false),
-            (None, Some(true), false),
-        ] {
-            set_agent_here(write_agent);
+    fn a_write_goes_through_the_agent_with_its_connectors_on() {
+        for (services, through) in [(Some(true), true), (Some(false), false)] {
             crate::task::set_agent_services_here(services);
-            assert_eq!(agent(), through, "{write_agent:?} {services:?}");
+            assert_eq!(agent(), through, "{services:?}");
         }
-        set_agent_here(None);
         crate::task::set_agent_services_here(None);
-        assert_eq!(AGENT_ENVIRONMENT, "LAMP_SKILL_WRITE_AGENT");
     }
 
     /// A hand-over whose sends are counted: the agent's answer `answer`,

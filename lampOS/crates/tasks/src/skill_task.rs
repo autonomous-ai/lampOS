@@ -522,12 +522,6 @@ fn folder_ok(skill: &str, folder: &Path, skills: &Path) -> Result<(), &'static s
     Ok(())
 }
 
-/// A made skill's fixed write run through the lamp's agent (the owner's
-/// ruling, 13 Nov: everything that touches a linked service runs through
-/// it): `on` exactly, here and in lamp-skills, lamp-control and
-/// lamp-services; on in the product's four units. Off, a `skill_write` line is
-/// refused as any line that is not a task's, as before.
-pub const WRITE_SWITCH: &str = "LAMP_SKILL_WRITE_AGENT";
 /// The most bytes of a fixed write's content, as JSON.
 pub const MOST_WRITE_BYTES: usize = 8 * 1024;
 /// The services with two codes, the second named as the first in a run's
@@ -1315,7 +1309,7 @@ impl Drop for Ending<'_> {
 /// lamp-tasks' answer to one hand-over `line`: with the switch `on`, the
 /// line checked against `skills`, a token minted, the run made and waited
 /// for, the token ended; else the refusal. A made skill's fixed write
-/// ([`WriteHandOver`]) only with [`WRITE_SWITCH`] and
+/// ([`WriteHandOver`]) only with
 /// `LAMP_AGENT_SERVICES` on in this process ([`answer_with`]).
 pub fn answer(
     line: &[u8],
@@ -1338,7 +1332,7 @@ pub fn answer_agent(
     agent: &Agent<'_>,
 ) -> Value {
     let switch = |name: &str| self::on(std::env::var(name).ok().as_deref());
-    let writes = switch(WRITE_SWITCH) && switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
+    let writes = switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
     answer_for(line, on, writes, skills, tokens, runner, agent)
 }
 
@@ -5977,14 +5971,13 @@ mod tests {
         value.to_string().into_bytes()
     }
 
-    /// LAMP_SKILL_WRITE_AGENT (the owner's ruling, 13 Nov): a made skill's
+    /// #6824 (the owner's ruling, 13 Nov): a made skill's
     /// fixed write runs on the lamp's agent as a task does, on a token
     /// minted for it and held to its one write grant, its words its service
     /// and action to send once, never its content; a line out of its
     /// bounds is refused before any token, and off it is refused as before.
     #[test]
     fn a_fixed_write_runs_on_its_one_grant_naming_only_its_service() {
-        assert_eq!(WRITE_SWITCH, "LAMP_SKILL_WRITE_AGENT");
         let tokens = FakeTokens {
             yes: Some(vec!["gmail-write".into()]),
             ..FakeTokens::default()
