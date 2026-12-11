@@ -11326,11 +11326,14 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// places in the wider answer; with lamp-memory's
 /// `LAMP_MEMORY_CORRECTION_PULL` (on in the product) its scan for later
 /// corrections, which starts at the answer's oldest line and reads at most
-/// 200 exchanges, still reaches the changes the narrower scan reached; and
-/// the wider search answers within its bound (one cut there loses all
-/// their own lines, counted in `journal_cut` as any cut search is). The
-/// memory marks every observation it answers as used, so observations at
-/// the extra places, told or not, fade later. The room's search is never
+/// 200 exchanges, still reaches the changes the narrower scan reached, and
+/// puts no pulled change (up to 2 a line, unmarked) inside the first
+/// places that the narrower answer's bytes left out; and the wider search
+/// answers within its bound (one cut there loses all their own lines,
+/// counted in `journal_cut` as any cut search is). The memory marks every
+/// observation it answers as used, so observations at the extra places,
+/// told or not, fade later (30 days unused for an opt-in observation, 90
+/// for an episode, feeling or pattern). The room's search is never
 /// widened. Off, byte for byte as before. Read once.
 pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
 static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
@@ -11364,8 +11367,11 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// or [`RECALL_STEM_ENTRIES`] with [`recall_stem_on`] ([`stem_fields`]),
 /// and only while they fit [`HITS_JOURNAL_BYTES`] as the memory cuts an
 /// answer (an entry's heard, said and text bytes; the first that does not
-/// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut short
-/// has the same first places here (#10087 pre-review P2).
+/// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut
+/// short has the same first places here (#10087 pre-review P2), unless
+/// `LAMP_MEMORY_CORRECTION_PULL` put a short pulled change after one of
+/// them: pulled lines are not marked, so one can be counted here as a
+/// first place (see [`HITS_PLACES_20_ENVIRONMENT`]).
 fn hits_first_places(entries: &[Value]) -> usize {
     let places = if recall_stem_on() {
         HITS_JOURNAL_ASKED.max(RECALL_STEM_ENTRIES as usize)
