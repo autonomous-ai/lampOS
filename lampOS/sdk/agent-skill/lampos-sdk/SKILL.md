@@ -41,22 +41,22 @@ event (from 11372), a motion's end (`wait=True`, from 11716) and `play` (from
 body drops it ("this lamp's gaze is not measured, so it cannot look at a
 face"): never promise one, nor a hand follow. Read
 [references/gotchas.md](references/gotchas.md#on-a-customer-lamp-today-the-stable-build)
-before promising any of them.
+before promising them.
 
 ## Start without a lamp
 
-Always build and test against the **fake lamp** first: it speaks the real
-protocol and answers as lamp-control does.
+Test against the **fake lamp** first: it speaks the real protocol and
+answers as lamp-control does. To see and hear a lamp, run the virtual one; pair as with a real lamp:
+`curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash`
 
 ```sh
 lamp fake --everything     # a fake lamp, paired with this computer; leave it running
 python my_program.py       # in another terminal, same LAMPOS_HOME
 ```
 
-`--everything` answers every op; without it the fake answers as a customer
-lamp does: `look` and `joints` at yaw and pitch taken, `play` and `joints`
-at roll, shoulder or elbow refused in lamp-control's words. It takes a skill
-push, which a customer lamp refuses. In tests, use `lampos.testing.FakeLamp` (JS:
+`--everything` answers every op; without it, as a customer lamp does
+(`play` and `joints` at roll, shoulder or elbow refused), except that it
+takes a skill push. In tests, use `lampos.testing.FakeLamp` (JS:
 `FakeLamp` from `lampos/testing`): see [references/testing.md](references/testing.md).
 
 ## Pair with a real lamp
