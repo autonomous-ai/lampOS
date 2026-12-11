@@ -1,13 +1,16 @@
-//! Linux capture with a Voice-owned lease. Bus/filesystem work stays on one
+//! Capture with a Voice-owned lease: the lamp's microphone on Linux, `bus:mic1` on any system. Bus/filesystem work stays on one
 //! bounded pump; it cannot stall revocation in the microphone owner.
 use crate::{Arguments, NAME, log};
+#[cfg(target_os = "linux")]
 use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
 use lamp_bus::{Bus, Message, Notice, Subscriber};
+#[cfg(target_os = "linux")]
+use lamp_ears::{BLOCK, RATE};
 use lamp_ears::{
-    BLOCK, RATE, Settings,
+    Settings,
     classes::Classified,
     privacy::{Capture, CaptureOwner, Emission, LeaseGate, PublicationGate},
 };
@@ -33,6 +36,7 @@ const CAPACITY: usize = 16;
 const RETRY_US: u64 = 2_000_000;
 
 enum Device {
+    #[cfg(target_os = "linux")]
     Alsa(PCM),
     Bus(Box<lamp_ears::bus_input::BusInput>),
 }
@@ -47,6 +51,18 @@ impl Device {
             return lamp_ears::bus_input::BusInput::on(&bus)
                 .map(|input| Self::Bus(Box::new(input)));
         }
+        Self::room(name)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn room(name: &str) -> io::Result<Self> {
+        Err(io::Error::other(format!(
+            "listening to {name} needs the lamp's Linux"
+        )))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn room(name: &str) -> io::Result<Self> {
         // Unlike the compatibility path, no read waits for a complete block.
         let pcm = PCM::new(name, Direction::Capture, true).map_err(io::Error::other)?;
         {
@@ -85,24 +101,25 @@ impl Device {
 
 impl Capture for Device {
     fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
-        let pcm = match self {
-            Self::Alsa(pcm) => pcm,
-            Self::Bus(input) => return input.read(samples),
-        };
-        match pcm.io_i16().and_then(|reader| reader.readi(samples)) {
-            Ok(count) => Ok(count),
-            Err(error)
-                if io::Error::from_raw_os_error(error.errno()).kind()
-                    == io::ErrorKind::WouldBlock =>
-            {
-                Ok(0)
-            }
-            Err(error) => Err(io::Error::other(error)),
+        match self {
+            Self::Bus(input) => input.read(samples),
+            #[cfg(target_os = "linux")]
+            Self::Alsa(pcm) => match pcm.io_i16().and_then(|reader| reader.readi(samples)) {
+                Ok(count) => Ok(count),
+                Err(error)
+                    if io::Error::from_raw_os_error(error.errno()).kind()
+                        == io::ErrorKind::WouldBlock =>
+                {
+                    Ok(0)
+                }
+                Err(error) => Err(io::Error::other(error)),
+            },
         }
     }
 
     fn discard(&mut self) -> io::Result<()> {
         match self {
+            #[cfg(target_os = "linux")]
             Self::Alsa(pcm) => PCM::drop(pcm).map_err(io::Error::other),
             Self::Bus(input) => input.discard(),
         }
@@ -638,8 +655,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     // The ordinary Bus discovery interval is 200 ms, longer than a privacy
     // lease. This selected reader must find new publishers before 50 ms.
     .rescan_every(Duration::from_millis(5));
-    let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?
-        .trim()
+    let clock_id = lamp_bus::kernel_boot_id()
+        .ok_or_else(|| io::Error::other("this system's boot id cannot be read"))?
         .to_owned();
     let mut owner = CaptureOwner::<Device>::new(
         clock_id.clone(),

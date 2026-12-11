@@ -170,18 +170,20 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   simulator. The MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
   (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
-- Real room sounds and the name (`LAMP_SOUNDS=on`, with `--microphone`, off unless exactly `on`): the
-  stand-ins stay the default and the stand-in timing is untouched. With it, lamp-sim starts the product's own
+- Real room sounds and the name (`LAMP_SOUNDS=on` with `--page` or `--microphone`; on by itself with `--kit --page`
+  where both programs are beside lamp-sim, as in the bundle, and `LAMP_SOUNDS=off` stops that): otherwise the
+  stand-ins stay and their timing is untouched. With it, lamp-sim starts the product's own
   `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter, door and footsteps on `ears/classes`, and
   with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the product's own `lamp-name`
   (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`; only shown here, the voice does not act on it
-  yet). Both read the host's microphone off the bus (`mic1/audio`), not the page's: the switch is the developer's own
+  yet). Both read the lamp's microphone off the bus (`mic1/audio`: the browser's with `--page`, this computer's with
+  `--microphone`; `--page-audio` alone is not read): the switch, or the page's microphone button, is the developer's own
   yes to hearing their room and their voice from their own microphone, said once at start, and kept as the yes the
   product's code asks for in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
   (lamp-ears is told where by `LAMP_EARS_ROOM_SOUNDS_FILE`, which it reads only with `--device bus:mic1`). The microphone lease is the voice's, as on a
   lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
-  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Without
-  `--microphone` the switch is refused in words before anything starts. Neither of these ends the lamp, and each is said in
+  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. With neither
+  `--page` nor `--microphone` the switch is refused in words before anything starts. Neither of these ends the lamp, and each is said in
   one line with how to try again: weights that cannot be fetched (offline, a proxy) leave
   `LAMP_SOUNDS` off for that run; a host microphone that cannot be read (none there, a refusal ffmpeg reports, no `ffmpeg`; with or without
   `LAMP_SOUNDS`) leaves the lamp's microphone silent until the next start. On macOS a refused permission may give silence with
