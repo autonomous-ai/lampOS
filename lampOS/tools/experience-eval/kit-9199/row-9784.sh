@@ -449,7 +449,13 @@ rc_res() { case $1 in 2) echo "VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not
 if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.py block; the put-back is finish's
   ab_stage || exit 1
   B_SW="+ #$AB_PR ${AB_HEAD:0:10}: $(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')"
-  for ((p = 1; p <= PAIRS; p++)); do for a in A B; do
+  # #10173 (the PM's c7627503646 point 4): each pair's arm order is drawn at random (AB_ORDER=AB or BA fixes it), so
+  # a drift within the session (the room, the lamp's own state, the hour) is not always B's; each draw is logged.
+  [[ -z ${AB_ORDER:-} || $AB_ORDER == AB || $AB_ORDER == BA ]] || { RES="REFUSED: AB_ORDER is AB or BA, not '$AB_ORDER'"; exit 64; }
+  for ((p = 1; p <= PAIRS; p++)); do
+    ord=${AB_ORDER:-$( (( $(od -An -N1 -tu1 /dev/urandom) % 2 )) && echo BA || echo AB)}
+    log "pair $p: order ${ord:0:1} then ${ord:1:1}"; echo "pair $p $ord" >>"$OUT/order.txt"
+    for a in ${ord:0:1} ${ord:1:1}; do
     [[ -n $STOPREQ ]] && exit 1
     [[ -e $OUT/lock-lost ]] && { RES="VOID: stopped before block $a$p ($(cat "$OUT/lock-lost"))"; exit 1; }
     ab_arm "$a" || exit 1

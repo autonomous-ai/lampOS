@@ -17,6 +17,7 @@ import glob
 import json
 import os
 import re
+import math
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,6 +195,40 @@ def rates(rows, exposure_s):
                                                     "per_hour_at_most": per(known + unknown)}}
 
 
+def sign_test(b, c):
+    """Exact two-sided sign test (McNemar's exact form) on b and c discordant lines; None with none."""
+    n = b + c
+    if not n:
+        return None
+    tail = sum(math.comb(n, k) for k in range(min(b, c) + 1)) / 2 ** n
+    return round(min(1.0, 2 * tail), 4)
+
+
+def paired(pair_results):
+    """#10173 (the PM's c7627503646 point 4): every scripted line plays in both arms of a pair, so compare per line.
+    A line meant for an answer counts for an arm when answered; a hold line (D, G) counts against an arm when
+    answered. Lines with an unknown outcome in either arm, or in one arm only, are counted apart, never guessed."""
+    out = {}
+    for kind in ("answer", "hold"):
+        out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0}
+    for a_result, b_result in pair_results:
+        def by_line(result):
+            return {(l["scene"], l.get("i"), l.get("role")): l for l in result.get("lines", [])}
+        a, b = by_line(a_result), by_line(b_result)
+        for key in set(a) | set(b):
+            la, lb = a.get(key), b.get(key)
+            kind = (la or lb).get("expect", "answer")
+            row = out["hold" if kind == "hold" else "answer"]
+            if la is None or lb is None or "unknown" in (la.get("outcome"), lb.get("outcome")):
+                row["unknown"] += 1
+                continue
+            ya, yb = la.get("outcome") == "answered", lb.get("outcome") == "answered"
+            row["both" if ya and yb else "neither" if not (ya or yb) else "a_only" if ya else "b_only"] += 1
+    for row in out.values():
+        row["p"] = sign_test(row["a_only"], row["b_only"])
+    return out
+
+
 def report(folder):
     arms, builds = {"A": {}, "B": {}}, set()
     for pair, arm, build, path in blocks(folder):
@@ -212,6 +247,7 @@ def report(folder):
            "A": arm_summary([arms["A"][p] for p in pairs]), "B": arm_summary([arms["B"][p] for p in pairs])}
     out["compare"] = bad_moments.compare([arms["A"][p][2]["bad_moments"] for p in pairs],
                                          [arms["B"][p][2]["bad_moments"] for p in pairs])
+    out["paired"] = paired([(arms["A"][p][2], arms["B"][p][2]) for p in pairs])
     out["installed"] = installed_build(folder)
     for arm, shas in arm_exes(folder).items():
         out[arm]["body_exe"] = shas
@@ -261,6 +297,11 @@ def text(r):
     extra = "".join(f", {k} {c[k]:.3g}" for k in ("ratio_at_least", "hours_for_hundredfold") if k in c)
     lines.append(f"compare (A baseline, B new): status {c['status']}, reason {c['reason']}, ratio {c['ratio']}, "
                  f"keep {c['keep']}, A total {c['baseline']['total']}, B total {c['new']['total']}{extra}")
+    for kind, what in (("answer", "lines meant for an answer, answered"), ("hold", "hold lines (D, G), answered (bad)")):
+        pr = (r.get("paired") or {}).get(kind)
+        if pr:
+            lines.append(f"paired per line, {what}: both {pr['both']}, neither {pr['neither']}, A only {pr['a_only']},"
+                         f" B only {pr['b_only']}, unknown {pr['unknown']}; sign test p {pr['p']}")
     return "\n".join(lines)
 
 

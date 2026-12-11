@@ -105,7 +105,7 @@ abart() { local d=$TOP/$1/art u=${2:-lamp-body}; AB_HEAD=$(abhead "${ARM:-9820}"
   ABSHA=$(shasum -a 256 "$d/$u" | cut -d' ' -f1); ZSHA=$(shasum -a 256 "$d/art.zip" | cut -d' ' -f1)
   cp "$d/art.zip" "$W/art.zip"; echo "$ABSHA" >"$W/ab-sha"
   printf 'completed\tsuccess\t%s\n' "$AB_HEAD" >"$W/gh-run"; printf 'lampos-arm64-%s\tfalse\tsha256:%s\n' "$AB_HEAD" "$ZSHA" >"$W/gh-art"; }
-kab() { local l=$1; shift; kit "$l" AB=1 AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${ABB-18407}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
+kab() { local l=$1; shift; kit "$l" AB=1 AB_ORDER="${ORDER-AB}" AB_ARM="${ARM:-9820}" DRY_AB_BUILD="${ABB-18407}" DRY_ART_PIN="${PIN:-$ZSHA}" DRY_AB_SHA="$ABSHA" DRY_RUNPY="$K/dry/run-stub.py" "$@"; }
 outd() { sed -n 's/.*; out \(.*\)$/\1/p' <<<"$R" | tail -n 1; }
 
 world ab lamp-0001; abart ab; kab lamp-0001; O=$(outd)
@@ -261,6 +261,12 @@ WBUILD=19817 world abc19 lamp-b028; ARM=core19817 abart abc19 lamp-voice; ARM=co
 check ab-core19817-all-scenes-no-switch 'has "GUARD ab-base: installed build 19817, arm B (#10230) is built on build 19817.s source: the two must match -> pass"' \
   'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '! grep -q "Environment=LAMP_" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
+WBUILD=19817 world abc19o lamp-b028; ARM=core19817 abart abc19o lamp-voice; ORDER=BA ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-order-b-first 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "^pair 1 BA$" "$O/order.txt"' \
+  '[[ $(grep -n "block B1" "$O/log.txt" | head -1 | cut -d: -f1) -lt $(grep -n "block A1" "$O/log.txt" | head -1 | cut -d: -f1) ]]' \
+  'grep -q "^paired per line, lines meant for an answer, answered: both [0-9]" "$O/ab-report.txt"'
+WBUILD=19817 world abc19r2 lamp-b028; ARM=core19817 abart abc19r2 lamp-voice; ORDER= ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-order-drawn 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '[[ $(grep -cE "^pair [12] (AB|BA)$" "$O/order.txt") == 2 ]]'
 WBUILD=19326 world abc19r lamp-b028; ARM=core19817 abart abc19r lamp-voice; ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-core19817-on-19326-refused 'has "GUARD ab-base: installed build 19326, arm B (#10230) is built on build 19817.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 # goal2b (10 Dec): goal2 + #10049 on 18765, the scene-D timer row; same switches, SCENES=D only.
