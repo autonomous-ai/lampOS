@@ -843,7 +843,11 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
         let mut engine = engine.looking_at_its_name(true);
         say_the_name(&mut engine, coordinator_called, true);
         tokio::time::sleep(Duration::from_millis(4_900)).await;
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete", "{name:?}");
+        assert_eq!(
+            turn(&mut engine).await.last().unwrap(),
+            "complete",
+            "{name:?}"
+        );
         assert!(asked(&alone).is_empty(), "{name:?}: answered");
     }
     // The question 3.5 s after the name: said by it and asked once.
