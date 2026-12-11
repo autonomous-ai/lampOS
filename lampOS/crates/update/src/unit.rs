@@ -292,7 +292,7 @@ mod tests {
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
     /// 22 Oct). Not `LAMP_NAMES`: it needs the eyes' who socket, which the
     /// generic eyes unit does not serve.
-    const WHO_IT_ANSWERS: [&str; 14] = [
+    const WHO_IT_ANSWERS: [&str; 13] = [
         "LAMP_BUS",
         "LAMP_BUS_AUDIO",
         "LAMP_ATTENTION",
@@ -306,7 +306,6 @@ mod tests {
         "LAMP_SHORT_SOUNDS",
         "LAMP_FAINT_HOLD_MS",
         "LAMP_WAIT_KEEPS_ANSWER",
-        "LAMP_BUSY_ENDS_SOONER",
     ];
 
     /// The clock and opening context need no per-lamp provider file: use
@@ -350,17 +349,14 @@ mod tests {
         // `LAMP_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
         // "For the services only").
         // A "Ma'am,"/"Sir," start said to a person needs `LAMP_NAME_SECOND_SIGN`'s
-        // second sign, which a moved lamp's voice does not carry either (#5233). A misheard first
-        // word said as a sentence is the name only on lamp-name's near hearing, which a moved
-        // lamp's voice does not carry either (#6078).
+        // second sign, which a moved lamp's voice does not carry either (#5233).
         // A line said_to_me holds is not the reply to the lamp's news only where said_to_me runs,
         // which a moved lamp's voice does not carry either (#8383).
         // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 13] = [
+        const NOT_THE_GROUP: [&str; 12] = [
             "LAMP_FIRST_OUTPUT",
             "LAMP_HEAD_TOUCH",
-            "LAMP_NAME_AS_A_SENTENCE",
             "LAMP_NAME_SAID_TO_A_PERSON",
             "LAMP_NEWS_REPLY_HEEDS_HELD",
             "LAMP_PROVIDER_PATIENCE",
