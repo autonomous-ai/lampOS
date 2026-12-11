@@ -4655,20 +4655,29 @@ gone ([switches.md](switches.md)). What happens:
      (whenever, if) I say X, <act>", or "when I say, X, <act>", past a
      greeting in its own clause ("good morning", "good night", "hello
      there") or the lamp's name. The act, past "just", "always", "then",
-     "only", "also", "simply", "please" or "from now on", must open with a
-     verb from `ACTS`, taken from the corpus's 35 "when I say" asks (read,
-     check, sum up, summarize, turn, flash, dim, brighten, play, show, look
-     up, find, search, count, list, make the, hum, fade, glow, set the
-     light, flicker, name), or "tell me" before a fetch (never before a
-     greeting, a kind word, a pronoun or "to": `TOLD_BACK`). Every other act
-     is the model's: "use shorter answers", "greet me", "say hi back",
-     "always call me boss", "remind me to …", "note that …". A `DOUBT` word
+     "only", "also", "simply", "please", "from now on" and a greeting word
+     ("okay"), must open with a verb from `ACTS`: from the corpus's 35 "when
+     I say" asks (read, check, sum up, summarize, turn, flash, dim,
+     brighten, play, show, look up, find, search, count, list, make the,
+     hum, fade, glow, set the light, flicker, name); head moves (nod, wave,
+     look at, shake, spin); light acts (change the light, set the lights,
+     switch off, switch on, switch the light(s), light up, pulse, and "make
+     it" before a colour); fetches (give me the, get me the, fetch); or
+     "tell me" before a fetch (never before a greeting, a kind word, a
+     pronoun, "to", "how" or "a compliment": `TOLD_BACK`). A read of their
+     memory or reminders ("read me my notes", "list my reminders") is a
+     fetch and forced. Never "name me/us" (`REFUSED`), nor an act holding
+     "celsius", "fahrenheit", "answer" or "answers" (`ANSWERING`). Every
+     other act is the model's: "use shorter answers", "give me shorter
+     answers", "switch to Spanish", "greet me", "say hi back", "always call
+     me boss", "remind me to …", "note that …", "set a timer …". A `DOUBT` word
      or a take-back in the act, a second sentence and a line heard with no
      comma are asked as before. Clock asks ("every morning, …") are never
      read here. Misses that fail safe (asked as before): other greetings
      before the opening, a `DOUBT` word inside the act ("stop the music",
      "make sure …", "…, not spam"), "keep the light bright", "tell me good
-     news". The journal does not keep the heard words, so whether speech to
+     news", "tell me how many …", "make it" before anything but a colour, a
+     bare "switch", a timer, and any verb not listed. The journal does not keep the heard words, so whether speech to
      text sets that comma off is unverified; a line heard without one is not
      forced. It acts only where `LAMP_MAKE_SKILL_ASKED` does. Round 1's line
      ends `standing=y` or `n` for every person's line, with the switch on or
