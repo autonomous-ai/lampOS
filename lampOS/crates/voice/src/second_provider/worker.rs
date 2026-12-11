@@ -4796,41 +4796,22 @@ pub fn serve(
     // A services write is the owner's only with their face seen saying its
     // line (`crate::services`): that reading is kept for it.
     engine = engine.keeping_sight_for_services(services_on);
-    // A known person's line no face was seen speaking, in their conversation
-    // going on with no other face in view, is carried as theirs (#4339,
-    // `LAMP_CONVERSATION_CARRIES=on`): only beside the scoping by sight above.
     // An earlier turn's calls are told before its words, so an action is
     // not learned as words alone (lamp build 9699).
     engine = engine.keeping_calls();
-    if std::env::var(crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT)
-        .is_ok_and(|value| value == "on")
     {
-        eprintln!(
-            "lamp-voice second: a known person's line no face was seen speaking, in their conversation going on with no other face in view, is told from that conversation, never memory's (LAMP_CONVERSATION_CARRIES)"
-        );
+        // A known person's line no face was seen speaking, in their
+        // conversation going on with no other face in view, is told from
+        // that conversation, never memory's (#4339).
         engine = engine.carrying_conversations(true);
         // A carried line's keep is held for the carried person's yes, their
         // face seen saying it (approved 30 Oct, the first builder's call on
         // #4508): never a read, forget or yes of its own.
-        if std::env::var(crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a carried line's keep waits for that person's yes, their face seen saying it (LAMP_CONVERSATION_CARRIED_SAVES)"
-            );
-            engine = engine.saving_carried(true);
-        }
+        engine = engine.saving_carried(true);
         // A line carried in full is read and kept as its person's, as a lone
         // known face's line is, forgets refused (the memory owner's decision
         // of 9 Nov): its keep written at once, not held for a yes.
-        if std::env::var(crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a carried line is read and kept as that person's, a keep written at once; no forget, correction or rule runs on it, and no yes but to a face rename held for them (LAMP_NAMES_RENAME_YES), never journalled (LAMP_CONVERSATION_CARRIED_MEMORY)"
-            );
-            engine = engine.reading_carried(true);
-        }
+        engine = engine.reading_carried(true);
         // A 0-word line that cut a line their own face was seen saying
         // answers its words in their scope (S1, 10 Nov rerun).
         if std::env::var(crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT)
@@ -7123,8 +7104,7 @@ pub fn serve(
                 Arc::new(move |request| asked.lock().ok()?.unclear(request)),
             );
         }
-        // With the carry, a silent face doesn't count
-        // (`LAMP_CONVERSATION_CARRIES_PAST_SILENT=on`, #4339, lamp-3e83 on
+        // With the carry, a silent face doesn't count (#4339, lamp-3e83 on
         // 30 Oct): no other face seen speaking a line and no other voice in
         // the conversation, the rule's own sign of another person kept for
         // the cut words' join (`Heeding::another_person`), stand for no
@@ -7132,7 +7112,7 @@ pub fn serve(
         // same-voice check runs (`hears`, the Reviewer-lead's P2 on #4610):
         // without either, nothing would show another voice, so the carry
         // stays as it is.
-        if crate::second_provider::carries_past_silent_from_environment() {
+        if crate::second_provider::carries_past_silent() {
             let keeps = heeding
                 .lock()
                 .is_ok_and(|heeding| heeding.keeps_line_rooms_now());
@@ -18355,15 +18335,11 @@ fn keep_scoped(
         keep_out_scoped(lease, carried_journal_on());
     }
     // A carried line keeps its person's memory conversation going, never
-    // journalled (`LAMP_CARRIED_LINES_KEEP_TALK`).
+    // journalled (lamp-06c1, 5 Nov).
     if let Some(lease) = lease
         && let Some(person) = lease.carried_for()
     {
-        crate::remember::carried_line(
-            lease.key().request,
-            person,
-            crate::second_provider::carried_lines_keep_talk(),
-        );
+        crate::remember::carried_line(lease.key().request, person);
     }
     let now = Instant::now();
     match event {

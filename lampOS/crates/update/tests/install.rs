@@ -3909,90 +3909,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
     }
 }
 
-/// Within a conversation going on, a known person's line no face was seen
-/// speaking stays theirs to be told from (`LAMP_CONVERSATION_CARRIES`, #4339),
-/// beside the scope by sight it acts with: on lamp-3e83 on 29 Oct one such
-/// line dropped to the room's and the lamp asked its question again.
-#[test]
-fn the_product_carries_a_conversation_through_an_unseen_line() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line's keep waits for that person's seen yes
-/// (`LAMP_CONVERSATION_CARRIED_SAVES`, #4339, approved 30 Oct; #4508),
-/// beside the carry and the scope by sight it acts with: "we booked the Pine
-/// Hill Hotel" said with the face slipped was lost ("I can't save that just
-/// now").
-#[test]
-fn the_product_saves_a_carried_line_into_its_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_SAVES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A silent face doesn't count against a carry
-/// (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`, #4339): on lamp-3e83 on 30 Oct the
-/// known face was in all 30 looks of a line and alone in none, so 4 lines
-/// carried while one conversation split in two.
-#[test]
-fn the_product_carries_a_conversation_past_a_silent_face() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_JOIN_CUT_WORDS=on",
-        "Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A carried line keeps the person's memory conversation going
-/// (`LAMP_CARRIED_LINES_KEEP_TALK`), beside the carry it acts with: on
-/// lamp-06c1 on 5 Nov about 97 s of carried lines let the writer's
-/// conversation idle out mid-talk and its earlier piece was dropped.
-#[test]
-fn the_product_keeps_a_talk_going_through_carried_lines() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_CONVERSATION_CARRIES=on",
-        "Environment=LAMP_CARRIED_LINES_KEEP_TALK=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
 /// The lamp's name at a line's start is dated from the line's usual start,
 /// not the soft start's lead (`LAMP_NAME_START_USUAL`, #4226), which only
 /// matters with soft starts on: #5234's 3+3 on lamp-c0a4 (4 Nov) held no
@@ -4526,10 +4442,9 @@ fn the_energy_level_is_on_in_every_product_part_that_reads_it() {
     }
 }
 
-/// A lone known face's line is told and read as theirs, and a carried line
-/// recalls and keeps as its person's, never forgets (the memory owner's call,
-/// switched on 10 Nov after lamp-3e83 answered its known person from the
-/// room's memory).
+/// A lone known face's line is told and read as theirs (the memory owner's
+/// call, switched on 10 Nov after lamp-3e83 answered its known person from
+/// the room's memory); a carried line always is.
 #[test]
 fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
     let voice = install::PRODUCT
@@ -4540,7 +4455,6 @@ fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
     let service = section(voice, "Service");
     for switch in [
         "Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on",
-        "Environment=LAMP_CONVERSATION_CARRIED_MEMORY=on",
     ] {
         assert!(service.contains(&switch), "the voice lacks {switch}");
     }
