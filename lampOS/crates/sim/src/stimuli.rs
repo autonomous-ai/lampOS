@@ -293,7 +293,11 @@ fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
     static WRITES: AtomicU64 = AtomicU64::new(0);
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
     let part = dir.join(format!(".{file}.{}.{n}", std::process::id()));
-    std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, dir.join(file)))
+    std::fs::write(&part, text)
+        .and_then(|()| std::fs::rename(&part, dir.join(file)))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
 }
 
 /// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what

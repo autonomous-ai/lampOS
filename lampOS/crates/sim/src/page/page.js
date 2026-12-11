@@ -11,6 +11,8 @@ if (location.hash.length > 1) sessionStorage.setItem('lamp-token', location.hash
 history.replaceState(null, '', location.pathname);
 const token = sessionStorage.getItem('lamp-token') ?? '';
 
+if (element('mirror')) element('happen').open = false;
+
 let socket;
 let speaking = false;
 let playing = null; // the clip being played
@@ -72,7 +74,7 @@ const off = (what) => localStorage.getItem(`lamp-off-${what}`) === '1';
 const keep = (what, on) => { if (on) localStorage.removeItem(`lamp-off-${what}`); else localStorage.setItem(`lamp-off-${what}`, '1'); };
 // A browser plays nothing before a click or a key in the page, so until then the lamp's voice stays where it was.
 const clicked = () => navigator.userActivation?.hasBeenActive ?? true;
-const hint = () => { element('hint').textContent = !speaking && !off('speaker') && !clicked() ? 'Click anywhere to hear the lamp.' : ''; };
+const hint = () => { element('hint').textContent = !speaking && !off('speaker') && !clicked() ? 'Click here to hear the lamp.' : ''; };
 
 const speakerOn = async () => {
   const answer = await audio.speaker();
@@ -190,6 +192,7 @@ socket.onmessage = (event) => {
     element('speaker').disabled = false;
     element('mic').disabled = false;
     element('camera').disabled = false;
+    element('room').disabled = false;
     turnOn();
     element('room').disabled = false;
   } else if (message.type === 'say') line(message);
