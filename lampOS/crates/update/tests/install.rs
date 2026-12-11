@@ -3904,7 +3904,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
         "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
     ] {
@@ -3997,7 +3996,6 @@ fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking(
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
         "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
@@ -4019,13 +4017,8 @@ fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-        "Environment=LAMP_JOIN_CUT_WORDS=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_JOIN_CUT_WORDS=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// A one-face line's reminder reads are its person's own and the room's
@@ -4041,35 +4034,8 @@ fn the_product_lets_a_one_face_line_hear_its_persons_reminders() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_ONE_FACE_REMINDERS=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A line narrowed to the room for want of a face seen speaking it is still
-/// told the person's name, only that, when their own known face was the one
-/// face in view and no other voice was heard (always, beside these):
-/// on lamp-06c1 on 5 Nov the test face alone in 11 of 11 looks, read still
-/// in 6, had no name. The memory owner's call, 5 Nov ("the 'talking'
-/// detection is not trustable"), the risk accepted for the memory hits.
-/// Beside the sight scoping and the one-face rule it acts with.
-#[test]
-fn the_product_names_a_lone_known_face_by_the_one_face_count() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_PERSON_SCOPE_SEEN=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=LAMP_ONE_FACE_REMINDERS=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// A quiet keep counts as a known person's own when their face is the only
@@ -4139,7 +4105,6 @@ fn the_product_counts_only_faces_at_the_desk() {
     for line in [
         "Environment=LAMP_FACES_AT_DESK_ONLY=on",
         "Environment=LAMP_PERSON_NAME_BY_DEFAULT=on",
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }

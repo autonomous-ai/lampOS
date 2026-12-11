@@ -205,8 +205,8 @@ Environment=LAMP_NOT_FOR_ME_WORDS=on
 # a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
 # dropped 5/5 with it off; name 2/2, face 3/3, quiet room 3/3 still cut it (2 Nov).
 Environment=LAMP_OWN_LINE_OVER_TALK=on
-# The weather for any place and day. A known face's name is told beside LAMP_PERSON_SCOPE_SEEN, which binds a
-# turn to the person seen speaking it (reviewer-two's condition on #3371).
+# The weather for any place and day. A known face's name is told only on a line bound to the person seen speaking it
+# (reviewer-two's condition on #3371).
 Environment=LAMP_SECOND_WEATHER=on
 # LAMP_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=LAMP_SECOND_MEMORY_HITS=on
@@ -476,12 +476,6 @@ Environment=LAMP_REMINDERS_ASKED=on
 Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov
 Environment=LAMP_TOLD_WHEN_ASKED=on
-# A line is a known person's only when their own face was seen speaking it, else the room's (#3437, reviewer-three's
-# P1 and P2 on #3435): so what the memory keeps without being asked, and "forget everything about me", reach only
-# the person who said it.
-Environment=LAMP_PERSON_SCOPE_SEEN=on
-# LAMP_PERSON_SCOPE_ONE_FACE: its why and rules are its row in docs/switches.md (#3997, #4584).
-Environment=LAMP_PERSON_SCOPE_ONE_FACE=on
 # LAMP_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_ONE_FACE_REMINDERS=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
