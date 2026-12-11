@@ -4824,37 +4824,8 @@ pub fn serve(
         LAMP_LINES_TOLD.store(true, std::sync::atomic::Ordering::Release);
     }
     // An earlier turn's calls are told before its words, so an action is
-    // not learned as words alone (`LAMP_HISTORY_KEEPS_CALLS=on`).
-    let keeps_calls = std::env::var(crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT)
-        .is_ok_and(|value| value == "on");
-    if keeps_calls {
-        eprintln!(
-            "lamp-voice second: the functions an earlier turn ran are told with its words in the chat's history (LAMP_HISTORY_KEEPS_CALLS)"
-        );
-        HISTORY_KEEPS_CALLS.store(true, std::sync::atomic::Ordering::Release);
-    }
-    engine = engine.keeping_calls(keeps_calls);
-    // The exchanges a stored running note holds are told in it alone, not
-    // again as the thread's lines and history (#6218,
-    // `LAMP_HISTORY_AFTER_NOTE=on`).
-    if std::env::var(crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT)
-        .is_ok_and(|value| value == "on")
-    {
-        eprintln!(
-            "lamp-voice second: the exchanges a stored running note holds are told in it alone, not again as history (LAMP_HISTORY_AFTER_NOTE)"
-        );
-        HISTORY_AFTER_NOTE.store(true, std::sync::atomic::Ordering::Release);
-    }
-    // A recent exchange told as a history message is not told again in the
-    // thread's text (`LAMP_HISTORY_SAID_ONCE=on`, #6218).
-    if std::env::var(crate::second_provider::HISTORY_SAID_ONCE_ENVIRONMENT)
-        .is_ok_and(|value| value == "on")
-    {
-        eprintln!(
-            "lamp-voice second: each recent exchange is told once, as a history message, and left out of the thread's text (LAMP_HISTORY_SAID_ONCE)"
-        );
-        HISTORY_SAID_ONCE.store(true, std::sync::atomic::Ordering::Release);
-    }
+    // not learned as words alone (lamp build 9699).
+    engine = engine.keeping_calls();
     if std::env::var(crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT)
         .is_ok_and(|value| value == "on")
     {
@@ -7345,8 +7316,7 @@ pub fn serve(
     }
     // Whether the body moves now, for a history that kept a move refused
     // while it was down (#8640, `MOVES_AGAIN_NOTE`).
-    if keeps_calls
-        && let Some(bus) = files
+    if let Some(bus) = files
             .bus_root
             .as_deref()
             .and_then(|root| lamp_bus::Bus::new(root).ok())
@@ -17784,28 +17754,8 @@ pub(crate) fn thread_and_history(
             lines: ROOM_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
             lamps: LAMP_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
         },
-        HISTORY_AFTER_NOTE.load(std::sync::atomic::Ordering::Acquire),
-        HISTORY_SAID_ONCE.load(std::sync::atomic::Ordering::Acquire),
     )
 }
-
-/// `LAMP_HISTORY_SAID_ONCE=on` (#6218), set once as the worker starts
-/// ([`serve`]): an exchange told as a history message is left out of the
-/// thread text of the same request
-/// ([`crate::thread::Thread::recall_for_leaving_out`]), so each recent
-/// exchange reaches the model once, not twice.
-pub(crate) static HISTORY_SAID_ONCE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// `LAMP_HISTORY_AFTER_NOTE=on` (#6218), set once as the worker starts
-/// ([`serve`]): the exchanges the scope's running note holds, once a job
-/// that gave them had that note kept (`crate::thread::Thread::folded`),
-/// are left out of the thread's lines and the history (their kept calls
-/// with them) of a turn told that note, so the same talk is not told
-/// twice. A turn told no note, or a note of another lineage, is told
-/// every exchange as before.
-pub(crate) static HISTORY_AFTER_NOTE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// `LAMP_CONVERSATION_ROOM_LINES_TOLD=on` (#4339), set once as the worker
 /// starts ([`serve`]): a person's turn is also given the room's exchanges of
@@ -17831,10 +17781,11 @@ pub(crate) const SAID_IN_THE_ROOM: &str = "(said in the room)";
 /// person's history (`whose` some) then takes the room's exchanges of the
 /// same conversation too, marked; the thread's text and the running
 /// summary stay the scope's own, and a turn of the room's is told only
-/// the room's, as ever. With `after_note` as [`HISTORY_AFTER_NOTE`], the
-/// exchanges the running note told here holds are left out of both. With
-/// `said_once` as [`HISTORY_SAID_ONCE`], the thread's text also leaves out
-/// the exchanges the history tells. In memory, under the thread's one
+/// the room's, as ever. The exchanges the running note told here holds
+/// (`crate::thread::Thread::folded`, #6218) are left out of both, and the
+/// thread's text also leaves out the exchanges the history tells
+/// ([`crate::thread::Thread::recall_for_leaving_out`]), so each recent
+/// exchange reaches the model once. In memory, under the thread's one
 /// lock: no new read on the reply's path.
 fn thread_and_history_told(
     used: usize,
@@ -17842,25 +17793,16 @@ fn thread_and_history_told(
     whose: Option<&str>,
     withheld: Option<&str>,
     room_lines: impl Into<crate::thread::RoomTold>,
-    after_note: bool,
-    said_once: bool,
 ) -> (String, Vec<Message>) {
+    // The lineage of the note told: none when none is, so nothing is left
+    // out for it.
     thread_and_history_summed(
         used,
         file,
         whose,
         withheld,
         room_lines,
-        said_once,
-        |whose, now, room| {
-            // The lineage of the note told (`LAMP_HISTORY_AFTER_NOTE`):
-            // none when none is, so nothing is left out for it.
-            if after_note {
-                crate::conversation_summary::told_with_lineage(whose, now, room)
-            } else {
-                (crate::conversation_summary::told(whose, now, room), None)
-            }
-        },
+        crate::conversation_summary::told_with_lineage,
     )
 }
 
@@ -17895,7 +17837,6 @@ fn thread_and_history_summed(
     whose: Option<&str>,
     withheld: Option<&str>,
     room_lines: impl Into<crate::thread::RoomTold>,
-    said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
     thread_and_history_in(
@@ -17904,7 +17845,6 @@ fn thread_and_history_summed(
         whose,
         withheld,
         room_lines,
-        said_once,
         summary,
     )
 }
@@ -17916,7 +17856,6 @@ fn thread_and_history_in(
     whose: Option<&str>,
     withheld: Option<&str>,
     room_lines: impl Into<crate::thread::RoomTold>,
-    said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
     let room_lines: crate::thread::RoomTold = room_lines.into();
@@ -17943,23 +17882,17 @@ fn thread_and_history_in(
             _ => thread.recent_after_note(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
         };
         // The exchanges the history tells, picked as it picks them (the
-        // note's left out already), left out of the thread's text
-        // (`LAMP_HISTORY_SAID_ONCE`); off, the text is the scope's recall
-        // less the note's, as before.
-        let told = if said_once {
-            match whose {
-                Some(person) if room_lines.lines || room_lines.lamps => thread.recent_picks_told(
-                    person,
-                    now,
-                    HISTORY_WITHIN,
-                    HISTORY_EXCHANGES,
-                    note,
-                    room_lines,
-                ),
-                _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
-            }
-        } else {
-            Vec::new()
+        // note's left out already), left out of the thread's text (#6218).
+        let told = match whose {
+            Some(person) if room_lines.lines || room_lines.lamps => thread.recent_picks_told(
+                person,
+                now,
+                HISTORY_WITHIN,
+                HISTORY_EXCHANGES,
+                note,
+                room_lines,
+            ),
+            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
         };
         (
             thread.recall_for_leaving_out(whose, now, room, note, &told),
@@ -18006,7 +17939,6 @@ fn thread_and_history_in(
         summary + &thread,
         history_told(
             recent,
-            HISTORY_KEEPS_CALLS.load(std::sync::atomic::Ordering::Acquire),
             BODY_MOVES.load(std::sync::atomic::Ordering::Acquire),
         ),
     )
@@ -18016,7 +17948,7 @@ fn thread_and_history_in(
 /// (`lamp_skills::body_down`, #6834): `lamp/health` said within 15 s with
 /// the body neither missing nor at error or stale, and `body/limits`, if
 /// said within 30 s, not saying it can't stand. Read every second by
-/// [`body_task`] (`LAMP_HISTORY_KEEPS_CALLS=on` and the bus); false while
+/// [`body_task`] (with the bus); false while
 /// unread or unknown, so [`MOVES_AGAIN_NOTE`](crate::second_provider::MOVES_AGAIN_NOTE)
 /// is told only when the body is known to be up.
 pub(crate) static BODY_MOVES: std::sync::atomic::AtomicBool =
@@ -18082,11 +18014,7 @@ async fn body_task(bus: lamp_bus::Bus) {
 /// as the move-then notes are: the row's next run still got 0 of 10, the
 /// model answering "my arm and head are stuck" with nothing telling it the
 /// body was back.
-fn history_told(
-    recent: Vec<crate::thread::Recent>,
-    keeps_calls: bool,
-    moves_now: bool,
-) -> Vec<Message> {
+fn history_told(recent: Vec<crate::thread::Recent>, moves_now: bool) -> Vec<Message> {
     use crate::second_provider::{
         COULD_NOT_MOVE_THEN, FAILED_THEN, MOVE_THEN_NOTE, MOVES_AGAIN_NOTE,
     };
@@ -18103,8 +18031,8 @@ fn history_told(
             let ran = exchange.calls.iter().any(|call| {
                 call.result != Some(FAILED_THEN) && call.result != Some(COULD_NOT_MOVE_THEN)
             });
-            let mut told = messages_told(exchange, keeps_calls);
-            if keeps_calls && down && words_only {
+            let mut told = messages_told(exchange);
+            if down && words_only {
                 told.push(Message::system(MOVE_THEN_NOTE.to_owned()));
             }
             down = refused || (down && !ran);
@@ -18112,7 +18040,7 @@ fn history_told(
             told
         })
         .collect();
-    if keeps_calls && was_down && moves_now {
+    if was_down && moves_now {
         told.push(Message::system(MOVES_AGAIN_NOTE.to_owned()));
     }
     told
@@ -18273,35 +18201,26 @@ pub(super) fn keep_heard(
 /// the lamp's.
 #[cfg(test)]
 fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
-    messages_told(
-        exchange,
-        HISTORY_KEEPS_CALLS.load(std::sync::atomic::Ordering::Acquire),
-    )
+    messages_told(exchange)
 }
 
 /// [`messages`], with the functions its turn ran told before the lamp's
-/// words when `keeps_calls` ([`HISTORY_KEEPS_CALLS`]).
-fn messages_told(exchange: crate::thread::Recent, keeps_calls: bool) -> Vec<Message> {
+/// words ([`messages_marked`]).
+fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
     let cut = crate::cut_in_told::cut_here(exchange.cut);
-    messages_marked(exchange, cut, keeps_calls)
+    messages_marked(exchange, cut)
 }
-
-/// `LAMP_HISTORY_KEEPS_CALLS=on`, set once as the worker starts ([`serve`]):
-/// an earlier turn that ran functions is told as it went, its calls and
-/// then its words ([`messages_marked`]), not as words alone. Lamp build 9699:
-/// "Lamp, you're a bit loud." answered "Turning myself down a step." with no
-/// `volume_down` call, 4 of 14 action lines, and nothing changed; the
-/// history the model copied showed every earlier action as an ask answered
-/// in words only.
-pub(crate) static HISTORY_KEEPS_CALLS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// What a kept call is answered in the history: its result was not kept,
 /// and nothing in it is made up.
 pub(crate) const KEPT_CALL_RESULT: &str = "(done earlier; its result was not kept)";
 
 /// [`messages`], with `cut` told right after the lamp's words when given.
-/// With `keeps_calls`, an exchange whose turn ran functions has them before
+/// An exchange whose turn ran functions is told as it went, its calls and
+/// then its words, not as words alone (lamp build 9699: "Lamp, you're a
+/// bit loud." answered "Turning myself down a step." with no `volume_down`
+/// call, 4 of 14 action lines, the history the model copied showing every
+/// earlier action as an ask answered in words only). Its calls come before
 /// the lamp's words: an assistant message with the calls (each with the
 /// arguments it was kept with, `second_provider::kept_args`; no words),
 /// each call's result as [`KEPT_CALL_RESULT`], or a service write's status
@@ -18313,7 +18232,6 @@ pub(crate) const KEPT_CALL_RESULT: &str = "(done earlier; its result was not kep
 fn messages_marked(
     mut exchange: crate::thread::Recent,
     cut: Option<&str>,
-    keeps_calls: bool,
 ) -> Vec<Message> {
     let mut messages = Vec::with_capacity(3);
     if let Some(written) = exchange.written {
@@ -18342,14 +18260,14 @@ fn messages_marked(
     let (moved, failed): (Vec<_>, Vec<_>) = failed
         .into_iter()
         .partition(|call| call.result == Some(crate::second_provider::COULD_NOT_MOVE_THEN));
-    let failed_note = (keeps_calls && !failed.is_empty()).then(|| {
+    let failed_note = (!failed.is_empty()).then(|| {
         let names: Vec<&str> = failed.iter().map(|call| call.name.as_str()).collect();
         crate::second_provider::failed_then_note(&names)
     });
-    let moved_note = (keeps_calls && !moved.is_empty())
+    let moved_note = (!moved.is_empty())
         .then(|| crate::second_provider::MOVE_THEN_NOTE.to_owned());
     exchange.calls = calls;
-    if keeps_calls && !exchange.calls.is_empty() {
+    if !exchange.calls.is_empty() {
         let results: Vec<&str> = exchange
             .calls
             .iter()
@@ -28547,7 +28465,7 @@ mod tests {
                 .cloned()
                 .collect()
         };
-        let (_, theirs) = thread_and_history_told(0, None, Some(&a), None, true, false, false);
+        let (_, theirs) = thread_and_history_told(0, None, Some(&a), None, true);
         assert_eq!(
             users(&theirs),
             [
@@ -28557,18 +28475,18 @@ mod tests {
             ],
             "A's turn: the room's line among A's, marked"
         );
-        let (_, rooms) = thread_and_history_told(0, None, None, None, true, false, false);
+        let (_, rooms) = thread_and_history_told(0, None, None, None, true);
         assert_eq!(
             users(&rooms),
             [Message::user("Can you look it up?")],
             "the room's turn: never A's"
         );
-        let (_, others) = thread_and_history_told(0, None, Some(&b), None, true, false, false);
+        let (_, others) = thread_and_history_told(0, None, Some(&b), None, true);
         assert!(
             others.is_empty(),
             "B's turn: neither A's nor A's conversation's"
         );
-        let (_, off) = thread_and_history_told(0, None, Some(&a), None, false, false, false);
+        let (_, off) = thread_and_history_told(0, None, Some(&a), None, false);
         assert_eq!(
             users(&off),
             [
@@ -28578,7 +28496,7 @@ mod tests {
             "off: A's alone"
         );
         crate::thread::THREAD.lock().unwrap().forget();
-        let (_, forgotten) = thread_and_history_told(0, None, Some(&a), None, true, false, false);
+        let (_, forgotten) = thread_and_history_told(0, None, Some(&a), None, true);
         assert!(forgotten.is_empty(), "a forget drops the room's lines too");
     }
 
@@ -28645,7 +28563,7 @@ mod tests {
             lines: true,
             lamps: true,
         };
-        let (_, told) = thread_and_history_told(0, None, Some(&owner), None, both, false, false);
+        let (_, told) = thread_and_history_told(0, None, Some(&owner), None, both);
         for (_, note, words, _) in said {
             let at = told
                 .iter()
@@ -28663,12 +28581,12 @@ mod tests {
                 .contains("Ann's private answer."),
             "another person's own line is never told"
         );
-        let (_, before) = thread_and_history_told(0, None, Some(&owner), None, true, false, false);
+        let (_, before) = thread_and_history_told(0, None, Some(&owner), None, true);
         assert!(
             before.is_empty(),
             "the room's conversation lines alone: none"
         );
-        let (_, rooms) = thread_and_history_told(0, None, None, None, false, false, false);
+        let (_, rooms) = thread_and_history_told(0, None, None, None, false);
         assert!(
             rooms
                 .iter()
@@ -28752,40 +28670,34 @@ mod tests {
             }
             panic!("the note was never kept");
         };
-        let off = || thread_and_history_told(0, None, Some(&tom), None, false, false, false);
-        let on = || thread_and_history_told(0, None, Some(&tom), None, false, true, false);
-        let off_folded = told_with(None, true, &off);
-        let off_unfolded = told_with(None, false, &off);
-        assert_eq!(off_folded, off_unfolded, "off: byte for byte as before");
-        let on_unfolded = told_with(None, false, &on);
-        assert_eq!(on_unfolded, off_unfolded, "nothing folded: as before");
-        let on_folded = told_with(None, true, &on);
-        let (text, history) = &on_folded;
+        // The exchanges a kept note holds leave both the thread's text and
+        // the history, and the thread's text leaves out those the history
+        // tells: the note alone, each exchange told once.
+        let told = || thread_and_history_told(0, None, Some(&tom), None, false);
+        let unfolded = told_with(None, false, &told);
+        let folded = told_with(None, true, &told);
+        let (text, history) = &folded;
         let history_text = serde_json::to_string(history).unwrap();
-        assert!(text.contains("Earlier in this conversation"), "{text}");
         assert!(text.contains("NOTE-HOLDS"), "{text}");
+        assert!(!text.contains("question"), "{text}");
         for request in 1..=7 {
             let line = format!("question {request:02}");
-            assert!(!text.contains(&line), "{line} in {text}");
             assert!(!history_text.contains(&line), "{line} in {history_text}");
         }
         for request in 8..=12 {
             let line = format!("question {request:02}");
-            assert!(text.contains(&line), "{line} not in {text}");
             assert!(history_text.contains(&line), "{line} not in {history_text}");
         }
         assert_eq!(history.len(), 10, "five exchanges, two messages each");
         println!(
-            "LAMP_HISTORY_AFTER_NOTE: 12 exchanges, 7 folded: off {} bytes, on {} bytes, {} saved",
-            sized(&off_folded),
-            sized(&on_folded),
-            sized(&off_folded) - sized(&on_folded)
+            "#6218: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
+            sized(&folded),
+            sized(&unfolded)
         );
         // The room's lines told: the room's line at 3, among Tom's folded
         // ones, stays, marked; Tom's folded ones leave.
-        let rooms_on = || thread_and_history_told(0, None, Some(&tom), None, true, true, false);
-        let rooms_off = || thread_and_history_told(0, None, Some(&tom), None, true, false, false);
-        let (_, rooms) = told_with(Some(3), true, &rooms_on);
+        let rooms = || thread_and_history_told(0, None, Some(&tom), None, true);
+        let (rooms_text_told, rooms) = told_with(Some(3), true, &rooms);
         let rooms_text = serde_json::to_string(&rooms).unwrap();
         assert!(
             rooms_text.contains(&format!("{SAID_IN_THE_ROOM} Tom asks question 03?")),
@@ -28799,29 +28711,7 @@ mod tests {
             let line = format!("question {request:02}");
             assert!(rooms_text.contains(&line), "{line} not in {rooms_text}");
         }
-        assert_eq!(
-            told_with(Some(3), true, &rooms_off),
-            told_with(Some(3), false, &rooms_off),
-            "off with the room's lines: as before"
-        );
-        // With `LAMP_HISTORY_SAID_ONCE` on too: the history is the same, and
-        // the thread's text leaves out both the folded exchanges and those
-        // the history tells, so it is the note alone, each exchange told
-        // once, with the room's lines or without.
-        let both = || thread_and_history_told(0, None, Some(&tom), None, false, true, true);
-        let (both_text, both_history) = told_with(None, true, &both);
-        assert_eq!(both_history, on_folded.1, "the history is the same");
-        assert!(both_text.contains("NOTE-HOLDS"), "{both_text}");
-        assert!(!both_text.contains("question"), "{both_text}");
-        assert!(on_folded.0.starts_with(&both_text) && on_folded.0.len() > both_text.len());
-        let rooms_both = || thread_and_history_told(0, None, Some(&tom), None, true, true, true);
-        let (rooms_both_text, rooms_both_history) = told_with(Some(3), true, &rooms_both);
-        assert_eq!(
-            serde_json::to_string(&rooms_both_history).unwrap(),
-            rooms_text,
-            "the room's lines: the history is the same"
-        );
-        assert!(!rooms_both_text.contains("question"), "{rooms_both_text}");
+        assert!(!rooms_text_told.contains("question"), "{rooms_text_told}");
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
@@ -28897,7 +28787,7 @@ mod tests {
                 now,
             );
         }
-        let _ = thread_and_history_summed(0, None, None, None, false, true, no_summary);
+        let _ = thread_and_history_summed(0, None, None, None, false, no_summary);
         let history: Vec<Message> = crate::thread::THREAD
             .lock()
             .unwrap()
@@ -28909,7 +28799,7 @@ mod tests {
                 None,
             )
             .into_iter()
-            .flat_map(|exchange| messages_told(exchange, true))
+            .flat_map(|exchange| messages_told(exchange))
             .collect();
         let told = history_text(&history);
         assert!(told.contains(crate::agent_tasks::CONFIRM), "{told}");
@@ -28935,52 +28825,20 @@ mod tests {
                 None,
                 Some(&a),
                 None,
-                false,
-                false,
+                true,
                 no_summary,
             )
             .0
         };
         assert_eq!(told(false), "");
-        let expected = crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .recall_for(Some(&a), Instant::now(), SECOND_TOLD_BYTES)
-            .unwrap();
-        assert_eq!(told(true), expected);
-        assert!(expected.contains("Question 8 from A?"));
+        // The room's lines take six of the history's twelve, so A's two
+        // oldest exchanges are told in the thread's text.
+        let told = told(true);
+        assert!(told.contains("Person: Question 1 from A?\n"), "{told}");
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// `LAMP_HISTORY_SAID_ONCE` off (#6218): the thread's text is the
-    /// scope's whole recall, byte for byte as before, the history's
-    /// exchanges among it.
-    #[test]
-    fn history_said_once_off_tells_the_thread_whole() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let a = crate::remember::person_id("A");
-        said_once_thread(&a);
-        let expected = crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .recall_for(Some(&a), Instant::now(), lamp_gemini::MAX_INSTRUCTION_BYTES)
-            .unwrap();
-        for room_lines in [false, true] {
-            let (thread, history) =
-                thread_and_history_summed(0, None, Some(&a), None, room_lines, false, no_summary);
-            assert_eq!(thread, expected, "room lines {room_lines}");
-            assert!(
-                history_text(&history).contains("Question 8 from A?"),
-                "room lines {room_lines}"
-            );
-        }
-        for n in 1..=8 {
-            assert!(expected.contains(&format!("Person: Question {n} from A?\n")));
-        }
-        crate::thread::THREAD.lock().unwrap().forget();
-    }
-
-    /// `LAMP_HISTORY_SAID_ONCE` on (#6218): with the room's lines taking
+    /// Each exchange told once (#6218): with the room's lines taking
     /// six of the history's twelve, A's two oldest exchanges are told only
     /// in the thread's text, and the six newest only as messages.
     #[test]
@@ -28988,9 +28846,8 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let a = crate::remember::person_id("A");
         said_once_thread(&a);
-        let (off, _) = thread_and_history_summed(0, None, Some(&a), None, true, false, no_summary);
         let (thread, history) =
-            thread_and_history_summed(0, None, Some(&a), None, true, true, no_summary);
+            thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
         let history = history_text(&history);
         for n in 1..=2 {
             let question = format!("Question {n} from A?");
@@ -29009,15 +28866,10 @@ mod tests {
         assert!(history.contains("Room question 14?"));
         // The note stays the one for the newest exchange: the talk is going on.
         assert!(thread.starts_with("\n\nA moment ago\n"));
-        eprintln!(
-            "history said once, room lines: thread text {} bytes off, {} on",
-            off.len(),
-            thread.len()
-        );
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// `LAMP_HISTORY_SAID_ONCE` on (#6218): every exchange of the scope is
+    /// Each exchange told once (#6218): every exchange of the scope is
     /// told as a message, so no thread text is told; the running summary
     /// still is. Twelve exchanges of a long talk's length.
     #[test]
@@ -29043,43 +28895,27 @@ mod tests {
             }
         }
         let summary = "\n\nEarlier in this conversation\nThey are reading a novel.\n";
-        let summed = |said_once| {
-            thread_and_history_summed(0, None, Some(&a), None, false, said_once, |_, _, _| {
+        let (on, on_history) =
+            thread_and_history_summed(0, None, Some(&a), None, false, |_, _, _| {
                 (summary.to_owned(), None)
-            })
-        };
-        let (off, off_history) = summed(false);
-        let (on, on_history) = summed(true);
+            });
         assert_eq!(on, summary, "no thread text, the summary kept");
-        assert!(off.starts_with(summary) && off.len() > summary.len());
-        assert_eq!(
-            history_text(&on_history),
-            history_text(&off_history),
-            "the history is the same"
-        );
         assert_eq!(on_history.len(), HISTORY_EXCHANGES * 2);
-        eprintln!(
-            "history said once, {HISTORY_EXCHANGES} recent exchanges: system message's thread part {} bytes off, {} on ({} saved); history {} bytes either way",
-            off.len(),
-            on.len(),
-            off.len() - on.len(),
-            history_text(&on_history).len()
-        );
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// `LAMP_HISTORY_SAID_ONCE` on (#6218): the owner's name withheld is
-    /// taken out of the lamp's words in what is left of the thread's text,
-    /// and of the history's, as with it off.
+    /// Each exchange told once (#6218): the owner's name withheld is taken
+    /// out of the lamp's words in what is left of the thread's text, and of
+    /// the history's.
     #[test]
     fn history_said_once_still_withholds_the_name() {
         let _one = crate::provider_worker::tests::one_thread();
         let a = crate::remember::person_id("A");
         said_once_thread(&a);
         let (thread, history) =
-            thread_and_history_summed(0, None, Some(&a), Some("Minh"), true, true, no_summary);
+            thread_and_history_summed(0, None, Some(&a), Some("Minh"), true, no_summary);
         let (unwithheld, _) =
-            thread_and_history_summed(0, None, Some(&a), None, true, true, no_summary);
+            thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
         assert!(unwithheld.contains("Minh"));
         assert!(thread.contains("You: Answer 1 for you"));
         assert!(!thread.contains("Minh"), "{thread}");
@@ -29106,7 +28942,7 @@ mod tests {
         };
         let here = crate::cut_in_told::CUT_HERE;
         assert_eq!(
-            messages_marked(story(true), Some(here), false),
+            messages_marked(story(true), Some(here)),
             [
                 Message::user("Tell me a story."),
                 Message::assistant(format!(
@@ -29116,19 +28952,19 @@ mod tests {
                 Message::system(here),
             ]
         );
-        assert_eq!(messages_marked(story(true), None, false).len(), 2);
+        assert_eq!(messages_marked(story(true), None).len(), 2);
         // Off by default: the switch sets it as the worker starts.
         assert_eq!(crate::cut_in_told::cut_here(false), None);
     }
 
-    /// `LAMP_HISTORY_KEEPS_CALLS` (lamp build 9699: "Lamp, you're a bit
+    /// Lamp build 9699 ("Lamp, you're a bit
     /// loud." answered "Turning myself down a step." with no call, 4 of 14
     /// action lines): an earlier turn that called a function is told as it
     /// went, the call, its result as not kept, then the lamp's words, so
-    /// the next turn does not learn to answer an action in words alone. Off,
-    /// and for a turn that called nothing, as before.
+    /// the next turn does not learn to answer an action in words alone. A
+    /// turn that called nothing is told its words alone.
     #[test]
-    fn an_earlier_turns_calls_are_told_before_its_words_with_the_switch() {
+    fn an_earlier_turns_calls_are_told_before_its_words() {
         let quieter = || crate::thread::Recent {
             person: "Lamp, you're a bit loud.".into(),
             lamp: "Turning myself down a step.".into(),
@@ -29141,7 +28977,7 @@ mod tests {
             ..crate::thread::Recent::default()
         };
         assert_eq!(
-            messages_marked(quieter(), None, true),
+            messages_marked(quieter(), None),
             [
                 Message::user("Lamp, you're a bit loud."),
                 Message::assistant_calls(
@@ -29157,26 +28993,13 @@ mod tests {
                 Message::assistant("Turning myself down a step."),
             ]
         );
-        assert_eq!(
-            messages_marked(quieter(), None, false),
-            [
-                Message::user("Lamp, you're a bit loud."),
-                Message::assistant("Turning myself down a step."),
-            ],
-            "off: words only, as before"
-        );
         let plain = || crate::thread::Recent {
             person: "Hi.".into(),
             lamp: "Hello.".into(),
             ..crate::thread::Recent::default()
         };
         assert_eq!(
-            messages_marked(plain(), None, true),
-            messages_marked(plain(), None, false),
-            "a turn that called nothing"
-        );
-        assert_eq!(
-            messages_marked(plain(), None, true),
+            messages_marked(plain(), None),
             [Message::user("Hi."), Message::assistant("Hello.")]
         );
     }
@@ -29203,7 +29026,7 @@ mod tests {
         let note = crate::second_provider::MOVE_THEN_NOTE;
         assert!(note.contains("call it again") && note.contains("at that moment only"));
         assert_eq!(
-            messages_marked(refused, None, true),
+            messages_marked(refused, None),
             [
                 Message::user("Hey Lamp, dance."),
                 Message::assistant("I can't move right now."),
@@ -29254,28 +29077,21 @@ mod tests {
         // own); none after the call that ran, or the chat after it.
         let mut expected = Vec::new();
         for (at, exchange) in spell().into_iter().enumerate() {
-            expected.extend(messages_told(exchange, true));
+            expected.extend(messages_told(exchange));
             if at == 1 || at == 2 {
                 expected.push(note.clone());
             }
         }
-        let told = history_told(spell(), true, false);
+        let told = history_told(spell(), false);
         assert_eq!(told, expected);
         assert_eq!(told.iter().filter(|message| **message == note).count(), 3);
-        assert_eq!(
-            history_told(spell(), false, false),
-            spell()
-                .into_iter()
-                .flat_map(|exchange| messages_told(exchange, false))
-                .collect::<Vec<_>>()
-        );
     }
 
     /// #8640's second row on lamp 16345: with the body back up the model
     /// still said its arm and head were stuck (0 of 10 dances). A history
     /// that kept a move refused while the body was down ends with the
     /// moves-again note when the body moves now; with the body still down,
-    /// with no refusal kept, or without kept calls, it does not.
+    /// or with no refusal kept, it does not.
     #[test]
     fn a_kept_down_spell_with_the_body_up_now_is_told_it_moves_again() {
         let exchange = |lamp: &str, result: Option<&'static str>| crate::thread::Recent {
@@ -29303,14 +29119,13 @@ mod tests {
                 },
             ]
         };
-        let up = history_told(spell(), true, true);
+        let up = history_told(spell(), true);
         assert_eq!(up.last(), Some(&again));
-        assert_eq!(up[..up.len() - 1], history_told(spell(), true, false)[..]);
-        assert!(!history_told(spell(), true, false).contains(&again));
-        assert!(!history_told(spell(), false, true).contains(&again));
+        assert_eq!(up[..up.len() - 1], history_told(spell(), false)[..]);
+        assert!(!history_told(spell(), false).contains(&again));
         let danced = || vec![exchange("Here I go!", None)];
-        assert!(!history_told(danced(), true, true).contains(&again));
-        assert!(!history_told(Vec::new(), true, true).contains(&again));
+        assert!(!history_told(danced(), true).contains(&again));
+        assert!(!history_told(Vec::new(), true).contains(&again));
     }
 
     /// The body moves as lamp-skills' `body_down` judges it: a health read,
@@ -29367,20 +29182,12 @@ mod tests {
         let note = crate::second_provider::failed_then_note(&["weather"]);
         assert!(note.contains("weather") && note.contains("that one try"));
         assert_eq!(
-            messages_marked(sunrise(), None, true),
+            messages_marked(sunrise(), None),
             [
                 Message::user("Lamp, when is sunrise in Hanoi?"),
                 Message::assistant("I couldn't reach the weather just now."),
                 Message::system(note.clone()),
             ]
-        );
-        assert_eq!(
-            messages_marked(sunrise(), None, false),
-            [
-                Message::user("Lamp, when is sunrise in Hanoi?"),
-                Message::assistant("I couldn't reach the weather just now."),
-            ],
-            "off: words only, as before"
         );
         let both = crate::thread::Recent {
             person: "Quieter, and the news?".into(),
@@ -29398,7 +29205,7 @@ mod tests {
             ..crate::thread::Recent::default()
         };
         assert_eq!(
-            messages_marked(both, None, true),
+            messages_marked(both, None),
             [
                 Message::user("Quieter, and the news?"),
                 Message::assistant_calls(
@@ -29437,7 +29244,7 @@ mod tests {
             }],
             ..crate::thread::Recent::default()
         };
-        let told = messages_marked(red(), None, true);
+        let told = messages_marked(red(), None);
         assert_eq!(
             told,
             [
@@ -29485,7 +29292,7 @@ mod tests {
             thread.called(1, "volume_down", &serde_json::json!({}));
             thread.lamp_for(1, "Turning myself down a step.", now, Some(&a));
         }
-        let history = |whose: Option<&str>, keeps_calls: bool| -> Vec<Message> {
+        let history = |whose: Option<&str>| -> Vec<Message> {
             let recent = crate::thread::THREAD.lock().unwrap().recent_for(
                 whose,
                 now,
@@ -29494,10 +29301,10 @@ mod tests {
             );
             recent
                 .into_iter()
-                .flat_map(|exchange| messages_told(exchange, keeps_calls))
+                .flat_map(messages_told)
                 .collect()
         };
-        let theirs = history(Some(&a), true);
+        let theirs = history(Some(&a));
         assert_eq!(theirs.len(), 4, "{theirs:?}");
         assert_eq!(
             theirs[1].tool_calls[0]["function"]["name"],
@@ -29505,14 +29312,7 @@ mod tests {
         );
         assert_eq!(theirs[2].role, "tool");
         assert_eq!(theirs[2].tool_call_id.as_deref(), Some("kept-1-0"));
-        assert_eq!(
-            history(Some(&a), false),
-            [
-                Message::user("Lamp, you're a bit loud."),
-                Message::assistant("Turning myself down a step."),
-            ]
-        );
-        assert!(history(None, true).is_empty(), "never the room's");
+        assert!(history(None).is_empty(), "never the room's");
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
@@ -29543,7 +29343,7 @@ mod tests {
         );
         let told: Vec<Message> = recent
             .into_iter()
-            .flat_map(|exchange| messages_told(exchange, true))
+            .flat_map(|exchange| messages_told(exchange))
             .collect();
         crate::thread::THREAD.lock().unwrap().forget();
         assert_eq!(
@@ -29622,7 +29422,7 @@ mod tests {
         );
         let told: Vec<Message> = recent
             .into_iter()
-            .flat_map(|exchange| messages_told(exchange, true))
+            .flat_map(|exchange| messages_told(exchange))
             .collect();
         crate::thread::THREAD.lock().unwrap().forget();
         let call = |id: &str, args: serde_json::Value| crate::second_provider::net::ToolCall {
@@ -30833,10 +30633,9 @@ mod tests {
                 .starts_with("You are a lamp. It is noon.\n\nYour memory\n")
         );
         assert!(told.text.contains("- coffee black\n"));
-        assert!(
-            told.text
-                .contains("Person: What should I drink?\nYou: Try some tea. It is calm.\n")
-        );
+        // The exchange is told once, as history, not again in the thread's
+        // text (#6218).
+        assert!(!told.text.contains("What should I drink?"), "{}", told.text);
         assert_eq!(
             told.history,
             [
@@ -30857,7 +30656,7 @@ mod tests {
         let after = steady.after.clone().unwrap_or_default();
         assert!(after.starts_with("Your memory\n"), "{after}");
         assert!(after.contains("- coffee black\n") && after.contains(" It is noon."));
-        assert!(after.contains("Person: What should I drink?\nYou: Try some tea. It is calm.\n"));
+        assert!(!after.contains("What should I drink?"), "{after}");
         assert_eq!(steady.history, told.history);
         // A name held back while someone else may be speaking (#3884's two
         // faces) is said in neither the thread's lamp lines nor the lamp's
@@ -30888,12 +30687,7 @@ mod tests {
                 ]
             );
             let thread = held.after.unwrap_or(held.text);
-            assert!(
-                thread
-                    .contains("Person: What should I drink?\nYou: Try (their name). It is calm.\n")
-                    && !thread.to_lowercase().contains("tea"),
-                "{thread}"
-            );
+            assert!(!thread.to_lowercase().contains("tea"), "{thread}");
         }
         let kept = system_message_withheld(
             "You are a lamp.",
@@ -31148,10 +30942,11 @@ mod tests {
             keep(&event, None);
         }
         let spoken = system_message("You are a lamp.", Some(" It is noon."), "", None, None);
+        // Told once, as the spoken turn's history (#6218).
         assert!(
-            spoken.text.contains("Under the blue mat."),
-            "{}",
-            spoken.text
+            format!("{:?}", spoken.history).contains("Under the blue mat."),
+            "{:?}",
+            spoken.history
         );
         let typed =
             texts_system_message("You are a lamp.", Some(" It is noon."), "\n\nYour memory\n");

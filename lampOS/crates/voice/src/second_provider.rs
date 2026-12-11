@@ -1741,29 +1741,6 @@ pub const CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_RO
 /// nothing else; off, as before.
 pub const CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_LAMP_LINES_TOLD";
 
-/// The functions a turn ran are kept with its exchange in the thread, and a
-/// later turn's chat is told them before the lamp's words of that turn
-/// (`worker::HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]): an earlier
-/// action is not shown to the model as an ask answered in words alone.
-/// `on`, and nothing else; off, the history is the words only, as before.
-pub const HISTORY_KEEPS_CALLS_ENVIRONMENT: &str = "LAMP_HISTORY_KEEPS_CALLS";
-
-/// With `LAMP_CONVERSATION_SUMMARY`, the exchanges a stored running note
-/// holds are told in it alone, not again as the thread's lines and the
-/// chat's history (#6218, `worker::HISTORY_AFTER_NOTE`,
-/// `thread::Thread::folded`): only once a job that gave them had its note
-/// kept, and only to a turn told that note. `on`, and nothing else; off,
-/// every exchange is told as before.
-pub const HISTORY_AFTER_NOTE_ENVIRONMENT: &str = "LAMP_HISTORY_AFTER_NOTE";
-
-/// Each recent exchange is told to the chat once: as a history message,
-/// and no longer again in the thread's text of the same request
-/// (`worker::HISTORY_SAID_ONCE`,
-/// `thread::Thread::recall_for_leaving_out`, #6218: a long talk's prompt
-/// near 14k tokens had each of its last twelve exchanges twice). `on`, and
-/// nothing else; off, the thread's text is told whole, as before.
-pub const HISTORY_SAID_ONCE_ENVIRONMENT: &str = "LAMP_HISTORY_SAID_ONCE";
-
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line keeps the
 /// memory writer's conversation of the person it is carried for going
 /// (`remember::carried_line`, `DaysJob::Touch`): never journalled or stored
@@ -3319,7 +3296,7 @@ struct Shared {
     /// (`LAMP_SECOND_NAME_ONE_FACE`, [`Engine::naming_by_one_face`]).
     name_one_face: bool,
     /// Each function a turn ran and nothing refused, handed on by request
-    /// (`LAMP_HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]); none, off.
+    /// ([`Engine::keeping_calls`]); none, nothing kept (a test's engine).
     keeps_calls: Option<CallsKept>,
     /// With [`Self::scope_seen`], the known person's own voice confirms a
     /// line as seen said by them (`LAMP_SAME_VOICE_CONFIRMS`,
@@ -7349,13 +7326,13 @@ impl Engine {
     }
 
     /// The functions a turn runs are kept with its exchange in this
-    /// process's thread (`LAMP_HISTORY_KEEPS_CALLS=on`,
-    /// [`crate::thread::Thread::called`]), for a later turn's history. Only
+    /// process's thread ([`crate::thread::Thread::called`]), for a later
+    /// turn's history. Only
     /// a call that ran and did not answer with an error or a keep not kept:
     /// never one declined, held, refused, or of a reminder or an add-on's
     /// quoted line, which are never run.
-    pub fn keeping_calls(self, on: bool) -> Self {
-        self.keeping_calls_by(on.then(|| -> CallsKept {
+    pub fn keeping_calls(self) -> Self {
+        self.keeping_calls_by(Some::<CallsKept>({
             Arc::new(
                 |request: u64,
                  name: &str,
