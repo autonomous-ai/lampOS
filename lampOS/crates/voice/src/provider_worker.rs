@@ -1348,16 +1348,15 @@ pub enum ProviderOutput {
     DownLineSaid {
         request: u64,
     },
-    /// With the make's one run path (`LAMP_MAKE_AGENT_ONE_PATH`, #7371),
+    /// With the make's one run path (always on, #7371),
     /// the make's waiting line, or its long-wait line, was said whole for
     /// `request`: sent just after that line's `GenerationComplete`, which
     /// follows its last audio. The turn stays open for the make's answer;
-    /// the coordinator shows thinking until audio comes again. Never sent
-    /// with the switch off.
+    /// the coordinator shows thinking until audio comes again.
     MakeWaiting {
         request: u64,
     },
-    /// With the make's one run path (`LAMP_MAKE_AGENT_ONE_PATH`, #7418):
+    /// With the make's one run path (always on, #7418):
     /// how many voice makes run now in the worker, `count`, sent as it
     /// changes. A make counts from its work's start until the work
     /// returns, not until its line is said, and never once it was let run
