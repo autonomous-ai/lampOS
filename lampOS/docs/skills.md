@@ -9199,7 +9199,7 @@ lamp's agent when DeepSeek fails", "The app's MAKE IT too").
 
 1. `lamp-voice` listens at `LAMP_APP_MAKE_SOCKET`
    (`/run/lampos-app-make/make.sock` unset), opened to
-   `LAMP_APP_MAKE_GROUP`, `lampos` unset, for `lamp-cloud` alone: the
+   the group `lampos` (fixed, `app_make::DEFAULT_GROUP`), for `lamp-cloud` alone: the
    peer is read by `SO_PEERCRED`, and only `lamp-cloud.service` run as the
    `lampos` user is answered (`app_make::APP_CALLER_USER`; the voice runs
    as root); any other caller is closed with no answer

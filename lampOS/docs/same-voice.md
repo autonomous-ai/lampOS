@@ -929,8 +929,7 @@ for commercial use. The code lands dark; where it is set, beside
   its keeps and reads (`speaking_faces::not_theirs`), the late look's
   keeper, and the "seen saying" checks of `LAMP_PERSON_SCOPE_ONE_FACE`.
   It is never done for a face not in view, another face, or two faces.
-- **The bar** is `LAMP_SAME_VOICE_CONFIRM_BAR`, a number over 0 and at most
-  1, else 0.45 (`CONFIRM_BAR`), against the mean of their kept prints, each
+- **The bar** is 0.45, fixed (`CONFIRM_BAR`), against the mean of their kept prints, each
   of unit length. Set against Mac voices only, on lamp-06c1 (4 Nov, 20:48,
   `drafts/memory-architecture/campp-voices/owner2/bar-20261104.md`): 5
   segments of the memory owner's voice on the lamp's mic and 112 clips of

@@ -576,8 +576,8 @@ said as they are end none.
 "clip": "/var/lib/lampos-control/sounds/c_…/chime.wav", "expires_in_ms":
 30000}`, the absolute path of a WAV, at most 1,024 bytes. It is read on the
 client's thread as a skill's sound is, refused with why unless its real
-place is under lamp-control's clips folder (`LAMP_SAY_CLIPS`,
-`/var/lib/lampos-control/sounds` if unset), with a skill sound's opening,
+place is under lamp-control's clips folder
+(`/var/lib/lampos-control/sounds`, fixed: `say::DEFAULT_CLIPS`), with a skill sound's opening,
 format and loudness checks and up to 30 s (`say::read_clip`, at most
 1,444,140 bytes), and then played as an exact `text` is
 (`say::may_play_exact`): never as a skill's sound, so no one in 30 s
@@ -589,7 +589,7 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`LAMP_SAY_SOUNDS`, `/var/lib/lampOS/skills` if unset) and it is one the
+(`/var/lib/lampOS/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV

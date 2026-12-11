@@ -959,13 +959,9 @@ The face phase uses these exact lines:
 - “Got it, {Name}! I'll know you from now on.”, or “Got it! I'll know you from now on.”
 - “I couldn't finish learning your face just now. Let's try again.” — only a real fault.
 
-The operator may set `LAMP_ONBOARDING_FACE_FAULT_WORDS` on Voice to replace only
-the last sentence without rebuilding, then restart Voice. It is a wording
-setting, not a second setup switch. It is read only when v2 is constructed;
-unset, invalid or empty values retain the approved default. After trimming,
-the value must fit 240 UTF-8 bytes, contain no control characters and parse as
-one literal fixed-speech line. It cannot change a fault, completion, retry or
-privacy decision. The shared installed skill schema remains unchanged.
+The wording is fixed in code (`required_face_flow::FAULT` and its
+neighbours); the setting that could replace the last sentence is gone. The
+shared installed skill schema remains unchanged.
 
 The ring writer blanks before the notice, acknowledges the completed write, and
 holds ordinary ring/light frames throughout this phase, including pauses and

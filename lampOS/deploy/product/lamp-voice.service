@@ -380,11 +380,8 @@ Environment=LAMP_TASKS_DIR=/run/lampos-tasks
 Environment=LAMP_TASKS_NEEDS=/usr/local/bin/harness
 # LAMP_TASK_NEWS: its why and rules are its row in docs/switches.md (#1038, #1722).
 Environment=LAMP_TASK_NEWS=skill
-# LAMP_PROGRESS_NEWS=still: a short "still working" line in a long task, at most 2 (#9308); not the Policy's progress. Settings, at defaults:
+# LAMP_PROGRESS_NEWS=still: a short "still working" line in a long task, at most 2 (#9308); not the Policy's progress. Its times are fixed in code (60 s, then 90 s).
 Environment=LAMP_PROGRESS_NEWS=still
-#Environment=LAMP_PROGRESS_STILL_FIRST_S=60
-#Environment=LAMP_PROGRESS_STILL_EVERY_S=90
-#Environment=LAMP_PROGRESS_STILL_MOST=2
 # A skill made for the person by voice or the app goes on at once once kept (#1685, #2813, #4914, #4946, #5977); one with code with the make flow below (#8180).
 Environment=LAMP_MAKE_SKILL=on
 # #7783, docs/switches.md; first builder, 19 Nov (#7819: a voice make is on at once, one line with its undo, never asked)
