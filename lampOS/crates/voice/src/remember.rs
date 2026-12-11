@@ -11975,11 +11975,17 @@ pub(crate) fn set_overall_span_for_test(on: bool) {
 /// of `heard` without [`ASK_WORDS`], and with `spanned` (a time phrase
 /// [`focus_span`] reads as the span) without a time word
 /// ([`is_when_word`]). Without a span a time word stays: "how do I make the
-/// evenings less gloomy" is about the evenings.
+/// evenings less gloomy" is about the evenings. Never a date key
+/// (`lamp_local_time::is_date_key`): the memory reads its own from the
+/// words, and a meaning search would embed it as a word (#10033).
 fn focus_words(heard: &str, spanned: bool) -> Vec<String> {
     hit_words_as(heard, false)
         .into_iter()
-        .filter(|word| !(ASK_WORDS.contains(&word.as_str()) || spanned && is_when_word(word)))
+        .filter(|word| {
+            !(ASK_WORDS.contains(&word.as_str())
+                || spanned && is_when_word(word)
+                || lamp_local_time::is_date_key(word))
+        })
         .collect()
 }
 
@@ -40072,6 +40078,16 @@ mod tests {
             "what did Thu say"
         ));
         assert!(!found("Lunch tomorrow (Fri 1 May)", "May called"));
+        // The told search's words carry no key: the memory reads its own,
+        // and a meaning search embeds words (#10033).
+        let focused = focus_words("what do I have on Friday?", false);
+        assert!(focused.contains(&"friday".to_owned()), "{focused:?}");
+        assert!(
+            !focused
+                .iter()
+                .any(|word| lamp_local_time::is_date_key(word)),
+            "{focused:?}"
+        );
         // The room-after-forget hold's name match reads no date either.
         assert!(!names_them("Call the bank tomorrow (Thu 10 Dec)", "Thu"));
         assert!(names_them("Thu calls tomorrow (Fri 11 Dec)", "Thu"));

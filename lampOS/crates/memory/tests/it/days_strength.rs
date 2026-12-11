@@ -299,3 +299,33 @@ fn a_kept_date_is_found_only_by_a_date_asked() {
         "{found}"
     );
 }
+
+/// With `LAMP_MEMORY_RANK_MATCH_FIRST`, a dated keep found by a date asked
+/// counts that date, and counts it as written for that day: it goes before
+/// a month of lines that only say "Friday", within the search's limit
+/// (#10033).
+#[test]
+fn a_dated_keep_ranks_before_lines_that_only_name_the_day() {
+    let scratch = Scratch::new("dated-rank");
+    let mut store = scratch.open();
+    store.enable_rank_match_first();
+    send(
+        &mut store,
+        json!({"op":"remember","person":PERSON,"at_unix_ms":NOW - 3 * 86_400_000,"text":"Dentist tomorrow (Fri 11 Dec)"}),
+    );
+    for day in 0..30u64 {
+        send(
+            &mut store,
+            json!({"op":"append","person":PERSON,"at_unix_ms":NOW - day * 86_400_000 - 1_000,
+                "heard":format!("Maybe Friday works for the market, week {day}"),"said":"Okay."}),
+        );
+    }
+    let found = send(
+        &mut store,
+        json!({"op":"search","person":PERSON,"query":"what do I have on Friday","limit":3}),
+    );
+    assert_eq!(
+        found["entries"][0]["text"], "Dentist tomorrow (Fri 11 Dec)",
+        "{found}"
+    );
+}

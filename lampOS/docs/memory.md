@@ -3075,7 +3075,17 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (`search::indexed`); their shape shares no root with a word or another
     key. So "what did I have on Friday?", "anything in December?" or "thứ
     sáu có lịch gì?" finds "Dentist tomorrow (Fri 11 Dec)", while "is the
-    sun out", "my friend" or a person called Thu or May never does. Every
+    sun out", "my friend" or a person called Thu or May never does. No key
+    comes from a Vietnamese ordinal ("lần thứ hai", "con thứ ba"), "tháng
+    năm" without a day number, a fraction ("1/2", "3/4" with no "on" or
+    "ngày" before it), "24/7", or a day a month cannot have. A key is "0"
+    and lower-case letters (`lamp_local_time::is_date_key`), which no word
+    starts with. With `LAMP_MEMORY_RANK_MATCH_FIRST` an asked date counts
+    once, by its key, and twice on a line the voice dated with it, so the
+    dated keep goes before a month of lines that only say "Friday". A
+    meaning search embeds no key or written date
+    (`lamp_local_time::without_date_keys`; the told search's words carry
+    none). Every
     other matcher reads the said words alone: `content_words` (linking,
     corrections), `said_kept_words`, `kept_words` (forget about),
     `same_numbers` (said again), the journal's "already told" check,

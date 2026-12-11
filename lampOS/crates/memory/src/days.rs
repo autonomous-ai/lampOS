@@ -316,15 +316,36 @@ fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
 /// most first; ties keep the index's order, and among an equal count one
-/// entry per day goes first, then the rest (#9762).
+/// entry per day goes first, then the rest (#9762). A date the query names
+/// counts once, by its key (`lamp_local_time::date_keys`, in place of the
+/// words it was read from), on a line that names it or a line the voice
+/// dated with it (`LAMP_KEEP_DATES`); a line dated with it counts it twice,
+/// so "Dentist tomorrow (Fri 11 Dec)" goes before lines that only say
+/// "Friday" (#10033).
 fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
-    let words = search::content_words(query);
+    let keys = lamp_local_time::date_keys(query);
+    let dated: BTreeSet<String> =
+        search::content_words(&lamp_local_time::date_words(query).join(" "))
+            .into_iter()
+            .collect();
+    let mut words: Vec<String> = search::content_words(query)
+        .into_iter()
+        .filter(|word| !dated.contains(word))
+        .collect();
+    words.extend(keys.iter().cloned());
     let mut counted: Vec<(usize, Record, String)> = pool
         .into_iter()
         .map(|(record, day)| {
-            let held =
-                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
-            let count = words.iter().filter(|word| held.contains(word)).count();
+            let body = format!("{} {} {}", record.heard, record.said, record.text);
+            let all = lamp_local_time::date_keys(&body);
+            let said = lamp_local_time::date_keys(&lamp_local_time::without_dates(&body));
+            let mut held = search::content_words(&body);
+            held.extend(all.iter().cloned());
+            let written = keys
+                .iter()
+                .filter(|key| all.contains(key) && !said.contains(key))
+                .count();
+            let count = words.iter().filter(|word| held.contains(word)).count() + written;
             (count, record, day)
         })
         .collect();
@@ -1508,10 +1529,11 @@ impl Days {
         } else {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
-            let query = ask.query.unwrap_or_default();
+            // Meaning reads words: no written date or date key (#10033).
+            let query = lamp_local_time::without_date_keys(ask.query.unwrap_or_default());
             match self.semantic_find_within(
                 person,
-                query,
+                &query,
                 crate::semantic::MOST_FOUND,
                 true,
                 wider.meaning_within,

@@ -1104,7 +1104,15 @@ và `root_words` của giọng nói, và trong chỉ mục cùng câu truy vấn
 lamp-memory (`search::indexed`), nên "thứ sáu có lịch gì?", "what did I have
 on Friday?" hay "anything in December?" tìm thấy "Dentist tomorrow (Fri 11
 Dec)", còn "is the sun out", "my friend" hay một người tên Thu hay May thì
-không bao giờ. Mọi bộ khớp khác chỉ đọc lời đã nói: `content_words` (liên
+không bao giờ. Không có khóa từ số thứ tự ("lần thứ hai", "con thứ ba"), "tháng
+năm" (nhiều tháng, nhiều năm) khi không có số ngày trước nó, phân số ("1/2",
+"3/4" không có "on" hay "ngày" đứng trước), "24/7", hay một ngày mà tháng
+không có. Khóa là "0" và chữ thường (`lamp_local_time::is_date_key`), không
+từ nào bắt đầu như vậy. Khi bật `LAMP_MEMORY_RANK_MATCH_FIRST`, ngày được hỏi
+được tính một lần theo khóa, và hai lần với dòng mà giọng nói đã ghi ngày đó,
+nên điều đã giữ có ngày đứng trước cả tháng trò chuyện chỉ nhắc "thứ sáu". Tìm
+theo nghĩa không nhúng khóa hay ngày viết ra
+(`lamp_local_time::without_date_keys`). Mọi bộ khớp khác chỉ đọc lời đã nói: `content_words` (liên
 kết, sửa lời), `said_kept_words`, `kept_words` (quên theo chủ đề),
 `same_numbers` (nói lại), kiểm tra "đã kể" của journal, `name_words` (giữ lại
 sau khi quên), và `content_words` (xếp hạng, lần đi quên) cùng
