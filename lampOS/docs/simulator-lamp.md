@@ -81,6 +81,9 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
     ends it, on a real error, or when no whole answer has come 2 s after the ask (`mujoco::SILENT`, however its
     bytes trickle in), and is then made again at once. With no
     world there, lamp-sim tries the socket every second, and says once when the world answers.
+  - `--mujoco-world W --mujoco-python PY` (what `tools/native-sim.sh --mujoco` gives) has lamp-sim start and watch the world
+    itself; if it does not come up or ends, the lamp runs with its own model. With a world and `--kit`, a program listening to
+    `camera/jpeg` makes the head draw with no `--camera`.
   - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
 - Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
   stack; the virtual lamp acts as a lamp with a developer's program driving it, `say` goes

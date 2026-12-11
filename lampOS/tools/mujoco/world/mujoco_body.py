@@ -29,7 +29,6 @@ import time
 from pathlib import Path
 
 
-
 def pick_gl():
     """MUJOCO_GL, unless you set it: the first backend of this system that mujoco loads with, else none (physics without pictures).
     A Linux with neither EGL nor OSMesa fails at `import mujoco` itself, so each is tried in a process of its own."""

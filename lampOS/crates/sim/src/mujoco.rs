@@ -307,7 +307,6 @@ pub fn parse(line: &str) -> Option<([u16; 5], [u16; 5])> {
     Some((five("positions", 4095)?, five("loads", 1000)?))
 }
 
-/// The socket asked with `--mujoco SOCKET`, if any.
 /// `--mujoco-world W --mujoco-python PY` (tools/native-sim.sh): lamp-sim starts the world itself, `PY W/world/mujoco_body.py` on `DIR`, with
 /// the model in `W/lamp/build`. The program and its arguments; the servos then follow `DIR/world.sock`, as with `--mujoco`.
 pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<String>)>, String> {
@@ -338,6 +337,12 @@ pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<Str
     Ok(Some((python, given)))
 }
 
+/// Whether this run's body is a MuJoCo world's: one that is there (`--mujoco SOCKET`) or lamp-sim's own (`--mujoco-world`).
+pub fn asked(args: &[String]) -> bool {
+    wanted(args).is_some() || args.iter().any(|arg| arg == "--mujoco-world")
+}
+
+/// The socket asked with `--mujoco SOCKET`, if any.
 pub fn wanted(args: &[String]) -> Option<PathBuf> {
     args.iter()
         .position(|arg| arg == "--mujoco")
@@ -576,5 +581,22 @@ mod tests {
         assert_eq!(python, PathBuf::from("py"));
         assert_eq!(given[1..3], ["--dir".to_owned(), dir.display().to_string()]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// lamp-sim's own world is a MuJoCo run too: the body is lamp-75c9's, which the world is compared with.
+    #[test]
+    fn its_own_world_gives_the_body_lamp_75c9s_counts_as_a_given_one_does() {
+        let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
+        for given in [
+            args(&["run", "d", "--mujoco-world", "w", "--mujoco-python", "py"]),
+            args(&["run", "d", "--mujoco", "s"]),
+        ] {
+            assert!(asked(&given), "{given:?}");
+            assert_eq!(
+                crate::servo::counts_for(None, asked(&given)).unwrap(),
+                crate::servo::L75C9
+            );
+        }
+        assert!(!asked(&args(&["run", "d"])));
     }
 }

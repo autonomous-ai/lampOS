@@ -13,11 +13,13 @@ on:
       - 'lampOS/crates/sim/**'
       - 'lampOS/dev/bridge/**'
       - 'lampOS/tools/native-sim*.sh'
+      - 'lampOS/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   pull_request:
     branches: [lamp-voice]
     paths:
       - 'lampOS/tools/native-sim*.sh'
+      - 'lampOS/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   workflow_dispatch:
     inputs:
