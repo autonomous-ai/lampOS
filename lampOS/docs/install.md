@@ -373,7 +373,7 @@ with `StateDirectory=lampos-skills-state`; Actions is given
 `StateDirectoryMode=0700` and run as `lampos`; systemd creates and owns these
 directories when their services start. Install writes the unit declarations,
 not the runtime journals. The paths do not enable a feature.
-`LAMP_SKILL_ROUTINES` (Skills) and `LAMP_REST_REQUESTS` (Expression) are on
+`LAMP_REST_REQUESTS` (Expression) is on
 in the product units for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `LAMP_OUTPUT_CAPS=on` in the same units since

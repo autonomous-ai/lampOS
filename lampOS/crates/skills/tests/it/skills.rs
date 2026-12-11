@@ -577,17 +577,14 @@ fn every_skill_folder_says_its_kind_and_version() {
             .filter(|skill| !skill.enabled)
             .map(|skill| skill.name.as_str())
             .collect::<Vec<_>>(),
-        ["comfort-break"],
-        "every existing scene and skill retains its enabled default; Comfort break is on only by its [present] (#5207); Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
+        Vec::<&str>::new(),
+        "every existing scene and skill retains its enabled default; Comfort break is on by its [present] (#5207); Bedtime and Morning is on since #5753; the seen reactions are on, silent without the owner's seen_more yes (#6543)"
     );
 }
 
 #[test]
 fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     let dir = tempfile::tempdir().unwrap();
-    // Comfort break, disabled by its own file (on only by its `[present]`).
-    let core = load(&skills_root().join("comfort-break")).unwrap();
-    assert!(!core.enabled);
     let disabled = load(&skill_with(
         dir.path(),
         "disabled-body",
@@ -608,7 +605,7 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     .unwrap();
     // Passing the full inventory directly must not advertise disabled
     // tools or include their body grant in the text-origin restriction.
-    let mut inventory = vec![core, disabled];
+    let mut inventory = vec![disabled];
     assert_eq!(tools_file(&inventory), serde_json::json!({"tools":[]}));
     inventory.push(quiet);
     assert_eq!(
@@ -9460,11 +9457,9 @@ fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
     }
 }
 
-/// #4135: with `LAMP_BODY_POSE_ASK=on`, a call publishes one stand on
-/// `body/stand_asked`, as `skills`; off, nothing is published and the run
-/// says the stand was not acted on.
+/// #4135: a call publishes one stand on `body/stand_asked`, as `skills`.
 #[test]
-fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
+fn a_stand_is_published_to_the_body() {
     let skill = "tool = \"set_pose\"\n[permissions]\nbody = true\nspeak = true\n\
                  [choice]\nname = \"pose\"\nabout = \"How tall.\"\none_of = [\"lower\"]\n\
                  [[do]]\nsay = \"Say it.\"\n[[do]]\nif_choice = [\"lower\"]\nstand = 60\n";
@@ -9474,7 +9469,7 @@ fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
             .latest(lamp_msgs::StandAsked::TOPIC)
             .unwrap()
     };
-    let on = ToolProgram::with_env("pose", skill, &[], &[("LAMP_BODY_POSE_ASK", "on")]);
+    let on = ToolProgram::with_env("pose", skill, &[], &[]);
     assert_eq!(on.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
     let deadline = Instant::now() + Duration::from_secs(5);
     let kept = loop {
@@ -9489,30 +9484,6 @@ fn a_stand_is_published_only_with_the_pose_ask_switch_on() {
         kept.parse::<lamp_msgs::StandAsked>().unwrap(),
         lamp_msgs::StandAsked { share: 60 }
     );
-
-    let off = ToolProgram::with_env("pose", skill, &[], &[("LAMP_BODY_POSE_ASK", "off")]);
-    let mut events = Bus::new(off._dir.path().join("bus"))
-        .unwrap()
-        .subscribe(SkillEvent::TOPIC, "test")
-        .unwrap();
-    assert_eq!(off.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let done = loop {
-        assert!(Instant::now() < deadline, "no done");
-        if let Ok(Some(message)) = events.recv(Duration::from_millis(100)) {
-            let event: SkillEvent = message.parse().unwrap();
-            if event.stage == SkillStage::Done {
-                break event;
-            }
-        }
-    };
-    assert!(
-        done.why
-            .contains("stand 60%: not acted on, LAMP_BODY_POSE_ASK is not on"),
-        "{}",
-        done.why
-    );
-    assert!(stand(&off).is_none());
 }
 
 /// A short show for the program's tests: three frames of two seconds.
