@@ -12,10 +12,9 @@ night's rest. Expression settles into its sleeping bow and slow breath, as
 it always has. Its name heard with speech, a touch, a tap on the head, a
 reminder coming due, a conversation, or the first face after 06:00 wakes
 it, as before. Woken at night, it sleeps again after the same fifteen
-minutes. A sound the voice only listens to does not wake it. With
-`LAMP_REST_THROUGH_SOUNDS=on`, a sound heard as no words does not start the
+minutes. A sound the voice only listens to does not wake it. A sound heard as no words does not start the
 fifteen minutes again either: only words, its name, a push, a touch
-or the lamp speaking do. With the same switch in Expression, the voice
+or the lamp speaking do. In Expression, the voice
 thinking at a line's end no longer wakes the sleeping lamp either: only
 its own answer does, with a touch and a reminder. Its name stirs it, and
 it settles back if no answer follows.

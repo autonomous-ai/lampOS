@@ -95,12 +95,6 @@ pub const NEED_PARTS: [&str; 7] = [
     "expression",
 ];
 
-/// `LAMP_REST_THROUGH_SOUNDS=on`: a `[[while]]` with `through` carries its
-/// clock through those values, and only its `broken_by` begins it again
-/// (#1672: Night sleep sleeps through a sound heard as no words). Off unless
-/// set: both are read, checked and ignored, the clock begun again as before.
-pub const REST_THROUGH_SOUNDS_ENVIRONMENT: &str = "LAMP_REST_THROUGH_SOUNDS";
-
 /// The formats of `skill.toml` this build reads: 1 (no `format` key, or
 /// `format = 1`) and 2 (`format = 2`, #3822's gap 7). In format 2 `look` is
 /// presence alone and `camera` the only picture; any other is refused by
@@ -1151,7 +1145,7 @@ struct TestFile {
     /// Values of the field its clock is carried through (#1672): during a
     /// spell of one of them it does not hold, so nothing runs then, but its
     /// `for` is not begun again either. With `equals` and `for`, and only
-    /// with [`REST_THROUGH_SOUNDS_ENVIRONMENT`] on; off, read and ignored.
+    /// by an engine resting through sounds ([`Engine::resting_through_sounds`]).
     through: Option<Vec<toml::Value>>,
     /// Topics whose messages begin that clock again ([`BROKEN_BY`]): words
     /// heard, a new push. With `through`.
@@ -7900,7 +7894,7 @@ pub struct Engine {
     /// 5 Nov: 912 journal lines a minute). In memory, as the program's own
     /// once a day is.
     reads: HashMap<String, ReadMade>,
-    /// With [`REST_THROUGH_SOUNDS_ENVIRONMENT`] on: a `[[while]]`'s
+    /// Resting through sounds: a `[[while]]`'s
     /// `through` and `broken_by` are kept (#1672).
     rest_through_sounds: bool,
     /// With [`DESK_TIME_ENVIRONMENT`] on: a note's [`SITTING_SLOT`] says the
@@ -8239,7 +8233,7 @@ impl Engine {
 
     /// A `[[while]]` with `through` carries its clock through a spell of
     /// those values, and only a message its `broken_by` names begins it
-    /// again (`LAMP_REST_THROUGH_SOUNDS=on`, #1672). Without it both are
+    /// again (#1672; `lamp-skills` always). Without it both are
     /// ignored: any value that does not hold begins the clock again.
     pub fn resting_through_sounds(mut self) -> Self {
         self.rest_through_sounds = true;

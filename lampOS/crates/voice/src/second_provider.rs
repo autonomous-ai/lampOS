@@ -3036,7 +3036,7 @@ struct Shared {
     /// [`Engine::judging_call_words`]).
     call_words_over_wait: bool,
     /// Whether the lamp is asleep for the night and resting through sounds
-    /// (`LAMP_REST_THROUGH_SOUNDS=on`, [`Engine::resting_through_sounds`]):
+    /// ([`Engine::resting_through_sounds`]):
     /// its answer to its name alone is then held back.
     night_rest: Option<NightRest>,
     /// By day too, the lamp's name alone is held back: the lamp looks and
@@ -5907,10 +5907,6 @@ pub type PolicyNow = Arc<dyn Fn(u64) -> Option<Option<&'static str>> + Send + Sy
 /// (`expression/state` names [`RESTING_THROUGH_SOUNDS`]).
 pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// The switch the voice shares with `lamp-expression` and `lamp-skills`
-/// (#1672).
-pub const REST_THROUGH_SOUNDS_ENVIRONMENT: &str = "LAMP_REST_THROUGH_SOUNDS";
-
 /// What `expression/state` names while the night's sleep rests through
 /// sounds (`lamp_expression::RESTING_THROUGH_SOUNDS`).
 pub const RESTING_THROUGH_SOUNDS: &str = "resting_through_sounds";
@@ -5933,7 +5929,7 @@ fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_els
 
 /// Why the answer to the lamp's name alone is held back in the night's
 /// sleep ([`Engine::resting_through_sounds`]).
-const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer (LAMP_REST_THROUGH_SOUNDS)";
+const NIGHT_REST_HELD: &str = "only the lamp's name, and the lamp asleep for the night: it stirs and is not woken by its own answer";
 
 /// Why the answer to the lamp's name alone is held back by day with
 /// [`Engine::looking_at_its_name`]: the lamp looks and says nothing.
@@ -7778,7 +7774,7 @@ impl Engine {
         self
     }
 
-    /// With `LAMP_REST_THROUGH_SOUNDS=on` (#1672, #4285): `night` says
+    /// Resting through sounds (#1672, #4285): `night` says
     /// whether the lamp is asleep for the night now, resting through
     /// sounds. Then a line that is only the lamp's name, answered as a call
     /// otherwise ("Yes?"), is held back: its answer would wake the lamp,
@@ -13306,7 +13302,7 @@ async fn spoken(
                 left.as_millis(),
                 match held {
                     Some(NIGHT_REST_HELD) => {
-                        ", the stir's hold: asleep for the night, LAMP_REST_THROUGH_SOUNDS"
+                        ", the stir's hold: asleep for the night"
                     }
                     Some(_) => ", the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS",
                     None => "",
@@ -13979,7 +13975,7 @@ async fn spoken(
         return;
     }
     // Only the lamp's name, answered as a call, while the lamp is asleep
-    // for the night and rests through sounds (`LAMP_REST_THROUGH_SOUNDS`,
+    // for the night and rests through sounds (
     // #4285): held back, so the name only stirs it, and a TV's "Lamp." or a
     // name with nobody going on never wakes it. A line that goes on from
     // the name is said by it and answered as before, and wakes it.
@@ -16396,7 +16392,7 @@ async fn said_by_the_name(
             // #9784, 10 Dec: a voice with no face seen, 6 of 40 answered).
             if (called || name_alone(&words)) && name_alone_held(shared) == Some(NIGHT_REST_HELD) {
                 eprintln!(
-                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night (LAMP_REST_THROUGH_SOUNDS)",
+                    "lamp-voice second: request {}'s name is not answered in request {request}'s place: the lamp is asleep for the night",
                     name.request
                 );
                 return None;

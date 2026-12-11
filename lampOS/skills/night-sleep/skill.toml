@@ -39,8 +39,8 @@ from = "23:00"
 to = "06:00"
 
 # The voice resting all those 15 minutes: Expression's nobody-clock began
-# again whenever the voice was not resting. With LAMP_REST_THROUGH_SOUNDS=on
-# (#1672), a sound heard as no words is slept through: the voice listening
+# again whenever the voice was not resting. A sound
+# heard as no words is slept through (#1672): the voice listening
 # or thinking does not begin the 15 minutes again. Only words heard, its
 # name heard (even with no words written down), a push, a touch or the
 # lamp's own speech do. A sound with no words, a baby or an alarm too, does not. It still sleeps only while

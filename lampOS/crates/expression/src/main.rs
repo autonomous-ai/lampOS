@@ -35,15 +35,6 @@ lamp's own time zone (or names one), follows its daylight saving and takes up a 
 changes without a restart. A catalogue with autonomous sleep needs one.\n\
 LAMP_REST_REQUESTS=on selects leased skill rest/wake requests instead of the automatic\n\
 night/presence schedule; off otherwise. It does not enable actuator output without --enable.\n\
-LAMP_REST_THROUGH_SOUNDS=on: asleep for the night, the voice thinking does not wake the lamp,\n\
-only its own answer does (#1672); its name stirs it, settling back with no answer in 5 s\n\
-(#4285); a touch and a reminder still wake it. Off otherwise.\n\
---kernel-clock gives the time of day only while the kernel says the clock is set.\n\
---head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
-into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
---offline-face draws listening as not ready while lamp/online says the lamp is offline.\n\
---startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
-reads /var/lib/lampOS/skills/startle/skill.toml without it, replay none. No other startle.\n\
 LAMP_EXPRESSION_HEAD_DOWN=on stops every expressive move (no nod, look or tilt) while room/activity has said head_down\n\
 for a few seconds, so the lamp does not fidget while you read or write; the breath and the idle light stay, and it moves\n\
 again as the head comes up; off otherwise.\n\
@@ -394,17 +385,9 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if rest_requests {
         service = service.with_rest_requests(&bus)?;
     }
-    if runtime::rest_through_sounds_on(
-        std::env::var(runtime::REST_THROUGH_SOUNDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-expression: {}=on: asleep for the night, only the voice speaking wakes it, not its thinking (#1672); its name stirs it (#4285)",
-            runtime::REST_THROUGH_SOUNDS_ENVIRONMENT
-        );
-        service = service.with_rest_through_sounds();
-    }
+    // Asleep for the night, only the voice speaking wakes it, not its thinking
+    // (#1672); its name stirs it (#4285).
+    service = service.with_rest_through_sounds();
     if remark_glance {
         service = service.with_remark_glance(&bus)?;
     }

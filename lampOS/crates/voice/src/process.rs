@@ -2055,10 +2055,6 @@ fn worker_command(
             role,
             var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
         ))
-        .envs(rest_through_sounds_worker_environment(
-            role,
-            var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
-        ))
         .envs(scheduling_worker_environment(
             role,
             var(crate::worker_scheduling::ENVIRONMENT).as_deref(),
@@ -4072,19 +4068,6 @@ fn ring_capture_barrier_worker_environment(
         .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
-// Resting through sounds at night (#1672, #4285), the same narrow way: the
-// exact `on`, to the second route only, which holds back its answer to the
-// lamp's name alone while Expression says the night's sleep rests so.
-fn rest_through_sounds_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on"))).then_some((
-        crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
-        "on",
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4980,13 +4963,6 @@ mod tests {
                         "LAMP_SECOND_SCOPED_CONTEXT",
                         ["second"].as_slice(),
                     ),
-                    // Resting through sounds at night reaches the second
-                    // route alone (#4285).
-                    (
-                        rest_through_sounds_worker_environment,
-                        "LAMP_REST_THROUGH_SOUNDS",
-                        ["second"].as_slice(),
-                    ),
                     // Rules reach both routes too (twelve-P2).
                     (
                         memory_rules_worker_environment,
@@ -5763,7 +5739,6 @@ mod tests {
                     lamp_msgs::SETUP_PRESS_SWITCH,
                     crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
-                    crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
                     crate::lamp_lines_owner::ENVIRONMENT,
@@ -6346,7 +6321,6 @@ mod tests {
                     "LAMP_REMINDERS_ASKED=on",
                     "LAMP_REMINDER_SAID_FIXED=on",
                     "LAMP_RENAME_SHORT_YES=on",
-                    "LAMP_REST_THROUGH_SOUNDS=on",
                     "LAMP_ROOM_HELD_TALK=on",
                     "LAMP_SAID_TO_ME=on",
                     "LAMP_SAID_TO_ME_NAME_IN_LINE=on",
