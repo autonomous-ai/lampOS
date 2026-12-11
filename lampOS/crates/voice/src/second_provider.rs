@@ -1488,9 +1488,9 @@ pub const PERSON_SCOPE_ONE_FACE_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE"
 /// #8570 (25 Nov, 14:33): mouth detection is not trustable, a confirmation
 /// tells the person what is removed, and the scope is single-user; restated
 /// 27 Nov 14:11, "mouth moving is not used anymore and not affect forget or
-/// correction in memory". Off in the product until the merged all-on
-/// memory corpus shows a gain with 0 privacy leaks (the
-/// lead, 5 Dec). Carried
+/// correction in memory". Off in the product until its own row leg
+/// (#9303; the lead's 5 Dec condition, a gain with 0 privacy leaks, is
+/// met, but it was in neither kit's ON arm). Carried
 /// and sticky lines, gap holds, a second face, another's yes, a no and a
 /// late yes are as before. `on`, and nothing else; off, as before, byte for
 /// byte.

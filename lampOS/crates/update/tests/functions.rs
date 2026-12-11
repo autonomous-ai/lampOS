@@ -21,11 +21,14 @@ const VOICE: &str = include_str!("../../../deploy/product/lamp-voice.service");
 const CATALOGS: &str = "LAMP_TEST_PRODUCT_CATALOGS";
 /// The test run in a process of its own.
 const VOICE_SIDE: &str = "the_product_voice_s_functions_in_a_process_of_their_own";
-/// How that process says each function given, and each left out: found
-/// anywhere in a line, as the test runner may begin the first with the
-/// test's name.
+/// How that process says each function a Live session is given, and each
+/// the product's second route would refuse: found anywhere in a line, as
+/// the test runner may begin the first with the test's name.
 const DECLARED: &str = "declared: ";
 const LEFT_OUT: &str = "left out: ";
+/// Each function Live's link refuses of a Live session's (a per-lamp
+/// drop-in, not the product's route), by name and why.
+const LIVE_REFUSED: &str = "live refused: ";
 /// Each function a chat request of the product's voice route is given.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
@@ -115,8 +118,10 @@ fn voice_environment(unit: &str) -> Vec<(String, String)> {
 /// the product voice unit's environment and no other `LAMP_` setting, as
 /// the voice's provider worker works it out: its flags from that
 /// environment, its memory started (the rules' functions are told only
-/// then), a session's functions, and what the link would leave out of
-/// them. Does nothing in any other run.
+/// then), a Live session's functions, the product's second route's, and
+/// what that route would refuse of them, by its own description bound
+/// (`lamp_voice::second_provider::MOST_DESCRIPTION_BYTES`, #8756). Does
+/// nothing in any other run.
 #[test]
 fn the_product_voice_s_functions_in_a_process_of_their_own() {
     if std::env::var_os(CATALOGS).is_none() {
@@ -148,12 +153,13 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             );
         }
     }
-    let (kept, left_out) = lamp_voice::tools::admitted(declared);
+    // A Live session's (a per-lamp drop-in): what Live's link takes.
+    let (kept, refused) = lamp_voice::tools::admitted(declared);
     for tool in kept {
         println!("{DECLARED}{}", tool.name);
     }
-    for why in left_out {
-        println!("{LEFT_OUT}{why}");
+    for why in refused {
+        println!("{LIVE_REFUSED}{why}");
     }
     // The product's route (LAMP_VOICE_ROUTE=second): its chat requests add
     // the web search's functions, LAMP_SECOND_SEARCH=deepseek's two.
@@ -178,7 +184,21 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     let look = lamp_voice::sight::full_look_file().is_some()
         && std::env::var_os(lamp_voice::sight::LOOK_ENVIRONMENT).is_some();
     let chat = lamp_voice::second_provider::worker::chat_tools(&settings, &search, look);
-    for tool in &chat {
+    for (at, tool) in chat.iter().enumerate() {
+        // Held to the product route's own description bound, not Live's
+        // 1,024 (#8756): with the memory profile's switches (#9933)
+        // `recall` is past Live's and well within this one.
+        if tool
+            .validate_within(lamp_voice::second_provider::MOST_DESCRIPTION_BYTES)
+            .is_err()
+            || chat[..at].iter().any(|earlier| earlier.name == tool.name)
+        {
+            println!(
+                "{LEFT_OUT}{} ({} bytes described)",
+                tool.name,
+                tool.description.len()
+            );
+        }
         println!("{CHAT}{}", tool.name);
         let named = format!("{}:", lamp_voice::use_skill::NAME);
         for reached in lamp_voice::use_skill::reached(tool) {
@@ -216,6 +236,7 @@ struct Product {
     skill_tools: Vec<String>,
     declared: Vec<String>,
     left_out: Vec<String>,
+    live_refused: Vec<String>,
     chat: Vec<String>,
     reached: Vec<String>,
     cut: Vec<String>,
@@ -312,6 +333,7 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
             .collect(),
         declared: found(DECLARED),
         left_out: found(LEFT_OUT),
+        live_refused: found(LIVE_REFUSED),
         chat: found(CHAT),
         reached: found(REACHED),
         cut: found(CUT),
@@ -343,8 +365,9 @@ fn a_product_lamp_s_make_skill_parameters_leave_room_within_the_link() {
 }
 
 /// Every function the actions part and the product skills offer reaches a
-/// product lamp's chat requests, on the product's route, none left out by
-/// order or by the link, and the lamp's own are [`PRODUCT_FUNCTIONS`],
+/// product lamp's chat requests, on the product's second route, none left
+/// out by order or by that route's own description bound (16,384 bytes,
+/// #8756; not Live's 1,024), and the lamp's own are [`PRODUCT_FUNCTIONS`],
 /// within that route's bound. Live's 32 (a per-lamp drop-in, not the
 /// product's route) no longer bounds them since #3430: there the cut takes
 /// the last past 32 and says so on the setup line. The skills' are reached
@@ -360,6 +383,11 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         ..
     } = product_with(&[]);
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
+    // Recall is offered, though past Live's 1,024 with the memory profile (#9933).
+    assert!(
+        chat.iter().any(|told| told == lamp_voice::remember::RECALL),
+        "{chat:?}"
+    );
     for name in executive.iter().map(|function| function.name) {
         assert!(
             chat.iter().any(|told| told == name),
@@ -565,7 +593,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// `reports_state`, a Live session `reports_state` alone, with no error
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
-/// leaves out `reports_state`. Since #2826 Dance's is reached through
+/// leaves out `reports_state`, and since the memory profile (#9933) its
+/// link refuses `recall` too. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -574,6 +603,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         skill_tools,
         declared,
         left_out,
+        live_refused,
         chat,
         reached,
         ..
@@ -616,7 +646,20 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS, "{declared:?}");
+    // On a Live drop-in (not the product's route, #8785) Live's link refuses
+    // recall: with the product's memory profile its description is 1,056
+    // bytes, past Live's 1,024 (`LAMP_MEMORY_HITS_TOLD`'s opening,
+    // `remember::recall_tool`, beside the span and `history`), so a Live
+    // session has one fewer than its bound. Said here so a change on Live
+    // is seen.
+    assert_eq!(
+        live_refused,
+        [format!(
+            "{} (1056 bytes described)",
+            lamp_voice::remember::RECALL
+        )],
+    );
+    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 1, "{declared:?}");
     assert!(
         declared
             .iter()

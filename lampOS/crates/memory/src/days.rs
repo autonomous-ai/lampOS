@@ -2614,7 +2614,7 @@ impl Days {
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
-    /// `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless set): a known
+    /// `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
     /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
     /// ([`note_cap`]), and holds their summary in its own field,
     /// `"summary"` (their latest current weekly chapter, else their newest
@@ -2631,8 +2631,8 @@ impl Days {
     /// for byte.
     ///
     /// With `rich` and `nightly` (the voice's
-    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, a proposal off unless
-    /// set), a known person's own note also holds their latest nightly
+    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
+    /// the product, #9674), a known person's own note also holds their latest nightly
     /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
     /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
     /// the chapter or talk note only what it leaves; one past that room, or
@@ -2679,7 +2679,7 @@ impl Days {
     }
 
     /// [`Self::session_open_rich`], with `about_most` (the voice's
-    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, a proposal off unless set): the
+    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
     /// nightly summary in `"about"` is cut to at most that many bytes, at
     /// its last sentence's end within them, else its last space, so a
     /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
