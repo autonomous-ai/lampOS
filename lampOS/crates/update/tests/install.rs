@@ -1926,7 +1926,7 @@ fn the_product_writes_a_weekly_chapter() {
 
 /// The measured memory profile's batch 1 is on in the product (#9674): each
 /// setting whose code is on lamp-voice, as the corpus ON arms ran it (its ROW
-/// owed on the prod arm of the 1211 night), set exactly once in its own unit's
+/// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
 /// `[Service]` and named by no other product unit.
 /// `LAMP_MEMORY_NIGHTLY_SETTLE` stays in no unit until Reviewer-three's two
 /// post-merge P2s on #9772 are fixed. `LAMP_OWNER_AWAY_KEEP` turns on with
