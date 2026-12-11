@@ -2065,3 +2065,66 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
         }
     }
 }
+
+/// `LAMP_NAME_ALONE_LOOKS` with `LAMP_CALLED_NAME_JOINS` (#10173, Core Loop):
+/// under `LAMP_SIMPLE_CALL`, a called "Hey Lamp." alone gets the look and no
+/// reply, and the question said after it, with nothing that shows a second
+/// person (a voice from a speaker, no face seen), is said by it and asked
+/// once, as one line. At 2 s, inside the carry, and at 3.5 s, past the 2.5 s
+/// carry but inside the look's 5 s hold: scene B's gaps on Finn ran 2.86 to
+/// 6.67 s (median 3.48 s, #9784). The look alone held these questions on
+/// Alex, 10 Dec (#9784: 20 of 22 begun in the wait held); the join is what
+/// keeps the call. Two faces seen speaking: the question is not joined, and
+/// the name, held by the look, is not answered either.
+#[tokio::test(start_paused = true)]
+async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply() {
+    use crate::second_provider::{ROOM_NOT_KNOWN_QUIET, TWO_FACES_SPEAKING};
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    let no_sign = || {
+        Joined::Not(format!(
+            "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+        ))
+    };
+    let two_faces = || Joined::Not(TWO_FACES_SPEAKING.to_owned());
+    // (the one-speaker verdict, the question's gap after the name, asked)
+    type Case = (fn() -> Joined, u64, Option<&'static str>);
+    let cases: [Case; 4] = [
+        (no_sign, 2_000, Some("Hey Lamp. What time is it?")),
+        (no_sign, 3_500, Some("Hey Lamp. What time is it?")),
+        (two_faces, 2_000, None),
+        (two_faces, 3_500, None),
+    ];
+    for (said, gap_ms, expected) in cases {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(&played, true, &judged, Some(said()), &Kept::default());
+        let mut engine = engine
+            .taking_simple_calls()
+            .looking_at_its_name(true)
+            .joining_a_called_names_line(true)
+            .judging_kept_lines(Arc::new(|_, _, _| true));
+        say_the_name(&mut engine, true, true);
+        let case = format!("{:?}, gap {gap_ms} ms", said());
+        // One ask in all, the joined line: nothing was asked for the name
+        // alone, so no "Yes?" landed on the question.
+        say_after(&mut engine, &now, Duration::from_millis(gap_ms)).await;
+        turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asked = asked(&played);
+        match expected {
+            Some(words) => {
+                assert_eq!(asked.len(), 1, "{case}: {asked:?}");
+                assert_eq!(
+                    last_words(&asked[0]).and_then(Message::words),
+                    Some(words),
+                    "{case}"
+                );
+            }
+            None => assert!(
+                asked.iter().all(|ask| {
+                    last_words(ask).and_then(Message::words) != Some("Hey Lamp. What time is it?")
+                }),
+                "{case}: joined: {asked:?}"
+            ),
+        }
+    }
+}
