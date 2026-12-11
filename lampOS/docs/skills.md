@@ -8056,7 +8056,20 @@ the same code for both writers.
   `internet:` line, and the middle form judges by meaning when it runs
   (journal `DeepSeek's answer is a task for the lamp's agent only its asks
   start, with no grants: made as its internet: line (#8079)`); never on a
-  lamp whose agent writes a web make as code (`net_code_by`). Otherwise a
+  lamp whose agent writes a web make as code (`net_code_by`). Since
+  #10238 such an answer is also held as a watch on the web
+  (`needs_net_watch`) when DeepSeek, asked once more (`watch_judged`, as
+  #9798's), judges the request a watch by its meaning (journal `DeepSeek's
+  task only its asks start is a watch on the web by the request's meaning:
+  the middle form is told it runs on its own (#10238)`): the middle form
+  is told `ON_ITS_OWN`, and its answer only asked for is asked again once
+  (`ASKED_ONLY`). Held as the line alone, the middle form was told nothing
+  more and kept the watch only asked for (kit-9646 B2 on lamp-b028, 11 Dec
+  14:41: bitcoin-drop-watch, "only asked for (2 grant(s), 1 phrase(s))",
+  never ran). Judged no watch, unsure or late, it stays the line, as
+  before, so an ask-started lookup is never pushed onto the clock
+  (`m5_an_asked_task_judged_a_watch_answered_only_asked_for_is_asked_again`).
+  Otherwise a
   web skill only its asks, a touch
   or a press starts is none (granted `net`, a service, or with no task for
   the agent, it is kept as asked); with

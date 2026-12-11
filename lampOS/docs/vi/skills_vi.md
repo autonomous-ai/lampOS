@@ -4116,7 +4116,16 @@ cả hai người viết.
   được giữ như vậy khi DeepSeek, được hỏi thêm một lần (`WATCH_JUDGE`,
   `watch_judged`, trong `REACTION_JUDGE_WITHIN`), đánh giá yêu cầu là một
   việc theo dõi trên web theo nghĩa của nó: hình dạng của một dòng trơn
-  không cho thấy trigger nào (Kai, 8/12 20:5x, 2 trên 2). Mọi make web
+  không cho thấy trigger nào (Kai, 8/12 20:5x, 2 trên 2). Từ #10238,
+  trên đèn Hermes, task cho agent của DeepSeek chỉ do lời hỏi bắt đầu và
+  không được cấp gì (`ungranted_asked_task`, #8079 thử m5) cũng được giữ
+  là việc theo dõi trên web (`needs_net_watch`) khi `watch_judged` đánh
+  giá yêu cầu là việc theo dõi theo nghĩa: dạng giữa được bảo
+  `ON_ITS_OWN`, và câu trả lời chỉ chạy khi được hỏi bị hỏi lại một lần
+  (`ASKED_ONLY`) (kit-9646 B2 trên lamp-b028, 11/12 14:41:
+  bitcoin-drop-watch bị giữ là chỉ chạy khi được hỏi và không bao giờ
+  chạy). Được đánh giá không phải việc theo dõi, không chắc hay trễ, nó
+  vẫn là dòng `internet:` như trước. Mọi make web
   khác, hoặc make được đánh giá không phải việc theo dõi, không chắc hay
   trễ, vẫn được giao cho OpenClaw viết thành code có `net` (tuyến của
   #7742)
