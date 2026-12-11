@@ -14,6 +14,8 @@ name: lampOS review gate
 #   on the group's commit, so a HOLD posted after a pull request was queued
 #   stops it at its group.
 #
+# The job's own result is green whenever the gate ran; the status is the verdict.
+#
 # The script is always lamp-voice's own (checked out by branch, never the pull
 # request's), so a pull request can't change the gate that judges it. It reads
 # comments and diffs through the API alone: no build, about 20 seconds.
@@ -60,9 +62,16 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           GROUP_REF: ${{ github.event.merge_group.head_ref }}
           GROUP_SHA: ${{ github.event.merge_group.head_sha }}
+        # The verdict is the commit status "lampOS review gate", which the ruleset requires. This job ends green
+        # whenever the gate ran (a pull request not yet READ-OK is no CI failure: it made every new pull request and
+        # every READ ASK comment a red run, 11 Dec), and red only when the gate itself couldn't run (exit 2).
         run: |
+          set +e
           case "$EVENT" in
             merge_group) python3 -B -I .github/scripts/lampos-review-gate.py --merge-group-ref "$GROUP_REF" --status-sha "$GROUP_SHA" ;;
             pull_request) python3 -B -I .github/scripts/lampos-review-gate.py --pr "$PR" --status-sha "$HEAD" ;;
             *) python3 -B -I .github/scripts/lampos-review-gate.py --pr "$PR" --status-head --also-trains ;;
           esac
+          rc=$?
+          [ "$rc" -eq 2 ] && { echo "::error::the review gate could not run (exit 2)"; exit 1; }
+          echo "review gate: $([ "$rc" -eq 0 ] && echo PASS || echo 'not ready (the status says why)')"
