@@ -195,6 +195,16 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// clip is ready. The deadline from the words is the configured cue delay
 /// plus this interval: 4.5 s with [`CUE_AFTER`], 7 s with [`CUE_AFTER_MOST`].
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
+/// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
+/// #10046): the time allowed for the first chat event after the wait's
+/// sound in place of [`BEGIN_WITHIN_AFTER_CUE`], 8.5 s from the words with
+/// [`CUE_AFTER`]. A slow first round that is still coming is answered, not
+/// dropped: on Jade on 11 Dec, 19 spoken turns ended unanswered at 4.5 s,
+/// while answered first events reached 8.0 s (p90 3.8 s).
+pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
+/// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
+/// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
+pub const CHAT_WAIT_LONGER_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WAIT_LONGER";
 /// In mainland China (#6414) a chat's first event crosses a slower border:
 /// [`BEGIN_WITHIN`] is 5 s there and [`BEGIN_WITHIN_AFTER_CUE`] 4 s.
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
@@ -9041,6 +9051,18 @@ impl Engine {
     pub fn in_china(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.begin = begin_limits(on);
+        }
+        self
+    }
+
+    /// `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046): a spoken turn's first
+    /// round may begin as late as [`BEGIN_WITHIN_AFTER_CUE_LONGER`] after the
+    /// wait's sound, or the China bound if that is longer. A turn with no
+    /// wait sound is bounded as before. After [`Engine::in_china`], before
+    /// any turn only.
+    pub fn waiting_longer_after_cue(mut self, on: bool) -> Self {
+        if on && let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.begin.1 = shared.begin.1.max(BEGIN_WITHIN_AFTER_CUE_LONGER);
         }
         self
     }

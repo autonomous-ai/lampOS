@@ -5120,6 +5120,37 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     assert_eq!(before_words(&sent(&mut written).await), 0);
 }
 
+/// #10046: a first round that begins 6 s after the words, past the 4.5 s
+/// bound, ends the turn unanswered without `LAMP_SECOND_CHAT_WAIT_LONGER`
+/// and is answered with it; with it, one never begun still ends, at
+/// [`CUE_AFTER`] + [`BEGIN_WITHIN_AFTER_CUE_LONGER`].
+#[tokio::test(start_paused = true)]
+async fn a_slow_first_round_is_answered_only_with_the_longer_wait() {
+    let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
+    let late = Some(Duration::from_millis(6_000));
+    for (on, answered) in [(false, false), (true, true)] {
+        let mut engine = waiting(late, answer()).waiting_longer_after_cue(on);
+        spoken_turn(&mut engine);
+        let heard = sent(&mut engine).await;
+        assert_eq!(
+            heard.contains(&"said".to_owned()),
+            answered,
+            "{on}: {heard:?}"
+        );
+    }
+
+    let mut never = waiting(None, vec![vec![]]).waiting_longer_after_cue(true);
+    let begun = tokio::time::Instant::now();
+    spoken_turn(&mut never);
+    let heard = sent(&mut never).await;
+    assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
+    assert!(
+        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE_LONGER,
+        "{:?}",
+        begun.elapsed()
+    );
+}
+
 /// A Start begun over the lamp's sound, as the coordinator tells one.
 fn start_over(request: u64) -> ProviderInput {
     match start(request) {
