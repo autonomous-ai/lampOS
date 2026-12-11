@@ -500,6 +500,30 @@ nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật ha
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
 
+Một lần `search` có thể kèm `also` (#9773, `LAMP_MEMORY_RECALL_ALSO` của giọng
+nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
+hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
+Giới hạn và số byte giữ nguyên (lamp-memory không giới hạn byte của từng từ;
+giọng nói không gửi từ nào quá 60 byte). Khi bật `LAMP_MEMORY_RANK_MATCH_FIRST`
+của lamp-memory (bật trong sản phẩm), danh sách gộp được xếp lại theo số từ
+khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
+dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
+có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
+thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
+cho thứ tự theo số từ khớp; với `LAMP_MEMORY_FUSED_INTERLEAVE` của lamp-memory
+(bật trong sản phẩm), lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
+và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
+không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
+câu hỏi rỗng thì lấy danh sách không từ khóa (các bản ghi mới nhất của phạm vi,
+như `recall` không có câu hỏi) làm kết quả của chính nó rồi gộp với kết quả các
+từ khác. Giọng nói không bao giờ gửi trường hợp đó: recall không có từ là
+`recall`, không phải `search` có `also`. Không có `also` thì như trước; bản
+lamp-memory cũ từ chối trường này và giọng nói hỏi lại một lần không có nó. Mỗi
+lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
+`lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn

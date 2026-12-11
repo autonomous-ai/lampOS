@@ -78,6 +78,17 @@ rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102
 đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
 c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
 
+## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
+
+Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong sản phẩm
+(`lamp-voice.service`, #9773, sau ROW PASS trên art 1208m so với nhánh trừ, NOT-AT-HEAD: lần xếp lại của tìm gộp có tính từ `also` đến sau art đó và chưa được đo). Khi bật, công cụ `recall` nhận thêm `also`: 2-3 từ hoặc cách nói khác cho cùng
+một điều (hỏi "breakfast" mà đã nói "porridge"), do mô hình điền trong cùng lời
+gọi. lamp-memory tìm từng từ với cùng người, phạm vi, ngày và loại, rồi gộp
+thành một danh sách trong cùng giới hạn số mục và số byte. lamp-memory không
+cần công tắc, nhưng bản cũ hơn sẽ từ chối `also`. Tắt thì công cụ và mọi yêu
+cầu y hệt như trước. Chi tiết: [danh mục tiếng Anh](../switches.md),
+[memory.md](../memory.md).
+
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
 Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác dụng cùng
