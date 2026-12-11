@@ -95,19 +95,22 @@ if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP
 # Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
 # switches, so they are set before lamp-sim starts the body and the voice. LAMP_EXPRESSION=off starts the lamp without it.
 if [ "${LAMP_EXPRESSION:-on}" = on ] && [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
-# Phonon, the lamp's own voice on the CPU (`LAMP_PHONON=on`, off by default: the stand-in voice stays as it is, so the timing the guide's programs see does not move).
+# Phonon, the lamp's own voice on the CPU: on unless `LAMP_PHONON=off` or `LAMP_SIM_SPEAKER=silent`; with a relay key the real voice speaks, so there only when asked for.
 # lamp-phonon is the product's binary built for this machine (crates/phonon, pure Rust, no key, no cloud): its first start fetches the model (about 65 MB, from its pinned
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of
 # this run. The stand-in voice (a keyless lamp, or `LAMP_VOICE=off`) then says a line through it and the page plays the sound, as the page plays the real voice. Until it
 # serves, and for a line it cannot say, the stand-in speaks as before. As the unit holds it on a lamp: one tensor thread, and a ceiling of 600 MB (MemoryMax): the loop below
 # ends it above that and starts it again (at most five starts, as the unit's StartLimitBurst). LAMP_PHONON_VOICE=Name picks another of its voices (Freya is the default).
-if [ "${LAMP_PHONON:-off}" = on ]; then
+phonon="${LAMP_PHONON:-}"
+if [ -z "$phonon" ]; then phonon=on; if [ -s "$RELAY_FILE" ] && [ "${LAMP_VOICE:-on}" = on ]; then phonon=off; fi; fi
+if [ "${LAMP_SIM_SPEAKER:-}" = silent ]; then phonon=off; fi
+if [ "$phonon" = on ]; then
   if [ -x /usr/local/bin/lamp-phonon ]; then
     PH="$PRIV/phonon"; mkdir -p -m 700 "$PH/cred"
     PHSTATE="$PH/state"; [ -d /phonon ] && [ -w /phonon ] && PHSTATE=/phonon; mkdir -p -m 700 "$PHSTATE"
     printf '%s\n' "${LAMP_PHONON_VOICE:-Freya}" > "$PH/cred/own_phonon.voice"; chmod 600 "$PH/cred/own_phonon.voice"
     export LAMP_SIM_PHONON_SOCKET="$PH/phonon.sock" LAMP_SIM_PHONON_VOICE="${LAMP_PHONON_VOICE:-Freya}"
-    echo "lamp-container: Phonon is on: the stand-in voice speaks through lamp-phonon once it serves (its first start fetches the model, about 65 MB; log: $PH.log)" >&2
+    echo "lamp-container: Phonon is on: the stand-in voice speaks through lamp-phonon once it serves (its first start fetches the model, about 65 MB; LAMP_PHONON=off leaves it out; log: $PH.log)" >&2
     (
       for _ in 1 2 3 4 5; do
         LAMP_PHONON_THREADS=1 LAMP_PHONON_PIN=all CREDENTIALS_DIRECTORY="$PH/cred" \
@@ -124,7 +127,7 @@ if [ "${LAMP_PHONON:-off}" = on ]; then
       echo "lamp-phonon: stopped five times in a row; the stand-in voice speaks as before" >&2
     ) >> "$PH.log" 2>&1 &
   else
-    echo "lamp-container: LAMP_PHONON=on, but this image has no lamp-phonon: the stand-in voice speaks as before" >&2
+    echo "lamp-container: this image has no lamp-phonon: the stand-in voice speaks as before" >&2
   fi
 fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
