@@ -58,12 +58,6 @@ const REMOTE_ENVIRONMENT: &str = "LAMP_CONTROL_REMOTE";
 const MICROPHONE_ENVIRONMENT: &str = "LAMP_CONTROL_MICROPHONE";
 /// The owner's switch for `speaker.stream`, off unless `on`.
 const SPEAKER_ENVIRONMENT: &str = "LAMP_CONTROL_SPEAKER";
-/// A skill run's say, sound and turn held in the lamp's quiet hours
-/// (#7625): on unless exactly `off`.
-const QUIET_RUNS_ENVIRONMENT: &str = "LAMP_CONTROL_QUIET_RUNS";
-/// `on` makes a new computer's pairing glow once on the ring (a soft pulse,
-/// docs/control.md, "Pairing, once per computer"); off unless given.
-const PAIR_CUE_ENVIRONMENT: &str = "LAMP_CONTROL_PAIR_CUE";
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -148,15 +142,11 @@ fn started_line(door: &str, paired: usize, identity: &cert::Identity) -> String 
 
 fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The door (paired computers over TLS on `--listen`) only with
-    // LAMP_CONTROL=on, the owner's developer setting. Without it, a lamp
-    // with a skill's tasks on (`LAMP_SKILL_TASKS=on`) still serves the
-    // owner's side (`--admin-socket`: the voice's yes records, lamp-tasks'
-    // mints) and the run socket, and nothing listens on the network.
+    // LAMP_CONTROL=on, the owner's developer setting. Without it the lamp
+    // still serves the owner's side (`--admin-socket`: the voice's yes
+    // records, lamp-tasks' mints) and the run socket, and nothing listens
+    // on the network.
     let door_on = std::env::var(ENVIRONMENT).ok().as_deref() == Some("on");
-    if !door_on && !lamp_control::task_yes::on() {
-        eprintln!("lamp-control: off ({ENVIRONMENT} is not on): nothing listens");
-        return Ok(());
-    }
     if !door_on {
         eprintln!(
             "lamp-control: the door is off ({ENVIRONMENT} is not on): only the owner's side and skill runs, nothing on the network"
@@ -211,19 +201,13 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(window) => eprintln!("lamp-control: quiet hours {window} local"),
         None => eprintln!("lamp-control: quiet hours off, this lamp's setting"),
     }
-    if std::env::var(QUIET_RUNS_ENVIRONMENT).ok().as_deref() == Some("off") {
-        eprintln!(
-            "lamp-control: a skill run's say, sound and turn are not held in quiet hours ({QUIET_RUNS_ENVIRONMENT}=off)"
-        );
-    } else {
-        match lamp_local_time::quiet_window() {
-            Some(window) => eprintln!(
-                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
-            ),
-            None => eprintln!(
-                "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
-            ),
-        }
+    match lamp_local_time::quiet_window() {
+        Some(window) => eprintln!(
+            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
+        ),
+        None => eprintln!(
+            "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours: off now (the owner's setting, read at each run)"
+        ),
     }
     // The rates are off unless `--rates default` (or
     // LAMP_CONTROL_RATES=default) turns them back on: every rate lifted but
@@ -258,9 +242,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(clients_path),
     )
     .with_quiet_hours(session::Quiet::new(local_time).with_window(window))
-    // A skill run's say, sound and turn held in the lamp's quiet hours (#7625),
-    // unless `LAMP_CONTROL_QUIET_RUNS` is exactly `off`.
-    .with_quiet_runs(std::env::var(QUIET_RUNS_ENVIRONMENT).ok().as_deref() != Some("off"))
     .with_language_file(std::env::var_os("LAMP_LANGUAGE_FILE").map_or_else(
         || PathBuf::from(lamp_control::language::PATH),
         PathBuf::from,
@@ -277,17 +258,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     // App push (docs/apps.md, "An app from your own computer"): on with the
     // apps' helper's socket, the packages staged where lamp-cloud stages a
-    // Store one (`--apps-staging`, for a test), and only with LAMP_STORE_APPS=on.
+    // Store one (`--apps-staging`, for a test).
     let apps_manage = option(arguments, "--apps-manage-socket").map(PathBuf::from);
     if apps_manage.is_some() {
         door = door
-            .with_app_push(
-                option(arguments, "--apps-staging").map_or_else(
-                    || PathBuf::from(lamp_control::push::APPS_STAGING),
-                    PathBuf::from,
-                ),
-                lamp_control::app_push::on(),
-            )
+            .with_app_push(option(arguments, "--apps-staging").map_or_else(
+                || PathBuf::from(lamp_control::push::APPS_STAGING),
+                PathBuf::from,
+            ))
             // A revoke's or a narrowed pairing's change for the apps' helper,
             // kept until answered, so a restart re-tells it (Heron's P1 on #8358).
             .with_apps_owed(state.join(lamp_control::apps_owed::OWED));
@@ -307,32 +285,17 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     }
     // A computer's own notes: always kept, in the state folder's `notes`.
     door = door.with_notes_folder(state.join(lamp_control::notes::NOTES_FOLDER));
-    // A skill run's linked services (#6432): only with LAMP_SKILL_TASKS=on,
-    // sent on to lamp-services' tools socket (`--services-socket`).
-    if lamp_control::services::on(
-        std::env::var(lamp_control::services::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        let socket = option(arguments, "--services-socket")
-            .unwrap_or_else(|| lamp_control::services::SOCKET.to_owned());
-        eprintln!("lamp-control: a skill run's linked services go to {socket}");
-        door = door.with_skill_services(PathBuf::from(socket));
-    }
-    // `pose` (#7415): only with LAMP_NPU=on, sent on to lamp-npu's socket
-    // (`--npu-socket`); off, it is told so.
-    let npu = lamp_control::npu::on(
-        std::env::var(lamp_control::npu::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-    .then(|| {
-        let socket = option(arguments, "--npu-socket")
-            .unwrap_or_else(|| lamp_control::npu::SOCKET.to_owned());
-        eprintln!("lamp-control: poses go to {socket}");
-        PathBuf::from(socket)
-    });
-    let poses = npu.is_some();
+    // A skill run's linked services (#6432), sent on to lamp-services'
+    // tools socket (`--services-socket`).
+    let services = option(arguments, "--services-socket")
+        .unwrap_or_else(|| lamp_control::services::SOCKET.to_owned());
+    eprintln!("lamp-control: a skill run's linked services go to {services}");
+    door = door.with_skill_services(PathBuf::from(services));
+    // `pose` (#7415), sent on to lamp-npu's socket (`--npu-socket`).
+    let npu = PathBuf::from(
+        option(arguments, "--npu-socket").unwrap_or_else(|| lamp_control::npu::SOCKET.to_owned()),
+    );
+    eprintln!("lamp-control: poses go to {}", npu.display());
     let actions = option(arguments, "--actions-socket").map(PathBuf::from);
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(lamp_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
@@ -577,9 +540,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(actions) = actions {
             lamp = lamp.volume_through(actions);
         }
-        if let Some(npu) = npu {
-            lamp = lamp.posing(npu);
-        }
+        lamp = lamp.posing(npu);
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
         let lamp = match sight {
             Some((sight, mark)) => match frames {
@@ -620,17 +581,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(_) => return Err("--remote is on or off".to_owned()),
     };
     shared.set_remote(remote);
-    let pair_cue = std::env::var(PAIR_CUE_ENVIRONMENT).as_deref() == Ok("on");
-    shared.set_pair_cue(pair_cue);
-    shared.set_poses(poses);
-    eprintln!(
-        "lamp-control: {}",
-        if pair_cue {
-            "a new pairing glows once on the ring (LAMP_CONTROL_PAIR_CUE=on)"
-        } else {
-            "a new pairing shows nothing on the ring (LAMP_CONTROL_PAIR_CUE)"
-        }
-    );
     shared.set_listening(door_on);
     shared.set_features(features);
     eprintln!(
@@ -656,7 +606,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The run socket (one-run tokens for a skill's run): only when a user is
     // named (the flag, or LAMP_CONTROL_RUN_SOCKET_USER; the flag wins; `off`
     // is off). A token is minted only from the owner's yes kept here
-    // (`task_yes::KeptYes`, #6304), with LAMP_SKILL_TASKS on.
+    // (`task_yes::KeptYes`, #6304).
     let run_user = option(arguments, "--run-socket-user")
         .or_else(|| std::env::var("LAMP_CONTROL_RUN_SOCKET_USER").ok())
         .filter(|user| !user.is_empty() && user != "off");
@@ -723,7 +673,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                     shared.set_skill_yes(Arc::new(lamp_control::task_yes::KeptYes {
                         state: state.clone(),
                         skills: PathBuf::from(lamp_control::task_yes::SKILLS),
-                        on: lamp_control::task_yes::on(),
                         write_agent: lamp_control::task_yes::write_agent_on(),
                         services_to_agent: lamp_control::task_yes::services_to_agent_on(),
                     }));
@@ -732,42 +681,34 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 Err(why) => eprintln!("lamp-control: the run socket for {user}: off: {why}"),
             }
         }
-        // The installed apps' socket, behind LAMP_STORE_APPS: one socket, the
+        // The installed apps' socket: one socket, the
         // peer known by its cgroup (docs/apps.md, "The app socket").
-        if lamp_control::app_yes::on() {
-            let path = PathBuf::from(
-                option(arguments, "--app-socket")
-                    .or_else(|| std::env::var(lamp_control::app_socket::ENVIRONMENT).ok())
-                    .unwrap_or_else(|| lamp_control::app_socket::SOCKET.to_owned()),
-            );
-            match lamp_control::app_socket::bind(&path) {
-                Ok(listener) => {
-                    eprintln!("lamp-control: installed apps may use {}", path.display());
-                    tokio::spawn(server::serve_app(
-                        listener,
-                        PathBuf::from(lamp_control::app_yes::APPS_DIR),
-                        shared.clone(),
-                    ));
-                }
-                Err(error) => eprintln!("lamp-control: the app socket {}: off: {error}", path.display()),
+        let path = PathBuf::from(
+            option(arguments, "--app-socket")
+                .or_else(|| std::env::var(lamp_control::app_socket::ENVIRONMENT).ok())
+                .unwrap_or_else(|| lamp_control::app_socket::SOCKET.to_owned()),
+        );
+        match lamp_control::app_socket::bind(&path) {
+            Ok(listener) => {
+                eprintln!("lamp-control: installed apps may use {}", path.display());
+                tokio::spawn(server::serve_app(
+                    listener,
+                    PathBuf::from(lamp_control::app_yes::APPS_DIR),
+                    shared.clone(),
+                ));
             }
+            Err(error) => eprintln!("lamp-control: the app socket {}: off: {error}", path.display()),
         }
         // The running apps' spoken triggers to the voice and a turn an app
-        // took back (piece 3b-2b), with the apps on and a bus.
+        // took back (piece 3b-2b), with a bus.
         // A removed app's facts in memory, forgotten until memory says so
         // (marks in --state-dir; those a restart left are tried at once).
-        if lamp_control::app_yes::on() {
-            shared.start_facts_forget(state.clone(), lamp_control::app_facts_forget::RETRY_EVERY);
-        }
-        if let (true, Some(bus)) = (lamp_control::app_yes::on(), &bus) {
+        shared.start_facts_forget(state.clone(), lamp_control::app_facts_forget::RETRY_EVERY);
+        if let Some(bus) = &bus {
             lamp_control::app_triggers::start(bus, shared.clone());
             lamp_control::app_turns::start(bus, shared.clone());
-            // The running apps' tools for Lamp's model (#8386), dark behind
-            // LAMP_APP_TOOLS.
-            if lamp_control::app_tools::on() {
-                lamp_control::app_tools::start(bus, shared.clone());
-                eprintln!("lamp-control: app tools are on (LAMP_APP_TOOLS)");
-            }
+            // The running apps' tools for Lamp's model (#8386).
+            lamp_control::app_tools::start(bus, shared.clone());
             lamp_control::app_calls::start(bus, shared.clone());
             // An app's facts for Lamp's memory to the voice and its word
             // back; `apps.remember` is refused

@@ -13,7 +13,7 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 (piece 3b-2b, `app_triggers.rs`). `apps.remember` and the `remember` grant are built behind
 `LAMP_APP_REMEMBER` (C166, `app_remember.rs`; below), off in the product until the memory corpus gain (the lead, 5 Dec). Built too: lamp-cloud's `apps.*` kinds
 (piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`lamp-apps-manage`). Everything behind
-the one switch **`LAMP_STORE_APPS`**, off unless set and `on` in the product's control, cloud and apps units (#7956). A lamp that has the
+the one switch **`LAMP_STORE_APPS`** (the apps helper's and lamp-cloud's; lamp-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either
 way nothing is installed.
@@ -238,8 +238,7 @@ not asked about); the consent is the pairing.
   phone's app (`apps.remove`, the owner's yes as for any app), with the same
   remove as any app's, its data and what lamp-control kept of it going too.
   `app.list` shows the computer's own pushed apps only.
-- **The wire** (lamp-control, `--apps-manage-socket`; with `LAMP_STORE_APPS`
-  off every op is refused "apps are off on this lamp", and without the
+- **The wire** (lamp-control, `--apps-manage-socket`; without the
   socket "app push is not on this lamp"): `app.push`
   `{name, sha256, size, part, parts, data}` as `skill.push`'s parts, the
   package at most 4 MiB in 1 to 128 parts of at most 48 KiB of base64, all
@@ -360,11 +359,11 @@ its grants allow, each refused `no_grant` without its grant, plus:
 
 Events (`{"ev":…}`): `phrase.heard` `{phrase}` (never what was said),
 `app.trigger` `{trigger, phrase, turn}` (a manifest trigger; the words around
-it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and with `LAMP_APP_TOOLS=on` `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). lamp-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
+it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and `app.call` `{call, name, args}` (the model's call of one of the app's tools, `args` checked against its schema by the voice; one at a time an app) and `app.call.stopped` `{call, why: "timeout"}` (no answer within 4.5 s: a later `app.answer` is not taken). With it on, `hello` says `"tools": true`. The schema (`control.schema.json`: `app_event`, `app_request`'s `app.answer`, the reply's `tools` and `taken`) lists them, so the SDKs take `lamp.on("app.call", ...)` and `lamp.on("app.call.stopped", ...)`, answer with `await lamp.answer(call, result)` (Python; `error=` for the app's words) or `lamp.answer(call, { result | error })` (JS), returning `taken`, and read hello's flag as `lamp.tools`; their fake lamps take `app_tools=True` / `appTools: true` and send a call with `call_tool` / `callTool` (#8386). lamp-control (`app_calls.rs`) sends a call only to a running app whose newest `apps/tools` lists the tool, and tells the voice every call's end on `apps/called` once: the app's answer, or `not running`, `unknown tool`, `busy`, `too_long` or `timeout` (also at once when the app's last connection closes mid-call, since it may have done it). With no
 `app.took` from the app within 3 s of a trigger (`turn` is the trigger's
 turn), or a `say` from that app within the same 3 s (only a `say`, only an app
 with the `speak` grant, only the app that was offered the trigger; light, body
-and sound do not count), the voice answers the line itself. lamp-control (`app_triggers.rs`, behind `LAMP_STORE_APPS`)
+and sound do not count), the voice answers the line itself. lamp-control (`app_triggers.rs`)
 offers a trigger only to an app running now (a socket up) whose manifest has
 exactly those words, tells the voice the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
@@ -375,13 +374,12 @@ its trigger waits the 3 s before the model answers. A trigger is the app's own
 choice and may be a broad phrase ("turn off the lights"): while the app runs it
 takes that line from the model, which is the owner's install to weigh.
 
-**What Lamp knows of every installed app (`LAMP_APP_KNOWN`, off).** lamp-control (`app_triggers::installed_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app, started or not, on `apps/installed` every 5 s: its name, its `title` tidied, and a one-line summary from `help.en` (its first sentence, tidied as help is told, at most 120 characters cut at a word; none when the app has no help the lamp takes). With `LAMP_APP_KNOWN=on`, on the second route, the titles join the terms speech to text listens for, after every other term, without a "(beta)"-style suffix, in Latin script only, each once within the 49 the stream takes (on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came back "Let's do plus with 10 codes."), and a running app's summary is told beside its title in the app tools' section, quoted as the app's note ([app-tools.md](app-tools.md)). `start_app` still lists only running apps with triggers: an app not started has no trigger to offer, so there is one list of what can be started, and the installed list is only for hearing and knowing. Off, nothing changes.
+**What Lamp knows of every installed app (`LAMP_APP_KNOWN`, off).** lamp-control (`app_triggers::installed_of`) tells the voice every installed app, started or not, on `apps/installed` every 5 s: its name, its `title` tidied, and a one-line summary from `help.en` (its first sentence, tidied as help is told, at most 120 characters cut at a word; none when the app has no help the lamp takes). With `LAMP_APP_KNOWN=on`, on the second route, the titles join the terms speech to text listens for, after every other term, without a "(beta)"-style suffix, in Latin script only, each once within the 49 the stream takes (on lamp-9adf on 30 Nov "let's do squats with Gym Coach" came back "Let's do plus with 10 codes."), and a running app's summary is told beside its title in the app tools' section, quoted as the app's note ([app-tools.md](app-tools.md)). `start_app` still lists only running apps with triggers: an app not started has no trigger to offer, so there is one list of what can be started, and the installed list is only for hearing and knowing. Off, nothing changes.
 
-**How an app is used (`help`, `LAMP_APP_HELP`, off).** lamp-control (`app_triggers::helps_of`, behind `LAMP_STORE_APPS`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. With `LAMP_APP_HELP=on` the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
+**How an app is used (`help`, `LAMP_APP_HELP`, off).** lamp-control (`app_triggers::helps_of`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. With `LAMP_APP_HELP=on` the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
 offered while 16 are already waiting is not sent. When the owner stops, updates or removes the app, systemd sends
 `SIGTERM` and the connection closes with a close frame that says why; no event
-comes first. Errors are the door's codes; with `LAMP_STORE_APPS` off every op
-is refused `off`.
+comes first. Errors are the door's codes.
 
 ### What an app tells Lamp's memory (`apps.remember` and `apps.context` built)
 
@@ -393,8 +391,8 @@ lines"; `lamp_msgs::app_fact`). **`apps.remember` is built** (C166:
 lamp-control's `app_remember.rs`, the voice's `app_remember.rs`), behind its
 own switch `LAMP_APP_REMEMBER` (lamp-control; off in the product until the
 memory corpus gain, set in no product unit)
-inside `LAMP_STORE_APPS`. **`apps.context` is built** too (lamp-control's
-`app_context.rs`, the voice's `app_context.rs`), behind the same two switches
+on the app socket. **`apps.context` is built** too (lamp-control's
+`app_context.rs`, the voice's `app_context.rs`), behind the same switch
 and, at the voice, `LAMP_APP_MEMORY`.
 
 - **The grant.** `remember` is an app's own grant, beside the door's 14 and
@@ -407,7 +405,7 @@ and, at the voice, `LAMP_APP_MEMORY`.
 - **The op**, on the app socket only, after `hello`:
   `{"id", "op": "apps.remember", "text"}`, no other field (the app never names
   whose it is). Answered `{"ok":true,"kept":true}` once memory kept it.
-  Refused, in this order: `off` (`LAMP_STORE_APPS`, then `LAMP_APP_REMEMBER`
+  Refused, in this order: `off` (`LAMP_APP_REMEMBER`
   off: "remembering is off on this lamp"); `no_grant` ("apps.remember needs the
   remember grant"); `bad_request` for another field, no text, or words that
   `app_fact::tidy` refuses (links, markup and double quotes left out, runs of
@@ -447,7 +445,7 @@ and, at the voice, `LAMP_APP_MEMORY`.
   `{"ok":true}` once lamp-control published it to the voice (no memory round
   trip: the line lives in the voice's RAM only), or `unavailable` ("Lamp's
   voice can't be told now") when it could not. Refused, in `apps.remember`'s
-  order: `off` (`LAMP_STORE_APPS`, then `LAMP_APP_REMEMBER`); `no_grant`
+  order: `off` (`LAMP_APP_REMEMBER`); `no_grant`
   ("apps.context needs the remember grant"); `bad_request` for another field,
   no `line`, a `for_ms` missing, not a whole number or outside 1 to 600000, a
   `for_ms` with a clear, or words `app_fact::tidy` refuses (nothing left, or

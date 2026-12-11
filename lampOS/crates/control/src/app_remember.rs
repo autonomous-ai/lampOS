@@ -16,7 +16,7 @@
 //! done ([`crate::app_facts_forget`]), whatever the switch; while one is
 //! pending, the app's new facts wait ([`FORGETTING`]).
 //!
-//! Behind `LAMP_STORE_APPS` like the whole socket, and its own switch
+//! Behind its own switch
 //! [`ENVIRONMENT`], off in the product until the merged all-on memory corpus
 //! shows a gain with 0 privacy leaks (the lead, 5 Dec): no product unit sets
 //! it.
@@ -70,8 +70,6 @@ pub fn is_ours(frame: &Map<String, Value>) -> bool {
 /// What the door knows when the ask comes.
 #[derive(Clone, Copy, Debug)]
 pub struct Gates {
-    /// `LAMP_STORE_APPS`.
-    pub apps: bool,
     /// [`ENVIRONMENT`].
     pub on: bool,
     /// The app's manifest asks `remember`.
@@ -106,9 +104,6 @@ pub fn ask(
     now: Instant,
 ) -> Option<Ask> {
     let re = frame.get("id").and_then(Value::as_u64)?;
-    if !gates.apps {
-        return Some(refuse(re, ErrorCode::Off, crate::app_socket::OFF));
-    }
     if !gates.on {
         return Some(refuse(re, ErrorCode::Off, OFF));
     }
@@ -275,7 +270,6 @@ mod tests {
     }
 
     const ALL: Gates = Gates {
-        apps: true,
         on: true,
         granted: true,
         private: false,
@@ -296,7 +290,6 @@ mod tests {
         let t0 = Instant::now();
         let fact = frame(json!({"id": 4, "op": OP, "text": "squats 3x10"}));
         let with = |gates: Gates, live: &mut Live| ask(live, "gym-coach", &fact, gates, t0);
-        assert_eq!(code(with(Gates { apps: false, ..ALL }, &mut live)), "off");
         let off = with(Gates { on: false, ..ALL }, &mut live);
         let Some(Ask::Refused(off)) = off else {
             panic!()

@@ -50,7 +50,7 @@ pub trait Parts {
     /// #9130). Revoked or gone, [`Parts::gone`] does the same.
     fn agent_taken(&mut self, _client: &str) {}
     /// A new computer was let in and the lamp should show it once
-    /// (`LAMP_CONTROL_PAIR_CUE`): a soft pulse on the ring, nothing else. Called
+    /// (the pairing cue): a soft pulse on the ring, nothing else. Called
     /// after the pairing's reply has been sent, never before it.
     fn pair_cue(&mut self) {}
     /// Whether `client`'s camera or microphone stream that made a frame
@@ -322,7 +322,7 @@ pub struct Outcome {
     pub later: Option<Later>,
     /// A computer was paired for the first time (a new key, not a re-pair)
     /// while no computer holds the light: the lamp may show it once, after
-    /// this outcome's reply has gone (`LAMP_CONTROL_PAIR_CUE`).
+    /// this outcome's reply has gone (the pairing cue).
     pub cue: bool,
 }
 
@@ -367,11 +367,6 @@ pub struct Door {
     pin: [u8; 32],
     /// The quiet hours, once wired: the lamp's local time, if known.
     quiet: Option<Quiet>,
-    /// A skill run's say, sound and turn held in the lamp's quiet hours
-    /// (#7625, `LAMP_CONTROL_QUIET_RUNS`, on unless exactly `off`), paired
-    /// computers aside: a run speaks for itself only by day; at night its
-    /// answer goes by the told path, which keeps the quiet hours.
-    quiet_runs: bool,
     /// Where a pushed skill's package is kept for the manage helper: none,
     /// and skill push is off on this lamp.
     push_folder: Option<PathBuf>,
@@ -380,8 +375,6 @@ pub struct Door {
     /// (`--apps-manage-socket`, [`crate::app_push`]): none, and app push is
     /// off on this lamp.
     apps_staging: Option<PathBuf>,
-    /// Whether apps are on (`LAMP_STORE_APPS=on`, read once at the start).
-    apps_on: bool,
     app_pushes: Pushes,
     /// The computers' own clips (`crate::sounds`): none, and `sound` plays
     /// the hum only.
@@ -391,7 +384,7 @@ pub struct Door {
     /// The recorded moves of the computers' pushed skills (`crate::
     /// pushed_moves`), kept beside the packages: with skill push on.
     moves: Option<crate::pushed_moves::Moves>,
-    /// A skill run's linked services, with `LAMP_SKILL_TASKS=on`: none, and
+    /// A skill run's linked services, none, and
     /// `service.read` and `service.write` are off (`crate::services`).
     services: Option<crate::services::Services>,
     /// Each computer's pairing generation, raised at its every pair,
@@ -534,11 +527,9 @@ impl Door {
             runs: crate::runs::Runs::default(),
             pin,
             quiet: None,
-            quiet_runs: false,
             push_folder: None,
             pushes: Pushes::default(),
             apps_staging: None,
-            apps_on: false,
             app_pushes: Pushes::apps(),
             sounds: None,
             notes: None,
@@ -672,24 +663,15 @@ impl Door {
         self
     }
 
-    /// A skill run's say, sound and turn held in the lamp's quiet hours
-    /// (#7625): `serve` turns it on unless `LAMP_CONTROL_QUIET_RUNS` is
-    /// exactly `off`; a door without, as in tests, holds runs only to the
-    /// lamp's own window.
-    pub fn with_quiet_runs(mut self, on: bool) -> Self {
-        self.quiet_runs = on;
-        self
-    }
-
     /// The quiet hours a skill's run is held to, as its hello's `limits`
-    /// says them: the lamp's own (lamp-skills' and the told path's) when
-    /// runs are held, else this lamp's setting for computers.
+    /// says them: the lamp's own (lamp-skills' and the told path's). Paired
+    /// computers aside: a run speaks for itself only by day; at night its
+    /// answer goes by the told path, which keeps the quiet hours (#7625).
+    /// `serve` always gives its door a clock; one without holds nothing.
     fn run_quiet_window(&self) -> Option<lamp_local_time::QuietWindow> {
-        if self.quiet_runs {
-            lamp_local_time::quiet_window()
-        } else {
-            self.quiet.as_ref().and_then(|quiet| quiet.window)
-        }
+        self.quiet
+            .as_ref()
+            .and_then(|_| lamp_local_time::quiet_window())
     }
 
     /// Skill push on, its packages kept in `folder` for the manage helper.
@@ -701,12 +683,9 @@ impl Door {
         self
     }
 
-    /// App push given its apps' helper, its packages staged in `staging`;
-    /// `on` is `LAMP_STORE_APPS` ([`crate::app_push::on`]): off, every app
-    /// op says apps are off.
-    pub fn with_app_push(mut self, staging: PathBuf, on: bool) -> Self {
+    /// App push given its apps' helper, its packages staged in `staging`.
+    pub fn with_app_push(mut self, staging: PathBuf) -> Self {
         self.apps_staging = Some(staging);
-        self.apps_on = on;
         self
     }
 
@@ -803,7 +782,7 @@ impl Door {
     }
 
     /// A skill run's `service.read` and `service.write` sent on to
-    /// lamp-services' tools socket at `socket` (`LAMP_SKILL_TASKS=on`).
+    /// lamp-services' tools socket at `socket` .
     pub fn with_skill_services(mut self, socket: PathBuf) -> Self {
         self.services = Some(crate::services::Services::new(socket));
         self
@@ -1594,9 +1573,6 @@ impl Door {
             {
                 return refuse(ErrorCode::Refused, crate::app_push::NOT_HERE.to_owned());
             }
-            Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } if !self.apps_on => {
-                return refuse(ErrorCode::Refused, crate::app_push::OFF.to_owned());
-            }
             Op::AppPush {
                 name,
                 sha256,
@@ -1882,7 +1858,7 @@ impl Door {
                 .of_client(&client, now_us)
                 .is_some_and(|run| run.tried);
         if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. }) && !tried_say {
-            let run = session.run_socket && self.quiet_runs;
+            let run = session.run_socket && self.quiet.is_some();
             let why = match self.quiet.as_mut() {
                 Some(quiet) if run => quiet.refuses_run(&client, wall_s),
                 Some(quiet) => quiet.refuses(&client, wall_s),
@@ -2115,11 +2091,9 @@ impl Door {
                 "app": app.name,
                 "version": app.version,
             });
-            // An app may answer the model's calls (`app.call`), said only
-            // with `LAMP_APP_TOOLS` on, never a list (#8406).
-            if crate::app_calls::on() {
-                said["tools"] = json!(true);
-            }
+            // An app may answer the model's calls (`app.call`), never a
+            // list (#8406).
+            said["tools"] = json!(true);
             return ok(re, said);
         }
         // By the run socket: a live one-run token and nothing else; the run's
@@ -3603,8 +3577,7 @@ mod tests {
     /// after a night ask, through its own `say`, with quiet hours off for
     /// computers. A run's say, sound and turn meet the lamp's quiet hours
     /// whatever the computers' setting, and while the lamp's time is
-    /// unknown; by day they go; a paired computer is as before; and with
-    /// `LAMP_CONTROL_QUIET_RUNS=off` a run is as before too. The lamp's
+    /// unknown; by day they go; a paired computer is as before. The lamp's
     /// quiet hours are the owner's setting: here 22:00 to 07:00, held for
     /// this test's thread.
     #[test]
@@ -3619,9 +3592,7 @@ mod tests {
         let turn = r#"{"id":6,"op":"turn.start"}"#;
         // Quiet hours off for computers (the product's default), held for runs.
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         for hour in [22, 23, 0, 3, 6] {
             for frame in [say, sound, turn] {
                 let refused = door.handle(&mut session, frame, &mut fake, 2 * S, at(hour));
@@ -3646,7 +3617,7 @@ mod tests {
         let unknown = door.handle(&mut session, say, &mut fake, 4 * S, 1_000);
         assert_eq!(code_of(&unknown), Some("quiet_hours"));
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door.with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(None));
         let unwired = door.handle(&mut session, say, &mut fake, 2 * S, at(12));
         assert_eq!(
             code_of(&unwired),
@@ -3656,33 +3627,27 @@ mod tests {
         // A paired computer at 23:00, quiet hours off for computers: said.
         let computer = Computer::new(40);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak, Grant::Hear]);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         assert_eq!(
             reply(&door.handle(&mut session, say, &mut fake, 2 * S, at(23)))["ok"],
             true
         );
         // A run's hello says the window it is held to, never "off".
-        let held =
-            Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_quiet_runs(true);
+        let held = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None)
+            .with_quiet_hours(Quiet::new(None));
         assert_eq!(
             held.run_quiet_window(),
             Some(lamp_local_time::QuietWindow::DEFAULT)
         );
-        let not = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
-        assert_eq!(not.run_quiet_window(), None);
         // One window for the whole lamp (the first builder's condition on
         // #7625): every minute of the day, a run is held exactly when
         // lamp-skills and the told path count the lamp's quiet hours
         // (`lamp_local_time::quiet_hours`), whatever a computer's setting.
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(
-                Quiet::new(Some(utc7.clone()))
-                    .with_window(Some(lamp_local_time::QuietWindow { from: 60, to: 120 })),
-            )
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(
+            Quiet::new(Some(utc7.clone()))
+                .with_window(Some(lamp_local_time::QuietWindow { from: 60, to: 120 })),
+        );
         let local = lamp_local_time::LocalTime::Offset(7 * 60);
         for minute in 0..1_440u64 {
             let wall_s = MIDNIGHT_UTC + ((minute + 1_440 - 7 * 60) % 1_440) * 60;
@@ -3693,15 +3658,6 @@ mod tests {
                     == Some("quiet_hours");
             assert_eq!(held, skills_quiet, "minute {minute}");
         }
-        // The switch off: a run at 23:00 says it, as before #7625.
-        let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7)))
-            .with_quiet_runs(false);
-        assert_eq!(
-            reply(&door.handle(&mut session, say, &mut fake, 2 * S, at(23)))["ok"],
-            true
-        );
     }
 
     /// The owner's quiet hours off (the default, nothing set in the app): a
@@ -3715,9 +3671,7 @@ mod tests {
         let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
         let say = r#"{"id":3,"op":"say","text":"Here is your plan."}"#;
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7)))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7)));
         for (n, hour) in [22u64, 23, 0, 3, 6, 12].into_iter().enumerate() {
             let said = door.handle(
                 &mut session,
@@ -3730,8 +3684,7 @@ mod tests {
         }
         let unknown = door.handle(&mut session, say, &mut fake, 500 * S, 1_000);
         assert_eq!(reply(&unknown)["ok"], true, "{unknown:?}");
-        let held =
-            Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_quiet_runs(true);
+        let held = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
         assert_eq!(held.run_quiet_window(), None);
         // Set in the app, 13:00 to 14:00: the run is held then, and said
         // that window.
@@ -4929,26 +4882,20 @@ mod tests {
         assert!(session.app_peer().is_some_and(|app| app.remember));
     }
 
-    /// #8406: hello tells an app it may answer the model's calls only with
-    /// `LAMP_APP_TOOLS` on, as `"tools": true`, never a list.
+    /// #8406: hello tells an app it may answer the model's calls, as
+    /// `"tools": true`, never a list.
     #[test]
-    fn an_apps_hello_says_tools_only_with_app_tools_on() {
-        let hello_tools = |on: bool| {
-            crate::app_calls::set_on_for_test(Some(on));
-            let mut door = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
-            let mut fake = Fake::default();
-            let (mut session, _) = door.open_app(app_peer(&[Grant::Speak]));
-            let hello =
-                json!({"id": 1, "op": "hello", "client": "c_0", "sig": crate::runs::hello_sig()})
-                    .to_string();
-            let outcome = door.handle(&mut session, &hello, &mut fake, S, 2);
-            let said = reply(&outcome).clone();
-            crate::app_calls::set_on_for_test(None);
-            assert_eq!(said["ok"], true, "{said}");
-            said.get("tools").cloned()
-        };
-        assert_eq!(hello_tools(false), None);
-        assert_eq!(hello_tools(true), Some(json!(true)));
+    fn an_apps_hello_says_tools() {
+        let mut door = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
+        let mut fake = Fake::default();
+        let (mut session, _) = door.open_app(app_peer(&[Grant::Speak]));
+        let hello =
+            json!({"id": 1, "op": "hello", "client": "c_0", "sig": crate::runs::hello_sig()})
+                .to_string();
+        let outcome = door.handle(&mut session, &hello, &mut fake, S, 2);
+        let said = reply(&outcome).clone();
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["tools"], json!(true), "{said}");
     }
 
     #[test]
@@ -5436,9 +5383,7 @@ mod tests {
         let client = crate::runs::run_client("r1");
         for tried in [true, false] {
             let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-            let mut door = door
-                .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-                .with_quiet_runs(true);
+            let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
             if tried {
                 door.mark_tried("r1");
             }

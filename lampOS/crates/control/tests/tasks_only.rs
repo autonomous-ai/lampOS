@@ -1,7 +1,6 @@
-//! `lamp-control serve` with a skill's tasks on and the door off (#6059, the
-//! first builder's (b)): the owner's side (`--admin-socket`) is served and
-//! nothing listens on the network; with `LAMP_CONTROL=on` the door listens as
-//! before; with both off it says so and exits 0.
+//! `lamp-control serve` with the door off (#6059, the first builder's (b)):
+//! the owner's side (`--admin-socket`) is served and nothing listens on the
+//! network; with `LAMP_CONTROL=on` the door listens too.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -28,13 +27,8 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// `serve` with only the test's own paths, the switches as given.
-fn serve(dir: &Path, port: u16, door: bool, tasks: bool) -> Child {
-    serve_with(dir, port, door, tasks, false)
-}
-
-/// [`serve`], with the apps' socket too when `apps` (`LAMP_STORE_APPS=on`).
-fn serve_with(dir: &Path, port: u16, door: bool, tasks: bool, apps: bool) -> Child {
+/// `serve` with only the test's own paths, the door as given.
+fn serve(dir: &Path, port: u16, door: bool) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-control"));
     command
         .args([
@@ -57,10 +51,8 @@ fn serve_with(dir: &Path, port: u16, door: bool, tasks: bool, apps: bool) -> Chi
         .arg(dir.join("admin/run.sock"))
         .args(["--listen", &format!("127.0.0.1:{port}")])
         .env_remove("LAMP_CONTROL")
-        .env_remove("LAMP_SKILL_TASKS")
         .env_remove("LAMP_CONTROL_RUN_SOCKET_USER")
         .env_remove("LAMP_CONTROL_LOCAL_AGENT")
-        .env_remove("LAMP_STORE_APPS")
         .arg("--app-socket")
         .arg(dir.join("admin/apps.sock"))
         .stdin(Stdio::null())
@@ -68,12 +60,6 @@ fn serve_with(dir: &Path, port: u16, door: bool, tasks: bool, apps: bool) -> Chi
         .stderr(Stdio::piped());
     if door {
         command.env("LAMP_CONTROL", "on");
-    }
-    if tasks {
-        command.env("LAMP_SKILL_TASKS", "on");
-    }
-    if apps {
-        command.env("LAMP_STORE_APPS", "on");
     }
     command.spawn().unwrap()
 }
@@ -111,7 +97,7 @@ fn stop(mut child: Child) {
 fn tasks_on_and_the_door_off_serves_the_owners_side_and_nothing_on_the_network() {
     let dir = folder("tasks");
     let port = free_port();
-    let child = serve(&dir, port, false, true);
+    let child = serve(&dir, port, false);
     let admin = dir.join("admin/admin.sock");
     let up = wait_for(|| UnixStream::connect(&admin).is_ok());
     let listening = TcpStream::connect(("127.0.0.1", port)).is_ok();
@@ -143,7 +129,7 @@ fn tasks_on_and_the_door_off_serves_the_owners_side_and_nothing_on_the_network()
 fn the_door_on_listens_as_before() {
     let dir = folder("door");
     let port = free_port();
-    let child = serve(&dir, port, true, false);
+    let child = serve(&dir, port, true);
     let admin = dir.join("admin/admin.sock");
     let up = wait_for(|| UnixStream::connect(&admin).is_ok());
     let listening = wait_for(|| TcpStream::connect(("127.0.0.1", port)).is_ok());
@@ -151,19 +137,6 @@ fn the_door_on_listens_as_before() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(up);
     assert!(listening, "LAMP_CONTROL=on listens on --listen as before");
-}
-
-#[test]
-fn both_off_says_so_and_exits_0_with_nothing_served() {
-    let dir = folder("off");
-    let port = free_port();
-    let child = serve(&dir, port, false, false);
-    let out = child.wait_with_output().unwrap();
-    let served = dir.join("admin/admin.sock").exists();
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(out.status.success(), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stderr).contains("nothing listens"));
-    assert!(!served);
 }
 
 /// Developer access turned Off (#6401): the change helper removes the drop-in
@@ -179,7 +152,7 @@ fn restarted_with_developer_access_off_no_computer_reaches_the_lamp_and_the_owne
     let admin = dir.join("admin/admin.sock");
     // Developer access on: the door listens, a code can be made, and a
     // computer's connection is open.
-    let on = serve_with(&dir, port, true, true, true);
+    let on = serve(&dir, port, true);
     assert!(wait_for(|| UnixStream::connect(&admin).is_ok()));
     assert!(wait_for(|| TcpStream::connect(("127.0.0.1", port)).is_ok()));
     let made = ask(&admin, r#"{"code": {"grants": ["light"]}}"#);
@@ -196,7 +169,7 @@ fn restarted_with_developer_access_off_no_computer_reaches_the_lamp_and_the_owne
         "a connection held to the old door is dropped: {gone:?}"
     );
     let _ = std::fs::remove_file(&admin);
-    let off = serve_with(&dir, port, false, true, true);
+    let off = serve(&dir, port, false);
     let up = wait_for(|| UnixStream::connect(&admin).is_ok());
     let refused = TcpStream::connect(("127.0.0.1", port)).is_err();
     let clients = if up {

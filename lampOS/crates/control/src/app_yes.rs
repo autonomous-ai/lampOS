@@ -1,8 +1,5 @@
 //! The owner's yes to an app's install, update or remove, and what lamp-cloud
 //! reads and writes of an installed app (#7415 piece 3a, `docs/apps.md`).
-//! Behind `LAMP_STORE_APPS` ([`ENVIRONMENT`]), off unless `on`: with it off
-//! every op here answers [`OFF`].
-//!
 //! - **The yes** is kept in memory only, never on disk: a restart of
 //!   lamp-control loses it and the person says yes again. It is
 //!   [`MOST`] waiting at most; each lives [`LIVES`] on the monotonic clock
@@ -31,17 +28,6 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-/// The switch for the whole apps feature: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_STORE_APPS";
-
-/// Whether apps are on in this process.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What every op here is told with the switch off.
-pub const OFF: &str = "apps are off on this lamp";
 
 pub const RECORD: &str = "app_yes_record";
 pub const TAKE: &str = "app_yes_take";
@@ -79,7 +65,7 @@ pub const PANEL_EVERY: Duration = Duration::from_secs(60);
 pub const TRIGGER_FOR: Duration = Duration::from_secs(3);
 /// The triggers offered and not yet taken, at most.
 pub const MOST_OFFERED: usize = 16;
-/// How long an app's tool call (`app.call`, `LAMP_APP_TOOLS`) waits for its
+/// How long an app's tool call (`app.call`) waits for its
 /// `app.answer`: under the voice's own 5 s from its publish, so an answer
 /// taken here always reaches the voice in time, the bus hop included (the
 /// Reviewer-lead's P3 on #8496).
@@ -351,7 +337,7 @@ pub struct Live {
     /// When each running app's session began, in ms since the epoch: its
     /// first connection's open (`apps/tools`' `since_ms`, #8386).
     since: BTreeMap<String, u64>,
-    /// Each app's tool call in flight (`app.call`, `LAMP_APP_TOOLS`): the
+    /// Each app's tool call in flight (`app.call`): the
     /// voice's id for it and when it was sent. One an app.
     calls: BTreeMap<String, (String, Instant)>,
     /// The calls ended (answered, timed out, or their app gone) and not yet
@@ -755,21 +741,14 @@ impl Live {
     }
 }
 
-/// An installed app's manifest, from its `current` copy under `apps`. One
-/// naming `tools` reads only with `LAMP_APP_TOOLS` on, as a lamp built
-/// before the field read none (#8386).
+/// An installed app's manifest, from its `current` copy under `apps`.
 pub fn installed(apps: &Path, name: &str) -> Option<AppManifest> {
-    installed_switched(apps, name, lamp_skills::app_package::tools_on())
-}
-
-/// [`installed`] with the tools switch given.
-pub fn installed_switched(apps: &Path, name: &str, tools: bool) -> Option<AppManifest> {
     if !app_name_ok(name) {
         return None;
     }
     let bytes = std::fs::read(apps.join(name).join("current").join("lamp-skill.json")).ok()?;
     let manifest: AppManifest = serde_json::from_slice(&bytes).ok()?;
-    (manifest.name == name && (tools || manifest.tools.is_none())).then_some(manifest)
+    (manifest.name == name).then_some(manifest)
 }
 
 /// Every installed app's name.
@@ -921,15 +900,11 @@ pub fn answer(
     place: &Place<'_>,
     asked: &Map<String, Value>,
     peer: Peer,
-    on: bool,
     now: Instant,
 ) -> Option<Value> {
     let (op, value) = [RECORD, TAKE, STATE, SETTINGS_SET]
         .into_iter()
         .find_map(|op| asked.get(op).map(|value| (op, value)))?;
-    if !on {
-        return Some(refused(OFF));
-    }
     Some(match op {
         RECORD => {
             // The owner's tap is the yes (the product rule of 18 Nov): only
