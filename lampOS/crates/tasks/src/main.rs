@@ -156,12 +156,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // #6226): read only here, and only with the machines' engines looked at.
     let hermes_switch = std::env::var(lamp_tasks::runtime::HERMES_ON_LAMP).ok();
     let openclaw_switch = std::env::var(lamp_tasks::runtime::OPENCLAW_ON_LAMP).ok();
-    let lamp_engine = std::env::var(lamp_tasks::runtime::LAMP_ENGINE).ok();
-    let lamp_engines = lamp_tasks::runtime::lamp_engines(
-        hermes_switch.as_deref(),
-        openclaw_switch.as_deref(),
-        lamp_engine.as_deref(),
-    );
+    let lamp_engines =
+        lamp_tasks::runtime::lamp_engines(hermes_switch.as_deref(), openclaw_switch.as_deref());
     if !lamp_engines.is_empty() && !engines_from_machines {
         eprintln!(
             "tasks: LAMP_OPENCLAW_ON_LAMP or LAMP_HERMES_ON_LAMP is on, but without --engines-from-machines the lamp's own engine is never looked for while Harness is signed in; the lamp is a target only signed out (#6407)"
@@ -223,7 +219,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             lamp: lamp_tasks::runtime::lamp_side(
                 hermes_switch.as_deref(),
                 openclaw_switch.as_deref(),
-                lamp_engine.as_deref(),
                 std::env::var_os("HOME").map(PathBuf::from),
             ),
         }),

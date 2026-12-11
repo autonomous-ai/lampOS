@@ -6769,15 +6769,6 @@ fn replied(bytes: &[u8], agent_id: &str) -> bool {
     })
 }
 
-/// The switch, in lamp-tasks' own unit: `on` exactly
-/// ([`CliConfig::resume_closed`]).
-pub const RESUME_CLOSED_SWITCH: &str = "LAMP_TASKS_RESUME_CLOSED";
-
-/// [`RESUME_CLOSED_SWITCH`]'s value: `on` exactly.
-pub fn resume_closed_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// Whether `harness --help` lists `resume` as one of its commands: a line
 /// that begins with the word, after its indent.
 fn lists_resume(bytes: &[u8]) -> bool {

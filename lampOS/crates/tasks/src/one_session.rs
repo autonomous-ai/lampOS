@@ -122,22 +122,6 @@ use crate::harness::{
     REPLY_KEPT_HELD, SessionSize, Target, Took, TurnRecord, Typed,
 };
 
-/// The switch, in lamp-tasks' own environment: `on` exactly ([`on`]).
-pub const SWITCH: &str = "LAMP_TASKS_ONE_SESSION";
-
-/// [`SWITCH`]'s value: `on` exactly; anything else is off.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The kept session's switch (openharness#4393), in lamp-tasks' own
-/// environment: `on` exactly ([`on`]), and only with [`SWITCH`] on. On,
-/// and Harness keeping program sessions (`harness capabilities`), the pane
-/// is the lamp's own kept session: opened with `harness ensure`, typed into
-/// with an acknowledged `reply`, closed with `close` and its OpenClaw
-/// session deleted. Else, or off,
-/// the pane is as before.
-pub const KEPT_SWITCH: &str = "LAMP_TASKS_KEPT_SESSION";
 /// The kept session's token file, in lamp-tasks' state folder: 0600, this
 /// user's, 32 random bytes as hex, kept across restarts. Only its path is
 /// passed to Harness, never its text, and never in any environment.

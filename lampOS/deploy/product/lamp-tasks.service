@@ -54,7 +54,7 @@ Environment=LAMP_SKILL_WRITE_AGENT=on
 # lamp-update (its unit and /etc/lampOS/update.env), and only with LAMP_SKILL_TASKS on. On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
 # The same for the lamp's own OpenClaw (#6226; no memory floor, every lamp has 6 GB): with both installed the
-# lamp's target is Hermes, the default again (#6498, the lead's decision); LAMP_LAMP_ENGINE=openclaw picks
+# lamp's target is Hermes, the default again (#6498, the lead's decision); the app's engine choice picks
 # OpenClaw, and either falls back to the other when it is not installed. Its Gateway runs always under
 # lamp-update's unit; lamp-tasks only waits for it to answer before a launch.
 Environment=LAMP_OPENCLAW_ON_LAMP=on
@@ -73,11 +73,6 @@ Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # never a new one.
 # A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`
 # and reopened with `harness resume`, then the work is typed in, never a new session.
-Environment=LAMP_TASKS_RESUME_CLOSED=on
-# One session for the lamp's default agent (#7246, #7507; docs/switches.md).
-Environment=LAMP_TASKS_ONE_SESSION=on
-# The one session as Harness's kept session (openharness#4393, #7507; docs/switches.md).
-Environment=LAMP_TASKS_KEPT_SESSION=on
 # OpenClaw spoken to directly (docs/switches.md, docs/install.md "OpenClaw on the lamp"): each OpenClaw turn handed to its
 # gateway over its WebSocket (127.0.0.1:18789, the lamp's own loopback: the gateway's namespaces are user, mount and PID,
 # never a network one), one connection and one kept session, with the token lamp-update leaves in
