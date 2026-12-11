@@ -28,11 +28,14 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     let (tx, rx) = mpsc::unbounded_channel();
     let mut answers = VecDeque::new();
     let answer = |words: &str| {
-        let mut events: Vec<_> = if words == row.words {
-            row.pieces.iter().map(|piece| text(piece)).collect()
-        } else {
-            vec![text("Discarded private answer.")]
-        };
+        // A guess kept for the line (its words in their case, punctuation aside)
+        // answers as the line; any other is the sentinel, never to be spoken.
+        let mut events: Vec<_> =
+            if super::super::cased_words(words) == super::super::cased_words(&row.words) {
+                row.pieces.iter().map(|piece| text(piece)).collect()
+            } else {
+                vec![text("Discarded private answer.")]
+            };
         events.push(Ok(ChatEvent::Done));
         events
     };
@@ -160,7 +163,13 @@ async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
         };
         let off = run(&row, "ordinary").await;
         let on = run(&row, "pause").await;
-        assert_eq!(on.selected, off.selected);
+        // The same prompt, but for the user's line, which may be the interim's
+        // text: the same words in the same case, its punctuation aside.
+        let (on_user, on_rest) = on.selected.split_last().unwrap();
+        let (off_user, off_rest) = off.selected.split_last().unwrap();
+        assert_eq!(on_rest, off_rest);
+        let words = |m: &Message| super::super::cased_words(m.words().unwrap_or_default());
+        assert_eq!(words(on_user), words(off_user));
         assert_eq!(on.spoken, ["It is noon."]);
         assert_eq!(on.requests, requests);
         if requests == 1 {
@@ -267,7 +276,15 @@ async fn an_end_words_chat_is_kept_when_only_the_punctuation_differs() {
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
-        assert!(turn(&mut engine).await.contains(&"said:It's noon.".to_owned()));
-        assert_eq!(script.asked.lock().unwrap().len(), asked, "{early:?} then {final_words:?}");
+        assert!(
+            turn(&mut engine)
+                .await
+                .contains(&"said:It's noon.".to_owned())
+        );
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            asked,
+            "{early:?} then {final_words:?}"
+        );
     }
 }
