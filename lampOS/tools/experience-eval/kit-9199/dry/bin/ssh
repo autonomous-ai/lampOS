@@ -39,6 +39,8 @@ case $cmd in
           elif [[ $body == *LAMP_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_CALLED_NAME_JOINS=$v LAMP_GOING_ON_MAY_DECLINE=$v LAMP_GOING_ON_CUT_IN_MAY_DECLINE=$v"
           # 10108b's arm (#10108, Builder 4): lamp-voice reads only LAMP_CALLED_NAME_JOINS
           elif [[ $body == *LAMP_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_CALLED_NAME_JOINS=$v"
+          # core19817's arm (#10230, Core Loop): the staged binary alone, no switch, so the read names no key
+          elif [[ $body != *"grep '^LAMP_"* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha"
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
