@@ -1020,18 +1020,18 @@ impl Ruled {
     /// comes, puts nothing back ([`Self::back`] takes only a read still
     /// out). No later sound of theirs is kept.
     pub fn retire(&mut self, through: u64) {
-        self.retire_but(through, None);
+        self.retire_but(through, &[]);
     }
 
-    /// [`Self::retire`], but `keep`'s reads still out stay out, and so does
-    /// its sound in hand: a line given up for a newer one while its rule
-    /// waited on its read, whose rule finishes on its own
+    /// [`Self::retire`], but the reads still out of the requests in `keep`
+    /// stay out, and so does their sound in hand: lines given up for a newer
+    /// one while their rule waited on its read, whose rule finishes on its own
     /// ([`super::name_ruler::Ruler::turn_dropped`], #9697). It is retired
-    /// all the same: no later sound of its is kept, and its late hearings
-    /// are not ruled.
-    pub fn retire_but(&mut self, through: u64, keep: Option<u64>) {
+    /// all the same: no later sound of theirs is kept, and their late
+    /// hearings are not ruled.
+    pub fn retire_but(&mut self, through: u64, keep: &[u64]) {
         self.retired_through = self.retired_through.max(through);
-        let kept = |of: u64| keep == Some(of);
+        let kept = |of: u64| keep.contains(&of);
         let in_hand = self.sound_of.is_some_and(|of| of <= through && !kept(of));
         if in_hand {
             self.sound.clear();
