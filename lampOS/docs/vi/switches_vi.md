@@ -64,10 +64,10 @@ bị nghe nhầm mà công tắc này không bắt được; chưa biết các l
 sau lời chào hay không. Mặc định
 cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#9995).
 
-## Gọi tên rồi chỉ nhìn (#9784, `LAMP_NAME_ALONE_LOOKS`)
+## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
 
-Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng `LAMP_SECOND_NAME_CARRIES=on`
-trên route thứ hai. Khi bật, ban ngày cũng như ban đêm
+Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
+cùng `LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai. Ban ngày cũng như ban đêm
 (`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
 trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
@@ -77,6 +77,10 @@ name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), c
 rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
 đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
 c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
+
+Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà không ghép thì câu
+hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
+26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
 
 ## Lời gọi theo âm và theo chữ (#9697, `LAMP_NAME_WORDS`)
 
@@ -379,9 +383,9 @@ người đọc, c7555528225).
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.
 
-## Lời gọi tên nhận câu hỏi sau nó (#9784, `LAMP_CALLED_NAME_JOINS`)
+## Lời gọi tên nhận câu hỏi sau nó (#9784, #10108, luôn bật từ 11/12, #10173)
 
-Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; chỉ có tác dụng cùng
+Luôn bật, không còn công tắc (trước là `LAMP_CALLED_NAME_JOINS`); chỉ có tác dụng cùng
 `LAMP_SIMPLE_CALL=on` và `LAMP_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
 cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
 tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: lamp-name
@@ -393,7 +397,7 @@ hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong
 chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
 chờ), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
 mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
-(`Engine::joining_a_called_names_line`). Tắt thì câu đó được xét như câu riêng
+(`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
 và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
 `called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
 ("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm
@@ -408,8 +412,10 @@ c7581691071; ROW của Seventh,
 giữ 13).
 
 Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
-camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Mặc định đề xuất cho sản
-phẩm: do A/B của #9784 quyết định; đến lúc đó vẫn tắt.
+camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Kiểm thử thêm:
+`name_carries::looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply`
+và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question`
+(một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 
