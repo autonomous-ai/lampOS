@@ -4332,26 +4332,37 @@ cả hai người viết.
   (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, tắt nếu không đặt, bật trong
   unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
   thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
-  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Khi bật,
-  một `make_skill` nói ra có `request` chứa đúng một mốc `$`, là ngưỡng của
-  watch nhờ một từ so sánh trong 3 từ ngay trước nó (`watch_mark::COMPARED`:
-  over, under, above, below, drops, rises, crosses...; "pay $2.20 rent" không
-  bao giờ bị đọc lại), được đối chiếu,
-  trước khi lần tạo hay hàng đợi đọc nó, với giá mà lần tìm kiếm bắt đầu từ
-  lời nghe được đã tìm thấy (`second_provider::worker::Early::answered`:
-  lần tìm bắt đầu từ lời nghe được khi đã có kết quả, hoặc khi chính
-  `web_search` của mô hình đã lấy nó hay tự tìm câu hỏi riêng, một bản sao
-  chỉ đọc của kết quả đó (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật);
-  không tìm kiếm mới, lần tạo không bao giờ chờ), là số `$` ở giữa trong kết
-  quả (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến nghìn
-  tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là 184). Mốc lệch hơn 10 lần so với giá đó theo bất kỳ
-  chiều nào (`watch_mark::FAR`) mà cách đọc kia nằm trong khoảng ("$2.20"
-  thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) được thay bằng cách đọc đó.
-  Không bao giờ đổi: lời nghe được có nói đơn vị ("two dollars twenty",
-  "point", "hundred", "2.2", có `$` trong lời nghe được), không có lời nghe được,
-  không có giá, hai mốc. Tắt: request như mô hình viết. Kiểm thử:
-  `watch_mark::tests`, `second_provider::worker::watch_mark_tests` (qua
-  `run_call`, bật và tắt, có `web_search` trước lần tạo).
+  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Bỏ sót một
+  lần đọc thì an toàn, đọc sai thì không, nên mọi trường hợp nghi ngờ đều giữ
+  mốc như mô hình viết. Khi bật, một `make_skill` nói ra được đọc lại, trước
+  khi lần tạo hay hàng đợi đọc nó, chỉ khi tất cả các điều sau đều đúng:
+  - `request` chứa đúng một mốc `$`, và từ ngay trước nó là một ngưỡng
+    (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
+    below, hits, reaches, hoặc "than" sau more, higher, greater, less, lower
+    hay cheaper); không bao giờ là mức thay đổi ("drops by $2.50", "rises
+    $2.50", "$2.50 in a day") hay một khoản tiền ("pay $2.20 rent");
+  - các từ trước ngưỡng nêu tên một tài sản ("Bitcoin Cash"), và giá là số
+    `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
+    đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
+    nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
+    184). Lần tìm là của cùng request
+    (`second_provider::worker::Early::answered`): lần tìm bắt đầu từ lời
+    nghe được khi đã có kết quả, hoặc khi chính `web_search` của mô hình đã
+    lấy nó hay tự tìm câu hỏi riêng, một bản sao chỉ đọc của kết quả đó
+    (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật); không tìm kiếm mới,
+    lần tạo không bao giờ chờ;
+  - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
+    ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
+    không có "2.2" hay "2,20", không có `$`;
+  - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
+    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) nằm
+    trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
+    $220" khi giá đang $25 thì giữ nguyên).
+
+  Khi đó request được thay bằng cách đọc kia. Tắt: request như mô hình viết.
+  Kiểm thử: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (qua `run_call`, bật và tắt, có `web_search` trước lần tạo, theo lời nghe
+  được hoặc câu hỏi riêng của mô hình).
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ

@@ -7768,6 +7768,27 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The line heard for [`heard_for_mark`] on this test's thread, never
+    /// the shared thread other tests write to.
+    pub(crate) static HEARD_FOR_MARK_HERE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The words of `request`'s own line, which `LAMP_WATCH_MARK_SCALE` reads
+/// a mark's unit in.
+fn heard_for_mark(request: u64) -> Option<String> {
+    #[cfg(test)]
+    if let Some(heard) = HEARD_FOR_MARK_HERE.with(|heard| heard.borrow().clone()) {
+        return Some(heard);
+    }
+    crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.heard_in_own_line(request))
+}
+
 /// One call of the model's, as all spoken runners run it.
 async fn run_call(
     settings: crate::tools::Settings,
@@ -7848,11 +7869,7 @@ async fn run_call(
         && let Some(scaled) = crate::watch_mark::request_at_scale(
             true,
             asked,
-            crate::thread::THREAD
-                .lock()
-                .ok()
-                .and_then(|thread| thread.heard_in_own_line(request))
-                .as_deref(),
+            heard_for_mark(request).as_deref(),
             early
                 .as_ref()
                 .and_then(|early| early.answered(request))

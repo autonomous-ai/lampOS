@@ -3,7 +3,7 @@
 //! found goes on at its plausible scale, whether the price is the search
 //! begun from the line's words or the model's own `web_search` that took it
 //! (Kai f18); off, as the model wrote it.
-use super::{Early, MAKE_ASKED_HERE, run_call};
+use super::{Early, HEARD_FOR_MARK_HERE, MAKE_ASKED_HERE, run_call};
 use crate::second_provider::net::search::{NAME, Search};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -79,10 +79,7 @@ fn search_service() -> String {
 /// The request the make went on with for `request`, the switch `on`, after
 /// the model searched as `searched`.
 fn made_request(request: u64, on: bool, searched: Searched) -> String {
-    crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .line_of(request, HEARD);
+    HEARD_FOR_MARK_HERE.with(|heard| *heard.borrow_mut() = Some(HEARD.to_owned()));
     crate::watch_mark::set_on_here(Some(on));
     MAKE_ASKED_HERE.with(|asked| *asked.borrow_mut() = None);
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -120,18 +117,12 @@ fn made_request(request: u64, on: bool, searched: Searched) -> String {
             )
             .await;
             assert_eq!(
-                crate::watch_mark::price_in(&told.told),
+                crate::watch_mark::price_in(&told.told, &["bitcoin".into(), "cash".into()]),
                 Some(184.23),
                 "{}",
                 told.told
             );
         }
-        // Held again: other tests' lines may have pushed it out of the
-        // shared thread while the search ran.
-        crate::thread::THREAD
-            .lock()
-            .unwrap()
-            .line_of(request, HEARD);
         let _ = run_call(
             crate::tools::Settings::default(),
             Some(search),
@@ -144,6 +135,7 @@ fn made_request(request: u64, on: bool, searched: Searched) -> String {
         .await;
     });
     crate::watch_mark::set_on_here(None);
+    HEARD_FOR_MARK_HERE.with(|heard| *heard.borrow_mut() = None);
     MAKE_ASKED_HERE
         .with(|asked| asked.borrow_mut().take())
         .unwrap()["request"]
