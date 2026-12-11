@@ -3082,15 +3082,23 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     listing), a correction's old words (`correction_candidates`) and, in
     lamp-memory (with `LAMP_KEEP_DATES` in its own unit), the name rank
     (`search::names_in`), a forget of exchanges about a thing
-    (`exchanges_forget`) and the forget walk's linked words
-    (`selective_rows`, `walk_words`) read past it: "(Thu 10 Dec)" folds to
+    (`exchanges_forget`), the forget walk's linked words
+    (`selective_rows`, `walk_words`), forget everything's room walk
+    (`room_from_citing`) and a follow-up's words for "asked"
+    (`take_follow_up`) read past it: "(Thu 10 Dec)" folds to
     "thu" and "(thứ Ba …)" to "ba", and a forget about Thu, May or Ba
-    never takes a dated keep by them. A forget's copies still compare whole
-    texts, the date with them, and `once` keeps the date (both only narrow
-    what goes). Off, every matcher reads the text byte for byte as before.
+    never takes a dated keep by them. A forget's copies are found from the
+    forgotten text without its date, as with the switch off, so an
+    unlinked "I have the dentist tomorrow" goes with it. `once` keeps the
+    date. Known limit: the nightly tidy's restatement check
+    (`tidy::restates`) compares the stored words, date included, so an
+    observation that says a dated keep again may be kept beside it; a
+    recall's source linking (`found_words`, `DaysContext::says`) reads the
+    stored words, so a reply naming the date may link the dated keep as a
+    source too. Off, every matcher reads the text byte for byte as before.
     Tests: `remember::tests::a_written_date_makes_no_false_name_or_root_match`
     and `a_forget_about_a_name_takes_no_keep_by_its_written_date` (on and
-    off), `search::date_tests`, `days::tests::a_forget_about_thu_takes_no_line_by_its_written_date`,
+    off), `search::date_tests`, `days::origin_walk::a_forget_about_thu_takes_no_line_by_its_written_date`,
     `dates::tests::without_dates_takes_out_every_date_put_in`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the

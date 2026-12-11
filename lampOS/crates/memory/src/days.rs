@@ -2443,7 +2443,7 @@ impl Days {
     pub fn forget_all(&mut self, person: Option<&Person>) -> Result<u64> {
         let tx = self.db.transaction()?;
         let mut gone = Vec::new();
-        let count = empty(&tx, person, &mut gone)?;
+        let count = empty(&tx, person, &mut gone, self.keep_dates)?;
         crate::service_records::mark_forgot(&tx, person, self.now)?;
         // Everyone's forget everything reaches nothing on the account: none
         // kept for it. A known person's is kept as their whole history.
@@ -2561,8 +2561,8 @@ impl Days {
             .rules()
             .ok_or_else(|| Error::new("bad_person", "the person has no rules scope"))?;
         let tx = self.db.transaction()?;
-        let removed = empty(&tx, Some(person), &mut Vec::new())?;
-        let ruled = empty(&tx, Some(&rules), &mut Vec::new())?;
+        let removed = empty(&tx, Some(person), &mut Vec::new(), self.keep_dates)?;
+        let ruled = empty(&tx, Some(&rules), &mut Vec::new(), self.keep_dates)?;
         tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
         crate::service_records::mark_forgot(&tx, Some(person), self.now)?;
         tx.commit()?;
@@ -4823,8 +4823,9 @@ const OPENERS: &[&str] = &[
 /// (`LAMP_KEEP_DATES`) the linked walk reads past a date the voice wrote,
 /// on both sides (`lamp_local_time::without_dates`): forgetting "Dentist
 /// tomorrow (Thu 10 Dec)" never takes a linked "Thu said hi" by "thu".
-/// Copies still compare whole texts, the date with them, so a copy is one
-/// of the same day.
+/// Copies are found from the forgotten texts without that date, exactly
+/// as with the switch off: an unlinked "I have the dentist tomorrow" goes
+/// with "Dentist tomorrow (Thu 10 Dec)".
 fn selective_rows(
     db: &Connection,
     person: &Person,
@@ -4832,6 +4833,16 @@ fn selective_rows(
     read: Read,
     keep_dates: bool,
 ) -> Result<u64> {
+    let undated: Vec<String>;
+    let texts = if keep_dates {
+        undated = texts
+            .iter()
+            .map(|text| lamp_local_time::without_dates(text).into_owned())
+            .collect();
+        &undated[..]
+    } else {
+        texts
+    };
     let own: Vec<BTreeSet<String>> = texts
         .iter()
         .map(|text| {
@@ -5070,6 +5081,7 @@ fn empty(
     tx: &Transaction<'_>,
     person: Option<&Person>,
     gone: &mut Vec<(String, u64)>,
+    keep_dates: bool,
 ) -> Result<u64> {
     tx.execute("DELETE FROM doomed", [])?;
     tx.execute(
@@ -5086,7 +5098,7 @@ fn empty(
             "INSERT OR IGNORE INTO doomed SELECT DISTINCT s.child FROM sources s JOIN entries c ON c.rid=s.child JOIN entries k ON k.rid=s.parent WHERE k.person=?1 AND k.kind='kept' AND c.person=?2 AND c.kind='exchange'",
             params![person.as_str(), Person::EVERYONE],
         )?;
-        room_from_citing(tx, person)?;
+        room_from_citing(tx, person, keep_dates)?;
         talk_with_doomed(tx)?;
     }
     // erase advances people with doomed entries. Advance empty people too:
@@ -5136,12 +5148,24 @@ fn empty(
 /// otherwise ([`search::splits_unlike_index`]), each checked word by word
 /// ([`search::content_words`]). What was made from them without any of
 /// the words, others' room memory, stays; talk notes go by
-/// [`talk_with_doomed`] after.
-fn room_from_citing(tx: &Transaction<'_>, person: &Person) -> Result<()> {
+/// [`talk_with_doomed`] after. With `keep_dates` (`LAMP_KEEP_DATES`) both
+/// sides are read past a date the voice wrote: a kept "(Thu 10 Dec)" never
+/// takes a room line "Thu likes jasmine tea" by "thu".
+fn room_from_citing(tx: &Transaction<'_>, person: &Person, keep_dates: bool) -> Result<()> {
+    let undated = |text: &str| {
+        if keep_dates {
+            lamp_local_time::without_dates(text).into_owned()
+        } else {
+            text.to_owned()
+        }
+    };
     let texts: Vec<String> = tx
         .prepare("SELECT text FROM entries WHERE person=?1 AND kind='kept'")?
         .query_map([person.as_str()], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+        .collect::<rusqlite::Result<Vec<String>>>()?
+        .iter()
+        .map(|text| undated(text))
+        .collect();
     let any: BTreeSet<String> = texts
         .iter()
         .flat_map(|text| search::content_words(text))
@@ -5162,7 +5186,7 @@ fn room_from_citing(tx: &Transaction<'_>, person: &Person) -> Result<()> {
     for (hit, body, rid) in candidates {
         let read = every || hit || search::splits_unlike_index(&body);
         if read
-            && search::content_words(&body)
+            && search::content_words(&undated(&body))
                 .iter()
                 .any(|word| any.contains(word))
         {
@@ -7898,6 +7922,85 @@ mod origin_walk {
                 .exchanges_forget(&person, &[vec!["thu".to_owned()]])
                 .unwrap();
             assert_eq!(removed, if keep_dates { 1 } else { 2 }, "{keep_dates}");
+        }
+        // Forget everything about them takes no room line by a word only
+        // their kept date has.
+        for keep_dates in [true, false] {
+            let dir = scratch(&format!("dated-room-{keep_dates}"));
+            let mut store = Days::open(options(&dir), NOW).unwrap();
+            if keep_dates {
+                store.enable_keep_dates();
+            }
+            let person = Person::new(OWNER).unwrap();
+            let kept = entry(
+                &store.db,
+                OWNER,
+                1,
+                "kept",
+                "Call the bank tomorrow (Thu 10 Dec)",
+                None,
+            );
+            let room = entry(
+                &store.db,
+                Person::EVERYONE,
+                1,
+                "exchange",
+                "Remember the bank call",
+                None,
+            );
+            link(&store.db, room, kept);
+            let tea = entry(
+                &store.db,
+                Person::EVERYONE,
+                2,
+                "observation",
+                "Thu likes jasmine tea",
+                Some("fact"),
+            );
+            link(&store.db, tea, room);
+            store.forget_all(Some(&person)).unwrap();
+            let left: i64 = store
+                .db
+                .query_row("SELECT count(*) FROM entries WHERE rid=?1", [tea], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert_eq!(left, i64::from(keep_dates), "{keep_dates}");
+        }
+        // A forgotten dated keep takes its unlinked copy, as with the switch off.
+        for keep_dates in [true, false] {
+            let dir = scratch(&format!("dated-copy-{keep_dates}"));
+            let mut store = Days::open(options(&dir), NOW).unwrap();
+            if keep_dates {
+                store.enable_keep_dates();
+            }
+            let person = Person::new(OWNER).unwrap();
+            entry(
+                &store.db,
+                OWNER,
+                1,
+                "kept",
+                "Dentist tomorrow (Thu 10 Dec)",
+                None,
+            );
+            entry(
+                &store.db,
+                OWNER,
+                2,
+                "exchange",
+                "I have the dentist tomorrow",
+                None,
+            );
+            store.forget(&person, 1).unwrap();
+            let left: i64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE person=?1 AND id=2",
+                    [OWNER],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(left, i64::from(!keep_dates), "{keep_dates}");
         }
         let dated = ["Dentist tomorrow (Thu 10 Dec)".to_owned()];
         assert!(!walk_words(&dated, true).contains("thu"));

@@ -8977,8 +8977,10 @@ fn take_follow_up(
     // its last offer too, which the memory records as given (no
     // `"until_asked"`): the session's first line decides it all the same,
     // and a request takes it back (reviewer-two's P2 on #3059).
+    // Its words for "asked", never a date `LAMP_KEEP_DATES` put in: "Have
+    // you sat down yet?" never asks "(Sat 12 Dec)".
     if until_asked || event {
-        context.offered(person, id, content_words(text), dated);
+        context.offered(person, id, content_words(&dates::matched(text)), dated);
     }
     // A dated one's line for the session's first line (the first builder
     // on #2805, 22 Oct 20:28, and on #2602, 22 Oct 22:17), with the note's
@@ -21801,6 +21803,27 @@ mod tests {
             }
             let dated = vec![(1, dentist.to_owned()), (2, thu.to_owned())];
             assert_eq!(one_kept_of(&dated, &about("dentist")).unwrap().0, 1);
+            // A correction never takes a keep by its written date.
+            let mut context = DaysContext::default();
+            context.shown_as(Some("p-1"), 7, thu);
+            assert_eq!(
+                correction_candidates(&context, Some("p-1"), "I meet Ana now, not Thu", &[7])
+                    .is_empty(),
+                on,
+                "{on}"
+            );
+            // A follow-up's words for "asked" carry no date either.
+            let mut context = DaysContext::default();
+            let follow_up = FollowUp {
+                id: 9,
+                text: "Dentist appointment (Sat 12 Dec)".to_owned(),
+                until_asked: true,
+                dated: true,
+                event: false,
+                told: String::new(),
+            };
+            let _ = take_follow_up(&mut context, "p-1", &follow_up, false);
+            assert_eq!(context.asking[0].2.contains(&"sat".to_owned()), !on, "{on}");
         }
         dates::set_on_for_test(false);
     }

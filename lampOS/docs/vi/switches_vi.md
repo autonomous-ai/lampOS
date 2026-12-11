@@ -1108,6 +1108,8 @@ theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candid
 sun", "my friend", hay Thu, May, Ba được hỏi hoặc được quên không khớp vì nó.
 `names_day` chỉ đọc ngày viết theo tiếng Anh. Giới hạn đã biết: không có quy tắc
 tương ứng cho tiếng Việt (câu hỏi "thứ sáu" dựa vào tìm kiếm và tìm theo nghĩa);
-"march" dùng như động từ khớp gốc với ngày "(… Mar)". Tắt thì từng byte như
-trước.
+"march" dùng như động từ khớp gốc với ngày "(… Mar)"; kiểm tra nói lại của
+lần dọn hằng đêm (`tidy::restates`) so cả ngày, nên một quan sát nói lại điều đã
+giữ có ngày có thể được giữ bên cạnh nó. Lần quên tìm bản sao từ văn bản đã bỏ
+ngày, như khi tắt. Tắt thì từng byte như trước.
 
