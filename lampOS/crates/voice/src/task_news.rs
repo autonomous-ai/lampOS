@@ -2374,7 +2374,7 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
         (None, Some(ask)) => (&words.joined_asked, "earlier", ask),
         (None, None) => return None,
     };
-    // Closed, and reopened for it (lamp-tasks' `LAMP_TASKS_RESUME_CLOSED`):
+    // Closed, and reopened for it (lamp-tasks):
     // said so, and whether its earlier conversation came back.
     let reopened = match session["resumed"].as_bool() {
         Some(true) => Some(&words.joined_reopened),
@@ -2453,7 +2453,7 @@ fn note_failed(
         // builder's ruling on #5784's follow-up): how to open it again, or
         // a new one in the same project; nothing is started on its own.
         Some("session_closed" | "session_stopped") => Some(&words.failed_closed),
-        // Reopening it could not be confirmed yet (`LAMP_TASKS_RESUME_CLOSED`):
+        // Reopening it could not be confirmed yet:
         // the same, and that they may try again in a moment.
         Some("session_resume_unconfirmed") => Some(&words.failed_closed_soon),
         // The lamp is still getting ready: its OpenClaw Gateway did not
@@ -5138,7 +5138,7 @@ mod tests {
         assert!(plain.contains("stopped without finishing"), "{plain}");
     }
 
-    /// `LAMP_TASKS_RESUME_CLOSED` (openharness#3606): a named session that was
+    /// openharness#3606: a named session that was
     /// closed and reopened for the work is said reopened, and whether it
     /// starts fresh; one whose reopening wasn't confirmed is told closed,
     /// and to try again in a moment.

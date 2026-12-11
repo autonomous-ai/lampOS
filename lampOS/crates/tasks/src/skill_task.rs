@@ -2784,7 +2784,7 @@ pub struct HarnessRunner {
     /// A gateway agent's runs live for the launcher
     /// ([`crate::skill_start::Server`] serves the same, #7133).
     pub starts: crate::skill_start::Starts,
-    /// `LAMP_TASKS_ONE_SESSION` on (#7246): the lamp's one standing pane a
+    /// #7246: the lamp's one standing pane a
     /// gateway agent's run is typed into ([`crate::one_session`]); `None`
     /// (off), every run is its own `harness new` as before.
     pub one_session: Option<std::sync::Arc<crate::one_session::OneSession>>,
@@ -4053,7 +4053,7 @@ impl Runner for HarnessRunner {
         if stopped() || std::time::Instant::now() >= until {
             return Err("the skill run ended before hand-over".into());
         }
-        // `LAMP_TASKS_ONE_SESSION` on (#7246): a gateway agent's run is
+        // #7246: a gateway agent's run is
         // typed into the lamp's one standing pane, its folder, launcher
         // claim and token still its own; one the pane can't take goes on
         // below, the per-run way.

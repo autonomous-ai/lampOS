@@ -1,4 +1,4 @@
-//! `LAMP_TASKS_ONE_SESSION` (#7246, phase 1, the lead's final design):
+//! The one session (#7246, phase 1, the lead's final design):
 //! the lamp's default agent keeps ONE Harness pane, opened as soon as
 //! lamp-tasks can (the Harness set up, the lamp's own machine known, its
 //! default engine known), and everything goes into it as a message with
