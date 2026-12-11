@@ -14532,9 +14532,6 @@ const LATE_MAKE: &str = "Make a skill that tells me a joke every morning.";
 async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<String>) {
     let _one = crate::provider_worker::tests::one_thread();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    // Set as the worker sets it at start (`serve`), and put back.
-    let keeps_calls_was =
-        super::worker::HISTORY_KEEPS_CALLS.swap(true, std::sync::atomic::Ordering::AcqRel);
     let mut chats = vec![vec![
         text(LATE_HOLDING),
         Ok(ChatEvent::ToolCalls(vec![call(
@@ -14575,7 +14572,7 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .keeping_calls(true)
+    .keeping_calls()
     .holding_hand_on(true)
     .telling_cut_ins(true)
     // Not joined (path A is not what this rig is about): with `Same`, the
@@ -14630,7 +14627,6 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
             _ => {}
         }
     }
-    super::worker::HISTORY_KEEPS_CALLS.store(keeps_calls_was, std::sync::atomic::Ordering::Release);
     let asked = script.asked.lock().unwrap().clone();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     assert_eq!(asked.len(), if answered { 3 } else { 2 }, "{asked:#?}");
@@ -14667,9 +14663,9 @@ async fn an_ask_left_on_its_holding_line_is_not_given_to_the_next_turn_as_unansw
     assert_eq!(said, ["Okay, I'll make a morning joke skill."]);
 }
 
-/// The switch off: byte for byte as before, the ask left on its holding
-/// line is given to the next turn as an exchange answered by the holding
-/// line (what lamp-9adf did on 17 Nov).
+/// The switch off: the ask left on its holding line is given to the next
+/// turn as an exchange answered by the holding line (what lamp-9adf did on
+/// 17 Nov), told once, as history (#6218).
 #[tokio::test]
 async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn() {
     let (make, _) = holding_line_rig(false, false).await;
@@ -14678,7 +14674,6 @@ async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_t
         .position(|message| message == &Message::user(LATE_ASK))
         .unwrap_or_else(|| panic!("{make:#?}"));
     assert_eq!(make[at + 1], Message::assistant(LATE_HOLDING), "{make:#?}");
-    assert!(format!("{:?}", make[0]).contains(LATE_ASK), "{make:#?}");
 }
 
 /// The switch on, an ask whose search answered and whose answer was said
