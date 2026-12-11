@@ -8487,7 +8487,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`,
   `LAMP_LOOK_ANSWER_OUTLASTS`, `LAMP_LOOK_SAYS_CANT_TELL`,
   `LAMP_LOOK_FIGURES_SEEN` and `LAMP_LOOK_WAITS_LONGER`, beside
-  `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`. Each is still off unless
+  `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`; and since lamp-6baf's
+  look runs of 11 Dec (switches.md), `LAMP_LOOK_ODD_WORDS` and
+  `LAMP_LOOK_SAYS_AT_ONCE` (#9680). Each is still off unless
   set in the code, as each item below says. With a full look
   (`LAMP_EYES_LOOK_FILE` and `LAMP_LOOK_FULL`), spoken turns are offered
   `take_a_look`
@@ -8501,8 +8503,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
   looked. Offline, the look set's questions looked 90 % of the time without
   it and 98 % with it, and no question that needs no look did either way
-  (switches.md). With `LAMP_LOOK_ODD_WORDS=on` as well (off by default;
-  alone it does nothing), the description then reads a question about this
+  (switches.md). With `LAMP_LOOK_ODD_WORDS=on` as well (off by default,
+  on in the product; alone it does nothing), the description then reads a question about this
   or these, how many there are or what something says, garbled by the
   ears, as one about what is in front of the lamp unless what was just said
   names what it means, and asks for the look again even after a recent one
@@ -8655,7 +8657,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   ("Color is this?") and cc-12 ("What colors are these?") were answered
   with no look (`forced=none`, `calls=none`).
 - **"Let me look." as the forced round is asked, with
-  `LAMP_LOOK_SAYS_AT_ONCE=on`** (off unless set; only with
+  `LAMP_LOOK_SAYS_AT_ONCE=on`** (off unless set, on in the product; only with
   `LAMP_LOOK_ASKED_FORCED=on` and the look by its own call;
   `crate::look_at_once`). On lamp-6baf on 11 Dec (01:55, request 14) the
   force had decided as the words were heard that round 1 must call
