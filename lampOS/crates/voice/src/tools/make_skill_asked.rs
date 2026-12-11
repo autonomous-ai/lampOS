@@ -27,6 +27,32 @@ pub fn on() -> bool {
     true
 }
 
+/// A phrase trigger ask read as a make too ([`asks_standing`], #10046): only the
+/// exact value `on`; off unless set. It widens [`make_asked`], so it acts
+/// only where the force is installed: wherever `make_skill` is declared
+/// (offered).
+pub const TRIGGER_ENVIRONMENT: &str = "LAMP_STANDING_MAKE_ASKED";
+
+#[cfg(test)]
+thread_local! {
+    static TRIGGER_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`TRIGGER_ENVIRONMENT`] is on in this process.
+pub fn trigger_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TRIGGER_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
+    std::env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`trigger_on`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_trigger_here(on: Option<bool>) {
+    TRIGGER_HERE.with(|here| here.set(on));
+}
+
 /// What may stand before the ask at a sentence's start: a greeting, the
 /// lamp's name, a "please".
 const BEFORE: &[&str] = &[
@@ -193,6 +219,199 @@ pub fn asks_to_make(said: &str) -> bool {
     ask_ends(words).is_some_and(|end| words.len() > end)
 }
 
+/// A phrase trigger's opening, whole: "when I say X, …".
+const SAYING: &[&[&str]] = &[
+    &["when", "i", "say"],
+    &["whenever", "i", "say"],
+    &["if", "i", "say"],
+];
+/// A greeting's words, which may stand in a clause of their own before the
+/// opening ("Good morning, …", "Good night, …", "Hello there, …"), beside
+/// [`BEFORE`].
+const GREETING: &[&str] = &["good", "morning", "afternoon", "evening", "night", "there"];
+/// Words that may stand before the act's verb: "…, just read …", "…, from
+/// now on dim …".
+const ADVERBS: &[&[&str]] = &[
+    &["just"],
+    &["always"],
+    &["then"],
+    &["only"],
+    &["also"],
+    &["simply"],
+    &["please"],
+    &["from", "now", "on"],
+];
+/// The verbs that open a lamp act or a fetch, whole, from the 35 of 35
+/// "When I say" asks in the 103-line kit-10046 corpus: any other act ("use shorter answers",
+/// "greet me", "say hi back", "call me boss", "remind me to …") is a keep
+/// rule's, a reminder's or the model's. "Tell me" is read on its own
+/// ([`TOLD`]).
+const ACTS: &[&[&str]] = &[
+    &["read"],
+    &["check"],
+    &["sum", "up"],
+    &["summarize"],
+    &["turn"],
+    &["flash"],
+    &["dim"],
+    &["brighten"],
+    &["play"],
+    &["show"],
+    &["look", "up"],
+    &["find"],
+    &["search"],
+    &["count"],
+    &["list"],
+    &["make", "the"],
+    &["hum"],
+    &["fade"],
+    &["glow"],
+    &["set", "the", "light"],
+    &["flicker"],
+    &["name"],
+    // Head moves.
+    &["nod"],
+    &["wave"],
+    &["look", "at", "me"],
+    &["shake", "your", "head"],
+    &["spin"],
+    // Light acts, narrow: never a bare "switch" ("switch to Spanish").
+    &["change", "the", "light"],
+    &["set", "the", "lights"],
+    &["switch", "off"],
+    &["switch", "on"],
+    &["switch", "the", "light"],
+    &["switch", "the", "lights"],
+    &["light", "up"],
+    &["pulse"],
+    // Fetches.
+    &["fetch"],
+];
+/// "Make it <colour>": a light act only before a colour.
+const COLOURS: &[&str] = &[
+    "red", "orange", "yellow", "green", "blue", "purple", "pink", "white", "warm", "cool",
+];
+/// An act that opens with an allowed verb but is about the person or the
+/// lamp's answers: "name me …", "…, answer in Celsius", "…, read answers
+/// aloud", a keep rule's.
+const REFUSED: &[&[&str]] = &[&["name", "me"], &["name", "us"]];
+/// A name to call the person anywhere in the act: "…, wave and call me boss".
+const NAMING: &[&[&str]] = &[&["call", "me"], &["call", "us"]];
+const ANSWERING: &[&str] = &["celsius", "fahrenheit", "answer", "answers"];
+/// Words back anywhere in the act, after its first verb: "…, turn and say
+/// hello back", "…, flash and reply hi"; never a make.
+const SAYS_BACK: &[&str] = &["say", "says", "reply", "replies", "respond"];
+/// A trailing take-back the act may end with: "…, just kidding", "…, haha".
+const KIDDING: &[&str] = &["kidding", "joking", "haha", "jk"];
+/// "Tell me" is words back, not a fetch, before a greeting, a kind word,
+/// a person, "to"/"that", "how" before a person or a kind word, or "a
+/// compliment": "tell me good night", "tell me I'm great", "tell me to
+/// stretch", "tell me how you feel"; "tell me how many …" is a fetch.
+/// Before anything else ("tell me US gas prices",
+/// "tell me the weather") it reads something for them.
+const TOLD: &[&[&str]] = &[&["tell", "me"], &["tell", "us"]];
+const TOLD_BACK: &[&[&str]] = &[
+    &["good"],
+    &["goodnight"],
+    &["goodbye"],
+    &["bye"],
+    &["hi"],
+    &["hello"],
+    &["hey"],
+    &["sweet"],
+    &["nice"],
+    &["well"],
+    &["thanks"],
+    &["thank"],
+    &["welcome"],
+    &["happy"],
+    &["congratulations"],
+    &["something"],
+    &["i"],
+    &["i'm"],
+    &["you"],
+    &["you're"],
+    &["we"],
+    &["it's"],
+    &["that"],
+    &["to"],
+    &["how", "you"],
+    &["how", "i"],
+    &["how", "i'm"],
+    &["how", "great"],
+    &["how", "are"],
+    &["how", "am"],
+    &["a", "compliment"],
+];
+
+/// Whether what the person said, one sentence and no question, opens with a
+/// phrase trigger set off by a comma and then a lamp act or a fetch
+/// (#10046, kit-10046c-jade's s13 on lamp-361f, 11 Dec: "When I say
+/// urgent, read urgent emails." heard whole called `make_skill` on try 14
+/// and `remember` on try 29): "when (whenever, if) I say X, <act>", or
+/// "when I say, X, <act>" as speech to text may set the phrase off, past a
+/// greeting or the lamp's name. The act, past [`ADVERBS`] and [`BEFORE`],
+/// must open with one of [`ACTS`], "make it" before one of [`COLOURS`], or
+/// "tell me" before a fetch (never [`TOLD_BACK`]), and never be
+/// [`REFUSED`], hold [`NAMING`] or hold a word of [`ANSWERING`],
+/// [`SAYS_BACK`] or [`KIDDING`]; any
+/// other act is the model's: a question, the past, words to say back, a way
+/// to answer ("…, say hi back", "…, call me boss", "…, use shorter
+/// answers"), a reminder ("…, remind me to …"). Never with a word of
+/// [`DOUBT`] or a take-back in the act (the phrase said is theirs: "when I
+/// say stop, …" holds), nor a line heard with no comma. Clock asks ("every
+/// morning, …") are not read here: the model makes them, and a force would
+/// take alarms and reminders.
+pub fn asks_standing(said: &str) -> bool {
+    if said.contains('?') || sentences(said).len() != 1 {
+        return false;
+    }
+    let said = said.replace('\u{2019}', "'");
+    let mut clauses = said
+        .split(',')
+        .map(lower_words)
+        .filter(|words| !words.is_empty());
+    let greeting =
+        |word: &String| BEFORE.contains(&word.as_str()) || GREETING.contains(&word.as_str());
+    let Some(mut opening) = clauses.find(|words| !words.iter().all(greeting)) else {
+        return false;
+    };
+    let before = opening.iter().take_while(|word| greeting(word)).count();
+    opening.drain(..before);
+    let Some(taken) = phrase_at(&opening, 0, SAYING) else {
+        return false;
+    };
+    // "When I say, urgent, …": the phrase set off on its own.
+    if opening.len() == taken && clauses.next().is_none() {
+        return false;
+    }
+    let mut act: Vec<String> = clauses.flatten().collect();
+    loop {
+        let taken = phrase_at(&act, 0, ADVERBS).or_else(|| one_of(&act, 0, BEFORE).then_some(1));
+        let Some(taken) = taken else { break };
+        act.drain(..taken);
+    }
+    let fetch =
+        phrase_at(&act, 0, TOLD).is_some_and(|told| phrase_at(&act, told, TOLD_BACK).is_none());
+    let colour = phrase_at(&act, 0, &[&["make", "it"]]).is_some_and(|it| one_of(&act, it, COLOURS));
+    (fetch || colour || phrase_at(&act, 0, ACTS).is_some())
+        && phrase_at(&act, 0, REFUSED).is_none()
+        && !(0..act.len()).any(|at| phrase_at(&act, at, NAMING).is_some())
+        && !act.iter().any(|word| {
+            [DOUBT, ANSWERING, SAYS_BACK, KIDDING]
+                .iter()
+                .any(|list| list.contains(&word.as_str()))
+        })
+        && !crate::remember::asked::withdrawn(&act.join(" "))
+}
+
+/// Round 1's `standing=`: whether `said` reads as a standing ask
+/// ([`asks_standing`]) as said or past the lamp's name, as [`make_asked`]
+/// reads it, whether or not [`TRIGGER_ENVIRONMENT`] is on.
+pub fn standing_asked(said: &str) -> bool {
+    asks_standing(said) || crate::second_provider::past_the_name(said).is_some_and(asks_standing)
+}
+
 /// The sentences of `said`, each as its words: a `.`, `!`, `?` or `;` ends
 /// one (a `:` does not), and one with no words is none.
 fn sentences(said: &str) -> Vec<Vec<String>> {
@@ -274,10 +493,12 @@ pub fn named(said: &str) -> bool {
 /// as another word (`second_provider::past_the_name_heard_as`, which the made-skill
 /// matcher reads too): "Hey, Lynn, make me a skill that …" (kit-8101's
 /// ROW, lamp-52e6, 20 Nov 14:38). Said to a person ("Hey, Anna, make me a
-/// skill that …"), the line names nothing, and is read as said.
+/// skill that …"), the line names nothing, and is read as said. With
+/// [`TRIGGER_ENVIRONMENT`] on, a phrase trigger ask ([`standing_asked`])
+/// is read so too, the same two ways.
 pub fn make_asked(said: &str) -> bool {
     let past = crate::second_provider::past_the_name(said);
-    asks_to_make(said) || past.is_some_and(asks_to_make)
+    asks_to_make(said) || past.is_some_and(asks_to_make) || (trigger_on() && standing_asked(said))
 }
 
 /// The force the second route's chat is given
@@ -378,6 +599,205 @@ mod tests {
         ] {
             assert!(!asks_to_make(said), "{said}");
         }
+    }
+
+    /// #10046: a phrase trigger with a lamp act after it is told apart from
+    /// questions, the past, words to say back, a way to answer, clock asks
+    /// and lines heard with no comma.
+    #[test]
+    fn a_phrase_trigger_ask_is_told_apart() {
+        for said in [
+            // kit-10046c-jade's s13 on lamp-361f, 11 Dec (try 29: `remember`).
+            "When I say urgent, read urgent emails.",
+            "Hey Lamp, when I say urgent, read urgent emails.",
+            // The phrase set off on its own, as speech to text may write it.
+            "When I say, urgent, read urgent emails.",
+            // A greeting in a clause of its own before the opening.
+            "Good morning, when I say urgent, read urgent emails.",
+            "Good night, when I say lights out, turn the light off.",
+            "Hello there, when I say urgent, read urgent emails.",
+            // An adverb before the act's verb.
+            "When I say urgent, just read urgent emails.",
+            "When I say focus, from now on dim the light.",
+            "When I say urgent, always read my urgent emails first.",
+            "When I say urgent, then please check my inbox.",
+            "Lamp, whenever I say focus, dim the light and play rain sounds.",
+            "If I say movie time, turn the light down low.",
+            "When I say space news, please tell me the latest launch.",
+            // "Tell me how many …" is a fetch.
+            "When I say mail count, tell me how many unread emails I have.",
+            // Memory and reminder reads are fetches.
+            "When I say notes, read me my notes.",
+            "When I say reminders, list my reminders.",
+            // Head moves, light acts and fetches (#10046 round 3).
+            "When I say yes, nod.",
+            "When I say bye, wave at me.",
+            "When I say over here, look at me.",
+            "When I say no, shake your head.",
+            "When I say party, spin around.",
+            "When I say relax, change the light to blue.",
+            "When I say night, set the lights low.",
+            "When I say bedtime, switch off the light.",
+            "When I say morning, switch the light on.",
+            "When I say surprise, light up.",
+            "When I say heartbeat, pulse the light.",
+            "When I say ocean, make it blue.",
+            "When I say price, fetch the Bitcoin price.",
+            // A greeting word before the act.
+            "When I say urgent, okay, read urgent emails.",
+            // kit-10046's o08: what follows "tell me" is the fetch.
+            "When I say gas, tell me US gas prices.",
+            // A doubt word inside the phrase said is theirs.
+            "When I say stop, turn the light off.",
+            "When I say never mind, turn the light back on.",
+        ] {
+            assert!(asks_standing(said), "{said}");
+        }
+        for said in [
+            // Questions.
+            "When I say urgent, what happens?",
+            "When I say urgent, do you read my emails",
+            // The past, and statements.
+            "When I said urgent, you read my emails.",
+            "When I say Mom, I mean Sarah.",
+            "When I say the office, it means my home office.",
+            // Words to say back, or a way to answer: keep_rule's or a
+            // reminder's.
+            "When I say hi, call me boss.",
+            "When I say good morning, say good morning back.",
+            "When I say thanks, reply you're welcome.",
+            "When I say goodnight, answer sleep well.",
+            "When I say hello, respond with a cheerful hello.",
+            "When I say goodnight, tell me sweet dreams.",
+            "When I say down, tell me I'm doing great.",
+            "When I say break, tell me to stretch.",
+            "When I say short, keep your answers brief.",
+            "When I say quiet, be quiet.",
+            "When I say slow, talk slower.",
+            "When I say Mom, remember I mean Sarah.",
+            // The pre-review's acts outside the allow-list (#10046 round 2):
+            // a keep rule's, a reminder's or the model's.
+            "When I say short, use shorter answers.",
+            "When I say Spanish, switch to Spanish.",
+            "When I say brief, give me shorter answers.",
+            "When I say hi, greet me by name.",
+            "When I say boss, address me as boss.",
+            "When I say secret, whisper.",
+            "When I say birthday, wish me a happy birthday.",
+            "When I say water, remind me to drink water.",
+            "When I say idea, note that I had an idea.",
+            "When I say hi, say hi back.",
+            "When I say hi, always call me boss.",
+            "When I say hi, then say hello.",
+            // The fail-safe misses the docs name: a doubt word in the act,
+            // "keep" and "tell me" before a kind word.
+            "When I say quiet, stop the music.",
+            "When I say mail, make sure you read my new emails.",
+            "When I say inbox, read my emails, not spam.",
+            "When I say bright, keep the light bright.",
+            "When I say cheer, tell me good news.",
+            // Round 3's refusals: about the person or the answers.
+            "When I say hi, name me your favorite color.",
+            "When I say team, name us a captain.",
+            "When I say weather, read it in celsius.",
+            "When I say temp, check it and answer in fahrenheit.",
+            "When I say quiz, read the answers aloud.",
+            "When I say nice, tell me a compliment.",
+            "When I say mood, tell me how you feel.",
+            "When I say proud, tell me how great I am.",
+            // Round 4: fetch-shaped acts that fail safe, a name to call
+            // them, and narrow head moves.
+            "When I say usual, give me the usual.",
+            "When I say what, get me the last thing I said.",
+            "When I say hi, wave and call me boss.",
+            "When I say party, shake things up.",
+            "When I say fine, shake it off.",
+            "When I say plans, look at my calendar.",
+            // Sixth's P3s on #10266: words back after the first verb, and a
+            // trailing take-back.
+            "When I say hello, turn and say hello back.",
+            "When I say hi, flash the light and reply hi.",
+            "When I say urgent, read urgent emails, just kidding.",
+            "When I say urgent, read urgent emails, haha.",
+            "When I say urgent, read urgent emails, jk.",
+            "When I say urgent, read urgent emails, I'm joking.",
+            // Narrow light acts: never a bare "switch" or "make it" but a
+            // colour; a timer is set_timer's.
+            "When I say tea, make it quick.",
+            "When I say focus, switch it up.",
+            "When I say tea, set a timer for five minutes.",
+            // Nothing after the opening.
+            "When I say urgent.",
+            "When I say, read urgent emails.",
+            "When I say, urgent.",
+            // Heard with no comma: the model's.
+            "When I say urgent read urgent emails.",
+            // A doubt or a take-back in the act, a second sentence.
+            "When I say urgent, don't read my emails.",
+            "When I say urgent, maybe read my emails.",
+            "When I say urgent, read urgent emails. Never mind.",
+            "When I say urgent, read urgent emails. Thanks.",
+            // Clock asks are the model's, as are alarms and keeps.
+            "Every morning at nine, read me my new emails.",
+            "Every morning at 7, wake me up.",
+            "At noon every day, tell me how many unread emails I have.",
+            "Each time, keep it short.",
+            "Every one of these lights, turn them blue.",
+            "At noon, tell me how many unread emails I have.",
+            // Not a trigger at all, or reported speech before it.
+            "Read my urgent emails.",
+            "She said, when I say urgent, read urgent emails.",
+        ] {
+            assert!(!asks_standing(said), "{said}");
+        }
+    }
+
+    /// The phrase trigger ask widens [`make_asked`], and so the force, only
+    /// with [`TRIGGER_ENVIRONMENT`] on; a plain make ask is read either way.
+    #[test]
+    fn a_phrase_trigger_ask_is_forced_only_with_its_switch() {
+        let force = force();
+        let standing = "When I say urgent, read urgent emails.";
+        let make = [Message::user(
+            "Lamp, make a skill that checks the processor temperature and sets the light.",
+        )];
+        set_trigger_here(Some(false));
+        assert!(!make_asked(standing));
+        assert_eq!(force(&[Message::user(standing)]), None);
+        assert!(force(&make).is_some());
+        set_trigger_here(Some(true));
+        assert!(make_asked(standing));
+        assert_eq!(
+            force(&[Message::user(standing)]).map(|forced| forced.name),
+            Some(crate::made_skill::MAKE)
+        );
+        assert!(force(&make).is_some());
+        for said in [
+            "When I say urgent, what happens?",
+            "When I say hi, call me boss.",
+            "Every morning at 7, wake me up.",
+        ] {
+            assert_eq!(force(&[Message::user(said)]), None, "{said}");
+        }
+        set_trigger_here(None);
+    }
+
+    /// The lamp's name heard as another word on a line that names it
+    /// (`heard_named`) is read past, as a make ask's is; said to a person,
+    /// the line is read as said and not forced.
+    #[test]
+    fn a_phrase_trigger_past_the_lamps_name_heard_as_another_word_is_read() {
+        let misheard = "Hey, Lynn, when I say urgent, read urgent emails.";
+        let to_a_person = "Hey, Anna, when I say urgent, read urgent emails.";
+        heard_named(misheard, true);
+        heard_named(to_a_person, false);
+        set_trigger_here(Some(true));
+        assert!(standing_asked(misheard));
+        assert!(make_asked(misheard));
+        assert!(!standing_asked(to_a_person));
+        assert!(!make_asked(to_a_person));
+        set_trigger_here(None);
+        heard_named(misheard, false);
     }
 
     /// The force names `make_skill` for such a line alone, and never for a

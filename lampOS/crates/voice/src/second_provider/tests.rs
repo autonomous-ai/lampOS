@@ -5119,6 +5119,37 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     assert_eq!(before_words(&sent(&mut written).await), 0);
 }
 
+/// #10046: a first round that begins 6 s after the words, past the 4.5 s
+/// bound, ends the turn unanswered without `LAMP_SECOND_CHAT_WAIT_LONGER`
+/// and is answered with it; with it, one never begun still ends, at
+/// [`CUE_AFTER`] + [`BEGIN_WITHIN_AFTER_CUE_LONGER`].
+#[tokio::test(start_paused = true)]
+async fn a_slow_first_round_is_answered_only_with_the_longer_wait() {
+    let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
+    let late = Some(Duration::from_millis(6_000));
+    for (on, answered) in [(false, false), (true, true)] {
+        let mut engine = waiting(late, answer()).waiting_longer_after_cue(on);
+        spoken_turn(&mut engine);
+        let heard = sent(&mut engine).await;
+        assert_eq!(
+            heard.contains(&"said".to_owned()),
+            answered,
+            "{on}: {heard:?}"
+        );
+    }
+
+    let mut never = waiting(None, vec![vec![]]).waiting_longer_after_cue(true);
+    let begun = tokio::time::Instant::now();
+    spoken_turn(&mut never);
+    let heard = sent(&mut never).await;
+    assert!(!heard.contains(&"said".to_owned()), "{heard:?}");
+    assert!(
+        begun.elapsed() >= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE_LONGER,
+        "{:?}",
+        begun.elapsed()
+    );
+}
+
 /// A Start begun over the lamp's sound, as the coordinator tells one.
 fn start_over(request: u64) -> ProviderInput {
     match start(request) {
@@ -20687,6 +20718,28 @@ fn a_lamp_in_china_waits_longer_for_the_first_round() {
         assert_eq!(begin_limits(in_china(region)), limits, "{region:?}");
     }
     assert_eq!(begin_within(true, true, CN_BEGIN_WITHIN), CN_BEGIN_WITHIN);
+}
+
+/// #10046: `LAMP_SECOND_CHAT_WAIT_LONGER` after [`Engine::in_china`] keeps
+/// the longer of China's 4 s and its own 7 s after the wait's sound, and
+/// leaves the no-sound bound as it was; off, China's bounds stand.
+#[tokio::test]
+async fn the_longer_wait_after_china_keeps_the_longer_bound() {
+    let secs = Duration::from_secs;
+    for (china, on, limits) in [
+        (true, true, (CN_BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (true, false, (CN_BEGIN_WITHIN, CN_BEGIN_WITHIN_AFTER_CUE)),
+        (false, true, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE_LONGER)),
+        (false, false, (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)),
+    ] {
+        let (engine, _, _) = scripted(Arc::new(Script::default()));
+        let engine = engine.in_china(china).waiting_longer_after_cue(on);
+        assert_eq!(engine.shared.begin, limits, "china {china}, on {on}");
+    }
+    assert_eq!(
+        BEGIN_WITHIN_AFTER_CUE_LONGER.max(CN_BEGIN_WITHIN_AFTER_CUE),
+        secs(7)
+    );
 }
 
 /// b0701 on lamp-4ace (#1722, 07:19), `LAMP_TASKS_NAMED_ASK`: a line whose

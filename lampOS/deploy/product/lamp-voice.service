@@ -120,6 +120,8 @@ Environment=LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo
 # DeepSeek via the relay address from second.json unless the person's own DeepSeek key (LAMP_OWN_KEYS) (#2978, #1934); no LAMP_SECOND_DEEPSEEK_BASE_URL here (#2882).
 Environment=LAMP_SECOND_DOWN_LINE=on
 Environment=LAMP_SECOND_WAIT_CUE=on
+# #10262: a spoken turn's first chat round may begin up to 7 s after the wait's sound, not 3 s (docs/switches.md).
+Environment=LAMP_SECOND_CHAT_WAIT_LONGER=on
 Environment=LAMP_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
@@ -420,6 +422,12 @@ Environment=LAMP_SKILL_SECRETS=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a make may write its own code granted net; passed to the provider and second routes.
 Environment=LAMP_TASK_NET_GATEWAY=on
+# A voice web make routed by meaning (#10046): a failed watch draft judged a watch is the middle form's
+# watch; on a net_code_by agent a lookup (shape, copied grant, a phrase's bare line, a web fixed say) is its net code.
+Environment=LAMP_MAKE_WEB_JUDGED=on
+# A spoken watch's $ mark more than 10x off the price its line's search found is read at its other scale
+# ("two twenty" near $184 is $220), never one said with its unit (#10046, docs/switches.md).
+Environment=LAMP_WATCH_MARK_SCALE=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.
@@ -442,8 +450,14 @@ Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 Environment=LAMP_MAKE_CORE_OFFER=on
 Environment=LAMP_SKILL_KEYTERM=on
 Environment=LAMP_SKILL_RECURRING_TOLD=on
+# #10046: a standing ask ("when I say X, …", "tell me if …") told a make in four functions' words; second worker only; no reply is read.
+Environment=LAMP_MAKE_STANDING_TOLD=on
+# #10266: a one-sentence standing ask ("when I say urgent, read urgent emails") forces make_skill; second worker only (docs/switches.md).
+Environment=LAMP_STANDING_MAKE_ASKED=on
 # A skill run needs no folder yes; a send's yes is freed only for the owner's named ask, a half match runs no task (#8475, #8535); same line in lamp-control, lamp-skills, lamp-services.
 Environment=LAMP_TASK_NO_YES=on
+# "Run that new skill now": the owner's newest make here within 10 minutes counts as named (#10046, docs/switches.md).
+Environment=LAMP_RUN_JUST_MADE=on
 # A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=LAMP_SCHEDULE_SPEAK=skill

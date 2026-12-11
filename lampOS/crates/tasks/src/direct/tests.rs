@@ -568,6 +568,7 @@ fn skill_run(id: &str, deadline: Duration) -> crate::skill_task::SkillRun {
         answer: OnceLock::new(),
         net: false,
         tells: true,
+        watch: false,
         cancel: Arc::new(AtomicBool::new(false)),
     }
 }

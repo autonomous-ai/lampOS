@@ -2134,6 +2134,10 @@ fn worker_command(
             role,
             var(crate::made_skill::OFF_SAID_ENVIRONMENT).as_deref(),
         ))
+        .envs(run_just_made_worker_environment(
+            role,
+            var(crate::just_made::RUN_ENVIRONMENT).as_deref(),
+        ))
         .envs(made_unrelated_worker_environment(
             role,
             var(crate::made_skill::UNRELATED_ENVIRONMENT).as_deref(),
@@ -2431,6 +2435,17 @@ fn made_off_said_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::made_skill::OFF_SAID_ENVIRONMENT, "on"))
+}
+
+// A run now of the skill the owner just made, taken as named (#10046,
+// `just_made::run_on`), passed the same narrow way: the exact `on`, to the
+// two routes whose `make_skill` runs a made skill now.
+fn run_just_made_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::just_made::RUN_ENVIRONMENT, "on"))
 }
 
 // A make with nothing of what was heard refused (#7621,
@@ -3840,10 +3855,16 @@ fn second_route_worker_environment(
         crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
         // A make while another is made waits its turn (#7679).
         crate::make_queue::ENVIRONMENT,
+        // A standing trigger ask forced to make_skill (#10046).
+        crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
+        // A web make routed by the request's meaning (#10046).
+        crate::make_skill_local::WEB_JUDGED_ENVIRONMENT,
+        // A watch mark far off the live price read at its plausible scale (#10046).
+        crate::watch_mark::ENVIRONMENT,
         // Only a quick reaction made by DeepSeek, any other by the agent (#6811).
         crate::made_skill::REACTIONS_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
@@ -3851,6 +3872,8 @@ fn second_route_worker_environment(
         crate::make_no_cannot::ENVIRONMENT,
         // What a skill on the lamp already does offered, not made (#7747).
         crate::make_core_offer::ENVIRONMENT,
+        // A standing ask told a make, never a remember or a search (#10046).
+        crate::skill_recurring::STANDING_ENVIRONMENT,
         // A live read or a hard ask handed to the lamp's agent (17 Nov).
         crate::agent_asks::SERVICES_ENVIRONMENT,
         crate::agent_asks::HARD_ENVIRONMENT,
@@ -3891,6 +3914,7 @@ fn second_route_worker_environment(
         crate::remember::FORGET_ASKED_ENVIRONMENT,
         crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
         crate::second_provider::CUE_AFTER_ENVIRONMENT,
+        crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
         crate::second_provider::LOOK_NOTE_ENVIRONMENT,
         crate::second_provider::LOOK_WALK_ENVIRONMENT,
         // A look is told what was asked and told of it, and kept with its
@@ -4303,10 +4327,13 @@ mod tests {
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::make_queue::ENVIRONMENT,
+            crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::made_skill::REACTIONS_ENVIRONMENT,
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
+            crate::watch_mark::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
+            crate::skill_recurring::STANDING_ENVIRONMENT,
             crate::agent_asks::SERVICES_ENVIRONMENT,
             crate::agent_asks::HARD_ENVIRONMENT,
             crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
@@ -4320,6 +4347,7 @@ mod tests {
             crate::same_voice::CALLER_ONLY_ENVIRONMENT,
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CUE_AFTER_ENVIRONMENT,
+            crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
@@ -4572,6 +4600,10 @@ mod tests {
             ),
             (
                 crate::made_skill::OFF_SAID_ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
+                crate::just_made::RUN_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -5859,12 +5891,16 @@ mod tests {
                     || name == crate::make_skill_agent::GUIDE_ENVIRONMENT
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
                     || name == crate::make_queue::ENVIRONMENT
+                    || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
+                    || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
+                    || name == crate::watch_mark::ENVIRONMENT
                     || name == crate::made_skill::REACTIONS_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
+                    || name == crate::skill_recurring::STANDING_ENVIRONMENT
                     || name == crate::agent_asks::SERVICES_ENVIRONMENT
                     || name == crate::agent_asks::HARD_ENVIRONMENT
                     || name == crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT
@@ -5878,6 +5914,7 @@ mod tests {
                     || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CUE_AFTER_ENVIRONMENT
+                    || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
@@ -6157,7 +6194,9 @@ mod tests {
                     "LAMP_MAKE_SKILL=on",
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
+                    "LAMP_MAKE_STANDING_TOLD=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
+                    "LAMP_MAKE_WEB_JUDGED=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
@@ -6285,6 +6324,7 @@ mod tests {
                     "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
+                    "LAMP_SECOND_CHAT_WAIT_LONGER=on",
                     "LAMP_SECOND_CHAT_WARM=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
                     "LAMP_SECOND_CUE_AFTER_MS=on",
@@ -6347,6 +6387,7 @@ mod tests {
                     "LAMP_SKILL_RECURRING_TOLD=on",
                     "LAMP_SKILL_YES_CARRY=on",
                     "LAMP_SPEAKING_READ_LOOKS=on",
+                    "LAMP_STANDING_MAKE_ASKED=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",
                     "LAMP_TASKS_AFTER_NEWS=on",
                     "LAMP_TASKS_BEHIND=on",
@@ -6366,6 +6407,7 @@ mod tests {
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
+                    "LAMP_WATCH_MARK_SCALE=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                 ],

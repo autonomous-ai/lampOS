@@ -273,7 +273,28 @@ sau:
      kiểm tra của lamp-skills chỉ nhận trong kỹ năng người dùng gọi bằng
      hàm, nên từ chối chúng trong kỹ năng tạo ra; hello, reminder, news và
      warning của `[ask]`; và các trigger theo cái vỗ đầu (`controls/pet`),
-     không khí ngột ngạt (`air/state` `co2_ppm` trên một mức) và việc người
+     cú chạm nhẹ lên đầu (#10046: `controls/touch` với `when_speaking =
+     "attend"`, `made_skill::TAP_TEST`, cú chạm duy nhất lamp-controls nói
+     như vậy; cú bấm Stop của nút và cú chạm lên dải cảm ứng nói "stop";
+     được nói là "When someone taps its head", được kể cho mô hình tạo kỹ
+     năng cạnh cái vỗ đầu và có tên trong danh sách topic của nó là
+     `controls/touch (when_speaking)` (`READABLE`; các topic trong danh sách
+     đó cách nhau bằng `;` và các field bằng dấu phẩy, không có dấu cách, để
+     tiết kiệm byte), và mọi phép thử
+     khác trên `controls/touch`, hay không có phép thử, được sửa về nó và bị
+     từ chối khi hết lượt sửa, không bao giờ được giữ bằng lời chung chung
+     ("When its moment comes") khi `LAMP_MADE_SKILL_LOOSE` bật
+     (`made_skill::on_touch`; cú bấm Stop, cú vuốt và cú trượt trên dải cũng
+     là chạm); một `when` lamp-skills không biết trên nó bị bỏ ra, như với
+     cái vỗ đầu; cú chạm đầu cũng mở cửa sổ trò chuyện của đèn
+     (`attention.head_tapped`), nên kỹ năng theo cú chạm chạy trong lúc đèn
+     đang chú ý, đúng hành vi vốn có của cú chạm đầu; kiểm thử
+     `a_tap_is_a_touch_trigger_never_a_pat`,
+     `a_touch_but_the_head_tap_is_never_kept_in_general_words`; trước đó
+     trigger trên `controls/touch` là "can't yet: starting on a touch" và
+     "when I tap you" bị tạo thành cái vỗ đầu, trigger bàn tay duy nhất mô
+     hình được nghe), không khí ngột ngạt (`air/state` `co2_ppm` trên một
+     mức) và việc người
      ở bàn đang làm (`room/activity`: cúi đầu, ở bàn, nghiêng lại gần). Câu
      nói lại được dài 240 ký tự (trước là 200), và với một bước say thì
      thêm chính lời của nó, 540 (`MOST_SAY_PLAIN_CHARS`, #7245), nên lời dài
@@ -326,7 +347,8 @@ sau:
      từ chối ("what it would say isn't its exact words; try saying the words
      themselves, like 'Welcome back!'"), cũng như hai bước `say` ("it would
      say more than one line"), bước `say` không có `speak = true` ("it would
-     say something without asking for its voice") và `speak = true` không có
+     say something or hum without asking for its voice",
+     `made_skill::VOICE_NOT_ASKED`) và `speak = true` không có
      bước `say` nào và không đọc dịch vụ ("it asks for its voice but never
      says anything"). Mỗi cái được sửa như lỗi của giới hạn.
      - **Bước `say` ở dạng `pack` nhận được làm gọn trước** (#8514: trên
@@ -410,7 +432,13 @@ sau:
      được dặn bỏ tiếng ngân thừa và giữ câu nói (`made_skill::HUM_DROPPED`,
      "the lamp plays one line or hum a run, so leave out the extra cue =
      "hum" step, keeping its say or one hum"). Cue không có `speak = true`
-     bị từ chối như `say`, và được giãn nhịp như `say` (`made_skill::paced`:
+     bị từ chối như `say` (`made_skill::VOICE_NOT_ASKED`, "it would say
+     something or hum without asking for its voice: speak = true in
+     [permissions], for the hum too (no permission is named sound)":
+     #10046, mọi tiếng ngân theo giờ đều được viết với `sound = true`, một
+     khóa `lamp-skills` không có, và các lần sửa, chỉ được nghe "say
+     something", vẫn giữ nó; (h) của `tidied` bên dưới bỏ `sound` ra), và
+     được giãn nhịp như `say` (`made_skill::paced`:
      cooldown từ một giờ trở lên, và khi đèn nghỉ chỉ từ 07:00 đến 22:00). Mọi
      cue khác, đường dẫn hay tên tệp, hoặc bất kỳ bước `sound` nào là điều
      đèn chưa làm được ("I can't do that yet: a sound other than its soft
@@ -488,7 +516,7 @@ sau:
      Only trên #6249: "nod when I've been up 10 minutes" nếu không sẽ được
      nói như một cái gật đầu thường); (c) một `when` mà `lamp-skills` không
      biết (chỉ có `appears`, `present` và `changes`) trên trigger
-     `room/stood_up` hoặc `controls/pet`, mỗi lần một tin nhắn, nên bỏ đi
+     `room/stood_up`, `controls/pet` hoặc `controls/touch` (#10046), mỗi lần một tin nhắn, nên bỏ đi
      vẫn đọc như cũ (lamp-0c89, 10:35 ngày 11/11: "nod when I stand up" bị
      từ chối vì "room/stood_up, its when"); trên topic khác nó được giữ, và
      lần sửa được nói `its when, which is "appears", "present" or left
@@ -514,7 +542,17 @@ sau:
      mỗi lần chạy): giữ câu say, hoặc khi không có say thì giữ tiếng ngân
      đầu (một đèn sản phẩm, 11/11, gõ trong ứng dụng: ba lần sửa vì "leave
      out the extra cue = "hum" step", mô hình lần nào cũng viết lại tiếng
-     ngân). Mỗi việc chỉ bỏ ra: một dòng, hoặc một mục của bảng một dòng
+     ngân); (h) `sound` trong `[permissions]`, một khóa `lamp-skills` không
+     có (`sound` là quyền của code, các loại âm thanh nghe được), mà mô
+     hình của đèn viết cho mọi tiếng ngân, cạnh `speak` hay thay chỗ nó
+     (#10046): bị bỏ ra, và tiếng ngân khi đó không còn `speak` bị từ chối
+     vì thiếu giọng (`VOICE_NOT_ASKED`), nên lần sửa thêm nó vào; (i)
+     `level` hay `for` cạnh `dim` của đèn, thứ mà `dim` của `lamp-skills`
+     không nhận ("dim takes no level and no for"; #10046: "dim the light
+     low" được viết `{ level = 1, dim = 4 }` và `{ dim = 4, for = "5m" }`,
+     và việc nới lỏng sau lời từ chối bỏ `dim` ra, không còn bước đèn nào):
+     bị bỏ ra, giữ `dim`. Mỗi việc chỉ bỏ ra: một dòng, hoặc một mục của
+     bảng một dòng
      cùng dấu phẩy của nó, hoặc với (e) và (f) khối `[[do]]` của một bước
      (`made_skill::step_taken_out`), chỉ nhận khi văn bản sau đó đọc ra
      đúng kỹ năng đó trừ đúng trường hay bước ấy; kỹ năng giữ mọi trigger
@@ -537,7 +575,23 @@ sau:
      dặn đúng phần bị lỗi.** `plainly` chỉ nói `for` của mood khi lớn hơn
      0 và tối đa 2m, `for` chỉ khi có mood, màu chỉ khi thuộc danh sách
      của đèn (`lamp_msgs::Light::COLOURS`, cùng danh sách
-     `lamp_skills::light_call` dùng) và mức từ 1 đến 5. Một bước không
+     `lamp_skills::light_call` dùng) và mức từ 1 đến 5. Trước đó, màu của
+     một bước đèn `[[do]]` viết dưới tên khác của một màu đèn có được viết
+     lại thành đúng màu đó, ngay trong văn bản, trước khi đọc khởi động
+     nói (#10046, `made_skill::colour_named`, gọi trong `keep_asked`: không
+     kể hoa thường, dấu cách, `_` và `-`, "warm white" thành `white` (màu
+     trắng ấm sẵn có của đèn, 1, 0.88, 0.72, không phải màu hổ phách của
+     `warm`) và "magenta" thành `purple`, màu gần hơn theo sắc độ; "turn the light
+     warm" và "fade the light up slowly" bị viết "warm white", "warmwhite"
+     và "warm_white" trong 41 bản nháp của hai lần chạy eval, còn "flash
+     the light in colors" với "magenta", bị `lamp-skills` từ chối rồi việc
+     nới lỏng bỏ màu ra; các khung của một light show cũng vậy,
+     `show_colour_named` trên mỗi `shows/NAME.toml`; nhật ký `a made skill
+     tidied: its light's colour "<name>" taken as <colour>`; màu không phải
+     tên nào trong danh sách, như "teal", giữ nguyên cho
+     bước kiểm tra; test
+     `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
+     Một bước không
      nói được thì được dặn cách viết, mỗi loại trong bước được xét riêng
      (`made_skill::step_hint`), không bao giờ dặn dạng của một loại vốn
      đúng (lamp-9adf, 11/11 10:01: một bước gồm cử chỉ, đèn có màu đèn
@@ -889,13 +943,61 @@ sau:
      trước yêu cầu ghi nhớ, yêu cầu hẹn giờ và yêu cầu kỹ năng. Lúc khởi
      động nói một lần: "a line that plainly asks the lamp to make a skill
      must call make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
+   - **Một yêu cầu kích hoạt bằng cụm từ cũng bị ép gọi**
+     (`LAMP_STANDING_MAKE_ASKED=on`, tắt, không có trong unit sản phẩm nào;
+     #10046): s13 của kit-10046c-jade trên lamp-361f ngày 11/12, "When I say
+     urgent, read urgent emails." nghe đủ ở hai lần thử, gọi `make_skill` ở
+     lần 14 và `remember` ở lần 29 (vòng 1 ghi `make_ask=n forced=none`),
+     trượt 1 trong 2 lần. Khi bật công tắc, lệnh ép ở trên còn đọc, từ lời
+     nghe được, một dòng một câu, không phải câu hỏi, mở đầu bằng một cụm từ
+     kích hoạt ngăn bằng dấu phẩy rồi một hành động của đèn hay một việc lấy
+     dữ liệu (`make_skill_asked::asks_standing`): "when (whenever, if) I say
+     X, <act>", hoặc "when I say, X, <act>", sau một lời chào trong mệnh đề
+     riêng ("good morning", "good night", "hello there") hoặc tên đèn. Hành
+     động, sau "just", "always", "then", "only", "also", "simply", "please",
+     "from now on" và một từ chào ("okay"), phải mở đầu bằng một động từ
+     trong `ACTS`: từ 35 trên 35 yêu cầu "When I say" trong corpus kit-10046
+     103 dòng (read, check, sum up, summarize, turn, flash, dim, brighten,
+     play, show, look up, find, search, count, list, make the, hum, fade,
+     glow, set the light, flicker, name); cử động đầu (nod, wave, look at me,
+     shake your head, spin); hành động ánh sáng (change the light, set the
+     lights, switch off, switch on, switch the light(s), light up, pulse, và
+     "make it" trước một màu); fetch; hoặc "tell me" trước một thứ cần lấy về
+     ("tell me how many …" là một; không bao giờ trước một lời chào, một lời
+     khen, một đại từ, "to", "a compliment", hay "how" trước you, I, I'm,
+     great, are hoặc am: `TOLD_BACK`). Việc đọc bộ nhớ hay nhắc việc của họ
+     ("read me my notes", "list my reminders") là lấy dữ liệu và bị ép. Không
+     bao giờ "name me/us" (`REFUSED`), hành động có "call me/us" ở bất kỳ đâu
+     (`NAMING`: "wave and call me boss"), cũng không hành động có "celsius",
+     "fahrenheit", "answer" hay "answers" (`ANSWERING`), lời nói lại sau động
+     từ đầu tiên ("say", "reply", "respond": `SAYS_BACK`, "turn and say hello
+     back") hay một lời rút lại ở cuối ("kidding", "joking", "haha", "jk":
+     `KIDDING`). Mọi hành động khác là việc của mô hình: "use shorter
+     answers", "give me shorter answers", "switch to Spanish", "greet me",
+     "say hi back", "always call me boss", "remind me to …", "note that …",
+     "set a timer …". Một từ `DOUBT` hay lời rút lại trong hành động, một câu
+     thứ hai và một dòng nghe được không có dấu phẩy được hỏi như trước. Yêu
+     cầu theo giờ ("every morning, …") không bao giờ được đọc ở đây. Những
+     chỗ bỏ sót an toàn (được hỏi như trước): lời chào khác trước phần mở
+     đầu, một từ `DOUBT` bên trong hành động ("stop the music", "make sure
+     …", "…, not spam"), "keep the light bright", "tell me good news", "give
+     me the …", "get me the …", "look at my calendar", "make it" trước thứ
+     không phải màu, một "switch" đứng một mình, hẹn giờ, và mọi động từ
+     không có trong danh sách. Journal không giữ lời nghe được, nên việc
+     speech to text có đặt dấu phẩy đó hay không chưa được kiểm chứng; một
+     dòng nghe được không có dấu phẩy thì không bị ép. Nó chỉ có tác dụng nơi
+     `make_skill` được khai báo (được đưa ra), như lệnh ép tạo kỹ năng luôn
+     bật ở trên. Dòng của vòng 1 kết thúc bằng `standing=y` hoặc `n` cho mọi
+     dòng của người nói, dù công tắc bật hay tắt, và `standing=?` khi tin
+     nhắn cuối của vòng không phải lời của người nói.
    - **Vòng 1 ghi nó bị ép gọi hàm nào** (#8022 case 2: trên lamp-52e6
      ngày 20/11 một yêu cầu tạo kỹ năng 23 từ đi vào `start_agent_task` cả
      hai lần, và journal không cho biết lệnh ép có chạy hay không). Mỗi vòng
      1 mà chat được hỏi (không phải kỹ năng được code gọi theo tên, không
      phải dòng trích dẫn) ghi, trên đúng các message nó được hỏi:
      `lamp-voice second: request N: round 1: task_offered=y make_offered=y
-     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name`.
+     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
+     standing=n`.
      `task_offered` và
      `make_offered` là `start_agent_task` và `make_skill` có được đưa hay
      không; `forced` là hàm mà `tool_choice` chỉ tên (`none` nếu không có);
@@ -3192,6 +3294,29 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   didn't run now, and why: …", không bao giờ nói nó đang chạy. lamp-skills
   không trả lời thì là "my skills didn't answer, so it may not have
   started".
+- **Kỹ năng vừa tạo, với `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2; tắt
+  trong code, bật trong `lamp-voice.service` của sản phẩm). Ngay sau khi
+  tạo, "Run that new skill now" không gọi tên kỹ năng nào nên bị từ chối
+  `NOT_NAMED` (#8475). Khi bật, lần chạy kỹ năng tự tạo trên mọi đường (chạy
+  ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng hoặc
+  `use_skill`, `tools::ask_with_context`) được coi là đã gọi tên khi kỹ
+  năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này, trong 10
+  phút (`just_made::run_named_here`, một quy tắc chung; chỉ khi
+  `LAMP_MADE_SKILL_OFF_SAID` cũng bật, vì chỉ khi đó lần tạo mới được giữ
+  lại). Tên hàm khớp với lần tạo khi trùng tên (coi `_` như `-`), hoặc khi
+  `tool` trong `skill.toml` đã cài của kỹ năng đó ghi đúng tên hàm (đọc tối
+  đa 64 KiB); chỉ lời gọi tới thư mục kỹ năng mới được xét, không bao giờ
+  công cụ riêng của executive như đèn. Khoảng 10 phút tính theo từng
+  worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
+  cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
+  `lamp-voice` khởi động lại không gọi tên gì trên route khác. Lần tạo quá 10
+  phút, hay lần tạo cũ khi đã có kỹ năng khác tạo sau, vẫn bị từ chối. Câu
+  của người khác chỉ bị từ chối khi `LAMP_PRIVATE_ROOM` tắt; khi bật (như
+  trong sản phẩm), ai nói trong phòng cũng là chủ đèn, nên khách cũng chạy
+  được (theo lập trường phòng riêng). Một
+  lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng. Journal ghi
+  `a run of the skill the owner just made, taken as named
+  (LAMP_RUN_JUST_MADE)`.
 - **Được gọi tên một lần, trừ khi nó nói trước** (#8475). Mỗi lần chạy mà
   coordinator được báo (`MadeRunNow`: một lần chạy ngay, hay một tool call
   của kỹ năng đã đánh dấu lần chạy task của nó) nợ một câu gọi tên
@@ -3978,6 +4103,58 @@ cả hai người viết.
   giá trị trên web vượt một mốc là một skill, không phải nhắc việc hay đọc
   ngay. Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói,
   nên "how much is Bitcoin now?" vẫn là một lần đọc. Khi tắt, như trước.
+  **Một yêu cầu lâu dài đến được `make_skill`, không phải `remember`, tìm
+  kiếm hay một lời hứa (#10046, `LAMP_MAKE_STANDING_TOLD`).** Trên lamp-9adf
+  (Alex, 19145, 10/12, hàng live của kit-10046) "When I say space news,
+  tell me the latest launch." gọi `remember` rồi nói "Got it — when you say
+  "space news," I'll tell you the latest launch."; "When I say top song,
+  …" không gọi gì mà vẫn hứa như vậy; "When I say rate check, …" tìm trên
+  web và đọc tỷ giá một lần; "Tell me if Bitcoin goes above sixty
+  thousand." tìm rồi hỏi lại. Không skill nào được tạo. Mô tả của
+  `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
+  câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
+  dõi chỉ nằm ở tham số `request`, vì mô tả đã ở 1.018/1.024 byte của
+  Gemini Live. Khi bật (trong lamp-voice của sản phẩm, chỉ worker thứ
+  hai), lúc `make_skill` được khai báo: mô tả thêm
+  `skill_recurring::STANDING_TOLD` (vượt 1.024 của Live, trong 16.384 của
+  route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
+  `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
+  "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
+  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`.
+  `STANDING_TOLD` nói: một yêu cầu lâu dài là make, xét theo nghĩa, có hay
+  không có chữ skill: một hành động của đèn vượt quá lời nói vào một giờ,
+  do đèn tự bắt đầu (đọc, lấy dữ liệu, đèn, đầu hay tiếng ngân theo giờ hay
+  lặp lại, theo một sự kiện cảm biến như "when the air gets stuffy, flash
+  the light red", khi giá trị trên web vượt mốc, hay một hành động hoặc
+  việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
+  không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
+  một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
+  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
+  (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
+  skill có sẵn khác thì được bật khi đang tắt),
+  và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
+  skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
+  chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
+  của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
+  nêu tên nó một lần kèm cách hoàn tác ("make my own instead" tạo skill của
+  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), hoặc
+  nêu tên mà không kèm cách hoàn tác khi cách hoàn tác của một skill khác
+  vừa được bật vẫn còn hạn (cách đó được giữ, vì "make my own instead" sẽ
+  hoàn tác skill kia), không gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
+  nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
+  cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
+  cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
+  câu nói với người ("when I say the usual I mean an oat latte") vẫn là
+  remember; hỏi giá trị ngay lúc này vẫn là tìm kiếm; nhắc việc hay hẹn giờ
+  do hàm riêng đặt không phải skill lâu dài. Không bao giờ nói một skill
+  lâu dài sẽ làm gì sau này, lặp lại hay theo câu nói nếu lần gọi đó chưa
+  tạo ra nó. Không có code nào đọc câu trả lời: một guard giữ lại câu "when you
+  say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
+  pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
+  một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 4
+  (tắt) về 0 (bật) trong lần chạy ở 6e2427b0d1 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
   ninety thousand dollars, tell me right away." bị đặt trên topic
@@ -4132,6 +4309,46 @@ cả hai người viết.
   (`on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
   `on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
+  **Với `LAMP_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
+  trong unit sản phẩm),** trên đèn mà agent viết make web thành code
+  (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
+  giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
+  còn bằng `WATCH_JUDGE` một từ: chỉ là việc theo dõi khi cả ba phần
+  đúng. Trên Alex (lamp-9adf, 11/12, o05/o08) bộ đánh giá một từ đã coi
+  "when I say quake, tell me the latest big earthquake" và "when I say
+  gas, tell me US gas prices" là việc theo dõi: skill thành việc theo dõi
+  theo đồng hồ không có `asks`, mất câu gọi, chạy ngay khi nạp. Nay câu
+  gọi như vậy (`own` sai) được giao cho OpenClaw viết thành code; một
+  việc theo dõi thật ("tell me when Bitcoin goes above one hundred
+  thousand dollars") vẫn là việc theo dõi của dạng giữa. Task chỉ do lời
+  hỏi bắt đầu của #10238 (đèn Hermes, m5) vẫn hỏi `WATCH_JUDGE`, công tắc
+  bật hay tắt. Dòng nhật ký giữ nguyên chữ của #9798 (`answer is a watch
+  on the web by the request's meaning (its internet: line alone, judged
+  in N ms): held as its watch`, hoặc `internet: line: the request is no
+  watch on the web by its meaning`), sau `(#9798)` thêm `(by
+  WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. Cũng trên đèn đó,
+  với `LAMP_TASK_NET` bật, skill của DeepSeek chỉ nói lời cố định
+  (`says_fixed_only`: mỗi bước `[[do]]` là một `say` cố định, không
+  `say = { note }`, không script, không cấp `net`), ở câu trả lời đầu
+  hay ở một lần sửa, hỏi `WEB_WATCH_JUDGE` một lần: giá trị chỉ internet
+  biết (`internet`) được lấy khi người hỏi (`own` sai) hoặc được theo dõi
+  tới một mốc (`own` và `mark`) thì được giữ là dòng `internet:` và giao
+  cho agent viết thành code, việc theo dõi đủ ba phần thì là việc theo
+  dõi của dạng giữa (Alex, o01: "when I say space news, tell me the
+  latest launch" được giữ là một câu nói "Here is the latest rocket
+  launch news." và không lấy gì). Lời nhắc theo giờ chỉ nhắc tới một chủ
+  đề web ("at nine, remind me to check the stock market": `own`, không
+  `mark`), thứ internet không cho biết, không chắc hay trễ: giữ như đã
+  tạo. Chưa sửa được: một tra cứu theo giờ mà DeepSeek làm thành câu nói
+  cố định ("every morning at eight, tell me the weather") cũng được giữ
+  như đã tạo, vì bộ đánh giá không phân biệt được nó với lời nhắc kia;
+  cần thêm một phần riêng trong bộ đánh giá. Mỗi make như vậy tốn một lần
+  gọi bộ đánh giá. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
+  hai quy tắc này; hai quy tắc này mới chỉ có unit test
+  (`on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_a_phrase_asks_bare_line_goes_to_it_as_code`,
+  `with_the_switch_on_openclaw_a_fixed_say_for_a_web_value_goes_to_it_as_code`,
+  `m5_an_asked_task_judged_a_watch_answered_only_asked_for_is_asked_again`).
   Câu trả lời đầu tiên của DeepSeek và mỗi lần
   sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
   #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
@@ -4246,7 +4463,100 @@ cả hai người viết.
   (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
-  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Lời từ chối
+  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Chỉ đúng
+  khi thật sự đúng (#10046, `LAMP_WATCH_HOLDS`, bật trong unit sản
+  phẩm):** trước đây mọi câu trả lời có lời của việc theo dõi đều được coi
+  là điều kiện đúng, nên đèn trông vào agent trả lời một dấu gạch khi điều
+  kiện không đúng (brief `make_no_cannot::SCRIPT`). Trên Alex ở 19145
+  (10/12, hàng 14:54) agent lại trả lời bằng lời, 118 đến 261 byte, và 8
+  việc theo dõi chưa vượt mốc đã được ghi nhật ký `its watch holds: told
+  once` và xếp hàng làm tin, là báo động sai: f06 Solana trên 70 ở 60.28
+  ("Solana is at 60.28 dollars, under your 70"), f07 Litecoin dưới 30 ở
+  35.98, f08 Cardano trên 0.15 ở 0.13, f09 Chainlink dưới 6 ở 7.43, f10
+  Stellar trên 0.15 ở 0.12, f12 Polkadot trên 0.65 ở 0.55, f14 Monero
+  dưới 300 ở 347.28 và f16 Avalanche trên 7 ở 5.69 (thêm một ở hàng
+  16:19, f17 Aave dưới 70 ở 91.80; trên Finn với Hermes, f18 Bitcoin Cash
+  trên 220 ở 184.23); việc theo dõi Bitcoin và Ethereum sáng hôm đó qua
+  được chỉ vì agent tình cờ trả lời dấu gạch. Khi bật công tắc,
+  `task::hand` đánh dấu dòng giao việc của bước `tell_once` là `"watch":
+  true` (`task::WATCH_MARK`), trừ lần chạy được hỏi bằng giọng nói
+  (`task::watch_sent`: lamp-tasks không bảo agent dùng đầu `holds:` hay
+  dấu gạch, nên người hỏi nghe điều agent tìm được; brief đã làm mà
+  script in ra vẫn bảo trả lời một dấu gạch khi điều kiện không đúng, nên
+  agent vẫn có thể trả lời dấu gạch và người hỏi không nghe gì, như trước
+  #10046. Lời của nó không bao giờ được coi là điều kiện đúng, nên lần
+  chạy kết thúc sau cửa sổ hỏi 5 phút không nói gì khi không ai hỏi và
+  không đánh dấu). Với lần chạy của việc theo dõi có nói (runner giữ
+  câu trả lời của agent), lamp-tasks (`HandOver::watch`) bảo agent chỉ mở
+  đầu lời nói bằng `holds:` khi điều nó kiểm tra đang đúng; chỉ một dấu
+  gạch khi chắc chắn điều đó không đúng; và khi không biết được (không có
+  số đo, có lỗi), một câu ngắn không có cả hai
+  (`skill_task::WATCH_LINE`: cuối lời giao việc, sau `TELL_LINE`; trước
+  phần dữ liệu task trong lời của launcher gateway, `gateway::prompt`).
+  Brief đã làm mà script in ra vẫn bảo "a sentence or two what it found",
+  nên câu trả lời rất có thể đến không có đầu `holds:`; khi đó lamp-tasks
+  phán nó theo nghĩa (`watch_judge`: một lượt chat qua forwarder của
+  lamp-cloud, cùng đường và token của agent, tắt suy nghĩ, tối đa 8 giây,
+  với lời task và câu trả lời làm dữ liệu: yes nếu nó nói điều kiện đang
+  đúng, no nếu nó đưa số đo cho thấy không đúng, unsure nếu không có số
+  đo), và kết quả đi vào câu trả lời là `"holds": true` hoặc `false`
+  (không có khi không chắc, trễ hay không tới được; nhật ký `its watch's
+  answer judged … in N ms`, không bao giờ ghi lời). Việc phán trễ, không
+  tới được hay trả lời lạ để lần chạy đó im lặng và dấu đã nói giữ
+  nguyên; lần chạy sau của việc theo dõi được phán lại. lamp-skills đọc lần
+  chạy có đánh dấu bằng `task::watch_ran`: có đầu `holds:` (bỏ qua chữ
+  hoa thường, markdown và dấu đầu dòng hay trích dẫn, `- `, `> `, `1. `,
+  trước chữ, và markdown giữa chữ và dấu hai chấm, `**Holds**:`) và lời sau nó, hoặc kết quả `true`, là đúng,
+  trừ khi lời sau đầu mở bằng một từ phủ định (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, hoặc `it`, `it's` hay `it is` rồi tới một trong các từ đó,
+  không phân biệt hoa thường, nguyên từ, `task::HOLDS_DENIALS`): "holds:
+  not yet." được đọc như lời không có đầu, nên lamp-tasks phán nó
+  (`watch_judge::DENIALS`, cùng danh sách) và kết quả no thì không nói
+  (P2 của Reviewer 3 trên #10101; giới hạn: thành ngữ nói điều kiện đúng,
+  "holds: no doubt, it's above $70", cũng được phán, và không có kết quả
+  thì là không chắc, không bao giờ nói khi không ai hỏi; còn từ phủ định
+  ở sau trong lời, như "holds: SOL isn't over 70", vẫn được đọc là điều
+  kiện đúng); `false` là
+  không đúng và không có gì để nói (xoá dấu đã nói, như dấu gạch); dấu
+  gạch hay không có lời là không đúng, như trước; lời không có kết quả
+  (lần chạy không biết được), hay chỉ có đầu, là `Ran::Unsure`: không bao
+  giờ nói khi không ai hỏi, dấu giữ nguyên (nhật ký `its watch's answer
+  doesn't say it holds: nothing said`), nên lần chạy không biết được giữa
+  hai lần chạy điều kiện đúng không làm lần sau nói lại. Mốc đã vượt,
+  nói là "Solana is at 72, over your 70", thì được nói; mốc chưa vượt thì
+  không. Dấu gạch, hoặc
+  kết quả `false`, giữa hai lần chạy điều kiện đúng sẽ xoá dấu đã nói,
+  nên việc theo dõi nói lại khi mốc bị vượt lần nữa. Nhật ký chỉ ghi `its
+  watch still holds, told already` cho lần chạy điều kiện đúng. `holds:`
+  agent viết như một đầu (ở đầu câu trả lời, đầu bất kỳ dòng nào, hay sau
+  dấu chấm hết câu, dấu phẩy, hai chấm hoặc chấm phẩy, kể cả dấu đầu dòng
+  trước nó; số thứ tự `1.` chỉ khi ở đầu dòng, nên "SOL: 72. holds: …"
+  giữ số 72) không bao giờ được đọc thành tiếng
+  (`task::without_holds_heads`, `task::watch_ran` áp dụng trên câu trả
+  lời gốc trước khi nói); `holds` trong lời của chính agent được giữ
+  ("Solana holds: above 70 now"). Mọi cách đọc khác, và mọi lần chạy khi
+  tắt công tắc, nói lời như trước, trừ một thay đổi áp dụng cho lời được
+  nói của mọi lần chạy, dù công tắc thế nào (`task::told`): số thứ tự mở
+  đầu một dòng nằm trong danh sách (dòng trước hoặc sau nó cũng mở bằng
+  số thứ tự, đọc trước khi bỏ đầu) hoàn toàn không được nói, nên "1.
+  holds: Solana 72." rồi "2. Ethereum 3100." không nói "2."; số mở đầu
+  một câu ("How many? 4."), số đứng một mình, hay số mở đầu một dòng
+  ngoài danh sách ("Your balance went up by" rồi "12. Nice work.") vẫn
+  được nói.
+  **lamp-skills và lamp-tasks đi cùng một chuyến tàu:** lamp-tasks cũ từ
+  chối dòng có đánh dấu; dòng được gửi lại không có dấu và lần chạy im
+  lặng: việc theo dõi có thể lỡ một báo động khi hai phần lệch một bản
+  dựng, không bao giờ báo sai. Tắt công tắc thì đọc như trước
+  (`task::ran`). Test:
+  `a_watch_holds_only_when_its_agent_or_the_judge_says_so`,
+  `a_watchs_run_asked_by_voice_goes_unmarked`,
+  `a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet`,
+  `a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds`,
+  `the_judge_asks_the_forwarder_and_reads_its_verdict`,
+  `hand_marks_only_a_watchs_line_and_only_with_the_switch_on`,
+  `a_watchs_answer_that_never_said_it_holds_is_not_told`,
+  `a_watchs_run_asks_its_agent_for_the_holds_head`,
+  `a_watchs_unheaded_answer_is_judged_by_its_meaning`,
+  `only_unheaded_words_are_judged_and_only_yes_or_no_decides`. **Lời từ chối
   không có mạng một lần một ngày:** trên
   đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
   một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
@@ -4328,6 +4638,49 @@ cả hai người viết.
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
+- **Mốc của một watch lệch xa giá hiện tại được đọc ở thang hợp lý
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, tắt nếu không đặt, bật trong
+  unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
+  thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
+  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Bỏ sót một
+  lần đọc thì an toàn, đọc sai thì không, nên mọi trường hợp nghi ngờ đều giữ
+  mốc như mô hình viết. Khi bật, một `make_skill` nói ra được đọc lại, trước
+  khi lần tạo hay hàng đợi đọc nó, chỉ khi tất cả các điều sau đều đúng:
+  - `request` chứa đúng một mốc `$`, và từ ngay trước nó là một ngưỡng
+    (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
+    below, hoặc "than" sau more, higher, greater, above, less,
+    lower, cheaper hay below); không bao giờ là mức thay đổi ("drops by
+    $2.50", "rises $2.50", hoặc có "in", "per", "within" hay "a" trong 2 từ
+    sau mốc: "$2.50 in a day"), mốc vượt theo chiều nào cũng được ("hits",
+    "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
+    hay một khoản tiền ("pay $2.20 rent");
+  - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
+    ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
+    ("Bitcoin Cash"), và giá là số
+    `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
+    đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
+    nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
+    184). Lần tìm là của cùng request
+    (`second_provider::worker::Early::answered`): lần tìm bắt đầu từ lời
+    nghe được khi đã có kết quả, hoặc khi chính `web_search` của mô hình đã
+    lấy nó hay tự tìm câu hỏi riêng, một bản sao chỉ đọc của kết quả đó
+    (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật); không tìm kiếm mới,
+    lần tạo không bao giờ chờ;
+  - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
+    ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
+    không có phân số ("half", "quarter", "third(s)", "fifth(s)": "two and a
+    half" là $2.50), không có "2.2" hay "2,20", không có `$`, và không có các chữ số của mốc
+    viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
+  - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
+    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
+    không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
+    trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
+    $220" khi giá đang $25 thì giữ nguyên).
+
+  Khi đó request được thay bằng cách đọc kia. Tắt: request như mô hình viết.
+  Kiểm thử: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (qua `run_call`, bật và tắt, có `web_search` trước lần tạo, theo lời nghe
+  được hoặc câu hỏi riêng của mô hình).
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ
@@ -5360,8 +5713,8 @@ thêm từ tệp, viết trong ứng dụng, từ Store hay đã cài giữ nguy
    ngân được chạy thường như yêu cầu, cách nhau ít nhất một phút
    (`LEAST_LOOSE_SAY_COOLDOWN_SECS`): `paced` chỉ đặt `"1m"` khi thiếu hay
    ngắn hơn, và cap (`capped`, cả của trình quản lý) từ chối dưới một phút.
-   Không khí ngột ngạt giữ một giờ. Brief nói "a cooldown of \"1m\" or
-   longer, as often as the request asks" (khi tắt: `cooldown = "1h"` hoặc
+   Không khí ngột ngạt giữ một giờ. Brief nói `cooldown = "1m" or longer,
+   as often as asked` (khi tắt: `cooldown = "1h"` hoặc
    lâu hơn).
 4. **Lời thuật lại không bao giờ từ chối** (`made_skill::plainly_as`). Bước
    không nói rõ được thì nói bằng lời chung ("changes the light", "moves its
@@ -5694,7 +6047,18 @@ chối khi cài.
    nêu điều đó), nên brief dài nhất vẫn trong 2.960 byte. Bất cứ gì khác
    cạnh `[said]` bị từ chối kèm các dòng cho một lần sửa
    (`made_skill::said_asked`), và người dùng nghe "I couldn't make that
-   one." nếu đã hết lượt sửa.
+   one." nếu đã hết lượt sửa. Khi `LAMP_MADE_SKILL_ASKS` cũng bật (#10046),
+   một `[said]` nằm cạnh chính `asks` khởi động nó, có lời `told` nằm trong
+   các `asks` đó (không kể hoa thường và dấu câu), được bỏ ra trước, cả
+   bảng hoặc một dòng của nó, chỉ khi văn bản sau đó vẫn đọc ra đúng kỹ
+   năng đó (`made_skill::said_beside_asks_taken`, trong `keep_asked`; nhật
+   ký `a made skill tidied: [said] beside its asks, which start it`): "when
+   I say lights out, turn the light off" được viết với cả hai, bị từ chối
+   ("asks beside [said]"), và lần sửa của khởi động nói giữ nó ở một màu,
+   mà tắt đèn hay tiếng ngân thì không phải. Khởi động nói bị từ chối vì
+   lý do khác được dặn thêm, sau dạng của nó, rằng lời người dùng đặt để
+   khởi động là `asks` với bước bất kỳ (`SAID_OR_ASKS`). Test
+   `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
 2. **Gói do đèn tự viết** (`made_skill::Said::toml`): hàm của kỹ năng viết
    trong ứng dụng (`tool = "written_<tên, _ thay cho ->"`, tên tối đa 40
    byte), không có trigger và không `[ask]`, nên không điều gì nói trong
@@ -5865,7 +6229,35 @@ chính đèn (đèn, đầu, một câu nói). "When I say send my test note, em
    say pebble hello" giữ "pebble hello" ngay ở câu trả lời đầu, không lần
    sửa nào. Một chuỗi từ ở chỗ khác trong câu của họ vẫn cần hai (P3 của
    Thirteen trên #8469): "jazz please" từ "make a skill that plays jazz
-   please when I get home" bị từ chối, như trước. Cụm của một kỹ năng chỉ
+   please when I get home" bị từ chối, như trước. **Cụm một từ được giữ
+   thành cụm hai từ của đèn** (quyết định của Leo, 10/12, #10046;
+   `made_skill::one_word_ask`, `one_word_asks_kept`, trong `keep_asked`
+   trước các bước kiểm tra, `asks` được nhấc lên đầu trước): khi cả cụm
+   của người dùng ngay sau chính "I say" hoặc "I said" của họ chỉ là một từ
+   ("when I say party, flash the light"; không bao giờ sau "hear" hay
+   "heard": "when you hear thunder" là một âm thanh; không bao giờ sau "you
+   say" hay "you said", là lời đèn nói: "when I say good night, you say
+   bye" chỉ nêu "good night", không bao giờ "bye", và một ask viết từ lời
+   của đèn không được giữ như cụm của họ; `said_by_them`) và kỹ năng không
+   có `[trigger]`
+   (`asks` khởi động nó), từ đó trong `asks` được thay bằng từ đó cộng
+   "time" ("party time"), hoặc "now" khi "time" không được giữ hay sẽ
+   khởi động một kỹ năng khác trên đèn, kể cả kỹ năng có sẵn (`ask_taken`:
+   "sunset now" khi cụm của kỹ năng khác là "sunset time"), và không đổi gì
+   khi cả hai đều không, như với chính "time". Một cụm mô hình viết mà
+   không phải nguyên một cụm của người dùng ("sunrise light fade", "say
+   ocean") cũng thành cụm đó, một lần; mọi cụm khác người dùng đặt được giữ
+   ("party", "dance mode" → "party time", "dance mode"). Chỉ viết lại đúng
+   dòng `asks = [...]` khi văn bản sau đó vẫn đọc ra đúng kỹ năng đó chỉ
+   khác `asks`. Hai đến tám từ vẫn là luật của mọi kỹ năng
+   (`MADE_ASK_WORDS`, của lamp-skills); trước đây một từ bị từ chối, sửa
+   rồi giao cho agent, agent bỏ hoặc đổi từ đó. Kỹ năng được giữ,
+   `asks_heard` cho cụm đó qua, và lời đọc lại nêu đúng cụm: "When you say
+   “party time”, ...". Nhật ký `a made skill tidied: its asks [...] kept
+   as ["party time"], the person's one word and one more`; test
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
+   `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
+   Cụm của một kỹ năng chỉ
    được khớp nguyên cả cụm (`named_among` của `skill_named`), nên chỉ
    "pebble" không bao giờ khởi động nó. Cap, bước kiểm tra khi bật
    (`put_on_cap`), câu nói lại và bước kiểm tra trùng (`asks_taken`) đọc

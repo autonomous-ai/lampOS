@@ -2186,6 +2186,33 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   call`) are not gated; such a call runs on its declared grants, unmarked,
   so its sends keep their yes. Off: every yes below, byte for byte as
   before.
+  **The skill just made, with `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2;
+  off in code, on in the product's `lamp-voice.service`): right after a
+  make, "Run that new skill now" named no skill, so its run now was refused
+  `NOT_NAMED`. A model's run of a made skill on any route is taken as
+  named also when the skill is the owner's newest make in this
+  conversation, within `just_made::KEPT_FOR` (10 minutes), as the
+  conversation's memory keeps it (`just_made::run_named_here`, read with
+  `LAMP_MADE_SKILL_OFF_SAID` on), one rule for every line that carries the
+  voice's word: a run now (`make_skill`'s `run`, every caller of
+  `made_run::asked_here`, through `made_run::ran_named`) and a call of the
+  skill's own function or `use_skill` (`tools::ask_with_context`'s
+  `spoken_ask_for`; a tool name is matched to the make by its name, `_`
+  for `-`, or the `tool` its installed `skill.toml` names, at most 64 KiB
+  read; only a call to a skills folder is read for it, never the
+  executive's own, such as a light). The window is per worker: the
+  conversation's memory is this process's alone (`just_made`, the same
+  limit as #7660), so a make on one route or before a restart of
+  `lamp-voice` names nothing on another. A make older
+  than the window, or an older make once another skill was made after it,
+  is refused as before. Another person's line is refused only with
+  `LAMP_PRIVATE_ROOM` off (none is kept for them, `services::owner_of`);
+  with it on, as in the product, whoever speaks in the room is the owner,
+  so a guest's "run that new skill" runs it too (the private-room stance).
+  Only lamp-skills' word changes: the voice's record of
+  spoken asks is not written, so a send of that run still waits for its own
+  spoken yes. Journal: `lamp-voice: request N: a run of the skill the
+  owner just made, taken as named (LAMP_RUN_JUST_MADE)`.
 - **Asked aloud when it comes up** (#6071's V2; Seventh's row on build 832:
   a Store or pushed skill used before anyone asked what it uses got nothing
   and was never told why). A run refused for want of the yes (either line
@@ -4023,7 +4050,26 @@ gone ([switches.md](switches.md)). What happens:
      a person asks for by its function, so it refuses them in a made one;
      `[ask]`'s
      hello, reminder, news and warning; and the triggers on a pat
-     (`controls/pet`), stuffy air (`air/state` `co2_ppm` above a level)
+     (`controls/pet`), a tap on the head (#10046: `controls/touch` with
+     `when_speaking = "attend"`, `made_skill::TAP_TEST`, the one touch
+     lamp-controls says so; the button's Stop tap and a strip touch say
+     "stop"; said "When someone taps its head", told to the making model
+     beside the pat and named in its topic list as `controls/touch
+     (when_speaking)` (`READABLE`; that list's topics are joined by `;` and
+     a topic's fields by commas, with no space, for the bytes), and any other test of `controls/touch`, or none,
+     repaired to it and refused once the repairs are used up, never kept in
+     general words ("When its moment comes") with `LAMP_MADE_SKILL_LOOSE` on
+     (`made_skill::on_touch`; the Stop tap, a stroke and a strip slide are
+     touches too); a `when` lamp-skills doesn't know on it tidied out, as on
+     a pat; a head tap also opens the lamp's call window
+     (`attention.head_tapped`), so a tap skill runs while the lamp attends,
+     the head tap's own behaviour; tests
+     `a_tap_is_a_touch_trigger_never_a_pat`,
+     `a_touch_but_the_head_tap_is_never_kept_in_general_words`; before, a
+     trigger on `controls/touch` was "can't yet: starting on a touch" and
+     "when I tap you" was made on a pat, the one hand trigger the model was
+     told),
+     stuffy air (`air/state` `co2_ppm` above a level)
      and what someone at the desk is doing (`room/activity`: head down,
      at the desk, leaning in). The said-back line may be 240 characters
      (200 before), and with a say step that and the say's own words, 540
@@ -4076,8 +4122,9 @@ gone ([switches.md](switches.md)). What happens:
      `{ note }`, a list or `{ from = ... }` is refused ("what it would say
      isn't its exact words; try saying the words themselves, like 'Welcome
      back!'"), as are two say steps ("it would say more than one line"), a
-     say step without `speak = true` ("it would say something without
-     asking for its voice") and `speak = true` with no say step and no
+     say step without `speak = true` ("it would say something or hum
+     without asking for its voice", `made_skill::VOICE_NOT_ASKED`) and
+     `speak = true` with no say step and no
      read ("it asks for its voice but never says anything"). Each is
      repaired as the cap's refusal is.
      - **A say in `pack`'s form is made plain first** (#8514: on lamp-ee17,
@@ -4159,7 +4206,13 @@ gone ([switches.md](switches.md)). What happens:
      the extra hum out and keep the line (`made_skill::HUM_DROPPED`, "the
      lamp plays one line or hum a run, so leave out the extra cue = "hum"
      step, keeping its say or one hum"). A cue without `speak = true` is
-     refused as a say is, and it is paced as a say is (`made_skill::paced`:
+     refused as a say is (`made_skill::VOICE_NOT_ASKED`, "it would say
+     something or hum without asking for its voice: speak = true in
+     [permissions], for the hum too (no permission is named sound)":
+     #10046, every hum on a clock was written with `sound = true`, a key
+     `lamp-skills` doesn't have, and its repairs, told only "say
+     something", kept it; `tidied` (h) below takes `sound` out), and it
+     is paced as a say is (`made_skill::paced`:
      a cooldown of an hour or more, and on the lamp's resting only between
      07:00 and 22:00). Any
      other cue, a path or file name, or a `sound` step at all is what the
@@ -4237,8 +4290,8 @@ gone ([switches.md](switches.md)). What happens:
      minutes for that: it runs each time someone gets up." (App Only's P2
      on #6249: "nod when I've been up 10 minutes" was otherwise told as a
      plain nod); (c) a `when` `lamp-skills` doesn't know (only `appears`,
-     `present` and `changes`) on a `room/stood_up` or `controls/pet`
-     trigger, one message each, which none reads the same (lamp-0c89, 11
+     `present` and `changes`) on a `room/stood_up`, `controls/pet` or
+     `controls/touch` (#10046) trigger, one message each, which none reads the same (lamp-0c89, 11
      Nov 10:35: "nod when I stand up" refused on "room/stood_up, its
      when"); on any other topic it stays, and the repair is told `its
      when, which is "appears", "present" or left out`; (d) `speak = true`
@@ -4262,7 +4315,17 @@ gone ([switches.md](switches.md)). What happens:
      line or hum a run): the say kept, or with no say the first hum (a
      product lamp, 11 Nov, typed in the app: three repairs on "leave out
      the extra cue = "hum" step", the model writing the hum back each
-     time). Each only removes: a line, or one entry of a one-line table
+     time); (h) `sound` in `[permissions]`, a key `lamp-skills` has none
+     of (`sound` is a code grant, the kinds of sound heard), which the
+     lamp's model wrote for every hum, beside `speak` or in its place
+     (#10046): taken out, a hum then left with no `speak` refused for its
+     voice (`VOICE_NOT_ASKED`), so the repair adds it; (i) a `level` or a
+     `for` beside a light's `dim`, which `lamp-skills`' dim takes neither
+     of ("dim takes no level and no for"; #10046: "dim the light low" was
+     written `{ level = 1, dim = 4 }` and `{ dim = 4, for = "5m" }`, and
+     the loosening after the refusal took the dim out, leaving no light
+     step): taken out, the dim kept. Each only removes: a line, or one
+     entry of a one-line table
      with its comma, or for (e) and (f) one step's `[[do]]` block
      (`made_skill::step_taken_out`), taken only when the text then reads as
      the same skill without that one field or step; the skill keeps every
@@ -4283,8 +4346,22 @@ gone ([switches.md](switches.md)). What happens:
      and a repair is told the part that failed.** `plainly` says a mood's
      `for` only above 0 and at most 2m, a `for` only with a mood, a colour
      only from the light's own list (`lamp_msgs::Light::COLOURS`, the one
-     `lamp_skills::light_call` holds it to) and a level 1 to 5. A step it
-     can't say is told how to write it, each kind in it judged on its own
+     `lamp_skills::light_call` holds it to) and a level 1 to 5. Before
+     that, a `[[do]]` light's colour written under another name of one the
+     light has is written as that one, in the text, before a said start is
+     read (#10046, `made_skill::colour_named`, called by `keep_asked`: any
+     case, spaces, `_` and `-` aside, "warm white" as `white` (the light's
+     own warm white, 1, 0.88, 0.72, never `warm`'s amber) and "magenta" as
+     `purple`, the nearer by hue; "turn the light warm" and "fade the
+     light up slowly" were written "warm white", "warmwhite" and
+     "warm_white" in 41 drafts of two eval runs, and "flash the light in
+     colors" with "magenta", refused by `lamp-skills` and their colour
+     loosened out; a light show's frames alike, `show_colour_named` on
+     each `shows/NAME.toml`; journaled `a made skill tidied: its light's
+     colour "<name>" taken as <colour>`; a colour no name of the list,
+     such as "teal", stays for the check; test
+     `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
+     A step it can't say is told how to write it, each kind in it judged on its own
      (`made_skill::step_hint`), never the form of a kind that was fine
      (lamp-9adf, 11 Nov 10:01: a gesture, a light of a colour the light
      hasn't and a fine say in one step was told only the say's form, and
@@ -4644,13 +4721,58 @@ gone ([switches.md](switches.md)). What happens:
      before a keep ask, a schedule ask and a skill ask. The start says it
      once: "a line that plainly asks the lamp to make a skill must call
      make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
+   - **A phrase trigger ask is forced too** (`LAMP_STANDING_MAKE_ASKED=on`,
+     off, in no product unit; #10046): kit-10046c-jade's s13 on lamp-361f on
+     11 Dec, "When I say urgent, read urgent emails." heard whole on two
+     tries, called `make_skill` on try 14 and `remember` on try 29 (round 1
+     `make_ask=n forced=none`), a miss on 1 of 2 tries. With the switch, the
+     force above also reads, from the heard words, a one-sentence line with
+     no question that opens with a phrase trigger set off by a comma and then
+     a lamp act or a fetch (`make_skill_asked::asks_standing`): "when
+     (whenever, if) I say X, <act>", or "when I say, X, <act>", past a
+     greeting in its own clause ("good morning", "good night", "hello there")
+     or the lamp's name. The act, past "just", "always", "then", "only",
+     "also", "simply", "please", "from now on" and a greeting word ("okay"),
+     must open with a verb from `ACTS`: from the 35 of 35 "When I say" asks
+     in the 103-line kit-10046 corpus (read, check, sum up, summarize, turn,
+     flash, dim, brighten, play, show, look up, find, search, count, list,
+     make the, hum, fade, glow, set the light, flicker, name); head moves
+     (nod, wave, look at me, shake your head, spin); light acts (change the
+     light, set the lights, switch off, switch on, switch the light(s), light
+     up, pulse, and "make it" before a colour); fetch; or "tell me" before a
+     fetch ("tell me how many …" is one; never before a greeting, a kind
+     word, a pronoun, "to", "a compliment", or "how" before you, I, I'm,
+     great, are or am: `TOLD_BACK`). A read of their memory or reminders
+     ("read me my notes", "list my reminders") is a fetch and forced. Never
+     "name me/us" (`REFUSED`), an act holding "call me/us" anywhere
+     (`NAMING`: "wave and call me boss"), nor one holding "celsius",
+     "fahrenheit", "answer" or "answers" (`ANSWERING`), words back after its
+     first verb ("say", "reply", "respond": `SAYS_BACK`, "turn and say hello
+     back") or a trailing take-back ("kidding", "joking", "haha", "jk":
+     `KIDDING`). Every other act is the model's: "use shorter answers", "give
+     me shorter answers", "switch to Spanish", "greet me", "say hi back",
+     "always call me boss", "remind me to …", "note that …", "set a timer …".
+     A `DOUBT` word or a take-back in the act, a second sentence and a line
+     heard with no comma are asked as before. Clock asks ("every morning, …")
+     are never read here. Misses that fail safe (asked as before): other
+     greetings before the opening, a `DOUBT` word inside the act ("stop the
+     music", "make sure …", "…, not spam"), "keep the light bright", "tell me
+     good news", "give me the …", "get me the …", "look at my calendar",
+     "make it" before anything but a colour, a bare "switch", a timer, and
+     any verb not listed. The journal does not keep the heard words, so
+     whether speech to text sets that comma off is unverified; a line heard
+     without one is not forced. It acts only where `make_skill` is declared
+     (offered), as the always-on make force above does. Round 1's line ends
+     `standing=y` or `n` for every person's line, with the switch on or off,
+     and `standing=?` when the round's last message is no person's line.
    - **Round 1 says what it was forced to call** (#8022 case 2: on
      lamp-52e6 on 20 Nov a 23-word make ask went to `start_agent_task`
      twice of two, and nothing in the journal said whether the force had
      fired). Every round 1 the chat is asked (not a skill called in code by
      its name, not a quoted line) says, on the messages it is asked:
      `lamp-voice second: request N: round 1: task_offered=y make_offered=y
-     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name`.
+     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
+     standing=n`.
      `task_offered` and
      `make_offered` are whether `start_agent_task` and `make_skill` were
      given; `forced` the function its `tool_choice` named (`none` for
@@ -7861,6 +7983,62 @@ the same code for both writers.
   a reminder or a read now. The model judges the meaning; nothing matches
   the person's words (the Lead, 7 Dec 19:4x: no word list), so "how much is
   Bitcoin now?" stays a read. Off, as before.
+  **A standing ask reaches `make_skill`, never a remember, a search or a
+  promise (#10046, `LAMP_MAKE_STANDING_TOLD`).** On lamp-9adf (Alex, 19145,
+  10 Dec, kit-10046's live row) "When I say space news, tell me the latest
+  launch." called `remember` and said "Got it — when you say "space news,"
+  I'll tell you the latest launch."; "When I say top song, name Billboard's
+  top hit." called nothing and promised the same; "When I say rate check,
+  …" searched and read a rate once; "Tell me if Bitcoin goes above sixty
+  thousand." searched and asked "Want me to set that up?". No skill was
+  made. `make_skill`'s description named a skill's triggers (a time,
+  someone coming or going, a pat …) but neither a said phrase nor a web
+  value, and what it can do (light, head, words, hum, a linked service)
+  but not a read of the web; the watch was told only on its `request`,
+  since the description sat at 1,018 of Gemini Live's 1,024 bytes.
+  `remember`'s "keep it in mind for later" fit a phrase's standing rule.
+  With the switch (on in the product's lamp-voice, the second worker
+  alone), while `make_skill` is declared: its description adds
+  `skill_recurring::STANDING_TOLD` (a standing ask is a make by meaning:
+  later, on a repeat, when a web value passes a mark, or each time they say
+  a phrase, which a skill hears and may read the web for; call it now,
+  never remember it, search it once or answer it now; never say the lamp
+  will act later or on a phrase unless the call made it), past Live's
+  1,024 and within the second route's 16,384 bytes; `remember` adds
+  `REMEMBER_TOLD`, `keep_rule` `RULE_TOLD` (its "how you should behave
+  from now on … 'always'" fit "when I say X, do Y": `keep_rule` was the
+  most-called function in place of a make across kit-10046's live runs on
+  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. The line: a lamp
+  act beyond words said at a time, which the lamp starts by itself (a
+  read, a fetch, its light, head or hum at a time or on a repeat, on a
+  sensed event such as "when the air gets stuffy, flash the light red", a
+  web value passing a mark, a lamp act or a fetch on a phrase the person
+  says) is a make; words said to them at a time or every day ("every day
+  at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
+  a built-in skill does is a make too (the greeter, Welcome back, named
+  with its undo when on; any other built-in turned on when off), and `make_core_offer::before_make`
+  decides it (`LAMP_MAKE_CORE_OFFER`): a matching core skill turned off is
+  turned on with its undo (#7747); one of the core greeters already on
+  (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this
+  switch, is never made a second time: nothing is made, the lamp names it
+  once with its undo ("make my own instead" makes their ask and leaves
+  Welcome back on) (`make_core_offer::already_on`), or names it without
+  the undo while another skill's turn-on undo is still pending (that undo
+  is kept, and "make my own instead" would undo it), and suggests nothing
+  more, since Welcome back's note asks for "only a hello and their name …
+  nothing else"; any other skill already on is made as asked; one off in its files (Light out, installed off in the product)
+  is made as asked; how the lamp answers when spoken to (units, answer
+  length, what to call them) or a limit on speaking first stays a
+  `keep_rule`; what a phrase means to
+  them ("when I say the usual I mean an oat latte") stays a remember; a
+  value asked as it is now stays a search; a reminder or a timer its own
+  function set is no standing skill. No code reads the reply: a guard that held a "when you say X, I'll …"
+  reply with no `make_skill` was tried and dropped after two pre-reviews
+  (an English reply-shape matcher held true say-backs of a kept rule or a
+  remember, let question-shaped asks by, and kept finding new holes); the
+  words alone took `probe-tools --make`'s promises from 4 (switch off) to 0 (on) in head's run at 6e2427b0d1 ([second-voice.md](second-voice.md)), in the probe's own reading ("when you say", "whenever you say", "next time you say" or "if you say" with "I'll" or "I will", no '?'). An ask back
+  ("Want me to set that up?") is the model's, and a make
+  on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
   dollars, tell me right away." was put on a topic `price/bitcoin` the lamp
@@ -8117,6 +8295,120 @@ the same code for both writers.
   of its own (Reviewer-four's P2 on #8706); a script one byte off both is
   the model's code there, refused `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **With `LAMP_MAKE_WEB_JUDGED` on (#10046; off unless set, on in the
+  product unit), a web make is routed by the request's meaning where a
+  draft's shape misroutes it** (`make_skill_local::WEB_JUDGED_ENVIRONMENT`).
+  The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
+  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  value only the internet tells, checked on its own (never a skill the
+  person's words start, "when I say quake, tell me the latest big
+  earthquake"), and a mark named, however often it is checked ("hourly,
+  tell me if Aave drops under eighty"). #9798's read of a bare
+  `internet:` line, or of a web task #9798 already found, above asks it
+  too, never the one-word `WATCH_JUDGE`, which, asked of failed drafts
+  while this was built, called "when someone comes in after ten pm, dim the
+  light" and "at six pm, tell me the day's top Reddit post" watches on the
+  web, and on Alex (lamp-9adf, 11 Dec, o05/o08) called DeepSeek's bare line
+  for "when I say quake, tell me the latest big earthquake" and "when I say
+  gas, tell me US gas prices" watches: made the middle form's clock watch
+  with no asks, the phrase lost, fired on load. Judged now, such a line is
+  handed to OpenClaw as code (`own` false); a real watch ("tell me when
+  Bitcoin goes above one hundred thousand dollars") stays the middle
+  form's watch. #10238's task only its asks start (a lamp whose agent
+  writes no web code, Hermes' m5) still asks `WATCH_JUDGE`, switch on or
+  off.
+  (1) A DeepSeek draft that still fails after its repairs, or is a
+  `cannot:`, with an agent on the lamp, the middle form's watch taught and
+  `net` on, is held as its watch when the request is judged a watch on the
+  web (all three parts true): the middle form's clock watch (90 minutes at
+  least, told once while it holds), never handed to the agent (price
+  watches whose drafts had no trigger, a spoken number, an `air-read`
+  grant or a `cannot:` went to the agent, which kept a 15 min repeat or
+  nothing). So too on a lamp whose agent writes a web make as code (the
+  engines `net_code_by` names), where #9798 keeps such a watch the middle
+  form's.
+  Never judged, as before: a value left out, the person's own start words,
+  every one of the brief's own refusals (`made_skill::briefs_own_refusal`:
+  a send's and "a skill can't" go to the agent with `LAMP_AGENT_SERVICES`
+  and the one run path; "message me on Slack if Bitcoin drops under ninety
+  thousand" is a send, never a spoken watch, the Reviewer-lead's P2 on
+  #10065), and a make any of whose drafts granted a service the request
+  means (`grants_a_service`, `service_meant` below; a later repair that
+  drops the grant never clears it: "tell me when my PRs go over five",
+  GitHub linked, is a service skill the agent makes, never a watch
+  granted only `net`). Judged no watch, unsure or late, as before
+  (journal `DeepSeek's draft failed, and the request is a watch on the web
+  by its meaning (judged in N ms): held as its watch for the middle form,
+  not handed to the agent (#10046)`). (2) On a lamp whose agent writes a
+  web make as code, a DeepSeek draft held as a watch by its shape alone (the watch taught; `web_watch`: a clock skill
+  whose script says its `internet:` line) for a request judged no watch
+  (`internet` or `mark` false; a trigger starts it, so `own` is not read)
+  is held as its `internet:` line and handed to the agent as code ("every
+  morning at seven, tell me the top BBC headline" became the middle form's
+  watch; journal `DeepSeek's watch by its shape is no watch on the web by
+  the request's meaning`); unsure or late, a watch as before. (3) On a
+  lamp whose agent writes a web make as code, whether or not the middle
+  form's watch is taught (the switch and `net_code` alone), #7742's web
+  task (`web_task_for_agent`) is read in the round of
+  repairs that follows DeepSeek's first answer too, not only in that
+  answer, and a service's `-read`/`-write` grant counts as a linked
+  service only for a service of the lamp's catalog
+  (`made_skill::SERVICE_GRANT_CODES`; an invented `air-read` is none) the
+  request means (`make_skill_agent::service_meant`): its words name it (the same word
+  lists as `service_asked`, linked or not), or `lamp-services` tells it
+  linked now (read at most once a make, shared with `service_asked`'s
+  route, `linked_services`; when it can't tell, down or late, every grant
+  counts, as before), so "every morning at eight, read me my schedule"
+  granted `google_calendar-read`, the calendar linked, stays a service
+  skill, while `github-read` copied from the services example for "the
+  latest SpaceX launch", GitHub not linked, is a web task. With the watch
+  taught, such a line, which only these reads find (a web task first
+  written in a repair, or one whose grant the request never means), asks
+  `WEB_WATCH_JUDGE`, never `WATCH_JUDGE`: a watch when all three parts are
+  true, else handed to the agent as code. A real watch
+  stays the middle form's. The bare line's journal keeps #9798's wording
+  (`answer is a watch on the web by the request's meaning (its internet:
+  line alone, judged in N ms): held as its watch`, or `internet: line: the
+  request is no watch on the web by its meaning`), `(#9798)` then followed
+  by `(by WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. (4) With
+  `LAMP_TASK_NET` on (`net`), on a lamp whose agent writes a web make as
+  code, DeepSeek's skill that only says fixed words (`says_fixed_only`:
+  each `[[do]]` step a fixed `say`, never a `say = { note }`, no script,
+  no `net` grant), its first answer or a repair's, asks `WEB_WATCH_JUDGE`
+  once; a value only the internet tells (`internet`) fetched when the
+  person asks (`own` false) or watched for a mark (`own` and `mark`) is
+  held as its `internet:` line and handed to the agent as code, and a full
+  watch (all three parts) is then the middle form's watch by #9798's read
+  above, with the watch taught (Alex
+  lamp-9adf, 11 Dec, o01: "when I say space news, tell me the latest
+  launch" was kept as one say of "Here is the latest rocket launch news."
+  and fetched nothing; journal `DeepSeek's skill only says fixed words for
+  a value only the internet tells`). A timed say that only names a web
+  topic ("at nine, remind me to check the stock market": `own`, no
+  `mark`), nothing the internet tells, unsure or late: kept as made. Not
+  fixed by this: a timed lookup DeepSeek makes as a fixed say ("every
+  morning at eight, tell me the weather": `own`, no `mark`) is kept as
+  made too, as the judge can't tell it from that reminder; telling them
+  apart needs a part of its own in the judge. One judge call on each
+  such make. Off, every make is as before. **The host
+  eval**, measured at e50f7dcbdd, before the bare line's three-part judge
+  and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
+  build host with gpt-4.1-mini through the relay as the lamp's model and
+  one chat call of it as the agent's stand-in, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
+  #10046: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251): price
+  watches f01-f18 35/36, 35/36 → 35/36, 36/36; o01-o10 reaching OpenClaw
+  6/10, 5/10 → 10/10, 9/10; OpenClaw's route to the agent 45/50, 43/50 →
+  48/50, 49/50; Hermes' route 38/40 in all four. The PASS cells move both
+  ways by 1-2 asks, within the variance of two runs of the same arm:
+  fast/hermes 42, 42 → 41, 42 of 50; fast/openclaw 40, 41 → 42, 43;
+  agent/hermes 2, 4 → 2, 2 of 40; agent/openclaw 5, 6 → 5, 7 of 50; each
+  ask with fewer PASSes on had no #10046 route (read per ask on the
+  comment). The judge took 811-1302 ms. A build host has no
+  `lamp-services`, so the copied-grant rule can't show there; its tests
+  do. No price-watch draft failed in the four runs, so (1) never held one
+  (0 of 400 on makes): its evidence is the unit tests alone. The lamp
+  check owed is the kit-10046 spoken sample on art with this branch, which
+  must include a failed price-watch draft.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
@@ -8170,6 +8462,101 @@ the same code for both writers.
   `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
   `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
   `a_runs_version_is_the_one_its_hand_over_line_carries`).
+  **Holding only when it really holds (#10046, `LAMP_WATCH_HOLDS`, on
+  in the product unit):** before, any words in a watch's answer were
+  holding, so the lamp counted on its agent to answer a lone dash when
+  the condition didn't hold (the brief's `make_no_cannot::SCRIPT`). On
+  Alex at 19145 (10 Dec, the 14:54 row) the agent answered in words
+  instead, 118 to 261 bytes, and 8 watches whose mark was not crossed
+  were journaled `its watch holds: told once` and queued as news, false
+  alerts: f06 Solana over 70 at 60.28 ("Solana is at 60.28 dollars,
+  under your 70"), f07 Litecoin under 30 at 35.98, f08 Cardano over 0.15
+  at 0.13, f09 Chainlink under 6 at 7.43, f10 Stellar over 0.15 at 0.12,
+  f12 Polkadot over 0.65 at 0.55, f14 Monero under 300 at 347.28 and f16
+  Avalanche over 7 at 5.69 (a ninth in the 16:19 row, f17 Aave under 70
+  at 91.80; Finn's Hermes one, f18 Bitcoin Cash over 220 at 184.23); the
+  Bitcoin and Ethereum watches that morning passed only because the
+  agent happened to answer the dash. With the switch on, `task::hand`
+  marks a `tell_once` step's line `"watch": true` (`task::WATCH_MARK`),
+  but not a run asked by voice (`task::watch_sent`: lamp-tasks never asks
+  its agent for the head or the dash, so the person who asked hears what
+  it found; the made brief its script prints still asks for a lone dash
+  when it doesn't hold, so the agent may still answer one and the person
+  hear nothing, as before #10046. Its words are never read as holding,
+  so one that ends after the 5-minute asked window says nothing unasked
+  and marks nothing). For a watch run that tells (its
+  runner keeps the agent's answer), lamp-tasks (`HandOver::watch`) asks
+  the agent to start what is said with `holds:` only when what it checks
+  holds now; a single dash only when it is sure it doesn't hold now; and,
+  when it can't tell (no reading, an error), a short sentence with
+  neither (`skill_task::WATCH_LINE`: last in the run's own words, after
+  `TELL_LINE`; before the task's data in the gateway launcher's words,
+  `gateway::prompt`, which stand in for them). The made brief the script
+  prints still asks for "a sentence or two what it found", so an answer
+  may well come without the head; lamp-tasks then judges it by meaning
+  (`watch_judge`: one chat through lamp-cloud's forwarder, the agent's
+  own route and token, thinking off, at most 8 s, given the task's words
+  and the answer as data: yes if it says the condition holds now, no if
+  it gives a reading that shows it doesn't, unsure if it gives no
+  reading) and puts the verdict in its answer as `"holds": true|false`
+  (none when unsure, late or not reached; journal `its watch's answer
+  judged holding|not holding|unsure in N ms`, never the words). A judge
+  late, not reached or odd leaves that run quiet and the told mark as it
+  was; the watch's next run is judged again.
+  lamp-skills reads a marked run by `task::watch_ran`: `holds:` (case,
+  markdown and a list or quote marker, `- `, `> `, `1. `, before the
+  word, and markdown between it and its colon, `**Holds**:`, aside) and words after it hold,
+  unless those words open with a denial (`no`, `not`, `none`, `nope`, `false`, `never`, `doesn't`, `isn't`, `hasn't`, `didn't`, `don't`, `won't`, `wasn't`, `aren't`, `can't`, `cannot`, `nothing`, `unclear`, `unknown`, or `it`, `it's` or `it is` and then one of them, case
+  aside, a whole word, `task::HOLDS_DENIALS`): "holds: not yet." is read
+  as words with no head, so lamp-tasks judges it (`watch_judge::DENIALS`,
+  the same list) and a judged no is not told (Reviewer 3's P2 on #10101;
+  its ceiling: an idiom that says it holds, "holds: no doubt, it's above
+  $70", is judged too, and unsure without a verdict, never told unasked;
+  and a denial later in the words, such as "holds: SOL isn't over 70",
+  is still read as holding);
+  without it, the verdict decides, `true`
+  holds and `false` doesn't, with nothing to say (the mark cleared, as a
+  dash clears it); a dash or no words don't hold, as before; words with
+  no verdict (a run that couldn't tell), or the head alone, are
+  `Ran::Unsure`: never told unasked, the told mark left as it was
+  (journal `its watch's answer doesn't say it holds: nothing said`), so a
+  run that couldn't tell between two holding runs never makes the second
+  tell again. A crossed mark worded "Solana is at 72, over your 70" is
+  told; one not crossed is not. A dash, or a verdict `false`, between two
+  holding runs clears the told mark, so the watch tells again when its
+  mark is crossed again. The journal says `its watch still holds, told
+  already` only for a holding run. A head the agent wrote as one is never
+  said aloud: at the answer's start, at the start of any line, or after a
+  sentence's end, a comma, a colon or a semicolon ("Checked it, holds:
+  …", "Update:" then "holds: …" on the next line), a list or quote marker
+  before it included, a list number (`1.`) only at the start of a line,
+  so "SOL: 72. holds: …" keeps its 72 (`task::without_holds_heads`, applied by
+  `task::watch_ran` to the raw answer before it is told). `holds` in the
+  agent's own words is kept ("Solana holds: above 70 now", "The shelf
+  holds three books."). Any other reading, and every run with the switch
+  off, says its words as before, but for one change to every run's told
+  words, whatever the switch (`task::told`): a list number opening a line
+  inside a list (the line before or after it opens with one too, read
+  before a head is taken off) is not said at all, so "1. holds: Solana
+  72." then "2. Ethereum 3100." says no "2."; a number opening a
+  sentence ("How many? 4."), alone, or opening a line outside a list
+  ("Your balance went up by" then "12. Nice work.") is said.
+  **lamp-skills and lamp-tasks go on the same train:** an earlier
+  lamp-tasks refuses the marked line (`deny_unknown_fields`); it is sent
+  again without the mark (`task::without_getting_ready_if_refused`) and
+  the run, read as marked with no verdict, stays quiet: a watch may miss
+  an alert while the two parts are a build apart, never give a false one.
+  Off, it is read as before (`task::ran`). Tests:
+  `a_watch_holds_only_when_its_agent_or_the_judge_says_so`,
+  `a_watchs_run_asked_by_voice_goes_unmarked`,
+  `a_voice_asked_watchs_run_goes_unmarked_and_its_lapsed_words_stay_quiet`,
+  `a_watchs_unsure_or_judged_no_run_tells_nothing_and_never_says_still_holds`,
+  `the_judge_asks_the_forwarder_and_reads_its_verdict`,
+  `hand_marks_only_a_watchs_line_and_only_with_the_switch_on`,
+  `a_watchs_answer_that_never_said_it_holds_is_not_told`,
+  `a_watchs_run_asks_its_agent_for_the_holds_head`,
+  `a_watchs_unheaded_answer_is_judged_by_its_meaning`,
+  `only_unheaded_words_are_judged_and_only_yes_or_no_decides`.
   **A no-net refusal once a day:** on a lamp whose agent can't reach the
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in
@@ -8264,6 +8651,50 @@ the same code for both writers.
   `made_with_is_the_lamps_line_for_each_engine_and_the_models_is_dropped`,
   and lamp-skills' `a_guarded_nudge_made_by_the_agent_passes_both_caps_with_its_maker`
   (the real checker and the manage helper).
+- **A watch's mark far off the live price is read at its plausible scale
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, off unless set, on in the
+  product unit).** "Tell me if Bitcoin Cash goes over two twenty" was made a
+  watch on $2.20 with the coin near $184 (Hermes and Kai, f18, 10 Dec): the
+  voice model wrote the spoken shorthand as dollars and cents. A missed
+  reading is safe and a wrong one is not, so every doubt leaves the mark as
+  the model wrote it. With the switch on, a spoken `make_skill` is read,
+  before any make or queue reads it, only when all of these hold:
+  - its `request` carries exactly one `$` mark, and the word just before it
+    is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
+    exceed(s), under, below, or "than" after more, higher,
+    greater, above, less, lower, cheaper or below); never a change ("drops
+    by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
+    words after the mark: "$2.50 in a day"), a mark crossed either way
+    ("hits", "reaches": every reading has a direction for the check below)
+    or a sum ("pay $2.20 rent");
+  - the words before the threshold name an asset, at most its 3 nearest
+    words read back up to "if", "when", "me", "and", "of" and the like
+    ("Bitcoin Cash"), and the
+    price is the middle `$` figure of only the search results whose title
+    names every word of it (`watch_mark::price_in`), never one in thousands
+    to trillions ("$3.5T", "$3.6B.", "$45.6M,", "$12k" or the word; "$184
+    by" is 184). The search is one of the same request
+    (`second_provider::worker::Early::answered`): the one begun from the
+    line's words once it has come, or, when the model's own `web_search`
+    took it or searched its own query, a read-only copy of that answer
+    (`Early::keep`, Kai f18, kept only with the switch on); no new search,
+    and the make never waits;
+  - the line heard is English words with no unit: no letter outside ASCII,
+    no "dollar", "cent", "point", "hundred" and the like, no fraction
+    ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
+    no "2.2" or "2,20",
+    no `$`, and not the mark's digits run together ("over 220": speech to
+    text already chose the scale);
+  - the mark is more than 10 times off that price either way
+    (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
+    "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
+    shape) is within it, and that reading would not tell at once
+    (a "below $220" watch with the price at $25 is left).
+
+  Then the request is told that reading. Off: the request as the model wrote
+  it. Tests: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (through `run_call`, switch on and off, a `web_search` before the make, as
+  heard or of the model's own query).
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,
@@ -9076,7 +9507,7 @@ today's checks.
    (`LEAST_LOOSE_SAY_COOLDOWN_SECS`): `paced` sets `"1m"` only when it is
    missing or shorter, and the cap (`capped`, also the manage helper's)
    refuses one under a minute. Stuffy air keeps its hour. The brief says
-   "a cooldown of \"1m\" or longer, as often as the request asks" (off:
+   `cooldown = "1m" or longer, as often as asked` (off:
    `cooldown = "1h"` or longer).
 4. **The say-back never refuses** (`made_skill::plainly_as`). A step it
    can't say plainly is said in general words ("changes the light", "moves
@@ -9779,7 +10210,19 @@ made skill is refused at install.
    system prompt names it too), so the longest brief stays within 2,960
    bytes. Anything else beside `[said]` is refused with lines for a repair
    (`made_skill::said_asked`), and the person hears "I couldn't make that
-   one." if the repairs are used up.
+   one." if the repairs are used up. With `LAMP_MADE_SKILL_ASKS` on too
+   (#10046), a `[said]` beside the `asks` that start it, its `told` words
+   among those asks (case and punctuation aside), is taken out
+   first, its table or its one line, only when the text then reads as the
+   same skill without it (`made_skill::said_beside_asks_taken`, in
+   `keep_asked`; journaled `a made skill tidied: [said] beside its asks,
+   which start it`): "when I say lights out, turn the light off" was
+   written with both, refused ("asks beside [said]"), and the said
+   start's repair held it to one colour, which an off or a hum isn't. A
+   said start refused otherwise is told, after its form, that the words
+   the person names to start it are asks with any step
+   (`SAID_OR_ASKS`). Test
+   `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
 2. **The package, written by the lamp** (`made_skill::Said::toml`): a
    written skill's function (`tool = "written_<name with _ for ->"`, the
    name at most 40 bytes), with no trigger and no `[ask]`, so nothing the
@@ -9952,7 +10395,35 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    with one, so "whenever I say pebble hello" keeps "pebble hello" on the
    first answer, with no repair. A run of their line anywhere else needs
    two (Thirteen's P3 on #8469): "jazz please" from "make a skill that
-   plays jazz please when I get home" is refused, as before. A skill's ask
+   plays jazz please when I get home" is refused, as before. **A one-word
+   phrase is kept as the lamp's two-word one** (Leo's ruling, 10 Dec,
+   #10046; `made_skill::one_word_ask`, `one_word_asks_kept`, in
+   `keep_asked` before the checks, the asks lifted first): when the
+   person's whole phrase right after their own "I say" or "I said" is one
+   word ("when I say party, flash the light"; never after "hear" or
+   "heard": "when you hear thunder" names a sound; never after "you say"
+   or "you said", what the lamp says: "when I say good night, you say bye"
+   names "good night", never "bye", and an ask written of the lamp's line
+   is not kept as theirs; `said_by_them`) and the skill has no
+   `[trigger]` (its asks start it), that word in its `asks` becomes the
+   word and "time" ("party time"), or "now" when "time" would not be
+   kept or would start another skill on the lamp, a built-in one among
+   them (`ask_taken`: "sunset now" when another skill's ask is "sunset
+   time"), and nothing changes when neither is, as for "time" itself. An
+   ask the model wrote that is no whole phrase of the person's ("sunrise
+   light fade", "say ocean") becomes the same phrase, once; every other
+   phrase the person named stays ("party", "dance mode" → "party time",
+   "dance mode"). Its one `asks = [...]` line is rewritten only when the
+   text then reads as the same skill with those asks alone changed. Two to eight words stays every skill's rule
+   (`MADE_ASK_WORDS`, lamp-skills'); before, the one word was refused,
+   repaired and handed to the agent, which dropped or changed it. The
+   skill is kept, `asks_heard` passes the phrase, and the say-back names
+   it: "When you say “party time”, ...". Journaled `a made skill tidied:
+   its asks [...] kept as ["party time"], the person's one word and one
+   more`; test
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
+   `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
+   A skill's ask
    is matched only as the whole phrase (`skill_named`'s `named_among`), so
    "pebble" alone never starts it. The cap, the put-on's check
    (`put_on_cap`), the say-back and the clash check (`asks_taken`) read a
