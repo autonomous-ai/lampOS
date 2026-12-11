@@ -565,9 +565,9 @@ that owns it:
 | `humans/doing`, `humans/doing_seen`, `humans/posture` | `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2 (off unless `LAMP_SEEN_ACTIVITY=on`), `humans/posture` by nobody yet | the voice (`humans/doing`, with `LAMP_SECOND_DOING=on`, second-voice.md), memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
 | `humans/doing_more` | `lamp-seen` (`lamp_seen`), only with `LAMP_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `lamp_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
 | `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `LAMP_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
-| `expression/rest_request` | `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and an enabled routine | Expression, with `LAMP_REST_REQUESTS=on` |
+| `expression/rest_request` | `lamp-skills`, with an enabled routine | Expression, with `LAMP_REST_REQUESTS=on` |
 | `expression/rest_state` | `lamp-expression`, with `LAMP_REST_REQUESTS=on` | Skills' routine manager |
-| `expression/sleep_claim` | `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and the `night-sleep` folder, every 60 s | Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940) |
+| `expression/sleep_claim` | `lamp-skills`, with the `night-sleep` folder, every 60 s | Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940) |
 | `output/caps` | `lamp-actions`, with `LAMP_OUTPUT_CAPS=on` | Voice's ring worker, with `LAMP_OUTPUT_CAPS=on` |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `lamp-skills`, the add-ons |
 | `body/joint_states` | the body ([body.md](body.md), "On the bus") | the voice (`body_motion.rs`), Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves |
