@@ -10987,10 +10987,13 @@ end (2.5 s after its segment began) or its read's return, whichever is
 later. `ruled_ms` is that time after the hearing, `saved_ms` how much sooner
 it is than the line's own ruling, and `ran_on_ms` how long the line's sound
 went on after it: speech the lamp would have answered over. A read the line
-gave up before it came back has no time (`none`). The line has no
+gave up before it came back has no time (`none`). `window=open` marks a
+hearing whose window was not over when the line was ruled (a late one near
+the line's end): its best is of a cut-off window, so its ruling may still
+change; `window=whole` is every other. The line has no
 `path=`, so neither goal's scorers count it; numbers and codes only:
 
-`lamp-voice second: request 4: anchored check: call hearing=late score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms=5100 ran_on_ms=2100 (shadow, #9697)`
+`lamp-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms=5100 ran_on_ms=2100 (shadow, #9697)`
 
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A

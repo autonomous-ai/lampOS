@@ -1501,8 +1501,11 @@ pub struct Anchored {
 /// anchored on the hearing would have ruled, how long after the hearing
 /// (`ruled_ms`), how much sooner than the line's own ruling at `now_us`
 /// (`saved_ms`), and how long the line's sound went on after it
-/// (`ran_on_ms`, speech the lamp would have spoken over). No `path=`, so
-/// no kit scorer counts it. Numbers and codes only, no words.
+/// (`ran_on_ms`, speech the lamp would have spoken over). `window=open`:
+/// its window was not over when the line was ruled, so its best is of a
+/// cut-off window and its ruling may still change (a late hearing near the
+/// line's end). No `path=`, so no kit scorer counts it. Numbers and codes
+/// only, no words.
 pub fn anchored_line(
     request: u64,
     anchored: &Anchored,
@@ -1515,9 +1518,11 @@ pub fn anchored_line(
     };
     let ms = |us: Option<u64>| us.map_or_else(|| "none".to_owned(), |us| (us / 1_000).to_string());
     let ruled = anchored.ruled_us;
+    let (_, window_end) = Ruled::window(anchored.at_us);
     format!(
-        "lamp-voice second: request {request}: anchored check: {call} hearing={} score={:.3} segment={} by={by} ruled_ms={} saved_ms={} ran_on_ms={} (shadow, #9697)",
+        "lamp-voice second: request {request}: anchored check: {call} hearing={} window={} score={:.3} segment={} by={by} ruled_ms={} saved_ms={} ran_on_ms={} (shadow, #9697)",
         if anchored.start { "start" } else { "late" },
+        if window_end > now_us { "open" } else { "whole" },
         anchored.score,
         anchored.read.as_str(),
         ms(ruled.map(|ruled| ruled.saturating_sub(anchored.at_us))),
@@ -2198,7 +2203,7 @@ mod tests {
         assert_eq!(
             said,
             format!(
-                "lamp-voice second: request 4: anchored check: call hearing=late score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms={} ran_on_ms={} (shadow, #9697)",
+                "lamp-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms={} ran_on_ms={} (shadow, #9697)",
                 (21_000_000 - late - LINE_AFTER_US) / 1_000,
                 (18_000_000 - late - LINE_AFTER_US) / 1_000,
             )
@@ -2216,7 +2221,12 @@ mod tests {
         assert!(anchored[0].ruling.is_err());
         assert_eq!(
             anchored_line(5, &anchored[0], ruled.line_end_of(5), 14_000_000),
-            "lamp-voice second: request 5: anchored check: no call hearing=start score=0.620 segment=late by=no_path ruled_ms=none saved_ms=none ran_on_ms=none (shadow, #9697)"
+            "lamp-voice second: request 5: anchored check: no call hearing=start window=whole score=0.620 segment=late by=no_path ruled_ms=none saved_ms=none ran_on_ms=none (shadow, #9697)"
+        );
+        // Ruled before its window was over: said as `window=open`.
+        assert!(
+            anchored_line(5, &anchored[0], None, anchored[0].at_us + LINE_AFTER_US - 1)
+                .contains(" window=open ")
         );
         // Retired, its line's end is no more.
         ruled.retire(5);
