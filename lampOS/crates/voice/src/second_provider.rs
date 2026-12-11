@@ -1043,10 +1043,6 @@ pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 /// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
 pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
 
-/// Where the worker reads whether the chat is told a few emotion tags its
-/// voice may read ([`speech_tags`], [`Engine::speaking_tags`]): `on`, and
-/// nothing else (#2901; the lead's proposal on #1711, 22 Oct 12:4x).
-pub const SPEECH_TAGS_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_TAGS";
 /// Where the worker reads whether a turn whose every call is a light or
 /// volume change lamp-actions answered short is answered with the calls'
 /// own line when the round after them adds nothing
@@ -1423,15 +1419,6 @@ pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
 /// #4226).
 pub const NAME_START_USUAL_ENVIRONMENT: &str = "LAMP_NAME_START_USUAL";
 
-/// Where the worker reads whether, with `LAMP_NAME_NEAR=on`, a line's first
-/// word said as a sentence of its own ("Lamp. I'm going out later. Do I
-/// need an umbrella?") is the lamp's name when lamp-name heard it near at
-/// the line's start, whatever the word was written as (`on`, and nothing
-/// else; [`a_sentence_of_its_own`], #5277). On lamp-52e6 on 4 Nov the
-/// owner's "Lamp. …", heard near at 0.67, had its first word written as
-/// one that doesn't sound like the name, and went unanswered.
-pub const NAME_AS_A_SENTENCE_ENVIRONMENT: &str = "LAMP_NAME_AS_A_SENTENCE";
-
 /// Where the worker reads whether a line that begins with the lamp's name,
 /// said to a face turned to the lamp, is always answered (#2191): `on`, and
 /// nothing else. In a busy room the rule does not hold it, and the model's
@@ -1507,13 +1494,6 @@ pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "LAMP_JOIN_CUT_WORDS";
 /// `same_voice::CONFIRMS_ENVIRONMENT`, where the voice only confirms.
 pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
 
-/// Where the worker reads whether a busy room ends sooner (the first
-/// builder on Queue #1722, 04:00): `on`, and nothing else. A minute after
-/// the last talk when the lamp has not answered since, and a minute after
-/// its first answer since when it has (`room_told::RoomTold::end_busy_sooner`,
-/// `room_told::RoomTold::end_busy_once_answered`).
-pub const BUSY_ENDS_SOONER_ENVIRONMENT: &str = "LAMP_BUSY_ENDS_SOONER";
-
 /// Where the worker reads whether, in a busy room, the one the lamp answered
 /// goes on talking with it by their own voice or face for
 /// `worker::SAME_SPEAKER_CARRIES_FOR` after each answer, past a follow-up's
@@ -1568,24 +1548,7 @@ pub const HELD_WORDS_SEEN_ENVIRONMENT: &str = "LAMP_HELD_WORDS_SEEN";
 /// another voice ([`Engine::scoping_by_one_face`]).
 pub const PERSON_SCOPE_ONE_FACE_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE";
 
-/// With [`PERSON_SCOPE_ONE_FACE_ENVIRONMENT`] acted on, a line its rule
-/// takes (their known face the one face in view through it, none seen
-/// speaking it, not carried, no other voice heard) is also told and read
-/// as the person's: recall, hits, the memory note, their thread and the
-/// carry it opens, and its exchange is journalled in their record (#5522;
-/// the memory owner's 16:43 "apply it" on #5385, read by the PM as saving
-/// and recall, not forgetting). No forget of any kind and no yes runs on
-/// such a line (`ScopeLease::forgets_need_mouth`), a single-item forget its
-/// keep reaches among them: forgetting still needs the mouth seen speaking
-/// (the memory owner, 16:49). The known risk, accepted with it: a guest off
-/// camera, the person's face silent and alone in view and no other voice
-/// heard, is told the person's memory. A second face, an unknown face,
-/// another voice or a carried line is as before. `on`, and nothing else;
-/// off, the one-face rule is as before, byte for byte
-/// ([`Engine::reading_by_one_face`]).
-pub const PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE_READS";
-
-/// With [`PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT`] (the voice's own copy
+/// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
 /// product since #8791): on a line its person's by their own
 /// known face alone in view, the mouth not seen saying it
@@ -1637,28 +1600,6 @@ pub fn one_face_forgets_on_yes() -> bool {
 pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
 }
-
-/// A known person's line narrowed to the room for want of a face seen
-/// speaking it is still *named* for its reply when no face at all was seen
-/// speaking it, their own known face was the one face in view through it by
-/// the one-face count (`SpeakingFaces::one_face_in_view`, the mouth not
-/// read), the line was not carried, and the one-face rule heard no other
-/// voice in the conversation ([`Engine::naming_by_one_face`],
-/// `speaking_faces::named_one_face`). Only the reply's name: its scope,
-/// memory, keeps, forgets and yes stay the room's, as with
-/// `speaking_faces::named_alone`. That rule also wants the mouth read
-/// speaking and seldom still, and the mouth read is not to be trusted: on
-/// lamp-220c the owner's face was in 17 looks and read speaking in none, and
-/// on lamp-06c1 (5 Nov 11:12, request 6) the test face alone in 11 of 11
-/// looks was read still in 6, so "what's my name?" was answered "I don't
-/// have a name for you". The memory owner's call (5 Nov): "this is too strict
-/// rule, can we change it to improve UX, since I think that the 'talking'
-/// detection is not trustable". The risk is the one they accepted for
-/// `LAMP_SECOND_MEMORY_HITS` on 4 Nov (a voice off camera while their face
-/// sits silent alone in view), here a smaller leak: their name only. Any
-/// sign of someone else wins. `on`, and nothing else; acts only with
-/// [`PERSON_SCOPE_SEEN_ENVIRONMENT`].
-pub const NAME_ONE_FACE_ENVIRONMENT: &str = "LAMP_SECOND_NAME_ONE_FACE";
 
 /// With the carry, a silent face doesn't count (#4339): only beside the
 /// scoping by sight it acts with.
@@ -8021,7 +7962,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_SPEECH_TAGS=on` ([`SPEECH_TAGS_ENVIRONMENT`]): `Some`, each
+    /// Speech tags (#2901): `Some`, each
     /// piece of a reply goes through [`speech_tags::Tags`]: the voice is given
     /// one listed tag a reply at most, only when it reads them (`true`), and
     /// the lamp's words none. `None`, pieces are as written. Before any
