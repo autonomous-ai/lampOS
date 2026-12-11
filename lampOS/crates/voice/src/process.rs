@@ -3870,7 +3870,6 @@ fn second_route_worker_environment(
         crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
         crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
         crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
-        crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // The face last named, the same track alone in view, carries (C63(b)).
@@ -3879,7 +3878,6 @@ fn second_route_worker_environment(
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
-        crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
         // A narrowed line named for its reply by the one-face count (5 Nov).
         // A quiet keep theirs on their one face in view, no mouth (17 Nov).
@@ -4361,11 +4359,9 @@ mod tests {
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
             crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
-            crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
-            crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5919,11 +5915,9 @@ mod tests {
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
-                    || name == crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
-                    || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6271,8 +6265,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_BY_DEFAULT=on",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_PERSON_SCOPE_ONE_FACE=on",
-                    "LAMP_PERSON_SCOPE_SEEN=on",
                     "LAMP_PLACE=Hanoi, Vietnam",
                     "LAMP_QUIET_GOING_ON_SAME_ONE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",

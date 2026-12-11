@@ -183,8 +183,9 @@ thread_local! {
 static KEEP_MARK_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The worker's own setup (`worker::see_who_speaks`) with
-/// `LAMP_SECOND_SPEAKING_FACE` on and `LAMP_PERSON_SCOPE_SEEN` as `seen`,
-/// whose eyes' reader fails to start: a relative bus root, which
+/// `LAMP_SECOND_SPEAKING_FACE` on, then the engine's scoping by sight set
+/// as `seen` (the worker always scopes by sight; the rig drives both), whose
+/// eyes' reader fails to start: a relative bus root, which
 /// `lamp_bus::Bus::new` refuses (reviewer-two's P2, Second's P3 on #3437).
 fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine {
     assert!(engine.scopes_context());
@@ -193,13 +194,12 @@ fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine 
         Some(&known.to_path_buf()),
         Some(std::path::Path::new("relative-bus-root")),
         true,
-        seen,
     );
     assert!(
         eyes.is_none() && reader.is_none(),
         "the reader never started"
     );
-    engine
+    engine.scoping_by_sight(seen).naming_by_one_face(seen)
 }
 
 fn clean(path: &std::path::Path) {
