@@ -1,9 +1,6 @@
 //! OpenClaw put on the lamp beside Hermes (#6226; docs/install.md,
 //! "OpenClaw on the lamp"), in the same role and under the same rules as
-//! [`crate::hermes_install`]: on by default on a lamp installed as the
-//! product ([`PRODUCT_DEFAULT`]); `LAMP_OPENCLAW_ON_LAMP=off` in
-//! lamp-update's own unit turns it off, and any other lamp has it only with
-//! `on` there. It rides on Harness before the sign-in: with that off,
+//! [`crate::hermes_install`]: always on. It rides on Harness before the sign-in: with that off,
 //! OpenClaw is off as well.
 //!
 //! Harness finds OpenClaw as it finds Hermes, by `command -v openclaw` in
@@ -92,14 +89,6 @@ mod activation;
 mod cutover;
 mod staged;
 
-/// The switch, in lamp-update's own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
-/// Whether a lamp installed as the product installs OpenClaw with
-/// [`SWITCH`] unset: on, beside Hermes under Harness (#6226; Hermes the
-/// lamp's default engine, #6498),
-/// under the same schedule as Hermes; `off` turns it off. Any other lamp
-/// with it unset is off.
-pub const PRODUCT_DEFAULT: bool = true;
 /// The skills switch, in lamp-update's own unit: `on` exactly shows
 /// OpenClaw [`SKILLS_SOCKET`] ([`ns_text`]); read as [`SWITCH`] is, with
 /// [`SKILLS_PRODUCT_DEFAULT`].
@@ -333,7 +322,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_OPENCLAW_ON_LAMP=on" >&2
+  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
   exit 1
 }
 LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
@@ -610,11 +599,10 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// [`UNIT`], written by a round (whose sandbox writes
 /// `/etc/systemd/system`; Harness's one-shot's cannot). The gateway runs
 /// through [`WRAPPER`] as `lampos`, so in OpenClaw's namespace, with
-/// `HOME` [`PLACE`] and [`STATE_ENV`] [`STATE`]. Always on while
-/// [`SWITCH`] is (the owner on #6226: every lamp has 6 GB): enabled at
+/// `HOME` [`PLACE`] and [`STATE_ENV`] [`STATE`]. Always on (the owner on #6226: every lamp has 6 GB): enabled at
 /// boot ([`WANTS`], what `systemctl enable` makes) once OpenClaw is there,
 /// started by the round and restarted by an install; disabled and stopped
-/// with the switch off. Its memory (#6226: RAM floor): no `MemoryHigh`
+/// with OpenClaw off. Its memory (#6226: RAM floor): no `MemoryHigh`
 /// (at 700M on lamp-c0a4 it throttled the gateway into 18 s stalls and no
 /// turn finished), only `MemoryMax=2500M` as a guard, and Node's own heap
 /// limit left as it is. Its CPU: below the lamp's services (`Nice`,
@@ -635,7 +623,7 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// one and left OpenClaw's state unreadable (gate G), so it gets 150 s.
 pub const UNIT_TEXT: &str = "\
 # lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
-# \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with LAMP_OPENCLAW_ON_LAMP on, enabled and always
+# \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
 # on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
 # /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,
 # which Harness's panes join), as lampos, on loopback port 18789 with its own token.

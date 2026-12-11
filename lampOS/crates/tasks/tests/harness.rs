@@ -6608,7 +6608,7 @@ fn a_close_refused_for_background_commands_is_tried_again_and_never_with_now() {
     assert_eq!(rig.cli().close(MACHINE, AGENT), Ok(Closed::Refused));
 }
 
-/// #5978, `LAMP_HERMES_ON_LAMP`: a named hand-over to the lamp's own
+/// #5978: a named hand-over to the lamp's own
 /// target (Hermes on the lamp's machine) looks for the session on the lamp
 /// and on each computer: one on the lamp wins a tie with a computer's, the
 /// lamp's own rules first (a stopped one there is said stopped); one only

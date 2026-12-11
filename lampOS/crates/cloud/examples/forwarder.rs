@@ -75,7 +75,7 @@ async fn main() -> ExitCode {
     };
     let mut said = |line: &str| eprintln!("forwarder: {line}");
     lamp_cloud::hermes_llm::serve_when(
-        Some(lamp_cloud::hermes_llm::PORT),
+        lamp_cloud::hermes_llm::PORT,
         Some(&state),
         second_json.as_deref(),
         &key,

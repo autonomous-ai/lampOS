@@ -1701,14 +1701,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      reaches a lamp by a drop-in or a new image.
 
    **Hermes on the lamp** (#5978;
-   `crates/update/src/hermes_install.rs`; `LAMP_HERMES_ON_LAMP` in
-   `lamp-update.service`'s environment: set, on only when `on` exactly, so
-   any other value is off and `off` turns a product lamp off; unset, on on
-   a lamp installed as the product, the build's default `PRODUCT_DEFAULT`
-   being on (the product owner's decision, 10 Nov, under the lead's
+   `crates/update/src/hermes_install.rs`; always on, the product owner's
+   decision, 10 Nov, under the lead's
    schedule below, V2 15:44 on #5978: it installs in the first round
    reached but for the setup walk, gives way while someone speaks and
-   stops if the privacy reading is lost), and off on any other lamp; `lamp-update.service` does not set it, the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). Hermes (NousResearch
+   stops if the privacy reading is lost). Hermes (NousResearch
    hermes-agent) is a coding agent Harness already knows as an engine.
    Harness finds an engine only by `command -v` in its user's login shell,
    so a `hermes` on `lampos`'s login `PATH` is all it needs: the wrapper
@@ -1884,7 +1881,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      through a link:
      - the wrapper `/usr/local/bin/hermes` reads lamp-cloud's local
        forwarder token, `/var/lib/lampos-cloud/hermes-token` (lamp-cloud
-       makes it, 0600, with `LAMP_HERMES_ON_LAMP=on` in its unit). Missing
+       makes it, 0600). Missing
        or empty, it says so and ends with 1, running nothing. Else it
        exports `LAMP_HERMES_TOKEN` (the variable Hermes's `providers.lamp`
        reads its key from, as lamp-tasks writes it) and `HERMES_HOME`, and
@@ -1992,8 +1989,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      missing, written again. The stand-in is removed once a sandbox hook
      mode ships in the pinned Harness.
    - **The lamp's skills, behind their own switch** (#6128;
-     `LAMP_HERMES_SKILLS` in `lamp-update.service`'s environment, read as
-     `LAMP_HERMES_ON_LAMP` is: set, on only when `on` exactly, so `off`
+     `LAMP_HERMES_SKILLS` in `lamp-update.service`'s environment, set, on only when
+     `on` exactly, so `off`
      turns it off; unset, on on every product lamp, `SKILLS_PRODUCT_DEFAULT`
      on, the product owner's decision (11 Nov), as a person has no way to
      turn it on; off on any other lamp; no product unit names it). The
@@ -2629,15 +2626,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      yet, and stages a new one beside it otherwise; a staging failure or a
      try the watch cut off leaves `/var/lib/lampos-hermes.new` for the
      next try's repair, but a failed verify removes it (above).
-   - **The parts' units** (`deploy/product`): unchanged; none sets
-     `LAMP_HERMES_ON_LAMP` in this change, and none names
+   - **The parts' units** (`deploy/product`): unchanged; none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
-     product's Hermes by its own default (on since the product owner's
-     decision, 10 Nov, with the window above), and
-     `LAMP_HERMES_ON_LAMP=off` in its unit turns that off. lamp-cloud's
-     forwarder (`LAMP_HERMES_ON_LAMP=on` in `lamp-cloud.service`, which
+     product's Hermes always (on since the product owner's
+     decision, 10 Nov, with the window above). lamp-cloud's
+     forwarder (in `lamp-cloud.service`, which
      writes only its own state folder, so it needs no other path and no
-     group) and lamp-tasks' side (`lamp-tasks.service`) are turned on by
+     group) and lamp-tasks' side (`lamp-tasks.service`) are on by
      the units' own change. lamp-tasks' `--engines-from-machines` (without
      it the lamp's own Hermes is never looked for, and the lamp is no
      target) and `--reply-named` and reopening a closed session (lamp-tasks)
@@ -2699,11 +2694,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the same installer as `lampos`, the same six stages): 557 s in all,
      +3.0 GB, inside each stage's 15-min bound and the unit's hour.
 
-   **OpenClaw on the lamp** (#6226; `LAMP_OPENCLAW_ON_LAMP` in
-   `lamp-update.service`'s environment, read as `LAMP_HERMES_ON_LAMP` is:
-   set, on only when `on` exactly; unset, on on a lamp installed as the
-   product, off on any other lamp; `lamp-update.service` does not set it,
-   the product's `lamp-cloud.service` and `lamp-tasks.service` set it `on`). OpenClaw is
+   **OpenClaw on the lamp** (#6226; always on). OpenClaw is
    the lamp's second engine under Harness (no memory floor: the owner,
    #6226, every lamp has 6 GB; Harness's engine id `openclaw`; #6226 made
    it the default, #6498, the lead's decision, made Hermes the default
@@ -3104,7 +3095,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`.../v1/search/${LAMP_SEARCH_TOKEN}`, docs/tasks.md); an empty value
      leaves `web_search` unavailable, never the wrapper failed.
    - **The lamp's skills** behind `LAMP_OPENCLAW_SKILLS` (unset, on on every
-     product lamp, read only with `LAMP_OPENCLAW_ON_LAMP` on), as
+     product lamp), as
      `LAMP_HERMES_SKILLS` does for Hermes: on, `openclaw-ns` shows
      `/run/lampos-skills` read-only; off, nothing under `/run`.
    - **A skill's run on OpenClaw is a gateway agent's** (#6685, the

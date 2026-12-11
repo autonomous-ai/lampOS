@@ -367,9 +367,9 @@ impl Known {
         Some(computer.installed_in_order())
     }
 
-    /// `LAMP_OPENCLAW_ON_LAMP` and `LAMP_HERMES_ON_LAMP` (#5978, #6226):
+    /// #5978, #6226:
     /// the lamp's own machine, the one Harness marks `current`, with the
-    /// first engine of `order` (the lamp's engines switched on, the chosen
+    /// first engine of `order` (the lamp's engines, the chosen
     /// one first) known installed there now (its engines' look said
     /// `installed: true`): its id and that engine. None otherwise: not
     /// looked at yet, none of them there, or the reading stale.
@@ -1109,7 +1109,7 @@ mod tests {
 
     /// #6226: the lamp's engine is the first of the order installed there:
     /// Hermes by default with both (#6498), OpenClaw when it is chosen first, and
-    /// the one installed when only one is; none when neither is switched on.
+    /// the one installed when only one is; none when neither is installed.
     #[test]
     fn the_lamps_engine_is_the_first_of_the_order_installed_there() {
         let lamp = AccountMachine {

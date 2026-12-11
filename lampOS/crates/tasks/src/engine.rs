@@ -1571,7 +1571,7 @@ pub struct Engine<P: Persistence> {
     /// #7600: a task giving its session to a
     /// joining one is kept while its answer is untold ([`untold_on_join`]).
     keep_untold: bool,
-    /// `LAMP_HERMES_ON_LAMP` with the lamp looked at (#5978): while the
+    /// With the lamp looked at (#5978): while the
     /// lamp has no Hermes target yet (Hermes still installing), the
     /// targets answer says `"lamp":"installing"`.
     hermes_on_lamp: bool,
@@ -1715,8 +1715,7 @@ impl<P: Persistence> Engine<P> {
             .unwrap_or_default()
     }
 
-    /// Whether the lamp's own Hermes may become a target
-    /// (`LAMP_HERMES_ON_LAMP`, #5978).
+    /// Whether the lamp's own Hermes may become a target (#5978).
     pub fn hermes_on_lamp(&mut self, on: bool) {
         self.hermes_on_lamp = on;
     }
@@ -2133,7 +2132,7 @@ impl<P: Persistence> Engine<P> {
             // only as `true` or `null`, "`null` is unknown, never 'not
             // there'" (openharness `machineEngines.ts`), and a slow login
             // shell reads `installable: true` too.
-            // `"lamp":"installing"` only with `LAMP_HERMES_ON_LAMP` on and
+            // `"lamp":"installing"` only with the lamp looked at and
             // no lamp Hermes target yet (#5978): the voice then says the
             // lamp's own helper is still being installed.
             Request::Targets {} => {
