@@ -538,6 +538,7 @@ worked out), and the start after a rest counts in the next steps'
 **Since 2 Dec 2026: heylamp-7** (#8907; gated on the 500-call test), placed by `deploy/product/models.json` from the release `models-2026-12-01` (`name.onnx`, SHA-256 `d09ea533…`, 124,135 bytes). Its source and its attribution and credit lines are beside it in that release (`name.SOURCE.md`, `name.NOTICE.txt`).
 - **What it hears:** "Hey Lamp", "Hi Lamp" and "Hello Lamp", alone or with an ask. "OK Lamp", a bare "Lamp" and the look-alikes aren't calls (the product owner, 30 Nov).
 - **The bar is unchanged:** `--least 0.9`, with near hearings from 0.5 (`--near 0.5`).
+- **Steps for the words rule:** `--steps 0.1` publishes every step from 0.1 on `name/step`, which the voice's words rule (`LAMP_NAME_WORDS`, on in the product unit, #9697) reads, so a call scored under 0.9 is a call when the line's words open with it ([switches.md](switches.md)).
 - It replaces the October model (`models-2026-10-16`, `1d238ca7…`). On the evidence below it wakes far less on what isn't a call, and hears far more voices it never heard in training.
 
 | | October model | heylamp-7 |
