@@ -378,3 +378,15 @@ def test_the_real_gap_may_be_longer_by_the_links_cost_per_command_and_never_the_
     assert compare(run(0, 1.0), run(0, 1.9), link=0.2, commands=(2,)) == []  # 0.5 + 2 x 0.2
     assert compare(run(0, 1.0), run(0, 2.1), link=0.2, commands=(2,))  # still too far
     assert compare(run(0, 1.9), run(0, 1.0), link=0.2, commands=(2,))  # virtual slower: no allowance
+
+
+def test_a_failed_row_says_what_its_program_printed_last(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with open(tmp_path / "out", "w+b") as output:
+        code = run.launch([sys.executable, "-c", "import sys\nfor n in range(30): print(n)\n"
+                           "print('::error::the body: dropped', file=sys.stderr)\nsys.exit(1)"],
+                          str(tmp_path), {"PYTHONUNBUFFERED": "1"}, 10, output)
+        lines = run.tail(output)
+    assert code == 1 and len(lines) == run.OUTPUT_LINES and lines[-1] == "::error::the body: dropped"
+    run.name_failures([(PROGRAMS[0], "exit: 1 virtual, 0 real")], {PROGRAMS[0].id: lines})
+    assert "\n    | ::error::the body: dropped" in capsys.readouterr().out
