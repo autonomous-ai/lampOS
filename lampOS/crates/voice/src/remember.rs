@@ -12398,7 +12398,9 @@ fn turn_hits_searched(
 /// Only the exact value `on` (#9774): a spoken turn that asks about the
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
-/// preferences and profile lines, newest first ([`about_me_told`]), in
+/// preferences and profile lines (24 with lamp-memory's
+/// `LAMP_MEMORY_ABOUT_ME_MORE`, while [`ABOUT_ME_BYTES`] hold), newest
+/// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
 /// second route's worker counts the sole owner as placed with
@@ -35489,6 +35491,25 @@ mod tests {
             about_me_note(&json!({"ok":true,"summary":null,"entries":[]}), NOW, None).0,
             None
         );
+    }
+
+    /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
+    /// with no voice change: from a 24-line answer, a 1,748-byte summary
+    /// (dump 1114's, memory-builder `score-v2/FIX-9395.md:53`) and lines of
+    /// 72 bytes, more than 12 lines are told, the answer's first
+    /// ones in its order, and the byte cut drops only the tail.
+    #[test]
+    fn the_about_me_note_tells_past_twelve_lines_beside_a_corpus_sized_summary() {
+        const NOW: u64 = 1_792_000_000_000;
+        let summary = "s".repeat(1_748);
+        let lines: Vec<Value> = (0..24)
+            .map(|n| json!({"id":n,"at_unix_ms":NOW,"text":"x".repeat(72)}))
+            .collect();
+        let answer = json!({"ok":true,"summary":{"text":summary},"entries":lines});
+        let (note, _, kept) = about_me_note(&answer, NOW, None);
+        assert!(note.unwrap().len() <= ABOUT_ME_BYTES);
+        assert!(kept.len() > 12 && kept.len() < 24, "{kept:?}");
+        assert_eq!(kept, (0..kept.len() as u64).collect::<Vec<_>>());
     }
 
     /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what

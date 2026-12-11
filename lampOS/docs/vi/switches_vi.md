@@ -683,7 +683,8 @@ biết gì về tôi") ("about me", "who am
 I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
 tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
 họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
-tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ, mới nhất trước, trong 4.096
+tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
+`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, trong 4.096
 byte, từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
 byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
 khác; lượt không ai được nhận ra thì như trước (với
@@ -716,3 +717,20 @@ này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi
 memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
 `LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
 tắt) quyết định có giữ bật hay không.
+
+## Tới 24 dòng về chính mình (#9388, `LAMP_MEMORY_ABOUT_ME_MORE`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.service`, hàng
+ON của art 1208m), chỉ được kể khi `LAMP_MEMORY_ABOUT_ME_TOLD` của giọng nói bật
+(ở đó đang bật); lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
+không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
+thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
+nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
+đuôi bị cắt. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
+gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k một người có 11
+tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
+(memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
+15/16. Chỗ 3.735 byte của ghi chú chứa khoảng 18 dòng 160 ký tự kèm lúc nói, và
+khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
+1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
+khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
