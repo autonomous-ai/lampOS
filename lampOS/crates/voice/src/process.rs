@@ -3877,18 +3877,12 @@ fn second_route_worker_environment(
         crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
         crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
         crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // The face last named, the same track alone in view, carries (C63(b)).
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT,
-        // A carried line read and kept as its person's (9 Nov, #5842).
-        crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT,
         // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-        crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
@@ -4381,14 +4375,9 @@ mod tests {
             crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-            crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
             crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
@@ -5954,14 +5943,9 @@ mod tests {
                     || name == crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT
                     || name == crate::second_provider::NAME_ONE_FACE_ENVIRONMENT
@@ -6128,14 +6112,9 @@ mod tests {
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
                     "LAMP_CARRIED_JOURNAL=on",
-                    "LAMP_CARRIED_LINES_KEEP_TALK=on",
                     "LAMP_CARRY_UNANSWERED_SOUND=on",
                     "LAMP_CHOSEN_VOICE=on",
-                    "LAMP_CONVERSATION_CARRIED_MEMORY=on",
-                    "LAMP_CONVERSATION_CARRIED_SAVES=on",
-                    "LAMP_CONVERSATION_CARRIES=on",
                     "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
-                    "LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
