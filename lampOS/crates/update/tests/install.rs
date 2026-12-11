@@ -4051,7 +4051,7 @@ fn the_product_lets_a_one_face_line_hear_its_persons_reminders() {
 
 /// A line narrowed to the room for want of a face seen speaking it is still
 /// told the person's name, only that, when their own known face was the one
-/// face in view and no other voice was heard (`LAMP_SECOND_NAME_ONE_FACE`):
+/// face in view and no other voice was heard (always, beside these):
 /// on lamp-06c1 on 5 Nov the test face alone in 11 of 11 looks, read still
 /// in 6, had no name. The memory owner's call, 5 Nov ("the 'talking'
 /// detection is not trustable"), the risk accepted for the memory hits.
@@ -4065,7 +4065,6 @@ fn the_product_names_a_lone_known_face_by_the_one_face_count() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_SECOND_NAME_ONE_FACE=on",
         "Environment=LAMP_PERSON_SCOPE_SEEN=on",
         "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
     ] {
@@ -4441,21 +4440,6 @@ fn the_energy_level_is_on_in_every_product_part_that_reads_it() {
     }
 }
 
-/// A lone known face's line is told and read as theirs (the memory owner's
-/// call, switched on 10 Nov after lamp-3e83 answered its known person from
-/// the room's memory); a carried line always is.
-#[test]
-fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let switch = "Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on";
-    assert!(service.contains(&switch), "the voice lacks {switch}");
-}
-
 /// Bedtime and Morning comes on in the product with its night caps (#5753):
 /// the skill installed enabled, and the output caps on in each part that
 /// keeps them, Actions (the store and the mixer), Skills (its `[limits]`)
@@ -4541,23 +4525,6 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
             .any(|line| line.split_whitespace().collect::<Vec<_>>()
                 == ["d", "/run/lampos-photos", "0700", "lampos", "lampos", "-"]),
         "lampos.conf does not make /run/lampos-photos"
-    );
-}
-
-/// A first word said as a sentence of its own, written as another word, is the
-/// name when lamp-name heard it near (#6078, its lamp check on lamp-52e6 on
-/// 10 Nov: first "Lamp, ..." lines taken 0/5 off, 3/5 on).
-#[test]
-fn the_product_takes_a_misheard_name_said_as_a_sentence() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_NAME_AS_A_SENTENCE=on"),
-        "the voice lacks LAMP_NAME_AS_A_SENTENCE=on"
     );
 }
 
