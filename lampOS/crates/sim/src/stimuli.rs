@@ -170,6 +170,7 @@ impl Stimuli {
             let class = class.trim().to_owned();
             if SOUND_CLASSES.contains(&class.as_str()) {
                 self.sound_on = Some((class, Instant::now()));
+                crate::senses::loud(&self.dir)?;
                 self.sound_said = None;
             } else {
                 // A file written by hand: it would score every class zero, silently.
@@ -327,6 +328,19 @@ mod tests {
             let gone = serde_json::to_value(sound_scores(class, false, 6_000_000)).unwrap();
             assert_eq!(gone["scores"][class].as_f64(), Some(0.0));
         }
+    }
+
+    #[test]
+    fn a_played_sound_also_raises_the_level() {
+        let root = crate::test_root().join(format!("lsm-loud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("lamp")).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &root.join("lamp"), "test").unwrap();
+        std::fs::write(root.join("lamp").join("sound"), "laughter").unwrap();
+        stimuli.step().unwrap();
+        assert!(root.join("lamp").join("loud").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
