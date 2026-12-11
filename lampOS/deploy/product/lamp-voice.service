@@ -128,6 +128,8 @@ Environment=LAMP_SECOND_SKILL_LOOK=on
 # decision of 21 Oct on #1711, after the two-person run on lamp-52e6 (11 of 12, nothing crossed; #1895, #2233).
 Environment=LAMP_SECOND_SCOPED_CONTEXT=on
 Environment=LAMP_SECOND_CHAT_WARM=on
+# LAMP_SECOND_CHAT_GZIP: its why and rules are its row in docs/switches.md (#9658).
+Environment=LAMP_SECOND_CHAT_GZIP=on
 Environment=LAMP_SECOND_SPEECH_WARM=on
 # LAMP_SECOND_PLAYOUT_START_MS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_PLAYOUT_START_MS=100
