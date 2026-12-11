@@ -8268,9 +8268,15 @@ impl Engine {
 
     /// In mainland China (#6414): a first round may begin as late as
     /// [`CN_BEGIN_WITHIN`], or [`CN_BEGIN_WITHIN_AFTER_CUE`] after the wait's
-    /// sound. Before any turn only.
+    /// sound. Before any turn only, and before
+    /// [`Engine::waiting_longer_after_cue`], which it would reset to 4 s
+    /// (the worker calls them in that order, `worker.rs`'s `serve`).
     pub fn in_china(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            debug_assert!(
+                shared.begin.1 < BEGIN_WITHIN_AFTER_CUE_LONGER,
+                "in_china after waiting_longer_after_cue"
+            );
             shared.begin = begin_limits(on);
         }
         self
