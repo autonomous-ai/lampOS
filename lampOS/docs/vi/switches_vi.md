@@ -107,6 +107,17 @@ riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi 
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
 ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
 
+Đoạn đánh thức mà âm thanh của chính lượt không bao giờ chứa trọn cửa sổ của nó
+(lượt kết thúc trước khi cửa sổ hết, hoặc bắt đầu bên trong cửa sổ và chỉ chứa
+dưới 0,6 giây) được đọc từ âm thanh của chính lượt đó, từ đầu cửa sổ hoặc đầu
+lượt, lấy cái muộn hơn, đến hết cửa sổ cộng 1 giây hoặc mẫu âm cuối của lượt,
+nếu được từ 0,6 giây trở lên và lần nghe chưa chắc chắn. Việc đọc diễn ra khi
+dòng kết thúc hoặc khi âm thanh tới 1 giây sau cửa sổ, luôn trước khi lượt bị
+cho nghỉ. Trên lượt w của lamp-dbda ngày 10/12, lần phát 39 và 281 bị bỏ lỡ vì
+thiếu bước này (#9697). Nhật ký ghi `name words turn read: sent held_ms=…`, chỉ
+có số. Bước này không có công tắc riêng: theo chủ sản phẩm ngày 11/12, tính năng
+mới được bật sẵn.
+
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
 mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 `0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc

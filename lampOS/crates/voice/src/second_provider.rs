@@ -10384,6 +10384,12 @@ impl Engine {
                     if let Ok(mut at) = turn.marks.ended_at.lock() {
                         *at = Some(tokio::time::Instant::now());
                     }
+                    // `LAMP_NAME_WORDS`: the line's last sound is in,
+                    // and the turn is still in hand: a wake segment its sound
+                    // never held whole is read from it now, or never.
+                    if let Some(rule) = &self.shared.name_rule {
+                        rule.ended(&self.shared.services, request);
+                    }
                     // Closing the queue is the end of input for the task.
                     turn.audio = None;
                     if let Some(hearing) = &self.shared.hearing {
