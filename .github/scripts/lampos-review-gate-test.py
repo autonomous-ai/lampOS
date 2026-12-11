@@ -123,6 +123,44 @@ class Trains(unittest.TestCase):
         self.assertFalse(G.is_train(request))
 
 
+class FailsClosed(unittest.TestCase):
+    """The gate posts a failing status when it cannot judge."""
+
+    def run_main(self, argv, raises, head=HEAD):
+        import sys
+        calls = []
+        saved = (G.gate, G.set_status, G.api, sys.argv)
+        try:
+            def gate(number):
+                raise raises
+            G.gate = gate
+            G.set_status = lambda sha, passes, why: calls.append((sha, passes, why))
+            G.api = lambda path, raw=False: {"head": {"sha": head}}
+            sys.argv = ["gate", *argv]
+            code = G.main()
+        finally:
+            G.gate, G.set_status, G.api, sys.argv = saved
+        return code, calls
+
+    def test_an_unexpected_error_posts_a_failure_on_the_given_commit(self):
+        code, calls = self.run_main(["--pr", "1", "--status-sha", OLD], KeyError("head"))
+        self.assertEqual(code, 2)
+        self.assertEqual([(sha, passes) for sha, passes, _ in calls], [(OLD, False)])
+
+    def test_an_unexpected_error_posts_a_failure_on_the_pull_requests_head(self):
+        code, calls = self.run_main(["--pr", "1", "--status-head"], TypeError("None"))
+        self.assertEqual(code, 2)
+        self.assertEqual([(sha, passes) for sha, passes, _ in calls], [(HEAD, False)])
+
+    def test_an_api_error_fails_too(self):
+        code, calls = self.run_main(["--pr", "1", "--status-sha", OLD], RuntimeError("gh api"))
+        self.assertEqual((code, calls[0][1]), (2, False))
+
+    def test_without_a_status_flag_nothing_is_posted(self):
+        code, calls = self.run_main(["--pr", "1"], ValueError("x"))
+        self.assertEqual((code, calls), (2, []))
+
+
 class MergeGroup(unittest.TestCase):
     def test_a_queue_ref_names_its_pull_request(self):
         found = G.QUEUE_REF.search("refs/heads/gh-readonly-queue/lamp-voice/pr-10156-" + HEAD)
