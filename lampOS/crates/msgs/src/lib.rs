@@ -383,6 +383,11 @@ impl ImageRef {
     pub const TYPE: &str = "lamp_msgs/ImageRef";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "camera/image";
+    /// The voice's name as a subscriber of [`Self::TOPIC`] while a look
+    /// waits for its frame (`LAMP_LOOK_FROM_TOPIC`, #10152), and only then:
+    /// the eyes keep their camera as it is while one listens, as they did
+    /// while their own still was asked for.
+    pub const LOOK_SUBSCRIBER: &str = "voice_look";
 
     /// The newest picture replaces the one before. At least two a second.
     pub fn declaration() -> Declaration {

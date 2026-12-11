@@ -305,6 +305,19 @@ fn shrink(
     (out, to)
 }
 
+/// Whether a look waits for a `camera/image` frame: the voice subscribes to
+/// it as [`lamp_msgs::ImageRef::LOOK_SUBSCRIBER`] only while one does
+/// (`LAMP_LOOK_FROM_TOPIC`, #10152), so a live subscriber by that name is a
+/// look pending, as an asked still is, and [`Upgrade::due`] waits for it. A
+/// socket a dead subscriber left counts for nothing. A socket's name is the
+/// subscriber's, its process and a count, `.` between them.
+pub fn look_listens(listeners: &[lamp_bus::Listener]) -> bool {
+    listeners.iter().any(|listener| {
+        listener.listening
+            && listener.socket.split('.').next() == Some(lamp_msgs::ImageRef::LOOK_SUBSCRIBER)
+    })
+}
+
 /// Opens tried at the full size before the working size is tried too: six,
 /// thirty seconds at one try every five. A camera that refuses for a moment
 /// still opens at the full size; one that refuses for minutes (lamp-52e6,
@@ -394,6 +407,27 @@ mod tests {
             sizes,
             [true, true, true, true, true, true, false, true, false, true]
         );
+    }
+
+    /// A look from `camera/image` is pending while the voice listens on it
+    /// by its look's name (#10152); another reader, or a socket a dead one
+    /// left, is none.
+    #[test]
+    fn a_look_listens_by_its_name_on_a_live_socket_only() {
+        let listener = |socket: &str, listening: bool| lamp_bus::Listener {
+            socket: socket.into(),
+            listening,
+        };
+        assert!(look_listens(&[
+            listener("bridge.410.0", true),
+            listener("voice_look.902.3", true),
+        ]));
+        assert!(!look_listens(&[listener("voice_look.902.3", false)]));
+        assert!(!look_listens(&[
+            listener("voice_looker.1.0", true),
+            listener("lamp_seen.7.1", true),
+        ]));
+        assert!(!look_listens(&[]));
     }
 
     #[test]
