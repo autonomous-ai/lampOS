@@ -188,7 +188,10 @@ lamp also says once when the opt-in is turned off.
   read `humans/familiar`.
 
 - **The frames** (`frames.rs`). These follow the frame link's rules
-  (`crates/camera/src/frames.rs`, the `perception` role):
+  (`crates/camera/src/frames.rs`, the `perception` role). With
+  `LAMP_SEEN_FROM_TOPIC=on` they come from the eyes' `camera/image`
+  instead, under the same taker and every rule below that is not the
+  link's own ("Frames from `camera/image`", below):
   - one request at a time, only while the gate is open in that same step;
   - the frame is copied into one buffer of this part's own before anything
     else;
@@ -1169,6 +1172,166 @@ server's time is from a frame sent to its answer read. The retreat's hold is
 the bursts' own (`backoff::Retreat`): the server's `Retry-After` is not
 read on these sockets.
 
+## Frames from `camera/image` (`LAMP_SEEN_FROM_TOPIC`, #10152)
+
+The product owner's rule (#10152): one program, `lamp-eyes`, owns the
+camera and publishes `camera/image`; every other program subscribes to
+that topic and never reads camera data any other way.
+`LAMP_SEEN_FROM_TOPIC=on` (exactly `on`; off unless set, in no unit, and
+only with `LAMP_SEEN_ACTIVITY=on`) moves `lamp-seen` there: `serve` takes
+every frame it sends from `camera/image` and never reads the frame link's
+file or connects to its socket (`--frames-socket` and `--frame-link-file`
+are not used, and `--account` needs neither). Code: `crates/seen/src/topic.rs`.
+Off, the frame link is used byte for byte as before (test
+`the_feed_is_the_frame_link_unless_the_topic_switch_is_on`).
+
+- **The same taker, the same rules.** `topic::FromTopic` is a
+  `frames::Source` for the same `Taker`, so everything above holds as it
+  is: one request at a time and only while the gate is open in that step,
+  the frame copied into the taker's one buffer and wiped once handed, the
+  ring's mark before each request and the frame captured inside its blink,
+  activity's bursts of 8 frames 1.2 s apart every 60 s (or the cloud's
+  `seen_clip`), posture's 30 s, the heat's pace, and the 320×240 scale.
+- **Subscribed only while the gate is open.** The taker connects on the
+  first open step: that subscribes to `camera/image` as `lamp_seen` and
+  keeps that moment as when the gate opened. Any close (the gate for any
+  reason, a loss, a stop) disconnects: the subscription goes, with
+  whatever waits in it, and the request with it. While the gate is closed
+  nothing is subscribed and nothing is read, and no frame bytes are ever
+  held by the source itself.
+- **Which frame.** Each step drains what came (at most 64 messages, never
+  waiting). With no request out they are passed over unread. With one out,
+  each message is judged and the newest that passes is the frame; its file
+  is read at once, which then holds that frame (the eyes rename each frame
+  into place before they say it; only a frame renamed in the moment
+  between that read's message and the read itself could be newer, by one
+  frame). A frame captured before the request less its `max_age_us` (the
+  frame link's freshness rule, by which the ring's mark keeps out a frame
+  from before its dot lit) is waited past, not counted. Its capture time on
+  this boot's `CLOCK_MONOTONIC`, which the mark compares, is the read's
+  monotonic time less the frame's age by the wall clock (now less `stamp`).
+- **A frame is taken only if** every check holds; any other is counted by
+  its word on `diagnostics` and passed over, never fatal:
+
+  | Check | Refused as |
+  |---|---|
+  | Said by the eyes (the message's source is `eyes`) | `not_eyes` |
+  | Not expired (a message lasts 2 s, `camera_image::LASTS`) | `expired` |
+  | An `ImageRef` that parses, passes `check()`, with a capture `stamp` above 0 | `invalid` |
+  | `encoding` is `jpeg` | `not_jpeg` |
+  | `path` is exactly `/run/lampos-eyes/camera.jpg` (`topic::PATH`) | `wrong_path` |
+  | Captured at or after the gate last opened | `before_open` |
+  | At most 500 ms old when read (`frames::MAX_AGE_US`, from its `stamp`) | `stale` |
+  | Opened with `O_NOFOLLOW` and `O_NONBLOCK`: not a symbolic link | `symlink` |
+  | A regular file | `not_regular` |
+  | At most 16 MiB (`lamp_camera::MAX_FRAME_BYTES`, the frame link's bound) | `too_large` |
+  | Opened and read | `unreadable` |
+  | Its JPEG frame header's width and height are the message's | `wrong_size` |
+
+  It is then handed on as the frame link's frames were: `MJPG` (the eyes
+  say the camera's own MJPEG, never decoded or encoded), its width and
+  height, no derived copy.
+- **The privacy close and the grant.** The frame link closed at the
+  camera's privacy close, and each frame carried its `CameraGrant`. Here,
+  three things stand for them:
+  - the gate's own privacy rule (`voice/privacy`, 50 ms) closes the
+    subscription, and a frame captured before the gate last opened is
+    refused (`before_open`);
+  - the privacy lease's lineage, its `controller_boot` and
+    `microphone_generation` (which changes on every privacy close and
+    reopen, a coalesced one too), is kept while the gate is open; a change
+    (a close and reopen between two 100 ms steps) closes the frames' gate
+    for that step (`topic::Lineage`), so the taker drops everything, the
+    burst is aborted, and nothing from before it is taken
+    (`lineage_changes` on `diagnostics`);
+  - the file gone when a message names it (the eyes remove it the moment
+    the camera closes, or its permission ends or changes) is the link
+    lost: the taker drops everything and the sink stops (`topic_gone`).
+  Each frame carries one grant this process makes for the topic, so the
+  taker's own grant check never fires on it.
+- **Diagnostics and the journal.** With the switch on only, `diagnostics`
+  adds `frames_from` (`camera/image`), `topic_taken`, `topic_gone`,
+  `topic_refused`, `topic_refused_why` (each word counted, `stale 2,
+  wrong_size 1`, or `none`), `topic_age_ms` (the last frame's age when
+  read) and `lineage_changes`; off, it is as before. The journal says at
+  start `LAMP_SEEN_FROM_TOPIC=on: each frame from camera/image
+  (/run/lampos-eyes/camera.jpg, …)`, the first frame taken each time the
+  gate opens (its size, KB and age), each refusal's word once until a
+  frame is taken, the file gone, and a lineage change.
+- **Latency and cost** (the numbers in the code). The frame link answers
+  one request with one frame: the eyes copy their newest frame no older
+  than the request's age, or the next one (100 ms apart at the product's
+  10 a second), the link's thread reads it within 2 ms (`DRAIN_EVERY`),
+  and the next 100 ms step (`TICK`) hands it on. From the topic, the
+  subscription is already there, so the step after the request drains the
+  messages that came meanwhile: at the camera's 10 a second (every 66 ms
+  at the eyes' most, `camera_image::EVERY`) one has come, captured at most
+  one frame interval (66–100 ms) before that step, and its file is read at
+  once. So a frame is still handed one step (100 ms) after its request,
+  and its age at the read is about one frame interval, under the 500 ms
+  bound; a step with no new message (a look that ran long) waits one more
+  step. On the gate's open, the eyes' publisher finds the new subscriber
+  at its next look, within 200 ms (`Bus::rescan_every`), and the
+  subscriber reads the topic's kept value meanwhile, so messages flow
+  within about 300 ms; the first request comes only after the ring has
+  drawn its mark and 40 ms more (`mark::FRESH_US`), well within the
+  blink's 0.6 s. Staying subscribed while the gate is open costs a small
+  datagram and its header read 10 to 15 times a second, drained once each
+  100 ms step that runs anyway (no wake-up of its own, no thread: the
+  frame link's reader thread is not made); the file (about 129 KB at
+  1280×960) is read only for a request: 8 frames a burst, and one each
+  30 s with posture. Subscribing only around each request or burst was
+  not chosen: it would add up to 200 ms and a frame interval before each
+  first frame, at the edge of the blink.
+- **What turning it on needs: the unit.** `lamp-seen.service` hides
+  `/run/lampos-eyes` (`InaccessiblePaths=`, as the eyes' own user it could
+  otherwise read the faces), so under it every frame is refused
+  `unreadable` (never fatal). That sandbox stays as it is while the switch
+  is off. Before the switch goes on, lamp-seen must be able to read
+  `camera.jpg` and nothing else of the eyes':
+  - **Not a bind mount of the one file.** `BindReadOnlyPaths=` of
+    `/run/lampos-eyes/camera.jpg` pins the inode there at the unit's start
+    (none if the camera was shut then), and the eyes replace the file by
+    a rename at each frame, so lamp-seen would see one old frame, refused
+    `stale`, forever.
+  - **Not the eyes' folder read-only.** `/run/lampos-eyes` also holds
+    `permit.sock` (the camera's permission), `who.sock` (face enrolment),
+    `frames.sock`, `known`, `present`, `sight.jpg` and `look.jpg`. A
+    read-only mount does not stop a connect to a socket, and lamp-seen runs
+    as the eyes' own user. Hiding each other entry instead fails open: a
+    file the eyes rename over drops the mount on it in lamp-seen's
+    namespace, and one made after the start is not hidden at all.
+  - **Proposed: `camera.jpg` in a folder of its own.** The eyes keep it in
+    a second runtime folder holding nothing else (for example
+    `/run/lampos-camera/camera.jpg`, `RuntimeDirectory=lampos-eyes
+    lampos-camera`, 0750 `lampos`), with `camera_image::PATH` and
+    `topic::PATH` moved together and the bridge's `in_eyes_folder` check
+    taking that folder too. lamp-seen's unit then keeps `/run/lampos-eyes`
+    inaccessible and needs nothing more (`ProtectSystem=strict` already
+    makes the new folder read-only for it). With the switch off it changes
+    nothing a reader sees but the path the message names. Not done here:
+    it is the eyes' and the bridge's change, after this one.
+  - Then `Environment=LAMP_SEEN_FROM_TOPIC=on` in `lamp-seen.service`. The
+    frame link's `ExecStartPre=` may stay until the removal below: with
+    the switch on, the eyes still serve the link but lamp-seen never
+    connects.
+- **The lamp check before it goes on.** A seen burst run with the switch
+  on, on a lamp whose unit lets lamp-seen read the file: 8 frames taken a
+  burst (`topic_taken`, `handed`), `topic_refused_why` `none` or each
+  word explained, `topic_age_ms` around one frame interval and never near
+  500, `lamp-bus info camera/image` listing `lamp_seen` among its
+  subscribers only while the gate is open, no frame and no subscription while muted,
+  with the slide closed or with nobody there, a privacy close mid-burst
+  aborting it, and the perception service's answers on a scripted scene
+  the same as with the frame link (the frames are the same 320×240 sent).
+- **The removal, after.** Once every reader on #10152 has moved and that
+  lamp run confirmed it: the switch on by default and then removed, with
+  the frame link (`link.rs`, `lamp-seen frame-link` and its
+  `ExecStartPre=`, `--frames-socket`, `--own-boot`, `--controller-boot`,
+  `--frame-link-file`, `frames::Drained`, the eyes' `frame_link.rs` and
+  `--frame-link`, `/run/lampos-eyes-frames`); the eyes' `--visits` line,
+  which `lamp-seen frame-link` keeps today, needs another home or goes.
+
 ## The product unit
 
 `deploy/product/lamp-seen.service`, installed and enabled on every lamp by
@@ -1265,6 +1428,7 @@ touches nothing, and the eyes serve no link.
 | `humans/doing` when lamp-seen stops | A topic that has run out holds a skill's `[[while]]` closed until lamp-skills restarts (`unknown = "holds"` covers only a topic never said). lamp-seen now runs under the keeper (above); the skills change (`unknown = "holds_stale"`) is still owed before a skill reads it | before a skill reads it |
 | Skills | They read the labels with the existing `[[while]]` on a topic's field (for example `topic = "humans/doing"`, `field = "drank_s_ago"`); no new skill key | after the `humans/doing` row above |
 | `lamp/health`'s expected parts | `--expect seen` in `lamp-health.service` once the switch is on in the product (off, it says nothing) | with the switch |
+| Frames from `camera/image` | `LAMP_SEEN_FROM_TOPIC` is built and off: `camera.jpg` in a folder lamp-seen's unit may read (the eyes' and the bridge's change), the lamp check above, then the switch on and the frame link removed (#10152; "Frames from `camera/image`") | after every #10152 reader has moved |
 
 V1 faults not ported: activity's per-face mode sent double events (one
 burst here, for the one face), its heartbeat waited with no

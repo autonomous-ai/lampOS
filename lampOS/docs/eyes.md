@@ -3161,6 +3161,14 @@ off nothing is declared, written or said. Code:
   two reads runs long (the frames are read on the look's thread). The
   publisher is kept alive while the camera is shut, so a subscriber sees
   the topic late, not its source gone.
+- **Its readers.** `lamp-seen`, only with `LAMP_SEEN_FROM_TOPIC=on` (off
+  unless set, in no unit): it subscribes while its gate is open, reads the
+  file when a message comes and a frame is asked for, and never uses the
+  frame link then; its product unit hides this folder, so the switch waits
+  on `camera.jpg` moving to a folder of its own ([seen.md](seen.md),
+  "Frames from `camera/image`"). The developer kit's bridge reads the
+  topic's kept value and falls back to the sight file. Every other camera
+  reader on #10152 still reads the camera its own way until it moves.
 - **The camera closed** (not permitted, failed, reopened at another size):
   the file, and anything left beside it, is removed at once, with the sight
   file, and nothing is said until the next frame, which goes as soon as it

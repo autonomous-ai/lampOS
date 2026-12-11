@@ -600,3 +600,60 @@ trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại gi�
 11/12 02:54, Amendment 15). Kiểm thử:
 `hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
 Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
+
+## Lấy ảnh cho việc để ý bàn làm việc từ `camera/image` (#10152, `LAMP_SEEN_FROM_TOPIC`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt, và chỉ có tác dụng cùng
+`LAMP_SEEN_ACTIVITY=on`. Quy tắc của chủ sản phẩm (#10152): chỉ một chương
+trình, `lamp-eyes`, giữ camera và phát `camera/image`; mọi chương trình khác
+đăng ký topic đó và không đọc dữ liệu camera bằng cách nào khác. Khi bật,
+`lamp-seen serve` lấy mọi khung hình nó gửi từ `camera/image`
+(`lamp_msgs::ImageRef`, tệp `/run/lampos-eyes/camera.jpg`), chỉ đăng ký (tên
+`lamp_seen`) trong lúc cổng của nó mở, và không bao giờ đọc tệp của frame link
+hay kết nối tới socket của nó (`--frames-socket` và `--frame-link-file` không
+được dùng; `--account` không cần cái nào). Vẫn là bộ lấy khung hình, cổng, dấu
+trên vòng đèn, các đợt 8 khung hình cách nhau 1,2 s mỗi 60 s, nhịp tư thế và
+cỡ 320x240 như trước. Mã: `crates/seen/src/topic.rs`.
+
+Một yêu cầu lấy tin nhắn mới nhất đến sau khi yêu cầu được đưa ra, và đọc tệp
+ngay lúc đó. Khung hình chỉ được nhận khi: tin nhắn do eyes phát (nguồn
+`eyes`), chưa hết hạn (2 s), là `ImageRef` hợp lệ có thời điểm chụp `stamp`,
+mã hóa `jpeg`, đường dẫn đúng chính xác `/run/lampos-eyes/camera.jpg`, chụp
+từ lúc cổng mở gần nhất trở đi và không sớm hơn thời điểm yêu cầu trừ tuổi tối
+đa của yêu cầu, không cũ quá 500 ms lúc đọc (tính từ `stamp`), mở với
+`O_NOFOLLOW` và `O_NONBLOCK` (không phải liên kết tượng trưng), là tệp thường
+không quá 16 MiB (`lamp_camera::MAX_FRAME_BYTES`), và chiều rộng, chiều cao
+trong phần đầu JPEG khớp với tin nhắn. Khung hình không đạt được đếm theo lý do
+trên `diagnostics` (`topic_refused_why`: `not_eyes`, `expired`, `invalid`,
+`not_jpeg`, `wrong_path`, `before_open`, `stale`, `symlink`, `not_regular`,
+`too_large`, `unreadable`, `wrong_size`) rồi bỏ qua, không bao giờ làm dừng
+chương trình.
+
+Thay cho `CameraGrant` và việc đóng riêng tư của frame link: cổng đóng (gồm
+`voice/privacy`) thì bỏ đăng ký và quên yêu cầu; khung hình chụp trước lúc cổng
+mở gần nhất bị từ chối; nếu dòng dõi của lease riêng tư (`controller_boot` và
+`microphone_generation`, đổi ở mỗi lần đóng rồi mở lại riêng tư) đổi trong lúc
+cổng vẫn mở, cổng khung hình đóng trong bước đó (`lineage_changes`); tệp biến
+mất khi tin nhắn còn nhắc tới (eyes xóa nó ngay khi camera đóng hoặc quyền kết
+thúc hay đổi) được coi như mất liên kết: bỏ hết, đợt đang gửi bị hủy
+(`topic_gone`).
+
+Độ trễ: như frame link, khung hình được giao một bước 100 ms sau yêu cầu, tuổi
+khoảng một khoảng cách khung hình (66 đến 100 ms). Khi cổng mở, bên phát của
+eyes thấy người đăng ký mới trong vòng 200 ms. Chi phí khi cổng mở: 10 đến 15
+tin nhắn nhỏ mỗi giây, rút mỗi bước 100 ms vốn đã chạy, không thêm luồng; tệp
+(khoảng 129 KB ở 1280x960) chỉ được đọc cho mỗi yêu cầu.
+
+Tắt thì frame link được dùng y hệt như trước (kiểm thử
+`the_feed_is_the_frame_link_unless_the_topic_switch_is_on`). Chưa bật ở đâu:
+unit sản phẩm `lamp-seen.service` ẩn `/run/lampos-eyes`, nên dưới unit đó mọi
+khung hình sẽ bị từ chối `unreadable`; sandbox giữ nguyên khi công tắc tắt.
+Không gắn riêng tệp `camera.jpg` (bind mount giữ inode lúc unit khởi động, còn
+eyes thay tệp bằng rename mỗi khung hình), cũng không mở cả thư mục chỉ đọc
+(trong đó có `permit.sock`, `who.sock` và các tệp khác của eyes). Đề xuất: eyes
+giữ `camera.jpg` trong một thư mục riêng chỉ chứa nó, rồi kiểm tra trên đèn
+(một lượt quan sát với công tắc bật: 8 khung hình mỗi đợt, lý do từ chối rõ
+ràng, tuổi lúc đọc dưới 500 ms, không có khung hình khi tắt tiếng hoặc không có
+ai, kết quả nhận dạng như với frame link), sau đó bật và gỡ frame link. Xem
+[seen.md](../seen.md), mục "Frames from `camera/image`", và
+[danh mục tiếng Anh](../switches.md).
