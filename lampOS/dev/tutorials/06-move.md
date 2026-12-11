@@ -2,12 +2,13 @@
 
 ## Background
 
-`lamp.move` plays your frames and waits until the body is done.
+`lamp.move` plays your frames and waits for the end.
 Frames are in degrees from standing. All zeros is standing.
 
 ## Before you start
 
-Finish [A reflex](05-reflex.md). Stand the lamp fully (100% in the app), with clear space around it.
+Finish [A reflex](05-reflex.md). A real lamp: stand it fully (100% in the app), space clear.
+`lm mirror` shows a simulated one.
 
 ## Turn three degrees and back
 
@@ -37,6 +38,6 @@ Body reported tutorial-turn complete
 - **A frame** is `[head pitch, head roll, base yaw, shoulder, elbow]`. Positive pitch is up.
   Positive yaw is the lamp's right.
 - **A move** starts and ends at all zeros, and lasts 1.5 to 10 seconds.
-- **The name** works like a filename: new frames under it replace the old move.
+- **The name** is like a filename: new frames replace it.
 
 Next → [Camera and microphone](07-camera-and-mic.md)

@@ -7,7 +7,7 @@ A **latest** topic keeps its newest value. An **event** topic keeps nothing.
 
 ## Before you start
 
-Finish [Connect](01-connect.md).
+Finish [Connect](01-connect.md). Either lamp does.
 
 ## Read three samples
 
@@ -39,7 +39,7 @@ Latest available: True
 
 A wrong name raises `UnknownTopic`. A silent topic raises `Timeout`.
 
-`position` is radians from each encoder's middle, in the order of `name`.
+`position`: radians from each encoder's middle, ordered as `name`.
 `lamp.move` takes degrees from standing.
 
 Next → [Services](03-services.md)
