@@ -5727,7 +5727,29 @@ after a take-over, but now for every turn:
   finished, each call with its result, go with its words, and a held line
   answering them only goes on from them: `request M goes on from K messages
   of the cut answer's finished rounds`. A round still waiting on a call is
-  not carried. A seen activity offer the cut answer gave goes with its
+  not carried. A spoken line's round 1 still under way when the line is
+  cut goes on in a task of its own, every event kept
+  (`second_provider::kept_round`, #9697, lamp-dbda on 11 Dec: in an office
+  of people talking, 55 of 165 answers written were never played, 37 of
+  them cut by a line with no words, each held line asking a round of its
+  own that the next sound cut again). A held line with no words of its own
+  answering the words in their place takes it as its prepared round
+  (`request M: request N's round, kept past its cut, is offered for its
+  words (#9697)`), kept where it fits as an early-words round is
+  (`Prepared::misfit`: the same words and conversation, and no note beside
+  them it wasn't asked with), else asked again. Never a round that asked a
+  function, one begun more than 20 s before (`kept_round::KEPT_FOR`), or
+  one a second try races; a forget or the words let go drop it, one is kept
+  at a time, and a round whose own answer lets it go before any cut stops
+  as before. Tests: `a round cut by a wordless line is answered from itself
+  in its place`, `in a held line's place a kept round fits with no note it
+  wasn't asked with`. The coordinator's call whose words are still out is
+  kept for them up to 10 s after its end (`WORDS_OUT_FOR`), past its 2.5 s
+  for a line with no words of its own only, which is then the call's
+  (#9697, Core Loop's case: 4 calls on lamp-dbda on 11 Dec retired by the
+  next line on a slow link, never answered); a line with words of its own
+  waits the 2.5 s as before. Test: `a call's words back late go to a
+  wordless line after it and are answered once`. A seen activity offer the cut answer gave goes with its
   words (`seen_yes::answered_in_place`, #6543): the line answering them
   must play the disclosure whole itself, and the line after it answers the
   offer. Words joined with new ones start again (#5026, lamp-0529,
