@@ -387,7 +387,7 @@ impl Days {
                         let rid = tx.last_insert_rowid();
                         tx.execute(
                             "INSERT INTO search(rowid,body) VALUES(?,?)",
-                            params![rid, search::text(&text)],
+                            params![rid, search::indexed(&text)],
                         )?;
                         for parent in &edges {
                             tx.execute(

@@ -10,13 +10,28 @@ const QUERY_WORDS: usize = 16;
 /// Normalize only the search representation. Vietnamese d-with-stroke is
 /// not a diacritic in SQLite's tokenizer, so fold it explicitly. FTS5's
 /// `unicode61 remove_diacritics 2` handles the other Vietnamese accents.
+/// A date the voice put in after a relative day word ("(Fri 11 Dec)",
+/// "(thứ Sáu 11/12)", `LAMP_KEEP_DATES`) is left out
+/// (`lamp_local_time::without_dates`), so recall, ranking and a forget's
+/// walk never match a kept thing on "fri", "thu", "sau" or "12" alone.
 pub fn text(value: &str) -> String {
-    value
+    lamp_local_time::without_dates(value)
         .nfc()
         .flat_map(char::to_lowercase)
         .map(|character| if character == 'đ' { 'd' } else { character })
         .nfc()
         .collect()
+}
+
+/// What the search index holds for a row and what a query asks with:
+/// [`text`] with the date keys of `value` first
+/// (`lamp_local_time::with_date_keys`), so a kept "Dentist tomorrow (Fri
+/// 11 Dec)" is found by "what do I have on Friday?", "anything in
+/// December?" or "thứ sáu có lịch gì?", and never by "is the sun out" or a
+/// person called Thu or May. Word matching ([`content_words`], a forget's
+/// walk, corrections) reads [`text`], without them.
+pub fn indexed(value: &str) -> String {
+    text(&lamp_local_time::with_date_keys(value))
 }
 
 /// A literal OR of the first sixteen distinct words of at least two
@@ -269,7 +284,7 @@ pub(crate) fn splits_unlike_index(value: &str) -> bool {
 /// the first sixteen of the rest: a question of only those searches
 /// nothing.
 pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
-    let normalized = text(value);
+    let normalized = indexed(value);
     let words = collect_words_with(&normalized, skip_common);
     if words.is_empty() {
         return None;
@@ -312,7 +327,7 @@ fn query_words(
     skip_common: bool,
     wider: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    let words = collect_words_with(&text(value), skip_common);
+    let words = collect_words_with(&indexed(value), skip_common);
     if words.is_empty() {
         return None;
     }
@@ -367,8 +382,10 @@ pub fn names(query: &str) -> Vec<String> {
 }
 
 /// How many of `names` occur in `line` as whole words, capitalised as
-/// asked.
+/// asked. A date the voice put in a kept thing ("(Thu 10 Dec)", "(Fri 1
+/// May)") names nobody: "Thu" or "May" asked never ranks it by its date.
 pub fn names_in(names: &[String], line: &str) -> usize {
+    let line = lamp_local_time::without_dates(line);
     let words: Vec<&str> = line
         .split(|character: char| !character.is_alphanumeric())
         .collect();
@@ -568,7 +585,7 @@ impl SearchIndex {
     pub fn add(&self, id: i64, body: &str) -> rusqlite::Result<()> {
         self.connection.execute(
             "INSERT INTO search(rowid, body) VALUES (?1, ?2)",
-            params![id, text(body)],
+            params![id, indexed(body)],
         )?;
         Ok(())
     }
@@ -725,6 +742,61 @@ mod alias_tests {
         assert!(alias_names("my son", &jason).is_empty());
         assert!(alias_names("my roommate", &lines).is_empty());
         assert!(alias_names("the farm", &lines).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::*;
+
+    /// A written date is no search or match word; other parentheticals
+    /// keep theirs.
+    #[test]
+    fn a_kept_date_is_left_out_of_the_search_text() {
+        assert_eq!(
+            text("Khám răng ngày mai (thứ Sáu 11/12)"),
+            "khám răng ngày mai"
+        );
+        assert_eq!(
+            content_words("Dentist tomorrow (Fri 11 Dec)"),
+            ["dentist", "tomorrow"]
+        );
+        assert_eq!(
+            content_words("Parking spot B2 (level 3)"),
+            ["parking", "spot", "level"]
+        );
+        let names = vec!["Thu".to_owned(), "May".to_owned()];
+        assert_eq!(names_in(&names, "Call the bank tomorrow (Thu 10 Dec)"), 0);
+        assert_eq!(names_in(&names, "Lunch (Fri 1 May)"), 0);
+        assert_eq!(names_in(&names, "Lunch with Thu tomorrow (Fri 1 May)"), 1);
+        // The index and a query carry its date keys, never its short forms.
+        let body = indexed("Dentist tomorrow (Fri 11 Dec)");
+        assert!(
+            body.starts_with("0fri 0dec ") && body.ends_with(" dentist tomorrow"),
+            "{body}"
+        );
+        for asked in [
+            "what did I have on Friday?",
+            "anything in December?",
+            "thứ sáu có lịch gì?",
+        ] {
+            let query = query_with(asked, true).unwrap();
+            let key = if asked.contains("Dec") {
+                "\"0dec\""
+            } else {
+                "\"0fri\""
+            };
+            assert!(query.contains(key), "{asked}: {query}");
+        }
+        for asked in [
+            "is the sun out",
+            "what did Thu say",
+            "May called",
+            "fri dec",
+        ] {
+            let query = query_with(asked, true).unwrap();
+            assert!(!query.contains("\"0"), "{asked}: {query}");
+        }
     }
 }
 

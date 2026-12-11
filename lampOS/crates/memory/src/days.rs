@@ -316,15 +316,38 @@ fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
 /// `pool` (in the index's order: score, then newest) ordered by how many of
 /// `query`'s distinct content words ([`search::content_words`]) each holds,
 /// most first; ties keep the index's order, and among an equal count one
-/// entry per day goes first, then the rest (#9762).
+/// entry per day goes first, then the rest (#9762). A date the query names
+/// counts once, by its key (`lamp_local_time::date_keys`, in place of the
+/// words it was read from), on a line that names it or a line the voice
+/// dated with it (`LAMP_KEEP_DATES`). A line whose written date holds
+/// every date key asked gets one more, at most one, and only when the ask
+/// names a day (a weekday or a date), never a month alone: "Dentist
+/// tomorrow (Fri 11 Dec)" goes before lines that only say "Friday", while
+/// "(Fri 18 Dec)" gets nothing for "Friday 11 December" and a December
+/// keep nothing for "the concert in December" (#10033).
 fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
-    let words = search::content_words(query);
+    let keys = lamp_local_time::date_keys(query);
+    let dated: BTreeSet<String> =
+        search::content_words(&lamp_local_time::date_words(query).join(" "))
+            .into_iter()
+            .collect();
+    let mut words: Vec<String> = search::content_words(query)
+        .into_iter()
+        .filter(|word| !dated.contains(word))
+        .collect();
+    words.extend(keys.iter().cloned());
     let mut counted: Vec<(usize, Record, String)> = pool
         .into_iter()
         .map(|(record, day)| {
-            let held =
-                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
-            let count = words.iter().filter(|word| held.contains(word)).count();
+            let body = format!("{} {} {}", record.heard, record.said, record.text);
+            // ponytail: heard, said and text joined, so a written date in
+            // one field and a day word in another count as one line's; rare,
+            // split the fields if a corpus shows it.
+            let mut held = search::content_words(&body);
+            held.extend(lamp_local_time::date_keys(&body));
+            // +1 at most, by the voice's rule (`written_date_lift`).
+            let count = words.iter().filter(|word| held.contains(word)).count()
+                + lamp_local_time::written_date_lift(&keys, &body);
             (count, record, day)
         })
         .collect();
@@ -1508,10 +1531,11 @@ impl Days {
         } else {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
-            let query = ask.query.unwrap_or_default();
+            // Meaning reads words: no written date or date key (#10033).
+            let query = lamp_local_time::without_date_keys(ask.query.unwrap_or_default());
             match self.semantic_find_within(
                 person,
-                query,
+                &query,
                 crate::semantic::MOST_FOUND,
                 true,
                 wider.meaning_within,
@@ -4143,7 +4167,13 @@ fn own_text(same: &str) -> &str {
 }
 
 /// The words `once` compares in `person`'s scope: [`same_text`], in a
-/// person's own scope [`own_text`] too, and in either [`digit_text`].
+/// person's own scope [`own_text`] too, and in either [`digit_text`]. A
+/// date the voice put in (`LAMP_KEEP_DATES`, "(Fri 11 Dec)") is compared
+/// too, unlike the voice's said-again numbers (`remember::same_numbers`):
+/// only a keep with a relative day word carries one, so "Dentist tomorrow"
+/// kept again a week later is the next appointment, not a copy of the last
+/// one, while the same line twice on one day carries the same date and is
+/// one keep. A lasting fact has no relative day word, so no date.
 fn once_text(person: &Person, text: &str) -> String {
     let same = same_text(text);
     if person.as_str() != Person::EVERYONE {
@@ -4481,7 +4511,7 @@ pub(crate) fn insert_record(
         "INSERT INTO search(rowid,body) VALUES(?,?)",
         params![
             rid,
-            search::text(&format!("{} {} {}", r.heard, r.said, r.text))
+            search::indexed(&format!("{} {} {}", r.heard, r.said, r.text))
         ],
     )?;
     for id in &r.source_ids {
@@ -5833,6 +5863,69 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// `rank_match_first` lifts a keep whose written date holds the day
+    /// asked, whatever its own words say: "Vet on Friday (Fri 11 Dec)"
+    /// goes before lines the index put first that only say "Friday", and
+    /// a keep dated another day gets no lift (#10033).
+    #[test]
+    fn rank_match_first_lifts_a_keep_written_for_the_day_asked() {
+        let record = |id: u64, kind: &str, heard: &str, text: &str| Record {
+            id,
+            person: "p-0123456789abcdef".to_owned(),
+            kind: kind.to_owned(),
+            at_unix_ms: 1_791_892_800_000 - id,
+            heard: heard.to_owned(),
+            said: String::new(),
+            text: text.to_owned(),
+            category: None,
+            source_ids: vec![],
+            supersedes: None,
+            active: true,
+        };
+        let pool = vec![
+            (
+                record(1, "exchange", "Maybe Friday works for the market", ""),
+                "2026-12-01".to_owned(),
+            ),
+            (
+                record(2, "exchange", "Friday is busy", ""),
+                "2026-12-02".to_owned(),
+            ),
+            (
+                record(3, "kept", "", "Plumber on Friday (Fri 18 Dec)"),
+                "2026-12-03".to_owned(),
+            ),
+            (
+                record(4, "kept", "", "Vet on Friday (Fri 11 Dec)"),
+                "2026-12-04".to_owned(),
+            ),
+        ];
+        let ids = |query: &str, pool: &Vec<(Record, String)>| -> Vec<u64> {
+            rank_match_first(query, pool.clone())
+                .iter()
+                .map(|record| record.id)
+                .collect()
+        };
+        assert_eq!(ids("what do I have on Friday", &pool)[..2], [3, 4]);
+        assert_eq!(ids("what is on Friday 11 December", &pool)[0], 4);
+    }
+
+    /// A kept date stays in what `once` compares (#10033): "Dentist
+    /// tomorrow" a week later is a new appointment.
+    #[test]
+    fn once_text_keeps_a_kept_date() {
+        let person = Person::new("p-b2471d941bf88836").unwrap();
+        let once = |text: &str| once_text(&person, text);
+        assert_ne!(
+            once("Dentist tomorrow (Fri 11 Dec)"),
+            once("Dentist tomorrow (Fri 18 Dec)")
+        );
+        assert_eq!(
+            once("Dentist tomorrow (Fri 11 Dec)"),
+            once("My dentist tomorrow (Fri 11 Dec).")
+        );
+    }
+
     /// C81: number words and digits are the same words to `once`, word by
     /// word: a run of single digits is one number, other words keep theirs.
     #[test]
@@ -6727,7 +6820,7 @@ mod tests {
             let rid = tx.last_insert_rowid();
             tx.execute(
                 "INSERT INTO search(rowid,body) VALUES(?1,?2)",
-                params![rid, search::text(&format!("{heard} {said} {text}"))],
+                params![rid, search::indexed(&format!("{heard} {said} {text}"))],
             )
             .unwrap();
             for parent in parents {
@@ -7514,7 +7607,7 @@ mod origin_walk {
         let rid = db.last_insert_rowid();
         db.execute(
             "INSERT INTO search(rowid,body) VALUES(?1,?2)",
-            params![rid, search::text(&format!("{heard} {text}"))],
+            params![rid, search::indexed(&format!("{heard} {text}"))],
         )
         .unwrap();
         rid
