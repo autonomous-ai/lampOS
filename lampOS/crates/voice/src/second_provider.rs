@@ -1405,13 +1405,6 @@ pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
 /// else (the owner's P1 on Queue #3126, `worker::Heeding::carrying_the_same_speaker`).
 pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 
-/// Where the worker reads whether a line is in a known person's scope only
-/// when their own face was seen speaking it, else the room's: `on`, and
-/// nothing else, with `LAMP_SECOND_SPEAKING_FACE` ([`Engine::scoping_by_sight`],
-/// `speaking_faces::not_theirs`). Off, only another face seen speaking it
-/// narrows it (reviewer-three's P1 and P2 on #3435).
-pub const PERSON_SCOPE_SEEN_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_SEEN";
-
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
 /// awaited after its say-back (#6749 C), the line answering it is carried
 /// for 45 s from the end of that say-back as played, not from the exchange's
@@ -1442,15 +1435,6 @@ pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_
 /// kept. Words of the held line's own, or any part of them not seen said
 /// by the same face, take nothing. `on`, and nothing else; off, as before.
 pub const HELD_WORDS_SEEN_ENVIRONMENT: &str = "LAMP_HELD_WORDS_SEEN";
-/// A known person's keep on a line no face was seen speaking is theirs when
-/// their known face was the one face in every look of it and no other voice
-/// was heard since the conversation began (the launch testers' item 1 on
-/// #3997: on lamp-220c the owner's face was in 17 looks, read speaking in
-/// none, and their own memory stayed empty). Only the keep: every read
-/// stays the room's (reviewer-three's P1 on #4584, option 2). `on`, and nothing else;
-/// acts only with [`PERSON_SCOPE_SEEN_ENVIRONMENT`] and the rule's record of
-/// another voice ([`Engine::scoping_by_one_face`]).
-pub const PERSON_SCOPE_ONE_FACE_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE";
 
 /// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
@@ -1503,12 +1487,6 @@ pub fn one_face_forgets_on_yes() -> bool {
 #[cfg(test)]
 pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
-}
-
-/// With the carry, a silent face doesn't count (#4339): only beside the
-/// scoping by sight it acts with.
-pub(crate) fn carries_past_silent() -> bool {
-    std::env::var(PERSON_SCOPE_SEEN_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// What each call of a round is answered when the person's words named an

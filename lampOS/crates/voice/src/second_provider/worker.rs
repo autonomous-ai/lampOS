@@ -4789,8 +4789,6 @@ pub fn serve(
         scope_file.as_ref(),
         files.bus_root.as_deref(),
         crate::speaking_faces::from_environment(),
-        std::env::var(crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT)
-            .is_ok_and(|value| value == "on"),
     );
     engine = engine_seeing;
     // One session person per conversation (`LAMP_SESSION_PERSON`): beside
@@ -6838,33 +6836,26 @@ pub fn serve(
         // A known person's keep on a line no face was seen speaking is theirs
         // (its reads the room's) when their known face was the one face in
         // view and the rule heard no other voice in the conversation
-        // (`LAMP_PERSON_SCOPE_ONE_FACE=on`, the launch testers' item 1 on
-        // #3997). Only beside the scoping by sight and with the rule keeping
+        // (the launch testers' item 1 on #3997). Only beside the scoping by sight and with the rule keeping
         // each line's room. It does not wait on the same-voice check: only
         // the keep goes to the person, its reads stay the room's, so a voice
         // off camera can at most add words to their memory (the first
         // builder's option 1 on #3997, 22:12).
-        if std::env::var(crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            let records = heeding
-                .lock()
-                .is_ok_and(|heeding| heeding.records_another_person());
-            let seen = std::env::var(crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT)
-                .is_ok_and(|value| value == "on");
-            match one_face_not_acted(seen, records) {
-                None => {
-                    eprintln!(
-                        "lamp-voice second: a known person's keep on a line no face was seen speaking is theirs, its reads the room's, when their known face was the one face in view and no other voice was heard in the conversation (LAMP_PERSON_SCOPE_ONE_FACE)"
-                    );
-                    another_voice_tracked.store(true, std::sync::atomic::Ordering::Release);
-                    engine = engine.scoping_by_one_face(another_voice.clone());
-                    // Read as theirs too, forgets refused (#5522).
-                    engine = engine.reading_by_one_face(true);
-                }
-                Some(why) => eprintln!(
-                    "lamp-voice second: LAMP_PERSON_SCOPE_ONE_FACE is on, but not acted on: {why}"
-                ),
+        let records = heeding
+            .lock()
+            .is_ok_and(|heeding| heeding.records_another_person());
+        match one_face_not_acted(records) {
+            None => {
+                eprintln!(
+                    "lamp-voice second: a known person's keep on a line no face was seen speaking is theirs, its reads the room's, when their known face was the one face in view and no other voice was heard in the conversation"
+                );
+                another_voice_tracked.store(true, std::sync::atomic::Ordering::Release);
+                engine = engine.scoping_by_one_face(another_voice.clone());
+                // Read as theirs too, forgets refused (#5522).
+                engine = engine.reading_by_one_face(true);
+            }
+            Some(why) => {
+                eprintln!("lamp-voice second: a lone known face's keep is not theirs: {why}")
             }
         }
         // The rule keeps the route's one reader of the Policy's decisions,
@@ -7080,7 +7071,7 @@ pub fn serve(
         // same-voice check runs (`hears`, the Reviewer-lead's P2 on #4610):
         // without either, nothing would show another voice, so the carry
         // stays as it is.
-        if crate::second_provider::carries_past_silent() {
+        {
             let keeps = heeding
                 .lock()
                 .is_ok_and(|heeding| heeding.keeps_line_rooms_now());
@@ -9848,17 +9839,14 @@ pub(crate) const SAME_VOICE_JOINS: &str = "the same voice said both";
 /// Why, by the eyes: one face, the same, seen speaking each, and no other.
 pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
 
-/// Why `LAMP_PERSON_SCOPE_ONE_FACE`, switched on, is not acted on, said once
-/// at start; `None`, it is. It needs `LAMP_PERSON_SCOPE_SEEN` (`seen`) and
-/// the rule's record of another person (`records`,
+/// Why a lone known face's keep is not theirs, said once at start; `None`,
+/// it is. It needs the rule's record of another person (`records`,
 /// [`Heeding::records_another_person`]). The same-voice check is not needed:
 /// without it a voice off camera is never heard as another, so its words can
 /// be kept as the one face's, but nothing of theirs is read on the line (the
 /// first builder's option 1 on #3997).
-fn one_face_not_acted(seen: bool, records: bool) -> Option<&'static str> {
-    if !seen {
-        Some("LAMP_PERSON_SCOPE_SEEN is off")
-    } else if !records {
+fn one_face_not_acted(records: bool) -> Option<&'static str> {
+    if !records {
         Some(
             "the rule keeps no record of another voice (LAMP_JOIN_CUT_WORDS or LAMP_SECOND_NAME_CARRIES off)",
         )
@@ -11033,7 +11021,7 @@ struct Waiting {
 const MEMORY_WORDS: [&str; 2] = ["remember", "forget"];
 
 /// Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE`, `speaking`) for
-/// `engine`, with `LAMP_PERSON_SCOPE_SEEN` (`scope_seen`): the policy is
+/// `engine`, each line scoped by sight (#3437): the policy is
 /// installed whether or not the eyes' reader starts, so with no reader no
 /// face is seen and every line is the room's (reviewer-two's P2 on #3437).
 /// The eyes and their reader, when it started.
@@ -11042,20 +11030,14 @@ pub(super) fn see_who_speaks(
     known: Option<&std::path::PathBuf>,
     root: Option<&std::path::Path>,
     speaking: bool,
-    scope_seen: bool,
 ) -> (
     Engine,
     Option<Arc<crate::speaking_faces::SpeakingFaces>>,
     Option<crate::speaking_faces::Reader>,
 ) {
     // A line is a known person's only when their own face was seen
-    // speaking it (`LAMP_PERSON_SCOPE_SEEN=on`).
-    let seen = speaking && scope_seen;
-    if seen {
-        eprintln!(
-            "lamp-voice second: a line is a known person's only when their own face was seen speaking it, else the room's (LAMP_PERSON_SCOPE_SEEN)"
-        );
-    }
+    // speaking it, else the room's.
+    let seen = speaking;
     engine = engine.scoping_by_sight(seen);
     // A line narrowed for want of a face seen speaking it is still named for
     // its reply when their own face was the one face in view, the mouth not
@@ -24237,9 +24219,8 @@ mod tests {
             |_| Err(std::io::Error::other("no model")),
         );
         assert_eq!(hears, super::Printing::None, "the printer did not start");
-        assert_eq!(super::one_face_not_acted(true, true), None);
-        assert!(super::one_face_not_acted(false, true).is_some());
-        assert!(super::one_face_not_acted(true, false).is_some());
+        assert_eq!(super::one_face_not_acted(true), None);
+        assert!(super::one_face_not_acted(false).is_some());
     }
 
     /// lamp-52e6 at 08:33 on #2341: `LAMP_QUIET_GOING_ON_SAME_ONE=on` and
