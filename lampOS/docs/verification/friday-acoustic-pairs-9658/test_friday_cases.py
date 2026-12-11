@@ -102,6 +102,20 @@ class Cases(unittest.TestCase):
         self.assertEqual(r["arms"]["end"]["last_voiced_to_answer_start"]["timed"], 0)
         self.assertEqual(r["arms"]["end"]["last_voiced_to_first_sound"]["median_ms"], 2350)
 
+    def test_stages_read_again_after_the_run_time_the_cases_the_per_case_read_left_empty(self):
+        """12 Dec: friday_run writes stages-after.jsonl once the voice's session files
+        are on disk. A case takes its stages from there over the ledger's, and keeps only
+        its own record from its block's list."""
+        self.without_exchange(lambda r: [])
+        mine = dict(turn=1, decided_at_us=MONO + 4_400_000, cue_ms=None, first_answer_audio_ms=1400)
+        other = dict(turn=2, decided_at_us=MONO + 9_000_000, cue_ms=None, first_answer_audio_ms=700)
+        rows = [json.loads(l) for l in (self.run_dir / "ledger.jsonl").read_text().splitlines()]
+        (self.run_dir / "stages-after.jsonl").write_text("".join(
+            json.dumps(dict(attempt=r["attempt"], answer_stages=[other, mine])) + "\n" for r in rows if r["played"]))
+        r = fc.report(self.run_dir, BASE)
+        got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
+        self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
+
     def test_one_segment_missing_exchange_is_missing_not_another_measure(self):
         # Pipeline's HOLD: a run whose other segments have voice_exchange
         # never mixes a first-sound case into the same medians.
