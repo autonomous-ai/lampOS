@@ -879,7 +879,6 @@ async fn reminder_tools_are_denied_even_in_quiet_and_do_not_change_the_next_turn
     let tasks_voice = UnixListener::bind(home.path.join("voice.sock")).unwrap();
     tasks_voice.set_nonblocking(true).unwrap();
     let mut chosen = options(true);
-    chosen.name_signal = true;
     chosen.tools = crate::tools::Settings {
         sleep_asked: false,
         seen_activity: false,

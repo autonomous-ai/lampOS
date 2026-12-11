@@ -537,9 +537,12 @@ it heard its name, through a function of the silent kind
 running session, and on none of the talk between two people. But having
 made that sign it said nothing else: 1 of those 7 questions was answered.
 A function of the ordinary kind would let it answer, about 0.7 s later.
-Neither is acceptable, and the switch is off. The second route offers the
-same function with the switch, and there it is of the ordinary kind: its
-call costs the answer a chat round ([second-voice.md](second-voice.md)).
+Neither is acceptable, and the switch, never on in the product, was
+removed on 11 December as measured worse: the voice no longer reads
+`LAMP_NAME_SIGNAL`, and the Live route no longer offers the function. The
+second route's worker still holds its side of it (offered as a function of
+the ordinary kind, whose call costs the answer a chat round), but nothing
+turns it on ([second-voice.md](second-voice.md)).
 
 ## Hearing its name in its own sound: first measurement
 

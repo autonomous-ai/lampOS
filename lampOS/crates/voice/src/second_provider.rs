@@ -427,7 +427,7 @@ pub const CHECKING: &str = "Let me check.";
 pub const THINKING: &str = "Let me think.";
 /// What the lamp says over a turn whose first round only calls
 /// [`recall_line_read`] reads (recall, desk time, reminders listed), with
-/// [`RECALL_LINE_ENVIRONMENT`] on: one of these by the request, so the same
+/// The recall-checking line (#9784): one of these by the request, so the same
 /// filler is not said every time (rule 8).
 pub const RECALL_LINES: [&str; 2] = [CHECKING, THINKING];
 
@@ -1028,34 +1028,12 @@ pub(crate) const TRUSTED_NOT_CARRIED: &str =
 /// at 18:56).
 pub const FEW_TOOLS_ENVIRONMENT: &str = "LAMP_SECOND_FEW_TOOLS";
 
-/// Where the worker reads whether a turn whose calls all changed a light or
-/// the volume, or set one timer, is answered at once with the acting part's
-/// own words, its result ([`Engine::saying_at_once`]): `on`, and nothing
-/// else. On lamp-4ace on 30 Oct (8999) these calls said nothing until their
-/// second chat round: 2.4 to 3.3 s to the first sound, against 1.54 to 1.62
-/// s for plain answers (#2135). Asking the model to speak with the call was
-/// tried under this switch and dropped: its words came before the result
-/// ("Warmer it is." then "Already at my cosiest orange", lamp-4ace on 31 Oct,
-/// the first builder on #4710).
-pub const SAY_WITH_CALL_ENVIRONMENT: &str = "LAMP_SECOND_SAY_WITH_CALL";
-
 /// Where the worker reads whether the lamp says [`CHECKING`] itself as a
 /// round with no words of its own calls `web_search` or `fetch_page`, with
 /// nothing said yet in the turn, and tells the next round it was said
 /// ([`Engine::saying_checking`]): `on`, and nothing else. Said only when a
 /// search really runs, so it never promises one that isn't made (#4595).
 pub const CHECKING_LINE_ENVIRONMENT: &str = "LAMP_SECOND_CHECKING_LINE";
-
-/// Where the worker reads whether a spoken turn whose first round only
-/// calls `recall`, `desk_time` or `list_reminders` ([`recall_line_read`]),
-/// with no words of its own, says one of [`RECALL_LINES`] once if nothing is
-/// said [`APP_WAIT_LINE_AFTER`] after the person's words ended, over the
-/// reads or the round after them ([`Engine::saying_while_recalling`]): `on`,
-/// and nothing else. Recall turns took a median 3.55 s to their first audio
-/// against 1.91 s with no tool; desk time 3.70 s (n=31) and the reminder ask
-/// 3.26 s (n=29) from the words heard (#9784,
-/// ~/lamp-rows/seventh-goal2/CHECKING-LINE-FIGURES-1209.md).
-pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 
 /// Where the worker reads whether a due reminder said on time, alone and
 /// not again is said as the lamp's own line, with no chat asked
@@ -1139,15 +1117,6 @@ pub const LATE_ANSWER_LET_GO_ENVIRONMENT: &str = "LAMP_LATE_ANSWER_LET_GO";
 /// ("Brighter." with "Quieter."): one line, never two (#2877).
 pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 
-/// Where the worker reads whether, with the second sign of the name, a
-/// hearing of the name at the line's start is no second sign of its own
-/// when the line's first word, set off, is said to a person
-/// ([`crate::attention::SAID_TO_A_PERSON`]), and a conversation with the
-/// lamp going on is one (`on`, and nothing else). On c0a4 "Ma'am, could you
-/// pass me the salt please?", said to a person, was heard at 0.95 to 0.99
-/// at its start and answered (#3945).
-pub const NAME_SAID_TO_A_PERSON_ENVIRONMENT: &str = "LAMP_NAME_SAID_TO_A_PERSON";
-
 /// Where the worker and the coordinator read whether a hearing of the
 /// lamp's name needs a face or its words (`on`, and nothing else): on the
 /// second route, a hearing only in the room's sound under
@@ -1160,16 +1129,6 @@ pub const NAME_SAID_TO_A_PERSON_ENVIRONMENT: &str = "LAMP_NAME_SAID_TO_A_PERSON"
 /// and a 0.904 hearing the floor turned away made the lamp speak unasked
 /// and open a window (#8114's shapes 5-7, #8136).
 pub const NAME_FACE_OR_WORDS_ENVIRONMENT: &str = "LAMP_NAME_FACE_OR_WORDS";
-
-/// `on` exactly, off unless set (the product owner, 26 Nov 2026: "remove
-/// 'Lamp'. must say 'Hey Lamp'. 'Lamp' alone creates so many issues."): out
-/// of a conversation, a hearing of the name is a call only as "Hey Lamp" at
-/// the line's start, and words call the lamp only when they open with a
-/// greeting ([`crate::attention::Attention::only_hey_lamp`]). On lamp-74ff
-/// that day a bare "Lamp" heard in "Okay. Fine. Exactly." woke the lamp into
-/// an office's talk, and the camera rules meant to stop such wakes held the
-/// owner's own calls.
-pub const NAME_HEY_ONLY_ENVIRONMENT: &str = "LAMP_NAME_HEY_ONLY";
 
 /// `on` exactly, off unless set (the product owner, 27 Nov 2026: "we just
 /// start with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
@@ -1314,12 +1273,6 @@ pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<
     value.filter(|_| !simple)
 }
 
-/// `on` exactly, off unless set (the product owner, 26 Nov 2026): the lamp's
-/// own news is replied to within the conversation's 20 s, as any answer is,
-/// and a line about its work opens no window of its own
-/// ([`crate::attention::Attention::one_reply_window`]).
-pub const ONE_REPLY_WINDOW_ENVIRONMENT: &str = "LAMP_ONE_REPLY_WINDOW";
-
 /// Whether `text` is only fillers ("Uh.", "Hmm, um."): a noise written with
 /// letters, never carried as a reply (#8772).
 pub(crate) fn filler_only(text: &str) -> bool {
@@ -1348,12 +1301,6 @@ pub(crate) fn not_anothers_on() -> bool {
     })
 }
 
-/// Where the worker reads whether a hearing of the lamp's name inside one
-/// line's sound stays with that line, never counting for the one begun
-/// after it (`on`, and nothing else;
-/// [`worker::Heeding::keeping_the_name_in_its_line`]).
-pub const NAME_STAYS_ENVIRONMENT: &str = "LAMP_NAME_STAYS_IN_ITS_LINE";
-
 /// Where the worker reads whether the lamp's name opening a line is no call
 /// by its text when the line's opening words repeat the closing words of the
 /// line just before it (`on`, and nothing else;
@@ -1381,12 +1328,6 @@ pub const ROOM_HELD_TALK_ENVIRONMENT: &str = "LAMP_ROOM_HELD_TALK";
 /// `LAMP_NAME_LEARN_FIX` (`LAMP_RENAME_SHORT_YES=on`, #7419,
 /// [`held_rename::SHORT_YES_ENVIRONMENT`]).
 pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
-
-/// Where the worker reads whether a line that begins with the lamp's name,
-/// said to a face turned to the lamp, is always answered (#2191): `on`, and
-/// nothing else. In a busy room the rule does not hold it, and the model's
-/// `not_for_me` on it is not taken ([`Engine::answering_named_to_a_face`]).
-pub const NAMED_ALWAYS_ENVIRONMENT: &str = "LAMP_NAMED_ALWAYS";
 
 /// Where the worker reads whether a reply to a line told
 /// `worker::CONVERSATION_ALONE` that opens with the words "not for me" is
@@ -1576,7 +1517,7 @@ pub(crate) fn carries_past_silent() -> bool {
 const NAMED_AGENT_NOT_RUN: &str = "Not run: the person asked another agent to do this. Hand it over with start_agent_task instead.";
 
 /// What a `not_for_me` is answered in a turn named to a face
-/// ([`NAMED_ALWAYS_ENVIRONMENT`]): the model is asked once more.
+/// (#2191): the model is asked once more.
 pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
     "Not taken: they called you by name while facing you, so this is said to you. Answer them.";
 
@@ -3055,6 +2996,10 @@ struct Shared {
     /// The answer's first piece goes once this many words have come
     /// ([`Engine::cutting_first_words`]).
     first_words: Option<usize>,
+    /// The answer's first piece goes at its `!` or `?` without waiting for
+    /// the next piece (#9658, [`net::Sentences::at_mark`]); off only in tests
+    /// ([`Engine::cutting_first_at_mark`]).
+    first_at_mark: bool,
     /// Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE=on`,
     /// [`crate::speaking_faces`]): the eyes' looks and their known file.
     speaking: Option<(
@@ -6661,6 +6606,7 @@ impl Engine {
                 late_answer_let_go: None,
                 holding_line: Mutex::new(None),
                 first_words: None,
+                first_at_mark: true,
                 speaking: None,
                 held_forget: Mutex::new(HeldForgets::default()),
                 held_save: Mutex::new(None),
@@ -8709,7 +8655,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_RECALL_CHECKING_LINE=on` ([`RECALL_LINE_ENVIRONMENT`], #9784):
+    /// The recall-checking line (#9784):
     /// a spoken turn whose round 1 only calls [`recall_line_read`] reads
     /// (`recall`, `desk_time`, `list_reminders`), with no words of its own
     /// and nothing said yet, says one of [`RECALL_LINES`] once if still
@@ -8723,8 +8669,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_SAY_WITH_CALL=on` ([`SAY_WITH_CALL_ENVIRONMENT`],
-    /// #2135): a round with no words of its own whose calls all give a short
+    /// Said with the call (#2135): a round with no words of its own whose calls all give a short
     /// result for a light, the volume or one timer is answered at once by
     /// the part that acted: the calls' own short line ([`short_done_line`],
     /// lamp-actions' `"say"` with `LAMP_SHORT_DONE`), or the timer's
@@ -9735,6 +9680,17 @@ impl Engine {
     pub fn cutting_first_words(mut self, words: usize) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.first_words = Some(words);
+        }
+        self
+    }
+
+    /// Whether the answer's first piece goes as soon as the text so far ends
+    /// in `!` or `?` (#9658; on unless a test turns it off): "Hey!" goes to the
+    /// voice when it is written, not when the next piece's whitespace comes.
+    /// The same holds as for a clause apply. Before any turn only.
+    pub fn cutting_first_at_mark(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.first_at_mark = on;
         }
         self
     }
@@ -23322,7 +23278,7 @@ async fn said_while_recalls<T>(
     let after = at.saturating_duration_since(tokio::time::Instant::now());
     let (answer, said) = said_if_slow(after, answering, move || async move {
         eprintln!(
-            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+            "lamp-voice second: request {request}: a {name} is unanswered {} ms after the line with nothing said; said \"{line}\"",
             APP_WAIT_LINE_AFTER.as_millis()
         );
         queue.push(line.to_owned()).await
@@ -26006,7 +25962,7 @@ async fn answer(
                             if !queue.started && !shared.newer_line_began(request) {
                                 let line = recall_line(shared, request);
                                 eprintln!(
-                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\" ({RECALL_LINE_ENVIRONMENT})",
+                                    "lamp-voice second: request {request}: chat round {round} after a read had not begun {} ms after the line with nothing said; said \"{line}\"",
                                     APP_WAIT_LINE_AFTER.as_millis()
                                 );
                                 queue.push(line.to_owned()).await?;
@@ -26678,7 +26634,14 @@ async fn answer(
                             // is cut before its first number, never with it
                             // (the 06c1 S1 leg on #8224).
                             let number = crate::live_fact::is_number;
-                            let clause = if live.watching() {
+                            // Never while live figures are judged: there a first
+                            // piece is cut before its first number, never with it.
+                            let marked = (shared.first_at_mark && !live.watching())
+                                .then(|| split.at_mark())
+                                .flatten();
+                            let clause = if marked.is_some() {
+                                marked
+                            } else if live.watching() {
                                 split.clause_unless(number)
                             } else {
                                 split.clause()

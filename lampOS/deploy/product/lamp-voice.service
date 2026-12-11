@@ -143,25 +143,13 @@ Environment=LAMP_NAME_NEAR=on
 # owner's ruling of 26 Nov 2026: it holds an unsure hearing on lamp-name's own score, and a face only helps one through.
 Environment=LAMP_NAME_FACE_OR_WORDS=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_NO_FACE_FOLLOW_UP_BY_VOICE, LAMP_TURNED_FACE_SPEAKS, LAMP_EYES_SPEAKING.
-# LAMP_NAME_HEY_ONLY: the product owner, 26 Nov 2026; a call is "Hey Lamp" at a line's start. Its rules are its row in docs/switches.md.
-Environment=LAMP_NAME_HEY_ONLY=on
 # LAMP_SIMPLE_CALL: the product owner, 27 Nov 2026 ("we just start with a simple 'hey lamp' + 20s renewing", "keep it
 # strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,
 # and no sensor or other rule holds or lets out a line. Its rules are its row in docs/switches.md.
 Environment=LAMP_SIMPLE_CALL=on
-# LAMP_ONE_REPLY_WINDOW: the product owner, 26 Nov 2026; the lamp's own news gets the conversation's 20 s. Its rules are its
-# row in docs/switches.md.
-Environment=LAMP_ONE_REPLY_WINDOW=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
-# LAMP_NAME_SAID_TO_A_PERSON: its why and rules are its row in docs/switches.md (#3945, #5233).
-Environment=LAMP_NAME_SAID_TO_A_PERSON=on
-# LAMP_NAMED_ALWAYS: its why and rules are its row in docs/switches.md (#2191).
-Environment=LAMP_NAMED_ALWAYS=on
-# A hearing of the name inside one line's sound stays with that line: on lamp-4ace on 26 Oct (6919) a hearing in
-# "Can you pass me the charger? The white one." counted for the desk line begun 0.7 s after it, which was answered.
-Environment=LAMP_NAME_STAYS_IN_ITS_LINE=on
 # The line's end: a 0.5 s line is a line, a short one gets the end-of-turn model's verdict, an unsure one waits.
 Environment=LAMP_ENDPOINT_LEAST_SPEECH_MS=500
 Environment=LAMP_ENDPOINT_SHORT_VERDICT=on
@@ -196,8 +184,6 @@ Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on
 # On after row-7413q on lamp-52e6, the first builder's DEFAULT-ON given on #7413.
 Environment=LAMP_CUT_IN_LATE_YIELD=on
 Environment=LAMP_CUT_IN_STALE_ONSET=on
-# Light, volume or timer turns answered at once with the part's own result, English only (#2135, #4700).
-Environment=LAMP_SECOND_SAY_WITH_CALL=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=LAMP_LIGHT_TOLD=on
@@ -311,7 +297,6 @@ Environment=LAMP_SEEN_ACTIVITY=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
-Environment=LAMP_RECALL_CHECKING_LINE=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on

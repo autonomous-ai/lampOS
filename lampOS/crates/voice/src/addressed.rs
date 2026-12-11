@@ -333,7 +333,7 @@ mod tests {
             let (spoken_to, flags) = attention::take_spoken_to(flags);
             let (_, flags) = attention::take_by_day(flags);
             let (addressed, flags) = take(flags);
-            let (_, flags) = attention::take_name(flags);
+            let flags = attention::take_name(flags);
             let (_, _, flags) = crate::called::take(flags);
             let (root, flags) = crate::bus_out::take_root(flags).unwrap();
             let (_, flags) = crate::first_output::take(flags).unwrap();

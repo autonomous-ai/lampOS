@@ -42,7 +42,7 @@ Environment=LAMP_SCHEDULE_MOVE=on
 # (LAMP_REMINDERS_HIDDEN_COUNT, the memory owner's option 2, 4 Nov): never told as the whole list.
 Environment=LAMP_REMINDERS_HIDDEN_COUNT=on
 # A light or volume change it made is answered short, with its own words ("Warmer."), which the voice says at once
-# (LAMP_SECOND_SAY_WITH_CALL, #2135, #4700). Here only: the voice's own unit leaves LAMP_SHORT_DONE off, so with an
+# (#2135, #4700). Here only: the voice's own unit leaves LAMP_SHORT_DONE off, so with an
 # owner's language chosen it never says these English words.
 Environment=LAMP_SHORT_DONE=on
 # The person's volume kept across a power cut (#5551): a V2 lamp is unplugged, never shut down cleanly, so

@@ -100,25 +100,20 @@ pub const ONSET_FADE_FLOOR: f32 = 0.25;
 /// takes to come back to full level once the run over it is over without a
 /// yield: 50 ms, so a cough or a door lowers it for a moment, not a word.
 pub const ONSET_FADE_RISE_CHUNKS: u8 = 5;
-/// With `LAMP_CUT_IN_COUNTS_REAL=on`, resumes whose window did not point at
+/// With [`PlaybackMask::count_real_cut_ins`], resumes whose window did not point at
 /// the lamp's own voice ([`YieldEvidence`]) before the mask stops yielding
 /// for the rest of the reply, as [`FRUITLESS_YIELDS`] does, until
 /// [`FORGIVE_FRUITLESS_US`] gives one back. Two real asides leave a third
 /// line heard; a television, a radio or someone else's short words pause a
 /// story at most three times in 20 s (the Reviewer-lead's P2 on #2779).
 pub const OTHER_FRUITLESS_YIELDS: u8 = 3;
-/// The voice's environment switch, with `on`, for counting a resume toward
+/// Always false: `LAMP_CUT_IN_COUNTS_REAL` (#2602, counting a resume toward
 /// [`FRUITLESS_YIELDS`] only when its yield's evidence window points at the
-/// lamp's own voice ([`YieldEvidence`], #2602 "Cutting in"); off unless set.
-pub const CUT_IN_COUNTS_REAL_ENVIRONMENT: &str = "LAMP_CUT_IN_COUNTS_REAL";
-
-/// Whether the voice's environment says `on` for
-/// [`CUT_IN_COUNTS_REAL_ENVIRONMENT`].
-pub fn cut_in_counts_real() -> bool {
-    std::env::var(CUT_IN_COUNTS_REAL_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+/// lamp's own voice) was removed as measured worse (#3336: 2 false yields
+/// added, no cut-in gained; #3997: a direct question dropped). Kept only
+/// because the coordinator still reads it.
+pub const fn cut_in_counts_real() -> bool {
+    false
 }
 
 /// With `LAMP_CUT_IN_NEAR_ASKER=on` (#3967), talk heard in the clear in a
@@ -211,7 +206,7 @@ pub fn cut_in_stale_onset() -> bool {
         == Some("on")
 }
 
-/// What one yield's evidence window held, with `LAMP_CUT_IN_COUNTS_REAL=on`.
+/// What one yield's evidence window held, with [`PlaybackMask::count_real_cut_ins`].
 /// The window is bounded: the consecutive `Over` blocks that made the yield
 /// (its onset run, 7 or 10 blocks) and every block heard while the yield is
 /// in force, through the block that settles it; at most 10 + 110 blocks
@@ -352,7 +347,7 @@ struct Duplex {
     /// Yields since the reply began that ended in a resume, less those
     /// forgiven ([`FORGIVE_FRUITLESS_US`]).
     fruitless: u8,
-    /// With `LAMP_CUT_IN_COUNTS_REAL=on`, resumes that did not count in
+    /// With [`PlaybackMask::count_real_cut_ins`], resumes that did not count in
     /// [`Self::fruitless`], less those forgiven ([`OTHER_FRUITLESS_YIELDS`]).
     other_fruitless: u8,
     /// When the latest yield began, or the latest fruitless yield was
@@ -372,7 +367,7 @@ struct Duplex {
     /// Blocks in a row heard as a person over the lamp while it speaks,
     /// whether or not it may yield.
     over_run: u16,
-    /// `LAMP_CUT_IN_COUNTS_REAL=on`: see [`YieldEvidence`].
+    /// [`PlaybackMask::count_real_cut_ins`]: see [`YieldEvidence`].
     counts_real: bool,
     /// The onset run so far, while no yield is in force.
     onset: YieldEvidence,
@@ -589,9 +584,12 @@ impl PlaybackMask {
             duplex.keeps_listening = true;
         }
     }
-    /// `LAMP_CUT_IN_COUNTS_REAL=on`: a resume counts toward
-    /// [`FRUITLESS_YIELDS`] only when its yield's window points at the
-    /// lamp's own voice ([`YieldEvidence`]). Only with ears.
+    /// A resume counts toward [`FRUITLESS_YIELDS`] only when its yield's
+    /// window points at the lamp's own voice ([`YieldEvidence`]). Only with
+    /// ears. Nothing in the product turns it on: its switch,
+    /// `LAMP_CUT_IN_COUNTS_REAL`, was removed as measured worse (#3336,
+    /// [`cut_in_counts_real`]). It stays only for the coordinator's call and
+    /// its duplex tests, which are the coordinator's owner's to drop.
     pub fn count_real_cut_ins(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.counts_real = true;
@@ -980,7 +978,7 @@ impl PlaybackMask {
                 }
                 // A forced yield that resumes is a false hearing of the
                 // stop listener, not the lamp yielding to its own voice.
-                // With `LAMP_CUT_IN_COUNTS_REAL=on`, nor is one whose window
+                // With `count_real_cut_ins`, nor is one whose window
                 // did not point at the lamp's own voice ([`YieldEvidence`]):
                 // that counts on its own bound ([`OTHER_FRUITLESS_YIELDS`]).
                 // Nor is a backchannel held as a yield (#2939): a person

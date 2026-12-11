@@ -2825,7 +2825,6 @@ impl Default for Thread {
 pub struct Recalling {
     config: SessionConfig,
     tools: crate::tools::Settings,
-    name_signal: bool,
     /// The person at the lamp has changed once: no resumption handle is
     /// presented again, since one could carry the earlier person's
     /// conversation into the new session.
@@ -2853,7 +2852,6 @@ impl Recalling {
         Self {
             config,
             tools: crate::tools::Settings::default(),
-            name_signal: false,
             fresh_only: false,
             file: None,
             given: None,
@@ -2871,13 +2869,6 @@ impl Recalling {
     /// route wrote it since ([`Thread::reload`]).
     pub fn file(mut self, file: Option<PathBuf>) -> Self {
         self.file = file;
-        self
-    }
-
-    /// Each session is also asked to say when it hears the lamp's name
-    /// ([`crate::attention::name_tool`]).
-    pub fn name_signal(mut self, on: bool) -> Self {
-        self.name_signal = on;
         self
     }
 
@@ -2900,11 +2891,7 @@ impl Recalling {
     /// come and go with the executive. One the link would refuse is left
     /// out, the rest are kept, and the journal says which and why (#799):
     /// no setting leaves a session without functions, or says nothing.
-    fn equipped_with(
-        &self,
-        config: SessionConfig,
-        mut tools: Vec<lamp_gemini::Tool>,
-    ) -> SessionConfig {
+    fn equipped_with(&self, config: SessionConfig, tools: Vec<lamp_gemini::Tool>) -> SessionConfig {
         // What this session is given, against which a changed catalog is
         // told apart, and the journal's line for it (#1472).
         if let Some(given) = &self.given {
@@ -2926,9 +2913,6 @@ impl Recalling {
             }
             None => config,
         };
-        if self.name_signal && tools.len() < lamp_gemini::MAX_TOOLS {
-            tools.push(crate::attention::name_tool());
-        }
         let (kept, left_out) = crate::tools::admitted(tools);
         if !left_out.is_empty() {
             eprintln!(
