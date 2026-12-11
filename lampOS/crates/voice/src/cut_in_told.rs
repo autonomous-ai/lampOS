@@ -28,7 +28,7 @@
 //!
 //! On lamp-06c1 on 30 October the resume came both times, but "Oh, sure —"
 //! only once: the other time the model just answered. The character tells
-//! it not to use "repetitive acknowledgments" (`config::CHAT_INSTRUCTION`),
+//! it not to use "repeated acknowledgments" (`config::CHAT_INSTRUCTION`),
 //! and the acknowledgement was the note's third sentence, among other notes
 //! told after it. So the note now opens with it, says that rule does not
 //! hold for this reply, and gives one example, and the second route tells

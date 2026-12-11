@@ -1286,6 +1286,7 @@ impl Peers {
                     ProviderInput::Audio { .. }
                     | ProviderInput::Written { .. }
                     | ProviderInput::Called { .. }
+                    | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }
                     | ProviderInput::PauseJoin { .. }
                     | ProviderInput::StopWords { .. }

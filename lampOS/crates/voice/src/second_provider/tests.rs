@@ -14532,9 +14532,6 @@ const LATE_MAKE: &str = "Make a skill that tells me a joke every morning.";
 async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<String>) {
     let _one = crate::provider_worker::tests::one_thread();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    // Set as the worker sets it at start (`serve`), and put back.
-    let keeps_calls_was =
-        super::worker::HISTORY_KEEPS_CALLS.swap(true, std::sync::atomic::Ordering::AcqRel);
     let mut chats = vec![vec![
         text(LATE_HOLDING),
         Ok(ChatEvent::ToolCalls(vec![call(
@@ -14575,7 +14572,7 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
         Arc::new(Instant::now),
     )
     .announcing(false)
-    .keeping_calls(true)
+    .keeping_calls()
     .holding_hand_on(true)
     .telling_cut_ins(true)
     // Not joined (path A is not what this rig is about): with `Same`, the
@@ -14630,7 +14627,6 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
             _ => {}
         }
     }
-    super::worker::HISTORY_KEEPS_CALLS.store(keeps_calls_was, std::sync::atomic::Ordering::Release);
     let asked = script.asked.lock().unwrap().clone();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     assert_eq!(asked.len(), if answered { 3 } else { 2 }, "{asked:#?}");
@@ -14667,9 +14663,9 @@ async fn an_ask_left_on_its_holding_line_is_not_given_to_the_next_turn_as_unansw
     assert_eq!(said, ["Okay, I'll make a morning joke skill."]);
 }
 
-/// The switch off: byte for byte as before, the ask left on its holding
-/// line is given to the next turn as an exchange answered by the holding
-/// line (what lamp-9adf did on 17 Nov).
+/// The switch off: the ask left on its holding line is given to the next
+/// turn as an exchange answered by the holding line (what lamp-9adf did on
+/// 17 Nov), told once, as history (#6218).
 #[tokio::test]
 async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn() {
     let (make, _) = holding_line_rig(false, false).await;
@@ -14678,7 +14674,6 @@ async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_t
         .position(|message| message == &Message::user(LATE_ASK))
         .unwrap_or_else(|| panic!("{make:#?}"));
     assert_eq!(make[at + 1], Message::assistant(LATE_HOLDING), "{make:#?}");
-    assert!(format!("{:?}", make[0]).contains(LATE_ASK), "{make:#?}");
 }
 
 /// The switch on, an ask whose search answered and whose answer was said
@@ -18653,6 +18648,82 @@ async fn an_empty_final_takes_the_whole_lines_words_on_the_way_not_its_last_segm
         "{out:?}"
     );
     assert_eq!(asked, 0, "{out:?}");
+}
+
+/// #9697: a hearing of the name counts for a line's start only within "Hey
+/// Lamp"'s reach of its beginning, at the call's least score, and only for
+/// a line begun clear of the lamp's own voice.
+#[test]
+fn a_call_at_its_start_is_a_sure_enough_hearing_near_the_lines_beginning() {
+    let windows: Arc<Mutex<Vec<(u64, u64)>>> = Arc::default();
+    let seen = Arc::clone(&windows);
+    let best: wordless_call::BestHeard = Arc::new(move |window| {
+        seen.lock().unwrap().push(window);
+        Some(0.9)
+    });
+    assert_eq!(
+        called_at_its_start(Some(&best), (10_000_000, 30_000_000), true),
+        Some(0.9)
+    );
+    assert_eq!(
+        windows.lock().unwrap()[0],
+        (
+            10_000_000,
+            10_000_000 + crate::attention::HEY_AT_THE_START_US
+        ),
+        "only the line's start is asked, never a mention 17 s in"
+    );
+    assert_eq!(called_at_its_start(Some(&best), (1, 2), false), None);
+    assert_eq!(called_at_its_start(None, (1, 2), true), None);
+    let weak: wordless_call::BestHeard = Arc::new(|_| Some(crate::called::LEAST_SCORE - 0.01));
+    assert_eq!(called_at_its_start(Some(&weak), (1, 2), true), None);
+    let none: wordless_call::BestHeard = Arc::new(|_| None);
+    assert_eq!(called_at_its_start(Some(&none), (1, 2), true), None);
+}
+
+/// #9697 (lamp-dbda, 11 Dec): a line lamp-name heard called at its start
+/// whose final words came back empty is answered on its words on the way;
+/// the same line with no such hearing throws them away, as before (#6840).
+#[tokio::test]
+async fn an_empty_final_on_a_called_line_takes_its_words_on_the_way() {
+    async fn run(heard: Option<f32>) -> (Vec<String>, usize) {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(String::new())].into()),
+            said: Mutex::new(
+                [vec![
+                    "Hey Lamp, what".to_owned(),
+                    "Hey Lamp, what time is it?".to_owned(),
+                ]]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("It's ten."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built
+            .telling_unfinished_words(true)
+            .knowing_the_name_in_a_line(Arc::new(move |_| heard));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        let out = turn(&mut engine).await;
+        let asked = script.asked.lock().unwrap().len();
+        (out, asked)
+    }
+    let (out, asked) = run(Some(0.9)).await;
+    assert!(
+        out.contains(&"heard:Hey Lamp, what time is it?".to_owned()),
+        "{out:?}"
+    );
+    assert_eq!(asked, 1, "{out:?}");
+    for heard in [None, Some(crate::called::LEAST_SCORE - 0.01)] {
+        let (out, asked) = run(heard).await;
+        assert!(
+            !out.iter().any(|label| label.starts_with("heard:Hey Lamp")),
+            "{heard:?}: {out:?}"
+        );
+        assert_eq!(asked, 0, "{heard:?}: {out:?}");
+    }
 }
 
 /// #1712, item 4 (`LAMP_FOLLOWS_ON`): a line begun soon after the lamp's

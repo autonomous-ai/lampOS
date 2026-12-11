@@ -83,6 +83,7 @@ pub mod net;
 mod own_echo;
 pub mod policy;
 pub mod probe;
+pub mod same_caller;
 mod second_try;
 mod services;
 pub mod speech_tags;
@@ -936,8 +937,7 @@ pub type ScopedSystem = Arc<dyn Fn(&crate::memory_scope::ScopeLease) -> Told + S
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Told {
     pub text: String,
-    /// With `LAMP_SECOND_STEADY_FIRST=on` ([`STEADY_FIRST_ENVIRONMENT`]),
-    /// what changes from one turn to the next (the memory note, the time,
+    /// What changes from one turn to the next (the memory note, the time,
     /// the room's facts and the thread), told as a system message after
     /// the exchanges, so `text` keeps only what stays. `None`: all in `text`.
     pub after: Option<String>,
@@ -978,20 +978,12 @@ impl Told {
     }
 }
 
-/// Where the worker reads whether a spoken turn's system message keeps only
-/// what stays (the character and the skills) and tells the rest after the
-/// exchanges ([`Told::after`]): `on`, and nothing else (#1712, the first
-/// builder at 18:56).
-pub const STEADY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_STEADY_FIRST";
-
-/// Where the worker reads whether, with [`STEADY_FIRST_ENVIRONMENT`] on, a
-/// spoken turn's memory note goes in the steady system message, after the
+/// Where the worker reads whether a spoken turn's memory note goes in the steady system message, after the
 /// character, the role and the skills, rather than after the exchanges:
 /// `on`, and nothing else (#9658). The note is the session's, frozen when
 /// the session opens, so a service's prompt cache can hold it for the
 /// session's later turns; the time, the room's facts and the thread stay
-/// after the exchanges. Off, or without steady first, the request is as
-/// before.
+/// after the exchanges. Off, the request is as before.
 pub const MEMORY_FIRST_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_FIRST";
 
 /// Where the worker reads whether, in a quiet room, a line let out only as
@@ -1017,13 +1009,6 @@ pub(crate) const TRUSTED_NOT_CARRIED: &str =
 /// (`worker::few_tools`): `on`, and nothing else (#1712, the first builder
 /// at 18:56).
 pub const FEW_TOOLS_ENVIRONMENT: &str = "LAMP_SECOND_FEW_TOOLS";
-
-/// Where the worker reads whether a round that said words before its calls
-/// tells the next round so ([`Engine::saying_once`]): `on`, and nothing else
-/// (the first builder at 06:56 on #1722: on lamp-4ace "Set a timer for one
-/// minute." got "A minute, starting now. One minute, counting from now —
-/// six forty-four and change.", 2 of the last 4 runs).
-pub const SAID_ONCE_ENVIRONMENT: &str = "LAMP_SECOND_SAID_ONCE";
 
 /// Where the worker reads whether a turn whose calls all changed a light or
 /// the volume, or set one timer, is answered at once with the acting part's
@@ -1059,10 +1044,6 @@ pub const RECALL_LINE_ENVIRONMENT: &str = "LAMP_RECALL_CHECKING_LINE";
 /// ([`Engine::saying_reminders_fixed`], #9784): `on`, and nothing else.
 pub const REMINDER_SAID_FIXED_ENVIRONMENT: &str = "LAMP_REMINDER_SAID_FIXED";
 
-/// Where the worker reads whether the chat is told a few emotion tags its
-/// voice may read ([`speech_tags`], [`Engine::speaking_tags`]): `on`, and
-/// nothing else (#2901; the lead's proposal on #1711, 22 Oct 12:4x).
-pub const SPEECH_TAGS_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_TAGS";
 /// Where the worker reads whether a turn whose every call is a light or
 /// volume change lamp-actions answered short is answered with the calls'
 /// own line when the round after them adds nothing
@@ -1121,14 +1102,7 @@ pub const LATE_ANSWER_LET_GO_ENVIRONMENT: &str = "LAMP_LATE_ANSWER_LET_GO";
 /// ("Brighter." with "Quieter."): one line, never two (#2877).
 pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 
-/// Where the worker reads whether the lamp's name heard only in the room's
-/// sound needs a second sign to count: a face turned to the lamp, said close
-/// to it, or its words calling it (`on`, and nothing else; at any score).
-/// On lamp-4ace on 2026-10-20 at 18:20 a hearing of 0.9 opened a
-/// conversation nobody began (the first builder at 21:03 on #1722).
-pub const NAME_SECOND_SIGN_ENVIRONMENT: &str = "LAMP_NAME_SECOND_SIGN";
-
-/// Where the worker reads whether, with [`NAME_SECOND_SIGN_ENVIRONMENT`], a
+/// Where the worker reads whether, with the second sign of the name, a
 /// hearing of the name at the line's start is no second sign of its own
 /// when the line's first word, set off, is said to a person
 /// ([`crate::attention::SAID_TO_A_PERSON`]), and a conversation with the
@@ -1136,24 +1110,6 @@ pub const NAME_SECOND_SIGN_ENVIRONMENT: &str = "LAMP_NAME_SECOND_SIGN";
 /// pass me the salt please?", said to a person, was heard at 0.95 to 0.99
 /// at its start and answered (#3945).
 pub const NAME_SAID_TO_A_PERSON_ENVIRONMENT: &str = "LAMP_NAME_SAID_TO_A_PERSON";
-
-/// Where the worker reads whether, with [`NAME_SECOND_SIGN_ENVIRONMENT`], a
-/// second sign must belong to the hearing it counts for (`on`, and nothing
-/// else): a line `LAMP_NAME_NEAR` ruled not the name counts the hearing by
-/// none, and "the name said close to it" counts only when the voice rose
-/// close while a hearing of `attention::NEAR_SCORE` or more was said. On
-/// lamp-74ff on 20 Nov (build 14967) a one-word line ruled not the name
-/// counted by closeness read 15 s before its hearing, and opened a
-/// conversation in a meeting (#8092).
-pub const NAME_SIGN_TIED_ENVIRONMENT: &str = "LAMP_NAME_SIGN_TIED";
-
-/// Where the worker reads whether a line `LAMP_SAID_TO_ME` held as not said
-/// to the lamp is kept from being the reply to the lamp's news (`on`, and
-/// nothing else; `attention::Attention::heed_held_in_news_reply`). On
-/// lamp-74ff on 23 Nov at 08:40:35 (request 22) a 2-word line in the
-/// window, 0 looks, 0 faces, its name heard at 0.929, was answered as the
-/// first thing said after the lamp's own news (#8383).
-pub const NEWS_REPLY_HEEDS_HELD_ENVIRONMENT: &str = "LAMP_NEWS_REPLY_HEEDS_HELD";
 
 /// Where the worker and the coordinator read whether a hearing of the
 /// lamp's name needs a face or its words (`on`, and nothing else): on the
@@ -1327,13 +1283,8 @@ pub(crate) fn unless_simple_with(value: Option<String>, simple: bool) -> Option<
 /// ([`crate::attention::Attention::one_reply_window`]).
 pub const ONE_REPLY_WINDOW_ENVIRONMENT: &str = "LAMP_ONE_REPLY_WINDOW";
 
-/// `on` exactly, off unless set (#8772, the product owner's rule of 26 Nov
-/// 2026): in a conversation a reply of a word or two carries as any line
-/// does, never held as stray words (`second_provider::worker::LONE_WORDS`).
-pub const SHORT_REPLIES_CARRY_ENVIRONMENT: &str = "LAMP_SHORT_REPLIES_CARRY";
-
 /// Whether `text` is only fillers ("Uh.", "Hmm, um."): a noise written with
-/// letters, never carried as a reply (`LAMP_SHORT_REPLIES_CARRY`).
+/// letters, never carried as a reply (#8772).
 pub(crate) fn filler_only(text: &str) -> bool {
     const FILLERS: [&str; 10] = [
         "uh", "um", "umm", "uhm", "er", "erm", "hmm", "hm", "mm", "mhm",
@@ -1343,11 +1294,6 @@ pub(crate) fn filler_only(text: &str) -> bool {
         .filter(|word| !word.is_empty())
         .peekable();
     words.peek().is_some() && words.all(|word| FILLERS.iter().any(|f| word.eq_ignore_ascii_case(f)))
-}
-
-/// [`SHORT_REPLIES_CARRY_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn short_replies_carry_on() -> bool {
-    std::env::var(SHORT_REPLIES_CARRY_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `on` exactly, off unless set (#8114, the first builder's 08:54 and 08:57):
@@ -1365,32 +1311,6 @@ pub(crate) fn not_anothers_on() -> bool {
     })
 }
 
-/// `on` exactly, off unless set (the product owner's first rule of 25 Nov
-/// 2026: a clear "Hey Lamp" counts): in a busy room, a sure hearing at the
-/// line's start whose words open with a greeting and a word written for the
-/// lamp's name, set off ("Hey, Lynn. …", speech to text's "Hey Lamp"), is
-/// kept although `LAMP_NAME_NEAR` rules that word not the name
-/// ([`crate::attention::Attention::keep_greeted_stand_ins`]).
-pub const NAME_GREETED_STAND_IN_ENVIRONMENT: &str = "LAMP_NAME_GREETED_STAND_IN";
-
-/// [`NAME_GREETED_STAND_IN_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn greeted_stand_in_on() -> bool {
-    std::env::var(NAME_GREETED_STAND_IN_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// `on` exactly, off unless set (the product owner's first rule of 25 Nov
-/// 2026: a clear "Hey Lamp" counts): a hearing of the name at
-/// [`crate::attention::SURE_SCORE`] or more at the line's start stays its
-/// second sign though the line's first word, set off, is said to a person
-/// ("Hey, ma'am. …", speech to text's "Hey Lamp";
-/// [`crate::attention::Attention::keep_a_sure_start_past_a_person_word`]).
-pub const NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT: &str = "LAMP_NAME_SURE_OVER_A_PERSON_WORD";
-
-/// [`NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn sure_over_a_person_word_on() -> bool {
-    std::env::var(NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Where the worker reads whether a hearing of the lamp's name inside one
 /// line's sound stays with that line, never counting for the one begun
 /// after it (`on`, and nothing else;
@@ -1403,24 +1323,7 @@ pub const NAME_STAYS_ENVIRONMENT: &str = "LAMP_NAME_STAYS_IN_ITS_LINE";
 /// [`crate::attention::Attention::not_calling_on_a_repeat`], #3923).
 pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CALL";
 
-/// Whether the conversation's windows are measured to when a line began, not
-/// to its judging after it ended (`on`, and nothing else;
-/// [`worker::Heeding::measuring_windows_from_start`], #4594).
-pub const WINDOW_FROM_START_ENVIRONMENT: &str = "LAMP_WINDOW_FROM_START";
-
-/// In a busy room, the caller's own follow-up renews the call and is told
-/// it is theirs, the busy room's 15 s are measured to a line's start, a
-/// held question of the same speaker's is no one else's, and a slow tool or
-/// the round after it makes one wait sound (`LAMP_BUSY_FOLLOW_UP_RENEWS=on`,
-/// [`worker::Heeding::renewing_busy_follow_ups`], [`Engine::cueing_every_tool`], #7332).
-pub const BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT: &str = "LAMP_BUSY_FOLLOW_UP_RENEWS";
-
-/// With `LAMP_BUSY_FOLLOW_UP_RENEWS=on`, a follow-up no face was seen
-/// speaking renews the caller's call too (`LAMP_BUSY_NO_FACE_RENEWS=on`,
-/// [`worker::Heeding::renewing_no_face_follow_ups`], #7332).
-pub const BUSY_NO_FACE_RENEWS_ENVIRONMENT: &str = "LAMP_BUSY_NO_FACE_RENEWS";
-
-/// `on` exactly, off unless set: with [`BUSY_NO_FACE_RENEWS_ENVIRONMENT`], a
+/// `on` exactly, off unless set: with no face seen renewing a follow-up, a
 /// line no face was seen speaking is the caller's own follow-up only when
 /// the same-voice check found it in the conversation's own voice
 /// ([`worker::Heeding::renewing_no_face_follow_ups_by_voice`]). Else it is
@@ -1441,22 +1344,6 @@ pub const ROOM_HELD_TALK_ENVIRONMENT: &str = "LAMP_ROOM_HELD_TALK";
 /// `LAMP_NAME_LEARN_FIX` (`LAMP_RENAME_SHORT_YES=on`, #7419,
 /// [`held_rename::SHORT_YES_ENVIRONMENT`]).
 pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
-
-/// Where the worker reads whether the lamp's name at a line's start
-/// ([`crate::attention::NAME_AT_THE_START_US`]) is dated from the line's usual
-/// start, not its soft start's lead (`on`, and nothing else;
-/// [`crate::attention::Attention::date_the_start_from_the_usual_start`],
-/// #4226).
-pub const NAME_START_USUAL_ENVIRONMENT: &str = "LAMP_NAME_START_USUAL";
-
-/// Where the worker reads whether, with `LAMP_NAME_NEAR=on`, a line's first
-/// word said as a sentence of its own ("Lamp. I'm going out later. Do I
-/// need an umbrella?") is the lamp's name when lamp-name heard it near at
-/// the line's start, whatever the word was written as (`on`, and nothing
-/// else; [`a_sentence_of_its_own`], #5277). On lamp-52e6 on 4 Nov the
-/// owner's "Lamp. …", heard near at 0.67, had its first word written as
-/// one that doesn't sound like the name, and went unanswered.
-pub const NAME_AS_A_SENTENCE_ENVIRONMENT: &str = "LAMP_NAME_AS_A_SENTENCE";
 
 /// Where the worker reads whether a line that begins with the lamp's name,
 /// said to a face turned to the lamp, is always answered (#2191): `on`, and
@@ -1533,13 +1420,6 @@ pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "LAMP_JOIN_CUT_WORDS";
 /// `same_voice::CONFIRMS_ENVIRONMENT`, where the voice only confirms.
 pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
 
-/// Where the worker reads whether a busy room ends sooner (the first
-/// builder on Queue #1722, 04:00): `on`, and nothing else. A minute after
-/// the last talk when the lamp has not answered since, and a minute after
-/// its first answer since when it has (`room_told::RoomTold::end_busy_sooner`,
-/// `room_told::RoomTold::end_busy_once_answered`).
-pub const BUSY_ENDS_SOONER_ENVIRONMENT: &str = "LAMP_BUSY_ENDS_SOONER";
-
 /// Where the worker reads whether, in a busy room, the one the lamp answered
 /// goes on talking with it by their own voice or face for
 /// `worker::SAME_SPEAKER_CARRIES_FOR` after each answer, past a follow-up's
@@ -1553,13 +1433,6 @@ pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 /// `speaking_faces::not_theirs`). Off, only another face seen speaking it
 /// narrows it (reviewer-three's P1 and P2 on #3435).
 pub const PERSON_SCOPE_SEEN_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_SEEN";
-
-/// A known person's line no face was seen speaking, in their conversation
-/// going on with no other face in view, is carried as theirs, told from the
-/// conversation as it stood (#4339, [`Engine::carrying_conversations`]).
-/// Acts only with [`PERSON_SCOPE_SEEN_ENVIRONMENT`]; off, such a line is the
-/// room's.
-pub const CONVERSATION_CARRIES_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES";
 
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
 /// awaited after its say-back (#6749 C), the line answering it is carried
@@ -1579,26 +1452,6 @@ pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
 /// `on`, and nothing else; off, as before.
 pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line may save into
-/// the conversation's own scope: its `remember` runs as the carried person's
-/// and its exchange is journalled as theirs ([`Engine::saving_carried`],
-/// `ScopeLease::save_carried`). Reads, forgets and a yes stay refused. `on`,
-/// and nothing else; off, a carried line keeps nothing, as before.
-pub const CONVERSATION_CARRIED_SAVES_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIED_SAVES";
-
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a line carried in full as a
-/// known person's conversation is read and kept as theirs, as a lone known
-/// face's line is with [`PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT`]: recall,
-/// hits, the memory note, and its `remember` written in their scope at
-/// once, not held for a yes ([`Engine::reading_carried`],
-/// `ScopeLease::read_carried`). No forget of any kind, no correction, rule
-/// or yes runs on it (`ScopeLease::forgets_need_mouth`), and it is still
-/// never journalled or summarised. A line carried for a keep only stays as
-/// before. The memory owner's decision of 9 Nov, after lamp-06c1's S14 run
-/// (build 10824): every carried line refused its recall, so 11 of 14 asks
-/// failed though the facts were stored. `on`, and nothing else; off, a
-/// carried line is as before, byte for byte.
-pub const CONVERSATION_CARRIED_MEMORY_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIED_MEMORY";
 /// A line with no words of its own (a cough, a knock, a sound read as a
 /// line) that cut short a line a known person's own face was seen saying,
 /// and is carried for that person's conversation, answers those words in
@@ -1621,24 +1474,7 @@ pub const HELD_WORDS_SEEN_ENVIRONMENT: &str = "LAMP_HELD_WORDS_SEEN";
 /// another voice ([`Engine::scoping_by_one_face`]).
 pub const PERSON_SCOPE_ONE_FACE_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE";
 
-/// With [`PERSON_SCOPE_ONE_FACE_ENVIRONMENT`] acted on, a line its rule
-/// takes (their known face the one face in view through it, none seen
-/// speaking it, not carried, no other voice heard) is also told and read
-/// as the person's: recall, hits, the memory note, their thread and the
-/// carry it opens, and its exchange is journalled in their record (#5522;
-/// the memory owner's 16:43 "apply it" on #5385, read by the PM as saving
-/// and recall, not forgetting). No forget of any kind and no yes runs on
-/// such a line (`ScopeLease::forgets_need_mouth`), a single-item forget its
-/// keep reaches among them: forgetting still needs the mouth seen speaking
-/// (the memory owner, 16:49). The known risk, accepted with it: a guest off
-/// camera, the person's face silent and alone in view and no other voice
-/// heard, is told the person's memory. A second face, an unknown face,
-/// another voice or a carried line is as before. `on`, and nothing else;
-/// off, the one-face rule is as before, byte for byte
-/// ([`Engine::reading_by_one_face`]).
-pub const PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT: &str = "LAMP_PERSON_SCOPE_ONE_FACE_READS";
-
-/// With [`PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT`] (the voice's own copy
+/// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
 /// product since #8791): on a line its person's by their own
 /// known face alone in view, the mouth not seen saying it
@@ -1691,108 +1527,10 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// A known person's line narrowed to the room for want of a face seen
-/// speaking it is still *named* for its reply when no face at all was seen
-/// speaking it, their own known face was the one face in view through it by
-/// the one-face count (`SpeakingFaces::one_face_in_view`, the mouth not
-/// read), the line was not carried, and the one-face rule heard no other
-/// voice in the conversation ([`Engine::naming_by_one_face`],
-/// `speaking_faces::named_one_face`). Only the reply's name: its scope,
-/// memory, keeps, forgets and yes stay the room's, as with
-/// `speaking_faces::named_alone`. That rule also wants the mouth read
-/// speaking and seldom still, and the mouth read is not to be trusted: on
-/// lamp-220c the owner's face was in 17 looks and read speaking in none, and
-/// on lamp-06c1 (5 Nov 11:12, request 6) the test face alone in 11 of 11
-/// looks was read still in 6, so "what's my name?" was answered "I don't
-/// have a name for you". The memory owner's call (5 Nov): "this is too strict
-/// rule, can we change it to improve UX, since I think that the 'talking'
-/// detection is not trustable". The risk is the one they accepted for
-/// `LAMP_SECOND_MEMORY_HITS` on 4 Nov (a voice off camera while their face
-/// sits silent alone in view), here a smaller leak: their name only. Any
-/// sign of someone else wins. `on`, and nothing else; acts only with
-/// [`PERSON_SCOPE_SEEN_ENVIRONMENT`].
-pub const NAME_ONE_FACE_ENVIRONMENT: &str = "LAMP_SECOND_NAME_ONE_FACE";
-
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a silent face doesn't count
-/// (#4339, lamp-3e83, 30 Oct: the known face in all 30 looks of a line and
-/// none with it alone, so 4 lines carried of a conversation split in two):
-/// "no other face in view through it" becomes "no other face seen speaking
-/// it, and no other voice in the conversation"
-/// ([`Engine::carrying_past_silent`]). `on`, and nothing else; off, any
-/// other face in view keeps the line the room's, as before.
-pub const CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT: &str =
-    "LAMP_CONVERSATION_CARRIES_PAST_SILENT";
-
-/// With [`PERSON_SCOPE_SEEN_ENVIRONMENT`], a person's turn is also told the
-/// room's exchanges of the same conversation, marked as said in the room
-/// (#4339, `worker::ROOM_LINES_TOLD`,
-/// `thread::Thread::recent_with_room_lines`): room to person only, never
-/// another person's, never into the scope's running summary or talk note.
-/// `on`, and nothing else; off, each turn is told its own scope's, as
-/// before.
-pub const CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_ROOM_LINES_TOLD";
-
-/// A person's turn is also told the lines the lamp began itself (a written
-/// note: a skill's say such as a wellbeing nudge, a reminder, task news),
-/// kept as the room's and said aloud, within the chat's window and whenever
-/// said (#9364, `worker::LAMP_LINES_TOLD`,
-/// `thread::RoomTold::lamps`), marked as said in the room: "what did you
-/// just say?" after one. Never another person's own lines. `on`, and
-/// nothing else; off, as before.
-pub const CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_LAMP_LINES_TOLD";
-
-/// The functions a turn ran are kept with its exchange in the thread, and a
-/// later turn's chat is told them before the lamp's words of that turn
-/// (`worker::HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]): an earlier
-/// action is not shown to the model as an ask answered in words alone.
-/// `on`, and nothing else; off, the history is the words only, as before.
-pub const HISTORY_KEEPS_CALLS_ENVIRONMENT: &str = "LAMP_HISTORY_KEEPS_CALLS";
-
-/// With `LAMP_CONVERSATION_SUMMARY`, the exchanges a stored running note
-/// holds are told in it alone, not again as the thread's lines and the
-/// chat's history (#6218, `worker::HISTORY_AFTER_NOTE`,
-/// `thread::Thread::folded`): only once a job that gave them had its note
-/// kept, and only to a turn told that note. `on`, and nothing else; off,
-/// every exchange is told as before.
-pub const HISTORY_AFTER_NOTE_ENVIRONMENT: &str = "LAMP_HISTORY_AFTER_NOTE";
-
-/// Each recent exchange is told to the chat once: as a history message,
-/// and no longer again in the thread's text of the same request
-/// (`worker::HISTORY_SAID_ONCE`,
-/// `thread::Thread::recall_for_leaving_out`, #6218: a long talk's prompt
-/// near 14k tokens had each of its last twelve exchanges twice). `on`, and
-/// nothing else; off, the thread's text is told whole, as before.
-pub const HISTORY_SAID_ONCE_ENVIRONMENT: &str = "LAMP_HISTORY_SAID_ONCE";
-
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line keeps the
-/// memory writer's conversation of the person it is carried for going
-/// (`remember::carried_line`, `DaysJob::Touch`): never journalled or stored
-/// as theirs, it counts only as their talk going on, so a run of carried
-/// lines longer than the 45 s idle gap no longer cuts the talk and drops
-/// its earlier piece (lamp-06c1, 5 Nov). `on`, and nothing else; off, a
-/// carried line touches nothing, as before.
-pub const CARRIED_LINES_KEEP_TALK_ENVIRONMENT: &str = "LAMP_CARRIED_LINES_KEEP_TALK";
-
-/// [`CARRIED_LINES_KEEP_TALK_ENVIRONMENT`] on, read once from the
-/// environment ([`carried_lines_keep_talk_from`]).
-pub(crate) fn carried_lines_keep_talk() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| carried_lines_keep_talk_from(|name| std::env::var(name).ok()))
-}
-
-/// [`CARRIED_LINES_KEEP_TALK_ENVIRONMENT`] as `var` gives it: on only for
-/// exactly `on`; unset or anything else, off.
-pub(crate) fn carried_lines_keep_talk_from(var: impl Fn(&str) -> Option<String>) -> bool {
-    var(CARRIED_LINES_KEEP_TALK_ENVIRONMENT).as_deref() == Some("on")
-}
-
-/// [`CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT`] on, with the carry and
-/// the scope by sight it acts beside.
-pub(crate) fn carries_past_silent_from_environment() -> bool {
-    let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
-    on(PERSON_SCOPE_SEEN_ENVIRONMENT)
-        && on(CONVERSATION_CARRIES_ENVIRONMENT)
-        && on(CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT)
+/// With the carry, a silent face doesn't count (#4339): only beside the
+/// scoping by sight it acts with.
+pub(crate) fn carries_past_silent() -> bool {
+    std::env::var(PERSON_SCOPE_SEEN_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// What each call of a round is answered when the person's words named an
@@ -2364,6 +2102,10 @@ pub type Hearing = Arc<dyn Fn(u64, Heard<'_>) + Send + Sync>;
 /// when it was said: from its first sound read to its last, by the lamp's
 /// monotonic clock ([`Engine::telling_lines_heard`]).
 pub type LineHeard = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
+/// Told each spoken line's speech by the coordinator's detector, by its
+/// request, before its End ([`Engine::telling_lines_voiced`],
+/// the same caller).
+pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// Told each spoken line's words as soon as its speech to text has written
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
@@ -2718,6 +2460,8 @@ struct Shared {
     /// Told each line's span once it ends, words or none
     /// ([`Engine::telling_lines_heard`]).
     line_heard: Option<LineHeard>,
+    /// Told each line's speech ([`Engine::telling_lines_voiced`]).
+    line_voiced: Option<LineVoiced>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
     asked: Option<Asked>,
@@ -3319,7 +3063,7 @@ struct Shared {
     /// (`LAMP_SECOND_NAME_ONE_FACE`, [`Engine::naming_by_one_face`]).
     name_one_face: bool,
     /// Each function a turn ran and nothing refused, handed on by request
-    /// (`LAMP_HISTORY_KEEPS_CALLS`, [`Engine::keeping_calls`]); none, off.
+    /// ([`Engine::keeping_calls`]); none, nothing kept (a test's engine).
     keeps_calls: Option<CallsKept>,
     /// With [`Self::scope_seen`], the known person's own voice confirms a
     /// line as seen said by them (`LAMP_SAME_VOICE_CONFIRMS`,
@@ -6384,6 +6128,7 @@ impl Engine {
                 resend: None,
                 hearing: None,
                 line_heard: None,
+                line_voiced: None,
                 words_back: None,
                 asked: None,
                 sound_carries: None,
@@ -7350,13 +7095,13 @@ impl Engine {
     }
 
     /// The functions a turn runs are kept with its exchange in this
-    /// process's thread (`LAMP_HISTORY_KEEPS_CALLS=on`,
-    /// [`crate::thread::Thread::called`]), for a later turn's history. Only
+    /// process's thread ([`crate::thread::Thread::called`]), for a later
+    /// turn's history. Only
     /// a call that ran and did not answer with an error or a keep not kept:
     /// never one declined, held, refused, or of a reminder or an add-on's
     /// quoted line, which are never run.
-    pub fn keeping_calls(self, on: bool) -> Self {
-        self.keeping_calls_by(on.then(|| -> CallsKept {
+    pub fn keeping_calls(self) -> Self {
+        self.keeping_calls_by(Some::<CallsKept>({
             Arc::new(
                 |request: u64,
                  name: &str,
@@ -8091,7 +7836,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_SAID_ONCE=on` ([`SAID_ONCE_ENVIRONMENT`]): a round that
+    /// A round that
     /// said words before its calls ("A minute, starting now." with
     /// `set_timer`) tells the next round, after the calls' results, that the
     /// person heard them ([`said_once_note`]), so it adds only what is new,
@@ -8150,7 +7895,7 @@ impl Engine {
         self
     }
 
-    /// `LAMP_SECOND_SPEECH_TAGS=on` ([`SPEECH_TAGS_ENVIRONMENT`]): `Some`, each
+    /// Speech tags (#2901): `Some`, each
     /// piece of a reply goes through [`speech_tags::Tags`]: the voice is given
     /// one listed tag a reply at most, only when it reads them (`true`), and
     /// the lamp's words none. `None`, pieces are as written. Before any
@@ -8751,6 +8496,16 @@ impl Engine {
     pub fn telling_lines_heard(mut self, heard: LineHeard) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.line_heard = Some(heard);
+        }
+        self
+    }
+
+    /// Each line's speech by the coordinator's detector
+    /// (`ProviderInput::Voiced`, sent only with the one simple rule) is
+    /// told to `voiced` before its End. Before any turn only.
+    pub fn telling_lines_voiced(mut self, voiced: LineVoiced) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.line_voiced = Some(voiced);
         }
         self
     }
@@ -10253,6 +10008,28 @@ impl Engine {
             ProviderInput::Called { request, .. } => {
                 if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request) {
                     turn.marks.called.store(true, Ordering::Release);
+                }
+            }
+            // The line's speech (the same caller), before its End and
+            // so before the rule judges it.
+            ProviderInput::Voiced {
+                request,
+                blocks,
+                span_ms,
+                median,
+                upper_tenth,
+                ..
+            } => {
+                if let Some(voiced) = &self.shared.line_voiced {
+                    voiced(
+                        request,
+                        same_caller::Voiced {
+                            blocks,
+                            span_ms,
+                            median,
+                            upper_tenth,
+                        },
+                    );
                 }
             }
             // Setup controls require the exact capture span and both current
@@ -12262,13 +12039,37 @@ async fn spoken(
                 words
             }
             None => {
-                if let Some(words) = line_words.as_deref() {
-                    eprintln!(
-                        "lamp-voice second: request {request}: its final words came back empty; its {} words on the way are thrown away (#6840)",
-                        words.split_whitespace().count()
+                // A line lamp-name heard called at its start keeps them: the
+                // person said "Hey Lamp" to it, and words a little off are
+                // better than no answer at all (#9697, lamp-dbda on 11 Dec:
+                // 9 called lines with their final words empty were held
+                // silent in an office of people talking, against 2
+                // answered). Any other line throws them away, as before.
+                let window = said.lock().map_or((0, 0), |said| *said);
+                let clear = !marks.over_the_lamps_voice
+                    && !own_echo::in_the_tail(
+                        window.0,
+                        shared.said_until_us.load(Ordering::Relaxed),
                     );
+                let called = called_at_its_start(shared.name_in_line.as_ref(), window, clear);
+                match (called, line_words.as_deref()) {
+                    (Some(score), Some(words)) if !words.trim().is_empty() => {
+                        eprintln!(
+                            "lamp-voice second: request {request}: its final words came back empty; its {} words on the way go to it: lamp-name heard it called at its start at {score:.3} (#9697)",
+                            words.split_whitespace().count()
+                        );
+                        words.to_owned()
+                    }
+                    _ => {
+                        if let Some(words) = line_words.as_deref() {
+                            eprintln!(
+                                "lamp-voice second: request {request}: its final words came back empty; its {} words on the way are thrown away (#6840)",
+                                words.split_whitespace().count()
+                            );
+                        }
+                        text
+                    }
                 }
-                text
             }
         }
     } else {
@@ -15331,10 +15132,6 @@ async fn answered_if_declined(
     .await;
 }
 
-/// Where the worker reads [`Engine::keeping_a_listener_ready`]: `on`, and
-/// nothing else.
-pub const STT_WARM_ENVIRONMENT: &str = "LAMP_SECOND_STT_WARM";
-
 /// How long a listener kept for the next line is kept: a conversation's
 /// lines come seconds apart, and after this the lamp keeps nothing open
 /// (#1712, the first builder at 00:31: "at most a few minutes").
@@ -16754,10 +16551,6 @@ pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
 /// else.
 pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
 
-/// Where the worker reads [`Engine::judging_call_words`]: `on`, and nothing
-/// else.
-pub const CALL_WORDS_OVER_WAIT_ENVIRONMENT: &str = "LAMP_CALL_WORDS_OVER_WAIT";
-
 /// Where the worker reads whether, right after a start, a line's room not
 /// yet known only for want of history is taken as quiet for a join when the
 /// ears show it is ([`worker::Heeding::showing_the_first_seconds_quiet`]):
@@ -16771,10 +16564,6 @@ pub const OWN_ECHO_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO";
 /// Where the worker reads [`own_echo::CUT_END_ENVIRONMENT`] (#8570): `on`,
 /// and nothing else.
 pub const OWN_ECHO_CUT_END_ENVIRONMENT: &str = own_echo::CUT_END_ENVIRONMENT;
-
-/// The known person's name told to the model each turn, as the Live route
-/// tells it (#2539, the forgotten name): `on`, and nothing else.
-pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
 
 /// Round 1 of a spoken turn's chat begun on the line's early words
 /// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02: the route's
@@ -17132,6 +16921,22 @@ fn words_on_the_way(text: &str, interim: Option<String>, over: bool) -> Option<S
 /// [`crate::services::plain_no`]). None otherwise, so nothing changes with
 /// no answer awaited (#6840), and other words anywhere in the line keep it
 /// from being an answer (Heron's P2 on #6992).
+/// The score lamp-name heard the lamp's name at, at the start of the line
+/// `window` (from [`crate::attention::NAME_BEFORE_US`] before it began to
+/// [`crate::attention::HEY_AT_THE_START_US`] after, the reach of "Hey Lamp"
+/// at a line's start), when at least [`crate::called::LEAST_SCORE`]; none
+/// for a line not begun clear of the lamp's own voice (`clear`), whose
+/// hearing may be the lamp's own words, or with no hearings to read.
+fn called_at_its_start(
+    best: Option<&wordless_call::BestHeard>,
+    window: (u64, u64),
+    clear: bool,
+) -> Option<f32> {
+    let best = best.filter(|_| clear)?;
+    best((window.0, window.0 + crate::attention::HEY_AT_THE_START_US))
+        .filter(|score| *score >= crate::called::LEAST_SCORE)
+}
+
 fn answer_on_the_way(text: &str, line: Option<String>, awaited: bool) -> Option<String> {
     line.filter(|words| {
         awaited
@@ -24176,7 +23981,7 @@ async fn answer(
                                 without_kept_calls(&messages[..asked_at])
                         {
                             eprintln!(
-                                "lamp-voice second: request {request} the chat refused the history's {dropped} kept call message(s) ({status}); asked again without them (LAMP_HISTORY_KEEPS_CALLS)"
+                                "lamp-voice second: request {request} the chat refused the history's {dropped} kept call message(s) ({status}); asked again without them"
                             );
                             messages.splice(..asked_at, without);
                             asked_at -= dropped;
