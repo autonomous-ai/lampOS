@@ -14,7 +14,6 @@ fn checked(on: bool) -> Options {
         holding_answer: false,
         tools: crate::tools::Settings::default(),
         attention: Some(quiet),
-        name_signal: false,
         sounds_checked: on,
         ask_unclear: false,
         name_in_passing_ignored: false,

@@ -79,7 +79,6 @@ impl Desk {
                 ..Default::default()
             },
             attention: None,
-            name_signal: false,
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
