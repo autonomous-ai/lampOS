@@ -7,7 +7,7 @@
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
 # 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`. For the lamp's camera, microphone
-# and speaker, open the link it prints in your browser.
+# and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 set -euo pipefail
 repo=autonomous-ai/lampOS
 
@@ -69,7 +69,15 @@ tar -C "$cache/bin" -xzf "$bundle"
 mkdir -p -m 700 "$HOME/.lampsim"
 kit=--kit
 page=--page # the browser as the lamp's camera, microphone and speaker; lamp-sim prints its link
-for option in "$@"; do case $option in --kit | --kit=*) kit= ;; --page | --page=* | --page-audio | --microphone | --camera | --camera=*) page= ;; esac; done
+for _ in "$@"; do
+  option=$1; shift
+  case $option in
+    --no-page) page=; continue ;; # this script's own, not lamp-sim's
+    --kit | --kit=*) kit= ;;
+    --page | --page=* | --page-audio | --microphone | --camera | --camera=*) page= ;;
+  esac
+  set -- "$@" "$option"
+done
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
 exec "$cache/bin/$name/lamp-sim" run "$HOME/.lampsim/native" ${kit:+"$kit"} ${page:+"$page"} "$@"
 }
