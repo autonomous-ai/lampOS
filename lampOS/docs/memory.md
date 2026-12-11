@@ -3691,8 +3691,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     same answers).
 
 - **Recall's other words** (#9773, `LAMP_MEMORY_RECALL_ALSO=on`, `lamp-voice`
-  only, off unless set; in no product unit until a ROW at its head passes; the
-  second route's worker). A question in other words than the kept line ("breakfast"
+  only, off unless set; on in the product's `lamp-voice.service` after its ROW
+  PASS on art 1208m against its minus arm; the second route's worker). A question in other words than the kept line ("breakfast"
   for "porridge with honey") found nothing, among the never-found owner refs
   in the 30-day run of 8 Dec. With the switch, `recall` takes an optional
   `also`, 2 or 3 other words or short phrasings for the same thing, filled by
@@ -3710,7 +3710,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   a count. A known person's recall with #9681's fusion (`LAMP_MEMORY_RECALL_FUSED`,
   on in the product) fuses that merged list, `also` hits in it, with meaning and
   names lists that read the query alone, and fusion's order replaces the
-  match-count order.
+  match-count order; with lamp-memory's `LAMP_MEMORY_FUSED_INTERLEAVE` (on in
+  the product) its re-rank counts the other words' matches as the query's too.
   The memory needs no switch: a request without `also`, or with an empty one, is answered as before. An older
   memory refuses the field (`deny_unknown_fields`) with `bad_request`, and the
   voice asks once more without it, as for `stem` (`send_with_stem`). Pre-turn hits are unchanged. Off, the function and
