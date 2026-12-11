@@ -61,9 +61,10 @@ struct Kept {
     late: AtomicU8,
     /// The line whose rule waits on its second read now ([`Ruler::settle`]).
     waiting: Mutex<Option<Waiting>>,
-    /// A line given up for a newer one while its rule waited, whose rule
-    /// finishes on its own ([`Ruler::turn_dropped`]).
-    finishing: Mutex<Option<u64>>,
+    /// Lines given up for a newer one while their rule waited, whose rule
+    /// finishes on its own ([`Ruler::turn_dropped`]): a few at most, each
+    /// for its read's 3 s.
+    finishing: Mutex<Vec<u64>>,
     /// Calls such lines made, for the line after them
     /// ([`Ruler::take_dropped`]): when each line began, and its score. The
     /// newest [`DROPPED_KEPT`].
@@ -157,7 +158,7 @@ impl Ruler {
                 private: AtomicBool::new(false),
                 late: AtomicU8::new(0),
                 waiting: Mutex::new(None),
-                finishing: Mutex::new(None),
+                finishing: Mutex::new(Vec::new()),
                 dropped: Mutex::new(Vec::new()),
             }),
             stop: Arc::new(AtomicBool::new(false)),
@@ -267,8 +268,8 @@ impl Ruler {
     /// ([`Self::turn_dropped`]) through `through` makes no call either.
     pub fn retire(&self, through: u64) {
         held(&self.kept.waiting).take_if(|waiting| waiting.request <= through);
-        held(&self.kept.finishing).take_if(|request| *request <= through);
-        self.end_through(through, None);
+        held(&self.kept.finishing).retain(|request| *request > through);
+        self.end_through(through, &[]);
     }
 
     /// A newer line took the turns through `through` over (its start, or
@@ -277,14 +278,9 @@ impl Ruler {
     /// finish on its own ([`Self::turn_dropped`]), and so does a line whose
     /// rule is finishing.
     pub fn retire_for_a_newer_line(&self, through: u64) {
-        let keep = held(&self.kept.finishing)
-            .filter(|request| *request <= through)
-            .or_else(|| {
-                held(&self.kept.waiting)
-                    .map(|waiting| waiting.request)
-                    .filter(|request| *request <= through)
-            });
-        self.end_through(through, keep);
+        let mut keep = held(&self.kept.finishing).clone();
+        keep.extend(held(&self.kept.waiting).map(|waiting| waiting.request));
+        self.end_through(through, &keep);
     }
 
     /// `request`'s turn is dropped: given up for a newer line, or after a
@@ -300,8 +296,12 @@ impl Ruler {
         let runtime = tokio::runtime::Handle::try_current();
         match (waiting, runtime) {
             (Some(waiting), Ok(runtime)) if !self.kept.private.load(Ordering::SeqCst) => {
-                *held(&self.kept.finishing) = Some(request);
-                self.end_through(request, Some(request));
+                let keep = {
+                    let mut finishing = held(&self.kept.finishing);
+                    finishing.push(request);
+                    finishing.clone()
+                };
+                self.end_through(request, &keep);
                 let view = Self {
                     kept: Arc::clone(&self.kept),
                     stop: Arc::clone(&self.stop),
@@ -325,9 +325,14 @@ impl Ruler {
         } = waiting;
         self.settle_on(request, began_us, line).await;
         let ruling = self.rule_on(request, began_us, line);
-        let still = held(&self.kept.finishing)
-            .take_if(|finishing| *finishing == request)
-            .is_some();
+        // Still finishing, unless a stop, a mute or a privacy change took it
+        // meanwhile; the others still finishing keep their reads.
+        let (still, others) = {
+            let mut finishing = held(&self.kept.finishing);
+            let still = finishing.contains(&request);
+            finishing.retain(|other| *other != request);
+            (still, finishing.clone())
+        };
         let call = ruling
             .and_then(|(score, ruling)| ruling.ok().map(|path| (score, path)))
             .filter(|_| still);
@@ -338,7 +343,7 @@ impl Ruler {
             let over = dropped.len().saturating_sub(DROPPED_KEPT);
             dropped.drain(..over);
         }
-        self.end_through(request, None);
+        self.end_through(request, &others);
     }
 
     /// Calls of lines given up while their rule waited, not yet taken:
@@ -349,12 +354,12 @@ impl Ruler {
         std::mem::take(&mut *held(&self.kept.dropped))
     }
 
-    /// The turns through `through` but `keep` are retired: their sound and
-    /// reads end.
-    fn end_through(&self, through: u64, keep: Option<u64>) {
+    /// The turns through `through` but those in `keep` are retired: their
+    /// sound and reads end.
+    fn end_through(&self, through: u64, keep: &[u64]) {
         self.ruled().retire_but(through, keep);
         held(&self.kept.jobs).retain(|job| {
-            let ends = job.request <= through && Some(job.request) != keep;
+            let ends = job.request <= through && !keep.contains(&job.request);
             if ends {
                 job.end();
             }
@@ -366,7 +371,7 @@ impl Ruler {
     /// the voice's end.
     fn retire_all(&self) {
         held(&self.kept.waiting).take();
-        held(&self.kept.finishing).take();
+        held(&self.kept.finishing).clear();
         self.ruled().retire_all();
         for job in self
             .kept
@@ -1044,6 +1049,44 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1_000)).await;
         assert_eq!(ruler.take_dropped(), vec![(10_000_000, 0.62)]);
         assert!(ruler.take_dropped().is_empty());
+        assert_eq!(ruler.missed(), (0, 0));
+    }
+
+    /// Two lines given up within the 3 s (Reviewer 1's P3 on #10288): the
+    /// second's finish neither takes the first's place nor ends its read,
+    /// and each keeps its own call.
+    #[tokio::test(start_paused = true)]
+    async fn two_lines_given_up_within_the_wait_each_keep_their_call() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
+        let listen = fake(Some("Hey Lamp."), 1_000, &taken);
+        line(&ruler, &listen, 0.62, "Halem, what time is it?");
+        let settling = tokio::spawn({
+            let ruler = Arc::clone(&ruler);
+            async move { ruler.settle(7, 10_000_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        ruler.retire_for_a_newer_line(7);
+        settling.abort();
+        ruler.turn_dropped(7);
+        // The next line, 3 s on, as the first.
+        ruler.step(13_500_000, 0.35);
+        ruler.step(13_580_000, 0.62);
+        ruler.sound_heard_by(&listen, 8, &vec![3; 16_000 * 18 / 10], 14_500_000);
+        ruler.words(8, "Halem, what time is it?");
+        let settling = tokio::spawn({
+            let ruler = Arc::clone(&ruler);
+            async move { ruler.settle(8, 13_000_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        ruler.retire_for_a_newer_line(8);
+        settling.abort();
+        ruler.turn_dropped(8);
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        assert_eq!(
+            ruler.take_dropped(),
+            vec![(10_000_000, 0.62), (13_000_000, 0.62)]
+        );
         assert_eq!(ruler.missed(), (0, 0));
     }
 
