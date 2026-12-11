@@ -88,9 +88,15 @@ case ${AB_ARM:-9861} in
     AB_RUN=48536491169 AB_ART_ID=16402042298
     ART_PIN=d061a5e2e3140fa865349bb094f94e802ac5746f519042787159aee374b0a29d
     AB_B=( "lamp-voice d31e6f4300a4f4a907ae9b75ecb26dacdcbecb08e557749744d32a5ad6cca1a4 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # 10141 (11 Dec, the Lead 09:4x): #10141 (a called name held with the look keeps the call's 15 s carry by day) on 9941b's
+  # tree, branch seventh/test-10141-on-19145; same switches as 9941b. #10141's ROW: scene B's O1s; run with SCENES=B.
+  10141) AB_PR=10141 AB_HEAD=297cec38e833c0d52b4ac6b2067a12f9fbdcb4e7 AB_BUILD=19145
+    AB_RUN=48704730181 AB_ART_ID=16483773363
+    ART_PIN=7b8cfa6f713da1ca5f6c1405745ef0f26d132086dfed091d31dc7ad20f5e5559
+    AB_B=( "lamp-voice 721fa1556f706b6c994099b47958a2b0f75992326fdd2275a5931a5eb31e31d1 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
