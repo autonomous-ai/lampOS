@@ -159,16 +159,17 @@ keeps. Besides each step's result it records:
   1 Dec it chose `pulses` for any quick tapper, and a
   pad dropping out 0.3-0.4 s under a hand then read a held hand as taps: no
   stroke and no 3 s hold to sleep (lamp-7271, #1700). In the touch window,
-  hold each pad still for 3 s: one tapped only is recorded as `not held`. When
-  the touches were counted during servo calibration there is no touch window,
-  so the dropouts are `not measured` and every pad reads `level`. A lamp
-  already through the
-  factory shows its mode with `jq .head_rest
+  hold each pad still for 3 s: a gap is a dropout only once the pad has been
+  held 0.5 s, and one only tapped, or never held 1.5 s, is recorded as `not held`
+  (touches 0.15 s apart or less are one hold, as lamp-controls takes them).
+  When the touches were counted during servo calibration there is no touch
+  window, so the dropouts are `not measured` and every pad reads `level`. A
+  lamp already through the factory shows its mode with `jq .head_rest
   /etc/lampOS/controls/controls-pins.json`; `pulses` there is worth a re-run.
 
 - `RESULT_UNSET`, `RESULT_SELFTEST`: `RUNNING` from the run's start, then
-  `PASS` or `FAIL: <why>`. A run stopped before its end stays `RUNNING`, and is
-  sent as a fail.
+  `PASS` or `FAIL: <why>`. A run stopped before its end stays `RUNNING`:
+  `systemctl stop` sends it as a fail, a power cut sends nothing.
 
 At the end of every `unset` and `selftest` run, pass or fail (and before a
 reset, while the lamp is still online), `device-tests.sh` sends the whole
