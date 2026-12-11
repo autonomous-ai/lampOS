@@ -127,8 +127,13 @@ def main():
             if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in held:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
+    levels = ["alsactl", "-f", "/run/mics-codec.state"]     # a failed run leaves the codec as it was
+    subprocess.run(levels + ["store", ONBOARD], check=False, capture_output=True)
     try:
         one, two = pick(cards(), analog_ok=os.path.exists(ANALOG_OK), dac_lost=os.environ.get("DAC_LOST") == "yes")
+    except SystemExit:
+        subprocess.run(levels + ["restore", ONBOARD], check=False, capture_output=True)
+        raise
     finally:
         for u in reversed(held):
             subprocess.run([SYSTEMCTL, "start", u], check=False)
