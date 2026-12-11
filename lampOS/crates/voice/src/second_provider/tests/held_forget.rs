@@ -3235,8 +3235,8 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
 }
 
 /// Unset, `LAMP_ONE_FACE_FORGETS_ON_YES` is off: the product leaves it unset
-/// until the merged all-on memory corpus shows a gain with
-/// 0 privacy leaks (the lead, 5 Dec).
+/// until its own row leg (#9303; the lead's 5 Dec condition, a gain with
+/// 0 privacy leaks, is met, but it was in neither kit's ON arm).
 #[test]
 fn one_face_forgets_on_yes_unset_is_off() {
     assert!(
