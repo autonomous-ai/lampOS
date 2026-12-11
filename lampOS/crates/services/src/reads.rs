@@ -24,7 +24,7 @@ pub const QUERY_MOST: usize = 300;
 /// The longest GraphQL query taken.
 pub const GRAPHQL_MOST: usize = 4_000;
 /// How far back a calendar search by words looks
-/// (`LAMP_CALENDAR_EVENT_SEARCH`, tracker row C132): a day, so an event
+/// (tracker row C132): a day, so an event
 /// earlier today, or last night's, can still be moved or cancelled.
 pub const EVENT_SEARCH_BACK_SECS: i64 = 86_400;
 /// How far on from its start a calendar search by words looks: 90 days,
@@ -217,7 +217,7 @@ pub fn rfc3339_secs(time: &str) -> Option<i64> {
     Some(days * 86_400 + hour * 3_600 + minute * 60 + second - east)
 }
 
-/// A calendar search's window (`LAMP_CALENDAR_EVENT_SEARCH`): from the
+/// A calendar search's window: from the
 /// asked start, or now, never more than [`EVENT_SEARCH_BACK_SECS`] ago, to
 /// the asked end, at most [`EVENT_SEARCH_AHEAD_SECS`] after that start.
 fn event_search_window(
@@ -344,8 +344,7 @@ pub const WHATS: &[(&str, &str)] = &[
     ("facebook", "page, posts {count}"),
 ];
 
-/// `service_read`'s `query` field with a calendar search by words
-/// (`LAMP_CALENDAR_EVENT_SEARCH`): the read's own description has no room
+/// `service_read`'s `query` field with a calendar search by words: the read's own description has no room
 /// for it within its 1,024 bytes, so Calendar's [`WHATS`] line stays.
 pub const CALENDAR_SEARCH_QUERY: &str = "Search words, or a number to find; for gmail as its own search takes them. For google_calendar events, the person's words for the one event to move or cancel, found a day back to 90 days on.";
 
@@ -478,23 +477,10 @@ fn mail_id<'a>(args: &'a Value, what: &str, entry: &Entry) -> Result<&'a str, St
     Ok(id)
 }
 
-/// How `what` is read from `code`, for `entry`'s account, at `now`, with
-/// no calendar search by words ([`plan_with`]).
+/// How `what` is read from `code`, for `entry`'s account, at `now`. A Google
+/// Calendar `events` read with a `query` searches by the person's words over
+/// a bounded window (tracker row C132).
 pub fn plan(code: &str, args: &Value, entry: &Entry, now: i64) -> Result<Plan, String> {
-    plan_with(code, args, entry, now, false)
-}
-
-/// [`plan`], a Google Calendar `events` read with a `query` searching by
-/// the person's words over a bounded window when `event_search`
-/// (`LAMP_CALENDAR_EVENT_SEARCH`, tracker row C132); without it a `query`
-/// changes nothing.
-pub fn plan_with(
-    code: &str,
-    args: &Value,
-    entry: &Entry,
-    now: i64,
-    event_search: bool,
-) -> Result<Plan, String> {
     let service = catalog::service(code).ok_or("the lamp doesn't know that service")?;
     if let Some(why) = never_read(code) {
         return Err(why.into());
@@ -562,7 +548,7 @@ pub fn plan_with(
             // found by them, within a bounded window, where the next events
             // from now would never list it.
             let searched = match text(args, "query") {
-                Some(_) if event_search => Some(words(args, "query", what)?),
+                Some(_) => Some(words(args, "query", what)?),
                 _ => None,
             };
             let (from, to) = match searched {
@@ -1403,17 +1389,16 @@ mod tests {
         }
     }
 
-    /// Tracker row C132: with `LAMP_CALENDAR_EVENT_SEARCH` on, a calendar
+    /// Tracker row C132: a calendar
     /// read may carry the person's words, so an event from an earlier
     /// conversation is found among weeks of others; its window is bounded,
-    /// a day back and at most 90 days on. Off, the words change nothing.
+    /// a day back and at most 90 days on.
     #[test]
-    fn a_calendar_search_by_words_reads_a_bounded_window_only_with_its_switch() {
+    fn a_calendar_search_by_words_reads_a_bounded_window() {
         const DAY: i64 = 86_400;
         let now = 1_794_000_000;
-        let pairs = |args: Value, search: bool| -> Vec<(String, String)> {
-            let (_, url, _) =
-                http(plan_with("google_calendar", &args, &entry(), now, search).unwrap());
+        let pairs = |args: Value| -> Vec<(String, String)> {
+            let (_, url, _) = http(plan("google_calendar", &args, &entry(), now).unwrap());
             reqwest::Url::parse(&url)
                 .unwrap()
                 .query_pairs()
@@ -1426,8 +1411,8 @@ mod tests {
                 .find(|(k, _)| k == key)
                 .map(|(_, value)| value.clone())
         };
-        // On: the words as Calendar's own search, from now, 90 days on.
-        let searched = pairs(json!({"what":"events","query":"dentist"}), true);
+        // The words as Calendar's own search, from now, 90 days on.
+        let searched = pairs(json!({"what":"events","query":"dentist"}));
         assert_eq!(value(&searched, "q").as_deref(), Some("dentist"));
         assert_eq!(value(&searched, "timeMin"), Some(rfc3339(now)));
         assert_eq!(
@@ -1438,22 +1423,16 @@ mod tests {
         assert_eq!(EVENT_SEARCH_BACK_SECS, DAY);
         // A wider window is cut: its start to a day ago, its end to 90 days
         // after that start.
-        let wide = pairs(
-            json!({"what":"events","query":"dentist",
-                "from": rfc3339(now - 30 * DAY), "to": rfc3339(now + 400 * DAY)}),
-            true,
-        );
+        let wide = pairs(json!({"what":"events","query":"dentist",
+                "from": rfc3339(now - 30 * DAY), "to": rfc3339(now + 400 * DAY)}));
         assert_eq!(value(&wide, "timeMin"), Some(rfc3339(now - DAY)));
         assert_eq!(
             value(&wide, "timeMax"),
             Some(rfc3339(now - DAY + EVENT_SEARCH_AHEAD_SECS))
         );
         // One inside it is kept, as the lamp's own offset gives it.
-        let inside = pairs(
-            json!({"what":"events","query":"dentist",
-                "from":"2026-11-20T09:00:00+07:00","to":"2026-11-21T09:00:00+07:00"}),
-            true,
-        );
+        let inside = pairs(json!({"what":"events","query":"dentist",
+                "from":"2026-11-20T09:00:00+07:00","to":"2026-11-21T09:00:00+07:00"}));
         assert_eq!(
             value(&inside, "timeMin").as_deref(),
             Some("2026-11-20T02:00:00Z")
@@ -1464,7 +1443,7 @@ mod tests {
         );
         // Words too long, or more than a line, and an end before the start,
         // are refused before Calendar is asked.
-        let refused = |args: Value| plan_with("google_calendar", &args, &entry(), now, true);
+        let refused = |args: Value| plan("google_calendar", &args, &entry(), now);
         assert!(refused(json!({"what":"events","query":"a".repeat(QUERY_MOST + 1)})).is_err());
         assert!(refused(json!({"what":"events","query":"den\ntist"})).is_err());
         assert!(
@@ -1472,32 +1451,10 @@ mod tests {
                 "from": rfc3339(now + DAY), "to": rfc3339(now)}))
             .is_err()
         );
-        // With no words, the read is as it always was, switch on or off.
-        for search in [true, false] {
-            let listed = pairs(json!({"what":"events"}), search);
-            assert_eq!(value(&listed, "q"), None);
-            assert_eq!(value(&listed, "timeMax"), None);
-        }
-        // Off, the words change nothing: today's read, and `plan` is off.
-        let off = pairs(json!({"what":"events","query":"dentist"}), false);
-        assert_eq!(value(&off, "q"), None, "{off:?}");
-        assert_eq!(value(&off, "timeMax"), None);
-        assert_eq!(value(&off, "timeMin"), Some(rfc3339(now)));
-        assert_eq!(
-            plan(
-                "google_calendar",
-                &json!({"what":"events","query":"dentist"}),
-                &entry(),
-                now
-            ),
-            plan_with(
-                "google_calendar",
-                &json!({"what":"events","query":"dentist"}),
-                &entry(),
-                now,
-                false
-            )
-        );
+        // With no words, the read is as it always was.
+        let listed = pairs(json!({"what":"events"}));
+        assert_eq!(value(&listed, "q"), None);
+        assert_eq!(value(&listed, "timeMax"), None);
     }
 
     #[test]

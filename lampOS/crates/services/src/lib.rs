@@ -9,8 +9,8 @@
 //! (`set`, `remove`, `wipe`, `list`), and a tools folder for the voice
 //! (`tools.json` and `call.sock`), which only `lamp-voice.service` may call
 //! (and, with `LAMP_SKILL_READS=on`, `lamp-skills.service`, for reads alone).
-//! Reads go through an allow-list per service; writes are behind their own
-//! switch (`LAMP_SERVICES_WRITE=on`) and two phases: a full read-back first,
+//! Reads go through an allow-list per service; writes take
+//! two phases: a full read-back first,
 //! then the one send it names. Off unless `LAMP_SERVICES=on` (or `--enable`).
 //! With `LAMP_SKILL_WRITES=on` too, `lamp-skills.service` may make a made
 //! skill's one fixed write, approved at install ([`skill_writes`]). With
@@ -39,8 +39,6 @@ pub mod writes;
 /// The switch for the linked services, on the voice, lamp-cloud and this
 /// program: each is off unless `on` (this program also with `--enable`).
 pub const ENVIRONMENT: &str = "LAMP_SERVICES";
-/// The switch for writes, read by this program: off unless `on`.
-pub const WRITE_ENVIRONMENT: &str = "LAMP_SERVICES_WRITE";
 /// The switch for a made skill's reads (#5288), read by this program,
 /// `lamp-skills`, its manage helper and the voice: off unless `on`. On,
 /// `lamp-skills.service` may call the tools' socket too, for `service_read`
@@ -65,19 +63,6 @@ pub const SERVICES_TO_AGENT_ENVIRONMENT: &str = "LAMP_SERVICES_TO_AGENT";
 /// program's run calls and the skills' write bounds): no skill folder is
 /// ever named so, and [`skill_writes::skill_name_ok`] takes it.
 pub const VOICE_ASK_SKILL: &str = "voice-ask";
-/// The switch for changing and cancelling a Google Calendar event by its
-/// id (`update_event`, `delete_event`), read by this program: off unless
-/// `on`, and only with [`WRITE_ENVIRONMENT`] on too.
-pub const CALENDAR_EDITS_ENVIRONMENT: &str = "LAMP_CALENDAR_EDITS";
-/// The switch for a Google Calendar read searching by the person's words
-/// over a bounded window, so an event from an earlier conversation can be
-/// found to move or cancel (tracker row C132), read by this program: off
-/// unless `on`, and only with [`CALENDAR_EDITS_ENVIRONMENT`] on too.
-pub const CALENDAR_EVENT_SEARCH_ENVIRONMENT: &str = "LAMP_CALENDAR_EVENT_SEARCH";
-/// The switch for changing and deleting a saved Gmail draft by its id
-/// (`update_draft`, `delete_draft`), read by this program: off unless
-/// `on`, and only with [`WRITE_ENVIRONMENT`] on too.
-pub const DRAFT_EDITS_ENVIRONMENT: &str = "LAMP_GMAIL_DRAFT_EDITS";
 
 /// The switch for the lamp's agent's connectors (Hermes's MCP server
 /// `lamp-services mcp`, [`mcp_server`]), read by lamp-tasks, which adds
