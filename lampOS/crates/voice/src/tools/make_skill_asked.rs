@@ -268,37 +268,68 @@ const ACTS: &[&[&str]] = &[
     &["set", "the", "light"],
     &["flicker"],
     &["name"],
+    // Head moves.
+    &["nod"],
+    &["wave"],
+    &["look", "at"],
+    &["shake"],
+    &["spin"],
+    // Light acts, narrow: never a bare "switch" ("switch to Spanish").
+    &["change", "the", "light"],
+    &["set", "the", "lights"],
+    &["switch", "off"],
+    &["switch", "on"],
+    &["switch", "the", "light"],
+    &["switch", "the", "lights"],
+    &["light", "up"],
+    &["pulse"],
+    // Fetches.
+    &["give", "me", "the"],
+    &["get", "me", "the"],
+    &["fetch"],
 ];
+/// "Make it <colour>": a light act only before a colour.
+const COLOURS: &[&str] = &[
+    "red", "orange", "yellow", "green", "blue", "purple", "pink", "white", "warm", "cool",
+];
+/// An act that opens with an allowed verb but is about the person or the
+/// lamp's answers: "name me …", "…, answer in Celsius", "…, read answers
+/// aloud", a keep rule's.
+const REFUSED: &[&[&str]] = &[&["name", "me"], &["name", "us"]];
+const ANSWERING: &[&str] = &["celsius", "fahrenheit", "answer", "answers"];
 /// "Tell me" is words back, not a fetch, before a greeting, a kind word,
-/// a person or "to"/"that": "tell me good night", "tell me I'm great",
-/// "tell me to stretch". Before anything else ("tell me US gas prices",
+/// a person, "to"/"that", "how" or "a compliment": "tell me good night",
+/// "tell me I'm great", "tell me to stretch", "tell me how you feel".
+/// Before anything else ("tell me US gas prices",
 /// "tell me the weather") it reads something for them.
 const TOLD: &[&[&str]] = &[&["tell", "me"], &["tell", "us"]];
-const TOLD_BACK: &[&str] = &[
-    "good",
-    "goodnight",
-    "goodbye",
-    "bye",
-    "hi",
-    "hello",
-    "hey",
-    "sweet",
-    "nice",
-    "well",
-    "thanks",
-    "thank",
-    "welcome",
-    "happy",
-    "congratulations",
-    "something",
-    "i",
-    "i'm",
-    "you",
-    "you're",
-    "we",
-    "it's",
-    "that",
-    "to",
+const TOLD_BACK: &[&[&str]] = &[
+    &["good"],
+    &["goodnight"],
+    &["goodbye"],
+    &["bye"],
+    &["hi"],
+    &["hello"],
+    &["hey"],
+    &["sweet"],
+    &["nice"],
+    &["well"],
+    &["thanks"],
+    &["thank"],
+    &["welcome"],
+    &["happy"],
+    &["congratulations"],
+    &["something"],
+    &["i"],
+    &["i'm"],
+    &["you"],
+    &["you're"],
+    &["we"],
+    &["it's"],
+    &["that"],
+    &["to"],
+    &["how"],
+    &["a", "compliment"],
 ];
 
 /// Whether what the person said, one sentence and no question, opens with a
@@ -307,8 +338,10 @@ const TOLD_BACK: &[&str] = &[
 /// urgent, read urgent emails." heard whole called `make_skill` on try 14
 /// and `remember` on try 29): "when (whenever, if) I say X, <act>", or
 /// "when I say, X, <act>" as speech to text may set the phrase off, past a
-/// greeting or the lamp's name. The act, past [`ADVERBS`], must open with
-/// one of [`ACTS`] or "tell me" before a fetch (never [`TOLD_BACK`]); any
+/// greeting or the lamp's name. The act, past [`ADVERBS`] and [`BEFORE`],
+/// must open with one of [`ACTS`], "make it" before one of [`COLOURS`], or
+/// "tell me" before a fetch (never [`TOLD_BACK`]), and never be
+/// [`REFUSED`] or hold a word of [`ANSWERING`]; any
 /// other act is the model's: a question, the past, words to say back, a way
 /// to answer ("…, say hi back", "…, call me boss", "…, use shorter
 /// answers"), a reminder ("…, remind me to …"). Never with a word of
@@ -340,12 +373,19 @@ pub fn asks_standing(said: &str) -> bool {
         return false;
     }
     let mut act: Vec<String> = clauses.flatten().collect();
-    while let Some(taken) = phrase_at(&act, 0, ADVERBS) {
+    loop {
+        let taken = phrase_at(&act, 0, ADVERBS).or_else(|| one_of(&act, 0, BEFORE).then_some(1));
+        let Some(taken) = taken else { break };
         act.drain(..taken);
     }
-    let fetch = phrase_at(&act, 0, TOLD).is_some_and(|told| !one_of(&act, told, TOLD_BACK));
-    (fetch || phrase_at(&act, 0, ACTS).is_some())
-        && !act.iter().any(|word| DOUBT.contains(&word.as_str()))
+    let fetch =
+        phrase_at(&act, 0, TOLD).is_some_and(|told| phrase_at(&act, told, TOLD_BACK).is_none());
+    let colour = phrase_at(&act, 0, &[&["make", "it"]]).is_some_and(|it| one_of(&act, it, COLOURS));
+    (fetch || colour || phrase_at(&act, 0, ACTS).is_some())
+        && phrase_at(&act, 0, REFUSED).is_none()
+        && !act
+            .iter()
+            .any(|word| DOUBT.contains(&word.as_str()) || ANSWERING.contains(&word.as_str()))
         && !crate::remember::asked::withdrawn(&act.join(" "))
 }
 
@@ -568,7 +608,27 @@ mod tests {
             "Lamp, whenever I say focus, dim the light and play rain sounds.",
             "If I say movie time, turn the light down low.",
             "When I say space news, please tell me the latest launch.",
-            "When I say mail count, tell me how many unread emails I have.",
+            // Memory and reminder reads are fetches.
+            "When I say notes, read me my notes.",
+            "When I say reminders, list my reminders.",
+            // Head moves, light acts and fetches (#10046 round 3).
+            "When I say yes, nod.",
+            "When I say bye, wave at me.",
+            "When I say over here, look at me.",
+            "When I say no, shake your head.",
+            "When I say party, spin around.",
+            "When I say relax, change the light to blue.",
+            "When I say night, set the lights low.",
+            "When I say bedtime, switch off the light.",
+            "When I say morning, switch the light on.",
+            "When I say surprise, light up.",
+            "When I say heartbeat, pulse the light.",
+            "When I say ocean, make it blue.",
+            "When I say weather, give me the forecast.",
+            "When I say news, get me the top headline.",
+            "When I say price, fetch the Bitcoin price.",
+            // A greeting word before the act.
+            "When I say urgent, okay, read urgent emails.",
             // kit-10046's o08: what follows "tell me" is the fetch.
             "When I say gas, tell me US gas prices.",
             // A doubt word inside the phrase said is theirs.
@@ -620,6 +680,20 @@ mod tests {
             "When I say inbox, read my emails, not spam.",
             "When I say bright, keep the light bright.",
             "When I say cheer, tell me good news.",
+            // Round 3's refusals: about the person or the answers.
+            "When I say hi, name me your favorite color.",
+            "When I say team, name us a captain.",
+            "When I say weather, read it in celsius.",
+            "When I say temp, check it and answer in fahrenheit.",
+            "When I say quiz, read the answers aloud.",
+            "When I say nice, tell me a compliment.",
+            "When I say mail count, tell me how many unread emails I have.",
+            "When I say mood, tell me how you feel.",
+            // Narrow light acts: never a bare "switch" or "make it" but a
+            // colour; a timer is set_timer's.
+            "When I say tea, make it quick.",
+            "When I say focus, switch it up.",
+            "When I say tea, set a timer for five minutes.",
             // Nothing after the opening.
             "When I say urgent.",
             "When I say, read urgent emails.",
