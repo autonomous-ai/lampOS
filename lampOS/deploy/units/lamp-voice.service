@@ -78,7 +78,6 @@ Environment=LAMP_ROOM_FACTS=on
 Environment=LAMP_SPOKEN_TO=on
 # "One," Deepgram's "Lamp," calls the lamp, as in the product (#4710).
 Environment=LAMP_ONE_AS_LAMP=on
-Environment=LAMP_BUSY_ENDS_SOONER=on
 # "The lamp" said about it, not to it, is no call in a busy room (#829, #864).
 Environment=LAMP_NAME_IN_PASSING=ignored
 # The model is told its name was heard as a request began, and in a busy room only with a face
