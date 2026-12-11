@@ -24,7 +24,7 @@ server_rejected (other), protocol. The category goes on the bus (`voice/decision
 | :20971 | `... request {request} chat round {round} failed after {ms} ms: {error}` | error or timeout (by {error}) | request, round, ms, error |
 | :21024 | `... request {request} chat round {round} failed; the onboarding line's own words are said` | error | request, round |
 | :20956 | `... request {request} the chat refused the look's picture ({status}); asked again without it` | refused | request, HTTP status |
-| :20985 | `... request {request} the chat refused the history's {n} kept call message(s) ({status}); asked again without them (LAMP_HISTORY_KEEPS_CALLS)` | refused | request, status |
+| :20985 | `... request {request} the chat refused the history's {n} kept call message(s) ({status}); asked again without them` | refused | request, status |
 | :15757 | `... request {request} held line's round failed: {error}` | error | request, error |
 | :9995 | `... request {request} said it has hit its usage limit (429s for {s} s{...})` | refused (429) | request, seconds |
 | :18650 | `... request {request}: an app tool's call is unanswered at {ms} ms with nothing said; said "{line}" (...)` | slow, not failed | request, ms (the line is the lamp's own words: ignored) |
