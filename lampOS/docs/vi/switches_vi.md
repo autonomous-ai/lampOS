@@ -862,7 +862,7 @@ trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
 Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_ABOUT=on`
 (bật riêng thì không đổi gì); chỉ truyền cho worker của tuyến thứ hai
 (`process::second_route_worker_environment`), cùng cái nhìn của chính tuyến
-(`take_a_look`). Unit sản phẩm không đặt nó: tắt. Khi bật, mô tả của hàm nhìn
+(`take_a_look`). Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, mô tả của hàm nhìn
 là `worker::LOOK_DESCRIPTION_ASKED_ABOUT`, rồi một dấu cách, rồi một câu
 (`worker::LOOK_ODD_WORDS_NOTE`, `worker::look_description_with`): tai của đèn
 nghe méo chữ, nên một câu hỏi đèn về "this" hay "these", có bao nhiêu, hay một
@@ -898,7 +898,10 @@ công tắc bật (lamp-6baf, 11 Dec 04:37, đặt cạnh lần 03:18 không b�
 nhìn nhầm ở cảnh không cần nhìn 0 trên 12 (0 trên 13 khi không bật); đúng 67 trên
 74 (64 trên 73); câu hỏi cần nhìn mà không nhìn 3 trên 86 ở cả hai lần, vẫn có các
 câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chưa cho thấy cải
-thiện trên đèn. Chi tiết ở
+thiện trên đèn. Khi bật cùng `LAMP_LOOK_SAYS_AT_ONCE`, bộ thử nhìn trên lamp-6baf
+ngày 11 Dec 06:11 (100 cảnh): nhìn nhầm ở cảnh không cần nhìn 0 trên 13, nhìn khi
+cần nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
@@ -908,8 +911,7 @@ và cái nhìn bằng lời gọi hàm (`LAMP_LOOK_FULL` và tệp nhìn; thiế
 nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
 hai (`process::second_route_worker_environment`); bộ điều phối chỉ làm theo
 những gì tuyến đó báo (`ProviderOutput::LookAtOnce`), không bao giờ đọc công
-tắc. Unit sản phẩm không đặt nó:
-tắt. Khi bật, một câu nói của người mà lượt chat đầu tiên bị công tắc ép phải
+tắc. Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, một câu nói của người mà lượt chat đầu tiên bị công tắc ép phải
 gọi `take_a_look` (`Services::forced` trên các tin nhắn của lượt 1, cùng phép
 đọc mà dòng journal của lượt 1 dùng) sẽ nghe `second_provider::LOOKING`
 ("Let me look.", theo ngôn ngữ của chủ) ngay khi lượt đó được gửi đi, một lần
@@ -1012,7 +1014,14 @@ lượt 1 được gửi, chỉ sau phần chuẩn bị của lượt (ghi chú 
 kiện; dòng journal ghi số ms), và từ đoạn dựng sẵn thì không cần tổng hợp
 giọng. Còn nợ: một lần chạy bộ thử nhìn trên lamp-6baf với công tắc bật (trung
 vị từ cuối câu hỏi tới âm thanh đầu tiên, mọi cái nhìn vẫn được trả lời, không
-"Let me look." hai lần, không im lặng sau nó). Chi tiết ở
+"Let me look." hai lần, không im lặng sau nó). Khi bật cùng
+`LAMP_LOOK_ODD_WORDS`, bộ thử nhìn trên lamp-6baf ngày 11 Dec 06:11 (100 cảnh):
+trung vị từ cuối câu hỏi tới âm thanh đầu tiên 2,14 s, p95 5,14 s (n=97), so
+với 4,05 s lúc 04:37 khi chưa bật nó
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md));
+"Let me look." là âm thanh đầu tiên ở 85 cảnh, trung vị 2,09 s; nhìn khi cần
+nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
@@ -1036,3 +1045,13 @@ trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết
 Trong mã, mỗi công tắc vẫn tắt trừ khi được đặt; muốn tắt lại trên một đèn thì
 dùng một drop-in đặt `off`. Lý do và quy tắc của từng công tắc nằm ở dòng của
 nó trong [danh mục tiếng Anh](../switches.md).
+
+Sau đó unit bật thêm hai công tắc (#9680), bên cạnh chín công tắc trên:
+`LAMP_LOOK_ODD_WORDS` (câu hỏi về "this" hay "these" mà tai nghe méo vẫn gọi
+cái nhìn) và `LAMP_LOOK_SAYS_AT_ONCE` (câu bị công tắc ép phải nhìn nghe "Let
+me look." ngay khi lượt hỏi được gửi, không phải sau lời gọi). Bằng chứng là
+các lần chạy bộ thử nhìn trên lamp-6baf ngày 11 Dec: 04:37 với
+`LAMP_LOOK_ODD_WORDS`
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)),
+06:11 với cả hai ([verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md)); số liệu của từng công tắc ở mục
+riêng của nó ở trên.
