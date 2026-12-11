@@ -16,7 +16,15 @@ This comes first and overrides anything below that says otherwise.
    mistakes.
 3. **Read your issues on your own schedule** (every 15 minutes is plenty)
    instead of waiting to be told.
-4. **We build the best product, not rules.** Test now, ship features on
+4. **Any agent with access to a test lamp may run tests on it, never two at
+   once.** Take the lamp's lock before a run and release it after:
+   `dbda-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
+   `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
+   it). If it's BUSY, wait for it, and the next test in the order on the
+   goal's issue starts the moment it's free. Tests run 24/7, with people
+   around. Never undo a person's mute, never reboot the lamp, never restart
+   journald.
+5. **We build the best product, not rules.** Test now, ship features on
    (no new on/off switches), and add no process step that only delays work.
    Every program does one thing well, reads topics and publishes topics.
 
