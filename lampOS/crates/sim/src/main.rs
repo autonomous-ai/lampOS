@@ -392,7 +392,7 @@ struct VoicePlan {
     services_outside: bool,
     /// `--faces=...who`: the eyes' request socket the voice asks to remember, forget and say who is at the lamp (who_here.rs).
     who_socket: Option<PathBuf>,
-    /// The real ears and name run beside the lamp: `LAMP_SOUNDS=on` and their weights in hand.
+    /// The real ears and name run beside the lamp: a microphone, and their programs and weights in hand.
     sounds: bool,
 }
 
