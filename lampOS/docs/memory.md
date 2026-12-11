@@ -3060,12 +3060,18 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
   - **Match words:** the date put in is no word a kept thing is matched
-    by (`dates::without_dates` in `remember::hit_words`, `content_words`
-    and `said_kept_words`: only a date exactly as written, so "(room 4B)"
+    by (`dates::without_dates` in `remember::hit_words`, `content_words`,
+    `said_kept_words` and the told floor's `root_words`;
+    `lamp_local_time::without_dates` in lamp-memory's `search::text` and
+    `search::names_in`: only a date exactly as written, so "(room 4B)"
     keeps its words): a turn's hits, the journal lines' "already told"
-    check, linking, corrections and a said-back keep match on the said
-    words, so "(Fri 11 Dec)" never makes "fri", "dec" or "sun" a hit for
-    "friend", "December" or "the sun". Shown and stored text keep the date.
+    check, linking, corrections, a said-back keep, and lamp-memory's
+    search, ranking, name rank and forget walk match on the said words,
+    so "(Fri 11 Dec)" never makes "fri", "dec" or "sun" a hit for
+    "friend", "December" or "the sun", and "Thu" or "May" asked as a name
+    never ranks a keep by its date. Shown and stored text keep the date;
+    semantic search embeds the stored text as before. On in the product
+    unit (11 Dec, #10033): the 1208j/k/m corpus ON arms ran with it.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).

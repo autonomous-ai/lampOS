@@ -1082,3 +1082,23 @@ kit kiểm thử. Khi bật, journal ghi:
 
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
+
+## Điều được giữ mang ngày thật (#9377, #10033, `LAMP_KEEP_DATES`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`, 11/12,
+#10033), vì các hàng ON của corpus 1208j/k/m đã chạy với nó và ON phải bằng cái
+được giao. Khi bật, mỗi từ chỉ ngày tương đối rõ ràng trong lời `remember` giữ
+nguyên chữ và có thêm ngày trong ngoặc, theo ngày địa phương của đèn: "Khám răng
+ngày mai" được giữ là "Khám răng ngày mai (thứ Sáu 11/12)", "Dentist tomorrow"
+là "Dentist tomorrow (Fri 11 Dec)". Nhờ vậy vài ngày sau đèn vẫn biết "ngày mai"
+là ngày nào. Ngày thêm vào không phải là từ để khớp
+(`lamp_local_time::without_dates`, dùng chung cho giọng nói và lamp-memory): các
+lần khớp của lượt nói, kiểm tra "đã kể", liên kết, sửa lời, nói lại một điều
+đã giữ, các từ gốc của ngưỡng kể (`root_words`), và tìm kiếm, xếp hạng, xếp theo tên, lần đi
+quên của lamp-memory đều chỉ dùng lời đã nói, nên "(Fri 11 Dec)" không bao giờ
+làm "fri", "dec" hay "sun" khớp với "friend", "December" hay "the sun", và
+"Thu" hay "May" hỏi như một cái tên không kéo điều đã giữ lên chỉ vì ngày của
+nó. Chỉ bỏ đúng dạng ngày mà đèn viết; ngoặc khác như "(room 4B)", "(level 3)"
+giữ nguyên chữ. Văn bản lưu và hiển thị vẫn có ngày; tìm theo nghĩa vẫn nhúng
+văn bản lưu như trước. Giới hạn: quên theo chính ngày ("quên lịch thứ sáu")
+không còn tìm thấy điều đã giữ theo ngày đã viết. Tắt thì từng byte như trước.

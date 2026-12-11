@@ -13221,9 +13221,13 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 
 /// The words of `text` as [`root_tokens`] reads them: composed, a curly
 /// apostrophe straight, split at anything but a letter, digit or
-/// apostrophe, a possessive's `'s` off.
+/// apostrophe, a possessive's `'s` off; a date `LAMP_KEEP_DATES` put in
+/// ("(Sun 13 Dec)") is no word of it ([`dates::without_dates`]).
 fn root_words(text: &str) -> Vec<String> {
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    let text: String = dates::without_dates(text)
+        .nfc()
+        .collect::<String>()
+        .replace('\u{2019}', "'");
     text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
         .map(|word| word.strip_suffix("'s").unwrap_or(word))
@@ -40035,6 +40039,12 @@ mod tests {
             {"id":4,"at_unix_ms":NOW,"text":"Dentist tomorrow (Sun 13 Dec)"}
         ]});
         assert!(hits_told(&answer, "is the sun out", NOW, None, false).is_none());
+        // The told floor's root words (`LAMP_MEMORY_TOLD_RANKED`) as well.
+        assert!(shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "sun").is_none());
+        assert_eq!(
+            shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "dentist"),
+            Some(0)
+        );
         let (told, shown, _, _) =
             hits_told(&answer, "when is my dentist", NOW, None, false).unwrap();
         assert!(
@@ -40118,6 +40128,7 @@ mod tests {
                 &[],
                 &[kept.to_owned()],
                 HITS_JOURNAL,
+                false,
             )
         };
         assert_eq!(told("My dentist is tomorrow at nine (Fri 11 Dec)"), None);

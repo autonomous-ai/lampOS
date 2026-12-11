@@ -371,8 +371,10 @@ pub fn names(query: &str) -> Vec<String> {
 }
 
 /// How many of `names` occur in `line` as whole words, capitalised as
-/// asked.
+/// asked. A date the voice put in a kept thing ("(Thu 10 Dec)", "(Fri 1
+/// May)") names nobody: "Thu" or "May" asked never ranks it by its date.
 pub fn names_in(names: &[String], line: &str) -> usize {
+    let line = lamp_local_time::without_dates(line);
     let words: Vec<&str> = line
         .split(|character: char| !character.is_alphanumeric())
         .collect();
@@ -752,6 +754,10 @@ mod date_tests {
             content_words("Parking spot B2 (level 3)"),
             ["parking", "spot", "level"]
         );
+        let names = vec!["Thu".to_owned(), "May".to_owned()];
+        assert_eq!(names_in(&names, "Call the bank tomorrow (Thu 10 Dec)"), 0);
+        assert_eq!(names_in(&names, "Lunch (Fri 1 May)"), 0);
+        assert_eq!(names_in(&names, "Lunch with Thu tomorrow (Fri 1 May)"), 1);
     }
 }
 
