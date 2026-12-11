@@ -5756,49 +5756,27 @@ fn the_product_holds_harness_at_its_pinned_version() {
     );
 }
 
-/// #7246: the product's lamp-tasks keeps one session for the lamp's default
-/// agent (`LAMP_TASKS_ONE_SESSION`), once, beside the switches it needs.
+/// openharness#4393 and #7245: beside the one session, the agent make's own
+/// pack check takes a skill its words start, and V1's tool grants for the
+/// lamp's OpenClaw are live in the product (the owner's call: the lamp is
+/// one user's, OpenClaw unrestricted).
 #[test]
-fn the_product_keeps_one_session_for_the_lamps_agent() {
+fn the_products_one_session_has_its_make_and_tool_switches() {
     let tasks = install::PRODUCT
         .iter()
         .find(|(name, _)| *name == "lamp-tasks.service")
         .unwrap()
         .1;
     let service = section(tasks, "Service");
-    let on = service
-        .iter()
-        .filter(|line| **line == "Environment=LAMP_TASKS_ONE_SESSION=on")
-        .count();
-    assert_eq!(on, 1, "the product's lamp-tasks keeps no one session");
     for line in [
         "Environment=LAMP_SKILL_TASKS=on",
         "Environment=LAMP_SKILL_DEFAULT_AGENT=on",
+        "Environment=LAMP_MADE_SKILL_ASKS=on",
+        "Environment=LAMP_OPENCLAW_V1_TOOLS=on",
     ] {
-        assert!(service.contains(&line), "lamp-tasks lacks {line}");
+        let said = service.iter().filter(|said| **said == line).count();
+        assert_eq!(said, 1, "lamp-tasks says {line} {said} times");
     }
-}
-
-/// openharness#4393: the product's lamp-tasks keeps the one session as
-/// the lamp's kept session (`LAMP_TASKS_KEPT_SESSION`), once, beside the
-/// one session it needs; on an older Harness it is the one session as
-/// before.
-#[test]
-fn the_product_keeps_the_one_session_as_the_kept_session() {
-    let tasks = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-tasks.service")
-        .unwrap()
-        .1;
-    let service = section(tasks, "Service");
-    let on = |line: &str| service.iter().filter(|said| **said == line).count();
-    assert_eq!(on("Environment=LAMP_TASKS_KEPT_SESSION=on"), 1);
-    assert_eq!(on("Environment=LAMP_TASKS_ONE_SESSION=on"), 1);
-    // #7245: the agent make's own pack check takes a skill its words start.
-    assert_eq!(on("Environment=LAMP_MADE_SKILL_ASKS=on"), 1);
-    // #7245: V1's tool grants for the lamp's OpenClaw, live in the product
-    // (the owner's call: the lamp is one user's, OpenClaw unrestricted).
-    assert_eq!(on("Environment=LAMP_OPENCLAW_V1_TOOLS=on"), 1);
 }
 
 /// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly

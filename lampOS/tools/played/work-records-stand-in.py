@@ -48,7 +48,9 @@ def init(path, engine):
     for d in ('run/lampos-tasks', 'home/orangepi', 'var/tmp', 'etc/systemd/system', 'run/systemd/system', 'tmp',
               'var/lib/lampOS/voice/sessions/s1/metadata', 'opt/lampOS/tasks/r1', 'opt/lampOS/voice/r1'):
         os.makedirs(f'{path}/{d}', exist_ok=True)
-    base = 'LAMP_VOICE_ROUTE=second LAMP_SECOND_CHAT=deepseek' + (f' LAMP_LAMP_ENGINE={engine}' if engine else '')
+    base = 'LAMP_VOICE_ROUTE=second LAMP_SECOND_CHAT=deepseek'
+    # The engine chosen in the app, as lamp-tasks keeps it.
+    open(f'{path}/app-engine', 'w').write(engine or 'hermes')
     open(f'{path}/env/lamp-tasks', 'w').write(base + '\n')
     open(f'{path}/env/lamp-voice', 'w').write('LAMP_VOICE_ROUTE=second\n')
     for unit, part in (('lamp-tasks', 'tasks'), ('lamp-voice', 'voice')):
@@ -68,6 +70,9 @@ def init(path, engine):
     for name, text in shims.items():
         open(f'{path}/bin/{name}', 'w').write(text)
         os.chmod(f'{path}/bin/{name}', 0o755)
+    # A lamp's units run before any kit comes: L0 asks lamp-tasks for its engine.
+    os.environ['WORK_ROOT'] = path
+    systemctl(['restart', 'lamp-tasks', 'lamp-voice'])
 
 
 def ssh(command):
@@ -142,11 +147,7 @@ class Lamp:
         self.tasks = {}
         self.next_id = 1
         self.revision = 1
-        engine = 'hermes'
-        for part in unit_environment('lamp-tasks'):
-            if part.startswith('LAMP_LAMP_ENGINE='):
-                engine = part.split('=', 1)[1]
-        self.engine = engine
+        self.engine = open(f'{root()}/app-engine').read()
         # As lamp-tasks: a record's step only with LAMP_TASKS_STEPS=on (off in the product, c0a4-16).
         self.steps = 'LAMP_TASKS_STEPS=on' in unit_environment('lamp-tasks')
 

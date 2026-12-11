@@ -201,19 +201,16 @@ refusal), and nothing is started new in any case:
 - **Not sent, with why:** `session_not_found`; `session_ambiguous` (two or
   more live ones fit, or, found by its work, a live one and a stopped one,
   or two stopped ones by their last asks; never guessed);
-  `session_stopped` (only a stopped one fits, `LAMP_TASKS_RESUME_CLOSED`
-  off; two stopped ones by their name too); `session_busy` (working, asking the person something, or
+  `session_stopped` (two stopped ones by their name); `session_busy` (working, asking the person something, or
   still starting); `session_closed` (the reply's `NOT_RUNNING`: Harness
   says it was closed or stopped; nothing is started on its own, the first
-  builder's ruling on #5784's follow-up; with `LAMP_TASKS_RESUME_CLOSED`
-  it is reopened first, below); the reply's other refusals
+  builder's ruling on #5784's follow-up; it is reopened first, below); the reply's other refusals
   (`reply_off`, `reply_not_idle`, `reply_failed`); `sessions_failed` or
   `sessions_<code>` when the list can't be read, `sessions_timeout` too
   when it leaves the reply under 1 s of the launch bound (`REPLY_FLOOR`),
   and `sessions_offline` when nothing fits while a computer was left out
   as offline (below).
-- **Closed, reopened** (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' own
-  unit, off unless set). It needs Harness CLI 0.5.98 or newer, the first
+- **Closed, reopened** (#5978). It needs Harness CLI 0.5.98 or newer, the first
   released CLI that lists `resume` in `harness --help` (openharness#3606,
   PR #3808); the switch can be on once the lamp's pin reaches it (#5957).
   One stopped session that fits, by its name or folder or by its last
@@ -376,7 +373,7 @@ refusal), and nothing is started new in any case:
   - `join` (`start_agent_task` with `session` and no `task`, only from
     words the person said): one idle live session is open as it is; one
     busy is said busy; one stopped and named as it is is reopened with
-    `harness resume` under `LAMP_TASKS_RESUME_CLOSED`, which starts its
+    `harness resume`, which starts its
     agent again on that computer (else `session_stopped`). One stopped and
     found only by a name said nearly right is never reopened: it is told as
     the closest, closed, and the person is asked whether they mean it, to
@@ -442,7 +439,7 @@ refusal), and nothing is started new in any case:
     be read is passed over (`sessions_failed` if nothing else fits). One
     still there follows a listed session's rules: idle is joined, busy is
     `session_busy`, stopped is reopened by its id with `harness resume`
-    only under `LAMP_TASKS_RESUME_CLOSED` and only named as it is (else
+    only when named as it is (else
     `session_stopped`), and the hand-over types into it after; two that fit
     are `session_ambiguous`, never a guess. A look (not the hand-over that
     types) then tries a name said nearly right among the index's names as
@@ -2006,8 +2003,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       targets written before go: none can be reached signed out. Not
       installed here, a target written so before is removed; any other
       file is left as it is. The engine is the first in `lamp_order` (the
-      lamp's engines switched on, in `LAMP_LAMP_ENGINE`'s order, Hermes
-      first unless set (#6498), OpenClaw left out while the Harness here is too old
+      lamp's engines switched on, the app's choice first, else Hermes
+      first (#6498), OpenClaw left out while the Harness here is too old
       for it) that is installed here; neither engine is named anywhere else.
       One journal line a change.
     - **No machines look and no `--machine`.** A target naming this
@@ -2754,8 +2751,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   lamp-c0a4) changes nothing: OpenClaw stays the lamp's engine, and the
   version is read again after 5 s, 10 s, 20 s, 40 s, 1, 2, 5, 10 and 12 min
   (`OPENCLAW_VERSION_AGAIN`), journaled once when read or when the waits end.
-  - **Which engine:** `LAMP_LAMP_ENGINE` is `openclaw` or `hermes`, unset
-    `hermes`, the default (#6498; #6226 had `openclaw`). The lamp's target is still `lamp`, with that engine; when
+  - **Which engine:** Hermes, the default (#6498; #6226 had `openclaw`),
+    unless the owner chose another in the app. The lamp's target is still `lamp`, with that engine; when
     the one chosen is not installed but the other is, the other.
   - **The lamp's engines, named or not, and the app's choice (#6492).**
     Nothing on the lamp is built per engine: Harness has many, and Hermes
@@ -2780,14 +2777,14 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     reported (or signed out, #6407), the lamp's engines are the ones
     switched on, as before. The default comes first, then every other in
     Harness's order (`lamp_order`): the owner's choice in the app when it is
-    among them, else `LAMP_LAMP_ENGINE`'s (any engine's name), else the
+    among them, else the
     build's (`lamp_engines`' first switched on), else the first of them.
     The default is the same before any look (`lamp_default`, #7019): after
     a start, while the first look is not back (about 30 s) or when it times
     out, work naming no engine runs on it (Hermes first, by the build's
     order), never on the `lamp` target's engine left in the targets file;
     that engine is used only while the lamp has no engine of its own, or
-    while the owner's choice (the app's, else `LAMP_LAMP_ENGINE`'s) is an
+    while the owner's choice in the app is an
     engine outside the switched-on order, such as a third engine Harness
     reports on the lamp: that can't be checked before a look, so the
     targets file's engine, which the last look wrote from it, is kept
@@ -5159,7 +5156,7 @@ path, with no second runner:
   `a_gateway_make_never_takes_the_rules_example_given_back_in_chat`,
   `a_bare_fence_closes_only_a_block_of_its_mark_and_length`,
   `a_gateway_make_with_an_answer_file_takes_the_file_over_its_chat`.
-- **One session (`LAMP_TASKS_ONE_SESSION`, #7258):** with it on, the make
+- **One session (#7258):** the make
   is to go into the one session as a message instead of a session of its
   own. The choice is one seam function, so #7258 takes it over there; a
   session per make is the fallback while that switch is off.
@@ -6029,21 +6026,17 @@ is the name Harness's `show` gives for the session, or `the lamp's default
 agent` when Harness says stopped, or `not known (harness show: …)` when its
 reply can't be read. The same holds for Hermes and OpenClaw.
 
-### One session for the lamp's default agent (#7246, `LAMP_TASKS_ONE_SESSION=on` in the product's lamp-tasks unit)
+### One session for the lamp's default agent (#7246)
 
 Phase 1 of #7246, the lead's final design: the lamp's default agent keeps
 ONE Harness pane, and every spoken task and every skill run is a message
-typed into it. It is on in the product's lamp-tasks unit
-(`deploy/product/lamp-tasks.service`). Switched off (any value but `on`
-exactly, the default when unset), every task and run is its own
-`harness new` as above, the old per-task panes, byte for byte
-(`crates/tasks/src/one_session.rs`).
+typed into it (`crates/tasks/src/one_session.rs`).
 
 - **OpenClaw first.** The pane is opened only when the lamp's default
   agent is OpenClaw. A Hermes default keeps today's per-task path, one
   pane per task and per run, until row H1 shows it on a Hermes lamp.
-- **Opened at start, when the agent is ready.** With the switch on (and
-  `LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT`), a thread of
+- **Opened at start, when the agent is ready.** With
+  `LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT`, a thread of
   lamp-tasks (`one-session`) ticks every 2 s. It opens the pane only once
   Harness is set up, Harness is called as the person
   (`--harness-as-person`, as the product's unit does), the lamp's own
@@ -6171,7 +6164,7 @@ exactly, the default when unset), every task and run is its own
 - **An untold answer outlives the takeover (#7600).** The next turn
   joins the same agent and takes over its session in the store
   (`finish_launch`, journaled `tasks: task <B> takes over the session of
-  <n> earlier one(s)`). With `LAMP_TASKS_ONE_SESSION` on, an earlier task
+  <n> earlier one(s)`). With the one session, an earlier task
   whose newest kept answer is still untold is kept, not dropped: an idle
   answer with words, no telling claimed (or its playout still under way),
   not told in the voice's own words, kept in this boot at most 24 h ago
@@ -6261,7 +6254,7 @@ exactly, the default when unset), every task and run is its own
   `needs-input` close is the same.
 - **Journal.** Ids are the pane's first 8 characters; each line starts
   `tasks: one session: ` but the per-task and per-run lines at the end.
-  `on (LAMP_TASKS_ONE_SESSION=on)`; `not opened: <why>` (with no agent
+  `on`; `not opened: <why>` (with no agent
   ready, or `<why>; tried again in <s> s` after a failed `new`);
   `opened <id> (openclaw) in <ms> ms`, after `reopened after <why>` when
   it replaces one; `adopted <id> (<state>)`, `resumed <id> (<state>)`,
@@ -6385,13 +6378,12 @@ Follow-up: #7260 (proposal: in the one session, a skill's run keeps the reach of
   `close`), each skill run's token ended and folder gone, and a task said
   `queued` while another works.
 
-### The kept session (openharness#4393, `LAMP_TASKS_KEPT_SESSION=on` in the product's lamp-tasks unit)
+### The kept session (openharness#4393)
 
-With `LAMP_TASKS_ONE_SESSION` on, the one pane can be the lamp's own kept
+The one pane can be the lamp's own kept
 session, a Harness session a program owns, which Harness takes replies for
 with no sign-in and no `programs-reply` setting
-(`crates/tasks/src/one_session.rs`). It is on in the product's lamp-tasks
-unit and gated on Harness: at the one session's first open, and again after
+(`crates/tasks/src/one_session.rs`). It is gated on Harness: at the one session's first open, and again after
 Harness's daemon starts again, lamp-tasks asks `harness capabilities
 --json` (`programSessions` 1 or more is yes). A Harness without that verb
 (the first builds with program sessions have none) is asked `harness ensure
@@ -6874,7 +6866,7 @@ With the switch on and a session built:
   gateway's own "retry after" and a slow handshake's 1 s retry are not
   bounded by it. While ready and idle, it looks again
   every 30 s. The one session's
-  pane (`LAMP_TASKS_ONE_SESSION`) is not opened: it only ever took OpenClaw's
+  pane is not opened: it only ever took OpenClaw's
   turns.
 - **A spoken task.** An OpenClaw task for the lamp's own machine with no session
   named is queued in the direct session and answered `joined`, with an agent id
@@ -7281,7 +7273,7 @@ same as OpenClaw's skills. What is Hermes's own:
   "capital of Spain"). A run that ends normally, also across a graceful
   restart where Hermes drains it, keeps the session.
 - **Stays on Harness.** Computers' sessions (any engine on a Mac),
-  `harness reply-named`, `LAMP_TASKS_RESUME_CLOSED`, sign-in, and
+  `harness reply-named`, reopening a closed session, sign-in, and
   `LAMP_HERMES_ON_LAMP`'s target discovery. Harness's `hooks:` block in
   Hermes's `config.yaml` is left as it is.
 
@@ -9691,7 +9683,7 @@ first-person line, never "your computer" (the first builder's P3 on
 #8510). Work queued behind earlier work still under way gets no line:
 lamp-tasks runs one at a time (OpenClaw direct's "waiting for the task
 before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one session's queue
-behind the running turn, `LAMP_TASKS_ONE_SESSION=on`), so the agent is busy,
+behind the running turn), so the agent is busy,
 not waking, and the line would be false (Jarvis's P2 on #8510); with
 `LAMP_TASKS_BEHIND=on` such work is said so in the hand-over's own reply
 instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966-off-unless-lamp_tasks_behindon)). The ids

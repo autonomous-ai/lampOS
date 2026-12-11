@@ -3122,11 +3122,23 @@ fn a_lamp_with_no_computer_hands_work_to_its_own_hermes() {
     );
 }
 
+/// The app's choice of the lamp's default engine, as `app_engine_default`
+/// keeps it in the tasks folder: put there before the start.
+fn app_chose(s: &Running, engine: EngineKind) {
+    fs::create_dir_all(&s.config.dir).unwrap();
+    fs::set_permissions(&s.config.dir, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(
+        s.config.dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE),
+        json!({"version": 1, "engine": engine}).to_string(),
+    )
+    .unwrap();
+}
+
 /// #6498, the lead's default (back from #6226's OpenClaw): with both of
 /// the lamp's engines on and installed, the lamp's target is Hermes and a
 /// hand-over to `lamp` starts Hermes on the lamp's own machine, its
-/// guidance in the lamp's folder; `LAMP_LAMP_ENGINE=openclaw` picks
-/// OpenClaw; with only one installed that one is the lamp's, whichever is
+/// guidance in the lamp's folder; the app's choice of OpenClaw picks
+/// it; with only one installed that one is the lamp's, whichever is
 /// chosen (unset with only OpenClaw: OpenClaw).
 #[test]
 fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_installed() {
@@ -3139,22 +3151,23 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
     let only_hermes = vec![row("hermes", Some(true), None)];
     for (chosen, rows, want) in [
         (None, both.clone(), Hermes),
-        (Some("openclaw"), both.clone(), Openclaw),
+        (Some(Openclaw), both.clone(), Openclaw),
         (None, only_openclaw, Openclaw),
-        (Some("openclaw"), only_hermes, Hermes),
+        (Some(Openclaw), only_hermes, Hermes),
     ] {
         let rows_names: Vec<String> = rows.iter().map(|row| row.engine.clone()).collect();
         let home = tempfile::tempdir().unwrap();
         let bin = wrapped_bin(&["hermes", "openclaw"]);
         let side =
-            lamp_side(Some("on"), Some("on"), chosen, Some(home.path().to_owned())).map(|side| {
-                LampSide {
-                    bin: bin.path().to_owned(),
-                    ..side
-                }
+            lamp_side(Some("on"), Some("on"), Some(home.path().to_owned())).map(|side| LampSide {
+                bin: bin.path().to_owned(),
+                ..side
             });
         let (mut s, _) = engines_running(true);
         s.config.set_up_later.as_mut().unwrap().lamp = side;
+        if let Some(engine) = chosen {
+            app_chose(&s, engine);
+        }
         s.counts.machines.lock().unwrap().truncate(1);
         s.counts
             .engines
@@ -3210,8 +3223,8 @@ const COMPUTER: &str = "9d14f36b-e73a-4acb-9922-0bbb39cbc22e";
 /// answered "I can't reach Hermes", since the lamp's target came only from
 /// `harness machines`, which needs the sign-in. Now, signed out, the lamp
 /// is its own target while its engine is installed here (on Harness's
-/// `PATH`) and switched on, the one `LAMP_LAMP_ENGINE` puts first
-/// (Hermes unless set, #6498) among those installed: `lamp`, under this
+/// `PATH`) and switched on, the app's choice first (Hermes without one,
+/// #6498) among those installed: `lamp`, under this
 /// computer's own id, which Harness starts work on with no `--machine`.
 /// Harness's daemon is started at boot signed out too, the machines are
 /// never asked, and the health line says only the computers need the
@@ -3222,17 +3235,13 @@ fn a_lamp_never_signed_in_hands_work_to_its_own_engine() {
     let bin = tempfile::tempdir().unwrap();
     let (mut s, path) = engines_running(true);
     s.config.sign_in_by_code = true;
-    // Both of the lamp's engines on, OpenClaw chosen first (unset is
-    // Hermes first, #6498): each installed in turn becomes the target.
-    let mut side = lamp_side(
-        Some("on"),
-        Some("on"),
-        Some("openclaw"),
-        Some(home.path().to_owned()),
-    )
-    .unwrap();
+    // Both of the lamp's engines on, OpenClaw chosen in the app (Hermes
+    // first without a choice, #6498): each installed in turn becomes the
+    // target.
+    let mut side = lamp_side(Some("on"), Some("on"), Some(home.path().to_owned())).unwrap();
     side.bin = bin.path().to_owned();
     s.config.set_up_later.as_mut().unwrap().lamp = Some(side);
+    app_chose(&s, EngineKind::Openclaw);
     s.counts.signed_out.store(true, Ordering::SeqCst);
     *s.counts.computer.lock().unwrap() = Some(COMPUTER.into());
     s.start();
@@ -3409,7 +3418,7 @@ fn lamp_started(signed_out: bool, hold: bool) -> (Running, tempfile::TempDir, te
     let bin = tempfile::tempdir().unwrap();
     let (mut s, _) = engines_running(true);
     s.config.sign_in_by_code = true;
-    let mut side = lamp_side(Some("on"), None, None, Some(home.path().to_owned())).unwrap();
+    let mut side = lamp_side(Some("on"), None, Some(home.path().to_owned())).unwrap();
     side.bin = bin.path().to_owned();
     s.config.set_up_later.as_mut().unwrap().lamp = Some(side);
     s.counts.signed_out.store(signed_out, Ordering::SeqCst);
@@ -3546,7 +3555,7 @@ fn a_hand_over_whose_daemon_never_starts_ends_not_sent_after_one_try() {
 fn with_hermes_on_lamp_off_work_naming_no_machine_goes_to_the_computer() {
     let home = tempfile::tempdir().unwrap();
     for value in [None, Some("off"), Some(""), Some("ON")] {
-        let side = lamp_side(value, None, None, Some(home.path().to_owned()));
+        let side = lamp_side(value, None, Some(home.path().to_owned()));
         assert!(side.is_none(), "{value:?}");
         let (mut s, path) = engines_running(true);
         s.config.set_up_later.as_mut().unwrap().lamp = side;
@@ -3600,8 +3609,8 @@ fn with_hermes_on_lamp_off_work_naming_no_machine_goes_to_the_computer() {
         );
     }
     // On, with a home: the lamp's side, as the on-case above.
-    assert!(lamp_side(Some("on"), None, None, Some(home.path().to_owned())).is_some());
-    assert!(lamp_side(Some("on"), None, None, None).is_none());
+    assert!(lamp_side(Some("on"), None, Some(home.path().to_owned())).is_some());
+    assert!(lamp_side(Some("on"), None, None).is_none());
 }
 
 /// #5199, as #8283 left it: an engine said not installed on that computer

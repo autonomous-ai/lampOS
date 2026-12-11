@@ -294,9 +294,9 @@ pub struct SetUpLater {
 pub struct LampSide {
     pub home: PathBuf,
     pub machines: Arc<Mutex<SessionMachines>>,
-    /// The lamp's engines switched on, the one [`LAMP_ENGINE`] chooses
-    /// first (#6226; Hermes unless set, #6498): the lamp's target has the
-    /// first its look says is installed ([`lamp_order`]).
+    /// The lamp's engines switched on, Hermes first (#6226, #6498): the
+    /// lamp's target has the first its look says is installed
+    /// ([`lamp_order`]).
     pub order: Vec<EngineKind>,
     /// What the Harness lane tells the targets (#6226): a Harness too old
     /// for OpenClaw.
@@ -308,13 +308,9 @@ pub struct LampSide {
     pub bin: PathBuf,
     /// The owner's choice of the lamp's default engine in the app (#6492,
     /// [`ENGINE_DEFAULT_FILE`]): first in [`lamp_order`] while it is in
-    /// [`Self::order`], ahead of [`LAMP_ENGINE`]'s. Changed live, without a
-    /// restart (`app_engine_default`).
+    /// [`Self::order`]. Changed live, without a restart
+    /// (`app_engine_default`).
     pub app: Arc<Mutex<Option<EngineKind>>>,
-    /// [`LAMP_ENGINE`]'s engine, any Harness name it takes a task on
-    /// (#6492): the default after the app's choice, while Harness reports
-    /// it on the lamp. None: unset, or a name no engine has.
-    pub chosen: Option<EngineKind>,
     /// The engines Harness's engines look reports installed on the lamp's
     /// own machine (`harness machines engines`, the machine Harness marks
     /// `current`), in Harness's order, of those that take a task here
@@ -332,7 +328,7 @@ pub struct LampSide {
 }
 
 impl LampSide {
-    /// Both engines on, Hermes first ([`LAMP_ENGINE`] unset, #6498).
+    /// Both engines on, Hermes first (#6498).
     pub fn new(home: PathBuf) -> Self {
         Self::with_order(home, vec![EngineKind::Hermes, EngineKind::Openclaw])
     }
@@ -345,7 +341,6 @@ impl LampSide {
             gateway: Default::default(),
             bin: PathBuf::from(LAMP_ENGINES_BIN),
             app: Default::default(),
-            chosen: None,
             reported: Default::default(),
             wrapped: false,
         }
@@ -459,8 +454,8 @@ pub fn read_openclaw_harness_again(
 /// name here: Harness has many, and how each starts stays Harness's.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
-/// ([`LampSide::app`]), else [`LAMP_ENGINE`]'s, else the build's
-/// ([`lamp_engines`]' first), else the first of them.
+/// ([`LampSide::app`]), else the build's ([`lamp_engines`]' first), else
+/// the first of them.
 pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
     let mut order: Vec<EngineKind> = match side.reported() {
         // Only an engine lamp-update wrapped runs on the lamp (#6506).
@@ -485,13 +480,12 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
     order
 }
 
-/// The default among `order` (#6492): the app's choice, else
-/// [`LAMP_ENGINE`]'s, else the build's first switched on, else the first.
+/// The default among `order` (#6492): the app's choice, else the build's
+/// first switched on, else the first.
 fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> {
     let here = |engine: &EngineKind| order.contains(engine);
     side.app_choice()
         .filter(here)
-        .or(side.chosen.filter(here))
         .or_else(|| side.order.iter().copied().find(here))
         .or_else(|| order.first().copied())
 }
@@ -501,7 +495,7 @@ fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> 
 /// not back yet, or timed out), the same when the owner chose nothing
 /// (the build's order, Hermes first): the targets file's engine, possibly
 /// left from an app choice since gone, never wins then (#7019). A choice
-/// (the app's, else [`LAMP_ENGINE`]'s) of an engine outside the switched-on
+/// in the app of an engine outside the switched-on
 /// order, such as a third engine Harness reports on the lamp, can't be
 /// checked before a look, so it gives None and the targets file's engine
 /// (which the last look wrote from that choice) is kept (the
@@ -511,7 +505,6 @@ pub fn lamp_default(side: &LampSide) -> Option<EngineKind> {
     if side.reported().is_none()
         && side
             .app_choice()
-            .or(side.chosen)
             .is_some_and(|choice| !order.contains(&choice))
     {
         return None;
@@ -1090,8 +1083,8 @@ fn engine_default_unsaved() -> EngineError {
 /// `lamp_update::openclaw_install::WRAPPER`, `/usr/local/bin/openclaw`).
 pub const LAMP_ENGINES_BIN: &str = "/usr/local/bin";
 
-/// The first of the lamp's engines in [`lamp_order`] (switched on, the one
-/// [`LAMP_ENGINE`] chooses first, OpenClaw left out while the Harness here
+/// The first of the lamp's engines in [`lamp_order`] (switched on, the
+/// app's choice first, OpenClaw left out while the Harness here
 /// is too old for it) whose program is where Harness finds it
 /// ([`LampSide::bin`]): an executable file named as Harness names the
 /// engine (#6407). None when none is.
@@ -1150,34 +1143,12 @@ pub fn openclaw_on_lamp(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// Which engine the lamp's own target runs (#6226): `openclaw` or
-/// `hermes`; unset, or any other value, puts `hermes` first. The other is
-/// used when the chosen one is switched off or not installed.
-///
-/// Hermes first by default is the lead's decision (#6498, back from
-/// #6226's OpenClaw): Hermes is the lamp's target while it is installed,
-/// else OpenClaw, which stays installed beside it ([`lamp_order`]). No
-/// memory floor is checked (#6226: every lamp has 6 GB). `openclaw`
-/// always puts OpenClaw first.
-///
-/// Since #6492 it may name any engine Harness reports on the lamp
-/// ([`LampSide::chosen`]): that one is the default while it is among the
-/// lamp's engines ([`lamp_order`]), after the owner's choice in the app.
-pub const LAMP_ENGINE: &str = "LAMP_LAMP_ENGINE";
-
-/// The lamp's engines in the order [`LAMP_ENGINE`]'s `chosen` gives, each
-/// only with its switch on (`hermes`, `openclaw`: the switches' values).
-pub fn lamp_engines(
-    hermes: Option<&str>,
-    openclaw: Option<&str>,
-    chosen: Option<&str>,
-) -> Vec<EngineKind> {
-    let order = if chosen == Some("openclaw") {
-        [EngineKind::Openclaw, EngineKind::Hermes]
-    } else {
-        [EngineKind::Hermes, EngineKind::Openclaw]
-    };
-    order
+/// The lamp's engines, Hermes first (#6498, the lead's decision; the other
+/// stays installed beside it, [`lamp_order`]), each only with its switch on
+/// (`hermes`, `openclaw`: the switches' values). The owner's choice in the
+/// app puts another first ([`lamp_default`]).
+pub fn lamp_engines(hermes: Option<&str>, openclaw: Option<&str>) -> Vec<EngineKind> {
+    [EngineKind::Hermes, EngineKind::Openclaw]
         .into_iter()
         .filter(|engine| match engine {
             EngineKind::Hermes => hermes_on_lamp(hermes),
@@ -1187,20 +1158,18 @@ pub fn lamp_engines(
 }
 
 /// [`SetUpLater::lamp`] from [`HERMES_ON_LAMP`]'s and [`OPENCLAW_ON_LAMP`]'s
-/// values, [`LAMP_ENGINE`]'s `chosen`, and `lampos`'s (Harness's) `home`:
-/// `None`, the lamp no target, unless a switch is on and there is a home.
+/// values and `lampos`'s (Harness's) `home`: `None`, the lamp no target,
+/// unless a switch is on and there is a home.
 pub fn lamp_side(
     hermes: Option<&str>,
     openclaw: Option<&str>,
-    chosen: Option<&str>,
     home: Option<PathBuf>,
 ) -> Option<LampSide> {
-    let order = lamp_engines(hermes, openclaw, chosen);
+    let order = lamp_engines(hermes, openclaw);
     (!order.is_empty())
         .then_some(home)
         .flatten()
         .map(|home| LampSide {
-            chosen: chosen.and_then(lamp_engine_offered),
             wrapped: true,
             ..LampSide::with_order(home, order)
         })
@@ -6129,35 +6098,17 @@ pub fn serve<C: Clock>(
     // on, the same for the lamp's Hermes. Off, or no session built, nothing
     // is made and the Harness path is as before.
     let direct = direct_start(&config, stop.clone());
-    // `LAMP_TASKS_ONE_SESSION` on (#7246): the lamp's one standing pane,
+    // The lamp's one standing pane (#7246),
     // opened as soon as it can be, on a thread of its own as the start's
     // sweep is (a pane's open waits on Harness, which the owner loop's one
-    // worker must not). Off, nothing is made. With the direct session on
+    // worker must not). With the direct session on
     // there is no pane: the one session takes OpenClaw's turns only.
-    let one_session = (skill_tasks
-        && !direct
-        && crate::one_session::on(std::env::var(crate::one_session::SWITCH).ok().as_deref()))
-    .then(|| {
+    let one_session = (skill_tasks && !direct).then(|| {
         let one = crate::one_session::OneSession::lamp(&config.dir)
             .with_spoken_bound(SPOKEN_PANE_WAIT, stop.clone());
-        // `LAMP_TASKS_KEPT_SESSION` on (openharness#4393): the pane is the
-        // lamp's kept session once Harness keeps program sessions; an
-        // older Harness keeps the pane as before.
-        Arc::new(
-            if crate::one_session::on(
-                std::env::var(crate::one_session::KEPT_SWITCH)
-                    .ok()
-                    .as_deref(),
-            ) {
-                eprintln!(
-                    "tasks: one session: kept session on ({}=on), once Harness keeps program sessions",
-                    crate::one_session::KEPT_SWITCH
-                );
-                one.with_kept_session(config.dir.join(crate::one_session::TOKEN_FILE))
-            } else {
-                one
-            },
-        )
+        // The pane is the lamp's kept session once Harness keeps program
+        // sessions (openharness#4393); an older Harness keeps the pane.
+        Arc::new(one.with_kept_session(config.dir.join(crate::one_session::TOKEN_FILE)))
     });
     if one_session.is_some() && std::env::var_os("HOME").is_none() {
         eprintln!("tasks: one session: not opened: lamp-tasks has no HOME for its folder");
@@ -6167,7 +6118,7 @@ pub fn serve<C: Clock>(
         let project = crate::skill_task::lamp_project(Path::new(&home));
         let slot = skill_harness.clone();
         let (one, stop) = (one.clone(), stop.clone());
-        eprintln!("tasks: one session: on ({}=on)", crate::one_session::SWITCH);
+        eprintln!("tasks: one session: on");
         if let Err(error) = thread::Builder::new()
             .name("one-session".into())
             .spawn(move || {
@@ -6385,13 +6336,8 @@ pub fn serve<C: Clock>(
         let mut cli = CliConfig::new(executable);
         cli.cancel = Some(cancelled);
         switches.apply(&mut cli, &dir, from_machines);
-        // A closed named session reopened with `harness resume`, off unless
-        // set (`LAMP_TASKS_RESUME_CLOSED=on` in lamp-tasks' own unit).
-        cli.resume_closed = crate::harness::resume_closed_on(
-            std::env::var(crate::harness::RESUME_CLOSED_SWITCH)
-                .ok()
-                .as_deref(),
-        );
+        // A closed named session is reopened with `harness resume` (#5978).
+        cli.resume_closed = true;
         // Harness held at the version installed (#5229), off unless set;
         // and where the lamp's own Hermes and OpenClaw keep their sessions
         // (#5978, #6226).
@@ -8977,32 +8923,28 @@ mod tests {
         assert_eq!(written(&token, &plugin), off);
     }
 
-    /// #6498 (#6226's order turned back): the lamp's engines in order:
-    /// Hermes first unless `LAMP_LAMP_ENGINE=openclaw`, each only with its
-    /// switch on.
+    /// #6498 (#6226's order turned back): the lamp's engines, Hermes first,
+    /// each only with its switch on.
     #[test]
-    fn the_lamps_engines_are_hermes_first_unless_openclaw_is_chosen() {
+    fn the_lamps_engines_are_hermes_first_each_with_its_switch_on() {
         use EngineKind::{Hermes, Openclaw};
         let on = Some("on");
-        for (hermes, openclaw, chosen, want) in [
-            (on, on, None, vec![Hermes, Openclaw]),
-            (on, on, Some("hermes"), vec![Hermes, Openclaw]),
-            (on, on, Some("other"), vec![Hermes, Openclaw]),
-            (on, on, Some("openclaw"), vec![Openclaw, Hermes]),
-            (None, on, None, vec![Openclaw]),
-            (on, None, Some("openclaw"), vec![Hermes]),
-            (Some("off"), Some("ON"), None, vec![]),
+        for (hermes, openclaw, want) in [
+            (on, on, vec![Hermes, Openclaw]),
+            (None, on, vec![Openclaw]),
+            (on, None, vec![Hermes]),
+            (Some("off"), Some("ON"), vec![]),
         ] {
             assert_eq!(
-                lamp_engines(hermes, openclaw, chosen),
+                lamp_engines(hermes, openclaw),
                 want,
-                "{hermes:?} {openclaw:?} {chosen:?}"
+                "{hermes:?} {openclaw:?}"
             );
         }
         let home = || Some(PathBuf::from("/var/lib/lampos-tasks"));
-        assert!(lamp_side(None, None, None, home()).is_none());
-        assert!(lamp_side(None, on, None, None).is_none());
-        assert_eq!(lamp_side(None, on, None, home()).unwrap().order, [Openclaw]);
+        assert!(lamp_side(None, None, home()).is_none());
+        assert!(lamp_side(None, on, None).is_none());
+        assert_eq!(lamp_side(None, on, home()).unwrap().order, [Openclaw]);
         assert_eq!(LampSide::new(PathBuf::new()).order, [Hermes, Openclaw]);
     }
 
@@ -9212,13 +9154,7 @@ mod tests {
         *side.reported.lock().unwrap() = Some(reported.clone());
         assert_eq!(lamp_order(&side), [Openclaw, Codex, Hermes, Claude]);
         assert_eq!(lamp_default(&side), Some(Openclaw));
-        // LAMP_LAMP_ENGINE names any of them.
-        let chosen = LampSide {
-            chosen: Some(Claude),
-            ..side.clone()
-        };
-        assert_eq!(lamp_order(&chosen), [Claude, Codex, Hermes, Openclaw]);
-        // The app's choice wins over it, and may be a third engine.
+        // The app's choice wins, and may be a third engine.
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(ENGINE_DEFAULT_FILE);
         let claude = Request::AppEngineDefault {

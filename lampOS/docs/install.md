@@ -2642,7 +2642,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the units' own change. lamp-tasks' `--engines-from-machines` (without
      it the lamp's own Hermes is never looked for, and the lamp is no
      target) and `--reply-named`, `LAMP_TASKS_REPLY_NAMED` (lamp-voice) and
-     `LAMP_TASKS_RESUME_CLOSED` (lamp-tasks) come with the routing that
+     reopening a closed session (lamp-tasks) come with the routing that
      reads them (#6094).
    - **lamp-tasks, straight to Hermes's gateway** (`LAMP_TASKS_HERMES_DIRECT=on`
      in lamp-tasks' own environment; on in the product's
@@ -2717,8 +2717,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    lost privacy reading, the one-shot's bounds), the same user `lampos` in
    its own user and mount namespace, its DeepSeek through lamp-cloud's
    forwarder, and the lamp's skills. Hermes is the lamp's target while it
-   is installed, OpenClaw when it is not or when chosen
-   (`LAMP_LAMP_ENGINE` in lamp-tasks, docs/tasks.md). The code is
+   is installed, OpenClaw when it is not or when chosen in the app
+   (docs/tasks.md). The code is
    `crates/update/src/openclaw_install.rs`.
    - **What lamp-update puts in:** a Node 24 runtime in
      `/var/lib/lampos-openclaw/node` (OpenClaw needs Node 24, and Harness
