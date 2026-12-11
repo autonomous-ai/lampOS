@@ -693,6 +693,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Some((python, given)) => {
             let socket = dir.join("world.sock");
             let _ = std::fs::remove_file(&socket);
+            let _ = std::fs::remove_file(dir.join("world.nodraw"));
             match watched_group(python).args(given).spawn() {
                 Ok(mut child) => {
                     let until = std::time::Instant::now() + Duration::from_secs(60);
@@ -827,7 +828,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--page`: the camera is the browser's, opened by the page on the same rule as `--camera` (page.rs); the host's is not opened.
     let page_camera = page_port.is_some();
     let camera_on_mark = !camera_always && (page_camera || args.iter().any(|a| a == "--camera"));
-    if page_camera {
+    // The world draws the lamp's view, unless lamp-sim's own says it cannot (a Mac or a Linux with nothing to draw with): then
+    // the camera is as with no world. lamp-sim's own world shows the browser's camera on its room's wall; one that is there
+    // (`--mujoco SOCKET`) has no wall this lamp knows of.
+    let head_camera =
+        world.is_some() && !(world_part.is_some() && dir.join("world.nodraw").exists());
+    let wall = page_camera && head_camera && world_part.is_some();
+    if wall {
+        lamp_sim::page::wall_at(&dir.join("screen-feed.sock"));
+    } else if page_camera {
         lamp_sim::page::sight_at(&sight, warp_for_page);
     }
     // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
@@ -949,7 +958,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // A kit program that reads the camera counts as looking, with `--page` (the browser's camera) and with a MuJoCo world (the
     // simulated head's): the kit's bridge writes this file while one does.
-    let head_camera = world.is_some();
     let kit_wanted_here =
         ((page_camera || head_camera) && kit_port.is_some()).then(|| dir.join("camera.wanted"));
     if let Some(file) = &kit_wanted_here {
@@ -978,9 +986,14 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 kit_looking,
             );
             lamp_sim::eyes::note_host(host_open);
-            match &world {
+            match world.as_ref().filter(|_| head_camera) {
                 // The simulated head also draws for a kit program that listens, with no `--camera`: it is nobody's webcam.
-                Some(world) => world.camera(head_open || kit_looking),
+                Some(world) => {
+                    world.camera(head_open || kit_looking);
+                    if wall {
+                        lamp_sim::page::camera_step(head_open || kit_looking);
+                    }
+                }
                 None if page_camera => lamp_sim::page::camera_step(host_open || kit_looking),
                 None => camera.step(host_open),
             }
@@ -1156,6 +1169,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         "lamp-sim: speaker stream on; camera {}; microphone {}",
         if camera_always {
             "open always (--camera=always)"
+        } else if wall {
+            "the simulated head's; the browser's, once its page turns it on, is on the room's wall, while a program is looking"
         } else if page_camera {
             "the browser's, once its page turns it on, while a program is looking"
         } else if camera_on_mark {

@@ -7,7 +7,8 @@
 //!
 //! The camera is `--camera`'s rule with the browser's in place of the host's: the page opens it only while the lamp wants a picture (a
 //! computer's camera mark, or the kit asking), and only after the person turned it on there; the pictures are `DIR/sight.jpg` (0600),
-//! removed when it closes, when the page goes, when the lamp ends and at the next start.
+//! removed when it closes, when the page goes, when the lamp ends and at the next start. With lamp-sim's own MuJoCo world the
+//! pictures go to the room's front wall instead (`DIR/screen-feed.sock`), in memory only, and the lamp's head camera sees them there.
 //!
 //! Who may use it: the websocket answers only a page that sends the run's token as its first message. The token is in the link's fragment
 //! (never in a request line), the link is shown once on a terminal and kept in `DIR/page.link` (0600) for the run, and every request must
@@ -104,6 +105,8 @@ pub fn sound(pcm: &[u8]) {
 struct Eyes {
     /// Where the picture goes, and how the head turns it; None before the lamp set it.
     sight: Option<(PathBuf, Option<Warp>)>,
+    /// With a MuJoCo world, the pictures go to its room's front wall instead, and the lamp's head camera sees them there.
+    wall: Option<Wall>,
     asked: Option<Instant>,
     wanted: bool,
     page: Option<(u64, mpsc::SyncSender<Message>)>,
@@ -113,6 +116,7 @@ struct Eyes {
 
 static EYES: Mutex<Eyes> = Mutex::new(Eyes {
     sight: None,
+    wall: None,
     asked: None,
     wanted: false,
     page: None,
@@ -127,9 +131,44 @@ fn wanted_line(wanted: bool) -> Message {
     Message::text(json!({"type": "camera", "wanted": wanted}).to_string())
 }
 
+/// The wall's socket (`tools/mujoco/world/mujoco_body.py`, `Feed`): [4-byte big-endian length][JPEG], and a length of 0 for a plain wall.
+struct Wall {
+    socket: PathBuf,
+    link: Option<UnixStream>,
+}
+/// The largest picture the wall takes.
+const MOST_WALL: usize = 400_000;
+/// How long one picture may take to reach the world: it holds the page's camera meanwhile.
+const WALL_WAIT: Duration = Duration::from_millis(100);
+
+impl Wall {
+    /// A picture, or `&[]` for a plain wall. A write that fails drops the link (part of a picture may be in it), and the next one
+    /// connects again.
+    fn send(&mut self, jpeg: &[u8]) {
+        if jpeg.len() > MOST_WALL {
+            return;
+        }
+        if self.link.is_none() && !jpeg.is_empty() {
+            self.link = UnixStream::connect(&self.socket)
+                .and_then(|link| link.set_write_timeout(Some(WALL_WAIT)).map(|()| link))
+                .ok();
+        }
+        let Some(link) = &mut self.link else { return };
+        let sent = link
+            .write_all(&(jpeg.len() as u32).to_be_bytes())
+            .and_then(|()| link.write_all(jpeg));
+        if sent.is_err() {
+            self.link = None;
+        }
+    }
+}
+
 impl Eyes {
     fn forget(&mut self) {
         self.newest = None;
+        if let Some(wall) = &mut self.wall {
+            wall.send(&[]);
+        }
         if let Some((sight, _)) = &self.sight {
             let _ = std::fs::remove_file(sight.with_extension("jpg.tmp"));
             let _ = std::fs::remove_file(sight);
@@ -159,7 +198,9 @@ impl Eyes {
         if !self.wanted || self.page.as_ref().is_none_or(|(held, _)| *held != page) {
             return;
         }
-        if let Some((sight, warp)) = &self.sight {
+        if let Some(wall) = &mut self.wall {
+            wall.send(jpeg);
+        } else if let Some((sight, warp)) = &self.sight {
             camera::sight_from(jpeg, sight, warp.as_ref());
             self.newest = Some((jpeg.to_vec(), now));
         }
@@ -182,6 +223,14 @@ pub fn sight_at(sight: &Path, warp: Option<Warp>) {
     let mut eyes = locked(&EYES);
     eyes.sight = Some((sight.to_owned(), warp));
     eyes.forget();
+}
+
+/// With a MuJoCo world: the pictures go to the wall behind `socket`. `sight.jpg` and the kit's picture are the world's own then.
+pub fn wall_at(socket: &Path) {
+    locked(&EYES).wall = Some(Wall {
+        socket: socket.to_owned(),
+        link: None,
+    });
 }
 
 /// Called on every tick, as the host camera's `step` is: `marked` while the lamp wants a picture now.
@@ -797,6 +846,47 @@ mod tests {
     }
 
     #[test]
+    fn with_a_world_the_pictures_go_to_its_wall_and_its_own_view_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("sim-page-wall-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("w.sock");
+        let world = UnixListener::bind(&socket).unwrap();
+        let mut eyes = Eyes {
+            sight: None,
+            wall: Some(Wall {
+                socket: socket.clone(),
+                link: None,
+            }),
+            asked: None,
+            wanted: false,
+            page: None,
+            newest: None,
+        };
+        let sight = dir.join("sight.jpg");
+        std::fs::write(&sight, b"the world's own view").unwrap();
+        let now = Instant::now();
+        let (out, _told) = mpsc::sync_channel(8);
+        eyes.page = Some((1, out));
+        let jpeg = [0xff, 0xd8, 1, 2, 3, 0xff, 0xd9];
+        eyes.step(true, now);
+        eyes.picture(1, &jpeg, now);
+        let (mut heard, _) = world.accept().unwrap();
+        let mut got = [0u8; 11];
+        heard.read_exact(&mut got).unwrap();
+        assert_eq!(got[..4], 7u32.to_be_bytes());
+        assert_eq!(got[4..], jpeg);
+        // The page going leaves the wall plain, and the world's view where it is.
+        eyes.gone(1);
+        let mut plain = [1u8; 4];
+        heard.read_exact(&mut plain).unwrap();
+        assert_eq!(plain, [0; 4]);
+        assert_eq!(std::fs::read(&sight).unwrap(), b"the world's own view");
+        assert_eq!(eyes.newest, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_picture_is_kept_only_while_the_lamp_looks_and_is_removed_after() {
         let dir = std::env::temp_dir().join(format!("sim-page-eyes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -805,6 +895,7 @@ mod tests {
         std::fs::write(&sight, b"left by an earlier run").unwrap();
         let mut eyes = Eyes {
             sight: Some((sight.clone(), None)),
+            wall: None,
             asked: None,
             wanted: false,
             page: None,
