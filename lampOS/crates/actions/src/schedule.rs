@@ -1764,7 +1764,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_SCHEDULE_EVERY` off: `repeat_reminder` is the catalog it was and
+    /// Without `every`: `repeat_reminder` is the catalog it was and
     /// refuses an interval; on, it takes minutes or hours, 15 minutes to 24
     /// hours, never both, with an optional window of both ends.
     #[test]
