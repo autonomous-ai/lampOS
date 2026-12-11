@@ -54,12 +54,6 @@ export LAMP=lamp-1a2b.local
 lm find lamp-1a2b
 ```
 
-It prints:
-
-```text
-lamp-1a2b.local  192.168.1.42
-```
-
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
