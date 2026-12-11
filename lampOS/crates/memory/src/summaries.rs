@@ -1109,7 +1109,8 @@ mod tests {
         assert_eq!(texts[0], "Mai kept thing 7.");
         assert_eq!(texts[5], "Mai kept thing 2.");
         assert!(!got.to_string().contains("Lan likes") && !got.to_string().contains("spare key"));
-        // Lan has no summary; the room and a rules-free unknown are refused.
+        // Lan has no summary; the room is refused (a rules scope and an
+        // unknown speaker take `one`'s refusal, as `summary` does).
         let lan = s.ask(json!({"op":"about_me","person":LAN}), NOW + 50);
         assert_eq!(lan["summary"], Value::Null, "{lan}");
         assert_eq!(lan["entries"][0]["text"], "Lan likes green tea.");

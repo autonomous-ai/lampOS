@@ -692,9 +692,10 @@ coi chủ đèn duy nhất là đã được nhận ra, nên lượt đó đư�
 thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
 các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
 được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
-một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), 5 trong 21 tham chiếu của chủ đèn
-không nằm trong lần tìm nào đến từ 3 câu hỏi như vậy, không tìm gì vì không còn
-từ nội dung (memory-builder `score-v2/NOT-FOUND-1208.md:15`). ROW của đêm 1211
+một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
+không nằm trong lần tìm nào, 3 đến từ một câu "what do you know about me?" không
+tìm gì vì không còn từ nội dung, và 3 từ một câu "sum me up" chỉ tìm "sum"
+(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). ROW của đêm 1211
 (bật so với tắt) quyết định có giữ bật hay không.
 
 ### Thu hẹp, và đi cùng lần tìm (`LAMP_MEMORY_ABOUT_ME_NARROW`)

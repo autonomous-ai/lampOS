@@ -12585,7 +12585,7 @@ fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
 }
 
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
-/// summary and lines from one `about_me` request within [`HITS_WITHIN`],
+/// summary and lines from one `about_me` request within [`hits_within`],
 /// under [`ABOUT_ME_NOTE`] and closed with [`HITS_OWN_NOTE`], at most
 /// [`ABOUT_ME_BYTES`]: the summary cut to fit, then each line, cut to
 /// [`HIT_CHARS`], while it fits. Nothing found, nothing told.

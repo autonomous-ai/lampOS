@@ -4618,13 +4618,13 @@ pub fn serve(
             }
             if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
                 eprintln!(
-                    "lamp-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six profile lines, before the search ({}, {})",
+                    "lamp-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
                     crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                 );
             } else if crate::remember::about_me_told_on() {
                 eprintln!(
-                    "lamp-voice second: a placed asker's ask about themself is told their own summary and up to six profile lines, in place of the search ({})",
+                    "lamp-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                 );
             }
