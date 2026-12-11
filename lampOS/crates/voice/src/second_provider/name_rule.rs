@@ -96,6 +96,26 @@ impl LateRule {
 /// non-call play more.
 pub const ANOTHER_BAR: f32 = 0.95;
 
+/// A hearing from this score is a call when its line's own words are
+/// [`HIGH_WORDS_LEAST`] or more and open neither with a greeting and
+/// another name nor with no words ([`Path::LineHigh`]); with the rule on,
+/// no switch of its own.
+///
+/// Why (#9697, 11 Dec): on lamp-dbda's DAY yw under C1, the words rule
+/// lost 4 calls the product's own 0.9 bar heard (C0); 2 of them, at 0.998
+/// and 0.996, were `other` lines of 13 and 6 words, under the sure bar of
+/// 0.999. Why 0.99, not 0.93 (Tests + Etc, c7609364693): at 0.93 the same
+/// cell called a third of yw's (0.939) but opened 2 floor and non-call
+/// plays off the neighbour's video loop (0.941, 0.984) and 5 on it (0.930
+/// to 0.989, talk in a video); every one of those is under 0.99, so here it
+/// opens none of the rows read (Thu w and w2's floor, DAY yw's, Wed c's
+/// 100 and 8 Dec's 400 non-call plays, 1.63 h of talk), and Thursday's
+/// misses gain nothing. Fitted on those rows, so the next legs are its
+/// first fresh read.
+pub const HIGH_WORDS_BAR: f32 = 0.99;
+/// [`HIGH_WORDS_BAR`]'s least words in the line's own read, fillers too.
+pub const HIGH_WORDS_LEAST: usize = 3;
+
 /// Whether the two more steps rule, are only journalled, or are off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum More {
@@ -485,6 +505,9 @@ pub enum Path {
     /// With [`MORE_ENVIRONMENT`] on: the line's own words open with a
     /// greeting and another name, from [`ANOTHER_BAR`].
     LineAnother,
+    /// From [`HIGH_WORDS_BAR`], a line of [`HIGH_WORDS_LEAST`] words or
+    /// more not opening with a greeting and another name.
+    LineHigh,
 }
 
 impl Path {
@@ -498,6 +521,7 @@ impl Path {
             Self::SegmentShort => "segment_short",
             Self::SegmentNear => "segment_near",
             Self::LineAnother => "line_another",
+            Self::LineHigh => "line_high",
         }
     }
 }
@@ -543,7 +567,10 @@ impl Refused {
 ///    is no call; opening as the call is one, and so are its two loose
 ///    paths when their bars are set; and last, opening nearly as the call
 ///    ([`Opening::near`]) from [`Bars::near`], off unless set. That one is
-///    of the second read only, never of the line's own words.
+///    of the second read only, never of the line's own words;
+/// 5. from [`HIGH_WORDS_BAR`], a line of [`HIGH_WORDS_LEAST`] words or more
+///    not opening with a greeting and another name ([`Path::LineHigh`]):
+///    a call. Its line waits for the second read, as one ruled at 4 does.
 pub fn decide(
     score: f32,
     line: Option<&Opening>,
@@ -571,6 +598,11 @@ pub fn decide(
         if at(score, bars.near) && segment.near {
             return Ok(Path::SegmentNear);
         }
+    }
+    // Last, the line's own words again: many of them, high, and not of
+    // another name. After the second read, so its "OK Lamp" still refuses.
+    if line.is_some_and(|line| high_words(score, line)) {
+        return Ok(Path::LineHigh);
     }
     Err(Refused::NoPath)
 }
@@ -648,6 +680,18 @@ pub fn decided_by_the_line(
         return Some(Ok(Path::LineVowel));
     }
     None
+}
+
+/// Whether `score` and `line` hold [`Path::LineHigh`]: from
+/// [`HIGH_WORDS_BAR`], [`HIGH_WORDS_LEAST`] words or more, and not a
+/// greeting and another name (nor "OK Lamp", ruled before it).
+fn high_words(score: f32, line: &Opening) -> bool {
+    score >= HIGH_WORDS_BAR
+        && line.words >= HIGH_WORDS_LEAST
+        && !matches!(
+            line.class,
+            Class::GreetingAnotherName | Class::OkLamp | Class::NoWords
+        )
 }
 
 /// Whether `score`'s hearing needs a second read of its wake segment: the
@@ -1703,15 +1747,20 @@ mod tests {
     /// What lamp-name alone calls today and the rule does not.
     #[test]
     fn a_hearing_at_lamp_names_bar_that_passes_no_path_is_no_call() {
-        let other = opening("What time is the meeting tomorrow");
+        // Two words: a long line from 0.99 is [`Path::LineHigh`]'s (#9697,
+        // 11 Dec), so it is no call here only under that bar.
+        let other = opening("What now?");
+        let long = opening("What time is the meeting tomorrow");
         let lynn = opening("Hey Lynn, are you coming to lunch?");
         let none = opening("");
+        assert_eq!(decide(0.989, Some(&long), None, &B), Err(Refused::NoPath));
+        assert_eq!(decide(0.995, Some(&long), None, &B), Ok(Path::LineHigh));
         for score in [0.9, 0.95, 0.998] {
             assert_eq!(decide(score, None, None, &B), Err(Refused::NoPath));
             for line in [&other, &lynn, &none] {
                 assert_eq!(decide(score, Some(line), None, &B), Err(Refused::NoPath));
                 assert_eq!(
-                    decide(score, Some(line), Some(&other), &B),
+                    decide(score, Some(line), Some(&long), &B),
                     Err(Refused::NoPath)
                 );
                 assert_eq!(
@@ -2257,12 +2306,17 @@ mod tests {
             Err(Refused::OkLamp)
         );
         // The line's own words nearly the call open nothing: the tier is
-        // the second read's alone.
+        // the second read's alone. From 0.99 a line of three words or more
+        // is [`Path::LineHigh`]'s, near or not.
         let near_line = opening("Hay lamp, what time is it?");
         assert!(near_line.near);
         assert_eq!(
             decide(0.95, Some(&near_line), None, &seven),
             Err(Refused::NoPath)
+        );
+        assert_eq!(
+            decide(0.995, Some(&near_line), None, &seven),
+            Ok(Path::LineHigh)
         );
         assert_eq!(
             decide(0.95, Some(&near_line), Some(&far), &seven),
@@ -2319,6 +2373,86 @@ mod tests {
             assert_eq!(More::from(off), More::Off, "{off:?}");
         }
         assert_eq!(Path::LineAnother.as_str(), "line_another");
+    }
+
+    /// #9697, 11 Dec (DAY yw's plays 14 and 161): a high hearing on a
+    /// line of three words or more is a call from 0.99 by its own path,
+    /// and never one of one or two words, of another name after a
+    /// greeting, of no words, or "OK Lamp".
+    #[test]
+    fn a_high_hearing_on_a_line_of_three_words_or_more_is_a_call() {
+        let bars = Bars::DEFAULT;
+        let long = opening("Okay so what time is it now");
+        assert_eq!(long.class, Class::Other);
+        for score in [HIGH_WORDS_BAR, 0.996, 0.998] {
+            assert_eq!(
+                decide(score, Some(&long), None, &bars),
+                Ok(Path::LineHigh),
+                "{score}"
+            );
+        }
+        // Under it: yw's 391 (0.939), and every floor, non-call and video
+        // row the cell read at 0.93 (0.930 to 0.989).
+        for score in [0.939, 0.989] {
+            assert_eq!(
+                decide(score, Some(&long), None, &bars),
+                Err(Refused::NoPath),
+                "{score}"
+            );
+        }
+        // Sure is still sure, and the call in the words still the line's.
+        assert_eq!(decide(0.999, Some(&long), None, &bars), Ok(Path::Sure));
+        let call = opening("Hey Lamp, what time is it?");
+        assert_eq!(decide(0.95, Some(&call), None, &bars), Ok(Path::Line));
+        // One or two words: the talk rows at 0.951 and 0.994.
+        for short in ["Okay", "Okay then"] {
+            assert_eq!(
+                decide(0.994, Some(&opening(short)), None, &bars),
+                Err(Refused::NoPath),
+                "{short}"
+            );
+        }
+        // Three words, fillers too, is the least.
+        assert_eq!(
+            decide(0.995, Some(&opening("Okay then right")), None, &bars),
+            Ok(Path::LineHigh)
+        );
+        // Another name after a greeting: the neighbour's loop's lines.
+        let another = opening("Hey Sam, what time is it?");
+        assert_eq!(another.class, Class::GreetingAnotherName);
+        assert_eq!(
+            decide(0.998, Some(&another), None, &bars),
+            Err(Refused::NoPath)
+        );
+        // "OK Lamp" and no words are never this path's.
+        assert_eq!(
+            decide(
+                0.998,
+                Some(&opening("OK Lamp, what time is it?")),
+                None,
+                &bars
+            ),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide(0.998, Some(&opening("")), None, &bars),
+            Err(Refused::NoPath)
+        );
+        // No line's words back: nothing for it to read.
+        assert_eq!(decide(0.998, None, None, &bars), Err(Refused::NoPath));
+        assert_eq!(Path::LineHigh.as_str(), "line_high");
+        // After the second read: its "OK Lamp" still refuses, its call
+        // still calls by its own path, and the line waits for it.
+        let ok_lamp = opening("OK Lamp");
+        assert_eq!(
+            decide(0.995, Some(&long), Some(&ok_lamp), &bars),
+            Err(Refused::OkLamp)
+        );
+        assert_eq!(
+            decide(0.95, Some(&long), Some(&call), &bars),
+            Ok(Path::Segment)
+        );
+        assert_eq!(decided_by_the_line(0.95, Some(&long), &bars), None);
     }
 
     /// #9697: a greeting and another name in the line's own words is a call
