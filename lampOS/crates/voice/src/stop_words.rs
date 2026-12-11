@@ -141,23 +141,27 @@ fn source_for(value: Option<&str>) -> Source {
     }
 }
 
-/// `on` exactly: the stop stream's speech-to-text is asked with the stop
-/// words as key terms (Deepgram's `keyterm`, as the main stream's are sent),
-/// first among the unit's own ([`with_key_terms`]). On lamp-4ace's replay
-/// on 21 Oct (#2661) the stop path wrote the lamp's own story nearly word
-/// for word on `pre_aec` and `aec_linear` and never a played "Stop."
-/// (the first builder on #2602, 23:44). Off unless set.
+/// The name the switch had for the stop words as key terms, now always on.
+/// Kept only because journal lines and the workers' pass list
+/// (`coordinator.rs`, `second_provider/worker.rs`, `process.rs`) still name
+/// it; nothing reads it.
 pub const KEYTERM_ENVIRONMENT: &str = "LAMP_STOP_WORDS_KEYTERM";
 
-/// The stop words as the stop stream asks for them ([`KEYTERM_ENVIRONMENT`]):
+/// The stop words as the stop stream asks for them ([`with_key_terms`]):
 /// a subset of [`STOP_WORDS`] and [`STOP_PAIRS`] on purpose, the ones people
 /// say to a lamp; "quiet", "hush" and "shush" are left out (the reviewer's P3
 /// on #2690).
 pub const KEY_TERMS: &[&str] = &["Stop", "Wait", "Hold on", "Hang on", "Enough", "Pause"];
 
-/// Whether the switch is on, as the environment says.
+/// Whether the stop stream's speech-to-text is asked with the stop words as
+/// key terms (Deepgram's `keyterm`, as the main stream's are sent), first
+/// among the unit's own ([`with_key_terms`]): always, its switch removed (on
+/// in the product). On lamp-4ace's replay on 21 Oct (#2661) the stop path
+/// wrote the lamp's own story nearly word for word on `pre_aec` and
+/// `aec_linear` and never a played "Stop." (the first builder on #2602,
+/// 23:44).
 pub fn key_terms_from_environment() -> bool {
-    std::env::var(KEYTERM_ENVIRONMENT).is_ok_and(|value| value == "on")
+    true
 }
 
 /// `config` as the stop stream connects with it: with `on`, the stop words
@@ -2642,7 +2646,7 @@ mod tests {
     }
 
     /// The first builder on #2602 (21 Oct 23:44): the stop stream's key
-    /// terms are the stop words, first, only with `LAMP_STOP_WORDS_KEYTERM`;
+    /// terms are the stop words, first, only when asked (always on a lamp);
     /// the unit's own follow, each once, within the bound.
     #[test]
     fn the_stop_stream_asks_for_the_stop_words_only_with_the_switch() {

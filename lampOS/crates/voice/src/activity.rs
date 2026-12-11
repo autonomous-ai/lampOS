@@ -351,7 +351,7 @@ pub struct TurnDetector {
     waiting: bool,
     waited: bool,
     /// The words so far end unfinished, as the second route last told
-    /// (`LAMP_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
+    /// ([`crate::unfinished_words`]).
     unfinished: Option<Trailing>,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
     /// more of quiet.
@@ -555,8 +555,7 @@ impl TurnDetector {
     }
 
     /// The words so far of the utterance in hand end on an unfinished word
-    /// of `class`, or on none (`LAMP_SECOND_UNFINISHED_WAIT`,
-    /// [`crate::unfinished_words`]): while they do, an end that comes due is
+    /// of `class`, or on none ([`crate::unfinished_words`]): while they do, an end that comes due is
     /// held for [`UNFINISHED_WAIT_BLOCKS`] more of quiet. Nothing with no
     /// utterance in hand.
     pub fn words_end(&mut self, class: Option<Trailing>) {
@@ -768,7 +767,7 @@ impl TurnDetector {
                 }
             }
             // Words so far that can't end a request: the end waits a little
-            // longer (`LAMP_SECOND_UNFINISHED_WAIT`).
+            // longer (`crate::unfinished_words`).
             decision = self.hold_unfinished(decision, speech, quiet_before);
             if let Some(decision) = decision {
                 self.carry_end_lead();
@@ -1318,7 +1317,7 @@ pub struct EndpointDecision {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rechecked_from: Option<f32>,
     /// The quiet waited past the end that was due, while the words so far
-    /// ended unfinished (`LAMP_SECOND_UNFINISHED_WAIT`). Absent otherwise.
+    /// ended unfinished ([`crate::unfinished_words`]). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unfinished_wait_ms: Option<u64>,
 }
@@ -1806,7 +1805,7 @@ mod tests {
         }
     }
 
-    /// #3126 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far ending on a
+    /// #3126 ([`crate::unfinished_words`]): words so far ending on a
     /// filler ("…eggs, um") hold the end that came due, and speech in the
     /// hold ("and some bread") goes on with the same line: one Start, one
     /// End, after the rest. The journal tells the filler class.

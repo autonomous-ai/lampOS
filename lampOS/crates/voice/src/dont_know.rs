@@ -1,13 +1,13 @@
 //! A reply that opens with a don't-know about the person's own life, on a
 //! line that asks about themself, recalls first
-//! (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57 after #4522).
+//! (task C57 after #4522), always.
 //!
 //! On lamp-06c1 on 30 Oct the lamp answered 1 to 2 of 15 questions about
 //! things the person had asked it to keep, after #4522 told the model to
 //! call `recall` before saying it doesn't know (the probe had 16 of 20). The
 //! rest were "I don't know" or "I'm not sure" with the answer kept.
 //!
-//! With the switch, the second route holds a reply's first sentence on a
+//! The second route holds a reply's first sentence on a
 //! spoken line that names the person ([`about_themself`]: "my", "me", "I",
 //! "tôi", "mình") until it is known whether it says a don't-know anywhere in
 //! it ([`opens_dont_know`]: "Your goldfish — I don't remember that." is one).
@@ -29,9 +29,6 @@
 //! [`NOTE`]. With none, the held words go on as they came. Once a turn, and
 //! never after the turn called `recall` itself.
 //!
-//! Off unless the environment says exactly `on`; off, every reply goes on
-//! byte for byte as before.
-//!
 //! The hits lookup is a narrow word match: on the synthetic memory corpus
 //! the model said "nothing kept" (no `recall` called) over facts a recall
 //! finds. With [`RECALL_TOOL_ENVIRONMENT`] too, a don't-know the hits found
@@ -42,21 +39,24 @@
 //! found there either, or none in time: the held words go on as they
 //! came. Off, it is never asked.
 
-/// Where the second worker reads the switch. `on` only.
+/// The name the switch had, now always on. Kept only because the worker's
+/// journal lines and its pass list (`second_provider/worker.rs`,
+/// `process.rs`) still name it; nothing reads it.
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALLS";
 
-/// Whether the switch is on in this process's environment.
+/// Whether a reply's don't-know recalls first: always (its switch was
+/// removed, on in the product).
 pub fn on() -> bool {
-    switch(std::env::var(ENVIRONMENT).ok().as_deref())
+    true
 }
 
-/// Whether a value of [`ENVIRONMENT`] turns it on: `on` only.
+/// Whether a value of [`RECALL_TOOL_ENVIRONMENT`] turns it on: `on` only.
 pub fn switch(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
 /// The second switch: a don't-know the hits found nothing for runs the
-/// `recall` tool's recall once (#9390). `on` only; it needs [`ENVIRONMENT`].
+/// `recall` tool's recall once (#9390). `on` only.
 pub const RECALL_TOOL_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_RECALL_TOOL";
 
 /// How long that recall may take, its own bound, apart from the hits'
@@ -423,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn only_on_turns_it_on() {
+    fn only_on_turns_the_recall_tool_on() {
         assert!(switch(Some("on")));
         for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
             assert!(!switch(value), "{value:?}");

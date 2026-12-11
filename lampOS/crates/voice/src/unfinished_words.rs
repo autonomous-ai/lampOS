@@ -1,5 +1,5 @@
 //! A line whose words so far end unfinished waits longer before its end
-//! (`LAMP_SECOND_UNFINISHED_WAIT=on`, #3026). Off unless set.
+//! (#3026), always.
 //!
 //! On the second route a line's end is decided by the coordinator's
 //! detector alone, by the sound: the silence window, or the end-of-turn
@@ -9,7 +9,7 @@
 //! a run tomorrow morning, is that a good idea?") and the second half was
 //! answered alone.
 //!
-//! With the switch, the second route's worker tells the coordinator, as
+//! The second route's worker tells the coordinator, as
 //! the words come back from speech to text, whether the words so far end
 //! on one of [`UNFINISHED_WORDS`] (`ProviderOutput::WordsEnd`, only when
 //! that changes). While they do, an end the detector decides is held for
@@ -20,16 +20,17 @@
 //! is told in the journal, counts only: the trailing word's class, how long
 //! it waited, and whether more speech came.
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
-/// Only the exact value `on`.
+/// The name the switch had, now always on. Kept only because the worker's
+/// journal line and its pass list (`second_provider/worker.rs`,
+/// `process.rs`) still name it; nothing reads it.
 pub const ENVIRONMENT: &str = "LAMP_SECOND_UNFINISHED_WAIT";
 
-/// Whether the switch is on for this process; read once.
+/// Whether an unfinished line waits longer: always (its switch was removed,
+/// on in the product).
 pub fn on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    true
 }
 
 /// The extra quiet an unfinished line waits after its end was due: 1.3 s,

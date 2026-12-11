@@ -163,9 +163,9 @@ fn follows_up_from(began_us: Option<u64>) -> bool {
 /// it (`over_the_lamps_voice`, `after_stop` or `heard_of_cut` on its Start,
 /// as told here): the lamp's line before it was not heard whole, and is
 /// marked cut, so a one-yes read-back is never taken from it, in this
-/// request or a later one (the Reviewer-lead's P3s on #5609). With
-/// `LAMP_SAID_AS_HEARD` off, a Stop by hand or head is all this route is
-/// told of a cut.
+/// request or a later one (the Reviewer-lead's P3s on #5609). Without
+/// `--said-as-heard`, a Stop by hand or head is all this route is told of
+/// a cut.
 fn mark_cut_read_back(thread: &mut crate::thread::Thread, request: u64, cuts: bool) {
     if cuts {
         thread.began_over_the_lamps_voice(request);
@@ -370,7 +370,7 @@ pub struct Files {
     pub turned_away: bool,
     /// Whether the second route holds an answer's hand-on to memory until
     /// it is known how much of it was heard (`--said-as-heard`,
-    /// `LAMP_SAID_AS_HEARD`, [`crate::said_as_heard`]).
+    /// [`crate::said_as_heard`]).
     pub said_as_heard: bool,
     /// Whether an answer is played only when the lamp was spoken to
     /// (`--spoken-to`, #829).
@@ -794,7 +794,7 @@ pub enum ProviderInput {
         /// wire when false.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         over_the_lamps_voice: bool,
-        /// With `LAMP_SAID_AS_HEARD=on`, the reply this line cut, or the one
+        /// With `--said-as-heard`, the reply this line cut, or the one
         /// the Stop before it cut: its request and how much of it was played
         /// ([`crate::said_as_heard::HeardOfCut`]). The second route then keeps
         /// only those words of it as the lamp's. Left off the wire otherwise.
@@ -1471,7 +1471,7 @@ pub enum ProviderOutput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_clocks: Option<ProviderStageClocks>,
     },
-    /// With `LAMP_SECOND_UNFINISHED_WAIT=on`, the second route only, while
+    /// The second route only ([`crate::unfinished_words`]), while
     /// `request`'s line is still heard: its words so far now end on an
     /// unfinished word of this class, or no longer do (`None`)
     /// ([`crate::unfinished_words`]). Sent only when that changes; the
@@ -7319,8 +7319,7 @@ pub(crate) const CALLED_NOTE: &str = "The person said your name, Lamp, and nothi
 
 /// What the model is told beside the first request after a hand or the
 /// lamp's head stopped its speech (#829, the first builder at 16:33: after
-/// each tap that stopped a story, the story began again). With
-/// `LAMP_STOP_TOLD=on` only. In the form of the lamp's other notes, which
+/// each tap that stopped a story, the story began again). In the form of the lamp's other notes, which
 /// its character says nobody said aloud: never answered, never mentioned
 /// (the first builder on #1148: "Okay, I'll stop" said aloud is no better).
 pub(crate) const STOPPED_NOTE: &str = "(For you to know, not to answer: the person stopped you just now, with a touch or the stop button, while you were speaking. What you were saying is over: do not go back to it or start it again unless they ask for it, and say nothing about the stop.)";
@@ -9039,7 +9038,7 @@ pub(crate) mod tests {
         let ask = "Claude Code will write a poem. Shall I start it?";
         let now = Instant::now();
         // Over the lamp's voice, after a Stop (a Stop by hand or head with
-        // `LAMP_SAID_AS_HEARD` off tells this route nothing else), cutting
+        // no `--said-as-heard` tells this route nothing else), cutting
         // a reply, or none of these.
         for (over, after_stop, heard_of_cut, cut) in [
             (false, false, false, false),
@@ -9077,7 +9076,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// `LAMP_SAID_AS_HEARD`: a Start that cut a reply says how much of it
+    /// `--said-as-heard`: a Start that cut a reply says how much of it
     /// was played, and one that cut nothing is written as it always was.
     #[test]
     fn a_start_says_how_much_of_the_reply_it_cut_was_played_only_when_told() {

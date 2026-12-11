@@ -101,7 +101,6 @@ Environment=LAMP_WAIT_KEEPS_ANSWER=on
 Environment=LAMP_MOTION_KEEPS_ANSWER=on
 # A sound begun as the body moves is judged against the asker's level, recorded only, so the bar comes from real lines (#1722, 21 Oct 03:38).
 Environment=LAMP_MOTION_VOICE=record
-Environment=LAMP_STOP_TOLD=on
 # LAMP_ADDRESSED stays off: Ten's census (#1238) says "most likely wrong on lamp-4ace" (it sits sideways to the desk).
 # LAMP_ASKER_FIRST records first, to set its 6 dB margin from lamp-4ace (group-talk.md).
 Environment=LAMP_ASKER_FIRST=record
@@ -110,14 +109,10 @@ Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 # Switch group 2, 17 Oct 08:2x: when things go wrong. A skill's light request (#993), the backup voice's line when
-# its chat fails and its sound while it is slow (#754, #1195), and the voice's link on the bus (#830).
+# its chat fails and its sound while it is slow (#754, #1195).
 Environment=LAMP_LIGHT_REQUESTS=on
 Environment=LAMP_SECOND_DOWN_LINE=on
 Environment=LAMP_SECOND_WAIT_CUE=on
-Environment=LAMP_VOICE_LINK=on
-# The coordinator passes every 5 ms rather than 2 while nothing is going on (#1261, eighth; for heat: the quiet
-# voice took ~44% of a core on lamp-4ace on 17 Oct 09:56, coordinator 18.0%).
-Environment=LAMP_QUIET_PACE=on
 # A mute left by the restart guard after a crash is woken by a head tap, as sleep is (#960, #997, nine; first builder 16 Oct 13:08).
 Environment=LAMP_RESTORED_MUTE=on
 # A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it

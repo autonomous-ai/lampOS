@@ -15,8 +15,8 @@
 //!     [--keyterm] [--gain-db N] BUNDLE[:PLAYS] ...
 //! ```
 //!
-//! - `--keyterm` asks with the stop words as key terms, as the voice does
-//!   with `LAMP_STOP_WORDS_KEYTERM=on` ([`stop_words::with_key_terms`]).
+//! - `--keyterm` asks with the stop words as key terms, as the voice always
+//!   does ([`stop_words::with_key_terms`]).
 //! - `--gain-db N` raises the `aec_only` (`processed`) source by N dB, over 0
 //!   and at most 24, as the voice does with `LAMP_STOP_WORDS_GAIN_DB`
 //!   ([`StopWords::with_gain`]); the other sources are never raised.
@@ -195,7 +195,6 @@ fn run(args: Vec<String>) -> Result<()> {
     for name in [
         stop_words::AUDIO_ENVIRONMENT,
         stop_words::COUNTS_ENVIRONMENT,
-        stop_words::KEYTERM_ENVIRONMENT,
         stop_words::GAIN_ENVIRONMENT,
     ] {
         if std::env::var_os(name).is_some() {

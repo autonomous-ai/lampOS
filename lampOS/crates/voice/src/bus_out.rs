@@ -40,9 +40,6 @@ use std::{
 /// Where the coordinator reads whether to publish. `on` only. The root is
 /// the bus's own to say (`LAMP_BUS_ROOT`, or `/run/lampos-bus`).
 pub const ENVIRONMENT: &str = "LAMP_BUS";
-/// `on`, with the bus on, for the voice to publish `voice/link` too: the
-/// signal a watcher of the lamp's reachability uses (#830, `lamp/online`).
-pub const LINK_ENVIRONMENT: &str = "LAMP_VOICE_LINK";
 /// The name the voice publishes under.
 pub const SOURCE: &str = "voice";
 /// An unchanged state is said again this often.
@@ -1313,7 +1310,8 @@ pub struct BusOut {
     /// How that is told; replaced in tests.
     owner_alone: fn(Option<std::time::Instant>) -> bool,
     health: Publisher,
-    /// `voice/link`, with [`LINK_ENVIRONMENT`].
+    /// `voice/link`: the signal a watcher of the lamp's reachability uses
+    /// (#830, `lamp/online`), published whenever the bus is on.
     link: Option<Publisher>,
     last: Option<(Voice, u64)>,
     /// When the voice last said how it is, and since when its link to the
@@ -1366,11 +1364,10 @@ impl BusOut {
         if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let link = std::env::var(LINK_ENVIRONMENT).ok().as_deref() == Some("on");
         match Bus::from_environment().and_then(|bus| {
             // What the owner scope of a reply reads, kept in this process.
             crate::said_scope::keep(bus.clone());
-            Self::on(&bus)?.with_link(&bus, link)?.with_onboarding(
+            Self::on(&bus)?.with_link(&bus)?.with_onboarding(
                 &bus,
                 std::env::var(crate::onboarding::ENVIRONMENT)
                     .ok()
@@ -1459,15 +1456,10 @@ impl BusOut {
         self.input_at = Some((request, std::time::Instant::now()));
     }
 
-    /// Publishes `voice/link` as well, when `on`.
-    pub fn with_link(mut self, bus: &Bus, on: bool) -> io::Result<Self> {
-        if on {
-            self.link = Some(bus.publisher_declared(
-                VoiceLink::TOPIC,
-                &VoiceLink::declaration(),
-                SOURCE,
-            )?);
-        }
+    /// Publishes `voice/link` as well.
+    pub fn with_link(mut self, bus: &Bus) -> io::Result<Self> {
+        self.link =
+            Some(bus.publisher_declared(VoiceLink::TOPIC, &VoiceLink::declaration(), SOURCE)?);
         Ok(self)
     }
 
@@ -2363,7 +2355,7 @@ mod tests {
     }
 
     #[test]
-    fn the_link_is_unavailable_only_after_its_grace_and_published_only_when_asked() {
+    fn the_link_is_unavailable_only_after_its_grace() {
         assert_eq!(link_state(true, 0, None), VoiceLink::ready());
         assert_eq!(
             link_state(false, LINK_GRACE_US - 1, None),
@@ -2373,11 +2365,7 @@ mod tests {
         assert_eq!(down, VoiceLink::unavailable(LinkFault::Transport));
         assert!(down.check().is_ok());
         let (bus, root) = bus("link");
-        let mut off = BusOut::on(&bus).unwrap().with_link(&bus, false).unwrap();
-        off.report(false, None, 0, None);
-        off.report(false, None, LINK_GRACE_US + 1_000_000, None);
-        assert!(bus.latest(VoiceLink::TOPIC).unwrap().is_none());
-        let mut on = BusOut::on(&bus).unwrap().with_link(&bus, true).unwrap();
+        let mut on = BusOut::on(&bus).unwrap().with_link(&bus).unwrap();
         on.report(false, None, 0, None);
         on.report(false, None, LINK_GRACE_US + 1_000_000, None);
         let latest = bus.latest(VoiceLink::TOPIC).unwrap().unwrap();

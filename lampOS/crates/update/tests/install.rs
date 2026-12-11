@@ -2154,24 +2154,6 @@ fn the_product_voice_does_not_confirm_the_known_person_by_their_voice() {
     );
 }
 
-/// A don't-know about the person's own kept thing recalls first
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57): the memory owner's call on
-/// 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" without
-/// calling recall (C56).
-#[test]
-fn the_product_recalls_before_a_dont_know() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on"),
-        "the voice lacks LAMP_MEMORY_DONT_KNOW_RECALLS"
-    );
-}
-
 /// A found line's later change joins the answer (`LAMP_MEMORY_CORRECTION_PULL`,
 /// #9813): set `=on` exactly once in lamp-memory's unit, which reads it from
 /// its own environment, and named by no other product unit (the voice passes
@@ -3638,12 +3620,6 @@ fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
         service.contains(&"Environment=LAMP_SPOKEN_STOP_ENDS=on"),
         "the voice lacks LAMP_SPOKEN_STOP_ENDS"
     );
-    // The stop words asked for as key terms (#5111, the first builder's call
-    // on #1711, 8 Nov): on lamp-52e6 the stop line went from 3/8 to 6/8.
-    assert!(
-        service.contains(&"Environment=LAMP_STOP_WORDS_KEYTERM=on"),
-        "the voice lacks LAMP_STOP_WORDS_KEYTERM"
-    );
     assert!(
         service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_ASKS=on"),
         "the voice lacks LAMP_CUT_IN_WORDLESS_ASKS"
@@ -3880,11 +3856,10 @@ fn the_product_dates_the_name_from_a_lines_usual_start() {
     assert!(service.contains(&line), "the voice lacks {line}");
 }
 
-/// An answer cut by a line or a stop is kept as the words that were played
-/// (`LAMP_SAID_AS_HEARD`, #4547), beside the cut-in note that tells a later
-/// "go on" where it stopped (`LAMP_CUT_IN_TOLD`): probe-cut-in on lamp-06c1
-/// on 30 Oct took resume from 19/20 to 20/20, and two played demos picked up
-/// from the cut 2 of 2.
+/// A later "go on" is told where a cut answer stopped (`LAMP_CUT_IN_TOLD`;
+/// the answer itself is always kept as the words that were played, #4547):
+/// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
+/// two played demos picked up from the cut 2 of 2.
 #[test]
 fn the_product_keeps_a_cut_answer_as_heard() {
     let voice = install::PRODUCT
@@ -3893,12 +3868,10 @@ fn the_product_keeps_a_cut_answer_as_heard() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_CUT_IN_TOLD=on",
-        "Environment=LAMP_SAID_AS_HEARD=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        service.contains(&"Environment=LAMP_CUT_IN_TOLD=on"),
+        "the voice lacks LAMP_CUT_IN_TOLD=on"
+    );
 }
 
 /// A stop that commits a turn gets the stop line, never the model
