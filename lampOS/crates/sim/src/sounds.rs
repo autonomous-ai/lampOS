@@ -122,7 +122,7 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
 }
 
 /// What the body is given beside the real lamp-name: it turns to a call (`--look-at-name on`, as `deploy/product/lamp-body.service` has it).
-/// Nothing with the switch off, so the stand-in body is as it was.
+/// Nothing without them, so the stand-in body is as it was.
 pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
     if sounds_on {
         &["--look-at-name", "on"]
@@ -291,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn the_body_turns_to_a_call_only_with_the_switch_and_as_the_product_unit_says() {
+    fn the_body_turns_to_a_call_only_with_the_sounds_and_as_the_product_unit_says() {
         assert!(body_arguments(false).is_empty());
         let unit = include_str!("../../../deploy/product/lamp-body.service");
         let line = unit
