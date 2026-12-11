@@ -158,6 +158,9 @@ Environment=LAMP_NAME_WORDS_BARS=0.999,0.3,0.5,0.1,off,off,0.9
 Environment=LAMP_NAME_QUIET=on
 Environment=LAMP_NAME_QUIET_BARS=0.999,0.9,-5
 Environment=LAMP_HEARD_CALL_TAKES_NEXT_LINE=on
+# LAMP_NAME_WORDS_LATE: a call said a few seconds into a line already open (room or play sound opened it) is ruled
+# on its own window and read, and answered if a call (#9697 SEQ step 2a; #10018). Its why and rules are its row in docs/switches.md.
+Environment=LAMP_NAME_WORDS_LATE=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
