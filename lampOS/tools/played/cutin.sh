@@ -34,7 +34,7 @@
 # - Exit: 1 when any episode's scene, journal read or report failed (the rest still run; the failure is in the
 #   report), 6 when putting lamp-voice back failed after an otherwise clean run; an earlier failure's code is kept.
 #
-# CUTIN_ENV, optional: space-separated NAME=VALUE pairs for lamp-voice (for example LAMP_CUT_IN_COUNTS_REAL=on), put
+# CUTIN_ENV, optional: space-separated NAME=VALUE pairs for lamp-voice (for example LAMP_CUT_IN_KEEPS_LISTENING=on), put
 # on through a /run drop-in (zz-cutin-check.conf) and the voice restarted; on any exit the drop-in is removed and the
 # voice restarted without it. Without CUTIN_ENV nothing on the lamp is changed: it measures the voice as it runs.
 #

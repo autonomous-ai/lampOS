@@ -625,45 +625,20 @@ own story with nobody talking. Neither `Hearing`'s own-tail rules after a yield
 (#5037, #5038) reach this: whether a yield is late is settled by the
 blocks before it, and after it stillness alone commits.
 
-**With `LAMP_CUT_IN_COUNTS_REAL=on` (#2602, off unless set), only the
-lamp's own voice counts as a fruitless yield.** A resume counts toward
-`FRUITLESS_YIELDS` only when its yield's evidence window points at the
-lamp's own voice (`YieldEvidence` in `turn_taking.rs`). The window is
-bounded: the consecutive `Over` blocks that made the yield (its onset run,
-7 or 10 blocks) and every block heard while the yield is in force, through
-the block that settles it, at most 120 blocks (1.2 s). In it, `Own` and an
-`Over` block that is not plain (the render explains more than 20% of it)
-are the lamp's own voice; a plain `Over` block and `Clear` are a person;
-`Unknown`, `Under`, `Still` and a block without evidence are neither
-(Third on #2602: `Unknown` or words that never came cannot show the lamp's
-own voice made it yield). The resume counts only when the lamp's own voice
-outnumbers a person; a tie or no evidence does not count there. Any other
-resume (not forced) counts on a bound of its own instead
-(`OTHER_FRUITLESS_YIELDS`, three; the Reviewer-lead's P2 on #2779). What
-bounds what:
-
-- Two resumes of the lamp's own voice (`FRUITLESS_YIELDS`), or three that
-  were not its own voice (`OTHER_FRUITLESS_YIELDS`), make the mask fall
-  back for the rest of the reply, as before. The two counts are separate,
-  not summed: one of the lamp's own voice and two others leave neither at
-  its bound, so a fourth yield is still made, and the resume after it
-  falls back whichever count it adds to.
-- The 20 s with no yield gives one back to each count (`FORGIVE_FRUITLESS_US`),
-  and a commit clears both.
-- With `LAMP_CUT_IN_KEEPS_LISTENING` too, a voice that keeps going costs at
-  most two more of either count before the 20 s gives one back.
-
-So two asides heard plainly leave a third line within 20 s heard, the
-lamp's own voice twice still falls back, and a television, a radio or
-someone else's short words pause a story at most three times in 20 s
-(with the keeps-listening switch, five). Mixed with the lamp's own voice,
-the two bounds together allow at most four pauses (one of its own voice,
-two others, and one more that falls back), and with the keeps-listening
-switch at most eight (three of its own voice, four others, and one more).
-The 30/40/110-block bounds, the
-own-voice cap of two and the 20 s are unchanged. `duplex_policy` gives the
-window (`fruitless_counts_own_voice_only`). It stays off until `tools/played/cutin.sh`
-has measured the false yields and the asides (#2602, piece 1).
+**Counting only the lamp's own voice as a fruitless yield
+(`LAMP_CUT_IN_COUNTS_REAL`, #2602) was removed on 11 December as measured
+worse.** On lamp-52e6 on 25 Oct ([#3336](https://github.com/autonomous-ai/lampOS/issues/3336#issuecomment-6395694469))
+it stopped the story for real cut-ins no more often than off (3 of 3,
+against 4 of 4) and added 2 false yields; on lamp-c0a4 on 30 Oct
+([#3997](https://github.com/autonomous-ai/lampOS/issues/3997#issuecomment-6530414909))
+it dropped a direct question that off did not. No product unit ever turned
+it on, so every resume that is not forced counts toward `FRUITLESS_YIELDS`,
+as before. The mask's rule itself (`PlaybackMask::count_real_cut_ins`,
+`YieldEvidence` and `OTHER_FRUITLESS_YIELDS` in `turn_taking.rs`) is still
+in the code only because the coordinator still calls it, behind
+`cut_in_counts_real()`, which is now always false, and its four
+`with_counts_real_*` tests in `coordinator/tests/duplex.rs` still drive
+it. Nothing in the product turns it on.
 
 What that means for a person in the room:
 
@@ -1533,10 +1508,10 @@ functions:
 | `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`lamp-audio`, `tests/it/cut_in_7413`) | `LAMP_CUT_IN_STALE_ONSET=on`: lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
 | `a_question_yielded_to_late_commits_with_the_switch` (`turn_taking.rs`) | `LAMP_CUT_IN_LATE_YIELD=on`: the same question through the mask commits; the switch off resumes; the same blocks not plain (40% explained) resume with the switch |
 | `the_lamps_own_voice_over_a_held_render_is_not_a_late_yield`, `the_lamps_own_voice_at_its_word_tails_is_not_a_late_yield` (`lamp-audio`) | `LAMP_CUT_IN_LATE_YIELD=on`: the lamp's own voice misjudged as `Over` (50% explained) in 10 single blocks and the onset: with the render holding it is no late yield and resumes on stillness, as with the switch off; with the render fallen 7 dB it is the lamp's own voice and makes no yield at all (32a00aa48e) (lamp-4ace, 1 Nov) |
-| `with_counts_real_two_plain_asides_leave_a_third_line_heard` | `LAMP_CUT_IN_COUNTS_REAL=on`: two asides heard plainly, then a third line 5 s after, which commits and ends the story; off, not heard |
-| `with_counts_real_the_lamps_own_voice_twice_still_falls_back` | With the switch: two yields whose windows the render mostly explains count, and a third line 5 s after makes no yield |
-| `with_counts_real_unknown_alone_is_not_the_lamps_own_voice` | With the switch: two yields with plain onsets and 60 `Unknown` blocks after don't count as the lamp's own voice, and the third line commits |
-| `with_counts_real_a_sound_that_is_never_a_line_stops_pausing_after_three` | With the switch: three yields that resume and are not the lamp's own voice fall back (`OTHER_FRUITLESS_YIELDS`); a fourth line within 20 s makes no yield and no candidate |
+| `with_counts_real_two_plain_asides_leave_a_third_line_heard` | The mask's `count_real_cut_ins` (its switch `LAMP_CUT_IN_COUNTS_REAL` removed, #3336): two asides heard plainly, then a third line 5 s after, which commits and ends the story; off, not heard |
+| `with_counts_real_the_lamps_own_voice_twice_still_falls_back` | With `count_real_cut_ins`: two yields whose windows the render mostly explains count, and a third line 5 s after makes no yield |
+| `with_counts_real_unknown_alone_is_not_the_lamps_own_voice` | With `count_real_cut_ins`: two yields with plain onsets and 60 `Unknown` blocks after don't count as the lamp's own voice, and the third line commits |
+| `with_counts_real_a_sound_that_is_never_a_line_stops_pausing_after_three` | With `count_real_cut_ins`: three yields that resume and are not the lamp's own voice fall back (`OTHER_FRUITLESS_YIELDS`); a fourth line within 20 s makes no yield and no candidate |
 | `with_backchannel_holds_a_backchannel_resumes_the_reply_on_either_rule` | `LAMP_BACKCHANNEL_HOLDS=on` with `LAMP_STOP_WORDS=heard` ([stop-word.md](stop-word.md), #2939): "Mm-hm.", "Yeah." and "Ừ." (Vietnamese) after a plain word then quiet, and before 250 ms of speech once the lamp is silent, resume with no turn; off, both commit as before |
 | `with_backchannel_holds_anything_else_commits` | With the switch: "Stop.", "Wait, I", "What was that?" and "Why?" commit on both rules; no words resume 500 ms after they were asked for (quiet) or at the yield's deadline (speech); off, no words commit as before |
 | `with_backchannel_holds_a_backchannel_whose_words_come_late_still_resumes` | With the switch: a 250 ms "Yeah." on the speech rule whose words come 350 ms after the ask is held to them and resumes (#2959) |
