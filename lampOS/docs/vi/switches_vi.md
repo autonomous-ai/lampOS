@@ -67,7 +67,8 @@ cho sản phẩm do lần ROW lại của #9941 trên Finn quyết định (#999
 ## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
 
 Luôn bật, không còn công tắc (trước là `LAMP_NAME_ALONE_LOOKS`); chỉ có tác dụng
-cùng `LAMP_SECOND_NAME_CARRIES=on` trên route thứ hai. Ban ngày cũng như ban đêm
+cùng `LAMP_SECOND_NAME_CARRIES=on` và `LAMP_SIMPLE_CALL=on` trên route thứ hai,
+luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm
 (`LAMP_REST_THROUGH_SOUNDS`), một câu chỉ có tên đèn ("Hey Lamp") không được
 trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (lamp-body quay theo tên). Câu bắt
 đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
