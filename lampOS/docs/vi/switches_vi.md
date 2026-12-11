@@ -144,7 +144,14 @@ dòng đó. Nó được xét như một dòng riêng bắt đầu ở đoạn �
 nhất trong cửa sổ của chính nó (từ 0,3 giây trước đến 2,5 giây sau đầu đoạn),
 chữ là lần đọc thứ hai của chính đoạn đó, không bao giờ là chữ mở đầu của dòng.
 Chỉ xét khi phần đầu dòng không thành lời gọi, hoặc không có bước nào ở đó; lời
-gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Nhật ký ghi `path=late` với
+gọi muộn đầu tiên mở dòng như lời gọi ở đầu dòng. Dòng chờ lần đọc thứ hai còn
+đang đi của một đoạn muộn (tối đa 3 giây từ lúc gửi) chỉ khi chưa có lần nghe
+muộn nào đã là lời gọi với những gì có trong tay (chắc chắn theo điểm, hoặc lần
+đọc đã về là lời gọi): khi có, lần đó là của dòng ngay, và lần đọc không được
+chờ không bị tính là muộn. Trong phòng đông, dòng sau bắt đầu khoảng một giây sau
+khi chữ của dòng này về và bỏ dòng còn đang chờ (#9697: yêu cầu 252 của qt1).
+Mỗi dòng như vậy được ghi là `name words: a late call in hand: path=<path>
+reads_not_waited=<n>`, chỉ lớp và số. Nhật ký ghi `path=late` với
 `into_ms` và `by`, chỉ lớp và số, không có chữ. Với `shadow`, lần nghe muộn
 được xét giống vậy bằng những gì có trong tay lúc dòng được xét, và chỉ được ghi
 là `path=late shadow`, không bao giờ hành động. Dòng không chờ thêm gì, kết quả
