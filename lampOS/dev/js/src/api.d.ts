@@ -939,7 +939,7 @@ export type SpeakerVolume = { volume: number; muted: boolean };
 export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null };
 
 /** What a face's `speaking` was judged from. */
-export type SpeakingFrom = "corners" | "mesh";
+export type SpeakingFrom = "corners" | "mesh" | "heard";
 
 export type SpeakingState = "yes" | "no" | "unknown";
 

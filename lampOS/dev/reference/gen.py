@@ -1469,15 +1469,12 @@ OFF_ON_PRODUCT: dict[str, tuple[str, str, str]] = {
     "mic2/sleep_audio": ("lamp-voice.service", "LAMP_SLEEP_HEARS_NAME=on",
                          "on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for "
                          "the lamp's name alone"),
-    "camera/image": ("lamp-eyes.service", "LAMP_EYES_CAMERA_IMAGE=on",
-                     "on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the "
-                     "bridge's own channel, shows the eyes' newest frame without it, from their sight file"),
 }
 
 # How often a topic really comes, where a lamp was measured below what its
-# declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second).
+# declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second), or what a topic's rate is where it was raised since.
 RATE_NOTES: dict[str, str] = {
-    "camera/image": "about 1.67 a second where it is on (declared: at least every 500 ms)",
+    "camera/image": "up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms)",
 }
 
 # What a developer needs to know of a topic that its sources don't say, as
