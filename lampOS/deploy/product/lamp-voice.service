@@ -139,11 +139,7 @@ Environment=LAMP_SECOND_NAME_CARRIES=on
 Environment=LAMP_CALL_TAKES_NEXT_LINE=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
 Environment=LAMP_FIRST_SECONDS_QUIET=on
-Environment=LAMP_SECOND_OPEN_NAME=on
 Environment=LAMP_NAME_NEAR=on
-# LAMP_NAME_FACE_OR_WORDS: its why and rules are its row in docs/switches.md (#8136). It stays on under the product
-# owner's ruling of 26 Nov 2026: it holds an unsure hearing on lamp-name's own score, and a face only helps one through.
-Environment=LAMP_NAME_FACE_OR_WORDS=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_NO_FACE_FOLLOW_UP_BY_VOICE, LAMP_TURNED_FACE_SPEAKS, LAMP_EYES_SPEAKING.
 # LAMP_SIMPLE_CALL: the product owner, 27 Nov 2026 ("we just start with a simple 'hey lamp' + 20s renewing", "keep it
 # strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,

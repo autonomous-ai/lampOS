@@ -2001,13 +2001,13 @@ order is kept. A written turn is the same from the chat on.
     which ends its turns itself; **not the stop words' stream**, which
     never takes a pause's answer as its end. The Live worker takes nothing
     from `Paused`.
-- **With `LAMP_SECOND_OPEN_NAME=on`, a line that ends before its name
-  waits for it** (off unless set; #2135, the first builder on #1722, 21 Oct
-  01:58 and 02:16). On lamp-4ace at 21:25 "Hey Lamp, my name is" and 400 ms
+- **A line that ends before its name waits for it** (always on, no
+  longer a switch since 11 Dec 2026; #2135, the first builder on #1722,
+  21 Oct 01:58 and 02:16). On lamp-4ace at 21:25 "Hey Lamp, my name is" and 400 ms
   of quiet ended a line (`model_complete`, 0.933). The name began 9 ms after
   the end. It was judged as a sound while the answer was awaited, and let go
   1.13 s after the end. The lamp answered "my name is" alone, and the person
-  said it all again 14 s later. With the switch:
+  said it all again 14 s later. Now:
   - **What counts as before a name** (`known_faces::opens_a_name`): the
     final words end on "my name is", "my name's", "call me", "I'm called",
     "I am called", "the name is" or "the name's", or in Vietnamese "tên tôi
@@ -6473,9 +6473,8 @@ after a take-over, but now for every turn:
     nothing (Fifth's P3 on #8093); a hearing of 0.95 or more, or words
     calling the lamp, still name it. Out of the window, and with the switch
     off, any hearing names the line as before.
-  - **Under a sure hearing, a face or the name in the words**
-    (`LAMP_NAME_FACE_OR_WORDS=on`, on in the product's lamp-voice.service,
-    #8136, from #8114's shapes 5-7). On lamp-74ff on 20 Nov (build 15146,
+  - **Under a sure hearing, a face or the name in the words** (always on,
+    no longer a switch since 11 Dec 2026; #8136, from #8114's shapes 5-7). On lamp-74ff on 20 Nov (build 15146,
     today's stable) two people talked Vietnamese with their backs to the
     lamp. At 17:26:23 a seven-word line, lamp-name at 0.921 by 210 ms into
     it, in a room the voice itself called busy with nobody turned to the
@@ -6486,7 +6485,7 @@ after a take-over, but now for every turn:
     lamp by name and got nothing`, `crate::second_look`): the lamp spoke
     unasked, and that opened the window the room's next lines were
     answered in (shapes 6 and 7). The first builder's two rules at 17:36 on
-    #8114, under one switch:
+    #8114:
     - **A hearing under `attention::NEAR_SCORE` (0.95)**, only in the
       room's sound, counts only with a face turned to the lamp or the
       line's words calling it (`attention::called`, or `called_by_name`
@@ -6497,7 +6496,7 @@ after a take-over, but now for every turn:
       room's sound under a sure hearing (began N ms into the line), counts
       for nothing: no face is turned to the lamp and its words don't call
       it; its start or closeness is not enough; the model is not told it
-      was heard (LAMP_NAME_FACE_OR_WORDS, #8136)`. A hearing of 0.95 or
+      was heard (#8136)`. A hearing of 0.95 or
       more is weighed by its second signs as before. The bar was
       `attention::SURE_SCORE` (0.999) until the P0 of 25 Nov: plain
       "Hey Lamp, …" calls whose words came back without the name, with no
@@ -6509,14 +6508,14 @@ after a take-over, but now for every turn:
       hearing of 0.95 to 0.998 at a line's start, or with a tied rise,
       counts again.
     - **A hearing the faint floor turned away, in a request with no
-      words**, owes no second look (`SecondLook::holding_a_faint_wordless_call`):
+      words**, owes no second look (`SecondLook::finished`):
       the coordinator marks a hearing over speech blocks the floor turned
       away (`FaintNamed::turned_away`, the hearing `the faint floor turned
       the line away` names), and a request whose transcript had no word
       (`words_heard`) owes nothing for it. The journal says `request N: its
       name was heard (score S) where the faint floor turned the line away,
       and no words came: the lamp says nothing and opens no window
-      (LAMP_NAME_FACE_OR_WORDS, #8136)`. A request with words, and a
+      (#8136)`. A request with words, and a
       hearing the floor let by, are as before.
     - **A dropped hearing still told** (a regression from #8093, gate 1111
       on lamp-52e6, build 15164, request 19: "Hey Lamp, make the light
@@ -6529,8 +6528,8 @@ after a take-over, but now for every turn:
       calls the lamp (`called_in_text`); a sure hearing at the line's start
       with words that don't call the lamp is not told (that is #8119's,
       with its room and face rule). The journal says `its words call the
-      lamp: the model is still told its name was heard
-      (LAMP_NAME_FACE_OR_WORDS, #8136)`. It changes no verdict.
+      lamp: the model is still told its name was heard (#8136)`. It
+      changes no verdict.
     Not in it: the wordless cut-in calling a room with two voices "a quiet
     room" (`LAMP_CUT_IN_WORDLESS_RESUMES`, shape 7's second half), and a
     short line standing in a conversation's window by a hearing under the

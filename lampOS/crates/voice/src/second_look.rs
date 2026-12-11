@@ -52,15 +52,6 @@ pub fn on() -> bool {
     crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
 }
 
-/// Whether `LAMP_NAME_FACE_OR_WORDS` is on
-/// ([`SecondLook::holding_a_faint_wordless_call`], #8136).
-pub fn face_or_words_on() -> bool {
-    std::env::var(crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-}
-
 #[derive(Debug, Default)]
 pub struct SecondLook {
     /// The request in hand that was heard, and when it began.
@@ -88,12 +79,9 @@ pub struct SecondLook {
     /// The name was heard in time for the model to have been told of it
     /// inside the request in hand. One asking is enough.
     told: bool,
-    /// `LAMP_NAME_FACE_OR_WORDS=on` (#8136): a hearing the faint floor
-    /// turned away, in a request with no words, owes nothing
-    /// ([`Self::holding_a_faint_wordless_call`]).
-    faint_held: bool,
     /// When the newest hearings the faint floor turned away began
-    /// ([`Self::turned_away`]).
+    /// ([`Self::turned_away`]): one of them, in a request with no words,
+    /// owes nothing (#8136, [`Self::finished`]).
     faint: Vec<u64>,
     /// Words were heard for the request in hand ([`Self::words_heard`]).
     worded: bool,
@@ -105,15 +93,6 @@ impl SecondLook {
     /// not asked about again.
     pub fn with_the_note(mut self, told_while_speaking: bool) -> Self {
         self.told_while_speaking = told_while_speaking;
-        self
-    }
-
-    /// `LAMP_NAME_FACE_OR_WORDS=on` (#8136): a request with no words whose
-    /// hearing the faint floor turned away ([`Self::turned_away`]) owes no
-    /// second look: its note would make the lamp speak, unasked, to a line
-    /// nobody said to it, and open a window for the room's next lines.
-    pub fn holding_a_faint_wordless_call(mut self, on: bool) -> Self {
-        self.faint_held = on;
         self
     }
 
@@ -189,7 +168,11 @@ impl SecondLook {
     }
 
     /// `turn` is over. `said_nothing`: the service gave no answer to it.
-    /// The score of the hearing if a second look is now owed.
+    /// The score of the hearing if a second look is now owed. A request
+    /// with no words whose hearing the faint floor turned away
+    /// ([`Self::turned_away`]) owes none (#8136): its note would make the
+    /// lamp speak, unasked, to a line nobody said to it, and open a window
+    /// for the room's next lines.
     pub fn finished(&mut self, turn: u64, said_nothing: bool, now_us: u64) -> Option<f32> {
         let (heard, _) = self.began?;
         if heard != turn {
@@ -204,9 +187,9 @@ impl SecondLook {
         if !said_nothing || score < LEAST_SCORE || told {
             return None;
         }
-        if self.faint_held && !worded && self.faint.contains(&began) {
+        if !worded && self.faint.contains(&began) {
             eprintln!(
-                "lamp-voice: request {turn}: its name was heard (score {score:.2}) where the faint floor turned the line away, and no words came: the lamp says nothing and opens no window (LAMP_NAME_FACE_OR_WORDS, #8136)"
+                "lamp-voice: request {turn}: its name was heard (score {score:.2}) where the faint floor turned the line away, and no words came: the lamp says nothing and opens no window (#8136)"
             );
             return None;
         }
@@ -440,15 +423,14 @@ mod tests {
     /// to text gave request 172 no words; its second look was owed, the
     /// lamp spoke unasked, and that opened the window the room's next
     /// lines were answered in, one of them cut by the lamp's own line
-    /// (shape 7). With the switch on, such a request owes nothing. Still
-    /// owed: the same hearing in a request with words, a hearing the floor
-    /// let by, and each of them with the switch off. Words of the request
-    /// before are not this one's.
+    /// (shape 7). Such a request owes nothing. Still owed: the same hearing
+    /// in a request with words, and a hearing the floor let by. Words of
+    /// the request before are not this one's.
     #[test]
     fn a_hearing_the_floor_turned_away_with_no_words_owes_no_second_look() {
         let heard = 10 * SECOND - 200_000;
-        let owed = |on: bool, turned_away: bool, words: bool| {
-            let mut look = SecondLook::default().holding_a_faint_wordless_call(on);
+        let owed = |turned_away: bool, words: bool| {
+            let mut look = SecondLook::default();
             if turned_away {
                 look.turned_away(heard);
             }
@@ -460,17 +442,10 @@ mod tests {
             look.speech_ended(172, 12 * SECOND);
             look.finished(172, true, 16 * SECOND)
         };
-        assert_eq!(owed(true, true, false), None, "shape 6");
-        assert_eq!(owed(true, true, true), Some(0.904), "with words");
-        assert_eq!(owed(true, false, false), Some(0.904), "let by");
-        for (turned_away, words) in [(true, false), (true, true), (false, false)] {
-            assert_eq!(
-                owed(false, turned_away, words),
-                Some(0.904),
-                "off, {turned_away} {words}"
-            );
-        }
-        let mut look = SecondLook::default().holding_a_faint_wordless_call(true);
+        assert_eq!(owed(true, false), None, "shape 6");
+        assert_eq!(owed(true, true), Some(0.904), "with words");
+        assert_eq!(owed(false, false), Some(0.904), "let by");
+        let mut look = SecondLook::default();
         look.request_began(171, 5 * SECOND);
         look.words_heard();
         assert_eq!(look.finished(171, false, 7 * SECOND), None);

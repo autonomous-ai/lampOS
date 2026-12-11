@@ -3616,8 +3616,6 @@ fn second_route_worker_environment(
         crate::language::FILE_ENVIRONMENT,
         // The region file (#6414): a lamp in China waits longer for a first round.
         crate::second_provider::REGION_FILE_ENVIRONMENT,
-        // A line said_to_me held is no reply to the lamp's news (#8383).
-        crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
         // A call is "Hey Lamp" at a line's start (the product owner, 26 Nov).
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
@@ -3663,7 +3661,6 @@ fn second_route_worker_environment(
         crate::second_provider::PREPARED_ENVIRONMENT,
         // A line cut at a thinking pause keeps its answer back (#4449).
         crate::pause_join::ENVIRONMENT,
-        crate::second_provider::OPEN_NAME_ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
@@ -4235,7 +4232,6 @@ mod tests {
     #[test]
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
-            crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
@@ -4319,7 +4315,6 @@ mod tests {
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CUE_AFTER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
-            crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
@@ -5779,7 +5774,6 @@ mod tests {
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
-                    || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
@@ -5876,7 +5870,6 @@ mod tests {
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CUE_AFTER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
-                    || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
@@ -6231,7 +6224,6 @@ mod tests {
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_ALONE_GREETED=on",
-                    "LAMP_NAME_FACE_OR_WORDS=on",
                     "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_NEAR=on",
                     "LAMP_NAME_NOT_ANOTHERS=on",
@@ -6296,7 +6288,6 @@ mod tests {
                     "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
-                    "LAMP_SECOND_OPEN_NAME=on",
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
                     "LAMP_SECOND_PAUSE_CHAT=on",

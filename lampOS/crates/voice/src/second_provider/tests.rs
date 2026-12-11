@@ -19360,12 +19360,13 @@ async fn only_the_lamps_name_is_told_so_and_asked_as_the_name_with_no_words() {
     );
 }
 
-/// #8114 (lamp-74ff, 23 Nov 16:17:44): with `LAMP_NAME_FACE_OR_WORDS`, a
-/// line marked as only the lamp's name whose words came back empty is given
-/// to the rule with its own empty words, so the call word put in for it is
-/// never "its words calling it"; the model is still asked with that word if
-/// the rule lets the line through. A line with words is judged by them, and
-/// without the switch the rule sees the call word, as before.
+/// #8114 (lamp-74ff, 23 Nov 16:17:44): as the worker always asks
+/// ([`Engine::judging_a_wordless_call_by_its_words`]), a line marked as only
+/// the lamp's name whose words came back empty is given to the rule with its
+/// own empty words, so the call word put in for it is never "its words
+/// calling it"; the model is still asked with that word if the rule lets the
+/// line through. A line with words is judged by them, and an engine not
+/// asked for it shows the rule the call word, as before.
 #[tokio::test]
 async fn a_wordless_call_is_judged_by_its_own_words_with_face_or_words() {
     let judged = |seen: Arc<std::sync::Mutex<Vec<String>>>, own: bool| {
@@ -20349,12 +20350,12 @@ fn no_listener_is_opened_before_a_line_outside_a_runtime() {
     assert_eq!(script.listened.load(Ordering::Relaxed), 0);
 }
 
-/// #2135 (`LAMP_SECOND_OPEN_NAME`, the first builder on #1722 at 02:16): a
-/// line whose words end before a name is not answered until
+/// #2135 (the first builder on #1722 at 02:16; the worker always asks for
+/// it): a line whose words end before a name is not answered until
 /// [`OPEN_NAME_WITHIN`] (2.5 s) after its end. The name said as the next line in
 /// that time goes on from it, and the two are asked as one; with none, it is
-/// asked as it is. A line that gives its name, or the switch off, is asked
-/// at once.
+/// asked as it is. A line that gives its name, or an engine not asked to
+/// wait ([`Engine::waiting_for_a_name`]), is asked at once.
 #[tokio::test(start_paused = true)]
 async fn a_line_ending_before_its_name_waits_for_it() {
     let begin = |request, continues_cut_off| ProviderInput::Start {

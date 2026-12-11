@@ -4541,10 +4541,10 @@ fn the_product_sees_who_speaks() {
 /// speaking switch (a held forget's yes is a plain yes; every room's
 /// "forget my face" is told NOT_THEIRS, #3038), nor the eyes' pitch and
 /// gaze. The eyes still read each face's speaking: a line seen spoken is
-/// still kept as that person's. `LAMP_NAME_FACE_OR_WORDS` stays on: it holds
-/// an unsure hearing on lamp-name's own score, a measured hearing, and a face
-/// only helps a line through (the Reviewer-lead's P2 on #8791: off, #8136's
-/// 0.921 start hearing in two people's talk is a call again).
+/// still kept as that person's. A hearing needing a face or its words
+/// (#8136) is always on, no longer a switch: it holds an unsure hearing on
+/// lamp-name's own score, a measured hearing, and a face only helps a line
+/// through (the Reviewer-lead's P2 on #8791).
 #[test]
 fn the_product_holds_no_line_on_an_unmeasured_sensor() {
     let set = |name: &str, switch: &str| {
@@ -4567,7 +4567,6 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
         assert!(!set(name, switch), "{name} sets {switch}");
     }
     assert!(set("lamp-eyes.service", "LAMP_EYES_SPEAKING"));
-    assert!(set("lamp-voice.service", "LAMP_NAME_FACE_OR_WORDS"));
 }
 
 /// #4710: the memory owner's yes (4 Nov), after Sixth's lamp-52e6 check,
