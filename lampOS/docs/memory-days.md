@@ -707,7 +707,8 @@ before.
 With `LAMP_MEMORY_NOTICED_IN_RANK=on` (off unless set, on in the product's
 `lamp-voice.service`, acting only once `LAMP_MEMORY_HITS_TOLD` is on; with
 `LAMP_MEMORY_LOOKUP_FOCUS`, forwarded to the second route's worker, #9674),
-the turn's told lines are the first 6 the memory's search ranked; a noticed
+the turn's told lines are the first 6 the memory's search ranked (the told
+cap: `LAMP_MEMORY_TOLD_MOST` sets it, 8 in the product, #9674); a noticed
 preference, promise or thread among them is still told first, but one ranked
 below the 6 no longer takes the place of a line ranked above it. On 10 Dec
 (corpus night 1208k, ask noor-a09) the search ranked the answering line 6th,
