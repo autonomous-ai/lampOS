@@ -24056,7 +24056,7 @@ async fn answer(
                                 without_kept_calls(&messages[..asked_at])
                         {
                             eprintln!(
-                                "lamp-voice second: request {request} the chat refused the history's {dropped} kept call message(s) ({status}); asked again without them (LAMP_HISTORY_KEEPS_CALLS)"
+                                "lamp-voice second: request {request} the chat refused the history's {dropped} kept call message(s) ({status}); asked again without them"
                             );
                             messages.splice(..asked_at, without);
                             asked_at -= dropped;
