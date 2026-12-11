@@ -1782,8 +1782,7 @@ OpenClaw, qua đường chạy chung, không có runner thứ hai:
   Phiên Harness và thư mục bị xoá dù lần tạo kết thúc thế nào: có câu trả
   lời, `cannot:`, quá hạn hay lỗi.
 - **Có bước kiểm tra `lamp-skills pack` trong lần chạy (#7245):** khi
-  quyền công cụ của V1 bật (`LAMP_OPENCLAW_V1_TOOLS`, bật trong sản phẩm,
-  xem "Cài đặt của OpenClaw trên đèn" bên dưới), lần tạo qua gateway nhận
+  quyền công cụ của V1 (xem "Cài đặt của OpenClaw trên đèn" bên dưới), lần tạo qua gateway nhận
   đúng các file mà lần tạo của Hermes nhận: rules đầy đủ và hướng dẫn đầy
   đủ, có cả bước kiểm tra. Lời nhắc của nó là `guided_prompt` của Hermes,
   chỉ khác một điểm. Bước kiểm tra chạy dưới dạng `cd <thư mục tạo> &&
@@ -5697,7 +5696,7 @@ là phần của một coder khác trong #6226; thiết kế:
   ký tự và không markdown: chỉ khoảng 1.200 ký tự đầu tới được giọng nói
   (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
   `hermes_config.rs`).
-- **Quyền công cụ của V1 (`LAMP_OPENCLAW_V1_TOOLS`, bật, #7245).** Quyết
+- **Quyền công cụ của V1 (#7245).** Quyết
   định của chủ sản phẩm: "làm theo V1 để skill được tạo ra: V1 cho gì thì ta
   cho nấy." Nguồn thiết kế là `runtimes/openclaw/service_setup.go` của
   platform, dòng 136 và các dòng 237-250. Khóa và giá trị là của V1:
