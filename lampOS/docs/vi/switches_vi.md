@@ -701,7 +701,7 @@ quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng đ
 phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
 hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
 của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
-không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms của
-`remember::HITS_WITHIN`, và 20 chỗ có vừa trong đó không thì chưa đo. Giữ bật
+đặt cùng `LAMP_MEMORY_HITS_WITHIN_MS=400` (#9674), và 20 chỗ có vừa trong
+đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
