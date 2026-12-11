@@ -589,9 +589,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   says it could not look`. Before, 5 s and "I couldn't get a good look.";
   after, "Still looking." at 5 s and an answer up to 12 s: on the lamp
   this trades a "couldn't get a good look" at 5 s for an answer up to
-  12 s (lamp-6baf, 9 Dec 07:17: 12 looks ended at 5 s, the first token's
-  p90 3.90 s and 12 past 5 s, against p90 2.46 s and none past 5 s the
-  night before). A written
+  12 s (lamp-6baf, 9 Dec 07:17: 12 of 82 look turns ended at 5 s, and
+  the 60 that began had their first token at p90 3.90 s, against 0 of 55
+  ended and p90 2.46 s on 48 begun the night before; counted from the
+  journals in
+  [verification/look-waits-longer-20261211](verification/look-waits-longer-20261211/README.md)).
+  A written
   onboarding line of the fixed form (`(Say only this, nothing before or
   after it: "…")`, `onboarding::fixed_words`) not begun in time, or whose
   first round fails before any word (an HTTP 402, lamp-52e6 29 Oct 07:35),
@@ -8632,20 +8635,26 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   point-light was closed for one ("light up my life" bent the head at
   nothing), so this one reads only those whole questions, never a word
   alone, and errs toward not forcing (four reviews of #9903 narrowed it).
-  Run over every finished line heard in the look set's two runs on
-  lamp-6baf (8 Dec), each line named as `answer` names it by its words: as
-  heard it caught 32 of the 86 look questions heard in the quiet room and
-  30 of the 87 in the busy one; with a lead passed over only on the lines
-  whose journal shows lamp-name hearing the name as the line began, as the
-  force does live, 42 and 56 (a floor: the journal shows that hearing only
-  on some lines); with it passed over on every line, 75 and 68. It caught
-  none of the 43 lines heard for the questions that need no look and no
-  other line, and of the look set's questions as written, 81 of 87. "Hey
-  Lamp" was written "Hey, man." on 20 of those look questions and 4 of
-  the others, none said to a person: as heard, with no hearing of the
-  name, they are not forced; nor are the 5 written "Hey, Lynn.", "Hey,
-  Len." or "Hey, Lan.": holding a person's name to the same rule cost 3
-  and 2 as heard, 2 and 0 with the hearing. A line that carries a parked
+  Run at this head over every finished line heard in the look set's two
+  runs on lamp-6baf (8 Dec), each line named as `answer` names it by its
+  words ([verification/look-matcher-20261211](verification/look-matcher-20261211/README.md),
+  a row a line, no words): as heard it caught 31 of the 86 look questions
+  heard in the quiet room and 30 of the 87 in the busy one; with a lead
+  passed over only on the lines whose journal shows lamp-name hearing the
+  name as the line began, as the force does live, 41 of 86 and 55 of 87
+  (a floor: the journal shows that hearing only on some lines); with it
+  passed over on every line, 73 of 86 and 66 of 87. Even on every line it
+  forced none of the 43 lines heard for the questions that need no look
+  and none of the 96 other lines; of the look set's questions as written,
+  79 of 87 and none of 13 (read-11's "what does the sign say?" and
+  read-13's "what does the display say?" ask of "the", never read). "Hey Lamp" was
+  written "Hey, man." on 20 lines heard for look questions and 4 for
+  no-look ones, none said to a person: as heard, with no hearing of the
+  name, none is forced, and with the journal's hearing 7 of the 20 are.
+  Of the 12 written "Hey, Lynn.", "Hey, Len." or "Hey, Lan." (11 for look
+  questions), none is forced as heard and 3 with the hearing: holding a
+  person's name to the same rule costs 2 and 2 look questions as heard,
+  1 and 0 with the hearing. A line that carries a parked
   look's still (`LAMP_LOOK_CARRIES_STILL`) is answered from that still and
   never forced: `answer` marks it no line to force, whatever its words
   (`a_line_carrying_a_parked_look_is_never_forced_to_look`; before, only
