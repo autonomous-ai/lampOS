@@ -34,7 +34,13 @@ const closeCamera = () => {
   seen.srcObject = null;
 };
 const seen = element('seen'); // what the lamp sees, shown only while it looks
+let opening = false; // one open at a time: two would share the one <video>, and the loser would stop the picture it shows
 const openCamera = async () => {
+  if (opening) return;
+  opening = true;
+  try { await startCamera(); } finally { opening = false; }
+};
+const startCamera = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
   const video = seen;
   video.srcObject = stream;
@@ -147,6 +153,8 @@ for (const button of document.querySelectorAll('[data-sim]')) {
     button.classList.remove('fired');
     void button.offsetWidth; // the glow starts again on a second tap
     button.classList.add('fired');
+    clearTimeout(button.fading);
+    button.fading = setTimeout(() => button.classList.remove('fired'), 700); // also where motion is reduced and nothing fades
   });
 }
 element('hear').addEventListener('submit', (event) => {
