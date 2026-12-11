@@ -2030,7 +2030,6 @@ impl Onboarding {
         {
             self.start_gate.product = ProductSetup::Absent;
         }
-        self.face_flow.configure_words();
         self.nudge = false;
         // The approved v2 walk teaches one call in at most three attempts.
         // Existing acoustic calibration is neither replaced nor erased.

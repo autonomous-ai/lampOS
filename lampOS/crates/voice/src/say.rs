@@ -42,7 +42,7 @@
 //!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
 //!   `sound` is the absolute path of a short WAV under the skills folder
-//!   ([`SOUNDS_ENVIRONMENT`]), read and checked ([`read_sound`]) on the
+//!   ([`DEFAULT_SOUNDS`]), read and checked ([`read_sound`]) on the
 //!   client's thread when the ask arrives, never on the voice's loop. Its
 //!   samples are taken at the voice's next pass and played at once as a
 //!   turn of the lamp's own, as the head tap's "hm?" is, through the same
@@ -105,7 +105,7 @@
 //! - **A paired computer's clip** (the local leader's 3 Nov, lamp-control's
 //!   `sound` of a clip it keeps): in place of the words, `clip` is the
 //!   absolute path of a WAV under lamp-control's clips folder
-//!   ([`CLIPS_ENVIRONMENT`]), read on the client's thread with a skill
+//!   ([`DEFAULT_CLIPS`]), read on the client's thread with a skill
 //!   sound's format and loudness checks and up to 30 s ([`read_clip`]), and
 //!   played as an exact line is, through [`may_play_exact`].
 //! - **A built-in cue**: `cue: "hum"` makes the existing short hum at its
@@ -221,17 +221,13 @@ pub const GROUP_ENVIRONMENT: &str = "LAMP_SAY_GROUP";
 /// The voice runs as root and its own runtime directory is closed to
 /// others: the socket has a directory of its own.
 pub const DEFAULT_SOCKET: &str = "/run/lampos-say/say.sock";
-/// The skills folder, absolute: a sound is played only from under it.
-pub const SOUNDS_ENVIRONMENT: &str = "LAMP_SAY_SOUNDS";
-/// `lamp-skills`'s own folder, when [`SOUNDS_ENVIRONMENT`] is unset.
+/// The skills folder, absolute, `lamp-skills`'s own: a sound is played
+/// only from under it.
 pub const DEFAULT_SOUNDS: &str = "/var/lib/lampOS/skills";
 /// At most one skill's sound this often: a living thing chimes rarely.
 pub const SOUND_EVERY_US: u64 = 30_000_000;
-/// lamp-control's folder of paired computers' clips, absolute: a clip is
-/// played only from under it.
-pub const CLIPS_ENVIRONMENT: &str = "LAMP_SAY_CLIPS";
-/// lamp-control's own (its state folder's `sounds`), when
-/// [`CLIPS_ENVIRONMENT`] is unset.
+/// lamp-control's folder of paired computers' clips, absolute, its own
+/// (its state folder's `sounds`): a clip is played only from under it.
 pub const DEFAULT_CLIPS: &str = "/var/lib/lampos-control/sounds";
 /// The longest note or text: a written turn is at most 1,024 bytes, and a
 /// text goes with the words that tell the model to say it as it is.
@@ -634,7 +630,7 @@ pub enum Words {
         pieces: Option<Arc<tts_cache::Pieces>>,
     },
     /// A paired computer's own clip (docs/control.md, "Sounds"), by its
-    /// path under lamp-control's clips folder ([`CLIPS_ENVIRONMENT`]),
+    /// path under lamp-control's clips folder ([`DEFAULT_CLIPS`]),
     /// until the client's thread reads it ([`read_clip`]) into an
     /// [`Self::ExactSound`]: played as an exact line is.
     ClipAt(PathBuf),
@@ -2266,12 +2262,14 @@ impl Says {
             },
             Err(_) => None,
         };
-        let sounds = std::env::var_os(SOUNDS_ENVIRONMENT)
-            .map_or_else(|| PathBuf::from(DEFAULT_SOUNDS), PathBuf::from);
-        let clips = std::env::var_os(CLIPS_ENVIRONMENT)
-            .map_or_else(|| PathBuf::from(DEFAULT_CLIPS), PathBuf::from);
         let recordings = recordings.with_cache(tts_cache::from_environment());
-        match Self::serve_with_clips(&path, group, &sounds, &clips, recordings) {
+        match Self::serve_with_clips(
+            &path,
+            group,
+            Path::new(DEFAULT_SOUNDS),
+            Path::new(DEFAULT_CLIPS),
+            recordings,
+        ) {
             Ok(says) => {
                 eprintln!("lamp-voice: the say service listens at {}", path.display());
                 Some(says)
