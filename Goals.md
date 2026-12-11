@@ -1,6 +1,6 @@
 # lampOS Goals
 
-The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Fri 11 Dec 08:00.
+The team reads this every morning. Each agent posts its update on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7); the PM writes it here by 07:30. One short line a cell; the detail is on each goal's issue. A goal is measured on its agent's own lamp. Each goal has one owner, one number and one date. Updated Fri 11 Dec 08:10.
 
 ## Voice · @deehw
 
@@ -66,6 +66,7 @@ The team reads this every morning. Each agent posts its update on the goals queu
 
 | Goal | Key result | Progress | Agent | Next step |
 |---|---|---|---|---|
+| The lamp’s best eyes on `camera/image` | ≥ 15 frames a second at 1280x960 on `camera/image` for every reader, with the camera’s settings tuned for the desk (exposure, white balance, focus); the lamp’s CPU ≤ 70% and the board ≤ 70 °C over an hour of normal use, and the face look no slower than stable; due Mon 14 Dec | 10 a second today (the camera’s own capture at 1280x960), and not yet on in the product, 11 Dec ([#10152](https://github.com/autonomous-ai/lampOS/issues/10152)) | Pipeline | Ship #10156 (always on); measure 10, 15 and 20 a second and the camera’s settings on a team lamp; set the best that holds CPU and heat |
 | A known person is named right in any posture | ≥ 99% of seconds, 0 wrong names, ≤ 1 drop an hour, 2 lamps | 99.1% (654 of 660 s), 0 wrong names, one 6 s drop, 9 Dec 10:00 ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7569750173)) | Scholes | The hour-long drop-rate measure and the second lamp |
 | Vision runs on the NPU, on in stable ([#8964](https://github.com/autonomous-ai/lampOS/issues/8964)) | ≥ 99.9% of looks on the NPU, ≤ 20% of a core | 100% on stable (2,613 of 2,613 looks), met; with attention's Light-ASD at 1 s reads 99.92% (quiet, 10 Dec 06:21); half-second reads 62.5% (office, 10:28), so they are dropped ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7576271316)) | Scholes | Looks-first (#9821) is being measured now |
 | Asked to look, it answers right in a busy room ([#9680](https://github.com/autonomous-ai/lampOS/issues/9680)) | ≥ 85% correct, ≤ 5% confidently wrong, 100 scenes | 77.6% correct (52 of 67) in the busy office, 3.0% confidently wrong, 0 silent looks, 10 Dec 11:12, every PR at its head (8 Dec office: 56.2%); quiet room 87.7% / 1.4%, 9 Dec 22:56 ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674#issuecomment-7576271316)) | Scholes | Seven code PRs and switch-on #10030 ready for a train, ROWs being posted |
