@@ -4,8 +4,8 @@
 //! since 3 Nov: no tasks part and no computer), and the skill goes on as
 //! soon as it is kept and checked, with no spoken yes (#5977; the owner, 10 Nov: a
 //! made skill goes on with no spoken yes; the app's MAKE IT and the voice
-//! ask are the ask). Off unless [`ENVIRONMENT`] is `on`, and only with `LAMP_MAKE_SKILL` and
-//! the say service (`LAMP_SAY`).
+//! ask are the ask). Always on, and only with `LAMP_MAKE_SKILL` and the say
+//! service (`LAMP_SAY`).
 //!
 //! - **The socket** ([`SOCKET_ENVIRONMENT`], [`DEFAULT_SOCKET`] if unset),
 //!   for `lamp-cloud`: one JSON line in, one out, then closed.
@@ -61,7 +61,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// The switch, in the coordinator's environment. `on` only.
+/// The voice's removed switch (always on since 11 Dec): the name lamp-cloud
+/// still reads for its own side, held equal there by a test.
 pub const ENVIRONMENT: &str = "LAMP_APP_MAKE_SKILL";
 /// The socket's path, absolute.
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_APP_MAKE_SOCKET";
@@ -844,9 +845,9 @@ type Chat = crate::second_provider::net::Chat;
 /// What gives the chat a skill is made with.
 pub type ChatFrom = fn() -> Result<Chat, String>;
 
-/// Which of the socket's asks are answered: `make` and `ready` with
-/// [`ENVIRONMENT`] on, `written` with [`made_skill::WRITTEN_ENVIRONMENT`]
-/// on. Each switch alone answers only its own.
+/// Which of the socket's asks are answered: `make` and `ready` (always, but
+/// for a test's own), `written` with [`made_skill::WRITTEN_ENVIRONMENT`]
+/// on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct On {
     pub make: bool,
@@ -930,9 +931,9 @@ pub fn answer(
     json!({"refused": "a request is one line, {\"make\": {\"words\", \"request_id\"}}, {\"written\": {\"name\", \"when\", \"instructions\", \"request_id\"}}, {\"made\": {\"request_id\"}}, {\"ready\": {}} or {\"counts\": {}}"})
 }
 
-/// The service, from the coordinator's environment: started with
-/// [`ENVIRONMENT`] `on`, [`made_skill::WRITTEN_ENVIRONMENT`] `on` or both,
-/// each answering only its own asks ([`On`]), and always with
+/// The service, from the coordinator's environment: always started, making
+/// skills from words, and with [`made_skill::WRITTEN_ENVIRONMENT`] `on`
+/// keeping skills written in the app too ([`On`]), and always with
 /// `LAMP_MAKE_SKILL` `on` and the say service's own `asks`, to say aloud what it made.
 /// Logged either way, never the words. Started once, at the voice's start
 /// and before the privacy wait, as the say service is (#3697), so it
@@ -942,24 +943,19 @@ pub fn answer(
 pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
     let switch = |name: &str| std::env::var(name).ok().as_deref() == Some("on");
     let on = On {
-        make: switch(ENVIRONMENT),
+        make: true,
         written: switch(made_skill::WRITTEN_ENVIRONMENT),
     };
-    if !on.make && !on.written {
-        return;
-    }
     let Some(keeping) = made_skill::Keeping::from_environment() else {
         eprintln!(
-            "lamp-voice: an app's skill: {ENVIRONMENT} and {} need {}=on; not started",
-            made_skill::WRITTEN_ENVIRONMENT,
+            "lamp-voice: an app's skill needs {}=on; not started",
             made_skill::ENVIRONMENT
         );
         return;
     };
     let Some(asks) = asks else {
         eprintln!(
-            "lamp-voice: an app's skill: {ENVIRONMENT} and {} need the say service ({}=on) to say aloud what it made; not started",
-            made_skill::WRITTEN_ENVIRONMENT,
+            "lamp-voice: an app's skill needs the say service ({}=on) to say aloud what it made; not started",
             crate::say::ENVIRONMENT
         );
         return;

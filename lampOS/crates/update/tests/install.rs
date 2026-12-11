@@ -2748,8 +2748,8 @@ fn the_product_runs_a_made_skills_fixed_write_through_the_lamps_agent() {
 
 /// A skill added from a file in the app, on at once (#5080, #5977): the
 /// switch is on in both parts that read it, `lamp-cloud` (the kind, with
-/// the skills page) and `lamp-voice` (the app-make socket, with the maker
-/// and the say service), once each.
+/// the skills page and its app-make switch) and `lamp-voice` (the app-make
+/// socket, always on there, with the maker and the say service), once each.
 #[test]
 fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     let unit = |name: &str| {
@@ -2775,7 +2775,6 @@ fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
     for line in [
         "Environment=LAMP_SKILL_UPLOAD=on",
         "Environment=LAMP_MAKE_SKILL=on",
-        "Environment=LAMP_APP_MAKE_SKILL=on",
         "Environment=LAMP_SAY=on",
     ] {
         assert_eq!(
@@ -2811,7 +2810,7 @@ fn the_product_tells_the_app_a_skill_needs_a_connector() {
 /// A voice make the lamp's own model can't keep goes to the lamp's own agent
 /// (#6059's proposal, `make_skill_agent`): on in lamp-voice alone, once,
 /// whose second route's worker reads it, beside the maker and the tasks part
-/// it hands the make over; with the one run path on there too (#7245), so
+/// it hands the make over; the one run path is always on there (#7245), so
 /// an OpenClaw lamp's agent takes it as a Hermes lamp's does.
 #[test]
 fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
@@ -2831,7 +2830,6 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
         }
         for line in [
             "Environment=LAMP_MAKE_SKILL_AGENT=on",
-            "Environment=LAMP_MAKE_AGENT_ONE_PATH=on",
             "Environment=LAMP_MAKE_AGENT_GUIDE=on",
             "Environment=LAMP_MAKE_SKILL=on",
             "Environment=LAMP_TASKS_DIR=/run/lampos-tasks",
@@ -5943,22 +5941,6 @@ fn the_product_speaks_to_hermess_gateway_directly() {
             );
         }
     }
-}
-
-/// #7245: the product's lamp-voice makes a skill on the lamp's agent with
-/// the guide, on the one run path (named on #7737, El's P2).
-#[test]
-fn the_product_makes_with_the_agents_guide_on_the_one_path() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let on = |line: &str| service.iter().filter(|said| **said == line).count();
-    assert_eq!(on("Environment=LAMP_MAKE_SKILL_AGENT=on"), 1);
-    assert_eq!(on("Environment=LAMP_MAKE_AGENT_ONE_PATH=on"), 1);
-    assert_eq!(on("Environment=LAMP_MAKE_AGENT_GUIDE=on"), 1);
 }
 
 /// #811, from lamp-06c1: without Harness (its own installer's to put on the
@@ -10729,23 +10711,19 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
 }
 
 /// An installed app's tools are on in the product (#8386's switch-on,
-/// #8406): `LAMP_APP_TOOLS=on` once in each of the three units that read
-/// it, `lamp-voice` (offers the tools to the model and sends its calls),
-/// `lamp-control` (says each running app's tools on `apps/tools` and sends
-/// `app.call` to its socket) and the apps helper's `lamp-apps-manage@`
-/// (its package reader takes a manifest's `tools`), and in no other product
-/// unit. With it on in the voice alone, no app would have a tool to offer;
-/// in lamp-control alone, an app naming `tools` would be refused at install.
-/// lamp-control and the helper read it only beside `LAMP_STORE_APPS`.
+/// #8406): `LAMP_APP_TOOLS=on` once in each of the two units that still
+/// read it, `lamp-control` (says each running app's tools on `apps/tools`
+/// and sends `app.call` to its socket) and the apps helper's
+/// `lamp-apps-manage@` (its package reader takes a manifest's `tools`), and
+/// in no other product unit: the voice offers the tools to the model and
+/// sends their calls always (its switch removed, 11 Dec). In lamp-control
+/// alone, an app naming `tools` would be refused at install. lamp-control
+/// and the helper read it only beside `LAMP_STORE_APPS`.
 #[test]
-fn the_product_offers_an_apps_tools_in_its_three_units() {
+fn the_product_offers_an_apps_tools_in_its_two_units() {
     let name = lamp_voice::app_tools::ENVIRONMENT;
     assert_eq!(name, "LAMP_APP_TOOLS");
-    let owners = [
-        "lamp-voice.service",
-        "lamp-control.service",
-        "lamp-apps-manage@.service",
-    ];
+    let owners = ["lamp-control.service", "lamp-apps-manage@.service"];
     let line = format!("Environment={name}=on");
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
@@ -10756,7 +10734,7 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
             .count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
         assert_eq!(mentioned, on, "{unit}: {name}");
-        if on == 1 && *unit != "lamp-voice.service" {
+        if on == 1 {
             assert!(
                 service.contains(&"Environment=LAMP_STORE_APPS=on"),
                 "{unit} lacks LAMP_STORE_APPS"

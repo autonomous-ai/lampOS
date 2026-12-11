@@ -39,7 +39,7 @@
 //!   minutes, for a make marked `"may_run_on":true`, lamp-voice's
 //!   `LAMP_MAKE_MAY_RUN_ON`, #6811), checked whole ([`MakeLine::parse`]);
 //!   with `"guide":true` too
-//!   (lamp-voice's `LAMP_MAKE_AGENT_GUIDE`), the lamp's skill-creator guide
+//!   (lamp-voice's every agent make), the lamp's skill-creator guide
 //!   is given ([`GUIDE_FILE`]).
 //! - **The guide** ([`GUIDE`], only when the line asks for it): a lamp
 //!   version of V1's `skill-creator` (Apache-2.0), written 0600 beside the
@@ -148,7 +148,7 @@ pub struct MakeLine {
     /// only beside `"guide":true`; `null` is not one.
     #[serde(default, deserialize_with = "given")]
     pub switches: Option<CheckSwitches>,
-    /// #7245: lamp-voice's `LAMP_MAKE_AGENT_ONE_PATH` on, so the make goes
+    /// #7245: lamp-voice's one run path (always on), so the make goes
     /// to the lamp's default agent as its data says ([`MakeGateway`]):
     /// only when the line says `true`. Without it, the lamp's Hermes in
     /// its namespace ([`MakeHermes`]) as before, byte for byte.
@@ -2675,7 +2675,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_MAKE_AGENT_GUIDE` (the owner's ask, 13 Nov: make skills as
+    /// The agent's guide (the owner's ask, 13 Nov: make skills as
     /// V1's skill-creator did): the guide is given only when the line asks
     /// for it, beside the rules, 0600, the run told to draft, check with
     /// the lamp's own check and fix before it answers. Without it, or with

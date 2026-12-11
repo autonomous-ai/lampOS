@@ -1,5 +1,5 @@
 //! A line that plainly asks the lamp to make a skill calls `make_skill`
-//! (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). On lamp-52e6 on 13 Nov (build
+//! (always on, #6835 gap 3; it was `LAMP_MAKE_SKILL_ASKED`). On lamp-52e6 on 13 Nov (build
 //! 12635, the second route on deepseek-flash, `LAMP_MADE_SCRIPTS` on in all
 //! three units and #6755's script words in the function's description), a
 //! played ask to make a skill that checks the processor temperature and sets
@@ -7,22 +7,24 @@
 //! can't make that happen on my own. A skill can, though… Want me to make
 //! one?" with no call, as on 12 Nov before #6755 ("I can't run a script or
 //! check a temperature"). The description was right: the chat model judged
-//! the ask by what it can do itself, not by what a made skill can. With the
-//! switch, such a line's first chat round must call
+//! the ask by what it can do itself, not by what a made skill can. Now such
+//! a line's first chat round must call
 //! [`crate::made_skill::MAKE`] (`tool_choice`), and only when it is declared
 //! (`LAMP_MAKE_SKILL`); what the skill does, and whether it can, is the
 //! making model's and the checker's. A line with the ask further in, a
 //! question about skills, a refusal, a make taken back, and a round after a
-//! call are asked as before. Off, nothing is forced.
+//! call are asked as before.
 use crate::known_faces::lower_words;
 use crate::second_provider::net::{Force, Forced, Message};
 
-/// Only the exact value `on`; off unless set.
+/// The removed switch's name (always on since 11 Dec), kept as the label
+/// the second route's log line carries and the coordinator passes on.
 pub const ENVIRONMENT: &str = "LAMP_MAKE_SKILL_ASKED";
 
-/// Whether the switch is on.
+/// Always on: the switch was removed (it was on in the product). Kept for
+/// the second route's caller.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// What may stand before the ask at a sentence's start: a greeting, the
@@ -278,7 +280,7 @@ pub fn make_asked(said: &str) -> bool {
     asks_to_make(said) || past.is_some_and(asks_to_make)
 }
 
-/// The force the second route's chat is given with the switch on
+/// The force the second route's chat is given
 /// (`second_provider::net::Chat::forcing`): a request whose last message is
 /// a person's line that plainly asks to make a skill ([`make_asked`]) must
 /// call `make_skill`. The chat forces it only when `make_skill` is

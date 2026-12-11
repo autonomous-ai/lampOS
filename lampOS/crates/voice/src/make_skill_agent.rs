@@ -56,13 +56,12 @@
 //! `write` step or a `do.task`'s service grant the voice's own check
 //! accepts, and Hermes would take the asked-for step out.
 //!
-//! With [`ONE_PATH_ENVIRONMENT`] `on` too (`LAMP_MAKE_AGENT_ONE_PATH`, on
-//! in the product's lamp-voice; #7245), a make goes to the lamp's agent when it is one the
+//! The one run path is always on (#7245): a make goes to the lamp's agent
+//! when it is one the
 //! one run path takes ([`ONE_PATH_ENGINES`]: Hermes or OpenClaw), and its
 //! line carries `"one_path":true` so lamp-tasks' make socket picks its
 //! runner by `default_agent_takes_runs` (#7133's `HarnessRunner` for a
-//! gateway agent). Off, the line and the hand-over are today's, byte for
-//! byte. A `cannot:` answer is passed on verbatim, as before (#7234). It is
+//! gateway agent). A `cannot:` answer is passed on verbatim, as before (#7234). It is
 //! the voice's make's, and the app's MAKE IT's from the coordinator's own
 //! environment ([`Agent::for_app`]), so a make typed in the app on an
 //! OpenClaw lamp goes to OpenClaw as a spoken one does.
@@ -134,7 +133,7 @@ pub const WAITING_LINE: &str = "Let me think about that a little longer.";
 /// language and rendered ahead (`second_provider::FixedClips`). Never one
 /// of [`BEGUN_LINES`]: the model may say it.
 pub const MAKE_OPENING: &str = "I'll make it now.";
-/// With the one run path ([`ONE_PATH_ENVIRONMENT`], #7371): the waiting
+/// With the one run path (#7371): the waiting
 /// line says how long. An agent's make takes about a minute warm (lamp-c0a4,
 /// 16 Nov: 63 s from the waiting line to the result) and about three cold
 /// (lamp-c0a4, 18 Nov: 184 s after a gateway restart), so it promises a few
@@ -485,10 +484,10 @@ const NOT_READY_CODE: &str = "not_ready";
 /// The one engine a make is handed to: only Hermes has a namespace runner
 /// for a make today (lamp-tasks' `MakeHermes`, #6643's 19:14 ruling).
 pub const MAKE_ENGINE: &str = "Hermes";
-/// The one run path's switch for a make (#7245): `on`, and nothing else;
-/// off unless set.
+/// The one run path's removed switch for a make (#7245; always on since
+/// 11 Dec), kept as the name the coordinator passes on.
 pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
-/// With [`ONE_PATH_ENVIRONMENT`] on, the engines a make is handed to:
+/// The engines a make is handed to on the one run path:
 /// lamp-tasks takes each through the one run path (#7133).
 pub const ONE_PATH_ENGINES: [&str; 2] = [MAKE_ENGINE, "OpenClaw"];
 
@@ -645,9 +644,10 @@ pub fn guide_on() -> bool {
     on_with(std::env::var(GUIDE_ENVIRONMENT).ok().as_deref())
 }
 
-/// Whether the one run path's switch is on ([`ONE_PATH_ENVIRONMENT`]).
+/// The one run path is always on: its switch was removed (it was on in the
+/// product). Kept for the second route's callers.
 pub fn one_path_on() -> bool {
-    on_with(std::env::var(ONE_PATH_ENVIRONMENT).ok().as_deref())
+    true
 }
 
 /// The switches `lamp-skills pack` reads as it loads a skill, so that change
@@ -804,7 +804,7 @@ pub struct Agent {
     /// ([`GUIDE_ENVIRONMENT`]).
     pub guide: bool,
     /// Whether a make goes to the lamp's agent on the one run path, its
-    /// line carrying `"one_path":true` ([`ONE_PATH_ENVIRONMENT`]).
+    /// line carrying `"one_path":true`: always, but for a test's own agent.
     pub one_path: bool,
     /// Whether DeepSeek gets its repairs when the agent doesn't take the
     /// make (no make run, `busy`, or no first answer): the app's MAKE IT,
@@ -880,7 +880,7 @@ impl Agent {
         }
         let tasks = TASKS.get()?.clone();
         let agent = Self {
-            one_path: one_path_on(),
+            one_path: true,
             ..Self::made_with(
                 tasks,
                 Some(PathBuf::from(crate::say::DEFAULT_SOCKET)),
@@ -915,18 +915,16 @@ impl Agent {
         Self::for_app_with(
             var(ENVIRONMENT).as_deref(),
             var(GUIDE_ENVIRONMENT).as_deref(),
-            var(ONE_PATH_ENVIRONMENT).as_deref(),
             var(agent_tasks::ENVIRONMENT).as_deref(),
         )
     }
 
     /// [`Agent::for_app`] from the switch's value `switch`, the guide's
-    /// `guide`, the one run path's `one_path` and the tasks part's
-    /// directory `tasks`, absolute only.
+    /// `guide` and the tasks part's directory `tasks`, absolute only. The
+    /// one run path is always on.
     pub fn for_app_with(
         switch: Option<&str>,
         guide: Option<&str>,
-        one_path: Option<&str>,
         tasks: Option<&str>,
     ) -> Option<Self> {
         if !on_with(switch) {
@@ -940,7 +938,7 @@ impl Agent {
         // the agent doesn't take it.
         Some(Self {
             repairs_if_untaken: true,
-            one_path: on_with(one_path),
+            one_path: true,
             ..Self::made_with(tasks, None, on_with(guide))
         })
     }
@@ -959,8 +957,7 @@ impl Agent {
             },
             make_within: MAKE_WITHIN,
             guide,
-            // The one run path (#7245): `for_voice` and `for_app` set it
-            // from its switch.
+            // The one run path (#7245): `for_voice` and `for_app` set it.
             one_path: false,
             repairs_if_untaken: false,
             may_run_on: false,
@@ -1870,8 +1867,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// #7245, lamp-c0a4 (13333, OpenClaw, 11:46): with
-    /// `LAMP_MAKE_AGENT_ONE_PATH` on, a make on an OpenClaw lamp is handed
+    /// #7245, lamp-c0a4 (13333, OpenClaw, 11:46): with the one run path
+    /// (always on), a make on an OpenClaw lamp is handed
     /// to OpenClaw, never "DeepSeek makes it alone", and its line asks
     /// lamp-tasks for the one run path.
     #[test]
@@ -1892,8 +1889,9 @@ pub(crate) mod tests {
         assert_eq!(make["engine"], json!("OpenClaw"));
     }
 
-    /// #7245: the switch off, an OpenClaw lamp is as today: not handed
-    /// over, and a line sent anyway has no `one_path`.
+    /// #7245: an agent without the one run path (a test's own) on an
+    /// OpenClaw lamp: not handed over, and a line sent anyway has no
+    /// `one_path`.
     #[test]
     fn with_the_one_path_off_a_make_on_openclaw_is_as_today() {
         let tasks = stub(Some("openclaw"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -1911,7 +1909,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// #7245: with the switch on, a Hermes lamp's make is handed over as
+    /// #7245: with the one run path, a Hermes lamp's make is handed over as
     /// before, its line carrying `one_path` too.
     #[test]
     fn with_the_one_path_on_a_make_on_hermes_carries_it() {
@@ -1957,15 +1955,15 @@ pub(crate) mod tests {
     #[test]
     fn the_apps_agent_is_had_only_with_its_switch_and_a_tasks_part() {
         let tasks = Some("/run/lampos-tasks");
-        let agent = Agent::for_app_with(Some("on"), None, None, tasks).unwrap();
+        let agent = Agent::for_app_with(Some("on"), None, tasks).unwrap();
         assert_eq!(agent.tasks, PathBuf::from("/run/lampos-tasks"));
         assert_eq!(agent.say, None);
         assert!(!agent.guide);
         assert!(agent.repairs_if_untaken);
-        assert!(!agent.one_path);
+        assert!(agent.one_path);
         assert_eq!(agent.within, WRITE_WITHIN);
         assert_eq!(agent.make_within, MAKE_WITHIN);
-        let guided = Agent::for_app_with(Some("on"), Some("on"), None, tasks).unwrap();
+        let guided = Agent::for_app_with(Some("on"), Some("on"), tasks).unwrap();
         assert!(guided.guide);
         assert_eq!(guided.within, GUIDED_WRITE_WITHIN);
         assert_eq!(guided.most_repairs(), GUIDED_MOST_REPAIRS);
@@ -1977,20 +1975,19 @@ pub(crate) mod tests {
             (Some("on"), Some("run/lampos-tasks")),
         ] {
             assert!(
-                Agent::for_app_with(switch, Some("on"), Some("on"), folder).is_none(),
+                Agent::for_app_with(switch, Some("on"), folder).is_none(),
                 "{switch:?} {folder:?}"
             );
         }
     }
 
     /// The app's MAKE IT takes the one run path as the voice's make does
-    /// (#7245): with `LAMP_MAKE_AGENT_ONE_PATH` on, a make typed in the app
-    /// on an OpenClaw lamp is handed to OpenClaw, its line carrying
-    /// `one_path`; off, Hermes only, as before.
+    /// (#7245): a make typed in the app on an OpenClaw lamp is handed to
+    /// OpenClaw, its line carrying `one_path`.
     #[test]
-    fn the_apps_make_takes_the_one_run_path_with_its_switch() {
+    fn the_apps_make_takes_the_one_run_path() {
         let tasks = Some("/run/lampos-tasks");
-        let on = Agent::for_app_with(Some("on"), None, Some("on"), tasks).unwrap();
+        let on = Agent::for_app_with(Some("on"), None, tasks).unwrap();
         assert!(on.one_path);
         assert_eq!(on.say, None);
         let stubbed = stub(Some("openclaw"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -2003,10 +2000,6 @@ pub(crate) mod tests {
         let sent = stubbed.sent.lock().unwrap().clone();
         let make = sent.iter().find(|line| line["op"] == "skill_make").unwrap();
         assert_eq!(make["one_path"], json!(true));
-        for value in [None, Some("off"), Some("ON")] {
-            let off = Agent::for_app_with(Some("on"), None, value, tasks).unwrap();
-            assert!(!off.one_path, "{value:?}");
-        }
     }
 
     /// #6811 (`LAMP_MAKE_MAY_RUN_ON`): a voice make that may run on is
