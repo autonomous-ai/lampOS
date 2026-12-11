@@ -21,14 +21,14 @@ fn an_answer_is_taken_once_for_its_own_call_and_told_with_its_result() {
         frame(json!({"id": 4, "op": "app.answer", "call": call, "result": {"sets": 3}}))
     };
     // Another call's id, and another app's answer, are not taken.
-    let wrong = answer_op(&mut live, "gym-coach", &answer("app-1-2-9"), 4, true, t0);
+    let wrong = answer_op(&mut live, "gym-coach", &answer("app-1-2-9"), 4, t0);
     assert_eq!(wrong, json!({"re": 4, "ok": true, "taken": false}));
-    let foreign = answer_op(&mut live, "other-app", &answer("app-1-2-3"), 4, true, t0);
+    let foreign = answer_op(&mut live, "other-app", &answer("app-1-2-3"), 4, t0);
     assert_eq!(foreign["taken"], false);
     assert!(live.drain_called().is_empty());
-    let ok = answer_op(&mut live, "gym-coach", &answer("app-1-2-3"), 4, true, t0);
+    let ok = answer_op(&mut live, "gym-coach", &answer("app-1-2-3"), 4, t0);
     assert_eq!(ok, json!({"re": 4, "ok": true, "taken": true}));
-    let second = answer_op(&mut live, "gym-coach", &answer("app-1-2-3"), 5, true, t0);
+    let second = answer_op(&mut live, "gym-coach", &answer("app-1-2-3"), 5, t0);
     assert_eq!(second["taken"], false, "once");
     let told = live.drain_called();
     assert_eq!(
@@ -48,7 +48,7 @@ fn an_answer_is_one_result_object_or_one_line_of_the_apps_own_words() {
     let t0 = Instant::now();
     let refused = |value: Value| {
         let mut live = in_flight(t0);
-        let reply = answer_op(&mut live, "gym-coach", &frame(value), 4, true, t0);
+        let reply = answer_op(&mut live, "gym-coach", &frame(value), 4, t0);
         assert!(live.drain_called().is_empty(), "nothing told");
         reply["error"]["code"].as_str().map(str::to_owned)
     };
@@ -74,23 +74,11 @@ fn an_answer_is_one_result_object_or_one_line_of_the_apps_own_words() {
         let bad = json!({"id": 4, "op": "app.answer", "call": call, "error": word});
         assert_eq!(refused(bad).as_deref(), Some("bad_request"), "{word}");
     }
-    // Off: refused, nothing taken.
-    let mut live = in_flight(t0);
-    let off = answer_op(
-        &mut live,
-        "gym-coach",
-        &frame(json!({"id": 4, "op": "app.answer", "call": call, "result": {}})),
-        4,
-        false,
-        t0,
-    );
-    assert_eq!(off["error"]["code"], "off");
-    assert!(live.drain_called().is_empty());
     // The app's own error line is told as it is.
     let mut live = in_flight(t0);
     let own = frame(json!({"id": 4, "op": "app.answer", "call": call, "error": "no plan yet"}));
     assert_eq!(
-        answer_op(&mut live, "gym-coach", &own, 4, true, t0)["taken"],
+        answer_op(&mut live, "gym-coach", &own, 4, t0)["taken"],
         true
     );
     assert_eq!(live.drain_called()[0].error.as_deref(), Some("no plan yet"));
@@ -108,7 +96,7 @@ fn an_answer_over_its_bound_ends_the_call_as_too_long() {
     ] {
         let mut live = in_flight(t0);
         assert_eq!(
-            answer_op(&mut live, "gym-coach", &frame(over), 4, true, t0)["taken"],
+            answer_op(&mut live, "gym-coach", &frame(over), 4, t0)["taken"],
             true
         );
         let told = live.drain_called();
@@ -148,7 +136,6 @@ fn one_call_an_app_in_flight_for_its_wait_then_timeout_and_a_late_answer_is_not_
         "gym-coach",
         &answer,
         4,
-        true,
         t0 + Duration::from_secs(6),
     );
     assert_eq!(reply["taken"], false, "late");
@@ -195,16 +182,6 @@ fn a_tool_is_known_only_from_a_fresh_apps_tools_naming_it_for_that_app() {
     ));
 }
 
-#[test]
-fn the_switch_is_on_only_for_on() {
-    set_on_for_test(None);
-    // The test runner sets no LAMP_APP_TOOLS.
-    assert!(!on() || std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
-    set_on_for_test(Some(true));
-    assert!(on());
-    set_on_for_test(None);
-}
-
 /// Twelve's P3 3 on #8496: the call in flight published again is
 /// `ALREADY`, never `busy`, and leaves the first call as it is.
 #[test]
@@ -234,7 +211,7 @@ fn an_app_sends_ten_answers_a_second_at_most() {
     let wrong = frame(json!({"id": 4, "op": "app.answer", "call": "app-1-2-9", "result": {}}));
     for n in 0..crate::app_yes::ANSWERS_A_SECOND {
         let at = t0 + Duration::from_millis(n as u64);
-        let reply = answer_op(&mut live, "gym-coach", &wrong, 4, true, at);
+        let reply = answer_op(&mut live, "gym-coach", &wrong, 4, at);
         assert_eq!(reply["taken"], false, "{n}");
     }
     let right = frame(json!({"id": 5, "op": "app.answer", "call": "app-1-2-3", "result": {}}));
@@ -243,7 +220,6 @@ fn an_app_sends_ten_answers_a_second_at_most() {
         "gym-coach",
         &right,
         5,
-        true,
         t0 + Duration::from_millis(20),
     );
     assert_eq!(refused["error"]["code"], "rate", "{refused}");
@@ -255,7 +231,6 @@ fn an_app_sends_ten_answers_a_second_at_most() {
         "timer-app",
         &wrong,
         6,
-        true,
         t0 + Duration::from_millis(20),
     );
     assert_eq!(other["taken"], false);
@@ -265,7 +240,6 @@ fn an_app_sends_ten_answers_a_second_at_most() {
         "gym-coach",
         &right,
         7,
-        true,
         t0 + Duration::from_secs(1),
     );
     assert_eq!(later["taken"], true);

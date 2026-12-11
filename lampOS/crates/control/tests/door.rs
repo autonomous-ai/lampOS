@@ -283,8 +283,7 @@ async fn a_computer_pairs_says_hello_and_is_answered_over_tls() {
 #[tokio::test]
 async fn another_path_or_an_oversized_frame_is_refused() {
     let lamp = lamp("refuse").await;
-    // Poses on: the door reads a pose's frame, and tells the rest.
-    lamp.shared.set_poses(true);
+    // The door reads a pose's frame, and tells the rest.
     assert!(connect(&lamp, "/v2").await.is_err());
     let mut socket = connect(&lamp, "/v1").await.unwrap();
     let _welcome = next(&mut socket).await;
@@ -330,7 +329,6 @@ async fn assert_closed_too_big(socket: &mut Socket) {
 #[tokio::test]
 async fn only_a_pose_after_hello_may_be_larger_than_64_kib() {
     let lamp = lamp("pose-frame").await;
-    lamp.shared.set_poses(true);
     let jpeg = "A".repeat(150 * 1024);
     let pose = json!({"id": 9, "op": "pose", "jpeg": jpeg}).to_string();
     assert!(pose.len() > server::FRAME_MAX && pose.len() < server::POSE_FRAME_MAX);
@@ -354,21 +352,6 @@ async fn only_a_pose_after_hello_may_be_larger_than_64_kib() {
     let notes = json!({"id": 11, "op": "notes.set", "key": "k", "value": "x".repeat(80 * 1024)});
     socket.send(Message::text(notes.to_string())).await.unwrap();
     assert_closed_too_big(&mut socket).await;
-}
-
-/// With poses off (`LAMP_NPU` not on) no door reads past 64 KiB, a
-/// `pose` after hello neither (Fourteen's P3 on #7972): the WebSocket's
-/// own cap closes the connection, with no answer.
-#[tokio::test]
-async fn with_poses_off_a_large_pose_is_closed_as_any_frame() {
-    let lamp = lamp("pose-off-frame").await;
-    let pose = json!({"id": 9, "op": "pose", "jpeg": "A".repeat(150 * 1024)}).to_string();
-    let mut socket = paired(&lamp, json!(["camera"]), 42).await;
-    let _ = socket.send(Message::text(pose)).await;
-    let closed = tokio::time::timeout(Duration::from_secs(5), socket.next())
-        .await
-        .expect("closed in time");
-    assert!(!matches!(closed, Some(Ok(Message::Text(_)))), "{closed:?}");
 }
 
 /// A computer paired with `grants` and said hello, as the SDK would.
@@ -3930,19 +3913,10 @@ fn is_nobody(_: Option<i32>, _: u32) -> Option<(String, bool)> {
     None
 }
 
-fn apps_on() -> bool {
-    true
-}
-
-fn apps_off() -> bool {
-    false
-}
-
 async fn app_socket(
     lamp: &Lamp,
     file: &str,
     who: fn(Option<i32>, u32) -> Option<(String, bool)>,
-    on: fn() -> bool,
 ) -> std::path::PathBuf {
     let path = lamp.dir.join(file);
     let apps = lamp.dir.join("apps");
@@ -3954,7 +3928,6 @@ async fn app_socket(
         apps,
         lamp.shared.clone(),
         who,
-        on,
     ));
     path
 }
@@ -3967,7 +3940,7 @@ async fn app_ask(socket: &mut AgentSocket, frame: Value) -> Value {
 #[tokio::test]
 async fn an_app_hellos_with_its_manifests_grants_and_uses_the_ops_only_it_has() {
     let lamp = lamp("app-sock").await;
-    let path = app_socket(&lamp, "apps.sock", is_demo, apps_on).await;
+    let path = app_socket(&lamp, "apps.sock", is_demo).await;
     // The owner's value, kept where lamp-cloud's op keeps it.
     std::fs::write(lamp.dir.join("app-settings.json"), r#"{"demo":{"loud":7}}"#).unwrap();
     let mut socket = agent_connect(&path).await.unwrap();
@@ -4059,7 +4032,7 @@ async fn an_app_hellos_with_its_manifests_grants_and_uses_the_ops_only_it_has() 
 async fn an_apps_say_takes_a_trigger_only_when_the_door_accepts_it() {
     let says = Arc::new(std::sync::Mutex::new(Vec::new()));
     let lamp = lamp_with("app-say-took", Box::new(Says(says.clone()))).await;
-    let path = app_socket(&lamp, "apps.sock", is_demo, apps_on).await;
+    let path = app_socket(&lamp, "apps.sock", is_demo).await;
     // The manifest with a trigger: `install_app` has none.
     let manifest_path = lamp
         .dir
@@ -4124,7 +4097,7 @@ fn remember_on() -> bool {
 async fn an_apps_fact_over_its_socket_needs_the_grant_and_is_answered_by_the_voice() {
     use lamp_msgs::app_fact::AppRemember;
     let lamp = lamp("app-remember").await;
-    let path = app_socket(&lamp, "apps.sock", is_demo, apps_on).await;
+    let path = app_socket(&lamp, "apps.sock", is_demo).await;
     lamp.shared.set_remember_on(remember_on);
     let private = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let reads = private.clone();
@@ -4233,18 +4206,16 @@ async fn the_ops_only_an_app_has_are_not_the_doors_on_any_other_socket() {
 }
 
 #[tokio::test]
-async fn a_peer_in_no_apps_unit_or_for_an_app_not_installed_or_with_apps_off_is_closed() {
+async fn a_peer_in_no_apps_unit_or_for_an_app_not_installed_is_closed() {
     let lamp = lamp("app-sock-refused").await;
-    for (file, who, on) in [
+    for (file, who) in [
         (
             "nobody.sock",
             is_nobody as fn(Option<i32>, u32) -> Option<(String, bool)>,
-            apps_on as fn() -> bool,
         ),
-        ("ghost.sock", is_ghost, apps_on),
-        ("off.sock", is_demo, apps_off),
+        ("ghost.sock", is_ghost),
     ] {
-        let path = app_socket(&lamp, file, who, on).await;
+        let path = app_socket(&lamp, file, who).await;
         match agent_connect(&path).await {
             Err(_) => {}
             Ok(mut socket) => assert!(agent_next(&mut socket).await.is_none(), "{file}"),
@@ -4409,9 +4380,9 @@ fn apps_helper(socket: &std::path::Path) -> Arc<std::sync::Mutex<AppsHelper>> {
     seen
 }
 
-async fn app_lamp(name: &str, on: bool) -> (Lamp, Arc<std::sync::Mutex<AppsHelper>>) {
+async fn app_lamp(name: &str) -> (Lamp, Arc<std::sync::Mutex<AppsHelper>>) {
     let lamp = lamp_built(name, Box::new(session::Unrouted), move |door, dir| {
-        door.with_rates_off().with_app_push(dir.join("staging"), on)
+        door.with_rates_off().with_app_push(dir.join("staging"))
     })
     .await;
     std::fs::create_dir_all(lamp.dir.join("staging")).unwrap();
@@ -4433,7 +4404,7 @@ async fn app_lamp_owing(
     let said: Said = Arc::default();
     let lamp = lamp_built(name, Box::new(Says(said.clone())), move |door, dir| {
         door.with_rates_off()
-            .with_app_push(dir.join("staging"), true)
+            .with_app_push(dir.join("staging"))
             .with_apps_owed(owed)
     })
     .await;
@@ -4459,7 +4430,7 @@ async fn pushed(socket: &mut Socket, frames: &[Value]) -> Value {
 /// list is the computer's own; a remove removes it.
 #[tokio::test]
 async fn a_paired_computer_pushes_its_own_app_which_installs_runs_is_replaced_and_removed() {
-    let (lamp, helper) = app_lamp("app-push", true).await;
+    let (lamp, helper) = app_lamp("app-push").await;
     let mut socket = paired(&lamp, json!(["speak", "skills"]), 61).await;
     let package = app_package("gym-coach", &["speak"], "one", false);
     let frames = app_frames("gym-coach", &package, 10);
@@ -4617,7 +4588,7 @@ async fn a_revoke_the_apps_helper_never_heard_is_told_after_a_restart() {
         let owed = owed.clone();
         move |door, dir| {
             door.with_rates_off()
-                .with_app_push(dir.join("staging"), true)
+                .with_app_push(dir.join("staging"))
                 .with_apps_owed(owed)
         }
     })
@@ -4671,7 +4642,7 @@ async fn a_narrowed_pairing_holds_its_pushed_apps_to_the_grants_left() {
 /// before the helper is asked; another computer can't remove or replace it.
 #[tokio::test]
 async fn an_unpaired_or_other_owners_computer_and_a_push_beyond_the_pairing_are_refused() {
-    let (lamp, helper) = app_lamp("app-push-refused", true).await;
+    let (lamp, helper) = app_lamp("app-push-refused").await;
     let package = app_package("gym-coach", &["speak"], "one", false);
     let frames = app_frames("gym-coach", &package, 3);
     // Before hello.
@@ -4744,18 +4715,9 @@ async fn an_unpaired_or_other_owners_computer_and_a_push_beyond_the_pairing_are_
     assert_eq!(removed["error"]["code"], "refused", "{removed}");
 }
 
-/// Without `LAMP_STORE_APPS` app push says apps are off, and without the
-/// apps' helper it says app push is not on this lamp; nothing is asked.
+/// Without the apps' helper app push says it is not on this lamp.
 #[tokio::test]
-async fn app_push_is_off_without_the_switch_or_the_helper() {
-    let (off, helper) = app_lamp("app-push-off", false).await;
-    let mut socket = paired(&off, json!(["skills"]), 65).await;
-    let refused = send(&mut socket, json!({"id": 3, "op": "app.list"})).await;
-    assert_eq!(
-        refused["error"],
-        json!({"code": "refused", "why": lamp_control::app_push::OFF})
-    );
-    assert!(helper.lock().unwrap().asked.is_empty());
+async fn app_push_needs_the_helper() {
     let bare = lamp("app-push-none").await;
     let mut socket = paired(&bare, json!(["skills"]), 66).await;
     let refused = send(&mut socket, json!({"id": 3, "op": "app.list"})).await;

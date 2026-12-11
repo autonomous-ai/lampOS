@@ -115,32 +115,18 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
     };
     let mut live = Live::default();
     let t0 = Instant::now();
-    let ask = |live: &mut Live, value: Value, on: bool, now: Instant| {
-        answer(live, &place, "demo", &frame(value), on, now).unwrap()
+    let ask = |live: &mut Live, value: Value, now: Instant| {
+        answer(live, &place, "demo", &frame(value), now).unwrap()
     };
     assert!(is_app_op(&frame(json!({"id": 1, "op": "app.took"}))));
     assert!(!is_app_op(&frame(json!({"id": 1, "op": "gesture"}))));
-    let off = ask(
-        &mut live,
-        json!({"id": 1, "op": "app.settings.get"}),
-        false,
-        t0,
-    );
-    assert_eq!(off["error"]["code"], "off");
-    assert_eq!(off["error"]["why"], OFF);
-    let got = ask(
-        &mut live,
-        json!({"id": 2, "op": "app.settings.get"}),
-        true,
-        t0,
-    );
+    let got = ask(&mut live, json!({"id": 2, "op": "app.settings.get"}), t0);
     assert_eq!(got["settings"], json!({"loud": 3}));
     assert_eq!(got["re"], 2);
     // Ten reads a second, not more.
     let again = ask(
         &mut live,
         json!({"id": 20, "op": "app.settings.get"}),
-        true,
         t0 + Duration::from_millis(10),
     );
     assert_eq!(again["error"]["code"], "rate", "{again}");
@@ -148,14 +134,12 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
     let after = ask(
         &mut live,
         json!({"id": 21, "op": "app.settings.get"}),
-        true,
         t0 + Duration::from_millis(200),
     );
     assert_eq!(after["settings"], json!({"loud": 3}), "{after}");
     let extra = ask(
         &mut live,
         json!({"id": 3, "op": "app.settings.get", "x": 1}),
-        true,
         t0,
     );
     assert_eq!(extra["error"]["code"], "bad_request");
@@ -163,7 +147,6 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
         ask(
             &mut live,
             json!({"id": 4, "op": "app.took", "turn": "t-1"}),
-            true,
             t0
         )["ok"],
         true
@@ -173,21 +156,17 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
         json!({"id": 5, "op": "app.took", "turn": ""}),
         json!({"id": 5, "op": "app.took", "turn": "x".repeat(65)}),
     ] {
-        assert_eq!(
-            ask(&mut live, bad, true, t0)["error"]["code"],
-            "bad_request"
-        );
+        assert_eq!(ask(&mut live, bad, t0)["error"]["code"], "bad_request");
     }
     // A panel: bounds, one a minute with the wait said.
     let panel = |title: &str, lines: Value| json!({"id": 6, "op": "app.panel.set", "title": title, "lines": lines});
     assert_eq!(
-        ask(&mut live, panel("Lesson", json!(["one", "two"])), true, t0)["rev"],
+        ask(&mut live, panel("Lesson", json!(["one", "two"])), t0)["rev"],
         1
     );
     let again = ask(
         &mut live,
         panel("Lesson", json!(["x"])),
-        true,
         t0 + Duration::from_secs(10),
     );
     assert_eq!(again["error"]["code"], "rate");
@@ -203,18 +182,13 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
         panel("T", json!([1])),
     ] {
         assert_eq!(
-            ask(&mut live, bad.clone(), true, later)["error"]["code"],
+            ask(&mut live, bad.clone(), later)["error"]["code"],
             "bad_request",
             "{bad}"
         );
     }
     assert_eq!(
-        ask(
-            &mut live,
-            panel("Lesson", json!(["x".repeat(80)])),
-            true,
-            later
-        )["rev"],
+        ask(&mut live, panel("Lesson", json!(["x".repeat(80)])), later)["rev"],
         2
     );
     // The panel goes with the app's last connection.
@@ -222,14 +196,13 @@ fn the_app_ops_are_answered_checked_and_off_means_off() {
     live.connection("demo", false);
     // The rev goes on and so does the minute: a minute on it is free.
     assert_eq!(
-        ask(&mut live, panel("Lesson", json!([])), true, later)["error"]["code"],
+        ask(&mut live, panel("Lesson", json!([])), later)["error"]["code"],
         "rate"
     );
     assert_eq!(
         ask(
             &mut live,
             panel("Lesson", json!([])),
-            true,
             later + Duration::from_secs(61)
         )["rev"],
         3
@@ -328,7 +301,7 @@ fn the_panel_rate_survives_a_reconnect_and_only_a_remove_forgets_it() {
     let t0 = Instant::now();
     let panel = |title: &str| json!({"id": 6, "op": "app.panel.set", "title": title, "lines": []});
     let ask = |live: &mut Live, value: Value, at: Instant| {
-        answer(live, &place, "demo", &frame(value), true, at).unwrap()
+        answer(live, &place, "demo", &frame(value), at).unwrap()
     };
     assert_eq!(ask(&mut live, panel("One"), t0)["rev"], 1);
     // The app's last connection closes and it reconnects: still one a minute.
@@ -355,9 +328,8 @@ fn took_is_ten_a_second_and_a_panel_cannot_carry_a_line_break_or_a_bidi_mark() {
     };
     let mut live = Live::default();
     let t0 = Instant::now();
-    let mut ask = |value: Value, at: Instant| {
-        answer(&mut live, &place, "demo", &frame(value), true, at).unwrap()
-    };
+    let mut ask =
+        |value: Value, at: Instant| answer(&mut live, &place, "demo", &frame(value), at).unwrap();
     let took = |id: u64| json!({"id": id, "op": "app.took", "turn": "t1"});
     assert_eq!(ask(took(1), t0)["ok"], true);
     assert_eq!(
