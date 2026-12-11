@@ -54,10 +54,6 @@ Environment=LAMP_UPLOAD_TO_AGENT=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a made skill's own code granted net, said back and agreed to, is put on.
 Environment=LAMP_TASK_NET_GATEWAY=on
-# Wellbeing nudges at a present spacing and Comfort break (#5207): the skills' [present] values, as lamp-skills
-# loads them, so the app's on and off act on the skills as they run. The same line in lamp-skills.service,
-# lamp-cloud.service and lamp-voice.service.
-Environment=LAMP_NUDGES_PRESENT=on
 User=root
 Group=root
 ExecStart=/opt/lampOS/skills/current/lamp-skills asked --dir /var/lib/lampOS/skills --key-file /etc/lampOS/skills/store-key.pub

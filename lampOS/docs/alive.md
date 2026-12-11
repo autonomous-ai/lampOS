@@ -225,7 +225,7 @@ the same way. Tests in `night_sleep.rs`:
 `a_dead_claimer_passes_the_night_to_the_fallback_with_no_lift`; with the
 handover made a release, the first two fail.
 
-**The claim.** With `LAMP_SKILL_ROUTINES=on`, lamp-skills says
+**The claim.** lamp-skills says
 `expression/sleep_claim` (`{"skill":"night-sleep","on":true}`) at each
 reload and every 60 s while the folder loads. Turned off by a person (the
 `off` file) or disabled, it says `on: false`: a lamp that does not sleep at

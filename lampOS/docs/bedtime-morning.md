@@ -41,9 +41,8 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| `LAMP_SKILL_ROUTINES` | Skills admits routine definitions and runs their rest manager. Disabled manifests still contribute no active triggers or tools. |
 | `LAMP_REST_REQUESTS` | Expression accepts leased rest intents. While lamp-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
-| `LAMP_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch and `LAMP_SKILL_ROUTINES` are both on. |
+| `LAMP_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
 a separately approved rollout. Turning on Expression's request intake alone
@@ -65,7 +64,7 @@ would exit 2 on an option it doesn't know (#2157). Their respective
 declarations use mode 0700 and the service user `lampos`. Systemd creates
 these durable directories when the services start. The paths do not enable
 the new features. Since #940 the product units turn on
-`LAMP_SKILL_ROUTINES` and `LAMP_REST_REQUESTS` for Night sleep, with
+`LAMP_REST_REQUESTS` for Night sleep, with
 Expression's built-in sleep as the fallback for one release. Since #5753
 they also turn on `LAMP_OUTPUT_CAPS` in Actions, Skills and the voice, and
 the manifest is enabled: the evening glow, the morning hum and the night's
