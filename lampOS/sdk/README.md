@@ -24,13 +24,24 @@ none): `git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.gi
 - The protocol: [`docs/control.md`](../docs/control.md) and
   [`docs/control.schema.json`](../docs/control.schema.json)
 
-## Try it without a lamp: the virtual desktop lamp
+## Try it without a lamp: the virtual lamp
 
-A lamp that runs on your computer, drawn in 3D, that the SDKs and lamp-mcp drive like a real one: the
-real `lamp-control` (pairing, grants, leases, rates, refusals, events) and the real `lamp-body` (its
-limits, speeds, gestures and lease) run as they are, on a simulated body. Only the hardware is
-stood in for: the servos, the light ring, the speaker, and the camera, microphone and the room's
-people, air and hands, by your computer's camera and microphone or by hand. Linux and macOS arm64 (the real voice, `--real-voice`, is Linux only: `crates/sim/README.md`).
+One line, no build (Linux x86_64 or macOS arm64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+```
+
+The real `lamp-control` and `lamp-body` run on a simulated body. Open the link it prints: your browser is
+its camera, microphone and speaker. The SDKs and lamp-mcp pair with it as with a real lamp, with the same
+calls, refusals and limits. In a second terminal:
+
+```sh
+~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim code ~/.lampsim/native   # a code and a pin
+lamp pair CODE --pin PIN --host 127.0.0.1
+```
+
+To see it in 3D, run it from a checkout:
 
 ```sh
 cd lampOS
@@ -39,17 +50,13 @@ cd sdk/js && npm install
 node examples/twin/virtual-lamp.js --lamp-sim ../../target/debug/lamp-sim
 ```
 
-It prints the twin's URL and opens it, and pairs this computer in a keyring of its own: run your
-programs with `LAMPOS_HOME=~/.lampsim/virtual/sdk` (or the `--dir` you gave) and they drive the lamp on
-the screen, with no special mode: the same Python and JavaScript SDK calls and lamp-mcp tools, the same
-refusals and limits.
+It opens the 3D twin and pairs this computer in a keyring of its own: run your programs with
+`LAMPOS_HOME=~/.lampsim/virtual/sdk` (or the `--dir` you gave).
 
-What is not the real thing: it moves no real servo and draws no real ring, a `sound` clip is played by the host's
-`paplay`, `aplay`, `afplay` or `ffplay` where there is one (else a short silence),
-there are no face, hand or sound-class models (the room's people, hands, words and air are made with
-`lamp-sim people|hear|hand|air`), and the body's numbers are one lamp's. A lamp check on a real
-lamp stays a lamp check. To see where it differs from the SDK's own fake or from a real lamp, run
-`node conformance/conformance.js --compare` in `sdk/js`; the same steps run against any of them.
+Not the real thing: no servo moves, no ring is drawn, there are no face or hand models (make the room's
+people, hands, words and air with `lamp-sim people|hear|hand|air`), and the body's numbers are one lamp's.
+A lamp check on a real lamp stays a lamp check. To compare it with the SDK's fake or a real lamp, run
+`node conformance/conformance.js --compare` in `sdk/js`.
 
 ## On a customer lamp today
 
