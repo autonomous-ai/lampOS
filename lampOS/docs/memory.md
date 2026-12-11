@@ -769,7 +769,10 @@ gap counts from it, so a run of carried lines no longer ends their talk
 mid-way and drops its earlier piece (lamp-06c1, 5 Nov); nothing of it is
 stored. Risk, accepted: someone off camera, with no other sign,
 within those 5 s, is answered inside the conversation going on and hears
-what was said in it and its running summary.
+what was said in it and its running summary. With
+`LAMP_MEMORY_CALLS_KEEP_TALK=on` (in the product, #10199) a turn that called
+`remember` keeps its scope's conversation going the same way, never one
+with a forget call.
 
 **A silent face doesn't count** (`LAMP_CONVERSATION_CARRIES_PAST_SILENT=on`,
 #4339, the lamp-memory owner's decision on 30 Oct): on lamp-3e83 on 30 Oct

@@ -3874,6 +3874,8 @@ fn second_route_worker_environment(
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
         // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
+        // A `remember` turn keeps the talk going too (#10199).
+        crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
@@ -4359,6 +4361,7 @@ mod tests {
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
+            crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5914,6 +5917,7 @@ mod tests {
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
+                    || name == crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6155,6 +6159,7 @@ mod tests {
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
+                    "LAMP_MEMORY_CALLS_KEEP_TALK=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",
