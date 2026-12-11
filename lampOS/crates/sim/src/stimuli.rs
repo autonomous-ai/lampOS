@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -170,6 +171,7 @@ impl Stimuli {
             let class = class.trim().to_owned();
             if SOUND_CLASSES.contains(&class.as_str()) {
                 self.sound_on = Some((class, Instant::now()));
+                crate::senses::loud(&self.dir)?;
                 self.sound_said = None;
             } else {
                 // A file written by hand: it would score every class zero, silently.
@@ -286,6 +288,48 @@ fn take(path: &Path) -> Option<String> {
     Some(text)
 }
 
+/// Whole or not there: the running lamp reads and removes the file, and one read half written is a lost word. The temporary name is
+/// each write's own: two of the page's buttons may be writing at once.
+fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let part = dir.join(format!(".{file}.{}.{n}", std::process::id()));
+    std::fs::write(&part, text)
+        .and_then(|()| std::fs::rename(&part, dir.join(file)))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+}
+
+/// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
+/// the command line and the page's buttons both call. `None` for words that are none of them.
+pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
+    // A line each, not a file written over: two claps are two.
+    if words == ["clap"] {
+        return Some(crate::senses::clap(dir));
+    }
+    let (file, text) = match words {
+        ["people", n] if n.parse::<u8>().is_ok() => ("people", (*n).to_owned()),
+        ["hear", text] => ("hear", (*text).to_owned()),
+        ["sound", class] if SOUND_CLASSES.contains(class) => ("sound", (*class).to_owned()),
+        ["touch", kind @ ("tap" | "pet")] => ("touch", (*kind).to_owned()),
+        ["button", kind @ ("press" | "long_press")] => ("button", (*kind).to_owned()),
+        ["hand"] => ("hand", "wave".to_owned()),
+        ["air", reading @ ..] if !reading.is_empty() => {
+            let text = reading.join(" ");
+            if air_of(&text).is_none() {
+                return Some(Err(io::Error::other(
+                    "air takes key=value words: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm",
+                )));
+            }
+            ("air", text)
+        }
+        ["sat", minutes] if minutes.parse::<u16>().is_ok() => ("sat", (*minutes).to_owned()),
+        _ => return None,
+    };
+    Some(put_whole(dir, file, &text))
+}
+
 /// A reading from `key=value` words (`pm2_5=41 co2_ppm=1350`); the rest of
 /// the sensor is unknown. None for nothing readable.
 pub fn air_of(text: &str) -> Option<AirState> {
@@ -327,6 +371,19 @@ mod tests {
             let gone = serde_json::to_value(sound_scores(class, false, 6_000_000)).unwrap();
             assert_eq!(gone["scores"][class].as_f64(), Some(0.0));
         }
+    }
+
+    #[test]
+    fn a_played_sound_also_raises_the_level() {
+        let root = crate::test_root().join(format!("lsm-loud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("lamp")).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut stimuli = Stimuli::on(&bus, &root.join("lamp"), "test").unwrap();
+        std::fs::write(root.join("lamp").join("sound"), "laughter").unwrap();
+        stimuli.step().unwrap();
+        assert!(root.join("lamp").join("loud").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

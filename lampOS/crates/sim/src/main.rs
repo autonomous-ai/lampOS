@@ -253,36 +253,16 @@ fn speech(dir: &Path, args: &[String]) -> std::io::Result<()> {
 /// for the running lamp to take. None if `args` is not one of these.
 fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
     let (what, rest) = (args.get(1)?.as_str(), &args[2..]);
-    // A line each, not a file written over: two claps are two.
-    if let ("clap", [dir]) = (what, rest) {
-        return Some(lamp_sim::senses::clap(Path::new(dir)));
-    }
-    let (file, text, dir) = match (what, rest) {
-        ("people", [n, dir]) if n.parse::<u8>().is_ok() => ("people", n.clone(), dir),
-        ("hear", [text, dir]) => ("hear", text.clone(), dir),
-        ("sound", [class, dir]) if lamp_sim::stimuli::SOUND_CLASSES.contains(&class.as_str()) => {
-            ("sound", class.clone(), dir)
-        }
-        ("touch", [kind, dir]) if kind == "tap" || kind == "pet" => ("touch", kind.clone(), dir),
-        ("button", [kind, dir]) if kind == "press" || kind == "long_press" => {
-            ("button", kind.clone(), dir)
-        }
-        ("hand", [dir]) => ("hand", "wave".to_owned(), dir),
-        ("air", [words @ .., dir]) if !words.is_empty() => ("air", words.join(" "), dir),
-        ("sat", [minutes, dir]) if minutes.parse::<u16>().is_ok() => ("sat", minutes.clone(), dir),
-        _ => return None,
-    };
-    if what == "air" && lamp_sim::stimuli::air_of(&text).is_none() {
-        return Some(Err(std::io::Error::other(
-            "air takes key=value words: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm",
-        )));
-    }
-    if what == "people" && text.trim() == "0" {
+    // The lamp's folder is the last word.
+    let (dir, rest) = rest.split_last()?;
+    let mut words = vec![what];
+    words.extend(rest.iter().map(String::as_str));
+    if words == ["people", "0"] {
         eprintln!(
             "lamp-sim: nobody in view; person.arrived comes from `people 1` only after person.left, which needs 5 s of nobody (arrival itself wants 3 s since the last face; watch.rs)"
         );
     }
-    Some(std::fs::write(Path::new(dir).join(file), text))
+    lamp_sim::stimuli::do_word(Path::new(dir), &words)
 }
 
 /// The servo bus alone, on a pty linked at `DIR/servo`.
@@ -392,6 +372,8 @@ struct VoicePlan {
     services_outside: bool,
     /// `--faces=...who`: the eyes' request socket the voice asks to remember, forget and say who is at the lamp (who_here.rs).
     who_socket: Option<PathBuf>,
+    /// The real ears and name run beside the lamp: a microphone, and their programs and weights in hand.
+    sounds: bool,
 }
 
 impl VoicePlan {
@@ -459,6 +441,10 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::say_environment(&self.dir));
+        // With the sounds, lamp-name says the name on the bus, so the voice hears a call as the product's unit has it.
+        if self.sounds {
+            launch.set.extend(lamp_sim::real_voice::name_environment());
+        }
         if self.services_outside {
             // The lamp's built-in skills: the voice reads each skill's function from the tools folder lamp-skills keeps (`LAMP_SKILLS_DIR`) and offers them
             // through `use_skill`, as the product unit sets both (the container's entrypoint runs lamp-skills on the same folder).
@@ -545,22 +531,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if lamp_sim::controls::wanted(args) {
         lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
     }
-    // `LAMP_SOUNDS=on` (sounds.rs): the real lamp-ears and lamp-name on the host's microphone, said in words before anything starts if it cannot.
-    let mut sounds =
-        lamp_sim::sounds::wanted(std::env::var(lamp_sim::sounds::SWITCH).ok().as_deref());
-    if sounds
-        && let Some(why) = lamp_sim::sounds::refusal(args.iter().any(|a| a == "--microphone"), &bin)
-    {
-        return Err(std::io::Error::other(why));
-    }
-    // The weights before anything starts: the product's pins, fetched once (models.rs). Not had, the lamp starts without the sounds.
-    if sounds
-        && let Err(why) =
-            lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None))
-    {
-        eprintln!("{}", lamp_sim::sounds::without_weights(&why));
-        sounds = false;
-    }
     // `--kit`: the developer kit's door (kit.rs), checked before anything starts.
     let kit_port = lamp_sim::kit::wanted(args).map_err(std::io::Error::other)?;
     if let Some(port) = kit_port {
@@ -590,6 +560,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--page` (page.rs): the same, and lamp-sim serves the page itself, for the bundle that has no try-it page.
     let page_port = lamp_sim::page::wanted(args).map_err(std::io::Error::other)?;
     let page_audio = page_port.is_some() || args.iter().any(|a| a == "--page-audio");
+    // The room's sounds follow the microphone (sounds.rs): the real lamp-ears and lamp-name, with their weights (the product's pins,
+    // fetched once, models.rs) before anything starts. Without the programs or the weights, one line and the lamp starts without them.
+    let mut sounds = false;
+    if page_audio || args.iter().any(|a| a == "--microphone") {
+        match lamp_sim::sounds::missing(&bin) {
+            Some(why) => eprintln!("{why}"),
+            None => {
+                match lamp_sim::sounds::ensure_weights(&lamp_sim::faces::models_folder(dir, None)) {
+                    Ok(()) => sounds = true,
+                    Err(why) => eprintln!("{}", lamp_sim::sounds::without_weights(&why)),
+                }
+            }
+        }
+    }
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = lamp_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The eyes' thread and still live as long as `run` does: any way out of it removes them (eyes.rs `Eyes`).
@@ -651,6 +635,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 region,
                 tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
                 services_outside: lamp_sim::real_voice::services_outside(args),
+                sounds,
                 who_socket: lamp_sim::faces::who_asked(args)
                     .then(|| lamp_sim::who_here::socket_of(dir)),
                 look_file: args
@@ -736,9 +721,19 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // without it skill push is off, as on a lamp that has no helper.
     let skills_bin = bin.join("lamp-skills");
     let manage_on = skills_bin.is_file();
+    // `lm skill push` through the kit's door, on this computer only (the container has its own).
+    let kit_push =
+        if manage_on && kit_port.is_some() && !lamp_sim::real_voice::services_outside(args) {
+            Some(lamp_sim::kit_skills::push(&bin, dir)?)
+        } else {
+            None
+        };
     if manage_on {
         let (socket, log) = (dir.join("manage.sock"), dir.join("skills.log"));
-        let folders = lamp_sim::manage::Folders::in_dir(dir);
+        let mut folders = lamp_sim::manage::Folders::in_dir(dir);
+        folders.kit = kit_push
+            .as_ref()
+            .map(|push| (push.stage.clone(), push.flag.clone()));
         threads.push(spawn_named("skills manage socket", move || {
             if let Err(error) = lamp_sim::manage::serve(&socket, &skills_bin, folders, &log) {
                 // lamp-control is still given the socket: without a word here,
@@ -757,7 +752,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut people = People::on(&bus, dir)?;
     let mut stimuli = Stimuli::on(&bus, dir, &clock_id)?;
     let mut senses = Senses::on(&bus, dir, lamp_ipc::monotonic_us())?;
-    // Beside the real voice, or the real ears (`LAMP_SOUNDS=on`), the microphone is real: no `ears/level` is made up.
+    // Beside the real voice, or the real ears, the microphone is real: no `ears/level` is made up.
     if real_voice.is_some() || sounds {
         senses = senses.beside_real_voice();
     }
@@ -792,6 +787,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
     // Off unless asked for: the stand-ins stay the default. It reads `sight.jpg`, so the host's webcam must be open for the lamp's whole life.
+    // Whether `--faces=who` started: the eyes then know faces, and the kit gets no know-nobody stand-in.
+    let mut recognising = false;
     if let Some(words) = args
         .iter()
         .find(|a| *a == "--faces" || a.starts_with("--faces="))
@@ -823,6 +820,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             }
             Ok(eyes) => {
+                recognising = switches.who;
                 people = people.seeing(&bus, eyes, switches.seems)?;
                 eprintln!(
                     "lamp-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
@@ -882,6 +880,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         let socket = dir.join("page-audio.sock");
         let serving = page.server()?;
         lamp_sim::page::serving_this_lamp();
+        if let Some(kit) = kit_port {
+            lamp_sim::page::shows_mirror(kit);
+        }
         threads.push(spawn_named("page", move || serving.serve(&socket)));
     }
     if let (true, Some(feed)) = (host_microphone, mic_feed) {
@@ -958,7 +959,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The real body, then the real door.
     let mut children: Vec<Child> = Vec::new();
     let d = |name: &str| dir.join(name).display().to_string();
-    let mut body = body_command(&bin, dir, &bus_root)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, sounds)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real lamp-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -974,7 +975,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else {
         None
     };
-    // `LAMP_SOUNDS=on`, its weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
+    // The microphone on and the weights in hand: the real lamp-ears and lamp-name, which end with the lamp.
     if sounds {
         let folder = lamp_sim::faces::models_folder(dir, None);
         let yes = lamp_sim::sounds::give_yes(dir)?;
@@ -1075,6 +1076,26 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ),
             }
         }
+        if !lamp_sim::real_voice::services_outside(args) {
+            match lamp_sim::kit_skills::service(&bin, &bus_root, dir, &boot_id)? {
+                Some((program, given)) => {
+                    let log = lamp_sim::kit_skills::log(dir)?;
+                    children.push(
+                        watched_group(program)
+                            .args(given)
+                            .envs(
+                                lamp_sim::kit_skills::SWITCHES
+                                    .iter()
+                                    .filter_map(|s| s.split_once('=')),
+                            )
+                            .stdout(log.try_clone()?)
+                            .stderr(log)
+                            .spawn()?,
+                    );
+                }
+                None => eprintln!("lamp-sim: no built-in skills beside lamp-sim"),
+            }
+        }
         if !lamp_sim::tasks::outside(args) {
             lamp_sim::kit_stand_ins::think(&lamp_sim::tasks::folder(dir), !tasks_stand_in)?;
             eprintln!(
@@ -1084,6 +1105,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         if page_camera || (!camera_on_mark && !camera_always) {
             _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
         }
+        if !recognising && let Err(error) = lamp_sim::kit_stand_ins::who(&run) {
+            eprintln!("lamp-sim: eyes/who has no stand-in: {error}");
+        }
         kit = Some(
             watched(bin.join(lamp_sim::kit::PROGRAM))
                 .args(lamp_sim::kit::arguments(port, &bus_root, &run))
@@ -1092,6 +1116,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                         .as_ref()
                         .map(|file| ("LAMP_BRIDGE_CAMERA_WANTED", file)),
                 )
+                .envs(kit_push.iter().flat_map(|push| push.bridge.clone()))
                 .process_group(0)
                 .spawn()?,
         );
@@ -1195,7 +1220,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root).and_then(|mut c| c.spawn()) {
+                match body_command(&bin, dir, &bus_root, sounds).and_then(|mut c| c.spawn()) {
                     Ok(next) => {
                         body = next;
                         eprintln!("lamp-sim: lamp-body started again");
@@ -1254,13 +1279,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             if let Some(launch) = &real_voice {
                 lamp_sim::real_voice::remove_key_home(&launch.key_home);
             }
-            for child in &mut children {
-                if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
-                    let _ =
-                        rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
-                }
-                let _ = child.wait();
-            }
+            end_parts(&mut children, PARTS_CLOSE_WITHIN);
             return Err(std::io::Error::other("the lamp ended"));
         }
     }
@@ -1272,7 +1291,7 @@ const GAZE: &str = "428,341";
 
 /// The real `lamp-body` on the simulated servo bus; its exit reports go to
 /// `DIR/body.log`, one after another.
-fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
+fn body_command(bin: &Path, dir: &Path, bus_root: &Path, sounds: bool) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
     // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
@@ -1348,15 +1367,10 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
         // right, more pitch tips the head down), in counts.
         .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
-    // On a desktop lamp-control runs as the developer, not as `lampos` under
-    // systemd, so lamp-body must be told to let this user hold the body (its
-    // own opt-in, never passed by a product unit). A lamp-body from before that
-    // option does not start: its reason is in body.log.
-    command.args([
-        "--lease-holder-uid",
-        &rustix::process::getuid().as_raw().to_string(),
-    ]);
+    command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);
+    // With the real lamp-name on the bus the body turns to a call, as the product unit has it.
+    command.args(lamp_sim::sounds::body_arguments(sounds));
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1366,6 +1380,18 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         )
         .process_group(0);
     Ok(command)
+}
+
+/// On a desktop lamp-control runs as the developer, not as `lampos` under
+/// systemd, so lamp-body must be told to let this user hold the body (its own
+/// opt-in, never passed by a product unit). Root may hold already, and
+/// lamp-body refuses the option for uid 0 (a container, `sudo`). A lamp-body
+/// from before that option does not start: its reason is in body.log.
+fn lease_holder(uid: u32) -> Vec<String> {
+    if uid == 0 {
+        return Vec::new();
+    }
+    vec!["--lease-holder-uid".to_owned(), uid.to_string()]
 }
 
 /// Why the body ended, from the exit report it printed (`body.stop`), else
@@ -1417,6 +1443,37 @@ fn stand_in_voice(
             eprintln!("lamp-sim: the say socket ended: {error}");
         }
     }))
+}
+
+/// How long the parts have to close down before they are killed. lamp-sim serves their servo bus meanwhile, so lamp-body runs its whole
+/// rest after a move (2 s and more), and `tools/lamp-sim-check.sh` wants the lamp gone 3 s after the signal, half a second of which is
+/// the main loop's own.
+const PARTS_CLOSE_WITHIN: Duration = Duration::from_millis(1500);
+
+/// Ends each part's group and returns only when the groups are empty. Waiting for the child alone is not enough: that is the watcher shell,
+/// which the TERM ends at once while its part is still closing down, and a part of the old lamp that outlives lamp-sim removes the socket a
+/// new lamp has just made at the same path (a restart within a second lost `body/mood`). A group not empty `within` the time is killed.
+fn end_parts(children: &mut [Child], within: Duration) {
+    let groups: Vec<_> = children
+        .iter()
+        .filter_map(|child| rustix::process::Pid::from_raw(child.id() as i32))
+        .collect();
+    for child in children {
+        if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+        }
+        let _ = child.wait();
+    }
+    let until = std::time::Instant::now() + within;
+    for group in groups {
+        while rustix::process::test_kill_process_group(group) != Err(rustix::io::Errno::SRCH) {
+            if std::time::Instant::now() >= until {
+                let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) -> thread::JoinHandle<()> {
@@ -1483,6 +1540,24 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// A part that takes a moment to close down is gone when `end_parts` returns, not a moment after.
+    #[test]
+    fn the_end_of_a_run_waits_for_a_part_still_closing_down() {
+        let mut children = [watched_group(PathBuf::from("/bin/sh"))
+            .args(["-c", "trap 'sleep 0.5; exit 0' TERM; sleep 30 & wait"])
+            .spawn()
+            .unwrap()];
+        let group = rustix::process::Pid::from_raw(children[0].id() as i32).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let began = std::time::Instant::now();
+        super::end_parts(&mut children, Duration::from_secs(10));
+        assert!(began.elapsed() >= Duration::from_millis(500));
+        assert_eq!(
+            rustix::process::test_kill_process_group(group),
+            Err(rustix::io::Errno::SRCH)
+        );
+    }
+
     /// The end-of-run cleanup ends a watched part by TERM to the group of the child's pid: a part that leads its own group
     /// is gone within seconds, where one that does not stayed (and held lamp-sim's `wait`, and so a CI job, open).
     #[test]
@@ -1560,7 +1635,13 @@ mod tests {
     fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
         let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let command = body_command(
+            Path::new("/nowhere"),
+            &dir,
+            Path::new("/nowhere/bus"),
+            false,
+        )
+        .unwrap();
         let env: std::collections::HashMap<_, _> = command
             .get_envs()
             .filter_map(|(key, value)| {
@@ -1629,6 +1710,12 @@ mod tests {
         assert!(ancestor_trouble(0o700, 1000, 1000).is_none());
         // The final folder's mode is checked by lamp-body alone, on a folder lamp-sim made 0700.
         assert!(ancestor_trouble(0o750, 1000, 1000).is_none());
+    }
+
+    #[test]
+    fn only_a_user_other_than_root_is_named_to_the_body() {
+        assert!(lease_holder(0).is_empty(), "root may hold already");
+        assert_eq!(lease_holder(1000), ["--lease-holder-uid", "1000"]);
     }
 
     #[test]

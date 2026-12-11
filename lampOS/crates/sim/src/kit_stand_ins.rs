@@ -4,6 +4,8 @@
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
 //! - think slow: `DIR/tasks/{request,voice}.sock` keep a task that is queued, starting, working and, after 3 s, answered with one fixed
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
+//! - who is there: `RUN/lampos-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
+//!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
 //! - the camera: with none asked for, the kit reads `lm sim`'s still test picture. The host's camera is not opened.
 use serde_json::{Value, json};
 use std::{
@@ -191,6 +193,24 @@ pub fn think(folder: &Path, slow: bool) -> io::Result<()> {
     Ok(())
 }
 
+fn who_answer(line: &str) -> Value {
+    let Ok(ask) = serde_json::from_str::<Value>(line) else {
+        return json!({"error": "not_json"});
+    };
+    if ask["who"] == true {
+        json!({"who": null})
+    } else if ask["list"] == true {
+        json!({"people": []})
+    } else {
+        json!({"error": "the virtual lamp keeps no faces"})
+    }
+}
+
+/// `eyes/who` for the kit: eyes that know nobody, in the kit's own run folder.
+pub fn who(run: &Path) -> io::Result<()> {
+    serve(run.join("lampos-eyes/who.sock"), 4096, who_answer)
+}
+
 /// The test picture's bytes: `CARD` in `sim_senses.py`, base64 in quoted pieces.
 fn card() -> Option<Vec<u8>> {
     let (_, from) = SENSES.split_once("\nCARD = (")?;
@@ -334,6 +354,21 @@ mod tests {
         let observed = format!(r#"{{"op":"get_observation","id":{id},"observation_id":2}}"#);
         assert_eq!(ask(&public, &observed)["data"]["answer"], ANSWER);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_eyes_stand_in_knows_nobody_and_keeps_nothing() {
+        let run = folder("who");
+        fs::create_dir_all(run.join("lampos-eyes")).unwrap();
+        who(&run).unwrap();
+        let socket = run.join("lampos-eyes/who.sock");
+        assert_eq!(ask(&socket, r#"{"who":true}"#), json!({"who": null}));
+        assert_eq!(ask(&socket, r#"{"list":true}"#), json!({"people": []}));
+        let refused = ask(&socket, r#"{"remember":"A"}"#);
+        assert_eq!(refused["error"], "the virtual lamp keeps no faces");
+        let container = include_str!("../../../tools/virtual-lamp/who-standin.mjs");
+        assert!(container.contains(refused["error"].as_str().unwrap()));
+        fs::remove_dir_all(&run).unwrap();
     }
 
     #[test]
