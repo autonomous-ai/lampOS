@@ -13,7 +13,7 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `lm app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-**Program or app?** A program uses the kit (`import lamp`): try it on `lm sim`, then `lm deploy`.
+**Program or app?** A program uses `import lamp`: try it on either lamp; `lm deploy` is real-only.
 An app uses the [SDK](../sdk/python/README.md#install) (`lampos`): on a lamp `import lamp` fails,
 though `lm app check` passes it.
 
