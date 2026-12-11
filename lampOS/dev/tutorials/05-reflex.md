@@ -7,16 +7,12 @@ This one nods when someone sits down.
 
 ## Before you start
 
-Finish [Publish](04-publish.md). Stand the lamp fully (100% in the app), with clear space around it.
-Start the program, leave until the lamp sees nobody, then come back within a minute.
+Finish [Publish](04-publish.md).
 
-On `lm sim`, play the room in a second terminal, then start the program within 5 seconds:
-
-```sh
-for s in false false false false false false true true; do
-  lm pub room/presence "{\"someone\":$s}" --latest; sleep 1
-done
-```
+- **With a lamp:** stand it fully (100% in the app), space clear. Start the program, leave until it
+  sees nobody, then come back within a minute.
+- **Simulated:** start the program, press **They leave** on its page, wait 25 seconds, press
+  **Someone comes**.
 
 ## React once
 

@@ -1,10 +1,10 @@
 # The Python library
 
-`import lamp`: install it and turn the kit on with [Set up](../README.md#1-set-up).
+`import lamp`: [Set up](../README.md#1-set-up), with a lamp or a simulated one.
 
 ## A first program
 
-Save it as `hello.py`, then run `python hello.py`:
+Save as `hello.py`; run `python hello.py`:
 
 ```python
 import lamp
@@ -26,13 +26,13 @@ the ring shows it: True
 {'outcome': 'spoken'}
 ```
 
+- A simulated lamp sends no light receipt: `glow.shown` is `None`.
 - `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
   `lamp.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
   heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
-- An asleep lamp drops what it's asked (`the body dropped nod: the lamp is asleep`): say "Hey
-  Lamp", then try again.
+- Asleep, it drops requests (`the body dropped nod: the lamp is asleep`): say "Hey Lamp".
 
 ## Calls at a glance
 
@@ -49,7 +49,7 @@ the ring shows it: True
 | `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `lamp.flush()` | Waits until all published so far has gone out |
-| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy`; a lamp with an older library gets this one with it (`["library"]` says which) |
+| `lamp.deploy(path, always=False)` | Runs your program on a real lamp, as `lm deploy`, with this library if its own is older (`["library"]` says) |
 | `lamp.call(service, request)` | Any service, with its answer |
 | `lamp.topics()`, `lamp.services()` | What this lamp has; `lamp.features()`, what its bridge says it does |
 | `lamp.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |
@@ -93,8 +93,7 @@ plays only as far as the joint reaches, with a warning; where `body/limits` give
 | `shy` | 6 s | the head ducks and turns a little away |
 | `stretching` | 6.5 s | it stretches up tall, the head lifted |
 
-A folded lamp's first request may be dropped with "a hand holds it": stand the lamp up first;
-don't resend in a loop.
+A folded lamp may drop its first request ("a hand holds it"): stand it up; don't loop.
 
 ## Light
 

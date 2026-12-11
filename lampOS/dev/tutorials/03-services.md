@@ -2,12 +2,13 @@
 
 ## Background
 
-A service takes a request and answers.
+A service answers a request.
 `voice/say` answers once the line is spoken; `body/mood`, once the nod is sent.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Stand the lamp fully (100% in the app), with clear space around it.
+Finish [Topics](02-topics.md). A real lamp: stand it fully (100% in the app), space clear.
+A simulated one is ready.
 
 ## Say one word, request one nod
 
@@ -38,7 +39,7 @@ Speech outcome: spoken
 Nod sent: True
 ```
 
-A muted lamp stops the program before the nod.
+A mute stops it before the nod.
 
 - **Wait for the nod to end:** call `lamp.gesture("nod", timeout=20)` instead of `body/mood`.
 - **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it back.

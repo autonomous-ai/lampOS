@@ -2,13 +2,13 @@
 
 ## Background
 
-`camera/jpeg` carries JPEG frames. `mic1/audio` and `mic2/audio` carry blocks of sound.
-This program reads one of each and prints its size.
+`camera/jpeg` carries JPEG frames; `mic1/audio`, `mic2/audio` carry sound.
+Read one of each.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). This step needs a lamp: `lm sim` has no camera or microphone.
-If the camera or microphone is off, the program ends with `Timeout`.
+Finish [Topics](02-topics.md). A simulated lamp uses your browser's: turn both on, on its page.
+With either off, the program ends with `Timeout`.
 
 ## Read one frame and one block
 
@@ -45,6 +45,8 @@ with lamp.connect(timeout=5):
 ```
 
 ## Check
+
+Simulated, the audio topic is `mic1/audio`.
 
 ```text
 JPEG bytes: <positive count>
