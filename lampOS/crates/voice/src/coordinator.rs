@@ -7946,8 +7946,9 @@ fn conversation_with_gate_inner(
     let test_look: Option<std::path::PathBuf> = None;
     let looks = test_look.is_some()
         || lifetime.continuous()
-            && std::env::var_os(crate::sight::LOOK_ENVIRONMENT)
-                .is_some_and(|path| !path.is_empty());
+            && (std::env::var_os(crate::sight::LOOK_ENVIRONMENT)
+                .is_some_and(|path| !path.is_empty())
+                || crate::look_topic::on());
     // A full look (#836, `LAMP_LOOK_FULL=on`): the eyes are asked for one
     // still as the lamp says it will look, the look waits for it at most
     // `STILL_WAIT`, and the model is told to say what it cannot make out.

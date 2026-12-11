@@ -495,6 +495,11 @@ pub struct EyesLink {
     socket: UnixDatagram,
     path: PathBuf,
     last: Option<(bool, u64)>,
+    /// `LAMP_LOOK_FROM_TOPIC=on` (#10152): a full look's still is taken by
+    /// the voice from `camera/image`, never asked of the eyes; the keeper,
+    /// when the bus could be read, is told every ask and every yes or no.
+    from_topic: bool,
+    topic: Option<crate::look_topic::TopicLook>,
     /// What a test hears it said, and when (`EyesLink::logging`).
     #[cfg(test)]
     said: Option<SaidLog>,
@@ -503,7 +508,12 @@ pub struct EyesLink {
 impl EyesLink {
     pub fn from_environment() -> Option<Self> {
         let path = std::env::var_os(EYES_ENVIRONMENT).filter(|path| !path.is_empty())?;
-        Self::to(path.into()).ok()
+        let mut link = Self::to(path.into()).ok()?;
+        if crate::look_topic::on() {
+            link.from_topic = true;
+            link.topic = crate::look_topic::TopicLook::from_environment();
+        }
+        Some(link)
     }
 
     pub fn to(path: PathBuf) -> io::Result<Self> {
@@ -513,6 +523,8 @@ impl EyesLink {
             socket,
             path,
             last: None,
+            from_topic: false,
+            topic: None,
             #[cfg(test)]
             said: None,
         })
@@ -533,6 +545,11 @@ impl EyesLink {
             return;
         }
         self.last = Some((allowed, now_us));
+        // The look's keeper is told first: a no drops its look and its
+        // still before the eyes hear it.
+        if let Some(topic) = self.topic.as_ref() {
+            topic.permit(allowed);
+        }
         let message: &[u8] = if allowed {
             br#"{"camera":true}"#
         } else {
@@ -568,8 +585,23 @@ impl EyesLink {
 
     /// Ask the eyes for one full look (#836), whose still comes marked with
     /// `id`, at its own longer side when one is given (#941). Eyes started
-    /// without `--full-look` take it for nothing.
+    /// without `--full-look` take it for nothing. With
+    /// `LAMP_LOOK_FROM_TOPIC=on` the eyes are never asked: the voice's own
+    /// keeper takes the first `camera/image` frame after the head settles,
+    /// the camera's own size whatever side is asked (`look_topic`).
     pub fn look_full(&mut self, id: u64, side: Option<u32>) {
+        if self.from_topic {
+            if let Some(side) = side {
+                eprintln!(
+                    "lamp-voice: a look at {side} across is asked; a look from camera/image is the camera's own size ({})",
+                    crate::look_topic::ENVIRONMENT
+                );
+            }
+            if let Some(topic) = self.topic.as_ref() {
+                topic.ask(id);
+            }
+            return;
+        }
         let message = match side {
             None => format!(r#"{{"look_full":{id}}}"#),
             Some(side) => format!(r#"{{"look_full":{id},"side":{side}}}"#),
@@ -721,6 +753,80 @@ mod tests {
         drop(link);
         assert!(told(&eyes).is_empty());
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    /// `LAMP_LOOK_FROM_TOPIC=on`: a full look is never asked of the eyes,
+    /// with the bus or without; the keeper takes the ask and every yes or
+    /// no, and the eyes still hear the yes and no.
+    fn a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera() {
+        use lamp_msgs::ImageRef;
+        let root = std::path::PathBuf::from(format!("/tmp/lt-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("permit.sock");
+        let eyes = UnixDatagram::bind(&path).unwrap();
+        eyes.set_nonblocking(true).unwrap();
+        let (still, image) = (root.join("look.jpg"), root.join("camera.jpg"));
+        let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+        let mut out = bus
+            .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), "eyes")
+            .unwrap();
+        let mut link = EyesLink::to(path.clone()).unwrap();
+        link.from_topic = true;
+        link.topic = Some(
+            crate::look_topic::TopicLook::start(
+                lamp_bus::Bus::new(root.join("bus")).unwrap(),
+                still.clone(),
+                image.clone(),
+            )
+            .unwrap(),
+        );
+        let mut got = [0u8; 64];
+        link.permit(true, 1);
+        let length = eyes.recv(&mut got).unwrap();
+        assert_eq!(&got[..length], br#"{"camera":true}"#);
+        link.look_full(21, Some(2_048));
+        // A frame as the eyes say it: 1280 by 960, its header only.
+        let mut frame = vec![0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0x03, 0xc0, 0x05, 0x00];
+        frame.extend_from_slice(&[1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let id = || {
+            std::fs::read(&still)
+                .ok()
+                .and_then(|jpeg| crate::sight::still_id(&jpeg))
+        };
+        while id() != Some(21) && std::time::Instant::now() < deadline {
+            std::fs::write(&image, &frame).unwrap();
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64();
+            let said = ImageRef {
+                path: image.to_string_lossy().into_owned(),
+                width: 1280,
+                height: 960,
+                encoding: "jpeg".into(),
+                stamp,
+            };
+            out.publish_json(lamp_ipc::monotonic_us(), &said).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(id(), Some(21));
+        // Nothing was asked of the eyes.
+        assert!(eyes.recv(&mut got).is_err());
+        // A no: the still is gone before the eyes hear it.
+        assert!(link.close());
+        assert!(!still.exists());
+        let length = eyes.recv(&mut got).unwrap();
+        assert_eq!(&got[..length], br#"{"camera":false}"#);
+        // With the switch on and no bus, still nothing asked of the eyes.
+        let mut alone = EyesLink::to(path.clone()).unwrap();
+        alone.from_topic = true;
+        alone.look_full(22, None);
+        assert!(eyes.recv(&mut got).is_err());
+        drop((link, alone));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
