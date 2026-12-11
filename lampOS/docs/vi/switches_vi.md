@@ -705,3 +705,353 @@ của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sả
 đó không thì chưa đo. Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+
+## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
+
+Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
+(`deploy/product/lamp-voice.service`) từ lần bật tính năng nhìn (#10030, xem
+mục cuối); chỉ dùng trên tuyến thứ hai.
+
+- `LAMP_LOOK_OUTLASTS_WORDLESS`: khi đèn đã nói "Let me look." mà một tiếng ồn
+  trong phòng bắt đầu trước khi nó nhìn, cái nhìn được giữ lại (parked) thay vì
+  bị bỏ. Nếu các câu chen vào kết thúc mà không phát gì, cái nhìn tiếp tục
+  (`look_resumed`); một câu có phát câu trả lời, hay các câu kéo dài quá 15 s
+  (`sight::PARKED_LOOK_WAITS`), thì bỏ nó. Bị giữ lại lần nữa sau khi đã tiếp
+  tục, cái nhìn vẫn tính từ lần giữ đầu tiên (`coordinator::park_look`), nên
+  tổng thời gian chờ không quá 15 s. Cái nhìn tìm kiếm của một kỹ năng không bao
+  giờ được giữ: câu bắt đầu trước thì bỏ nó, như trước. Lượt nhìn ghi rõ cái nhìn mà nó tiếp
+  tục (`look_of` của `ProviderInput::Written`, chỉ đặt khi bật công tắc này),
+  và tuyến thứ hai chỉ lấy đúng yêu cầu nhìn đã giữ của cái nhìn đó, không bao
+  giờ của cái nhìn khác. Yêu cầu đã giữ bị bỏ sau 35 s (`PARKED_ASK_KEPT`).
+- `LAMP_LOOK_ANSWER_OUTLASTS` (chỉ cùng `LAMP_LOOK_OUTLASTS_WORDLESS` và một
+  cái nhìn đầy đủ, `LAMP_LOOK_FULL`): khi ảnh tĩnh đã đi cùng lượt nhìn mà một
+  câu chen ngang trước khi bất kỳ phần nào của câu trả lời được phát, cái nhìn
+  được giữ lại (`look_answer_parked`) thay vì mất. Nếu các câu chen vào kết
+  thúc mà không phát gì, lượt nhìn được gửi lại từ đúng ảnh tĩnh cũ, kèm yêu
+  cầu nhìn của tuyến và ghi chú cho ảnh, chỉ lấy khi đúng lượt nhìn của cái
+  nhìn đó (`look_of`), kể cả ghi chú của một kỹ năng như `look_for` (không có
+  yêu cầu nhìn), và lượt đó vẫn là lượt của cuộc tìm. Một câu có phát câu trả
+  lời, dừng, tắt tiếng hay khoảng trống thì bỏ nó; một cái nhìn mới hơn thế chỗ
+  nó; câu trả lời bị cắt lần đầu quá 30 s (`sight::LOOK_ANSWER_OUTLASTS_FOR`)
+  thì bỏ, kiểm tra cả lúc cắt lẫn lúc sắp gửi lại. Tuyến thứ hai bỏ những gì
+  đã giữ sau 50 s kể từ lần cắt đầu (`ANSWER_PARK_KEPT`), 35 s sau khi giữ,
+  khi đóng quyền riêng tư hay tắt tiếng, hoặc ngay khi có một cái nhìn mới
+  hơn. Mỗi lần giữ và bỏ đều được ghi vào nhật ký.
+- `LAMP_LOOK_CARRIES_STILL` (chỉ cùng công tắc trên): một câu có chữ nói ra khi
+  cái nhìn đang được giữ có thể mang theo ảnh tĩnh của cái nhìn đó, chỉ khi
+  điều phối viên vẫn giữ nó lúc câu bắt đầu (`LookHeld`) và cùng phạm vi bộ
+  nhớ. Khi bật `LAMP_LOOK_SAYS_CANT_TELL`, ảnh tĩnh được mang theo cũng kèm lời
+  dặn chỉ gọi tên khi thấy rõ, như lượt nhìn của chính cái nhìn đó (`carry_note`).
+  Ghi chú kèm ảnh nêu câu hỏi của cái nhìn (`carried_question`, tối đa
+  200 ký tự) và dặn trả lời cả hai khi câu mới chỉ hỏi đèn việc khác: cái
+  nhìn trước, rồi câu mới (lamp-6baf, 9 Dec, obj-19: "What time?" chỉ được
+  trả lời giờ); câu nói với người khác (mở đầu bằng tên người đó) thì để
+  yên. Giới hạn: câu rút lại cái nhìn ("forget that", "don't worry about
+  it") do mô hình tự hiểu, không có danh sách từ trong mã, nên đôi khi vẫn
+  được trả lời theo ảnh. Một câu "dừng" (`says_stop`) không gửi ảnh và báo
+  ngay là cái nhìn đã kết thúc
+  (`LookCarried`). Mọi kết quả của một cái nhìn được mang theo (`LookCarried`,
+  `LookPutBack`) được báo ngay vào hàng kết quả riêng, được đọc trước mọi đầu
+  ra khác (kể cả `Started` của câu mới hơn) và không bị bỏ khi câu bị thay. Tắt tiếng, đóng quyền riêng tư hay một lần dừng thì bỏ
+  cái nhìn, không bao giờ giữ lại; một câu trả lời không phát gì, hay một câu
+  mới hơn cắt ngang một câu không phải "dừng", thì đặt cái nhìn về trạng thái
+  giữ như cũ và báo cho điều phối viên (`LookPutBack`) lúc câu đó kết thúc,
+  chỉ khi không có gì được trả lời (nếu câu vẫn trả lời bằng lời, cái nhìn bị
+  bỏ như mọi câu đã trả lời): tiếng mà câu đó phát
+  (tiếng chờ, "my thoughts are slow") không bao giờ làm bỏ cái nhìn, và cái nhìn
+  được gửi tiếp thành lượt nhìn riêng khi các câu chen vào kết thúc. Một câu
+  "dừng" bị cắt ngang hay bị dừng trước khi kịp báo thì bỏ
+  cái nhìn và việc kết thúc được báo ngay lúc đó. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md) và [second-voice.md](../second-voice.md).
+
+## Cái nhìn nói rõ điều nó không chắc (#9823, `LAMP_LOOK_SAYS_CANT_TELL`)
+
+Tắt trừ khi đặt đúng `on`. Chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), và chỉ có tác dụng cùng một cái
+nhìn đầy đủ (`LAMP_LOOK_FULL` và tệp ảnh); không có cái nhìn đầy đủ thì công
+tắc không làm gì. Khi bật, mỗi lượt nhìn của chính tuyến thứ hai có ảnh (do lời
+gọi `take_a_look`, hoặc do lời của đèn tự bắt đầu cái nhìn; không bao giờ là
+cái nhìn tìm kiếm của một kỹ năng) kết thúc bằng một ghi chú
+(`look_told::CANT_TELL_NOTE`): chỉ gọi tên một vật khi thấy đủ rõ để chắc
+chắn; khi bị lóa, gợn sóng, mờ, phản chiếu hay chỉ thấy một phần thì nói nó
+trông giống gì và rằng mình không chắc; và nói trước, rõ ràng, điều mình hoàn
+toàn không nhận ra. Khi người dùng đã nói vật đó là gì (`LAMP_LOOK_TOLD`), ghi
+chú là `look_told::CANT_TELL_NOTE_TOLD`: nói trước điều không nhận ra, rồi
+rằng nó có thể là thứ họ nói. Ảnh tĩnh được một câu mang theo
+(`LAMP_LOOK_CARRIES_STILL`) cũng kèm ghi chú này, sau các ghi chú của cái nhìn
+và trước ghi chú mang theo. Tắt thì lời gửi cho mô hình giữ nguyên từng chữ
+như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Con số đọc trên ảnh (#9900, `LAMP_LOOK_FIGURES_SEEN`, cùng `LAMP_LIVE_FACT_CHECKED`)
+
+- `LAMP_LIVE_FACT_CHECKED`: tắt trừ khi đặt đúng `on`; chỉ truyền cho worker
+  của tuyến thứ hai. Mỗi câu trả lời được xét theo chính lời của nó: một câu
+  nói ra một con số "sống" (giá, tiền tệ, đơn vị vàng, nhiệt độ hay gió cạnh
+  một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
+  không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
+  đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
+  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
+  look that up just now." (`live_fact::COULD_NOT_LINE`).
+- `LAMP_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
+  `LAMP_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
+  truyền cho worker của tuyến thứ hai. Lời của câu trả lời không bao giờ tự
+  xác nhận một con số. Trong một lượt nhìn mà ảnh tĩnh của chính cái nhìn còn
+  trong cuộc trò chuyện (không bao giờ là ảnh của chủ đèn gửi từ ứng dụng, và
+  không còn sau khi ảnh bị từ chối, bị thay sau các lời gọi của vòng đầu, hay
+  bị quên), một con số bị giữ mà không cần tra cứu (`live_fact::needs_lookup`:
+  không có dấu hiệu "sống" như today, trừ "now", "current", "up", "down" của
+  chính tấm nhãn đứng ngay trước một giá ("now $9.99", "down to $9.99") hay
+  "now" ngay sau giá; trước một phần trăm hay điểm thì đó là biến động thị
+  trường và vẫn được tra cứu; không phải thời tiết, vàng, thị trường, hàng
+  hóa, cặp tiền tệ hay quy đổi giữa hai loại tiền) được hỏi lại một lần
+  với `live_fact::PICTURE_NOTE` thay cho tra cứu: chỉ nói những con số in rõ
+  trên ảnh, như "the tag says …", hoặc rằng không đọc được. Vòng đó có 5 s để
+  bắt đầu; không được thì đèn nói `live_fact::CANT_READ_LINE` thay vì im lặng.
+  Một con số vẫn cần tra cứu thì bị giữ và tra cứu như mọi vòng. Tắt thì con
+  số bị giữ được tra cứu như trước. Chi tiết ở
+  [danh mục tiếng Anh](../switches.md).
+
+## Câu hỏi về vật trước mặt buộc phải nhìn (#9903, `LAMP_LOOK_ASKED_FORCED`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai, và chỉ có
+tác dụng với cái nhìn bằng lời gọi (`LAMP_LOOK_FULL` và tệp ảnh; không có thì
+worker báo và không đổi gì). Khi bật, một câu nói của người (không bao giờ là
+ghi chú đèn tự viết) hỏi rõ về một vật trước mặt đèn phải gọi `take_a_look`
+ngay vòng đầu (`tool_choice`, `look_asked::force`). Chỉ đọc câu đầu tiên của
+lời nói không chỉ là lời gọi đèn ("Hey Lamp"), cả mệnh đề của nó: what is this,
+what colour is this/are these, how many … do you see / are here, read this,
+what does this say, how much is this, take a look…; chỉ với "this" và "these",
+không bao giờ "the" ("What does the bill say?" có thể nói về một thứ đã nhắc
+trước đó),
+và danh từ sau đó chỉ trong danh sách `look_asked::THINGS`; không có câu đếm
+trống ("How many are there?"). Một từ của `look_asked::DOUBT` ở bất kỳ đâu
+trong câu (never mind, don't, stop, …) thì không buộc gì. Một tiếng đứng đầu
+có thể là tên đèn bị nghe nhầm chỉ được bỏ qua khi lamp-name nghe thấy tên lúc
+câu bắt đầu, hoặc khi câu gọi đúng tên đèn; không bao giờ bỏ qua một từ gọi
+người ("Mom,", "Kids,") hay một tên người cũng là tên thay thế ("Hey, man,",
+"Hey, Lynn,") nếu lamp-name không nghe thấy tên. Một câu mang theo ảnh tĩnh
+của cái nhìn đang được giữ (`LAMP_LOOK_CARRIES_STILL`) được trả lời từ ảnh đó
+và không bao giờ bị buộc nhìn, dù lời của nó là gì. Câu trả lời chỉ hứa sẽ
+nhìn ("I'll look.") mà không gọi hàm thì để như trước, có chủ ý. Tắt thì
+không buộc gì và không có `tool_choice` nào được gửi. Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## Cái nhìn chờ lâu hơn (#9930, `LAMP_LOOK_WAITS_LONGER`)
+
+Tắt trừ khi đặt đúng `on`; chỉ truyền cho worker của tuyến thứ hai. Khi bật,
+vòng đầu của một lượt nhìn mà ảnh tĩnh của chính cái nhìn đã ở trong cuộc trò
+chuyện (chỉ lượt nhìn; không bao giờ là một câu nói kèm ảnh của chủ đèn gửi từ
+ứng dụng, câu đó giữ giới hạn và câu báo chậm của riêng nó), nếu chưa bắt đầu
+trong 5 s (`LOOK_BEGIN_WITHIN`), nói "Still looking." (`STILL_LOOKING`, bằng
+ngôn ngữ của chủ đèn, từ đoạn âm thanh đã dựng sẵn khi có) một lần mỗi lượt,
+rồi chờ tới 12 s tính từ cùng lúc bắt đầu (`LOOK_WAITS_WITHIN`) trước khi nói
+"I couldn't get a good look." (`COULD_NOT_LOOK`). Bắt đầu trong khoảng đó thì
+câu trả lời theo sau câu chờ; ảnh bị từ chối sau câu chờ thì được hỏi lại
+không kèm ảnh trong cùng 12 s, không có câu chờ thứ hai. Không có câu chờ nào
+khi một câu mới hơn đã bắt đầu; một lần dừng, đóng quyền riêng tư hay một câu
+mới hơn kết thúc lượt thì kết thúc luôn việc chờ. Từ đoạn âm thanh dựng sẵn,
+câu chờ được gửi như một tiếng chờ (`spoken: false`), không bao giờ tính là câu
+trả lời của cái nhìn, nên với `LAMP_LOOK_ANSWER_OUTLASTS` một câu cắt ngang
+lượt nhìn sau riêng câu chờ đó vẫn để cái nhìn được giữ lại
+(`coordinator::Reply::answer_played`); chưa có đoạn dựng sẵn thì lời của nó đi
+qua giọng nói và được tính là đã phát. Tắt thì cái nhìn kết thúc ở 5 s như
+trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
+
+## Câu hỏi bị nghe méo vẫn là câu hỏi về vật trước mặt (#9680, `LAMP_LOOK_ODD_WORDS`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_ABOUT=on`
+(bật riêng thì không đổi gì); chỉ truyền cho worker của tuyến thứ hai
+(`process::second_route_worker_environment`), cùng cái nhìn của chính tuyến
+(`take_a_look`). Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, mô tả của hàm nhìn
+là `worker::LOOK_DESCRIPTION_ASKED_ABOUT`, rồi một dấu cách, rồi một câu
+(`worker::LOOK_ODD_WORDS_NOTE`, `worker::look_description_with`): tai của đèn
+nghe méo chữ, nên một câu hỏi đèn về "this" hay "these", có bao nhiêu, hay một
+thứ ghi gì (biển, nhãn, mã hay mật khẩu), dù có một từ lạ, vẫn là hỏi về thứ
+trước mặt (chỉ trừ khi điều vừa nói đã nêu nó là gì); với một câu hỏi như thế,
+gọi `take_a_look` thay vì hỏi lại họ muốn nói gì, và gọi lại dù vừa nhìn xong;
+không bao giờ nói không thấy, không đọc được hay không biết thứ trước mặt mà
+chưa gọi nó; không dùng cho "okay", "yeah" hay lời không hỏi gì. Mô tả dài 946 byte, 1.051 byte khi có ghi
+chú point-light theo sau, trong giới hạn 16.384 byte của tuyến
+(`second_provider::MOST_DESCRIPTION_BYTES`). Tắt, hay bật mà không có
+`LAMP_LOOK_ASKED_ABOUT`, thì mô tả giữ nguyên từng byte như trước.
+
+Lý do: trong các lần chạy thử nhìn trên lamp-6baf ngày 11 Dec, mô hình trả lời
+mà không nhìn khi bộ chuyển giọng nói thành chữ làm méo câu hỏi: "Can you re
+this for me?", "Can you count? These for me?", "Can we read this link for
+me?", "how many are there?", "what's the Wi-Fi password?". Chạy lại ngoại
+tuyến, chỉ bằng chữ, 5 lần mỗi câu qua deepseek-v4.1-flash-1017, so D (có câu
+này) với A (chỉ mô tả asked-about)
+([verification/look-odd-words-replay-20261211](../verification/look-odd-words-replay-20261211/README.md)):
+tỉ lệ nhìn ở các cảnh cần nhìn từ 93,5 % lên 94,9 % (n=1055); các câu bị méo
+từng bị bỏ lỡ được nhìn 25 trên 35, so với 12; nhìn nhầm ở các cảnh không cần
+nhìn từ 1,3 % lên 1,9 % (n=155); ở các câu trong phòng ngày 7 Dec từ 8,7 % lên
+10,9 % tính trên mọi câu (n=275, 55 câu × 5 lần), nhưng từ 5 xuống 2 trên 95
+tính trên 19 câu đèn đã trả lời.
+
+Cái giá về riêng tư: mỗi lần nhìn nhầm gửi một ảnh camera ra khỏi đèn tới mô
+hình. Nhìn nhầm tăng ở nolook-04 ("Hey Lamp, what time is it?" như bộ cảnh
+viết, bị nghe méo, hỏi ngay sau một lần nhìn), từ 1 lên 3 trên 5 lần chạy, và ở
+các câu trong phòng mà đèn không trả lời, hai câu trong đó từ 1 lên 5 trên 5 và
+từ 1 lên 3 trên 5 (chỉ ghi bằng số, trong thư mục trên). Lần chạy trên đèn với
+công tắc bật (lamp-6baf, 11 Dec 04:37, đặt cạnh lần 03:18 không bật,
+[verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)):
+nhìn nhầm ở cảnh không cần nhìn 0 trên 12 (0 trên 13 khi không bật); đúng 67 trên
+74 (64 trên 73); câu hỏi cần nhìn mà không nhìn 3 trên 86 ở cả hai lần, vẫn có các
+câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chưa cho thấy cải
+thiện trên đèn. Khi bật cùng `LAMP_LOOK_SAYS_AT_ONCE`, bộ thử nhìn trên lamp-6baf
+ngày 11 Dec 06:11 (100 cảnh): nhìn nhầm ở cảnh không cần nhìn 0 trên 13, nhìn khi
+cần nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## "Let me look." được nói ngay khi lượt hỏi bắt đầu (#9680, `LAMP_LOOK_SAYS_AT_ONCE`)
+
+Tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng `LAMP_LOOK_ASKED_FORCED=on`
+và cái nhìn bằng lời gọi hàm (`LAMP_LOOK_FULL` và tệp nhìn; thiếu công tắc ép
+nhìn thì worker ghi lại và không đổi gì); chỉ truyền cho worker của tuyến thứ
+hai (`process::second_route_worker_environment`); bộ điều phối chỉ làm theo
+những gì tuyến đó báo (`ProviderOutput::LookAtOnce`), không bao giờ đọc công
+tắc. Unit sản phẩm bật nó (#9680, xem mục cuối). Khi bật, một câu nói của người mà lượt chat đầu tiên bị công tắc ép phải
+gọi `take_a_look` (`Services::forced` trên các tin nhắn của lượt 1, cùng phép
+đọc mà dòng journal của lượt 1 dùng) sẽ nghe `second_provider::LOOKING`
+("Let me look.", theo ngôn ngữ của chủ) ngay khi lượt đó được gửi đi, một lần
+mỗi lượt: từ đoạn âm thanh đã dựng sẵn khi có (`FixedClips`, dựng sẵn khi công
+tắc bật, như "Still looking." của `LAMP_LOOK_WAITS_LONGER`), nếu không thì qua
+giọng nói. Lời gọi của mô hình vẫn diễn ra như trước (ảnh tĩnh, lượt nhìn, câu
+trả lời), và câu "Let me look." mà tuyến vẫn nói sau lời gọi không được nói nữa.
+Không bao giờ nói hai lần: toàn bộ lời của chính lượt đó bị giữ lại, không nói
+và không lưu, như một lượt đã mở đầu bằng câu nhìn dưới
+`LAMP_LOOK_BEFORE_WORDS` (`look_first::LookFirst::said_already`), dù công tắc
+đó bật hay không; câu nhìn ở đầu lời của lượt sau bị bỏ
+(`look_at_once::LookSaid`, theo `speak_up::look_opening`, kể cả lời cuối của
+lượt và phần mở đầu còn đang giữ), và lượt nhìn đi tiếp từ cái nhìn của chính
+câu đó (lời xin nhìn nó lấy, hay cái nhìn mà bộ điều phối nêu tên;
+`Engine::look_turn_at_once`, đặt khi lượt bắt đầu, đọc qua
+`second_provider::said_at_once_for`, kể cả lượt nhìn được gửi lại sau khi câu
+trả lời bị cắt) cũng không nói câu nhìn ở đầu câu trả lời. Dấu của câu đó được
+bỏ khi một cái nhìn khác được xin, hay khi một câu nói sau bắt đầu mà cái nhìn
+đó không còn đến nữa (`second_provider::let_go_said_at_once`): một cái nhìn
+sau, bị ép hay không, vẫn nói câu nhìn của chính nó như khi tắt công tắc. Câu
+nhìn chỉ được nhận ra bằng tiếng Anh (`speak_up::look_opening`, như
+`LAMP_LOOK_BEFORE_WORDS` đọc nó): lượt nhìn mở đầu bằng câu nhìn bằng ngôn ngữ
+khác sẽ nói nó sau câu của đèn. Bộ điều phối chỉ đọc lời nhìn của đèn bằng
+tiếng Anh (`speak_up::asks_to_look`), nhưng nó lấy cái nhìn của câu nói ngay
+từ lời báo của tuyến (`LookAtOnce`, `coordinator::at_once_look_wanted`) bằng
+mọi ngôn ngữ, nên một câu chen vào trước lời gọi của lượt 1, có lời hay không,
+thấy cái nhìn đó được giữ và gác lại hay mang nó theo, bằng tiếng Việt cũng
+như tiếng Anh. Giới hạn đã biết: cái nhìn đó được tính như cái nhìn mà lời của
+đèn xin, nên một lời gọi dịch vụ liên kết được báo cho cùng lượt
+(`ServiceCalled`, `coordinator::service_called`) bỏ nó, như nó bỏ một cái nhìn
+từ lời tiếng Anh; một lời gọi nhìn được báo sau đó được nhận như cái nhìn của
+công cụ và vẫn giữ. Không có tiếng chờ ("Hmm.") sau câu đó; lượt vẫn
+giữ giới hạn thời gian mà tiếng chờ cho nó. Không bao giờ "Let me look." rồi im
+lặng: lượt 1 không bắt đầu kịp, hay lỗi (sau các lần thử lại sẵn có), kết thúc
+bằng cái nhìn như một "Let me look." không có lời gọi
+(`second_provider::look_after_its_phrase`: `ask_look` cùng lời của người cho
+lượt nhìn; nếu không xin nhìn được thì nói `COULD_NOT_LOOK`), không nói câu báo
+chậm sau đó; lượt không gọi nhìn, hay không có chữ nào, cũng kết thúc bằng cái nhìn như
+vậy; lượt nhìn sau đó mà
+lỗi trước khi nói chữ nào, hay chỉ nói câu nhìn của chính nó, hay gọi nhìn lại
+mà chưa nói gì, sẽ nói `COULD_NOT_LOOK` ("I couldn't get a good look."), như
+khi không bắt đầu kịp. Một câu mới, lệnh dừng, đóng công tắc riêng tư, tắt mic
+hay chạm vào đèn xử lý cái nhìn như sau mọi "Let me look." khác: lời xin nhìn
+được giữ ngay khi câu đó được nói, trước mọi lời gọi (cùng `LAMP_LOOK_TOLD`
+hay `LAMP_LOOK_KEPT_WITH_ASK`; không có tham số, lời của người là câu hỏi;
+`second_provider::look_asked_at_once`), nên một câu chen vào trước lời gọi của
+lượt 1 sẽ gác cái nhìn lại như với cái nhìn đã gọi
+(`LAMP_LOOK_OUTLASTS_WORDLESS`), và với `LAMP_LOOK_CARRIES_STILL` thì mang ảnh
+tĩnh của nó theo và trả lời cả hai; khi lời gọi đến, tham số của nó thay chỗ.
+Lượt 1 bị chat từ chối trước sự kiện đầu tiên vì giới hạn sử dụng hay lỗi 4xx
+không kết thúc bằng cái nhìn: lời xin nhìn đã giữ bị rút lại, không xin nhìn,
+và tuyến báo cho bộ điều phối rằng cái nhìn đã bị rút (`LookAtOnce` với
+`taken_back`); bộ điều phối bỏ cái nhìn mà lời của câu đó xin (`look_dropped`,
+`its round was refused before its look was asked`) và không lấy cái nhìn nào
+từ lời sau đó của câu, dù lượt kết thúc thế nào, nên không ảnh tĩnh nào được
+gửi. Câu báo từ chối của chính nó được nói khi nó có câu để nói (câu giới hạn
+sử dụng khi `say_limit` nói nó, câu báo chậm, câu không trả lời được, như với
+mọi câu, rồi lượt thất bại như trước); khi nó không nói gì (câu giới hạn sử
+dụng đã nói trong đợt, mà `say_limit` chỉ nói lại cho một câu gọi tên đèn từ
+`LIMIT_AGAIN_NAMED`, 300 s, trở lên sau lần nói cuối, mọi câu khác không nghe
+gì; hay câu đó chưa bật, chưa dựng sẵn hay chưa đến lúc, như câu không trả lời
+được trong `DOWN_LINE_EVERY` sau lần trước), đèn nói `COULD_NOT_LOOK` ("I
+couldn't get a good look.") và lượt kết thúc có câu trả lời: không bao giờ "Let
+me look." rồi im lặng. Khi giới hạn sử dụng đã biết trước lượt 1
+(`DownLine::limit_known`: lời báo giới hạn nghe trong `LIMIT_TRY_AGAIN`, hay
+câu giới hạn đã nói trong đợt lỗi 429 này, chưa có lượt nào bắt đầu từ đó) thì
+không nói câu nhìn ngay, dù `LAMP_LIMIT_LOCAL_ASKS` thế nào: câu đó nghe đúng
+như mọi câu bị từ chối (#7362), không bao giờ "Let me look." rồi câu không nhìn
+được. Giới hạn đã biết: dấu "câu giới hạn đã nói trong đợt này" không có hạn
+thời gian; nó chỉ mất khi một lượt chat bắt đầu (`DownLine::answered`) hay khi
+có một lời từ chối khác lỗi 429. Sau khi giới hạn đã hết, một câu bị ép nhìn
+không được nói câu nhìn sớm cho tới khi lượt chat của một câu nào đó bắt đầu
+(lượt của chính câu bị ép xóa dấu này khi nó bắt đầu), và nói "Let me look."
+sau lời gọi như khi tắt công tắc: chỉ mất tốc độ, không bao giờ im lặng. Lỗi 5xx hay mất mạng vẫn kết thúc bằng cái nhìn. Tuyến báo cho bộ điều
+phối, ngay khi câu đó được đẩy đi, rằng câu đó là của câu nói này
+(`LookAtOnce`), và bộ điều phối muốn cái nhìn của nó ngay
+(`coordinator::at_once_look_wanted`, `look_asked` như với cái nhìn mà lời của
+đèn xin; bằng tiếng Anh thì lời của nó cũng xin, `record_look_intent`, chỉ một
+lần), nên ảnh tĩnh được xin ngay khi câu đó phát, trước lời gọi của mô hình;
+chỉ với câu nói đó, lời gọi sau đó (hay lời xin
+nhìn của chính tuyến khi lượt không gọi gì) nhập vào cùng cái nhìn ấy, chỉ
+chụp một lần, và 15 s để cái nhìn bắt đầu (`sight::LOOK_BEGINS_WITHIN`) được
+tính từ lời xin đó chứ không từ câu nói (`coordinator::renew_words_look`), nên
+một lượt 1 chậm (gửi lại sau khi mất mạng) không bao giờ bỏ cái nhìn để lại im
+lặng sau câu đó; ảnh tĩnh đã xin từ 10 s trở lên trước lời xin đó
+(`coordinator::AT_ONCE_STILL_AGAIN_AFTER`) được xin lại
+(`sight::Look::ask_afresh`), nên cái nhìn không bao giờ đi với ảnh cũ hơn
+`sight::FULL_FRESH` (15 s), vốn sẽ đi như không có ảnh. Cái nhìn mà lời hay lời
+gọi của chính mô hình xin ở mọi câu khác vẫn như trước: lỗi sau đó không bao
+giờ bỏ nó. Các dòng journal của
+phần giữ lời được gắn `(LAMP_LOOK_SAYS_AT_ONCE)` cho lượt mà câu nhìn được nói
+ngay. Tắt thì mọi lượt giữ nguyên từng byte như trước.
+
+Lý do: trên lamp-6baf ngày 11 Dec (01:55, request 14, một cái nhìn bị ép), lời
+của người được nghe xong, lượt 1 mất 1600 ms mới có sự kiện đầu tiên, "Let me
+look." của tuyến đi tới giọng nói 1647 ms sau khi nghe xong lời, và âm thanh
+đầu tiên của nó đến sau đó 391 ms; từ cuối câu hỏi tới âm thanh đầu tiên khoảng
+4,2 s, trong khi mức của PM là trung vị ≤ 3 s. Với công tắc, câu đó đi ngay khi
+lượt 1 được gửi, chỉ sau phần chuẩn bị của lượt (ghi chú bộ nhớ và dòng sự
+kiện; dòng journal ghi số ms), và từ đoạn dựng sẵn thì không cần tổng hợp
+giọng. Còn nợ: một lần chạy bộ thử nhìn trên lamp-6baf với công tắc bật (trung
+vị từ cuối câu hỏi tới âm thanh đầu tiên, mọi cái nhìn vẫn được trả lời, không
+"Let me look." hai lần, không im lặng sau nó). Khi bật cùng
+`LAMP_LOOK_ODD_WORDS`, bộ thử nhìn trên lamp-6baf ngày 11 Dec 06:11 (100 cảnh):
+trung vị từ cuối câu hỏi tới âm thanh đầu tiên 2,14 s, p95 5,14 s (n=97), so
+với 4,05 s lúc 04:37 khi chưa bật nó
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md));
+"Let me look." là âm thanh đầu tiên ở 85 cảnh, trung vị 2,09 s; nhìn khi cần
+nhìn 84 trên 86; thư mục của lần chạy:
+[verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
+[danh mục tiếng Anh](../switches.md).
+
+## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)
+
+Unit giọng nói của sản phẩm (`deploy/product/lamp-voice.service`) bật chín
+công tắc của tính năng nhìn: `LAMP_LOOK_ASKED_ABOUT`, `LAMP_LOOK_ASKED_FORCED`,
+`LAMP_LOOK_BEFORE_WORDS`, `LAMP_LOOK_OUTLASTS_WORDLESS`,
+`LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`,
+`LAMP_LOOK_SAYS_CANT_TELL`, `LAMP_LOOK_FIGURES_SEEN` và
+`LAMP_LOOK_WAITS_LONGER`. `LAMP_WAIT_KEEPS_ANSWER` vẫn là `on` như trước:
+lần đếm riêng của `words` ("Wait.", "No." và tiếng ho trong lúc chờ câu trả
+lời) chạy hai lần trên lamp-6baf ngày 10 Dec và không đạt (bản ghi của hai
+lần chạy, cùng các dòng journal, ở cùng thư mục verification bên dưới:
+`wait-count-20261210-2059.md` và `wait-count-20261210-2258.md`), vì chữ của tiếng
+ngắn hầu như không về kịp trước khi nó được quyết định; `words` chờ bản sửa
+luồng nghe chữ đó ở một PR sau.
+Khi chín công tắc cùng bật, bộ thử nhìn trên lamp-6baf (100 cảnh, 9 Dec
+22:56; lần chạy đó còn đặt `LAMP_WAIT_KEEPS_ANSWER=words`) trả lời đúng 64
+trên 73 câu hỏi cần nhìn và chỉ 1 câu sai một cách tự tin; kết quả từng cảnh ở
+[verification/look-train-lamp-6baf-20261209](../verification/look-train-lamp-6baf-20261209/README.md).
+Trong mã, mỗi công tắc vẫn tắt trừ khi được đặt; muốn tắt lại trên một đèn thì
+dùng một drop-in đặt `off`. Lý do và quy tắc của từng công tắc nằm ở dòng của
+nó trong [danh mục tiếng Anh](../switches.md).
+
+Sau đó unit bật thêm hai công tắc (#9680), bên cạnh chín công tắc trên:
+`LAMP_LOOK_ODD_WORDS` (câu hỏi về "this" hay "these" mà tai nghe méo vẫn gọi
+cái nhìn) và `LAMP_LOOK_SAYS_AT_ONCE` (câu bị công tắc ép phải nhìn nghe "Let
+me look." ngay khi lượt hỏi được gửi, không phải sau lời gọi). Bằng chứng là
+các lần chạy bộ thử nhìn trên lamp-6baf ngày 11 Dec: 04:37 với
+`LAMP_LOOK_ODD_WORDS`
+([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md)),
+06:11 với cả hai ([verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md)); số liệu của từng công tắc ở mục
+riêng của nó ở trên.

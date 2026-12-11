@@ -37,6 +37,59 @@ pub fn about_on() -> bool {
     switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
+/// The switch for the look's description reading a question about this or
+/// these, garbled by the ears, as one about what is in front of the lamp
+/// (`worker::LOOK_ODD_WORDS_NOTE`): `on`, and nothing else; only with
+/// [`ABOUT_ENVIRONMENT`].
+pub const ODD_WORDS_ENVIRONMENT: &str = "LAMP_LOOK_ODD_WORDS";
+
+/// Whether [`ODD_WORDS_ENVIRONMENT`] is on in this process.
+pub fn odd_words_on() -> bool {
+    switch(std::env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
+}
+
+/// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
+/// route's own look turn: `on`, and nothing else.
+pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
+
+/// Whether [`CANT_TELL_ENVIRONMENT`] is on in this process.
+pub fn cant_tell_on() -> bool {
+    switch(std::env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
+}
+
+/// Said after any look turn of the route's own (a look call's or one the
+/// words began; never a skill's) that has a picture, with
+/// [`CANT_TELL_ENVIRONMENT`]: it names a thing only when it sees enough of
+/// it to be sure; glare, ripples, blur, a reflection or only part of it in
+/// view, it says what it looks like and that it isn't sure; and what it
+/// can't make out at all it says first. On lamp-6baf's 9 Dec 19:31 look run
+/// the first wording ("Never name an object you can't clearly see") still
+/// named 5 of 75 confidently wrong, from close-ups and moiré ("a golden
+/// dog" for a teddy bear). Replayed on the 165 stills of the 07:17 and 19:31
+/// runs, 2 answers each (`docs/verification/look-cant-tell-20261211`):
+/// confidently wrong 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct
+/// 87.0 % to 88.7 %, plain wrong 5 to 9, and on can't-tell scenes
+/// confidently wrong 4 to 2 of 44. When they
+/// told the lamp what it is ([`LookArgs::told`], `LAMP_LOOK_TOLD`),
+/// [`CANT_TELL_NOTE_TOLD`] instead.
+pub const CANT_TELL_NOTE: &str = "(Name a thing only if you can clearly see enough of it to be sure. If you can't, because of glare, ripples, blur, a reflection or because only part of it shows, say what it looks like and that you're not sure. If you can't make out a thing they are showing or holding at all, say that first, plainly.)";
+
+/// [`CANT_TELL_NOTE`] when they told the lamp what it is: it keeps
+/// [`TOLD_LINE`]'s "it may be what they mean", so the thing they named may
+/// still be named as theirs (#8019's toy motorcycle); it names nothing else
+/// it can't clearly see.
+pub const CANT_TELL_NOTE_TOLD: &str = "(If you can't make out a thing they are showing or holding, say that first, plainly, and then that it may be what they told you it is. Name nothing else you can't clearly see.)";
+
+/// The can't-tell note for a look turn: [`CANT_TELL_NOTE_TOLD`] when they
+/// told the lamp what it is, else [`CANT_TELL_NOTE`].
+pub fn cant_tell_note(told: bool) -> &'static str {
+    if told {
+        CANT_TELL_NOTE_TOLD
+    } else {
+        CANT_TELL_NOTE
+    }
+}
+
 /// Whether [`TOLD_ENVIRONMENT`] is on in this process.
 pub fn told_on() -> bool {
     switch(std::env::var(TOLD_ENVIRONMENT).ok().as_deref())

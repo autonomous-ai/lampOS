@@ -971,6 +971,7 @@ async fn a_look_never_gets_a_second_try() {
         text: "Take a look.".into(),
         look: true,
         quoted: false,
+        look_of: None,
     });
     lamp.ends().await;
     assert_eq!(server.requests(), 1);

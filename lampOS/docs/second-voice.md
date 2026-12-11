@@ -232,7 +232,7 @@ each line plays exactly as before.
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
 | The second route's own words before a look, and before a search with `LAMP_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
-| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look.") | the down lines rendered by this route's voice after a turn and kept in memory (`LAMP_SECOND_DOWN_LINE`, on in the product); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on) | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
+| The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (`LAMP_SECOND_DOWN_LINE`, on in the product); the look's said as the turn's text (`LAMP_SECOND_LOOK`, on), and the holding line once at 5 s with `LAMP_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
 | The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`LAMP_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (`LAMP_RING_STOP_ENDS_IT`, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
@@ -240,6 +240,7 @@ each line plays exactly as before.
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (`LAMP_ACTION_CLAIM_CHECKED`, on in the product, #5215) | the owner's words (`language::fixed_in`) |
 | The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
+| The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing, failed before any words, or had not begun within `LOOK_BEGIN_WITHIN` (5 s); after `live_fact::BRIDGE` when a piece said before the hold dangles (`LAMP_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`LAMP_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
@@ -560,7 +561,40 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   slower to read, and on lamp-52e6 one of two real looks went past 3 s.
   Past it the lamp says "I couldn't get a good look." (`COULD_NOT_LOOK`;
   journal: `look round had not begun in … ms`) rather than nothing after
-  "Let me look." (the first builder, 2026-10-16 21:25). A written
+  "Let me look." (the first builder, 2026-10-16 21:25). With
+  `LAMP_LOOK_WAITS_LONGER=on` (off unless set), a look's first round whose
+  still is in the chat (a look's turn only: a spoken line carrying a
+  still is no look and keeps its own bound; with #9756 a carried line that
+  times out puts its look back, and that look then goes on as its own look
+  turn, which gets this wait) and
+  has not begun within those 5 s says "Still looking." (`STILL_LOOKING`,
+  in the owner's language, from its clip rendered ahead when there is one)
+  once a turn and waits up to 12 s from the same start
+  (`LOOK_WAITS_WITHIN`) before `COULD_NOT_LOOK`. From its clip the line
+  goes as a wait sound goes (`spoken: false`, `unspoken`), never counted as
+  the look's answer, so with `LAMP_LOOK_ANSWER_OUTLASTS` a line that cuts
+  the look's turn after it alone still has the look parked
+  (`coordinator::Reply::answer_played`; the Reviewer-lead's P2 on #9930);
+  with no clip yet its words go through the voice and count as played.
+  Begun meanwhile, its answer follows that line, and a still refused after it is asked again
+  without it within the same 12 s with no second line. A spoken line with
+  the owner's app photo (`LAMP_ATTACHMENTS`) is no look, since the photo
+  rides on any next line: it keeps its own bound and the slow line. Never
+  two holding lines, none once a newer line began; a stop, a privacy close
+  or a newer line that ends the turn ends the wait with it. The chat's watchdog (`net::STALL`, 30 s)
+  never cuts first. Journal: `picture round had not begun in N ms; said it
+  is still looking[ from its clip rendered ahead, A ms of audio], waits to
+  12000 ms`, then `began in N ms, M ms after it
+  said it is still looking` or `had not begun in N ms either; the lamp
+  says it could not look`. Before, 5 s and "I couldn't get a good look.";
+  after, "Still looking." at 5 s and an answer up to 12 s: on the lamp
+  this trades a "couldn't get a good look" at 5 s for an answer up to
+  12 s (lamp-6baf, 9 Dec 07:17: 12 of 82 look turns ended at 5 s, and
+  the 60 that began had their first token at p90 3.90 s, against 0 of 55
+  ended and p90 2.46 s on 48 begun the night before; counted from the
+  journals in
+  [verification/look-waits-longer-20261211](verification/look-waits-longer-20261211/README.md)).
+  A written
   onboarding line of the fixed form (`(Say only this, nothing before or
   after it: "…")`, `onboarding::fixed_words`) not begun in time, or whose
   first round fails before any word (an HTTP 402, lamp-52e6 29 Oct 07:35),
@@ -5014,6 +5048,86 @@ after a take-over, but now for every turn:
   English only. Tests:
   `second_provider::tests::live_fact::*`, `live_fact::tests::*` and
   `held_forget::a_take_back_is_said_before_a_held_live_figure_asks_again`.
+  With `LAMP_LOOK_FIGURES_SEEN=on` too (off unless set), no reply's words
+  ever back a figure, but a look turn whose own still is in the chat asks a
+  held figure again differently (`live_fact::Hold::picture_only_due`,
+  `second_provider::figures_seen`). When no sentence held in the round needs
+  a lookup (`live_fact::needs_lookup`: a live marker, today, currently,
+  these days, nowadays, …, where a tag's own "now", "current", "up" or
+  "down" right before its price, or "now" right after it, is none,
+  `live_fact::PRINTED_WORDS`, so "Now $9.99", "marked down to $9.99",
+  "was $20, now $15" and "$12.50 now" are read off the picture while "The
+  current price is $9.99." is not, nor a percent or points after such a
+  word, a market's move ("The S&P 500 is up 1.2%.", "Apple is up 4% now.";
+  "up to 50% off" is then looked up too, which fails safe); the weather's own figure, degrees or
+  wind or a condition with a place after in/at/for; a gold unit; a
+  market's word, stock, share, shares, trading, trades, rate, bitcoin,
+  eth, …, or phrase, "gold at", …; a commodity priced, gold, silver, oil,
+  crude, Brent, WTI, a barrel, gas, petrol, the greenback, …
+  (`live_fact::PRICED`, so a gold ring's or olive oil's tag is looked up
+  too); a currency named as the
+  thing priced, "The euro is now $1.08", never as a figure's unit, "45,000
+  dong", nor a weight, "$3 a pound" (`live_fact::CURRENCY_NAMES`); a
+  currency pair, "USD 1 to 25,400 dong"; or a conversion, money figures in
+  two currencies, "$10, about 250,000 dong", where one currency's two
+  prices are a tag's), the round called nothing, and the turn was
+  not asked again already, the model is asked once more with
+  `live_fact::PICTURE_NOTE` instead of a lookup: say only figures printed
+  and legible in the picture, worded as what is written there ("the tag
+  says …"); if none is legible, say so plainly; never estimate a figure or
+  give one known from elsewhere. That note never opens as the lookup's
+  note, so no lookup is forced with it. The next round's figures are said
+  as they come, every other check still on them, except one that needs a
+  lookup by the same rule, or a money figure in another currency than the
+  first that round said ("The tag says 45,000 dong. That's about $1.80.",
+  a conversion split in two), which is held and goes the lookup's way as
+  in any round (`Hold::backs`). A bare number said first ("The tag says
+  45,000.") names no currency and starts no such hold: in a reading it is
+  most often no money ("500 grams", "model 16"), and taking it for one
+  would hold the tag's own price after it and send that to a lookup, so
+  "The tag says 45,000. That's about $1.80." is said, a named limit. That round has a look's bound to begin in,
+  `LOOK_BEGIN_WITHIN` (5 s) from its ask. If it says nothing, its chat
+  fails before any of its words, or it has not begun in that bound, the
+  lamp says `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from
+  here.", in the owner's language), never silence, after the bridge when a
+  piece said before the hold dangles (`Hold::bridge`); a chat that fails
+  after some of its words ends the turn with them as its reading, said
+  whole, with no can't-read line after them.
+  The
+  journal says the ask (`… gave a figure no lookup backs in a look: not
+  said, asked again to read only what the picture shows`) and its outcome,
+  numbers only (`the picture-only ask again ended in N ms: a figure said /
+  no figure said, its own words / nothing said: can't read, K figure(s)`,
+  `… called N function(s) …`, a take_a_look's call too, `… failed after N ms: can't read / its words
+  said stand, K figure(s)`, `… had not begun in N ms: can't read`, `…
+  ended in N ms: H sentence(s) held for a lookup, K figure(s) said`, each
+  timed from the ask again). A held
+  figure that needs a lookup goes the lookup's way, as in any turn; so does
+  every held figure once the still has left the chat (the chat refused it,
+  round 1's calls swapped it for the words, a forget's fresh context:
+  `Hold::unseen`), and in a turn with the owner's photo (`LAMP_ATTACHMENTS`)
+  rather than a look's still. The cost: one more chat round with the
+  picture still in it before the figure is said. Round 1 of the incident's
+  look (lamp-6baf, 8 Dec, read-03) took 2.9 s with the picture, so expect
+  about 3 s more silence, at most 5 s before the can't-read line; and trust in the model not to say "the tag
+  says $799" of a tag it cannot read, which the look set's confidently
+  wrong line measures. Three rounds of reading the reply's own words for a
+  figure read off a tag (#9900) kept letting through a price known, not
+  read ("The screen shows the iPhone 16 for $799.", "The iPhone 16 is
+  priced at $799."), so the model is asked to read instead. Only with
+  `LAMP_LIVE_FACT_CHECKED`; without it the worker says so and nothing
+  changes. On lamp-6baf (8 Dec, the look set's quiet-room run) read-03's
+  "how much is this?" of a price tag was held as `a live figure no lookup
+  backs (0 call(s) in the turn)` and asked again with `web_search`
+  required, and nothing of the price was said; in the busy run 2 of the 3
+  holds were look turns. Tests:
+  `live_fact::tests::a_look_turns_held_figure_is_asked_again_from_the_picture`,
+  `second_provider::tests::live_fact::a_look_turns_held_price_is_asked_again_from_the_picture_and_said`,
+  `a_picture_only_ask_again_that_says_nothing_or_fails_says_it_cant_read_it`,
+  `a_look_turns_live_or_market_figure_and_the_switch_off_keep_the_lookup`,
+  `a_look_turns_picture_backs_nothing_once_it_has_left_the_chat`,
+  `only_a_looks_own_still_backs_figures`, `the_owners_photo_backs_no_figure`,
+  `a_refused_still_backs_no_figure`.
 - **With `LAMP_ACTION_CLAIM_WORDED=on` too, a claim the model words its own
   way is held the same way** (off; #5215's open shape: on 10441, 5 Nov
   04:24, "Hey Lamp, keep the light on until ten." got `calls=none` and
@@ -8370,8 +8484,18 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     after a call with no face, a colleague's face taken by the fallback
     keeps none of their desk questions.
     Not yet tried on a lamp.
-- **The look by its own call.** With a full look (`LAMP_EYES_LOOK_FILE` and
-  `LAMP_LOOK_FULL`), spoken turns are offered `take_a_look`
+- **The look by its own call.** In the product's voice unit, take a look's
+  switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
+  `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,
+  `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`,
+  `LAMP_LOOK_ANSWER_OUTLASTS`, `LAMP_LOOK_SAYS_CANT_TELL`,
+  `LAMP_LOOK_FIGURES_SEEN` and `LAMP_LOOK_WAITS_LONGER`, beside
+  `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK`; and since lamp-6baf's
+  look runs of 11 Dec (switches.md), `LAMP_LOOK_ODD_WORDS` and
+  `LAMP_LOOK_SAYS_AT_ONCE` (#9680). Each is still off unless
+  set in the code, as each item below says. With a full look
+  (`LAMP_EYES_LOOK_FILE` and `LAMP_LOOK_FULL`), spoken turns are offered
+  `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
   (`worker::LOOK_CALL_NOTE`). The look's description names what they
@@ -8382,7 +8506,31 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   On lamp-6baf on 7 Dec, without it, 2 of 11 colour and count questions
   looked. Offline, the look set's questions looked 90 % of the time without
   it and 98 % with it, and no question that needs no look did either way
-  (switches.md). When point-light is offered in the same
+  (switches.md). With `LAMP_LOOK_ODD_WORDS=on` as well (off by default,
+  on in the product; alone it does nothing), the description then reads a question about this
+  or these, how many there are or what something says, garbled by the
+  ears, as one about what is in front of the lamp unless what was just said
+  names what it means, and asks for the look again even after a recent one
+  (`worker::LOOK_ODD_WORDS_NOTE`, after one space;
+  `worker::look_description_with`). With `LAMP_LOOK_SAYS_CANT_TELL=on`, every look turn of the route's own that has
+  its picture, a look call's or one the words began (never a skill's search), ends with the
+  can't-tell note: name a thing only when it can clearly see enough of it to be sure; with
+  glare, ripples, blur, a reflection or only part of it in view, say what it looks like and
+  that it isn't sure; and say first and plainly when it can't make out what is shown or held
+  (`look_told::CANT_TELL_NOTE`, added by `second_provider::with_cant_tell`). When they told the lamp what it is (`LAMP_LOOK_TOLD`'s
+  `told`), its variant keeps the told line's "it may be what they mean"
+  (`look_told::CANT_TELL_NOTE_TOLD`). A worded line that carries a parked look's still
+  (`LAMP_LOOK_CARRIES_STILL`) carries the same note, after the look's notes and before the carry
+  note (`second_provider::carry_note`). Offline on 28 of lamp-6baf's 8 Dec stills (56 answers a
+  variant), the first wording against no note: confidently wrong 8 to 3 of 38, plain wrong 6 to
+  10 of 38, correct 23 to 22 of 38 (the vision evals' `look-models-20261208`). That first wording
+  still named 5 of 75 confidently wrong on lamp-6baf's 9 Dec 19:31 run, from close-ups and moiré;
+  this one, replayed on the 165 stills of the 07:17 and 19:31 runs, 2 answers each, took
+  confidently wrong from 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct from 247 to 252 of
+  284 (87.0 % to 88.7 %), plain (hedged) wrong from 5 to 9 of 284, and on can't-tell scenes
+  confidently wrong from 4 to 2 of 44 (the vision evals' `look-confident-20261209`). Each figure is
+  recounted, with its source files, in
+  [verification/look-cant-tell-20261211](verification/look-cant-tell-20261211/README.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
@@ -8417,6 +8565,165 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   words "Let me look." stays beside it (`speak_up::asks_to_look`); both
   ask for the same turn's look, which is taken once. The first builder on
   #1712: a phrase rule is easy to trip.
+  With `LAMP_LOOK_ASKED_FORCED=on` (off unless set; only with the look by
+  call), a person's spoken line that plainly asks about something in front
+  of the lamp must call `take_a_look` in its first round (`tool_choice`, as
+  `LAMP_SCHEDULE_ASKED` forces its calls; `look_asked::force`), whatever
+  picture the conversation holds already: a new question about "this" is a
+  new thing in view. Only a person's line: the route marks each turn it
+  answers as spoken or not (`Engine::telling_spoken_turns`), so a note the
+  lamp wrote (a look's turn, a "Sorry?", a reminder) is never forced,
+  whatever its words. `look_asked::asks_to_look` reads only the line's
+  first sentence that is more than call words (hey, hi, hello, okay, ok,
+  so, um, uh, oh, well, wait, hmm, ah, alright, lamp, lamb, please), and
+  only its whole clause after at most those, or a "Look," set off before
+  it or after the call ("Look, what is this?", "Hey Lamp, look, what is
+  this?"; never "Listen,", which is about a sound), and
+  before at most a call or "please" ("…, Lamp?"): a sentence after talk
+  ("I saw a phone online. How much is this?", "I sent you a document. Take
+  a look.") or after a person called ("Mom. What is this?") is never read.
+  A line with a word that takes the ask back or makes it no look ("never
+  mind", "nevermind", "don't", "stop", "song", "noise", "joke", …) forces
+  nothing, the whole line counted before any lead is passed over
+  (`look_asked::forces`). A lead that could be the lamp's name misheard
+  ("Palen. What is this?", "Pray lens. …", "Hey, Lynn, …") is passed over
+  only when lamp-name heard the lamp's name as the line began, from just
+  before its start to a second into it, and then only a lead of one or
+  two words (the worker's `name_led_for`, told the force through
+  `Engine::knowing_the_name_led` and `look_asked::name_led`), or when the
+  line names the lamp as `answer` knows it, by its words
+  (`attention::called_by_name_on`), a name note or a wake by name
+  (`look_asked::past_a_stand_in` on `second_provider::past_the_name`; not
+  the other forces' `forced_past_the_name`, which passes over any such
+  word). On either path a word passed over, past a greeting and the name
+  itself, is never a plain word, one that calls a person or one that asks
+  for no look (`look_asked::refused_lead`: `NOT_A_LEAD`, `PERSON_LEADS`,
+  `attention::SAID_TO_A_PERSON`, `NOT_LOOKING`, `DOUBT`, `OPENS_SET_OFF`,
+  `NOT_A_NAME`): "No peeking.", "Listen.", "Hear that?", "Mom,", "Hey,
+  man,", "Kids,", "Grandpa,", "Buddy,", "Mister,", "Doctor,", "Without
+  looking,", "Eyes closed,", "Guess." So "Mom,", which stands for the
+  lamp's name in its call (`attention::STAND_INS`), is never passed over
+  here. A stand-in that is a person's word too ("man", "Helen", "Milan",
+  "Lynn", "Len", "Lan", …: `look_asked::NAMED_STAND_INS`) is passed over
+  only as the whole lead, after at most a greeting, and only when lamp-name
+  heard the name as the line began: "Hey Lamp" is written "Hey, man." or
+  "Hey, Lynn." often, and with no hearing of the name nothing is forced;
+  "Old man," or "Yo man," never is. A possessive is read as the name check
+  reads it ("Man's," is "Man"). With `LAMP_SECOND_PREPARED` (off on the lamp), a chat begun on
+  a person's early words is read as a spoken line's by those words
+  (`look_asked::spoken_early`, the last four kept), never by the route's
+  flag, which a written turn answered meanwhile holds; lamp-name's hearing
+  is kept for those words too. A line the lamp writes in the very words of
+  one of those four would be read as spoken. With `LAMP_SIMPLE_CALL` on, as in the
+  product, the name note is off, so the second seldom happens and the
+  first is what passes over a misheard name; nothing the model is told
+  changes. The questions: what is this (thing, things, one, ones, stuff),
+  what kind, sort or type of a thing is this, what brand or make is this,
+  what's in my hand, what am I holding, what colour is this or are these,
+  how many do you see or are here or are there here or in front of you or
+  me, how many of these, count these, read this, what does this say,
+  what's written on this, what's the number on this, how much is this (or
+  are these, one, ones, thing, things), how much does this cost, what do
+  you see, take a look (alone or before one of them). "This" and "these"
+  only, never "that", "those", "it" or "the" ("What does the bill say?"
+  may be of a bill said before); a noun after "this" only of things
+  that can be in view (`look_asked::THINGS`: a label, a note, a sign, a
+  bottle, coins, marbles, fingers, …), never a message, an email, a text,
+  a reminder, a photo, an article or a subscription, also in "how many …
+  do you see"; and nothing after it but "for me", "please" and the like,
+  so "read this again" or "read this one" ask nothing. No bare count:
+  "How many are there?" and "How many planets are there?" ask no look.
+  "What time is it?" never matches. A word list over the person's line, as
+  the ASKED switches are: #7069's forced pick between the look and
+  point-light was closed for one ("light up my life" bent the head at
+  nothing), so this one reads only those whole questions, never a word
+  alone, and errs toward not forcing (four reviews of #9903 narrowed it).
+  Run at this head over every finished line heard in the look set's two
+  runs on lamp-6baf (8 Dec), each line named as `answer` names it by its
+  words ([verification/look-matcher-20261211](verification/look-matcher-20261211/README.md),
+  a row a line, no words): as heard it caught 31 of the 86 look questions
+  heard in the quiet room and 30 of the 87 in the busy one; with a lead
+  passed over only on the lines whose journal shows lamp-name hearing the
+  name as the line began, as the force does live, 41 of 86 and 55 of 87
+  (a floor: the journal shows that hearing only on some lines); with it
+  passed over on every line, 73 of 86 and 66 of 87. Even on every line it
+  forced none of the 43 lines heard for the questions that need no look
+  and none of the 96 other lines; of the look set's questions as written,
+  79 of 87 and none of 13 (read-11's "what does the sign say?" and
+  read-13's "what does the display say?" ask of "the", never read). "Hey Lamp" was
+  written "Hey, man." on 20 lines heard for look questions and 4 for
+  no-look ones, none said to a person: as heard, with no hearing of the
+  name, none is forced, and with the journal's hearing 7 of the 20 are.
+  Of the 12 written "Hey, Lynn.", "Hey, Len." or "Hey, Lan." (11 for look
+  questions), none is forced as heard and 3 with the hearing: holding a
+  person's name to the same rule costs 2 and 2 look questions as heard,
+  1 and 0 with the hearing. A line that carries a parked
+  look's still (`LAMP_LOOK_CARRIES_STILL`) is answered from that still and
+  never forced: `answer` marks it no line to force, whatever its words
+  (`a_line_carrying_a_parked_look_is_never_forced_to_look`; before, only
+  the carry note's own "stop" and "never" kept it out). An answer that only promises a look
+  ("I'll look.") with no call is left as before: taking a picture for it
+  leaked onto lines that asked for none in three reviews running, so it is
+  left out of this switch on purpose (in the busy run obj-29, read-15 and
+  read-10 said "I'll look." and nothing more). On the quiet run cc-06
+  ("Color is this?") and cc-12 ("What colors are these?") were answered
+  with no look (`forced=none`, `calls=none`).
+- **"Let me look." as the forced round is asked, with
+  `LAMP_LOOK_SAYS_AT_ONCE=on`** (off unless set, on in the product; only with
+  `LAMP_LOOK_ASKED_FORCED=on` and the look by its own call;
+  `crate::look_at_once`). On lamp-6baf on 11 Dec (01:55, request 14) the
+  force had decided as the words were heard that round 1 must call
+  `take_a_look`, yet the route's own "Let me look." went to the voice only
+  once the call came, 1647 ms after the words, and its first audio 391 ms
+  later: about 4.2 s from the question's end to the first sound. With the
+  switch, a person's spoken line whose round 1 the force makes call the
+  look (`Services::forced` on round 1's messages) hears `LOOKING` as that
+  round is asked, once a turn, from its clip rendered ahead when there is
+  one (`FixedClips`), else through the voice; the model's call then goes
+  on as before, and the phrase after the call is not said, since one was.
+  The round's own words are all held, as a round that opened with the
+  phrase holds them under `LAMP_LOOK_BEFORE_WORDS`, with that switch or
+  without it, and a round with no look call ends in the look asked as the
+  call would ask it; a later round's leading look phrase is dropped
+  (`look_at_once::LookSaid`, the round's last words and what it held
+  included; English phrases only, by `speak_up::look_opening`), and so is
+  that of a look turn going on from that line's look
+  (`Engine::look_turn_at_once`, set as the turn begins), never a later
+  look's: the line's mark is let go once another look is asked, or a later
+  spoken line begins with that look no longer to come
+  (`let_go_said_at_once`). No wait sound follows the phrase. The look's ask
+  is kept as the phrase is said (`look_asked_at_once`, with `LAMP_LOOK_TOLD`
+  or `LAMP_LOOK_KEPT_WITH_ASK`: the line's words its question), so a line
+  that cuts in before round 1's call parks it
+  (`LAMP_LOOK_OUTLASTS_WORDLESS`) and may carry its still
+  (`LAMP_LOOK_CARRIES_STILL`), answering both. The coordinator reads the
+  phrase as the lamp's words for a look, so the still is asked as it plays;
+  told by the route that the phrase is the line's (`LookAtOnce`), it takes
+  the call's ask as that look, taken once, the look's 15 s to begin counted
+  from that ask (`coordinator::renew_words_look`), not from the phrase, and
+  a still asked 10 s or more before it asked again so the look finds it
+  fresh. A round 1 refused before any event with a usage limit or a 4xx
+  asks no look: its ask is taken back, and the route tells the coordinator
+  (`LookAtOnce` with `taken_back`), which drops the phrase's look and takes
+  none from the line's later words (`taken_back_look`), so no still is sent
+  for it however the turn ends. Its refusal's line is said where it says
+  one; where it says nothing (the usage limit's line said earlier in the
+  run and not due again, which only a line naming the lamp 300 s or more
+  later hears, or a line not due), the lamp says "I couldn't get a good
+  look.": never the phrase alone. With the usage limit known before round 1
+  (`limit_known`) no phrase is said at once, and the line hears what any
+  refused line hears (#7362). The coordinator takes the phrase's look from
+  the route's tell (`at_once_look_wanted`), in any language, not from its
+  English words alone, so a line that cuts in before the call parks or
+  carries it in Vietnamese too. Round 1 not begun in time, or failed after the
+  retries it already makes, ends in the look as a "Let me look." with no
+  call does (`look_after_its_phrase`), with no down line after the phrase;
+  the look turn after it that fails before any word, or says nothing but a
+  look phrase of its own, says "I couldn't get a good look.", as one not
+  begun in time does. The journal says, numbers only, `request N chat
+  round 1: the force makes it call take_a_look: "Let me look." said as the
+  round is asked, M ms after the words were heard[, from its clip rendered
+  ahead] (LAMP_LOOK_SAYS_AT_ONCE)`. Off: every turn byte for byte as before.
 - **Nothing after "Let me look." before the picture, with
   `LAMP_LOOK_BEFORE_WORDS=on`** (off unless set; only with the look by its
   own call; `crate::look_first`). In lamp-6baf's take-a-look run on
@@ -8476,8 +8783,138 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   reply ends, never before it, so the still holds up no answer; the
   picture goes in the look turn after it (`lamp_looks`) to this route's own
   session. A person who speaks first takes the turn and the look is
-  dropped (`look_dropped`). Only with a full look; without one the switch
-  says so at the start and does nothing. What the skill's answer says to
+  dropped (`look_dropped`). With `LAMP_LOOK_OUTLASTS_WORDLESS=on` a line
+  begun first parks the look instead (`look_parked`, the coordinator's
+  `ParkedLook`, the route's `Shared::look_parked`). If that line, and any
+  begun after it, ends with nothing played, the look goes on
+  (`look_resumed`), its still asked again and what was asked and its note
+  kept. One that plays an answer drops it, and so do lines not over within
+  15 s (`sight::PARKED_LOOK_WAITS`). A look that goes on has its own 15 s
+  to begin, counted afresh (`sight::LOOK_BEGINS_WITHIN`); parked again by
+  a line begun before it went, it keeps its first park's time
+  (`coordinator::park_look`), so all its waits together stay within
+  15 s however the lines come. If another look was asked meanwhile, such
+  as a skill's walk step, that one goes, and the parked one is dropped and
+  said so. A skill's search look is never parked: the route keeps no ask
+  for it and lets its note go as a line begins, so a line begun first
+  drops it, as before. A push on the body ends a look about to go
+  (#2904): no still and no look turn follow.
+  The route lets a parked ask go after 35 s, the two waits and 5 s for the
+  look turn to reach it (`PARKED_ASK_KEPT`), and at a stop, a privacy close
+  or a mute. Letting it go lets go only the note kept with it, never one
+  a newer look set since. On
+  lamp-6baf on 7 Dec, in a busy office, 13 of 36 looks said "Let me look."
+  and were then dropped by room sound that came to no words.
+  With `LAMP_LOOK_CARRIES_STILL=on` too, and a full look, a spoken line
+  with words that takes the turn while a look is parked may carry that
+  look's still (`carry_parked_look`; the route parks a look's ask only with
+  `LAMP_LOOK_TOLD` or `LAMP_LOOK_KEPT_WITH_ASK`, both on in the product).
+  Only the look the coordinator still holds as the line begins is carried:
+  right after the line's Start the coordinator tells the route that look
+  and the id its still was asked with (`LookHeld`, `look_held_told`), and
+  the route carries it only when the eyes' still has that id
+  (`sight::still_id`). A look the coordinator let go before the line (a
+  stop, a head touch, a gap, a stop word, a mute, a privacy close, a line
+  that played) is never told, so never carried. Nor is one whose answer
+  would be kept elsewhere than the look's own: a room's look only on a
+  line in the room's scope, an asker's only on a line in the same scope
+  while they are still alone at the lamp (`carry_keeps_scope`). The still
+  goes in the line's own user message, after its words, with the look's
+  notes (with `LAMP_LOOK_TOLD`, what they asked and told) and `CARRY_NOTE`
+  naming the line and what the look was asked (`carried_question`: the look
+  call's question, at most 200 characters, or else the asking line's
+  words). It tells the model to answer both, the look from what it sees and
+  then the line, when the line only asks the lamp something else; to leave
+  a line said to another person by name alone; to do only the rest of a
+  line that takes the look back; and otherwise to answer the look and
+  leave the line alone. On lamp-6baf on 9 Dec (obj-19) "What time?" carried
+  the still of "Can you tell me what this is?" and, told to "do only that",
+  got the time alone. Replayed with this wording (8 runs a scene,
+  [verification/look-carries-still-20261211](verification/look-carries-still-20261211/README.md)): obj-19
+  answered both 8 of 8, the 7 Dec room lines the look 8 of 8, "Mike, what
+  time is your meeting?" was answered 3 of 8 and "Anna, can you pass me the
+  stapler?" 0 of 8. The limit: a take-back is the model's to read, with no
+  word list in code, so it may still be answered from the still ("Forget
+  that. What time is it in Tokyo?" described it 3 of 8, "Don't worry about
+  that. ..." 8 of 8). Answering a look taken back is a small annoyance;
+  ending a look still wanted unanswered would undo the switch. A line that
+  is a stop (`says_stop`: "never mind" anywhere, a short stop such as
+  "Stop, forget it.") carries no still: the look the coordinator holds is
+  ended with it and the model is asked the words alone
+  (`stop_parked_look`). The look ends there only once the line answers
+  it: at the answer's first audio, or, when the line is a stop, as soon as
+  the line takes it, the coordinator is told (`LookCarried`, before that
+  audio), and the look
+  is said carried (`look_carried`) and never goes on after the line. An
+  answer that plays nothing (a silent decline, a failure, a chat that never
+  began), or a still the chat refuses, puts the look back as parked before
+  the line's end is told (`TurnComplete`), and tells the coordinator so
+  (`LookPutBack`) at that line's end, and only if nothing was answered: a
+  line whose words alone (after a refused still) or whose words answered in
+  its place play an answer never tells it, and its parked ask goes as the
+  line ends, so the look drops as for any line that answered. A newer line
+  that cuts a line before it told its put-back tells it then. While the line told the look holds it, what it plays (a
+  wait sound, "my thoughts are slow") never drops the parked look; put back,
+  the look goes on as its own look turn once the lines over it end, its
+  still asked again, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone would. A line
+  that leaves with neither tell answered without the look, and what it
+  played drops it, as any line's does; when a newer line is told the look
+  too, what the earlier one played is kept until its put-back comes or the
+  newer line's first output, then counts (`ParkedLook::step`; the look run on
+  lamp-6baf of 9 Dec, where "22." played its wait sound, gave up, and put
+  the look back 4 s after the look had been dropped for that sound). The look a line carries is held where a mute or a privacy close
+  (`privacy`), the line stopped, a newer line, or its task gone reach it
+  (`Shared::look_carrying`). A mute, a privacy close, a stop or its task
+  gone lets it go, its asking exchange kept as it stands, and nothing puts
+  it back as parked after, so no later look turn takes it. Every carried
+  look's outcome (`LookCarried`, `LookPutBack`) goes into the route's look
+  outcomes at once where it is decided, with no wait between taking the
+  carry and telling it; they are read before any other output, a newer
+  line's `Started` among them, and no retire filters them
+  (`Shared::look_outcomes`). A put-back a line owes (a refused still, its
+  words answered in its place) is never told once the line answers, after a
+  privacy close or a mute, or after a stop. A newer line that
+  cuts a line that is no stop before it answers the look puts it back as
+  parked, as it was: the coordinator still holds it, and sends it on once
+  that line too ends with nothing played, its look turn taking the whole
+  ask. A stop line tells the look ended (`LookCarried`) as soon as it takes
+  it, so a line that cuts the stop never lets the look go on after it; a
+  stop cut by a newer line or stopped (no owner) before it could tell has
+  its look let go, never put back, and its end told then by the engine
+  (`let_go_stop_carry`). When the coordinator drops a look it told held with a
+  line before that line answered it (the lines that parked it did not end
+  in time, one of them played, a newer look, a push), it tells the route
+  (`LookLetGo`, `look_let_go_told`), which carries it no more and lets go
+  its own parked ask of it. The tell goes only into that line's own input
+  while it is open (the line in hand, no End queued or sent); otherwise it
+  is dropped and said (`look_let_go_untold`), since input for a line not in
+  hand would fail the coordinator's flush. After its End, a line that
+  played its answer without carrying the look lets the route's parked ask
+  of it go as it ends; one that played nothing leaves it parked for the
+  coordinator to send on, and an ask dropped by the coordinator otherwise
+  is let go once stale (`PARKED_ASK_KEPT`). A line that ends with its
+  words answered in its place (`LAMP_CUT_ASK_ANSWERED`) puts a carried look
+  back first. A look the line puts back itself, its answer having played
+  nothing, is held with that line again, so an answer the line plays after
+  (in its place, or its words alone after a refused still) lets the parked
+  ask go as the line ends; one put back because a newer line cut the line
+  is not, and waits for its look turn or for being let go. A look's turn takes only
+  the parked ask of the look it goes on: the coordinator names that look
+  with the turn (`Written`'s `look_of`, sent only for a look's turn), and an
+  ask of another look, or a turn naming none, takes nothing. A carry is taken only from a line told that
+  look on its session (`LookHeld`), in hand or not: the route lets the
+  look go as it tells it, and a newer line may have the hand by then, so
+  the tell still goes out for a line just retired and the coordinator
+  takes it (`look_carried` says `in_hand`). A carry of a look the
+  coordinator no longer holds, or from a line never told it, changes
+  nothing and is said (`look_carry_unheld`). Replayed on the 7 Dec run with the 8 Dec carry
+  note, 12 of 12 such answers were right against 0 of 12 (3 scenes × 4 runs), and "never
+  mind…" and "Stop, forget it." were heeded 3 of 4 each, both with the still sent; a stop now
+  sends none. With the shipped `CARRY_NOTE` the same room lines answered the look 24 of 24
+  ([verification/look-carries-still-20261211](verification/look-carries-still-20261211/README.md)).
+  `LAMP_SECOND_SKILL_LOOK`
+  works only with a full look; without one it says so at the start and
+  does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
   `lamp_skills::told`; at most 1024 bytes, none without those words) is
   kept with the look's session and given once to that session's next look
@@ -8511,6 +8948,73 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   looks", and no note follows it. The journal says `request N
   called look_for: the look is asked of the coordinator`. Off, the answer
   goes to the model as before and its words are the look.
+- **A look's answer cut before it played, with
+  `LAMP_LOOK_ANSWER_OUTLASTS=on`** (off unless set; only with
+  `LAMP_LOOK_OUTLASTS_WORDLESS=on` and a full look, `LAMP_LOOK_FULL`, both
+  in the coordinator, `coordinator::answer_outlasts`, and in the worker;
+  the route's own `take_a_look` or a skill's look step above). A look whose
+  still has already gone with its look turn (`lamp_looks`) is parked as a
+  look a newer line began before when a person's line is admitted over
+  that turn before any of its answer played, nothing handed to the speaker
+  and nothing sounded (`look_answer_parked`; the coordinator's
+  `LookAnswer`, `park_cut_answer`). The route, as the newer owner or line
+  ends that look turn while it is answered, parks what the turn took
+  (`Engine::look_answer_cut`, `Shared::look_answer_parked`): the route's
+  own ask, if it took one, and its picture's note, if one went with it,
+  such as a skill's "When the picture comes: …" or that the head did not
+  move. A skill's look takes no ask, so its note is parked alone, and kept
+  as any turn begins as one with a parked ask is. It parks them whether or
+  not any of the turn's words were sent, since words sent may never have
+  played; the coordinator, which knows, sends the look on or not. Each look
+  turn names its look (`Written`'s `look_of`, the turn that asked it, set by
+  the coordinator with `LAMP_LOOK_OUTLASTS_WORDLESS`), and only that look's
+  turn takes what was parked: any other look's turn lets it go, so a look
+  begun by the words alone after an answer that played, was stopped or was
+  dropped never takes the old question or note. The look goes on as a
+  parked look does, from the still it already took (no new still, no head
+  move): the coordinator sends the picture only while the eyes' file holds
+  that look's own still, by its id, and the route reads it within a fresh
+  look's 15 s (`sight::FULL_FRESH`) plus the time since that look's turn
+  first read it (`Engine::looking_again`), so as old as it may have been
+  then and never older. That time is kept for the last look read (`Engine::look_read`, cleared by a privacy close or a mute),
+  apart from the ask and note, so a look's turn sent on gets its still
+  whatever the route parked for it or let go, such as a look asked by the
+  words alone, which parks nothing. A fixed 15 s would have refused it after a line
+  like cc-11's 13.6 s, and a fixed 45 s from the first cut misses the time
+  from the still to that cut and from the coordinator sending the look on
+  to its turn. A search's look sent on is that
+  search's turn in the cut one's place (`look_note::LookNote::looked_again`,
+  `Written`'s `search`), counted as the same look and naming the walk's
+  place again (`LookNote::walk_line_for`), so its next look is taken there
+  and its note or walk follows. A line that plays an answer drops it. A look whose answer was
+  first cut more than 30 s before (`sight::LOOK_ANSWER_OUTLASTS_FOR`) is
+  dropped, checked at each cut and again as it would go on
+  (`coordinator::parked_goes_on`), so lines that run on never send an old
+  still late; so is one when a newer look is wanted or parked. A stop, a
+  mute or a gap ends it as it ends a parked look, and a push on the body
+  ends a search's look parked or wanted again for its cut answer, held or
+  not (`LookNote::is_search_turn`). The route lets what it parked go once
+  that answer was first cut more than 50 s before (the 30 s, 15 s for the
+  look turn to begin and 5 s for it to reach the route: `ANSWER_PARK_KEPT`),
+  once parked for 35 s (`PARKED_ASK_KEPT`), at a privacy close or a mute,
+  at any other look's turn, and as soon as the route asks a newer look;
+  letting it go lets go only its own note. A stop does not let it go on the
+  route, which can't tell a stop from the line that cut it ending, and need
+  not: no look's turn but its own takes it. A newer look asked of the route
+  lets it go before the coordinator has taken that look; one the
+  coordinator refuses leaves the cut look's turn, if sent on, with its
+  picture alone, without the ask or the note. Without a full look a look turn takes the eyes'
+  newest frame, which may no longer show what was asked about, so nothing
+  is parked there. Whatever the switches, a look turn ended before any of
+  its answer was said is now said in the journal ("the look's answer ended
+  before any of it was said"; with the switch, "the look's answer was cut",
+  with what was parked or why nothing was), and every parked look the
+  coordinator drops is said there too ("parked look is dropped", or a
+  push's "its look parked by a newer line is dropped"). On lamp-6baf on
+  8 Dec, in the quiet room, "can you count these for me?" got "Let me
+  look.", its picture went with the next turn, and a 13.6 s line of room
+  sound with no words ended that turn with nothing in the journal and
+  nothing said (cc-11); obj-39 was the same with a line of 3 words.
 - **A note to a search left after a look, with `LAMP_SECOND_LOOK_NOTE=on`**
   (off unless set; only with `LAMP_SECOND_SKILL_LOOK=on` and a full look;
   step 2 of look-for-things on this route). A look's turn whose answer

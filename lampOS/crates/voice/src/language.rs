@@ -494,6 +494,18 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Jeg kunne ikke se det ordentligt.",
         ],
     ),
+    // A picture round still on its way (`LAMP_LOOK_WAITS_LONGER`).
+    (
+        crate::second_provider::STILL_LOOKING,
+        [
+            "Mình vẫn đang nhìn.",
+            "まだ見てるよ。",
+            "还在看。",
+            "아직 보고 있어요.",
+            "Je regarde toujours.",
+            "Jeg kigger stadig.",
+        ],
+    ),
     // Its answer to a decline said over it that dropped a make (#7912).
     (
         crate::make_skill_local::WONT_MAKE_LINE,
@@ -645,6 +657,19 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "미안해요, 지금은 그걸 찾아보지 못했어요.",
             "Désolée, je n'ai pas pu trouver ça pour le moment.",
             "Undskyld, det kunne jeg ikke slå op lige nu.",
+        ],
+    ),
+    // What it says when a look's figure asked again from the picture alone
+    // came to nothing (`LAMP_LOOK_FIGURES_SEEN`, #9900).
+    (
+        crate::live_fact::CANT_READ_LINE,
+        [
+            "Xin lỗi, từ đây mình không đọc được.",
+            "ごめんね、ここからは読めないよ。",
+            "抱歉，我从这里看不清楚。",
+            "미안해요, 여기서는 읽을 수가 없어요.",
+            "Désolée, je n'arrive pas à le lire d'ici.",
+            "Undskyld, jeg kan ikke læse det herfra.",
         ],
     ),
     // What it says in place of a reply claiming a made skill not on is on

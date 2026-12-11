@@ -302,6 +302,16 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LookHeld {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::LookLetGo {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -362,7 +372,13 @@ impl Gate {
     }
 
     /// Output of a request goes only to its owner while input is retained.
+    /// A carried look's end (`LookCarried`) goes for a line just retired too:
+    /// it says only that the look ended, so the coordinator never sends it
+    /// on after the line (the independent re-review's P3 on #9756).
     fn may_send(&self, now_us: u64, event: &ProviderOutput) -> io::Result<()> {
+        if super::look_settled(event) {
+            return Ok(());
+        }
         let Some(request) = output_request(event) else {
             return Ok(());
         };
@@ -2008,11 +2024,15 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
 
 /// [`look_tool`], with its arguments when `told`; its description names
 /// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
-/// ([`look_description`]).
+/// ([`look_description`]), and garbled ones with `LAMP_LOOK_ODD_WORDS`
+/// beside it ([`look_description_with`]).
 pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
     lamp_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
-        description: look_description(crate::look_told::about_on()).into(),
+        description: look_description_with(
+            crate::look_told::about_on(),
+            crate::look_told::odd_words_on(),
+        ),
         parameters: told.then(crate::look_told::parameters),
         silent: false,
     }
@@ -2038,6 +2058,30 @@ pub(crate) fn look_description(about: bool) -> &'static str {
         LOOK_DESCRIPTION_ASKED_ABOUT
     } else {
         LOOK_DESCRIPTION
+    }
+}
+
+/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `LAMP_LOOK_ODD_WORDS`.
+/// On lamp-6baf's look runs (11 Dec) the model answered look questions the
+/// ears had garbled without a look: "Can you re this for me?", "Can you
+/// count? These for me?", "Can we read this link for me?", "how many are
+/// there?", "what's the Wi-Fi password?". Replayed offline, text only, 5
+/// runs a line through the route's model
+/// (`docs/verification/look-odd-words-replay-20261211`): those garbled
+/// misses looked 25 of 35 against 12, should-look scenes 94.9 % against
+/// 93.5 % (n=1055), false looks on no-look scenes 1.9 % against 1.3 %
+/// (n=155) and on 7 Dec's room lines 10.9 % against 8.7 % (n=275).
+pub(crate) const LOOK_ODD_WORDS_NOTE: &str = " Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
+
+/// The look's description: [`look_description`], with
+/// [`LOOK_ODD_WORDS_NOTE`] after it when `odd_words` and `about` are both
+/// on; otherwise [`look_description`] byte for byte.
+pub(crate) fn look_description_with(about: bool, odd_words: bool) -> String {
+    let description = look_description(about);
+    if about && odd_words {
+        format!("{description}{LOOK_ODD_WORDS_NOTE}")
+    } else {
+        description.to_owned()
     }
 }
 
@@ -3632,6 +3676,14 @@ pub fn serve(
         crate::tools::skill_asked::force(offered)
     });
     let set = first_force(set, skill);
+    // A line that plainly asks about something in front of the lamp must
+    // call take_a_look, whatever picture the conversation holds already
+    // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
+    // Whether the request asked now is a person's spoken line: the look's
+    // force reads only those (the review's P3 on #9903).
+    let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let look = look_force(crate::look_asked::on(), look_by_call, look_spoken.clone());
+    let set = first_force(set, look);
     // A line that plainly asks the lamp to make a skill must call
     // make_skill, so a script skill is never refused in the model's own
     // words (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
@@ -4956,6 +5008,11 @@ pub fn serve(
     }
     if look_by_call {
         engine = engine.looking_by_call();
+        // The look's force reads only a person's spoken line
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            engine = engine.telling_spoken_turns(look_spoken.clone());
+        }
         // What the person asked and told it goes beside the look's picture
         // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the
         // asker's scope (`LAMP_LOOK_KEPT_WITH_ASK`).
@@ -4983,6 +5040,52 @@ pub fn serve(
                 "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
             );
             engine = engine.looking_before_words(true);
+        }
+        // The look's phrase said as the round the look's force makes call
+        // it is asked, not after the call (`LAMP_LOOK_SAYS_AT_ONCE`,
+        // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
+        // question, the phrase waiting 1.6 s on the model's round).
+        let says_at_once = crate::look_at_once::on(
+            std::env::var(crate::look_at_once::ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        );
+        if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
+            eprintln!(
+                "lamp-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
+                crate::second_provider::LOOK_CALL,
+                crate::second_provider::LOOKING,
+                crate::look_at_once::ENVIRONMENT
+            );
+            engine = engine.saying_looks_at_once(true);
+        } else if says_at_once {
+            eprintln!(
+                "lamp-voice second: {} does nothing without {}",
+                crate::look_at_once::ENVIRONMENT,
+                crate::look_asked::ENVIRONMENT
+            );
+        }
+        if crate::sight::look_outlasts_wordless_on() {
+            eprintln!(
+                "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
+            );
+            engine = engine.parking_looks_for_wordless_lines(true);
+            if crate::sight::look_answer_outlasts_on() {
+                eprintln!(
+                    "lamp-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (LAMP_LOOK_ANSWER_OUTLASTS)"
+                );
+                engine = engine.parking_cut_look_answers(true);
+            }
+        } else if crate::sight::look_answer_outlasts_on() {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
+            );
+        }
+        if crate::look_told::cant_tell_on() {
+            eprintln!(
+                "lamp-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
+            );
+            engine = engine.saying_cant_tell_on_looks(true);
         }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
@@ -5431,6 +5534,46 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
+        // A look parked by a spoken line with words goes with that line, its
+        // still read with the same bounds and its age, to tell it is the
+        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
+        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
+        if crate::sight::look_carries_still_on() {
+            if !crate::sight::look_outlasts_wordless_on() {
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                );
+            } else if !files.look_full {
+                // Without a full look the eyes' file is the working frame,
+                // no look's still: nothing is carried (the review's P3 on
+                // #9756).
+                eprintln!(
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): no still is carried"
+                );
+            } else {
+                eprintln!(
+                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                );
+                let path = path.clone();
+                engine = engine.carrying_parked_looks(Arc::new(move || {
+                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                        .map(|(jpeg, _)| jpeg)
+                }));
+            }
+        }
+        // A look's turn sent on for its cut answer takes the still that
+        // look took, older by as long as since its turn first read it
+        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
+        if files.look_full
+            && crate::sight::look_outlasts_wordless_on()
+            && crate::sight::look_answer_outlasts_on()
+        {
+            let path = path.clone();
+            engine = engine.looking_again(Arc::new(move |within| {
+                crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
+                    .map(|(jpeg, _)| jpeg)
+            }));
+        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));
@@ -5721,6 +5864,21 @@ pub fn serve(
         );
     }
     engine = engine.checking_live_facts(live_facts);
+    // A look's held figure that needs no lookup is asked again from the
+    // picture alone (`LAMP_LOOK_FIGURES_SEEN`): only where live figures are
+    // checked.
+    if crate::live_fact::seen_on() {
+        if live_facts {
+            eprintln!(
+                "lamp-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (LAMP_LOOK_FIGURES_SEEN)"
+            );
+            engine = engine.asking_figures_off_the_picture(true);
+        } else {
+            eprintln!(
+                "lamp-voice second: LAMP_LOOK_FIGURES_SEEN does nothing without LAMP_LIVE_FACT_CHECKED"
+            );
+        }
+    }
     engine = engine.waiting_on_one_path(
         crate::make_skill_agent::one_path_on().then_some(crate::make_skill_agent::LONG_WAIT_AFTER),
     );
@@ -5831,6 +5989,21 @@ pub fn serve(
         );
     }
     engine = engine.waiting_for_written(written_wait);
+    // A first round that carries a picture says it is still looking at 5 s
+    // and waits to 12 s before it says it could not look
+    // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
+    let look_waits_longer = std::env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    if look_waits_longer {
+        eprintln!(
+            "lamp-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (LAMP_LOOK_WAITS_LONGER)",
+            crate::second_provider::LOOK_BEGIN_WITHIN.as_millis(),
+            crate::second_provider::LOOK_WAITS_WITHIN.as_millis()
+        );
+    }
+    engine = engine.waiting_longer_for_looks(look_waits_longer);
     // A lamp the backend places in mainland China waits longer for a first
     // round (#6414); read once at the worker's start.
     let in_china =
@@ -6340,6 +6513,16 @@ pub fn serve(
                 heeding
                     .lock()
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
+            }));
+        }
+        // And as it began, for the look's force alone
+        // (`LAMP_LOOK_ASKED_FORCED`).
+        if crate::look_asked::on() {
+            let heeding = heeding.clone();
+            engine = engine.knowing_the_name_led(Arc::new(move |request| {
+                heeding
+                    .lock()
+                    .is_ok_and(|heeding| heeding.name_led_for(request))
             }));
         }
         // The name heard in a wordless piece counts for the line going on from
@@ -7526,6 +7709,33 @@ pub(crate) fn rename_asks(
             only: None,
             fields: None,
         })
+    })
+}
+
+/// The look's force for spoken turns' chat (`LAMP_LOOK_ASKED_FORCED`,
+/// `on`): a line that plainly asks about something in front of the lamp
+/// must call take_a_look, whatever picture the conversation holds already
+/// ([`crate::look_asked::force`]), read only while `spoken` says the route
+/// asks a person's line. Only where the model looks by its call
+/// (`look_by_call`); without it the journal says so and nothing is forced.
+pub(crate) fn look_force(
+    on: bool,
+    look_by_call: bool,
+    spoken: Arc<std::sync::atomic::AtomicBool>,
+) -> Option<crate::second_provider::net::Force> {
+    if on && !look_by_call {
+        eprintln!(
+            "lamp-voice second: {} does nothing without the full look the model calls",
+            crate::look_asked::ENVIRONMENT
+        );
+    }
+    (on && look_by_call).then(|| {
+        eprintln!(
+            "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
+            crate::second_provider::LOOK_CALL,
+            crate::look_asked::ENVIRONMENT
+        );
+        crate::look_asked::force(spoken)
     })
 }
 
@@ -9229,6 +9439,10 @@ pub(crate) struct Heeding {
     /// the name note counts a hearing, whether or not a note was given
     /// (#3504 finding N4, [`Self::name_fired_for`]).
     fired: Option<u64>,
+    /// The request judged last whose line lamp-name heard the name in as it
+    /// began: from [`crate::called::BEFORE_US`] before its start to
+    /// [`NAME_STARTS_WITHIN_US`] into it ([`Self::name_led_for`]).
+    led: Option<u64>,
     /// The request last let out only as the conversation going on.
     alone: Option<u64>,
     /// The request last let out as the first thing said after the lamp's
@@ -11175,6 +11389,7 @@ impl Heeding {
             name_note: None,
             noted: None,
             fired: None,
+            led: None,
             alone: None,
             after_news: None,
             unasked: None,
@@ -13687,6 +13902,14 @@ impl Heeding {
         self.fired == Some(request)
     }
 
+    /// Whether lamp-name heard the name in `request`'s line as it began
+    /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
+    /// the look's force passes over a leading word heard as another
+    /// (`LAMP_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
+    pub(crate) fn name_led_for(&self, request: u64) -> bool {
+        self.led == Some(request)
+    }
+
     /// The note `request` earned when it was judged, if any.
     pub(crate) fn name_note_for(&self, request: u64) -> Option<&'static str> {
         self.noted
@@ -13706,6 +13929,12 @@ impl Heeding {
                 && *at <= ended_us
         });
         self.fired = heard.then_some(request);
+        let led = signs.names.iter().any(|(at, score)| {
+            *score >= crate::called::LEAST_SCORE
+                && at.saturating_add(crate::called::BEFORE_US) >= began_us
+                && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
+        });
+        self.led = led.then_some(request);
         let Some((needs_face, heard_as)) = self.name_note else {
             return;
         };
@@ -18656,11 +18885,11 @@ pub async fn run(
                 engine.submit(command);
             }
         }
-        // Output kept waiting for a request since retired is dropped.
+        // Output kept waiting for a request since retired is dropped, but a
+        // carried look's end ([`keeps_pending`]).
         if pending
             .as_ref()
-            .and_then(output_request)
-            .is_some_and(|request| request <= gate.retired_through)
+            .is_some_and(|event| !keeps_pending(event, gate.retired_through))
         {
             pending = None;
         }
@@ -18727,6 +18956,17 @@ pub async fn run(
             pending = Some(event);
         }
     }
+}
+
+/// Whether the output the worker holds waiting for credit (`pending`) still
+/// goes once requests up to `retired_through` are retired: one of a retired
+/// request is dropped, except a carried look's end (`LookCarried`), which
+/// must reach the coordinator so it never sends that look on after the line
+/// (the independent re-review's P3 on #9756). Held, it blocks later output,
+/// so it reaches the coordinator before the newer line's end.
+fn keeps_pending(event: &ProviderOutput, retired_through: u64) -> bool {
+    super::look_settled(event)
+        || output_request(event).is_none_or(|request| request > retired_through)
 }
 
 #[cfg(test)]
@@ -27547,6 +27787,138 @@ mod tests {
         assert!(turn <= gate.retired_through);
     }
 
+    /// The independent re-review's P3 on #9756, through the worker's own loop
+    /// (`run`): a carried look's end (`LookCarried`) waiting for output
+    /// credit (`pending`, both packets spent) when its line is retired, by a
+    /// newer line's owner or by no owner (a stop), is kept ([`keeps_pending`])
+    /// and sent on to the coordinator once credit comes. On logical time
+    /// (`scenario_clock`, frozen: no lease or authority lapses however loaded
+    /// the host is) and Tokio's paused clock, which paces the loop; each wait
+    /// is for what the coordinator's end has received, never a real sleep.
+    #[tokio::test(start_paused = true)]
+    async fn a_carried_looks_end_waiting_for_credit_goes_out_through_the_loop_though_its_line_is_retired()
+     {
+        let scope = crate::scenario_clock::Scope::enter(Duration::from_secs(60)).unwrap();
+        scope.set_pump(|_| Ok(())).unwrap();
+        for newer_owner in [true, false] {
+            let directory = crate::process::SessionDirectory::create().unwrap();
+            let boot = BootId::new([7; 16]).unwrap();
+            let worker_boot = BootId::new([8; 16]).unwrap();
+            let mut parent =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
+            let mut worker =
+                WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
+            parent.connect(&directory.path, "second", false).unwrap();
+            worker.connect(&directory.path, "second", true).unwrap();
+            let at = MonoTime::from_micros;
+            let now = monotonic_us();
+            let mut owner = Controller::new(boot, at(now));
+            owner
+                .set_microphone_permission(at(now), Permission::Allowed)
+                .unwrap();
+            let until = at(now + 900_000);
+            owner
+                .set_capture(at(now), CaptureState::RetainingUntil(until))
+                .unwrap();
+            owner
+                .set_admission(at(now), AdmissionState::OpenUntil(until))
+                .unwrap();
+            let line = owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            let request = line.turn();
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            let engine = Engine::new(
+                Arc::new(Silent),
+                Told::default,
+                Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
+            );
+            // Two outputs spend both credits; the look's end then waits.
+            for event in [
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::GenerationComplete { request },
+                ProviderOutput::LookCarried {
+                    request,
+                    session: 1,
+                    look: 1,
+                },
+            ] {
+                engine.shared.out.try_send(event).unwrap();
+            }
+            let task = tokio::spawn(run(worker, boot, engine, None, None));
+            // What the coordinator's end has received, without waiting.
+            let drain = |parent: &mut WorkerChannels, got: &mut Vec<ProviderOutput>| {
+                while let Some(event) = parent.data.receive::<ProviderOutput>().unwrap() {
+                    got.push(event);
+                }
+            };
+            let ends = |got: &[ProviderOutput]| {
+                got.iter()
+                    .filter(|event| matches!(event, ProviderOutput::GenerationComplete { .. }))
+                    .count()
+            };
+            let carried = |got: &[ProviderOutput]| {
+                got.iter()
+                    .any(|event| matches!(event, ProviderOutput::LookCarried { .. }))
+            };
+            // Until both answers' ends are in, then ten more of the loop's
+            // ticks, in which the look's end, with no credit, stays held.
+            let mut first = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut first);
+                if ends(&first) == 2 {
+                    break;
+                }
+            }
+            assert_eq!(ends(&first), 2, "{first:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drain(&mut parent, &mut first);
+            assert!(
+                !carried(&first),
+                "no credit: the look's end waits, {first:?}"
+            );
+            // Its line retired before credit comes: a newer line's owner, or
+            // no owner (a stop).
+            if newer_owner {
+                owner.admit(at(now), AdmittedInput::NewTurn).unwrap();
+            } else {
+                owner.cancel_turn(at(now), line).unwrap();
+            }
+            parent
+                .control
+                .send(Control::Authority {
+                    snapshot: owner.snapshot(at(now)).unwrap(),
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            parent
+                .control
+                .send(Control::ProviderOutputCapacity { through: 3 })
+                .unwrap();
+            let mut after = Vec::new();
+            for _ in 0..1_000 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                drain(&mut parent, &mut after);
+                if carried(&after) {
+                    break;
+                }
+            }
+            assert!(
+                after.iter().any(|event| matches!(
+                    event,
+                    ProviderOutput::LookCarried { request: of, look: 1, .. } if *of == request
+                )),
+                "newer owner {newer_owner}: {after:?}"
+            );
+            parent.control.send(Control::Stop).unwrap();
+            assert!(task.await.unwrap().is_ok());
+        }
+    }
+
     /// The same 600 ms stall of the whole board (#7224): the second worker
     /// stalled with the controller, so when it wakes the coordinator's gap
     /// snapshot is already queued and the line sent just before the stall
@@ -28202,6 +28574,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -28371,6 +28744,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let said = [
             (
@@ -29330,6 +29704,7 @@ mod tests {
             look: false,
             search: false,
             quoted: true,
+            look_of: None,
         };
         {
             let mut thread = crate::thread::Thread::new();
@@ -29399,6 +29774,7 @@ mod tests {
             look: false,
             search: false,
             quoted: false,
+            look_of: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -29473,6 +29849,7 @@ mod tests {
             look: false,
             search: false,
             quoted,
+            look_of: None,
         };
         let said = [
             (
@@ -37013,6 +37390,13 @@ mod tests {
         assert!(!heeding.name_fired_for(1), "the last request judged only");
         heeding.note_the_name(3, line, &signs(Vec::new()));
         assert!(!heeding.name_fired_for(3), "not heard");
+        // As the line began (`LAMP_LOOK_ASKED_FORCED`'s skip): within a
+        // second of its start, not later in it.
+        heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
+        assert!(heeding.name_led_for(4), "heard as it began");
+        heeding.note_the_name(5, line, &signs(vec![(11_500_000, heard)]));
+        assert!(heeding.name_fired_for(5), "heard in its line");
+        assert!(!heeding.name_led_for(5), "not as it began");
         let spoken = super::spoken_character("CHARACTER", false, true);
         assert!(
             spoken.contains("never by a word heard at the start of what they said"),
@@ -40646,6 +41030,45 @@ mod memory_observer {
             assert_eq!(plain.wire(messages).2, forcing.wire(messages).2);
         }
         crate::agent_tasks::tests::forget_staff();
+    }
+
+    /// `LAMP_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
+    /// chat with its functions declared as the worker declares them with
+    /// the full look ([`crate::second_provider::worker::chat_tools`]) and
+    /// the look's force built as the worker builds it
+    /// ([`crate::second_provider::worker::look_force`]) sends `take_a_look`
+    /// as the `tool_choice` of a person's plain visual question. A line that
+    /// asks nothing, a round after a call, a note the lamp wrote, and a
+    /// worker without the look by call or the switch send none.
+    #[test]
+    fn the_workers_spoken_chat_sends_the_look_forced_for_a_plain_visual_question() {
+        use super::super::net::{Chat, Declare, Message};
+        let settings = crate::tools::Settings::default();
+        let looked: Declare =
+            Arc::new(move || crate::second_provider::worker::chat_tools(&settings, &[], true));
+        let spoken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let chat = Chat::deepseek("deepseek-chat", "k", looked, false).unwrap();
+        chat.forcing(
+            crate::second_provider::worker::look_force(true, true, spoken.clone())
+                .expect("forced with the look by call"),
+        );
+        let choice =
+            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
+        let asked = |said: &str| vec![Message::system("You are a lamp."), Message::user(said)];
+        let look = Some(serde_json::json!({
+            "type": "function",
+            "function": {"name": crate::second_provider::LOOK_CALL}
+        }));
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), look);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, how much is this?")), look);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what time is it?")), None);
+        let mut after = asked("Hey Lamp, what is this?");
+        after.push(Message::tool("1", "{\"ok\": true}"));
+        assert_eq!(choice(&chat, &after), None);
+        spoken.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(choice(&chat, &asked("Hey Lamp, what is this?")), None);
+        assert!(crate::second_provider::worker::look_force(true, false, spoken.clone()).is_none());
+        assert!(crate::second_provider::worker::look_force(false, true, spoken).is_none());
     }
 
     /// `LAMP_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only

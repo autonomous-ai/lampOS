@@ -42,6 +42,12 @@ fn forces() -> Vec<(&'static str, Force, &'static str, &'static str)> {
             crate::tools::skill_asked::SCENE,
         ),
         (
+            "LAMP_LOOK_ASKED_FORCED",
+            crate::look_asked::force(Arc::new(std::sync::atomic::AtomicBool::new(true))),
+            "what colour is this?",
+            crate::second_provider::LOOK_CALL,
+        ),
+        (
             "LAMP_SECOND_REMEMBER_ASKED",
             crate::second_provider::worker::remember_asks(),
             "remember my face, I'm Kess.",
@@ -68,6 +74,11 @@ fn each_force_reads_its_ask_past_the_lamps_name_set_off_or_misheard() {
         assert_eq!(forced(&force, &stopped), Some(name), "{switch}: {stopped}");
         let misheard = format!("Hey, Lynn, {ask}");
         crate::tools::make_skill_asked::heard_named(&misheard, true);
+        // The look's force passes over a stand-in that is a person's name
+        // ("Lynn") only with the name heard as the line began
+        // (`look_asked::name_led`, the sixth review on #9903); the others
+        // read no hearing.
+        crate::look_asked::name_led(&misheard, true);
         assert_eq!(
             forced(&force, &misheard),
             Some(name),
