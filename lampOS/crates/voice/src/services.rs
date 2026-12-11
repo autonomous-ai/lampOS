@@ -3498,6 +3498,12 @@ mod tests {
             write.description, parameters["properties"]["action"]["description"]
         );
         for (code, actions) in lamp_services::writes::ACTIONS {
+            // Gmail and Calendar edit things here, so their lines are the short ones.
+            let actions = match *code {
+                "gmail" => lamp_services::writes::GMAIL_ACTIONS_SHORT,
+                "google_calendar" => lamp_services::writes::CALENDAR_ACTIONS_SHORT,
+                _ => actions,
+            };
             assert!(told.contains(&format!("{code}: {actions}")), "{code}");
         }
         assert!(told.contains(
