@@ -592,6 +592,7 @@ class Eyes:
             why = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
             more = "" if sys.platform == "darwin" else " On Linux install libegl1 or libosmesa6."
             print(f"mujoco-body: no head camera here: nothing can be drawn ({why}); the physics runs without pictures.{more}", flush=True)
+            self.sight.with_name("world.nodraw").touch()      # lamp-sim reads it: the browser's camera is the lamp's view then
         finally:
             self.ready.set()
 

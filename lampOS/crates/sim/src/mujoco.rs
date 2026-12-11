@@ -334,6 +334,13 @@ pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<Str
         model.display().to_string(),
     ];
     given.extend(args.iter().filter(|a| *a == "--stand-in").cloned());
+    // With the browser page, the room's front wall takes its camera (page.rs).
+    if args
+        .iter()
+        .any(|a| a == "--page" || a.starts_with("--page="))
+    {
+        given.push("--screen-feed".to_owned());
+    }
     Ok(Some((python, given)))
 }
 
@@ -580,6 +587,11 @@ mod tests {
         let (python, given) = own_world(&both, &dir).unwrap().unwrap();
         assert_eq!(python, PathBuf::from("py"));
         assert_eq!(given[1..3], ["--dir".to_owned(), dir.display().to_string()]);
+        assert!(!given.contains(&"--screen-feed".to_owned()));
+        let mut paged = both.clone();
+        paged.push("--page".to_owned());
+        let (_, given) = own_world(&paged, &dir).unwrap().unwrap();
+        assert!(given.contains(&"--screen-feed".to_owned()), "{given:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
