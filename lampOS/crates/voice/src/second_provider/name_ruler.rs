@@ -543,6 +543,18 @@ impl Ruler {
         }
     }
 
+    /// Whether `request`'s line, begun at `began_us`, whose words came back
+    /// empty, is a call by the words rule: once its second read is in (or
+    /// its wait is over), by the sure path or that read only, as a line of
+    /// no words can open no call by its own words. Said nowhere and
+    /// changing nothing: the line is ruled, and said, where every line is.
+    pub async fn calls_a_line_of_no_words(&self, request: u64, began_us: u64) -> bool {
+        self.settle(request, began_us).await;
+        let none = super::name_rule::opening("");
+        self.ruled()
+            .calls_now(began_us, Some(&none), &self.kept.bars)
+    }
+
     /// The rule on `request`'s line, begun at `began_us`, said in the
     /// journal: the hearing's score and whether it is a call. None when
     /// lamp-name gave no step in the line's window and, with

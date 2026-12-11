@@ -14243,6 +14243,32 @@ async fn spoken(
     } else {
         called
     };
+    // `LAMP_NAME_WORDS`: a line whose words came back empty, which the
+    // coordinator did not call, is a call when the words rule makes its
+    // hearing one, by the sure path or the second read of its wake segment
+    // only; then it is asked as the name, as the coordinator's call is.
+    // Without this the line was a sound the rule never saw (lamp-dbda,
+    // 11 Dec, DAY yw play 267, request 98: 0.997 in its window, no words, no
+    // rule line, #9697). Not a line begun over the lamp's voice or in its
+    // echo's tail, nor one a name said just before may be said by.
+    // Read before any wait, so no lock is held across it.
+    let began_us = said.lock().map_or(0, |said| said.0);
+    let no_name_before = marks.name_of.lock().ok().is_some_and(|name| name.is_none());
+    let called = if !called
+        && heard_none
+        && no_name_before
+        && !marks.over_the_lamps_voice
+        && !own_echo::in_the_tail(began_us, shared.said_until_us.load(Ordering::Relaxed))
+        && let Some(rule) = &shared.name_rule
+        && rule.calls_a_line_of_no_words(request, began_us).await
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: no words came back, but the words rule makes its hearing a call: asked as the name (LAMP_NAME_WORDS)"
+        );
+        true
+    } else {
+        called
+    };
     // With `LAMP_NAME_WORDLESS_BAR=on` (#5385), only on a sure hearing: a
     // call heard under the bar with no words is no call, and is left as a
     // sound, as a line with no words and no call is.
