@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.93 · not released yet
+
+- Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
+
 ## 0.1.92 · not released yet
 
 - `lm hello` with no name moves nothing: it names the lamp it finds (`lm hello lamp-1a2b` nods it).
