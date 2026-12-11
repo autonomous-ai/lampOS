@@ -6302,7 +6302,11 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
-                    if more != More::Off {
+                    if more == More::Whole {
+                        eprintln!(
+                            "lamp-voice second: the words rule's first more step is on, alone: a hearing's score is its best over its line's own sound, not its first 2.5 s only; a line whose own words open with a greeting and another name is no call by it ({MORE_ENVIRONMENT}=whole)"
+                        );
+                    } else if more != More::Off {
                         eprintln!(
                             "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its line's own sound, not its first 2.5 s only, and when no path holds a line whose own words open with a greeting and another name is a call from {}, unless the second read opens with OK Lamp{} ({MORE_ENVIRONMENT})",
                             more.as_str(),
