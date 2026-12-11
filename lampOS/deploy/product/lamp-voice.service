@@ -222,9 +222,6 @@ Environment=LAMP_CUT_IN_STALE_ONSET=on
 Environment=LAMP_SECOND_SAID_ONCE=on
 # Light, volume or timer turns answered at once with the part's own result, English only (#2135, #4700).
 Environment=LAMP_SECOND_SAY_WITH_CALL=on
-# An earlier turn that ran a light or volume step is told to the model as the call, then its words, so an ask
-# is not learned as words alone (#5018): on lamp-9adf at 9730, 10 of 10 device lines called, 0 talk-only (4 of 14 off).
-Environment=LAMP_HISTORY_KEEPS_CALLS=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=LAMP_LIGHT_TOLD=on
@@ -606,9 +603,6 @@ Environment=LAMP_MEMORY_EXCHANGE_WAIT=on
 Environment=LAMP_MEMORY_RENEW_BEFORE_BOUND=on
 # A long conversation's running note per person or room, kept as its talk note (#1693 step 3, #4479, docs/conversation-thread.md).
 Environment=LAMP_CONVERSATION_SUMMARY=on
-# Each recent exchange told to the model once (#6218, C131): HISTORY_SAID_ONCE, HISTORY_AFTER_NOTE.
-Environment=LAMP_HISTORY_SAID_ONCE=on
-Environment=LAMP_HISTORY_AFTER_NOTE=on
 # A thing the person already keeps, said again, is that kept thing, not a second one: on lamp-06c1 on 28 Oct
 # (build 8163, the product unit) "remember the meeting room is called orange" said again kept it twice (Friday's
 # run on #3504). A correction (`replaces`) always writes, and the room's scope is told as a first keep (#2176).
