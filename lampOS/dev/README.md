@@ -6,28 +6,38 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
-name from its label in place of `lamp-1a2b`. Your lamp nods; paste the lines it prints.
+No lamp needed (Apple silicon Mac or x86_64 Linux).
+
+**1. Start the simulated lamp** (no Docker, no build); leave it running:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+```
+
+Open the browser link it prints: your browser is its camera, microphone and speaker.
+
+**2. In a second terminal**, with Python 3.10 or newer (on a stock Mac, `brew install python@3.12`
+and use `python3.12`):
+
+```sh
+python3 -m venv --clear .venv && . .venv/bin/activate
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
+export LAMP=127.0.0.1:8765
+lm hello
+```
+
+It nods. `lm mirror` shows it in 3D. Its thinking is a fixed line: no model or agent.
+
+### Have a lamp?
+
+In the app, open it → `</>` → **Connect SDK**. Then run this with the name on its label in place
+of `lamp-1a2b`. It nods; paste the lines it prints.
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-A lamp put to sleep won't nod: tap its head first.
-
-**Or step by step.**
-
-**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
-run `brew install python@3.12` and use `python3.12` below.
-
-```sh
-python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
-```
-
-**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
-
-**3. Find your lamp** by the name on its label:
+A sleeping lamp won't nod: tap its head. Or step by step, with `lm` installed as above:
 
 <!-- checked: read-only -->
 ```sh
@@ -44,13 +54,9 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** In a second terminal, run `curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash`.
-Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Part 2 needs a lamp.
-
 ## How your lamp works
 
-Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
+A lamp, real or simulated, is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
 `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk two ways:
 
 ```text
@@ -68,30 +74,27 @@ Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice
 ### How you build for it
 
 ```text
-  YOUR LAPTOP                                 YOUR LAMP
- ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
- │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
- └────────────────────────────┘              └────────────────────────────┘
-               │                                            ▲
-               └──────────────── lm deploy ─────────────────┘
-                     your program then runs on the lamp, no laptop needed
+  YOUR COMPUTER                              YOUR LAMP
+   your program, lm, Mirror  ◀── Wi-Fi ──▶   bridge ──▶ eyes, voice, body …
+            │
+            └─────── same names ───────▶     SIMULATED LAMP, on your computer
 ```
+
+`lm deploy` moves your program onto a real lamp, no computer needed.
 
 - **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
+- **Think slow:** a task for its agent (OpenClaw or Hermes; by voice, also Claude Code, Codex or OpenCode).
 
 More in [Concepts](concepts.md).
 
 ## Part 1: CLI
 
-No code: the `lm` command, about 5 minutes a step.
+No code: the `lm` command, about 5 minutes a step, on either lamp.
 
-1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
+1. [At a glance](tutorials/cli/01-at-a-glance.md): reach your lamp, see what it has.
 2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
 3. [Services](tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
@@ -103,7 +106,8 @@ No code: the `lm` command, about 5 minutes a step.
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Needs a real lamp.
+two small files, no code. Simulated, you run and push them with `lm`; asking by voice, noticing you
+and its agent need a real lamp.
 
 1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -114,7 +118,7 @@ two small files, no code. Needs a real lamp.
 
 ## Part 3: Code your lamp
 
-Each step does in Python what its Part 1 twin did. [Other languages](reference/wire.md) talk to the bridge directly.
+Each step does in Python what its Part 1 twin did, on either lamp.
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -129,8 +133,8 @@ Each step does in Python what its Part 1 twin did. [Other languages](reference/w
 ## Part 4: Build full programs
 
 Complete programs, simple to advanced, in [showcase/](showcase/) and [examples/](examples/).
-Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
-[play the room yourself](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+Stand a real lamp at 100% in the app first. 5, 7 and 9 need one; to
+[play the room yourself](concepts.md#real-lamp-and-simulated-lamp-lm-sim), use `lm sim`.
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.
@@ -148,16 +152,9 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 
 ## Deploy on your lamp
 
-It runs on the lamp, no laptop needed.
-
-1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** save [heartbeat.py](cli.md#deploy--put-a-program-on-the-lamp), then
+1. **A Physical Skill**, on either lamp: `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+2. **A program**, on a real lamp only: save [heartbeat.py](cli.md#deploy--put-a-program-on-the-lamp), then
    `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
-3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
-
-## Concepts
-
-[How a lamp program fits together](concepts.md): body, senses, brains, topics and services.
 
 ## Reference
 
