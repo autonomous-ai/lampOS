@@ -3592,17 +3592,6 @@ fn credentials_worker_environment(
         .map(|path| (crate::second_config::CREDENTIALS_ENV, path.to_owned()))
 }
 
-/// Whether the voice unit's switch `name` reaches the second route's worker
-/// alone, by [`second_route_worker_environment`]'s own list: the provider
-/// worker, which declares a Gemini Live session, never gets it (#10046's
-/// `LAMP_MAKE_STANDING_TOLD`, past Live's 1,024 bytes). For the product's
-/// census tests, never by hand.
-pub fn second_route_alone(name: &str) -> bool {
-    let on = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
-    !second_route_worker_environment("second", on).is_empty()
-        && second_route_worker_environment("provider", on).is_empty()
-}
-
 // The second route's Gemini endpoint and voice, its key terms and the
 // lamp's place (#1712), and whether it listens for the names the lamp knows
 // (#753), and whether a named ask is a hand-over (#1722, read by `serve`
@@ -4243,17 +4232,6 @@ mod tests {
         );
         assert!(second_route_worker_environment("provider", var).is_empty());
         assert!(second_route_worker_environment("second", |_| None).is_empty());
-    }
-
-    /// #10046: the standing asks' switch reaches the second worker alone,
-    /// read from its own list; a switch it doesn't list is not.
-    #[test]
-    fn the_standing_switch_is_the_second_routes_alone() {
-        assert!(second_route_alone(
-            crate::skill_recurring::STANDING_ENVIRONMENT
-        ));
-        assert!(!second_route_alone("LAMP_MEMORY_DAYS"));
-        assert!(!second_route_alone("LAMP_NOT_A_SWITCH"));
     }
 
     /// #753: whether the second route listens for the names the lamp knows
