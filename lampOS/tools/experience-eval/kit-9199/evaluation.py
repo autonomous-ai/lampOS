@@ -18,7 +18,7 @@ GRAMMAR = {
     "speaker": re.compile(PREFIX + r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio$"),
 }
 # #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
-HELD_BY = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d+)\)\s*$")
+HELD_BY = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 STARTS = [
     re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \(LAMP_SIMPLE_CALL, #\d+\)$"),
     re.compile(PREFIX + r"request (\d+): the line after the bare name, taken at once \(LAMP_CALL_TAKES_NEXT_LINE\)$"),
@@ -110,7 +110,7 @@ def requests(events):
         elif kind in ("answered", "held"):
             reason = kind_of(match[2]) if kind == "answered" else "held"
             q["verdicts"].append((ts, kind, reason))
-            if kind == "held" and q.get("held_by") is None:
+            if kind == "held" and "held_by" not in q:   # the first hold's rule, tagged or not (Reviewer 3's P3)
                 tag = HELD_BY.search(match[2])   # #10173: the rule's tag, as journal_counts kept it
                 q["held_by"] = tag[1] if tag else None
             if q[kind] is None:

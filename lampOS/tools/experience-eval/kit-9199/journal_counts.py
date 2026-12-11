@@ -19,7 +19,7 @@ NAME_LOOKS_HELD = "its answer is held back: only the lamp's name: the lamp looks
 NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)"   # its kept form
 # #10173 (Core Loop): which rule held a line, kept as its trailing tag alone (a switch name or an issue number, a code
 # the voice writes), so a run says per scene what held its calls; the reason's words are never kept.
-HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d+)\)\s*$")
+HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 
 
 def held_kept(message):

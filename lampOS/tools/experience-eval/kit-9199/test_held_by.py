@@ -32,6 +32,17 @@ class HeldByTests(unittest.TestCase):
                 self.assertTrue(kept.endswith("its answer is held back: held\n"), kept)
                 self.assertNotIn("PRIVATE_CANARY", kept)
 
+    def test_a_long_number_is_not_an_issue_tag(self):
+        # Reviewer 1's P3 (#9784 c7627152849): a tag is an issue number, never a longer number taken from what was said.
+        kept = journal_counts.sanitize(raw(1796000000.25, "lamp-voice second: request 9: its answer is held back: x (#1234567)"))
+        self.assertTrue(kept.endswith("its answer is held back: held\n"), kept)
+
+    def test_the_first_hold_names_the_rule_even_untagged(self):
+        lines = [journal_counts.sanitize(raw(1796000000.25, "lamp-voice second: request 7: its answer is held back: x")),
+                 journal_counts.sanitize(raw(1796000001.25, SIMPLE))]
+        q = next(iter(ev.requests(ev.parse(lines)).values()))
+        self.assertIsNone(q["held_by"])
+
     def test_the_request_keeps_the_rule(self):
         kept = journal_counts.sanitize(raw(1796000000.25, SIMPLE))
         q = next(iter(ev.requests(ev.parse([kept])).values()))
