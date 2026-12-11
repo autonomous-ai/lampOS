@@ -594,24 +594,27 @@ fn with_reports_on_dance_stays_at_the_bound() {
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
     // On a Live drop-in (not the product's route, #8785) Live's link refuses
-    // recall and remember: with the product's memory profile recall's
-    // description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s opening,
-    // `remember::recall_tool`, beside the span and `history`) and
+    // recall, remember and make_skill: with the product's memory profile
+    // recall's description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s
+    // opening, `remember::recall_tool`, beside the span and `history`),
     // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
-    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`), both
-    // past Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`). The
-    // product's route holds its own 16,384
-    // (`second_provider::MOST_DESCRIPTION_BYTES`) and leaves none out
-    // (above), so a Live session has two fewer than its bound. Said here
-    // so a change on Live is seen.
+    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
+    // make_skill's 2,295 (#10046: `LAMP_MAKE_STANDING_TOLD`, on in the
+    // product, tells a standing ask a make;
+    // [`a_standing_ask_told_make_skill_is_past_live_alone`]), all past
+    // Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`). The product's
+    // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
+    // and leaves none out (above), so a Live session has three fewer than
+    // its bound. Said here so a change on Live is seen.
     assert_eq!(
         live_refused,
         [
             format!("{} (1097 bytes described)", lamp_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", lamp_voice::remember::RECALL),
+            format!("{} (2295 bytes described)", lamp_voice::made_skill::MAKE),
         ],
     );
-    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 2, "{declared:?}");
+    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 3, "{declared:?}");
     assert!(
         declared
             .iter()
@@ -635,6 +638,33 @@ fn with_reports_on_dance_stays_at_the_bound() {
             .any(|told| told == lamp_voice::reports_stop::NAME),
         "{declared:?}"
     );
+}
+
+/// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
+/// a standing ask past Live's 1,024 bytes. On a Live drop-in (not the
+/// product's route) Live's link refuses it and never declares it: counted
+/// as Live-refused, not a product failure. The product's route keeps it
+/// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
+/// never left out.
+#[test]
+fn a_standing_ask_told_make_skill_is_past_live_alone() {
+    let Product {
+        declared,
+        left_out,
+        live_refused,
+        chat,
+        ..
+    } = product_with(&[]);
+    let make = lamp_voice::made_skill::MAKE;
+    assert!(
+        live_refused
+            .iter()
+            .any(|why| why.starts_with(&format!("{make} ("))),
+        "{live_refused:?}"
+    );
+    assert!(!declared.iter().any(|told| told == make), "{declared:?}");
+    assert!(chat.iter().any(|told| told == make), "{chat:?}");
+    assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
 }
 
 /// Read the actual generic unit through the voice's flag parser and
