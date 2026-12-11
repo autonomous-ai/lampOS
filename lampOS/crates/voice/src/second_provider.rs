@@ -17816,9 +17816,14 @@ impl Prepared {
     }
 
     /// The same rule selects both speculative memory and the resulting chat.
+    /// Words begun on an interim guess (pause or End) must be the final words
+    /// in the same case, as a correction like "US" to "us" asks other things of
+    /// memory; only punctuation and spacing may differ, which Nova's interim and
+    /// final often do (#9658, 12 Dec: with an exact match the three-arm run kept
+    /// none).
     fn matches_words(&self, final_text: &str) -> bool {
         if self.exact_user_text {
-            self.words == final_text
+            cased_words(&self.words) == cased_words(final_text)
         } else {
             plain_words(&self.words) == plain_words(final_text)
         }
@@ -18063,6 +18068,18 @@ fn whose_words(
     Some(format!(
         "lamp-voice second: request {request}: of its {words} words{cut}{said}"
     ))
+}
+
+/// `words`' letters and digits, in their case, one space between words:
+/// [`plain_words`] without the lower case.
+fn cased_words(words: &str) -> String {
+    words
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn plain_words(words: &str) -> String {
