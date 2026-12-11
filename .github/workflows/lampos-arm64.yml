@@ -317,9 +317,9 @@ jobs:
       # and an entry an earlier head saved in the pull request's own scope must
       # never reach it (the Reviewer-lead's HOLD on #6563). lampos-reuse.py
       # checks the key each job restored (their markers) has no such entry.
-      - name: lamp-voice's newest cache (a train's pull request)
+      - name: lamp-voice's newest cache (a train's pull request or a merge group)
         id: lv
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && startsWith(github.head_ref, 'first/train-') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
@@ -334,7 +334,7 @@ jobs:
         # Not for the full run, which builds cold (see the top). Not on the
         # Studio: it builds lamp-voice cold, and the cache job below renews
         # this one for pull requests. A train's: lamp-voice's exact key, no prefix.
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!startsWith(github.head_ref, 'first/train-') || steps.lv.outputs.key != '') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') || steps.lv.outputs.key != '') }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -343,8 +343,8 @@ jobs:
             lampOS/target
           key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !startsWith(github.head_ref, 'first/train-') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
-            ${{ !startsWith(github.head_ref, 'first/train-') && 'lampos-arm64-u2204-' || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
@@ -392,11 +392,11 @@ jobs:
           overwrite: true
       # The cache this job restored, `none` when cold, as arm64-release records its
       # own: lamp-voice's push reuses this run only when each is lamp-voice's alone.
-      - name: record the restored cache (a train's pull request)
-        if: startsWith(github.head_ref, 'first/train-')
+      - name: record the restored cache (a train's pull request or a merge group)
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested-commit"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-cache-key-build-${{ steps.cache.outputs.cache-matched-key || 'none' }}
@@ -488,9 +488,9 @@ jobs:
       - name: stable promotion tests (offline, disposable test key)
         run: cargo test --locked --manifest-path .github/tools/lampos-promote/Cargo.toml
       # As the build job: a train's pull request restores only lamp-voice's cache (#6556).
-      - name: lamp-voice's newest cache (a train's pull request)
+      - name: lamp-voice's newest cache (a train's pull request or a merge group)
         id: lv
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && startsWith(github.head_ref, 'first/train-') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') }}
         env:
           GH_TOKEN: ${{ github.token }}
           PREFIX: lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
@@ -505,7 +505,7 @@ jobs:
         # Not for the full run, which builds cold (see the top). Not on the
         # Studio, as the build job. This job saves no cache: the build job's holds
         # this one's targets too. A train's: lamp-voice's exact key, no prefix.
-        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!startsWith(github.head_ref, 'first/train-') || steps.lv.outputs.key != '') }}
+        if: ${{ runner.environment == 'github-hosted' && !inputs.full && (!(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') || steps.lv.outputs.key != '') }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -514,8 +514,8 @@ jobs:
             lampOS/target
           key: ${{ steps.lv.outputs.key || format('lampos-arm64-u2204-{0}-{1}', hashFiles('lampOS/Cargo.lock'), github.sha) }}
           restore-keys: |
-            ${{ !startsWith(github.head_ref, 'first/train-') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
-            ${{ !startsWith(github.head_ref, 'first/train-') && 'lampos-arm64-u2204-' || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('lampOS/Cargo.lock')) || '' }}
+            ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
@@ -578,11 +578,11 @@ jobs:
           retention-days: 7
       # A train's pull request names the merge commit it tested, so lamp-voice's
       # push can publish this build when its tree is the same (#6556).
-      - name: name the tested merge commit (a train's pull request)
-        if: startsWith(github.head_ref, 'first/train-')
+      - name: name the tested merge commit (a train's pull request or a merge group)
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/tested-commit"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-tested-${{ github.sha }}
@@ -591,7 +591,7 @@ jobs:
       # And the cache it restored, `none` when cold: lamp-voice's push reuses this
       # build only when that key is lamp-voice's alone (lampos-reuse.py).
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.head_ref, 'first/train-')
+        if: (startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group')
         timeout-minutes: 10
         with:
           name: lampos-arm64-cache-key-release-${{ steps.cache.outputs.cache-matched-key || 'none' }}
