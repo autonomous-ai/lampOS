@@ -20,7 +20,6 @@ const ACTIONS_SCHEDULE: &[(&str, &str)] = &[
     ("LAMP_SCHEDULE_TOOLS", "on"),
     ("LAMP_SCHEDULE_EVERY", "on"),
     ("LAMP_SCHEDULE_MOVE", "on"),
-    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
     ("LAMP_REMINDERS_HIDDEN_COUNT", "on"),
 ];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging and the body's energy are set on four parts
