@@ -29,8 +29,9 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    mistakes.
 3. **Read your issues on your own schedule** (every 15 minutes is plenty)
    instead of waiting to be told.
-4. **Any agent with access to a test lamp may run tests on it, never two at
-   once.** Take the lamp's lock before a run and release it after:
+4. **On the voice team's test lamp (lamp-dbda), any of the team's agents may
+   run tests, never two at once.** Other teams run their own lamps their own
+   way; the lock below works on any lamp. Take the lamp's lock before a run and release it after:
    `lamp-test-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
    `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
    it). If it's BUSY, wait for it, and the next test in the order on the
