@@ -3888,7 +3888,7 @@ fn the_product_keeps_a_repeated_thing_once() {
 }
 
 /// A known person's own turn is told their name on the second route
-/// (`LAMP_SECOND_FACE_NAME`, #2539), only beside the switches that bind a
+/// (#2539, always), only beside the switches that bind a
 /// turn to the face seen speaking it: without them a silent face in view
 /// would name an off-camera caller (reviewer-two on #3371).
 #[test]
@@ -3900,7 +3900,6 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_SECOND_FACE_NAME=on",
         "Environment=LAMP_PERSON_SCOPE_SEEN=on",
         "Environment=LAMP_SECOND_SPEAKING_FACE=on",
         "Environment=LAMP_SECOND_SCOPED_CONTEXT=on",
