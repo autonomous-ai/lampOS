@@ -513,7 +513,7 @@ impl Engine {
         &self.clock_id
     }
 
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, the
+    /// resting through sounds (#1672): asleep for the night, the
     /// voice thinking does not wake the lamp, only its own answer does. Its
     /// counted name stirs it (the head rises a little) and it settles back
     /// if no answer comes within 5 s (#4285); a touch and a reminder wake it

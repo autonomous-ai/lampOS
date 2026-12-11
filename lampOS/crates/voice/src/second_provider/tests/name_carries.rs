@@ -683,7 +683,7 @@ async fn with_the_switch_off_nothing_changes() {
     }
 }
 
-/// `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night (#4285): B on
+/// resting through sounds, asleep for the night (#4285): B on
 /// lamp-06c1 at 03:20 on 4 Nov, "Lamp." alone, was answered as a call once
 /// its wait was over, and the answer woke the lamp fully, where a bare name
 /// should only stir it. Held back now, with the name carried and without;
@@ -1032,7 +1032,7 @@ async fn looking_at_its_name_a_bare_name_let_out_by_the_window_is_held() {
 /// line as no call. With the switch, a question said by a called name is
 /// the call's, let out and asked; said by a name lamp-name never called, it
 /// stays held. With the switch off, nothing changes: the rule's hold stands,
-/// by day and at night with `LAMP_REST_THROUGH_SOUNDS`, whose stir also
+/// by day and at night with resting through sounds, whose stir also
 /// holds the name (the Reviewer-lead's P2-1 on #9941).
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_with_simple_call_the_line_after_a_held_call_is_the_calls() {
