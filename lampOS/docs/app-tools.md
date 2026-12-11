@@ -314,7 +314,7 @@ Eighth's part, beside app views piece 2.
   private (the privacy switch closed, the microphone muted, or no reading
   of it), the voice offers no app tool, and lamp-control refuses an
   `app.call` with its own reading too (`private`), as `apps.context` is held.
-  In a care turn (`LAMP_CARE_LINE`, #7689) and for the whole care hold after
+  In a care turn (#7689, always on) and for the whole care hold after
   it (the 30 minutes a skill's say not asked for waits; #8388 holds an app's
   `say` the same way), every app tool is refused, reads such as
   `get_progress` too (Heron: a cheerful answer about streaks doesn't belong

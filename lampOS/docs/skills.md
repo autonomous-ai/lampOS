@@ -1136,7 +1136,7 @@ start's is watched for that today, and no talk holds a turn start),
 `someone started talking` or `the person turned away` for a note that may
 end unsaid, the care hold's
 `held: the lamp is not taking lines nobody asked for just now`
-(`say::CARE_HELD`, `LAMP_CARE_LINE`), or, as it is taken, its guard lost
+(`say::CARE_HELD`, #7689), or, as it is taken, its guard lost
 (`unplug_authority_lost`, `owner_not_alone`; lamp-skills asks the unplug
 readiness line at 8 and the agent's answer is a person's ask, so no say a
 talk holds carries one today). A say never held is never named. A say
