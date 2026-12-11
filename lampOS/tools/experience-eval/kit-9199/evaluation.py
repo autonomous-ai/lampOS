@@ -17,6 +17,9 @@ GRAMMAR = {
     "first_audio": re.compile(PREFIX + r"request (\d+) first answer audio (\d+) ms(?: after the words were heard)?$"),
     "speaker": re.compile(PREFIX + r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio$"),
 }
+# #10173 (point 6): the body's first move for a call, as journal_counts keeps it, and how long after a call's end.
+BODY_CALLED = re.compile(r"lamp-body: (?:step \d+ )?gesture called$")
+CALL_MOVE_S = 1.0
 # #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
 HELD_BY = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 STARTS = [
@@ -322,10 +325,18 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
                "lamp_yielded": yielded, "lamp_yield_ms": yield_ms,
                "observed_answer_verdicts": sum(q["answered"] is not None for q in mine)}
         (lines if slot["scored"] else unscored).append(row)
+    # #10173 (the PM's c7627503646 point 6): whether the body moved for each bare call (B, G) by 1 s after its end:
+    # the body's own "gesture called", not the voice's line, is what a person sees answer the name.
+    body_moves = sorted(e[0] for e in events if BODY_CALLED.search(e[2]))
+    call_slots = {(s["play"]["scene"], s["play"]["i"]): s for s in slots if s["role"] == "call"}
     for row in lines:
         if row["scene"] == "B":
             calls = [c for c in unscored if c["scene"] == "B" and c["i"] == row["i"] and c["role"] == "call"]
             row["early_call"] = calls[0]["outcome"] if len(calls) == 1 else "unknown"
+        if row["scene"] in ("B", "G"):
+            c = call_slots.get((row["scene"], row["i"]))
+            row["call_moved_within_1s"] = (None if c is None else
+                                           any(c["a"] <= t <= c["b"] + CALL_MOVE_S for t in body_moves))
     def rate(scene):
         selected = [r for r in lines if r["scene"] == scene]
         counts = {name: sum(r["outcome"] == label for r in selected) for name, label in

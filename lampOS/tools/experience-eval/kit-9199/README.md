@@ -41,6 +41,8 @@ Which rule held a line meant for an answer (#10173): `journal_counts.py` keeps a
 alone (`(LAMP_SIMPLE_CALL)`, `(#4285)`: a switch name or an issue number the voice writes, never the reason's
 words; anything after the tag keeps plain `held`), each scored line carries it as `held_by`, and `ab_report.py`
 prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hold is `other`).
+It also prints, per arm, each bare call (B, G) the body moved for by 1 s after its end (`gesture called`, the
+body's own line, not the voice's), and the A/B compared per scripted line with McNemar's exact sign test (#10173).
 
 Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned

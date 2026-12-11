@@ -132,7 +132,7 @@ def recall_times(result, events):
 
 
 def arm_summary(items):
-    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "held_by": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
+    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "held_by": {}, "call_moved": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
            "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
            "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
@@ -144,6 +144,11 @@ def arm_summary(items):
             if l.get("outcome") == "held" and l.get("expect") == "answer":
                 by = out["held_by"].setdefault(l["scene"], {})
                 by[l.get("held_by") or "other"] = by.get(l.get("held_by") or "other", 0) + 1
+            # #10173 (point 6): each bare call (B, G): did the body move by 1 s after its end?
+            if l.get("scene") in ("B", "G") and l.get("call_moved_within_1s") is not None:
+                cm = out["call_moved"].setdefault(l["scene"], {"n": 0, "moved": 0})
+                cm["n"] += 1
+                cm["moved"] += bool(l["call_moved_within_1s"])
             if l.get("scene") == "C" and l.get("named"):
                 out["c_named"]["n"] += 1
                 out["c_named"]["ok"] += l.get("outcome") == "answered"
@@ -275,6 +280,9 @@ def text(r):
         if a["c_named"]["n"]:
             lines.append(f"  scene C named after a miss: answered {a['c_named']['ok']}/{a['c_named']['n']}"
                          " (within scene C above)")
+        if a["call_moved"]:
+            lines.append("  bare call, body moved by 1 s after it: " + ", ".join(
+                f"scene {s} {v['moved']}/{v['n']} (no move {v['n'] - v['moved']})" for s, v in sorted(a["call_moved"].items())))
         for s, by in sorted(a["held_by"].items()):
             lines.append(f"  scene {s} held, by rule: " + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))))
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))
