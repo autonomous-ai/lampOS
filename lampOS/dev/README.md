@@ -16,28 +16,35 @@ curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 
 Open the browser link it prints: your browser is its camera, microphone and speaker.
 
-**2. In a second terminal**, with Python 3.10 or newer (on a stock Mac, `brew install python@3.12`
-and use `python3.12`):
+**2. In a second terminal**, install `lm` (no Python needed first):
 
 ```sh
-python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
 export LAMP=127.0.0.1:8765
-lm hello
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh
 ```
 
-It nods. `lm mirror` shows it in 3D. Its thinking is a fixed line: no model or agent.
+It nods; paste the lines it prints. `lm mirror` shows it in 3D. Its thinking is a fixed line: no
+model or agent.
 
 ### Have a lamp?
 
-In the app, open it → `</>` → **Connect SDK**. Then run this with the name on its label in place
-of `lamp-1a2b`. It nods; paste the lines it prints.
+Skip the two steps above. In the app, open it → `</>` → **Connect SDK**, then run this with the name
+on its label in place of `lamp-1a2b`. It nods; paste the lines it prints.
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
-A sleeping lamp won't nod: tap its head. Or step by step, with `lm` installed as above:
+A sleeping lamp won't nod: tap its head.
+
+<details><summary>Without the script</summary>
+
+Python 3.10 or newer (a stock Mac's is older: `brew install python@3.12`, then `python3.12`):
+
+```sh
+python3 -m venv --clear .venv && . .venv/bin/activate
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
+```
 
 <!-- checked: read-only -->
 ```sh
@@ -53,6 +60,8 @@ lamp-1a2b.local  192.168.1.42
 
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
+
+</details>
 
 ## How your lamp works
 
