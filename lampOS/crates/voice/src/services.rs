@@ -164,7 +164,7 @@ pub const SENT_NEXT: &str = "Say only that it was sent, in the conversation's la
 /// sent, so the lamp says "Saved as a draft.", never "sent".
 pub const SAVED_NEXT: &str = "Say only that it was saved as a draft in their Gmail Drafts, not sent, in the conversation's language.";
 /// What the model is told after a saved Gmail draft's delete is prepared
-/// (`delete_draft`, `LAMP_GMAIL_DRAFT_EDITS`): nothing is ever sent, so
+/// (`delete_draft`): nothing is ever sent, so
 /// the lamp asks "Shall I delete it?". No longer than [`READ_BACK_NEXT`].
 pub const DELETE_READ_BACK_NEXT: &str = "Nothing is deleted yet, and nothing is ever sent. Say read_back in full, word for word, leaving nothing out, then ask, short, \"Shall I delete it?\" (in Vietnamese \"Xoá không?\"). If they agree, in any words, call service_write again with its send_id. If they cancel, decline or wait, don't delete: say it's cancelled.";
 /// What the model is told to say once a saved draft was deleted
@@ -232,7 +232,7 @@ pub fn tools_told(folder: &Path, read: Option<&str>) -> Vec<Tool> {
         .filter(|tool| is_tool(&tool.name))
         .map(|mut tool| {
             // Whether lamp-services lists a saved draft's change
-            // (`LAMP_GMAIL_DRAFT_EDITS`, its switch alone): a record's
+            // (Gmail linked): a record's
             // redo names it only then.
             if tool.name == WRITE {
                 let listed = tool.description.contains("update_draft")
@@ -3710,7 +3710,7 @@ mod tests {
     }
 
     /// The tester's lamp, 11 Nov: a draft changed by voice was saved again
-    /// beside the old one. With `LAMP_GMAIL_DRAFT_EDITS`, `update_draft`
+    /// beside the old one. `update_draft`
     /// is kept and asked as a draft's save ("Shall I save it?") and told
     /// saved; `delete_draft` asks "Shall I delete it?" and is told deleted,
     /// never "sent"; each is a write done, through the same gate. The

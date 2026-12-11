@@ -74,7 +74,7 @@ says otherwise, this is what runs.
   the rest of V1's connectors) are `lamp-services`, on in the product: its
   tokens in root's store, read through the voice's three functions, a write
   only on a spoken "send" after a full read-back, held to the owner's voice
-  print (`LAMP_SERVICES`, `LAMP_SERVICES_WRITE`,
+  print (`LAMP_SERVICES`,
   `LAMP_SAME_VOICE_FOR=services`, [services.md](services.md)).
 
 ## Product boundary

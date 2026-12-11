@@ -154,9 +154,9 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || name == MOVE
 }
 
-/// `on` only (#8182), in lamp-actions' unit and lamp-voice's: a timer or a
-/// reminder whose length or time the person's words did not give is never
-/// guessed. Off unless set.
+/// `on` only (#8182), read by lamp-voice alone (lamp-actions always asks): a
+/// timer or a reminder whose length or time the person's words did not give
+/// is never guessed. Off unless set.
 pub const ASKS_HOW_LONG_SWITCH: &str = "LAMP_TIMER_ASKS_HOW_LONG";
 
 /// Whether [`ASKS_HOW_LONG_SWITCH`] is `on` in this process's environment.
@@ -168,10 +168,7 @@ pub fn asks_how_long_from_environment() -> bool {
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
     catalog_moving(
-        asking_how_long(
-            catalog_with(every_from_environment()),
-            asks_how_long_from_environment(),
-        ),
+        asking_how_long(catalog_with(every_from_environment()), true),
         moving_from_environment(),
     )
 }
