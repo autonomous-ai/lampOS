@@ -9,7 +9,7 @@ ghi chú vẫn nằm sau các lượt hội thoại, cùng với giờ và thôn
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm
 thì bỏ công tắc. Hành vi đó luôn bật, biến môi trường không còn, nên dòng của
-nó trong `docs/switches.md` cũng được xoá. Hôm đó bỏ mười ba công tắc:
+nó trong `docs/switches.md` cũng được xoá. Hôm đó các công tắc sau được bỏ:
 
 - cuối lượt nói: ngưỡng sàn 500 ms có tính cả phần đầu câu, câu ngắn từ
   0.2 s cũng được hỏi mô hình, kết quả dưới 0.5 được giữ như câu chưa xong,
@@ -27,6 +27,16 @@ nó trong `docs/switches.md` cũng được xoá. Hôm đó bỏ mười ba côn
 - tạm giữ các lượt khi dịch vụ mô hình từ chối đèn;
 - sau một tiếng gọi tên trơn, âm thanh tiếp theo được nhận ngay (chỉ cần
   `LAMP_SECOND_NAME_CARRIES`).
+
+- `LAMP_SECOND_OPEN_NAME`: câu có từ cuối dừng ngay trước một cái tên ("Hey
+  Lamp, my name is") được trả lời không sớm hơn 2,5 s sau khi câu kết thúc,
+  và cái tên nói tiếp theo được nối vào câu đó, nên hai phần được hỏi như một
+  câu (#2135);
+- `LAMP_NAME_FACE_OR_WORDS`: ở tuyến thứ hai, khi tên của đèn chỉ được nghe
+  thấy trong âm thanh của phòng với điểm dưới 0,95, nó chỉ được tính khi có
+  khuôn mặt quay về phía đèn hoặc lời trong câu gọi đèn; và một câu không có
+  lời mà lần nghe tên bị ngưỡng nghe khẽ gạt đi thì không cần nhìn lại lần
+  hai (#8136).
 
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 

@@ -723,13 +723,11 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
     "LAMP_SECOND_NAME_CARRIES",
-    "LAMP_SECOND_OPEN_NAME",
     "LAMP_CALL_TAKES_NEXT_LINE",
     "LAMP_CALL_WORDS_OVER_WAIT",
     "LAMP_NAME_NEAR",
     "LAMP_NAME_SECOND_SIGN",
     "LAMP_NAME_SIGN_TIED",
-    "LAMP_NAME_FACE_OR_WORDS",
     "LAMP_NAME_HEY_ONLY",
     "LAMP_SIMPLE_CALL",
     "LAMP_NAME_GREETED_STAND_IN",

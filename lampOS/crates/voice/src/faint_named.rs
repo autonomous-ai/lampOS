@@ -161,7 +161,7 @@ impl FaintNamed {
 impl FaintNamed {
     /// Whether the floor turned away speech in a hearing begun at
     /// `began_us`, said at `now_us`: the hearing [`Self::named`] says, said
-    /// before or not (`LAMP_NAME_FACE_OR_WORDS`, #8136).
+    /// before or not (#8136).
     pub fn turned_away(&self, began_us: u64, now_us: u64) -> bool {
         let from_us = began_us.saturating_sub(SLACK_US);
         self.blocks
