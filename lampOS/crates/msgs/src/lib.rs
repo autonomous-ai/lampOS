@@ -215,6 +215,11 @@ pub mod privacy_light;
 /// lamp-tasks and lamp-update both.
 pub mod harness_hold;
 
+/// Whether the camera's head has settled, from `body/joint_states`: what a
+/// full look waits on, in the eyes and in the voice's look from
+/// `camera/image` (#836, #10152).
+pub mod head_settle;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `lamp-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
