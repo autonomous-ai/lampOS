@@ -241,9 +241,15 @@ Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bả
 tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
 không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
 
-`LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
-chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
-thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
+`LAMP_NAME_WORDS`, `LAMP_NAME_QUIET` và `LAMP_HEARD_CALL_TAKES_NEXT_LINE` bật
+trong unit sản phẩm theo cấu hình (4a) của #9697, với
+`LAMP_NAME_WORDS_BARS=0.999,0.3,0.5,0.1,off,off,0.9`,
+`LAMP_NAME_QUIET_BARS=0.999,0.9,-5` và `lamp-name --steps 0.1`. Lý do: bản
+sản phẩm khi tắt quy tắc chỉ nhận lời gọi từ ngưỡng 0.9 của lamp-name; trên
+lamp-dbda ngày 10/12, lời gọi thật tại bàn cho 7 lần nghe từ 0.9 trở lên và
+khoảng 20 lần ở 0.51 đến 0.86, dưới ngưỡng đó. Với (4a), lamp-dbda (9/12, đoạn
+c, giọng tổng hợp phát tại bàn) nghe 53 trên 60 lời gọi chính (57 trên 60 theo
+quy tắc "said"), với 1 lần mở theo quy tắc trong 58.5 phút cuộc gọi tại bàn.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
