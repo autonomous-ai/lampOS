@@ -103,6 +103,12 @@ fn usable(path: &Path) -> bool {
 /// The provider worker's arguments for the path in the environment: none
 /// when it is unset, so a worker started without it is started as before.
 pub fn arguments_from_environment() -> Vec<String> {
+    // A look from `camera/image` (`LAMP_LOOK_FROM_TOPIC`, #10152): the
+    // voice's own still, a full look's, and never the eyes' sight file,
+    // whatever else is set.
+    if crate::look_topic::on() {
+        return topic_arguments();
+    }
     let named = |environment: &str, flag: &str| {
         std::env::var(environment)
             .ok()
@@ -125,13 +131,28 @@ pub fn arguments_from_environment() -> Vec<String> {
     arguments
 }
 
+/// The worker's flags with `LAMP_LOOK_FROM_TOPIC=on`: the voice's own still
+/// (`look_topic::STILL_FILE`) as a full look's, and no `--eyes-sight`.
+pub fn topic_arguments() -> Vec<String> {
+    vec![
+        LOOK_FLAG.to_owned(),
+        crate::look_topic::STILL_FILE.to_owned(),
+        LOOK_FULL_FLAG.to_owned(),
+    ]
+}
+
 /// The file the eyes keep a full look's still in
 /// (`lamp-eyes --full-look-file`), apart from their working frame.
 pub const FULL_LOOK_FILE_ENVIRONMENT: &str = "LAMP_EYES_FULL_LOOK_FILE";
 
 /// The full look's file, when a look is a full look: `LAMP_LOOK_FULL=on`
 /// and a usable `LAMP_EYES_FULL_LOOK_FILE`. Either missing: no full look.
+/// With `LAMP_LOOK_FROM_TOPIC=on`, the voice's own still
+/// (`look_topic::STILL_FILE`), whatever the two say.
 pub fn full_look_file() -> Option<PathBuf> {
+    if crate::look_topic::on() {
+        return Some(PathBuf::from(crate::look_topic::STILL_FILE));
+    }
     look_full_on()
         .then(|| std::env::var_os(FULL_LOOK_FILE_ENVIRONMENT))
         .flatten()
@@ -208,9 +229,10 @@ pub fn look_answer_outlasts_on() -> bool {
 /// so lines of room sound one after another never keep it owed for long.
 pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
 
-/// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
+/// Whether a look is a full look (`LAMP_LOOK_FULL=on`, or a look from
+/// `camera/image`, `LAMP_LOOK_FROM_TOPIC=on`, which is always one).
 pub fn look_full_on() -> bool {
-    std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")
+    crate::look_topic::on() || std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Take a leading `--eyes-look-full` off a worker's flags.
@@ -234,6 +256,24 @@ pub fn still_id(jpeg: &[u8]) -> Option<u64> {
         .parse()
         .ok()
 }
+
+/// [`still_id`] of the file at `path`, from its first bytes: the id's
+/// comment is right after the start of the image, and never longer than
+/// this.
+pub fn file_still_id(path: &Path) -> Option<u64> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(STILL_ID_BYTES);
+    std::fs::File::open(path)
+        .ok()?
+        .take(STILL_ID_BYTES as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    still_id(&head)
+}
+
+/// What [`file_still_id`] reads: the start of the image, the comment's
+/// marker and length and `lamp-look ` with the largest id, with room.
+const STILL_ID_BYTES: usize = 128;
 
 /// A still as the eyes write it for the ask `id`, for tests.
 #[cfg(test)]
@@ -331,14 +371,15 @@ impl Look {
     }
 
     /// Whether the eyes' file holds the still taken for this ask: one with
-    /// its id, not one of an earlier ask written late.
+    /// its id, not one of an earlier ask written late. Only the file's start
+    /// is read, where the id is: a still from `camera/image` is the camera's
+    /// whole frame (`LAMP_LOOK_FROM_TOPIC`), about twice the eyes' still,
+    /// and this is asked at every turn while the look waits.
     pub fn still(&self) -> bool {
         self.full
             .as_deref()
             .zip(self.asked)
-            .is_some_and(|(path, (_, id))| {
-                std::fs::read(path).is_ok_and(|jpeg| still_id(&jpeg) == Some(id))
-            })
+            .is_some_and(|(path, (_, id))| file_still_id(path) == Some(id))
     }
 
     /// For the journal, when a full look goes without its still: the id
@@ -567,6 +608,39 @@ mod tests {
         assert!(take_look(&flags(&[LOOK_FLAG, "sight.jpg"])).is_err());
         assert!(Sight::take(&flags(&[FLAG, "sight.jpg"])).is_err());
         assert!(Sight::take(&flags(&[FLAG, "/run/../etc/passwd"])).is_err());
+    }
+
+    /// With `LAMP_LOOK_FROM_TOPIC=on` the worker reads the voice's own
+    /// still as a full look's, and has no sight file to read at all.
+    #[test]
+    fn a_look_from_the_topic_gives_the_worker_the_voices_still_and_no_sight_file() {
+        let flags = topic_arguments();
+        assert!(!flags.iter().any(|flag| flag == FLAG));
+        let directory = scratch("topic-flags");
+        let (_, sight, files, _) = crate::provider_worker::parse_flags(&directory, &flags).unwrap();
+        assert!(sight.is_none());
+        assert_eq!(
+            files.look,
+            Some(PathBuf::from(crate::look_topic::STILL_FILE))
+        );
+        assert!(files.look_full);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The id is read from the file's start alone, as from the whole.
+    #[test]
+    fn a_stills_id_is_read_from_the_start_of_its_file() {
+        let directory = scratch("still-head");
+        let path = directory.join("look.jpg");
+        assert_eq!(file_still_id(&path), None);
+        let mut still = still_of(u64::MAX);
+        still.extend(std::iter::repeat_n(0x55, 200_000));
+        std::fs::write(&path, &still).unwrap();
+        assert_eq!(file_still_id(&path), Some(u64::MAX));
+        assert_eq!(file_still_id(&path), still_id(&still));
+        std::fs::write(&path, b"\xff\xd8 no id").unwrap();
+        assert_eq!(file_still_id(&path), None);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

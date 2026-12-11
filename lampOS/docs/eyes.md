@@ -535,6 +535,30 @@ No still within 2.5 s of the ask (no frame, a frame that does not decode)
 and there is none: the voice service's look then says the eye was shut
 (`NO_LOOK_NOTE`), rather than guess from nothing.
 
+**From `camera/image` instead** (`LAMP_LOOK_FROM_TOPIC=on` in the voice's
+unit, off unless set; #10152, the product owner's rule that every program
+but the eyes takes its pictures from the camera's topic). The voice never
+sends `{"look_full":ID}` and reads neither `--full-look-file` nor the sight
+file; the eyes make no still. The voice waits for the head itself, by the
+same rule as step 1 (`lamp_msgs::head_settle`, moved out of
+`full_look.rs` unchanged so both read one rule; without
+`--full-look-movement`, which the product doesn't pass), reading
+`body/joint_states` twenty times a second as the eyes do, and the still is
+the first `camera/image` frame captured after the head settled: the
+camera's own 1280 by 960 MJPEG (about 129 KB on the product), never decoded
+or encoded, at most 184 KiB with the ask's id
+(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`), marked as in step 3 and kept in the
+voice's own `/run/lampos-voice/look.jpg` (0600, its time the frame's
+capture). A side asked (`{"side":N}`, #941) is not made: the frame is the
+camera's size. The eyes publish `camera/image` always with the bus since
+#10156 (before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). The voice's
+side, its checks on each frame and its timing are in
+[second-voice.md](second-voice.md) ("A look's picture from
+`camera/image`") and the switch's row in [switches.md](switches.md). The
+eyes' `{"look_full":ID}` and `--full-look-file` stay until every reader has
+moved and a lamp run has confirmed it (#10152): then the still, and with it
+the sight file, can go.
+
 The stream is not switched to a larger mode for the still and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to
 start again for 6 to 18 minutes (#763), which would leave the lamp unable to
@@ -3191,6 +3215,12 @@ off nothing is declared, written or said. Code:
   frame into memory (tmpfs), a mode set, a rename, and one small message,
   at most about fifteen times a second. The sight file and the looks are
   unchanged.
+- **Who reads it.** With `LAMP_LOOK_FROM_TOPIC=on` (off unless set), the
+  voice: subscribed as `voice_look` for as long as it runs, it takes a
+  look's picture from the topic, never from the eyes ("A full look",
+  above; [second-voice.md](second-voice.md)). It reads only
+  `/run/lampos-eyes/camera.jpg` from a message whose source is `eyes`; it
+  runs as root, so the file's 0640 is no bar to it.
 - **Where the sight file comes from, for comparison.** `--sight-file`
   (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
   (every 250 ms with a face in view, 500 ms while one sits still with
