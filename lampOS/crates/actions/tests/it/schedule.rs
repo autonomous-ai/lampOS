@@ -1759,10 +1759,9 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
 
 /// The memory owner's option 2 (4 Nov, 29e7: "what reminders do I have?"
 /// read as the room's, told "only call your dad", the person's own left
-/// out): with `LAMP_REMINDERS_HIDDEN_COUNT` on, the room's list says how
-/// many belong to someone, a count only, never their text, time or whose,
-/// the empty list too; a person's line is told none; off, the list is
-/// exactly what it was.
+/// out): the room's list says how many belong to someone, a count only,
+/// never their text, time or whose, the empty list too; a person's line
+/// is told none.
 #[test]
 fn the_rooms_list_tells_only_how_many_belong_to_someone_with_the_switch_on() {
     let schedule = Schedule::new();
