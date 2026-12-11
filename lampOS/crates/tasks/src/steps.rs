@@ -18,8 +18,7 @@
 //! whose key ends `:harness-<agentId>`. The database is opened read-only
 //! (`mode=ro`, never through a link), once a read.
 //!
-//! A task handed straight to OpenClaw's gateway (`LAMP_TASKS_OPENCLAW_DIRECT`,
-//! [`crate::direct`], #9211) runs in the one kept session
+//! A task handed straight to OpenClaw's gateway ([`crate::direct`], #9211) runs in the one kept session
 //! (`lamp_agent_gateway::openclaw::SESSION_KEY`, [`kept`]) as a run of its
 //! own, every task in the same session. Its steps are read only once its
 //! run is handed over, and only its own events: an event that names a run
@@ -576,8 +575,7 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
     })
 }
 
-/// lamp-tasks' kept session on OpenClaw's gateway (#9211,
-/// `LAMP_TASKS_OPENCLAW_DIRECT`): the node keyed
+/// lamp-tasks' kept session on OpenClaw's gateway (#9211): the node keyed
 /// `lamp_agent_gateway::openclaw::SESSION_KEY` (case ignored), found as
 /// [`session`] finds Harness's.
 pub fn kept(roots: &[PathBuf]) -> Result<Option<(PathBuf, String)>, Unread> {

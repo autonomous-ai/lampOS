@@ -3481,33 +3481,31 @@ khi đăng xuất, và với 0.6.60 khi đăng nhập (ROW của #7507).
   `one_session_not_started` của #7919 qua Task news, không bao giờ cả hai.
   Câu này được nghe cùng câu trả lời, không phải ngay lúc thay phiên.
 
-### Nói thẳng với agent của đèn (`LAMP_TASKS_OPENCLAW_DIRECT=on` trong unit lamp-tasks của sản phẩm; cả `LAMP_TASKS_HERMES_DIRECT=on`)
+### Nói thẳng với agent của đèn
 
-Đường này giống nhau cho cả hai engine, mỗi engine sau công tắc riêng, với
+Đường này giống nhau cho cả hai engine, luôn bật, với
 phiên riêng (`direct::Direct`), luồng bơm riêng và trạng thái sẵn sàng riêng;
 phần khác của Hermes nằm ở mục "Nói thẳng với Hermes" cuối phần này. Mọi điều
 bên dưới nói về OpenClaw cũng đúng y như vậy cho Hermes.
 
-Khi môi trường riêng của lamp-tasks có `LAMP_TASKS_OPENCLAW_DIRECT=on` (đúng
-`on`; giá trị khác, hoặc không đặt, là tắt), lamp-tasks giao mọi lượt OpenClaw
+lamp-tasks giao mọi lượt OpenClaw
 thẳng cho gateway của OpenClaw qua `lamp_agent_gateway::AgentSession`
 (`crates/agent-gateway`): một kết nối và một phiên sống lâu. Cách này thay
 Harness CLI cho OpenClaw (`harness new/reply/ensure/wait/show/close/ps`,
 `openclaw tui` trong tmux, nguồn của các phiên bị kẹt #7906, #8001, #6226) và
 các lệnh CLI `openclaw … --gateway` (`approvals get`, `approvals allowlist
-add`, `gateway call sessions.delete`). Hermes của đèn có công tắc riêng cho
-cùng đường này (`LAMP_TASKS_HERMES_DIRECT`, bên dưới); tắt thì vẫn đi đường
-cũ. Mã nằm ở `crates/tasks/src/direct.rs`.
+add`, `gateway call sessions.delete`). Hermes của đèn đi cùng
+đường này (bên dưới). Mã nằm ở `crates/tasks/src/direct.rs`.
 
 Phiên là `lamp_agent_gateway::openclaw::Session` (`direct::lamp_session`):
 `Config` mặc định, với URL lấy từ `gateway::PORT` và hàng rào lấy từ
 `skill_start::LAUNCHER`. Tức là `ws://127.0.0.1:18789`, token trong
 `/var/lib/lampos-openclaw/gateway-token`, phiên được giữ `agent:main:lamp`, mỗi
 việc được giao như một lượt chạy riêng (`queueMode` `followup`), và các yêu cầu
-phê duyệt được trả lời theo chính sách của hàng rào skill-start. `lamp-tasks.service` của sản
-phẩm bật nó (M8; [switches.md](../switches.md)).
+phê duyệt được trả lời theo chính sách của hàng rào skill-start. Nó bật trong sản
+phẩm (M8).
 
-Khi công tắc bật và đã có phiên:
+Khi đã có phiên:
 
 - **Lúc khởi động.** Một luồng bơm (`openclaw-direct`; của Hermes là
   `hermes-direct`) kết nối ngay và mở hoặc
@@ -3612,7 +3610,7 @@ Khi công tắc bật và đã có phiên:
     việc đóng của nó không hỏi Harness (`close_told`, gone). Mỗi lần gọi như
     vậy mất ~2 s trên đèn, trên đúng worker `tasks-harness` mà các lần launch
     cũng chạy, nên một lần giao việc có thể phải chờ sau nó (`turn accepted in
-    6346 ms` trên đèn). Việc Hermes, OpenClaw trên máy khác và khi tắt công tắc
+    6346 ms` trên đèn). Việc Hermes và OpenClaw trên máy khác
     vẫn giữ bộ đọc Harness như trước; một lần đọc Hermes đang chạy vẫn có thể
     giữ chân một lần launch.
   - Lượt của một lần chạy skill hay một make được đặt tên theo run id; make
@@ -3749,15 +3747,13 @@ a fresh conversation for <id> (a full conversation | a broken session), about
 <n> tokens and <m> turns in the last`, hoặc `tasks: direct: the kept session
 not reset for <id> (...): <error>; nothing sent until a reset answers`.
 
-#### Nói thẳng với Hermes (`LAMP_TASKS_HERMES_DIRECT=on`, bật trong sản phẩm)
+#### Nói thẳng với Hermes
 
-Khi môi trường riêng của lamp-tasks có `LAMP_TASKS_HERMES_DIRECT=on` (đúng
-`on`; giá trị khác, hoặc không đặt, là tắt; bật trong unit lamp-tasks của sản
-phẩm, cùng `LAMP_HERMES_GATEWAY` của lamp-update bật trong
-`/etc/lampOS/update.env` của sản phẩm), Hermes của chính đèn đi đường ở trên
+Khi `LAMP_HERMES_GATEWAY` của lamp-update bật trong
+`/etc/lampOS/update.env` của sản phẩm, Hermes của chính đèn đi đường ở trên
 thay cho Harness và `hermes chat -q`: một kết nối tới API server của chính
-Hermes và một phiên được giữ. Công tắc và đường của OpenClaw không đổi; mỗi
-engine có phiên riêng, và cả hai có thể cùng bật (`direct::lamps`).
+Hermes và một phiên được giữ. Đường của OpenClaw không đổi; mỗi
+engine có phiên riêng, và cả hai có thể cùng chạy (`direct::lamps`).
 
 Mỗi phiên nói thẳng, của Hermes và của OpenClaw, chỉ nhận việc khi engine của
 nó là engine mặc định của đèn (`direct::serves_now`, engine đầu tiên của
@@ -4458,7 +4454,7 @@ tên người nhận việc: việc chạy trên đèn, bằng engine của chí
 engine người dùng gọi tên, nhận câu ở ngôi thứ nhất, không bao giờ là
 "máy tính của bạn" (P3 của first builder trên #8510). Việc đang xếp hàng sau một việc trước còn đang
 chạy thì không có câu này: lamp-tasks chạy từng việc một (OpenClaw direct
-"waiting for the task before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`;
+"waiting for the task before it to end";
 hàng đợi của phiên duy nhất sau lượt đang chạy),
 nên agent đang bận chứ không phải đang khởi động, và câu đó sẽ sai (P2 của
 Jarvis trên #8510); việc đó được nói ngay trong
@@ -6866,7 +6862,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   `:harness-<agentId>`. Trên 52e6, key có đúng dạng
   `agent:main:harness-<uuid>`. Các sự kiện là những dòng `transcript_events`
   có `current_session_id` của dòng đó, đọc theo `seq`.
-- **Việc giao thẳng cho gateway (#9211, `LAMP_TASKS_OPENCLAW_DIRECT`):**
+- **Việc giao thẳng cho gateway (#9211):**
   việc này không có phiên Harness. Mọi việc như vậy chạy trong phiên giữ
   lại duy nhất của lamp-tasks, dòng `session_nodes` có key
   `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, không

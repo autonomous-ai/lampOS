@@ -1611,8 +1611,7 @@ impl Adapter for Cli {
 
 /// The production adapter: Harness's CLI, or, with `serve --set-up-later`
 /// and no program at `--harness`, nothing to hand over with. Harness put on
-/// later is used once the part starts again. With
-/// `LAMP_TASKS_OPENCLAW_DIRECT` or `LAMP_TASKS_HERMES_DIRECT` on,
+/// later is used once the part starts again.
 /// [`Production::Direct`] routes the lamp's own turns of that engine to its
 /// gateway (`crate::direct`) and every other call to the backend inside
 /// (Harness, or the other engine's direct session around Harness), so
@@ -5994,16 +5993,16 @@ fn set_no_harness(
     }
 }
 
-/// The lamp's direct sessions ([`crate::direct`]): for each engine whose
-/// switch is on ([`crate::direct::ENGINES`]), its session built, set in
+/// The lamp's direct sessions ([`crate::direct`]): for each engine with no
+/// switch, or whose switch is on ([`crate::direct::ENGINES`]), its session built, set in
 /// its slot ([`crate::direct::slot`]) and its pump started, connecting at
 /// once. Whether OpenClaw's is in use (the one session's pane is then not
 /// made).
 fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     let mut openclaw = false;
     for (engine, switch) in crate::direct::ENGINES {
-        if crate::direct::on(std::env::var(switch).ok().as_deref())
-            && direct_start_one(config, stop.clone(), engine, switch)
+        if switch.is_none_or(|name| crate::direct::on(std::env::var(name).ok().as_deref()))
+            && direct_start_one(config, stop.clone(), engine)
             && engine == EngineKind::Openclaw
         {
             openclaw = true;
@@ -6012,21 +6011,16 @@ fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     openclaw
 }
 
-/// [`direct_start`] for `engine`, its switch `switch` on: whether it is in
-/// use.
-fn direct_start_one(
-    config: &Config,
-    stop: Arc<AtomicBool>,
-    engine: EngineKind,
-    switch: &str,
-) -> bool {
+/// [`direct_start`] for `engine`, its switch (if it has one) on: whether it
+/// is in use.
+fn direct_start_one(config: &Config, stop: Arc<AtomicBool>, engine: EngineKind) -> bool {
     let name = crate::direct::label(engine);
     let (Some(slot), Some(session)) = (
         crate::direct::slot(engine),
         crate::direct::lamp_session(engine),
     ) else {
         eprintln!(
-            "tasks: direct: {switch}=on, but no gateway session is built in yet; {name} keeps the Harness path"
+            "tasks: direct: no gateway session is built in yet; {name} keeps the Harness path"
         );
         return false;
     };
@@ -6049,7 +6043,7 @@ fn direct_start_one(
     }
     match direct.start() {
         Ok(_) => {
-            eprintln!("tasks: direct: on ({switch}=on): {name}'s turns go straight to its gateway");
+            eprintln!("tasks: direct: {name}'s turns go straight to its gateway");
             true
         }
         Err(error) => {
@@ -6092,11 +6086,10 @@ pub fn serve<C: Clock>(
     // Joined at the stop, so a skill's run is ended before the process exits.
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
-    // `LAMP_TASKS_OPENCLAW_DIRECT` on: OpenClaw's gateway spoken to
-    // directly (`crate::direct`), connected at once on its own thread, in
-    // place of the one session's pane for OpenClaw; `LAMP_TASKS_HERMES_DIRECT`
-    // on, the same for the lamp's Hermes. Off, or no session built, nothing
-    // is made and the Harness path is as before.
+    // OpenClaw's gateway spoken to directly (`crate::direct`), connected
+    // at once on its own thread, in place of the one session's pane for
+    // OpenClaw; the same for the lamp's Hermes. With no session built,
+    // nothing is made and the Harness path is as before.
     let direct = direct_start(&config, stop.clone());
     // The lamp's one standing pane (#7246),
     // opened as soon as it can be, on a thread of its own as the start's

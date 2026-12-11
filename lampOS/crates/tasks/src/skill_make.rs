@@ -2005,7 +2005,7 @@ impl MakeHandOvers {
         );
         let runner: Arc<MakeHermes> = Arc::new(lamp_runner(home, held));
         // One runner for a gateway agent's makes and asks; only a make goes
-        // to the lamp's Hermes's direct session (`LAMP_TASKS_HERMES_DIRECT`).
+        // to the lamp's Hermes's direct session.
         let make_runner = MakeGateway::lamp_runner(home, harness.clone());
         let gateway = Arc::new(MakeGateway::of_direct(make_runner.clone()));
         let ask_gateway = Arc::new(MakeGateway::of(make_runner));

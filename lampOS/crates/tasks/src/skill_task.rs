@@ -3766,7 +3766,7 @@ impl Runner for HarnessRunner {
         // 21:34). The person's own spoken tasks still go to the chosen or
         // named engine (#6506).
         // A make (#7245) is always on the one run path.
-        // `LAMP_TASKS_HERMES_DIRECT` on with the lamp's Hermes the default:
+        // With the lamp's Hermes the default:
         // the run (or make) goes into Hermes's kept session as a gateway
         // agent's does, through the skill-start launcher (`by_start`); its
         // per-run wrapper, token file and namespace are not used, so they
@@ -3993,8 +3993,7 @@ impl Runner for HarnessRunner {
             },
             session: None,
         };
-        // `LAMP_TASKS_OPENCLAW_DIRECT` (or `LAMP_TASKS_HERMES_DIRECT`) on:
-        // a gateway agent's run or a make handed straight into the agent's
+        // A gateway agent's run or a make handed straight into the agent's
         // kept session (`crate::direct`): its folder, skill-start grant and
         // token as above; no port probe, no Harness pane.
         if (by_start || self.makes)
