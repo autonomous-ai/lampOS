@@ -14926,11 +14926,17 @@ impl Heeding {
             // to 0.997, from other desks; the voice cut no line for any.)
             // `LAMP_NAME_QUIET`: but for those the quiet path ruled calls,
             // sure or bright; without that switch there is none.
-            let none = quiet_calls_read(
+            let mut none = quiet_calls_read(
                 self.name_rule.is_some(),
                 self.quiet.as_mut(),
                 &mut self.quiet_heard,
             );
+            // And the calls of lines given up for a newer one while their
+            // rule waited on its read, ruled since (#9697): each in no line
+            // judged, so the next line with words is its question.
+            if let Some(rule) = &self.name_rule {
+                none.extend(rule.take_dropped());
+            }
             let names = if self.name_rule.is_some() {
                 &none
             } else {

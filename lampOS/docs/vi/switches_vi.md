@@ -160,6 +160,20 @@ của lamp-dbda ngày 7 đến 8/12 phát lại ngoại tuyến, nửa giữ l�
 192/209 lời gọi so với 189, mở 13/206 câu không gọi so với 11, và không mở lần
 nào trong cuộc họp.
 
+Khi `LAMP_NAME_WORDS=on`, một dòng mà luật còn đang chờ lần đọc thứ hai
+(tối đa 3 giây từ lúc gửi) khi một dòng mới hơn tiếp quản (lúc dòng mới bắt
+đầu, hoặc khi nó nắm quyền) vẫn giữ lần đọc đó; nếu lượt của nó bị bỏ lúc ấy,
+luật của nó tự chạy nốt trong cùng 3 giây (`Ruler::turn_dropped`, #9697).
+Trong phòng đông, dòng sau bắt đầu khoảng một giây sau khi bắt đầu chờ, và dòng
+không bao giờ được xét (lamp-dbda, 11/12, yêu cầu 103 và 158 của lần phát lại
+phòng đông, lời gọi 0.942 và 0.993). Lời gọi nó tìm được, theo đường chắc chắn
+hoặc theo lần đọc, được đưa vào lần xét của dòng sau như một lời gọi chưa dòng
+nào nhận, nên với `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ đầu tiên bắt
+đầu trong 15 giây là câu hỏi của nó. Dừng, tắt tiếng hay đổi quyền riêng tư vẫn
+kết thúc nó, và khi đó không giữ lời gọi nào. Nhật ký ghi
+`name words: given up for a newer line while its rule waited: …`, chỉ mã và
+điểm.
+
 `LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
 `LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
 đầu sau 2,5 giây đầu của dòng và không muộn hơn mẫu âm cuối giọng nói gửi cho

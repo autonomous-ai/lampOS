@@ -6287,8 +6287,10 @@ impl Drop for Turn {
         // `LAMP_NAME_WORDS`: a turn over, stopped or given up for the next
         // takes its second read with it. Nothing of its sound is sent after
         // (Reviewer-three's P2 on #9732).
+        // A turn given up while its rule waited on its read has that rule
+        // finished on its own (`Ruler::turn_dropped`, #9697).
         if let Some(rule) = &self.name_rule {
-            rule.retire(self.request);
+            rule.turn_dropped(self.request);
         }
         // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped (retired, stopped,
         // replaced by a new start, or failed) while its verdict still waits
@@ -10355,9 +10357,11 @@ impl Engine {
                     self.keep_a_coming_name();
                 }
                 // `LAMP_NAME_WORDS`: every turn before this one is over for
-                // its second read, kept for a coming name or not.
+                // its second read, kept for a coming name or not; but a line
+                // whose rule waits on its read keeps it, for its rule to
+                // finish if its turn is dropped (`Ruler::turn_dropped`).
                 if let Some(rule) = &self.shared.name_rule {
-                    rule.retire(request.saturating_sub(1));
+                    rule.retire_for_a_newer_line(request.saturating_sub(1));
                 }
                 if !self.begin(request, session) {
                     return;
@@ -11578,8 +11582,10 @@ impl Engine {
         // the retirement itself and not only when the turn is dropped: a
         // turn kept running for its coming name (`keep_a_coming_name`) is
         // never dropped here (Reviewer-three's P2 on #9732).
+        // A line whose rule waits on its read keeps it, as at a newer
+        // line's start; a stop retired it already (`stop_through`).
         if let Some(rule) = &self.shared.name_rule {
-            rule.retire(self.retired_through);
+            rule.retire_for_a_newer_line(self.retired_through);
         }
         if let Ok(mut proof) = self.shared.setup_authority.lock()
             && proof.is_some_and(|(request, _)| request <= through)
