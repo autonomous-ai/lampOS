@@ -5,16 +5,17 @@
 //! nothing read the mark against the price.
 //!
 //! With [`ENVIRONMENT`] on, a spoken `make_skill` whose request carries one
-//! `$` mark is read against the price a search of the same request already
-//! found (`second_provider::worker::Early::answered`): the one begun from the
+//! `$` mark, a watch's threshold by a word before it ([`COMPARED`]), is read
+//! against the price a search of the same request already found
+//! (`second_provider::worker::Early::answered`): the one begun from the
 //! line's words once it has answered, or the model's own `web_search` that
-//! took it (Kai f18). No new search is made and the make never waits. When the
-//! mark is more than [`FAR`] times off that price either way and its other
-//! reading ("$2.20" as 220, "$220" as 2.20) is within it, the request is
-//! told that reading. A line that says its unit ("two dollars twenty",
-//! "two hundred twenty", "$2.20" in the words heard) is never changed, nor is
-//! a make with no price or no line heard. Off unless the environment says
-//! exactly `on`; off, the request is as the model wrote it.
+//! took it (Kai f18). No new search is made and the make never waits. When
+//! the mark is more than [`FAR`] times off that price either way and its
+//! other reading ("$2.20" as 220, "$220" as 2.20) is within it, the request
+//! is told that reading. A line that says its unit ("two dollars twenty",
+//! "two hundred twenty", "2.2" or "$2.20" in the words heard) is never
+//! changed, nor is a make with no price or no line heard. Off unless the
+//! environment says exactly `on`; off, the request is as the model wrote it.
 
 use serde_json::Value;
 
@@ -51,10 +52,22 @@ const UNIT_WORDS: [&str; 7] = [
     "dollar", "cent", "buck", "point", "hundred", "thousand", "grand",
 ];
 
+/// Words just before a mark that make it a watch's or a comparison's
+/// threshold ("goes over $2.20", "drops below $50"), never a sum to pay.
+const COMPARED: [&str; 26] = [
+    "above", "below", "under", "over", "beneath", "past", "than", "drop", "drops", "dips", "fall",
+    "falls", "rise", "rises", "climb", "climbs", "cross", "crosses", "hit", "hits", "reach",
+    "reaches", "exceed", "exceeds", "beyond", "top",
+];
+
+/// How many words before a mark [`COMPARED`] is looked for in.
+const COMPARED_WITHIN: usize = 3;
+
 /// `request` with its one `$` mark told at its plausible scale, when `on`,
-/// the `heard` line says no unit, and the search's answer `told` gives a
-/// price the mark is more than [`FAR`] times off while its other reading is
-/// not; `None` (the request as it is) otherwise.
+/// the mark is a watch's threshold ([`COMPARED`]), the `heard` line says no
+/// unit, and the search's answer `told` gives a price the mark is more than
+/// [`FAR`] times off while its other reading is not; `None` (the request as
+/// it is) otherwise.
 pub fn request_at_scale(
     on: bool,
     request: &str,
@@ -65,7 +78,13 @@ pub fn request_at_scale(
         return None;
     }
     let heard = heard?.to_lowercase();
-    if heard.contains('$')
+    // "2.2" heard was said with its point.
+    let pointed = heard
+        .as_bytes()
+        .windows(3)
+        .any(|three| three[0].is_ascii_digit() && three[1] == b'.' && three[2].is_ascii_digit());
+    if pointed
+        || heard.contains('$')
         || heard
             .split(|c: char| !c.is_alphabetic())
             .any(|word| UNIT_WORDS.iter().any(|unit| word.starts_with(unit)))
@@ -76,6 +95,16 @@ pub fn request_at_scale(
     let [(at, written)] = dollar_amounts(request)[..] else {
         return None;
     };
+    let compared = request[..at]
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .rev()
+        .take(COMPARED_WITHIN)
+        .any(|word| COMPARED.contains(&word));
+    if !compared {
+        return None;
+    }
     let (mark, other) = other_reading(written)?;
     let near = |value: f64| value >= price / FAR && value <= price * FAR;
     if near(mark) || !near(other.1) {
@@ -109,8 +138,10 @@ fn other_reading(written: &str) -> Option<(f64, (String, f64))> {
 }
 
 /// Every `$` amount in `text`: where its `$` is, and its digits as written
-/// (commas left out only in [`price_in`]), never one said in millions or
-/// billions.
+/// (commas left out only in [`price_in`]), never one said in thousands,
+/// millions, billions or trillions: a word for it, or one letter t, b, m or
+/// k with no letter after it ("$3.5T", "$3.6B.", "$45.6M,"; "$184 by" is
+/// 184).
 fn dollar_amounts(text: &str) -> Vec<(usize, &str)> {
     let mut found = Vec::new();
     for (at, _) in text.match_indices('$') {
@@ -123,12 +154,12 @@ fn dollar_amounts(text: &str) -> Vec<(usize, &str)> {
             continue;
         }
         let after = rest[end..].trim_start().to_lowercase();
-        let scaled = [
-            "billion", "million", "trillion", "bn", "b ", "m ", "k ", "k,",
-        ]
-        .iter()
-        .any(|word| after.starts_with(word))
-            || matches!(after.as_str(), "b" | "m" | "k");
+        let mut letters = after.chars();
+        let scaled = ["billion", "million", "trillion", "thousand", "bn"]
+            .iter()
+            .any(|word| after.starts_with(word))
+            || (matches!(letters.next(), Some('t' | 'b' | 'm' | 'k'))
+                && !letters.next().is_some_and(char::is_alphabetic));
         if !scaled {
             found.push((at, &rest[..end]));
         }
@@ -258,6 +289,67 @@ mod tests {
         assert_eq!(request_at_scale(true, two, Some(HEARD), Some(&told)), None);
         let far = "Tell me when Bitcoin Cash goes over $90000";
         assert_eq!(request_at_scale(true, far, Some(HEARD), Some(&told)), None);
+    }
+
+    #[test]
+    fn a_figure_in_thousands_to_trillions_is_never_a_price() {
+        for scaled in [
+            "$3.5T",
+            "$1.9T.",
+            "$3.6B.",
+            "$45.6M,",
+            "$12k",
+            "$2 b",
+            "$7 bn",
+            "$4 million",
+        ] {
+            assert!(dollar_amounts(scaled).is_empty(), "{scaled}");
+        }
+        assert_eq!(dollar_amounts("$184 by noon"), [(0, "184")]);
+        assert_eq!(dollar_amounts("$184 to $190"), [(0, "184"), (8, "190")]);
+        // A market cap no longer pulls the price down to 3.5: 148 and 152 are left.
+        let told = json!({"results": [
+            {"title": "NVDA", "text": "Nvidia trades at $148, cap $3.5T, high $152."},
+            {"title": "Cap", "text": "Worth $3.5T. Revenue $35.1B, up $1.9T. Volume $45.6M, $2k"},
+        ]});
+        assert_eq!(price_in(&told), Some(152.0));
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Tell me when Nvidia goes over $150",
+                Some("Tell me when Nvidia goes over one fifty."),
+                Some(&told)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_mark_no_watch_compares_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Remind me to pay $2.20 rent",
+                Some("Remind me to pay two twenty rent."),
+                Some(&told)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_mark_heard_with_its_point_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        assert_eq!(
+            request_at_scale(
+                true,
+                ASKED,
+                Some("Tell me if Bitcoin Cash goes over 2.2."),
+                Some(&told)
+            ),
+            None
+        );
     }
 
     #[test]
