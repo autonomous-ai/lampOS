@@ -51,7 +51,7 @@ struct Seen {
     falling: Vec<u64>,
     waking: Vec<u64>,
     releasing: Vec<u64>,
-    /// When a stir at its name began (`LAMP_REST_THROUGH_SOUNDS=on`).
+    /// When a stir at its name began (resting through sounds).
     stirring: Vec<u64>,
     was_asleep: bool,
     was_falling: bool,
@@ -179,7 +179,7 @@ impl Night {
     }
 
     /// The skills engine and both Expressions with
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672).
+    /// resting through sounds (#1672).
     fn through_sounds(mut self) -> Self {
         self.skills = self.skills.take().map(Skills::resting_through_sounds);
         self.built_in = self.built_in.with_rest_through_sounds();

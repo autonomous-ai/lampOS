@@ -76,8 +76,8 @@ changed):
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
 | Falling asleep | 23:00 to 06:00 local time, the voice resting, the body free, and the eyes reporting nobody for 15 minutes | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
-| Stirring | With `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
-| Waking | Its name (with `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression`, asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
+| Stirring | Asleep for the night: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
+| Waking | Its name (asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
 | Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`lamp_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
 With `LAMP_NIGHT_ASLEEP_FACE=on` (#3748), the ring shows the same asleep
@@ -94,14 +94,12 @@ in thinking while its words are written down, with no words heard too, and
 with words not said to the lamp, whose answer is held back. On lamp-06c1
 on 28 to 29 Oct that woke the night's sleep three times (00:43:38 and
 01:51:37 on lines of no words, 03:35:52 on three words not said to it),
-though talk in the room should not wake it. With
-`LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression` (off unless set, the
-same switch as `lamp-skills'`, [switches.md](switches.md)), asleep for the
+though talk in the room should not wake it. In `lamp-expression`, asleep for the
 night, the built-in sleep or the rest of the skill that claims it, the
 voice thinking does not wake it: the voice speaking, its own answer, does,
 as it begins. A touch, a tap on the head and a reminder wake it as
 before; manual sleep, another skill's rest and an awake lamp are
-unchanged. Off, thinking wakes it, as before.
+unchanged.
 
 **Stir at the name, wake on the answer (#4285, the first builder's call,
 30 Oct 03:5x).** With the same switch, asleep for the night, its counted
@@ -184,7 +182,7 @@ and every reflex that wakes it. The skill holds today's trigger exactly:
 nobody seen for 15 minutes (`present = false`, `for = "15m"`), the voice
 resting all those 15 minutes (`[[while]]` on `voice/state`, `for = "15m"`:
 the built-in clock began again whenever the voice was not resting, so not
-Bedtime's 30 s; with `LAMP_REST_THROUGH_SOUNDS=on`, #1672, the voice
+Bedtime's 30 s; (#1672) the voice
 listening or thinking is carried through, `through`, so a sound heard as no
 words is slept through, a baby or an alarm with no words too, and only
 words heard, its name heard (written down or not), a new push (one
@@ -201,7 +199,7 @@ grant `sleep`, [skills.md](skills.md)).
 Expression holds the claimed skill's rest as it holds its own sleep: the
 voice listening (a night sound), a new voice turn, a privacy mute or the
 body held do not end it; its name with speech, a touch, a tap on the head, a
-reminder, a conversation (with `LAMP_REST_THROUGH_SOUNDS=on`, the lamp's
+reminder, a conversation (asleep for the night, the lamp's
 own answer, not the voice thinking, and its name only a stir), manual sleep or Expression off do. The first face out of the night wakes it, as it wakes the built-in
 sleep. It begins on the built-in sleep's own conditions (a free body and a
 resting voice; a privacy mute does not keep it awake). Another skill's rest

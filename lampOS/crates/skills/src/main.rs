@@ -1272,19 +1272,8 @@ fn serve(
     // and rearm follow it. Off, level 1: as written.
     let mut energy = lamp_body::energy_in::enabled_from_environment()
         .then(|| lamp_body::energy_in::EnergyIn::on(bus.clone()));
-    // A sound heard as no words is slept through, only with
-    // LAMP_REST_THROUGH_SOUNDS=on (#1672).
-    if watch::switched_on(
-        std::env::var(lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-skills: a [[while]]'s clock carries through its through values ({})",
-            lamp_skills::REST_THROUGH_SOUNDS_ENVIRONMENT
-        );
-        engine = engine.resting_through_sounds();
-    }
+    // A sound heard as no words is slept through (#1672).
+    engine = engine.resting_through_sounds();
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
