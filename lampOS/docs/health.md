@@ -29,9 +29,8 @@ a part reports whether or not anybody listens. The skill Not feeling well
 `lamp/health` has said nothing for its 15 s. It comes with the product
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
-The voice can say which part is unwell, when asked (#1681). Behind
-`LAMP_HEALTH_FACTS=on` in the voice's unit (off unless set;
-`crates/voice/src/health_told.rs`), the provider worker reads
+The voice can say which part is unwell, when asked (#1681). Always on
+(`crates/voice/src/health_told.rs`), the provider worker reads
 `lamp/health`'s kept value every 5 s, outside any turn, and tells the
 model one short line beside what a person is saying to the lamp:
 "(For you to know, not to answer: not working right in you now: camera,

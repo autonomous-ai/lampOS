@@ -586,7 +586,7 @@ observation only.
 
 **The ring.** Only a verified physical LOW paints the red breath, and a
 no-slide lamp has none, so its ring is as with the route off: the asleep face
-(`LAMP_RING_ASLEEP=on`), the tap face and the reminder pulse are allowed, and
+and the reminder pulse are allowed, and
 the wait never starts the muted indicator worker (`worker ring --privacy`), so
 the ring keeps one writer. With a slide, a hand's sleep still shows the
 asleep face while the slide is open, and gives the ring to the red breath

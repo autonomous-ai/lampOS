@@ -8,8 +8,8 @@ since 2026-10-14, 10:05, and set in the product's body unit. Voice's ring integr
 qualification remain First's work.
 
 Since 2026-10-14 the voice publishes the three inputs it owes
-(`voice/timing`, `voice/activity`, `voice/playout`) when its unit has
-`LAMP_EXPRESSION_OUT=on`: see "What the voice says, as built" below.
+(`voice/timing`, `voice/activity`, `voice/playout`) whenever the bus is
+on: see "What the voice says, as built" below.
 Task 18 adds the separate `voice/progress` and `voice/sound` contract and
 the optional [`rest-behaviours.json`](../crates/expression/rest-behaviours.json)
 catalogue. The voice publishes the new pair beside the original three
@@ -649,8 +649,7 @@ a claim that the whole planner is ready without its required inputs.
 
 ### What the voice says, as built
 
-`crates/voice/src/expression_out.rs`, switched on with
-`LAMP_EXPRESSION_OUT=on` in the voice unit (with the bus on). The rules are
+`crates/voice/src/expression_out.rs`, always on with the bus on. The rules are
 in `Timing`, which has no bus and takes its clock from the caller; the
 coordinator looks at itself once each pass of its loop and hands that over.
 `clock_id` is the kernel's boot identity, `session_id` the service's

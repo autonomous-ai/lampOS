@@ -3537,11 +3537,10 @@ set). It runs whether or not the second route is the lamp's voice.
   a call its prompt's bytes over 3 plus 8,192 are reserved, and a job that
   does not fit is not asked, said once as `tiers night: a job of N bytes (R
   tokens reserved) is more than tonight has left; spent at ...`, counts
-  only). They are this pass's own: the memory's `nightly` pass
-  (`LAMP_MEMORY_NIGHTLY`) keeps its own, so with both switches set a night
-  may ask the relay up to twice the calls, bytes and tokens, both through
-  memory's one-at-a-time socket. The product sets both
-  (`LAMP_MEMORY_NIGHTLY=on` and `LAMP_MEMORY_TIERS=shadow`, the owner's call
+  only). They are this pass's own: the memory's `nightly` pass keeps its
+  own, so with `LAMP_MEMORY_TIERS` set a night may ask the relay up to
+  twice the calls, bytes and tokens, both through memory's one-at-a-time
+  socket. The product sets it (`LAMP_MEMORY_TIERS=shadow`, the owner's call
   of 27 Nov), so both passes run. Each call's line logs them: `tiers night: <what
   happened>; tonight N of 16 calls, B of 1048576 bytes, T of 200000
   tokens`. No words of the job are ever logged; the chat client's own
@@ -4398,8 +4397,7 @@ after a take-over, but now for every turn:
   position by its name, and its name's parts join the key terms speech to
   text listens for (read every 10 s). The journal says `request N: its
   words need a place; the model is told the owner's place`, never where.
-- **The lamp's own light** (`LAMP_LIGHT_TOLD=on`, on in the product;
-  `light_told`): each turn's system message carries, after the other
+- **The lamp's own light** (`light_told`, always on): each turn's system message carries, after the other
   facts (`worker::facts`, the health line), one line with the light as the
   ring says it shows it on `light/state` now: "Your light now: on, warm,
   level 1 of 5." (the colour by name, one of `lamp_msgs::Light::COLOURS`,
@@ -4826,7 +4824,7 @@ after a take-over, but now for every turn:
   `already_say`: "Brighter.", "Louder.", "Done.", "I'm already as warm as I
   go.", "It already is." …), and the timer's own lines (`timer_line`):
   "Timer set." and "I'll remind you at H:MM am/pm." Not the line for a
-  colour made ("My light is blue now."): with `LAMP_LIGHT_TOLD` it is also
+  colour made ("My light is blue now."): with the light told, it is also
   how a turn answers "what colour is the light?", and kept colour calls
   carry their colour (#5101). A light or volume line stands beside a light
   or volume call, "Done." and "It already is." beside any call, "Timer
@@ -9140,7 +9138,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
 - **Live route only, so not on this route:**
   sight and camera facts, and
   `LAMP_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
-- **The air (`LAMP_AIR_FACTS=on`, #1712's map item 6):** as on the Live
+- **The air (always on, #1712's map item 6):** as on the Live
   route (`crate::air_told`), `air/state` is read every 5 s on the bus
   (`worker::air_task`, a reading older than 30 s says nothing), and once the
   room has felt stuffy for ten minutes a spoken request is told so beside
@@ -10235,7 +10233,7 @@ for each kind. Never the character, a key or what the model said.
 
 `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`
 (`second_provider/probe/nightly.rs`) runs the memory's nightly pass
-(`LAMP_MEMORY_NIGHTLY`, memory.md "The nightly pass", its runner adapted
+(memory.md "The nightly pass", its runner adapted
 from the Tiers night, #5000) once a run for a made-up person on a made-up
 day of 12 lines, through the second route's relay (`deepseek_base_url`,
 the relay's own credential), with the night's own bounds. With
@@ -10245,9 +10243,8 @@ umask (lamp-memory refuses a store folder others can enter; C108 on
 lamp-06c1, 10 Nov: under the default umask the folder was 755 and the probe
 ran only with `umask 077`), and prints Days' accepted
 and dropped counts per kind and the drop reasons; without it, what the
-model proposed per kind. `LAMP_MEMORY_NIGHTLY_PATTERNS` and
-`LAMP_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
-only: never the character, a key, a URL or what the model said.
+model proposed per kind. Patterns and feelings are always asked for, as
+the voice asks for them. Counts only: never the character, a key, a URL or what the model said.
 
 **A past day, on a scratch copy of a memory.** `lamp-voice probe-tools
 PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day

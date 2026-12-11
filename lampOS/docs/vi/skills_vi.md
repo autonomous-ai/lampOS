@@ -6943,11 +6943,10 @@ và `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 Chi tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns,
 and sleep".
 
-Cùng công tắc này, khi `LAMP_AIR_FACTS=on` bên cạnh nó, cho câu riêng của kỹ
-năng Stuffy air được nói trọn được tính là ghi chú về không khí đã báo cho
-mô hình, trong ba giờ ([air.md](../air.md), `Control::AirSaid`); chỉ với
-`LAMP_AIR_FACTS`, như trên đèn sản phẩm hiện nay, câu đó không được tính gì,
-như trước. Vì vậy không gì của #8773 thay đổi trên đèn sản phẩm cho tới khi
+Cùng công tắc này cũng cho câu riêng của kỹ năng Stuffy air được nói trọn
+được tính là ghi chú về không khí đã báo cho mô hình, trong ba giờ
+([air.md](../air.md), `Control::AirSaid`); không có nó, như trên đèn sản phẩm
+hiện nay, câu đó không được tính gì, như trước. Vì vậy không gì của #8773 thay đổi trên đèn sản phẩm cho tới khi
 `LAMP_SKILL_SAY_WAITS` được bật.
 
 ## Khi nào màn trình diễn đèn dừng (`do.show`, #5744)
