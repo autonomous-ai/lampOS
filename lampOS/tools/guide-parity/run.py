@@ -230,9 +230,21 @@ def own_light(address: str) -> dict[str, Any] | None:
             return None
 
 
-def launch(command: list[str], folder: str, env: dict[str, str], timeout: float) -> Any:
-    """Its exit code, or "running" for one that stays: ended here, as Ctrl-C ends it."""
-    process = subprocess.Popen(command, cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+OUTPUT_LINES = 20  # of a program's own output, kept from a virtual run to say why a row failed
+OUTPUT_WIDTH = 300
+
+
+def tail(output: Any) -> list[str]:
+    """The last lines of what the programs of a row printed."""
+    output.seek(0)
+    lines = output.read().decode("utf-8", "replace").splitlines()
+    return [line[:OUTPUT_WIDTH] for line in lines[-OUTPUT_LINES:]]
+
+
+def launch(command: list[str], folder: str, env: dict[str, str], timeout: float, output: Any) -> Any:
+    """Its exit code, or "running" for one that stays: ended here, as Ctrl-C ends it. What it prints goes to
+    ``output``, a file or DEVNULL."""
+    process = subprocess.Popen(command, cwd=folder, env=env, stdout=output, stderr=output,
                                start_new_session=True)
     try:
         return process.wait(timeout)
@@ -288,26 +300,32 @@ def record(program: Program, address: str, real: bool = False) -> dict[str, Any]
     if real and (why := not_at_rest(address)):
         raise NotRecorded(why)
     relay = Relay(address, scenario)
+    printed: list[str] = []
     try:
-        with tempfile.TemporaryDirectory() as folder:
-            env = {**os.environ, "LAMP": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1"}
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as output:
+            env = {**os.environ, "LAMP": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1",
+                   "PYTHONUNBUFFERED": "1"}  # in the order printed, and not lost when a program is killed
+            # A real lamp's programs may print what it heard: nothing of theirs is kept.
+            sink = subprocess.DEVNULL if real else output
             if program.cli:
                 code: Any = [launch([sys.executable, "-m", "lamp.cli", *shlex.split(line)[1:]],
-                                    folder, env, program.timeout) for line in source(program).splitlines()]
+                                    folder, env, program.timeout, sink) for line in source(program).splitlines()]
             else:
                 script = Path(folder) / "program.py"
                 script.write_text(source(program))
                 # A file of its own runs beside its helpers; a lesson's block runs from the copy.
                 run = script if program.path.endswith(".md") else DEV / program.path
-                codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout)
+                codes = [launch([sys.executable, str(run), *args], folder, env, program.timeout, sink)
                          for args in program.steps or (program.args,)]
                 code = codes if program.steps else codes[0]
+            if not real:
+                printed = tail(output)
         time.sleep(1)  # what it sent last arrives
         actions = kept(relay.actions, relay.heard)
     finally:
         relay.close()
     return {"program": program.id, "source": digest(program), "exit": code,
-            "actions": normal(actions), "end": end_state(address)}
+            "actions": normal(actions), "end": end_state(address), **({} if real else {"output": printed})}
 
 
 def failure(found: list[str], got: dict[str, Any], real: dict[str, Any], known: str | None, strict: bool) -> bool:
@@ -318,7 +336,7 @@ def failure(found: list[str], got: dict[str, Any], real: dict[str, Any], known: 
     return not known and (broke or (strict and bool(found)))
 
 
-def name_failures(failing: list[tuple[Program, str]]) -> None:
+def name_failures(failing: list[tuple[Program, str]], printed: dict[str, list[str]] | None = None) -> None:
     """The rows that failed the run, said last, each with its program and what differed, so the end of the log
     says why it exited 1; on GitHub Actions each is also an error on the job and the pull request."""
     if not failing:
@@ -327,6 +345,8 @@ def name_failures(failing: list[tuple[Program, str]]) -> None:
     for program, why in failing:
         said = f"{program.id} (lampOS/dev/{program.path}): {why}"
         print(f"  {said}")
+        for line in (printed or {}).get(program.id, []):
+            print(f"    | {line}")  # the bar keeps a printed "::" from being read as a GitHub command
         if os.environ.get("GITHUB_ACTIONS"):
             escaped = said.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
             print(f"::error title=guide parity {program.id}::{escaped}")
@@ -358,6 +378,7 @@ def main() -> int:
     chosen = [p for p in PROGRAMS if not args.ids or p.id in args.ids]
     matched, failed, rows = 0, 0, []
     failing: list[tuple[Program, str]] = []
+    printed: dict[str, list[str]] = {}
     side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
     expected = {} if args.virtual else KNOWN  # lm sim's gaps; the container is held to every row
     before = own_light(args.lamp) if args.lamp else None
@@ -382,6 +403,7 @@ def main() -> int:
                 print(f"{program.id}: the virtual room was left empty: {empty}", file=sys.stderr)
             with (nullcontext(args.virtual) if args.virtual else Simulated()) as address:
                 got = record(program, address)
+            printed[program.id] = got.get("output", [])
             if args.out:
                 args.out.mkdir(parents=True, exist_ok=True)
                 (args.out / f"{program.id}.json").write_text(json.dumps(got, indent=1) + "\n")
@@ -425,7 +447,7 @@ def main() -> int:
         report(rows, matched, len(chosen), side)
         print(f"left out (Physical Skills, which lm sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
-        name_failures(failing)
+        name_failures(failing, printed)
     return 1 if failed else 0
 
 

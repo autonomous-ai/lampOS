@@ -36,3 +36,4 @@ A row with no real recording, or one that differs, is reported and does not fail
 that ends in an error on the virtual side (and did not on the real lamp), or that changed since it was
 recorded, fails it. `--strict` makes every difference fail: the container job runs with it, the `lm sim` job does not.
 A run that fails ends by naming each failed row, its program and what differed (on GitHub Actions each as an error too).
+On a virtual run each row's last 20 output lines are under its name and in its recording; a real lamp's are never kept.
