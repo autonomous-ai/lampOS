@@ -106,7 +106,6 @@ Environment=LAMP_STOP_TOLD=on
 # LAMP_ASKER_FIRST records first, to set its 6 dB margin from lamp-4ace (group-talk.md).
 Environment=LAMP_ASKER_FIRST=record
 Environment=LAMP_NAMES=checked
-Environment=LAMP_STAFF_NOTE=on
 Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
