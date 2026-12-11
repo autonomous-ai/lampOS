@@ -93,10 +93,10 @@ const ENVIRONMENT: &[&str] = &[
     crate::hold::DISABLE,
     crate::hold::ENV_FILE,
     // Where Harness finds the lamp's own Hermes' sessions
-    // (`LAMP_HERMES_ON_LAMP`, crate::hold::HERMES_HOME, #5978).
+    // (`crate::hold::HERMES_HOME`, #5978).
     crate::hold::HERMES_HOME,
     // Where Harness finds the lamp's own OpenClaw's sessions
-    // (`LAMP_OPENCLAW_ON_LAMP`, crate::hold::OPENCLAW_STATE_DIR, #6226).
+    // (`crate::hold::OPENCLAW_STATE_DIR`, #6226).
     crate::hold::OPENCLAW_STATE_DIR,
     // The grid a held lamp keeps pinned (`crate::hold::GRID_BIN`, #6283).
     crate::hold::GRID_BIN,
@@ -255,7 +255,7 @@ pub enum LaunchOutcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<JoinedSession>,
     },
-    /// `LAMP_HERMES_ON_LAMP` (#5978): as [`Self::Joined`], into a session
+    /// #5978: as [`Self::Joined`], into a session
     /// the person named that was found on another machine than the
     /// launch's own: a hand-over to the lamp's own target looks among the
     /// computers' sessions too ([`SessionMachines`]). The task is followed
@@ -290,7 +290,7 @@ pub struct JoinedOn {
 }
 
 /// The machines a named hand-over to the lamp's own target looks among
-/// for the session (#5978, `LAMP_HERMES_ON_LAMP`): the lamp's own first,
+/// for the session (#5978): the lamp's own first,
 /// then each computer target's, by alias, with its engine. Kept by
 /// lamp-tasks from its targets as it reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1237,7 +1237,7 @@ pub struct CliConfig {
     /// Each Harness call's journal line ([`call_line`]) is also kept here,
     /// for a test to read; it always goes to stderr, the unit's journal.
     pub calls: Option<Arc<Mutex<Vec<String>>>>,
-    /// `LAMP_HERMES_ON_LAMP` (#5978): the machines a named hand-over to the
+    /// #5978: the machines a named hand-over to the
     /// lamp's own target looks among ([`SessionMachines`]). `None`: only
     /// the launch's own machine, as before.
     pub session_machines: Option<Arc<Mutex<SessionMachines>>>,
@@ -1253,9 +1253,9 @@ pub struct CliConfig {
     /// journaled ([`crate::hold::watch_health`], #5229). Set by `serve`; off in
     /// [`CliConfig::new`].
     pub health_after_start: bool,
-    /// `LAMP_OPENCLAW_ON_LAMP` (#6226): each OpenClaw launch first waits,
-    /// bounded, for the Gateway lamp-update keeps running to answer
-    /// ([`crate::gateway`]). Off unless set.
+    /// #6226: each OpenClaw launch first waits, bounded, for the Gateway
+    /// lamp-update keeps running to answer ([`crate::gateway`]). Off unless
+    /// the lamp has OpenClaw.
     pub openclaw_gateway: bool,
 }
 

@@ -275,8 +275,7 @@ pub struct SetUpLater {
     /// computer is known offline, or its engine not found there or known not
     /// signed in ([`crate::readiness`]). Off unless set.
     pub engines: bool,
-    /// `LAMP_OPENCLAW_ON_LAMP=on` or `LAMP_HERMES_ON_LAMP=on` (#5978,
-    /// #6226), only with `engines`: the lamp's own machine is looked at
+    /// (#5978, #6226), only with `engines`: the lamp's own machine is looked at
     /// too, and kept as the target [`LAMP_TARGET`], with the lamp's engine
     /// ([`LampSide::order`]) its look says is installed. Harness signed out
     /// (#6407), the first of those installed here ([`LampSide::bin`]) is
@@ -284,7 +283,7 @@ pub struct SetUpLater {
     pub lamp: Option<LampSide>,
 }
 
-/// `LAMP_HERMES_ON_LAMP` (#5978): what lamp-tasks keeps for the lamp's own
+/// #5978: what lamp-tasks keeps for the lamp's own
 /// Hermes. `home` is `lampos`'s (Harness's) home, under which its work
 /// folder [`LAMP_PROJECT`] is made; `machines`
 /// the machines a named hand-over to the lamp looks among for its session,
@@ -352,11 +351,10 @@ impl LampSide {
         self.reported.lock().ok().and_then(|r| r.clone())
     }
 
-    /// Whether `engine` is switched on here (#6492): Hermes and OpenClaw
-    /// only with their own switch on ([`Self::order`]), OpenClaw not under
-    /// a Harness too old for it (#6226). Every other engine has no
-    /// switch of the lamp's: the switches are off-switches only, never the
-    /// list of the lamp's engines, which is Harness's.
+    /// Whether `engine` is the lamp's here (#6492): Hermes and OpenClaw
+    /// as [`Self::order`] has them, OpenClaw not under a Harness too old for
+    /// it (#6226). Every other engine is always here: the
+    /// list of the lamp's engines is Harness's.
     fn switched_on(&self, engine: EngineKind) -> bool {
         match engine {
             EngineKind::Hermes => self.order.contains(&engine),
@@ -1124,55 +1122,20 @@ fn lamp_update_wrote(program: &Path) -> bool {
         })
 }
 
-/// The switch for the lamp's own Hermes (#5978), in lamp-tasks' unit.
-pub const HERMES_ON_LAMP: &str = "LAMP_HERMES_ON_LAMP";
-
-/// Whether [`HERMES_ON_LAMP`] is on: `on` exactly. Unset, `off` or any
-/// other value is off, and work naming no machine goes to a computer as
-/// before the switch.
-pub fn hermes_on_lamp(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The switch for the lamp's own OpenClaw (#6226), in lamp-tasks' unit,
-/// read as [`HERMES_ON_LAMP`] is: `on` exactly.
-pub const OPENCLAW_ON_LAMP: &str = "LAMP_OPENCLAW_ON_LAMP";
-
-/// Whether [`OPENCLAW_ON_LAMP`] is on: `on` exactly.
-pub fn openclaw_on_lamp(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The lamp's engines, Hermes first (#6498, the lead's decision; the other
-/// stays installed beside it, [`lamp_order`]), each only with its switch on
-/// (`hermes`, `openclaw`: the switches' values). The owner's choice in the
+/// stays installed beside it, [`lamp_order`]). The owner's choice in the
 /// app puts another first ([`lamp_default`]).
-pub fn lamp_engines(hermes: Option<&str>, openclaw: Option<&str>) -> Vec<EngineKind> {
-    [EngineKind::Hermes, EngineKind::Openclaw]
-        .into_iter()
-        .filter(|engine| match engine {
-            EngineKind::Hermes => hermes_on_lamp(hermes),
-            _ => openclaw_on_lamp(openclaw),
-        })
-        .collect()
+pub fn lamp_engines() -> Vec<EngineKind> {
+    vec![EngineKind::Hermes, EngineKind::Openclaw]
 }
 
-/// [`SetUpLater::lamp`] from [`HERMES_ON_LAMP`]'s and [`OPENCLAW_ON_LAMP`]'s
-/// values and `lampos`'s (Harness's) `home`: `None`, the lamp no target,
-/// unless a switch is on and there is a home.
-pub fn lamp_side(
-    hermes: Option<&str>,
-    openclaw: Option<&str>,
-    home: Option<PathBuf>,
-) -> Option<LampSide> {
-    let order = lamp_engines(hermes, openclaw);
-    (!order.is_empty())
-        .then_some(home)
-        .flatten()
-        .map(|home| LampSide {
-            wrapped: true,
-            ..LampSide::with_order(home, order)
-        })
+/// [`SetUpLater::lamp`] from `lampos`'s (Harness's) `home`: `None`, the lamp
+/// no target, when there is no home.
+pub fn lamp_side(home: Option<PathBuf>) -> Option<LampSide> {
+    home.map(|home| LampSide {
+        wrapped: true,
+        ..LampSide::with_order(home, lamp_engines())
+    })
 }
 
 /// `serve --targets-from-machines` asks Harness for the machines once in
@@ -1184,7 +1147,7 @@ pub const MACHINES_EVERY_LOOKS: u32 = 5;
 /// #5541); one Harness still refuses for it is said with `serve
 /// --folder-missing` (#2840).
 pub const MACHINES_PROJECT: &str = "~/harnesses/lamp-tasks";
-/// `LAMP_HERMES_ON_LAMP` (#5978): the alias of the lamp's own machine as a
+/// #5978: the alias of the lamp's own machine as a
 /// target, with Hermes, and the folder it works in there. Never a
 /// computer's alias: a computer whose name makes `lamp` is `lamp-2`.
 pub const LAMP_TARGET: &str = "lamp";
@@ -4326,8 +4289,7 @@ fn label_of(label: &str) -> Option<String> {
 /// that computer is known to have (`serve --engines-from-machines`, #5199,
 /// [`crate::readiness::Known::chosen`]). Empty without it. The lamp's own
 /// machine (`current`) is a target only where `chosen` gives it an
-/// engine, the lamp's default ([`lamp_order`]; `LAMP_HERMES_ON_LAMP`,
-/// #5978; `LAMP_OPENCLAW_ON_LAMP`, #6226; any engine Harness reports there,
+/// engine, the lamp's default ([`lamp_order`]; #5978, #6226; any engine Harness reports there,
 /// #6492), never a cloud one: [`LAMP_TARGET`] in [`LAMP_PROJECT`],
 /// with no name, and then at most 7 computers, so the file keeps its 8.
 fn from_machines(
@@ -4446,7 +4408,7 @@ fn lamp_folder(home: &Path) -> PathBuf {
     home.join(LAMP_PROJECT.trim_start_matches("~/"))
 }
 
-/// `LAMP_OPENCLAW_ON_LAMP` (#6226): OpenClaw's settings written at the
+/// #6226: OpenClaw's settings written at the
 /// part's start ([`crate::openclaw_config::write`]) under `state_dir`, for
 /// lamp-cloud's forwarder, with the lamp's work folder under `home` its
 /// workspace, the lamp's skills when `skills` and V1's tool grants when
@@ -4593,7 +4555,7 @@ pub fn write_settings(
     writes
 }
 
-/// `LAMP_HERMES_ON_LAMP` (#5978): Hermes' settings written at the part's
+/// #5978: Hermes' settings written at the part's
 /// start ([`crate::hermes_config::write`]) under `hermes_home`, for
 /// lamp-cloud's forwarder, with its local token read from `token_path` and
 /// its search-only token from `search_token_path` (web search through the
@@ -8904,28 +8866,14 @@ mod tests {
         assert_eq!(written(&token, &plugin), off);
     }
 
-    /// #6498 (#6226's order turned back): the lamp's engines, Hermes first,
-    /// each only with its switch on.
+    /// #6498 (#6226's order turned back): the lamp's engines, Hermes first.
     #[test]
-    fn the_lamps_engines_are_hermes_first_each_with_its_switch_on() {
+    fn the_lamps_engines_are_hermes_first() {
         use EngineKind::{Hermes, Openclaw};
-        let on = Some("on");
-        for (hermes, openclaw, want) in [
-            (on, on, vec![Hermes, Openclaw]),
-            (None, on, vec![Openclaw]),
-            (on, None, vec![Hermes]),
-            (Some("off"), Some("ON"), vec![]),
-        ] {
-            assert_eq!(
-                lamp_engines(hermes, openclaw),
-                want,
-                "{hermes:?} {openclaw:?}"
-            );
-        }
+        assert_eq!(lamp_engines(), [Hermes, Openclaw]);
         let home = || Some(PathBuf::from("/var/lib/lampos-tasks"));
-        assert!(lamp_side(None, None, home()).is_none());
-        assert!(lamp_side(None, on, None).is_none());
-        assert_eq!(lamp_side(None, on, home()).unwrap().order, [Openclaw]);
+        assert!(lamp_side(None).is_none());
+        assert_eq!(lamp_side(home()).unwrap().order, [Hermes, Openclaw]);
         assert_eq!(LampSide::new(PathBuf::new()).order, [Hermes, Openclaw]);
     }
 

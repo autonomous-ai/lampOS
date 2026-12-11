@@ -598,8 +598,7 @@ const KINDS: [Kind; 7] = [
 ];
 
 /// The lamp's own target, an engine on the lamp itself (OpenClaw by default)
-/// (`lamp-tasks` with `LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`,
-/// #5978, #6226): never one of the staff, so the person's
+/// (`lamp-tasks`, #5978, #6226): never one of the staff, so the person's
 /// computers come first; the work goes there only when the person asks for
 /// it to be done on the lamp ([`START`]'s `where`), or when the tasks part
 /// finds no computer there and says it prepared it there instead.

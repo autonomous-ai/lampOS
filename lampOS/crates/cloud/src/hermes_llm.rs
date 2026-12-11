@@ -9,7 +9,6 @@
 //! token and paths (its provider `lampos`, base
 //! `http://127.0.0.1:7741/v1/deepseek`).
 //!
-//! Off unless `LAMP_HERMES_ON_LAMP=on` or `LAMP_OPENCLAW_ON_LAMP=on`.
 //! Served, with the token as the bearer:
 //! - `POST /v1/deepseek/chat/completions`: to `<relay>/chat/completions`,
 //!   the answer streamed back as it comes (Server-Sent Events included);
@@ -66,11 +65,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// The switch for Hermes on the lamp.
-pub const SWITCH: &str = "LAMP_HERMES_ON_LAMP";
-/// The switch for OpenClaw on the lamp (#6226): the same forwarder serves
-/// it.
-pub const OPENCLAW_SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
 /// The forwarder's port, on loopback only. Not used by any other lampOS
 /// part (deploy/product), nor by Hermes' own (8642, 8645).
 pub const PORT: u16 = 7741;
@@ -123,20 +117,6 @@ const WRITE_WITHIN: Duration = Duration::from_secs(30);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 const READ_WITHIN: Duration = Duration::from_secs(120);
 const ANSWER_WITHIN: Duration = Duration::from_secs(600);
-
-/// Whether `LAMP_HERMES_ON_LAMP=on` or `LAMP_OPENCLAW_ON_LAMP=on`.
-pub fn on_from_environment() -> bool {
-    on_from(
-        std::env::var(SWITCH).ok().as_deref(),
-        std::env::var(OPENCLAW_SWITCH).ok().as_deref(),
-    )
-}
-
-/// Whether the forwarder is served, from the two switches' values: either
-/// exactly `on` (#5978, #6226).
-pub fn on_from(hermes: Option<&str>, openclaw: Option<&str>) -> bool {
-    hermes == Some("on") || openclaw == Some("on")
-}
 
 /// The relay's DeepSeek base from the voice's `second.json` text, as the
 /// voice works it out: its `deepseek_base_url`, else the company relay's
@@ -1400,13 +1380,12 @@ async fn finish(stream: &mut TcpStream) -> io::Result<()> {
     Ok(())
 }
 
-/// Runs the forwarder when `LAMP_HERMES_ON_LAMP=on` or
-/// `LAMP_OPENCLAW_ON_LAMP=on`: the token kept in
+/// Runs the forwarder for Hermes and OpenClaw on the lamp: the token kept in
 /// `state` (lamp-cloud's state folder), the relay from `second_json` (the
 /// voice's `second.json`, when handed in) and the voice's `key`, and the
 /// person's `own` keys with `LAMP_OWN_KEYS=on` (#8735). Returns only once
 /// `stop` ends (SIGTERM), after the chats in flight are drained, each one
-/// cut said; with the switch off, or when it can't start, it says why once
+/// cut said; when it can't start, it says why once
 /// and waits for `stop`, so the rest of lamp-cloud goes on.
 pub async fn run(
     state: Option<&Path>,
@@ -1417,7 +1396,7 @@ pub async fn run(
     say: &mut dyn FnMut(&str),
 ) {
     serve_when(
-        on_from_environment().then_some(PORT),
+        PORT,
         state,
         second_json,
         key,
@@ -1428,11 +1407,9 @@ pub async fn run(
     .await
 }
 
-/// [`run`] with the switches already read and the port given, `None`
-/// when off ([`on_from`]), so a test can show either switch alone starts the
-/// listener (#6226). Off, nothing is listened on.
+/// [`run`] with the port given, so a test can listen on any free one.
 pub async fn serve_when(
-    port: Option<u16>,
+    port: u16,
     state: Option<&Path>,
     second_json: Option<&str>,
     key: &str,
@@ -1440,9 +1417,6 @@ pub async fn serve_when(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
-    let Some(port) = port else {
-        return stop.await;
-    };
     let started = async {
         let state = state.ok_or("no state folder for the local token")?;
         let token = token(state).map_err(|_| "the local token can't be kept")?;

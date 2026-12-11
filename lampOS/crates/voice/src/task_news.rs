@@ -2594,8 +2594,7 @@ pub(crate) fn their_computer(task: &Value) -> String {
 }
 
 /// Whether the work was done on the lamp itself, by OpenClaw or Hermes
-/// there (`lamp-tasks` with `LAMP_OPENCLAW_ON_LAMP` or `LAMP_HERMES_ON_LAMP`,
-/// #5978, #6226).
+/// there (`lamp-tasks`, #5978, #6226).
 pub(crate) fn on_the_lamp(task: &Value) -> bool {
     *alias_of(task) == crate::agent_tasks::LAMP_TARGET
         && (*engine_of(task) == "hermes" || *engine_of(task) == "openclaw")
