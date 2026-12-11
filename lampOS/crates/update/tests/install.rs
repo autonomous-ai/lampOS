@@ -4453,9 +4453,7 @@ fn the_product_reads_a_lone_known_face_and_a_carried_line_as_theirs() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for switch in [
-        "Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on",
-    ] {
+    for switch in ["Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on"] {
         assert!(service.contains(&switch), "the voice lacks {switch}");
     }
 }

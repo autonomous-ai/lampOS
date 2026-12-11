@@ -7264,9 +7264,9 @@ pub fn serve(
     // Whether the body moves now, for a history that kept a move refused
     // while it was down (#8640, `MOVES_AGAIN_NOTE`).
     if let Some(bus) = files
-            .bus_root
-            .as_deref()
-            .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .bus_root
+        .as_deref()
+        .and_then(|root| lamp_bus::Bus::new(root).ok())
     {
         runtime.spawn(body_task(bus));
     }
@@ -18163,10 +18163,7 @@ pub(crate) const KEPT_CALL_RESULT: &str = "(done earlier; its result was not kep
 /// failed then (`second_provider::FAILED_THEN`) is not told as a call: a
 /// note after the lamp's words says it failed that one try
 /// (`second_provider::failed_then_note`).
-fn messages_marked(
-    mut exchange: crate::thread::Recent,
-    cut: Option<&str>,
-) -> Vec<Message> {
+fn messages_marked(mut exchange: crate::thread::Recent, cut: Option<&str>) -> Vec<Message> {
     let mut messages = Vec::with_capacity(3);
     if let Some(written) = exchange.written {
         messages.push(Message::system(format!(
@@ -18198,8 +18195,7 @@ fn messages_marked(
         let names: Vec<&str> = failed.iter().map(|call| call.name.as_str()).collect();
         crate::second_provider::failed_then_note(&names)
     });
-    let moved_note = (!moved.is_empty())
-        .then(|| crate::second_provider::MOVE_THEN_NOTE.to_owned());
+    let moved_note = (!moved.is_empty()).then(|| crate::second_provider::MOVE_THEN_NOTE.to_owned());
     exchange.calls = calls;
     if !exchange.calls.is_empty() {
         let results: Vec<&str> = exchange
@@ -18506,11 +18502,7 @@ fn keep_written(
         }
     };
     match command {
-        ProviderInput::Written {
-            request,
-            text,
-            ..
-        } => note(thread, *request, text),
+        ProviderInput::Written { request, text, .. } => note(thread, *request, text),
         ProviderInput::Reminder {
             request, text, ids, ..
         } => {
@@ -28817,8 +28809,7 @@ mod tests {
         said_once_thread(&a);
         let (thread, history) =
             thread_and_history_summed(0, None, Some(&a), Some("Minh"), true, no_summary);
-        let (unwithheld, _) =
-            thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
+        let (unwithheld, _) = thread_and_history_summed(0, None, Some(&a), None, true, no_summary);
         assert!(unwithheld.contains("Minh"));
         assert!(thread.contains("You: Answer 1 for you"));
         assert!(!thread.contains("Minh"), "{thread}");
@@ -29202,10 +29193,7 @@ mod tests {
                 HISTORY_WITHIN,
                 HISTORY_EXCHANGES,
             );
-            recent
-                .into_iter()
-                .flat_map(messages_told)
-                .collect()
+            recent.into_iter().flat_map(messages_told).collect()
         };
         let theirs = history(Some(&a));
         assert_eq!(theirs.len(), 4, "{theirs:?}");
