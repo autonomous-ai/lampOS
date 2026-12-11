@@ -3616,11 +3616,8 @@ fn second_route_worker_environment(
         crate::language::FILE_ENVIRONMENT,
         // The region file (#6414): a lamp in China waits longer for a first round.
         crate::second_provider::REGION_FILE_ENVIRONMENT,
-        crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT,
         crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
-        crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT,
         // A line said_to_me held is no reply to the lamp's news (#8383).
-        crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT,
         crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
         // A call is "Hey Lamp" at a line's start (the product owner, 26 Nov).
         crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
@@ -3651,20 +3648,16 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
         // first rule, 25 Nov 2026).
-        crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT,
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
         crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
         // A sure start past a word said to a person, the same rule.
-        crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT,
         crate::second_provider::NAME_STAYS_ENVIRONMENT,
         // A repeat of the line before's end is no call by its text (#3923).
         crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
         // "One," as the lamp's name, and a retry no reply (#4710).
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
-        crate::second_provider::NAME_START_USUAL_ENVIRONMENT,
         // The conversation's windows measured to a line's start (#4594).
-        crate::second_provider::WINDOW_FROM_START_ENVIRONMENT,
         crate::local_time::PLACE_ENVIRONMENT,
         crate::second_provider::net::weather::ENVIRONMENT,
         // The weather's second lookup of a name that won't open (#7593).
@@ -3904,8 +3897,6 @@ fn second_route_worker_environment(
         // conversation (#3945).
         crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
         // Inside a live back-and-forth the doubt goes to the person (#7332).
-        crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
-        crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT,
         // With no face seen, the caller's follow-up only in their own voice.
         crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
         // Held desk talk makes a busy room (#7332).
@@ -4228,10 +4219,7 @@ mod tests {
     #[test]
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
-            crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT,
             crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
-            crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT,
-            crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT,
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
@@ -4247,14 +4235,10 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
-            crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT,
             crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
-            crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT,
             crate::second_provider::NAME_STAYS_ENVIRONMENT,
             crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
-            crate::second_provider::NAME_START_USUAL_ENVIRONMENT,
-            crate::second_provider::WINDOW_FROM_START_ENVIRONMENT,
             crate::second_provider::net::key_terms::ENVIRONMENT,
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
@@ -4372,8 +4356,6 @@ mod tests {
             crate::look_first::ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
-            crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
-            crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT,
             crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
             crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
@@ -5774,10 +5756,7 @@ mod tests {
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
-                    || name == crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT
                     || name == crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT
-                    || name == crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT
-                    || name == crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
@@ -5793,14 +5772,10 @@ mod tests {
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
-                    || name == crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT
                     || name == crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT
-                    || name == crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT
                     || name == crate::second_provider::NAME_STAYS_ENVIRONMENT
                     || name == crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
-                    || name == crate::second_provider::NAME_START_USUAL_ENVIRONMENT
-                    || name == crate::second_provider::WINDOW_FROM_START_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
                     || name == crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
@@ -5929,8 +5904,6 @@ mod tests {
                     || name == crate::look_first::ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT
                     || name == crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT
                     || name == crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
@@ -6072,8 +6045,6 @@ mod tests {
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_BUSY_CALLED_STRICT=on",
-                    "LAMP_BUSY_FOLLOW_UP_RENEWS=on",
-                    "LAMP_BUSY_NO_FACE_RENEWS=on",
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
@@ -6216,7 +6187,6 @@ mod tests {
                     "LAMP_NAME_ALONE_GREETED=on",
                     "LAMP_NAME_ALONE_LOOKS=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
-                    "LAMP_NAME_GREETED_STAND_IN=on",
                     "LAMP_NAME_HEY_ONLY=on",
                     "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_NEAR=on",
@@ -6224,18 +6194,13 @@ mod tests {
                     "LAMP_NAME_QUIET=on",
                     "LAMP_NAME_REPEAT_NOT_A_CALL=on",
                     "LAMP_NAME_SAID_TO_A_PERSON=on",
-                    "LAMP_NAME_SECOND_SIGN=on",
-                    "LAMP_NAME_SIGN_TIED=on",
-                    "LAMP_NAME_START_USUAL=on",
                     "LAMP_NAME_STAYS_IN_ITS_LINE=on",
-                    "LAMP_NAME_SURE_OVER_A_PERSON_WORD=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_MORE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
-                    "LAMP_NEWS_REPLY_HEEDS_HELD=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
@@ -6361,7 +6326,6 @@ mod tests {
                     "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
-                    "LAMP_WINDOW_FROM_START=on",
                 ],
             ),
             (

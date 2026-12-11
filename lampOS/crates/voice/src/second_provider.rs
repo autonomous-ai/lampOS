@@ -1101,14 +1101,7 @@ pub const LATE_ANSWER_LET_GO_ENVIRONMENT: &str = "LAMP_LATE_ANSWER_LET_GO";
 /// ("Brighter." with "Quieter."): one line, never two (#2877).
 pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 
-/// Where the worker reads whether the lamp's name heard only in the room's
-/// sound needs a second sign to count: a face turned to the lamp, said close
-/// to it, or its words calling it (`on`, and nothing else; at any score).
-/// On lamp-4ace on 2026-10-20 at 18:20 a hearing of 0.9 opened a
-/// conversation nobody began (the first builder at 21:03 on #1722).
-pub const NAME_SECOND_SIGN_ENVIRONMENT: &str = "LAMP_NAME_SECOND_SIGN";
-
-/// Where the worker reads whether, with [`NAME_SECOND_SIGN_ENVIRONMENT`], a
+/// Where the worker reads whether, with the second sign of the name, a
 /// hearing of the name at the line's start is no second sign of its own
 /// when the line's first word, set off, is said to a person
 /// ([`crate::attention::SAID_TO_A_PERSON`]), and a conversation with the
@@ -1116,24 +1109,6 @@ pub const NAME_SECOND_SIGN_ENVIRONMENT: &str = "LAMP_NAME_SECOND_SIGN";
 /// pass me the salt please?", said to a person, was heard at 0.95 to 0.99
 /// at its start and answered (#3945).
 pub const NAME_SAID_TO_A_PERSON_ENVIRONMENT: &str = "LAMP_NAME_SAID_TO_A_PERSON";
-
-/// Where the worker reads whether, with [`NAME_SECOND_SIGN_ENVIRONMENT`], a
-/// second sign must belong to the hearing it counts for (`on`, and nothing
-/// else): a line `LAMP_NAME_NEAR` ruled not the name counts the hearing by
-/// none, and "the name said close to it" counts only when the voice rose
-/// close while a hearing of `attention::NEAR_SCORE` or more was said. On
-/// lamp-74ff on 20 Nov (build 14967) a one-word line ruled not the name
-/// counted by closeness read 15 s before its hearing, and opened a
-/// conversation in a meeting (#8092).
-pub const NAME_SIGN_TIED_ENVIRONMENT: &str = "LAMP_NAME_SIGN_TIED";
-
-/// Where the worker reads whether a line `LAMP_SAID_TO_ME` held as not said
-/// to the lamp is kept from being the reply to the lamp's news (`on`, and
-/// nothing else; `attention::Attention::heed_held_in_news_reply`). On
-/// lamp-74ff on 23 Nov at 08:40:35 (request 22) a 2-word line in the
-/// window, 0 looks, 0 faces, its name heard at 0.929, was answered as the
-/// first thing said after the lamp's own news (#8383).
-pub const NEWS_REPLY_HEEDS_HELD_ENVIRONMENT: &str = "LAMP_NEWS_REPLY_HEEDS_HELD";
 
 /// Where the worker and the coordinator read whether a hearing of the
 /// lamp's name needs a face or its words (`on`, and nothing else): on the
@@ -1335,32 +1310,6 @@ pub(crate) fn not_anothers_on() -> bool {
     })
 }
 
-/// `on` exactly, off unless set (the product owner's first rule of 25 Nov
-/// 2026: a clear "Hey Lamp" counts): in a busy room, a sure hearing at the
-/// line's start whose words open with a greeting and a word written for the
-/// lamp's name, set off ("Hey, Lynn. …", speech to text's "Hey Lamp"), is
-/// kept although `LAMP_NAME_NEAR` rules that word not the name
-/// ([`crate::attention::Attention::keep_greeted_stand_ins`]).
-pub const NAME_GREETED_STAND_IN_ENVIRONMENT: &str = "LAMP_NAME_GREETED_STAND_IN";
-
-/// [`NAME_GREETED_STAND_IN_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn greeted_stand_in_on() -> bool {
-    std::env::var(NAME_GREETED_STAND_IN_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
-/// `on` exactly, off unless set (the product owner's first rule of 25 Nov
-/// 2026: a clear "Hey Lamp" counts): a hearing of the name at
-/// [`crate::attention::SURE_SCORE`] or more at the line's start stays its
-/// second sign though the line's first word, set off, is said to a person
-/// ("Hey, ma'am. …", speech to text's "Hey Lamp";
-/// [`crate::attention::Attention::keep_a_sure_start_past_a_person_word`]).
-pub const NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT: &str = "LAMP_NAME_SURE_OVER_A_PERSON_WORD";
-
-/// [`NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn sure_over_a_person_word_on() -> bool {
-    std::env::var(NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Where the worker reads whether a hearing of the lamp's name inside one
 /// line's sound stays with that line, never counting for the one begun
 /// after it (`on`, and nothing else;
@@ -1373,24 +1322,7 @@ pub const NAME_STAYS_ENVIRONMENT: &str = "LAMP_NAME_STAYS_IN_ITS_LINE";
 /// [`crate::attention::Attention::not_calling_on_a_repeat`], #3923).
 pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CALL";
 
-/// Whether the conversation's windows are measured to when a line began, not
-/// to its judging after it ended (`on`, and nothing else;
-/// [`worker::Heeding::measuring_windows_from_start`], #4594).
-pub const WINDOW_FROM_START_ENVIRONMENT: &str = "LAMP_WINDOW_FROM_START";
-
-/// In a busy room, the caller's own follow-up renews the call and is told
-/// it is theirs, the busy room's 15 s are measured to a line's start, a
-/// held question of the same speaker's is no one else's, and a slow tool or
-/// the round after it makes one wait sound (`LAMP_BUSY_FOLLOW_UP_RENEWS=on`,
-/// [`worker::Heeding::renewing_busy_follow_ups`], [`Engine::cueing_every_tool`], #7332).
-pub const BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT: &str = "LAMP_BUSY_FOLLOW_UP_RENEWS";
-
-/// With `LAMP_BUSY_FOLLOW_UP_RENEWS=on`, a follow-up no face was seen
-/// speaking renews the caller's call too (`LAMP_BUSY_NO_FACE_RENEWS=on`,
-/// [`worker::Heeding::renewing_no_face_follow_ups`], #7332).
-pub const BUSY_NO_FACE_RENEWS_ENVIRONMENT: &str = "LAMP_BUSY_NO_FACE_RENEWS";
-
-/// `on` exactly, off unless set: with [`BUSY_NO_FACE_RENEWS_ENVIRONMENT`], a
+/// `on` exactly, off unless set: with no face seen renewing a follow-up, a
 /// line no face was seen speaking is the caller's own follow-up only when
 /// the same-voice check found it in the conversation's own voice
 /// ([`worker::Heeding::renewing_no_face_follow_ups_by_voice`]). Else it is
@@ -1411,13 +1343,6 @@ pub const ROOM_HELD_TALK_ENVIRONMENT: &str = "LAMP_ROOM_HELD_TALK";
 /// `LAMP_NAME_LEARN_FIX` (`LAMP_RENAME_SHORT_YES=on`, #7419,
 /// [`held_rename::SHORT_YES_ENVIRONMENT`]).
 pub const RENAME_SHORT_YES_ENVIRONMENT: &str = "LAMP_RENAME_SHORT_YES";
-
-/// Where the worker reads whether the lamp's name at a line's start
-/// ([`crate::attention::NAME_AT_THE_START_US`]) is dated from the line's usual
-/// start, not its soft start's lead (`on`, and nothing else;
-/// [`crate::attention::Attention::date_the_start_from_the_usual_start`],
-/// #4226).
-pub const NAME_START_USUAL_ENVIRONMENT: &str = "LAMP_NAME_START_USUAL";
 
 /// Where the worker reads whether a line that begins with the lamp's name,
 /// said to a face turned to the lamp, is always answered (#2191): `on`, and

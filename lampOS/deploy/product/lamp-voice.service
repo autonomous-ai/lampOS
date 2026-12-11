@@ -139,9 +139,6 @@ Environment=LAMP_CALL_TAKES_NEXT_LINE=on
 Environment=LAMP_FIRST_SECONDS_QUIET=on
 Environment=LAMP_SECOND_OPEN_NAME=on
 Environment=LAMP_NAME_NEAR=on
-Environment=LAMP_NAME_SECOND_SIGN=on
-# LAMP_NAME_SIGN_TIED: its why and rules are its row in docs/switches.md (#8092).
-Environment=LAMP_NAME_SIGN_TIED=on
 # LAMP_NAME_FACE_OR_WORDS: its why and rules are its row in docs/switches.md (#8136). It stays on under the product
 # owner's ruling of 26 Nov 2026: it holds an unsure hearing on lamp-name's own score, and a face only helps one through.
 Environment=LAMP_NAME_FACE_OR_WORDS=on
@@ -155,26 +152,16 @@ Environment=LAMP_SIMPLE_CALL=on
 # LAMP_ONE_REPLY_WINDOW: the product owner, 26 Nov 2026; the lamp's own news gets the conversation's 20 s. Its rules are its
 # row in docs/switches.md.
 Environment=LAMP_ONE_REPLY_WINDOW=on
-# LAMP_NAME_GREETED_STAND_IN: "Hey, Lynn. …" keeps a sure hearing in a busy room (the product owner's first rule,
-# 25 Nov 2026). Its why and rules are its row in docs/switches.md. DEFAULT-ON asked of its readers.
-Environment=LAMP_NAME_GREETED_STAND_IN=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
 # LAMP_NAME_SAID_TO_A_PERSON: its why and rules are its row in docs/switches.md (#3945, #5233).
 Environment=LAMP_NAME_SAID_TO_A_PERSON=on
-# LAMP_NAME_SURE_OVER_A_PERSON_WORD: a sure hearing at a line's start stays its second sign past "ma'am", "sir", …
-# ("Hey, ma'am. …", speech to text's "Hey Lamp"; the product owner's first rule, 25 Nov 2026). Its why and rules are
-# its row in docs/switches.md.
-Environment=LAMP_NAME_SURE_OVER_A_PERSON_WORD=on
 # LAMP_NAMED_ALWAYS: its why and rules are its row in docs/switches.md (#2191).
 Environment=LAMP_NAMED_ALWAYS=on
 # A hearing of the name inside one line's sound stays with that line: on lamp-4ace on 26 Oct (6919) a hearing in
 # "Can you pass me the charger? The white one." counted for the desk line begun 0.7 s after it, which was answered.
 Environment=LAMP_NAME_STAYS_IN_ITS_LINE=on
-# The conversation's windows measured to when a line began (#4594): on lamp-4ace on 31 Oct (9063) off then on, talk
-# answered 41/43 against 42/43 and desk lines left alone 0/4 against 2/4 (the first builder on #4604).
-Environment=LAMP_WINDOW_FROM_START=on
 # The line's end: a 0.5 s line is a line, a short one gets the end-of-turn model's verdict, an unsure one waits.
 Environment=LAMP_ENDPOINT_LEAST_SPEECH_MS=500
 Environment=LAMP_ENDPOINT_SHORT_VERDICT=on
@@ -349,16 +336,8 @@ Environment=LAMP_OTHER_LANGUAGE=sorry
 Environment=LAMP_NAME_IN_PASSING=ignored
 # LAMP_SPOKEN_TO: its why and rules are its row in docs/switches.md (#828).
 Environment=LAMP_SPOKEN_TO=on
-# Inside a live back-and-forth a follow-up the model lets pass still renews the call for the caller's next line, and the
-# next line is told it is theirs (#7332: lamp-74ff, 16 Nov, three of the owner's lines in 26 s held). Caller's face only.
-Environment=LAMP_BUSY_FOLLOW_UP_RENEWS=on
-# LAMP_BUSY_NO_FACE_RENEWS: #7332; lamp-74ff 17 Nov r47 to r53 held when no face was seen speaking. Its rules are its row in docs/switches.md.
-Environment=LAMP_BUSY_NO_FACE_RENEWS=on
 # LAMP_SAID_TO_ME: its why and rules are its row in docs/switches.md (#7442).
 Environment=LAMP_SAID_TO_ME=on
-# LAMP_NEWS_REPLY_HEEDS_HELD: its why and rules are its row in docs/switches.md (#8383). DEFAULT-ON asked of the first builder
-# on #8383.
-Environment=LAMP_NEWS_REPLY_HEEDS_HELD=on
 # LAMP_SAID_TO_ME_NAME_IN_LINE: its why and rules are its row in docs/switches.md (#8384). DEFAULT-ON asked of the first builder
 # on #8384.
 Environment=LAMP_SAID_TO_ME_NAME_IN_LINE=on
@@ -372,8 +351,6 @@ Environment=LAMP_ONE_AS_LAMP=on
 Environment=LAMP_FIRST_WORDS=kept
 # LAMP_SOFT_START: its why and rules are its row in docs/switches.md (#3411).
 Environment=LAMP_SOFT_START=on
-# LAMP_NAME_START_USUAL: its why and rules are its row in docs/switches.md (#4226, #5234).
-Environment=LAMP_NAME_START_USUAL=on
 Environment=LAMP_TASKS_ASKED=on
 Environment=LAMP_TASKS_WHO=on
 # Work goes only to the agent named: one named who isn't set up is said so, never given to another (#1722; the
