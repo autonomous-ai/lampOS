@@ -10317,7 +10317,7 @@ with the read-back. **Not shown yet.** Most likely wrong: the note alone may
 not hold the stories in a session that has already handed over, which only
 `handovers.sh` shows.
 
-### Named in the words, told in time (`LAMP_STAFF_NOTE=on`, on in the product)
+### Named in the words, told in time (always on)
 
 On lamp-4ace on 2026-10-16 (stack36, `LAMP_TASKS_WHO=on`,
 `LAMP_TASKS_ASKED=on`) "Hey Lamp, ask Codex to write a haiku about coffee."
@@ -10327,8 +10327,9 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-With `LAMP_STAFF_NOTE=on` (the provider worker's `--staff-note`, after
-`--policy-holds-actions`; only with the tasks part), `crate::staff_note`:
+Always on (the provider worker's `--staff-note`, after
+`--policy-holds-actions`, always given; only with the tasks part),
+`crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
   began last, all its pieces so far each time one comes
@@ -10578,7 +10579,7 @@ both always passed with the tasks part), once the staff are read:
   "Nothing was handed over: Codex isn't set up on this lamp. Say so plainly
   in a few words ("Codex isn't set up on this lamp."), and do not give the
   work to anyone else unless the person asks you to."
-- the staff's note (`LAMP_STAFF_NOTE`) matches any agent the voice knows, so
+- the staff's note matches any agent the voice knows, so
   "ask Codex" is noted as a hand-over where only Claude Code is set up.
 - nobody named is the default, as before; one of the staff named gets it.
 

@@ -941,8 +941,8 @@ sau:
      một lệnh ép trên dòng như đã nói, và khi không ép gì thì đọc trên phần
      dòng sau tên đèn (`second_provider::past_the_name`: cách đọc ở trên,
      với `named` đã giữ của dòng): yêu cầu ghi nhớ
-     (`LAMP_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ (`LAMP_SCHEDULE_ASKED`),
-     câu hỏi về lời nhắc (`LAMP_REMINDERS_ASKED`), yêu cầu kỹ năng
+     (`LAMP_MEMORY_KEEP_ASKED`), yêu cầu hẹn giờ, câu hỏi về lời nhắc
+     (cả hai luôn bật), yêu cầu kỹ năng
      (`tools::skill_asked`, luôn bật) và yêu cầu nhớ khuôn mặt
      (`LAMP_SECOND_REMEMBER_ASKED`) đều đi qua nó, và `make_asked` đọc
      cùng `past_the_name`. Yêu cầu gọi agent theo tên
@@ -2251,15 +2251,14 @@ lại. Kiểm thử:
 `a_not_made_notes_made_claim_is_held`.
 
 Một kỹ năng tự tạo có code riêng mà chưa bật thì không bao giờ được nói là đã
-bật (`LAMP_MADE_NOT_ON_TOLD=on`, #7270; tắt trừ khi được đặt, bật trong
-lamp-voice của sản phẩm; `crate::made_not_on`). Trên lamp-9adf (16/11, bản 13383) một lần tạo
+bật (#7270, luôn bật: công tắc của nó đã được bỏ; `crate::made_not_on`). Trên lamp-9adf (16/11, bản 13383) một lần tạo
 bằng giọng nói do agent của đèn viết mất khoảng bốn phút; câu đọc lại kết thúc
 bằng "It waits for you to agree before it runs any code.", và câu "Yeah." của
 người dùng đến hơn 200 s sau những lời đó, quá 120 s chờ
 (`skill_write_yes::YES_WITHIN`), khi không có cuộc trò chuyện nào đang diễn ra.
 Mô hình không được cho thấy kỹ năng nào đang chờ, không gọi gì (`calls=none`)
 và nói "The skill is on the lamp. Next time you sit at your desk, the lamp will
-read your newest email …": không có gì được bật. Khi bật công tắc, ở một dòng
+read your newest email …": không có gì được bật. Giờ đây, ở một dòng
 nghe được sau câu đọc lại như vậy, trong khi lần chờ của kỹ năng đó chưa được
 trả lời, chưa bị bỏ, chưa bị lời đồng ý lấy đi và bắt đầu không quá 15 phút
 trước (`made_not_on::TOLD_FOR`; `skill_write_yes::code_not_on`; không bao giờ
@@ -7065,7 +7064,7 @@ camera, so I can't take photos…" với `calls=none`.
   dừng ("stop it", "stop the music"), lời của chính đèn cho việc nó tự làm
   ("turn off the light", "good night", "remind me in ten minutes") hay một
   cụm của các luật vòng đầu của nó (`LAMP_MEMORY_KEEP_ASKED`,
-  `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`, `tools::skill_asked`: "light
+  yêu cầu hẹn giờ, câu hỏi về lời nhắc, `tools::skill_asked`: "light
   show", "remember that", "what reminders do I have"), chỉ gồm những từ
   được nói quanh một lời xin ("hey lamp"), hoặc không có gì của riêng kỹ
   năng bên cạnh chúng ("turn on the light", "play some music"). Không danh
