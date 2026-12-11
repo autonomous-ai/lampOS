@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { connect, createServer } from 'node:net';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { chooseLan, lanAddresses } from '../examples/twin/guard.js';
@@ -33,11 +33,6 @@ test('the page origin may be the host it was opened at only on the LAN', () => {
   assert.equal(originOk('http://localhost:8737', 8737), true);
 });
 
-const freePort = () => new Promise((resolve) => {
-  const probe = createServer();
-  probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-});
-
 // A twin is ended before the next test: SIGTERM, then SIGKILL if it has not gone in 5 s, and which one it was is said. A twin that
 // stays holds this file open until the runner's limit, with every test passed and no word of why (CI run 48522966066).
 const ended = (child) => new Promise((resolve) => {
@@ -51,8 +46,10 @@ const ended = (child) => new Promise((resolve) => {
   child.once('exit', () => { clearTimeout(late); resolve(); });
   child.kill('SIGTERM');
 });
-// Anything else left open after the last test is named too. Unreferenced: it speaks only if something else keeps this file alive.
-after(() => { setTimeout(() => process.stderr.write(`try.test: still open 20 s after the last test: ${process.getActiveResourcesInfo().join(', ')}\n`), 20_000).unref(); });
+// This file passes in about 10 s, yet CI has ended it at the runner's 60 s limit with every test passed (trains 1453, 1461). The
+// next time says which it is: the process still held (what by), or gone late. Neither line: it left in time and the runner waited.
+setTimeout(() => process.stderr.write(`try.test: still running after 45 s: ${process.getActiveResourcesInfo().join(', ')}\n`), 45_000).unref();
+process.on('exit', () => { if (process.uptime() > 30) process.stderr.write(`try.test: exiting after ${Math.round(process.uptime())} s\n`); });
 
 async function started(t, flags) {
   const folder = mkdtempSync(join(tmpdir(), 'try-test-'));
@@ -63,23 +60,18 @@ async function started(t, flags) {
   chmodSync(stub, 0o755);
   const glb = join(folder, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
-  // The port is probed free and closed, then the twin binds it: another test file can take it in between, and the twin dies with
-  // EADDRINUSE (a red Node 22 job on #6745). So the start is tried again, on a new port, when it ended with that.
-  for (let attempt = 1; ; attempt += 1) {
-    const child = spawn(process.execPath, [server, '--fake', '--port', String(await freePort()), '--glb', glb, ...flags(folder, stub)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    t.after(() => ended(child));
-    let errors = '';
-    child.stderr.on('data', (chunk) => { errors += chunk; process.stderr.write(chunk); });
-    const url = await new Promise((resolve) => {
-      let text = '';
-      child.stdout.on('data', (chunk) => { text += chunk; const found = /http:\/\/localhost:(\d+)\/\?t=(\S+)/.exec(text); if (found) resolve({ port: found[1], token: found[2] }); });
-      child.on('close', (code) => resolve({ code }));
-    });
-    if (url.port) return { ...url, folder };
-    if (attempt >= 5 || !/EADDRINUSE/.test(errors)) throw new Error(`the server ended (${url.code})`);
-  }
+  // `--port 0`: the twin binds a free port itself and prints it, so nothing can take it between.
+  const child = spawn(process.execPath, [server, '--fake', '--port', '0', '--glb', glb, ...flags(folder, stub)], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => ended(child));
+  child.stderr.on('data', (chunk) => process.stderr.write(chunk));
+  const url = await new Promise((resolve) => {
+    let text = '';
+    child.stdout.on('data', (chunk) => { text += chunk; const found = /http:\/\/localhost:(\d+)\/\?t=(\S+)/.exec(text); if (found) resolve({ port: found[1], token: found[2] }); });
+    child.on('close', (code) => resolve({ code }));
+  });
+  if (!url.port) throw new Error(`the server ended (${url.code})`);
+  return { ...url, folder };
 }
-
 
 const talk = (port, token) => new Promise((resolve, reject) => {
   const socket = new WebSocket(`ws://127.0.0.1:${port}/live?t=${token}`, { headers: { origin: `http://127.0.0.1:${port}` } });
