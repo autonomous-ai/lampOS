@@ -15,17 +15,15 @@ use std::{
 pub const FOLDER: &str = "builtin-skills";
 /// The switches the container's entrypoint gives lamp-skills: a subset of those the product's
 /// `lamp-skills.service` sets, so this is not the product's skills switch for switch.
-pub const SWITCHES: [&str; 11] = [
+pub const SWITCHES: [&str; 9] = [
     "LAMP_SKILLS_ASK=skip",
     "LAMP_SKILL_ROUTINES=on",
     "LAMP_OUTPUT_CAPS=on",
     "LAMP_LIGHT_REQUESTS=on",
     "LAMP_BODY_POSE_ASK=on",
     "LAMP_SKILL_READS=on",
-    "LAMP_SKILL_LINK_NOTE=on",
     "LAMP_PRIVATE_ROOM=on",
     "LAMP_TOLD_WHEN_ASKED=on",
-    "LAMP_GUARD_WORDS_V2=on",
     "LAMP_REQUESTED_AUDIO=on",
 ];
 
