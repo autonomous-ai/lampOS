@@ -29,6 +29,8 @@ case $cmd in
           elif [[ $body == *LAMP_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v"
           # #9941's arm: lamp-voice is the staged binary (B) and reads only LAMP_NAME_ALONE_LOOKS
           # 9941b's arm: lamp-voice reads LAMP_NAME_ALONE_LOOKS and LAMP_NAME_ALONE_GREETED (both in the read)
+          # surecall's arm: lamp-voice reads both name switches and LAMP_SURE_CALL_STANDS (all three in the read)
+          elif [[ $body == *LAMP_SURE_CALL_STANDS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_SURE_CALL_STANDS=$v"
           elif [[ $body == *LAMP_NAME_ALONE_GREETED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v"
           elif [[ $body == *LAMP_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v"
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |

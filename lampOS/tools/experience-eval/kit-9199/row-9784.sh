@@ -102,9 +102,16 @@ case ${AB_ARM:-9861} in
     AB_RUN=48735887392 AB_ART_ID=16497033165
     ART_PIN=32b1e7a9fedcf0596ba6186a064dd0f7c0a3d1c6f1c0e8d958c18dec3c5c886e
     AB_B=( "lamp-voice efc18c3b5a12dd6fb4e5e6bab11e76b354c29f0ef3f78c045e6a9681db9e23be LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # surecall (11 Dec, the Lead 17:24, Nova Sat): 10141s's tree + #10258 (a sure call with the question's first words stands,
+  # held with the look, its words beginning the line after it), branch seventh/test-surecall-on-19565; B = the two name
+  # switches + LAMP_SURE_CALL_STANDS=on. Runs on an installed 19565 with no drop; SCENES=B.
+  surecall) AB_PR=10258 AB_HEAD=5daf8963cd88426312eac23bf7ab553325dae916 AB_BUILD=19565
+    AB_RUN=48763004453 AB_ART_ID=16513481035
+    ART_PIN=496e15fbb4fc2b6f6fad5dc9bd5c5e70358a95f0d0e0813dc2922005ab7fef28
+    AB_B=( "lamp-voice 6402131db53f7438bf7ffb93d3e4590dfc7a1365747cec57249aef2cb25c7e1d LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_SURE_CALL_STANDS=on" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, surecall, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s: 19565), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s, surecall: 19565), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
