@@ -49,7 +49,9 @@ class RecordingTests(unittest.TestCase):
         self.assertNotIn("voice-canary", json.dumps(records))
         self.assertEqual(len(score.score_played([], records, 0)["lines"]), 1)
 
-    def test_c_seeds_include_skipped_chain(self):
+    def test_c_plays_every_follow_up_and_scores_its_seeds(self):
+        # Core Loop, 11 Dec (#10173): C is 12 a block by design. A seed not answered no longer skips its chain; the
+        # follow-up after a miss is a fresh call with the name, and the seeds are scored opportunities.
         records = []
         with ExitStack() as stack:
             for name in ("quiet_gap", "mark", "log"):
@@ -57,14 +59,18 @@ class RecordingTests(unittest.TestCase):
             stack.enter_context(patch.object(runner.time, "sleep"))
             stack.enter_context(patch.object(runner, "now", return_value=1000))
             stack.enter_context(patch.object(runner.scenes, "VOICES", ["voice-canary"]))
-            stack.enter_context(patch.object(runner.scenes, "FOLLOW_CHAINS", [("seed", ["follow"]), ("seed", ["follow"])]))
-            stack.enter_context(patch.object(runner, "say", side_effect=[(100, 101), (110, 111), (120, 121)]))
-            stack.enter_context(patch.object(runner, "outcome_after", side_effect=[None, (112, "lamp-voice", "played"), (122, "lamp-voice", "played")]))
-            stack.enter_context(patch.object(runner, "speech_end_after", side_effect=[113, 123]))
+            stack.enter_context(patch.object(runner.scenes, "FOLLOW_CHAINS", [("seed", ["Follow"]), ("seed", ["Follow"])]))
+            said = stack.enter_context(patch.object(runner, "say", side_effect=[(100, 101), (110, 111), (120, 121), (130, 131)]))
+            stack.enter_context(patch.object(runner, "outcome_after", side_effect=[
+                None, (112, "lamp-voice", "played"), (122, "lamp-voice", "played"), (132, "lamp-voice", "played")]))
+            stack.enter_context(patch.object(runner, "speech_end_after", side_effect=[113, 123, 133]))
             runner.play(argparse.Namespace(scenes="C", pause=3), 0, records)
-        self.assertEqual([r["role"] for r in records], ["seed", "seed", "line"])
-        self.assertEqual([r["i"] for r in records], [0, 1, 5])
-        self.assertEqual(len(score.score_played([], records, 0)["lines"]), 1)
+        self.assertEqual([r["role"] for r in records], ["seed", "line", "seed", "line"])
+        self.assertEqual([r["i"] for r in records], [0, 0, 1, 5])
+        self.assertTrue(all(r["scored"] for r in records))
+        # Chain 0's seed was missed: its follow-up is said with the name. Chain 1's was answered: as written.
+        self.assertEqual([c.args[0] for c in said.call_args_list], ["seed", "Hey Lamp, follow", "seed", "Follow"])
+        self.assertEqual(len(score.score_played([], records, 0)["lines"]), 4)
 
     def test_checkpoint_is_written_before_later_failure(self):
         with tempfile.TemporaryDirectory() as directory:

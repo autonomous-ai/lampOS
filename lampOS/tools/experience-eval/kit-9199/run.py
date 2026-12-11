@@ -366,22 +366,33 @@ def play(args, offset, plays):
             quiet_gap(last_end, offset)
             m = mark(); v = voices[(ci + 5) % len(voices)]
             t0, t1 = say(call, v)
-            record_play(plays, "C", ci, call, t0, t1, role="seed", scored=False)
+            # Core Loop, 11 Dec (#10173): the seed is scored, and every follow-up is played, so C's opportunities are
+            # 12 a block in both arms by design. Before, a seed not answered skipped its chain and a miss ended it, so
+            # an arm's own misses set C's count and the compare refused the pair (coreb: C 4 against 0, c7621472803).
+            record_play(plays, "C", ci, call, t0, t1, role="seed")
+            said_end = now()
             ev = outcome_after(m)
-            if not (ev and "played" in ev[2]):
-                log(f"C chain {ci}: the call was not answered; chain skipped"); continue
-            last_end = speech_end_after(m)
+            log(f"C{ci} seed: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}")
+            last_end = speech_end_after(m) if ev and "played" in ev[2] else None
             for fi, f in enumerate(follows):
-                if last_end is None:
-                    break
-                d = (last_end - offset + 6.0) - now()
+                if last_end is not None:
+                    # Answered: 6 s after the lamp's answer ends, inside the 20 s window, as before.
+                    d = (last_end - offset + 6.0) - now()
+                else:
+                    # After a miss there is no answer to follow on, so the follow-up is a fresh call with the
+                    # lamp's name, 9 s after the last line ended: "Hey Lamp, and what is six plus two?". Its truth is
+                    # the same answer (ANSWER_TRUTHS by index), so the miss is counted once, where it happened.
+                    f = "Hey Lamp, " + f[0].lower() + f[1:]
+                    d = (said_end + 9.0) - now()
                 if d > 0:
                     time.sleep(d)
                 m = mark()
                 t0, t1 = say(f, v)
                 record_play(plays, "C", ci * 5 + fi, f, t0, t1)
+                said_end = now()
                 ev = outcome_after(m)
-                log(f"C{ci}.{fi}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}")
+                log(f"C{ci}.{fi}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}"
+                    f"{' (named: the line before was not answered)' if last_end is None else ''}")
                 last_end = speech_end_after(m) if ev and "played" in ev[2] else None
     reminder = {}
     if "D" in want:

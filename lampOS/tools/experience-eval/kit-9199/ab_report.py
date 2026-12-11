@@ -30,6 +30,10 @@ BLOCK = re.compile(r"^(\w+)-ab-([AB])(\d+)-\d{8}-\d{4}\.json$")
 SCENE_ROWS = (("A", "calls_answered"), ("B", "call_then_pause_answered"), ("C", "follow_ups_answered"),
               ("E", "room_questions_answered"), ("D", "room_talk"), ("F", "recall_questions_answered"),
               ("G", "room_line_after_call"))
+# The voice lane's rows (#9784 c7537861290, the 9 Dec split; #10173's goal, at most 25.0 a scene-hour): the scorer's
+# known counts of these rows over the arm's exposure. A superset of the 9 Dec lane, which matched causes line by line:
+# a name-alone reply over the question (goal 2's lane) is also counted as speaking over a person here.
+VOICE_LANE = ("calls_not_answered", "speaking_over_person", "unprompted_room_answers")
 IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines", "name_alone_looked", "name_carried", "name_joined", "name_one_face_not_joined", "reminder_fixed")
 
 
@@ -127,11 +131,12 @@ def recall_times(result, events):
 
 
 def arm_summary(items):
-    out = {"blocks": [], "rows": {}, "scenes": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
+    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "implicit": dict.fromkeys(IMPLICIT, 0),
            "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
            "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
         out["blocks"].append(label)
+        out["exposure_s"] += result["bad_moments"].get("exposure_s") or 0
         for name, row in result["bad_moments"]["rows"].items():
             r = out["rows"].setdefault(name, {"known": 0, "unknown": 0})
             r["known"] += row["known_count"]
@@ -160,7 +165,24 @@ def arm_summary(items):
     for k in ("first_audio_ms", "ace_latency_s", "perk_up_s", "held_ms", "recall_first_s", "recall_real_s"):
         xs = out.pop(k)
         out[k] = {"n": len(xs), "p50": pct(xs, .5), "p90": pct(xs, .9)}
+    out["rates"] = rates(out["rows"], out["exposure_s"])
     return out
+
+
+def rates(rows, exposure_s):
+    """Known bad moments per scene-hour (the scorer's exposure), every row and the voice lane's, with the most the
+    unknowns could add: the number #10173 reports against 25.0 whether or not the compare can give a verdict
+    (Core Loop, 11 Dec: coreb's compare was undefined, c7621472803). None without exposure."""
+    hours = exposure_s / 3600
+    if hours <= 0:
+        return None
+    per = lambda n: round(n / hours, 2)
+    lane = [rows.get(k, {"known": 0, "unknown": 0}) for k in VOICE_LANE]
+    known, unknown = sum(r["known"] for r in lane), sum(r["unknown"] for r in lane)
+    total = sum(r["known"] for r in rows.values())
+    return {"scene_hours": round(hours, 3), "rows": {k: per(r["known"]) for k, r in rows.items()},
+            "all_known": per(total), "voice_lane": {"known": known, "unknown": unknown, "per_hour": per(known),
+                                                    "per_hour_at_most": per(known + unknown)}}
 
 
 def report(folder):
@@ -195,6 +217,14 @@ def text(r):
         a = r[arm]
         lines.append(f"arm {arm} blocks {' '.join(a['blocks']) or 'none'}")
         lines += [f"  bad {name:<26} known {v['known']}, unknown {v['unknown']}" for name, v in a["rows"].items()]
+        rt = a.get("rates")
+        if rt:
+            vl = rt["voice_lane"]
+            lines.append(f"  per scene-hour ({rt['scene_hours']} scene-h): all rows known {rt['all_known']}; voice lane"
+                         f" ({' + '.join(VOICE_LANE)}) known {vl['known']} = {vl['per_hour']}/h, with its {vl['unknown']}"
+                         f" unknown at most {vl['per_hour_at_most']}/h")
+        else:
+            lines.append("  per scene-hour: no exposure")
         lines += [f"  scene {s}: answered {v['ok']}/{v['n']}, late {v['late']}, held {v['held']}, not heard {v['not_heard']},"
                   f" unknown {v['unknown']}" for s, v in a["scenes"].items() if s not in ("F", "G") or v["n"]]
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))

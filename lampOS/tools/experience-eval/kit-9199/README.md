@@ -23,6 +23,18 @@ establish ownership boundaries. A `.plays.json` checkpoint is replaced after eac
 record, and the complete playback JSON is saved before scoring. A scoring or
 restoration failure therefore does not erase already recorded times.
 
+Scene C (Core Loop, 11 Dec, #10173) is 12 scored lines a block in every arm: the
+2 seeds are scored, and every follow-up is played. One answered is followed 6 s
+after the lamp's answer ends, as before; one after a miss is said as a fresh call
+with the name ("Hey Lamp, and what is six plus two?"), 9 s after the line before
+it ended, with the same truth. Before, a seed not answered skipped its chain and
+a miss ended it, so an arm's own misses set C's count and `compare` refused the
+pair as `unmatched_opportunities` (coreb on lamp-dbda: C 4 against 0). `compare`
+is unchanged. `ab_report.py` also prints each arm's known bad moments per
+scene-hour (the scorer's exposure), every row's and the voice lane's
+(`calls_not_answered + speaking_over_person + unprompted_room_answers`, with the
+most its unknowns could add), whether or not the compare gives a verdict.
+
 Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned
 by at most one utterance, using its validated start diagnostic in the half-open
