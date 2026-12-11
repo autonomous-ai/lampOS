@@ -2,7 +2,9 @@
 
 ## How we work, every team (the product owner, 11 Dec 2026)
 
-This comes first and overrides anything below that says otherwise. It holds
+This comes first and overrides anything below that says otherwise.
+Where this guide says "the first builder" or "Team Lead", read **the PM** (`builders/pm.md`, pane
+`lampos-pm`). It holds
 for every team (voice, memory and the core loop, the laptop team, setup,
 vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 
