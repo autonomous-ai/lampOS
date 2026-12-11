@@ -468,7 +468,7 @@ of each, and its kind and period as a declaration, are in
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
 | `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `LAMP_BUS=on` and `LAMP_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
-| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file | latched | Eyes | Up to about 15 a second, the camera's own rate (10 in the product) |
+| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for a look's picture with `LAMP_LOOK_FROM_TOPIC=on` (off unless set; subscriber `voice_look`, [second-voice.md](second-voice.md), #10152) | latched | Eyes | Up to about 15 a second, the camera's own rate (10 in the product) |
 | `body/joint_states` | Each joint: where it is, how fast, how loaded (ROS's `JointState`) | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |

@@ -8481,6 +8481,69 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
     after a call with no face, a colleague's face taken by the fallback
     keeps none of their desk questions.
     Not yet tried on a lamp.
+- **A look's picture from `camera/image`** (`LAMP_LOOK_FROM_TOPIC=on`, off
+  unless set; #10152: the eyes own the camera and say each frame on
+  `camera/image`, and every other program takes its pictures from that
+  topic). Code: `look_topic.rs`, `body_link::EyesLink::look_full`,
+  `sight::{arguments_from_environment, full_look_file}`. With it on, a look
+  is always a full look (`sight::look_full_on`), whatever `LAMP_LOOK_FULL`,
+  `LAMP_EYES_LOOK_FILE` or `LAMP_EYES_FULL_LOOK_FILE` say; the coordinator
+  never sends the eyes `{"look_full":ID}` and the worker is started with
+  `--eyes-look /run/lampos-voice/look.jpg --eyes-look-full` and never
+  `--eyes-sight`, so the voice reads neither the eyes' sight file nor their
+  look file. As the coordinator asks for the still (`ask_for_still`, at the
+  same moments as before), a thread of the voice's (`look_topic::TopicLook`,
+  subscribed to `camera/image` as `voice_look` from the start) waits for the
+  head as the eyes wait for it (`lamp_msgs::head_settle`, `body/joint_states`
+  read every 50 ms; no body on the bus, no wait) and keeps the first frame
+  **captured** after the head settled, as the camera made it (1280 by 960
+  MJPEG on the product, never decoded or encoded), marked with the ask's id
+  (`look_topic::tagged`, as the eyes mark theirs) in
+  `/run/lampos-voice/look.jpg` (0600; its time set to the frame's capture).
+  A frame is passed over, and the next one tried, unless: its message's
+  source is `eyes`, it has not expired, `ImageRef::check` passes, its
+  `encoding` is `jpeg` and its path is `/run/lampos-eyes/camera.jpg`; it
+  was captured after the ask, after the head settled and after the camera
+  was last permitted; it is no more than 1 s old when handled (a stale
+  frame is refused); and the file, opened without following a link and
+  without waiting, is a regular file of at most 184 KiB less 64 bytes
+  whose JPEG header says the width and height its message says. Every
+  rule after that is the look's as before: the coordinator waits for the
+  still with its own id at most 2.6 s (`sight::STILL_WAIT`; it reads only
+  the file's first 128 bytes for the id, `sight::file_still_id`), a look
+  without it goes with the no-look note ("the eye was shut", never "Let me
+  look." and then silence), and the worker reads it with a full look's
+  bounds (15 s from its capture, 184 KiB). The keeper gives a look up
+  2.5 s after its ask (`head_settle::GIVE_UP_US`, as the eyes do). The
+  camera's permission is the eyes' (`EyesLink::permit`): a no (a mute, a
+  privacy close, a ridden gap, the voice's end) drops the look waiting and
+  removes the still at once, before the eyes hear it; the still is also
+  removed 15 s after it was kept, at the keeper's start (the runtime folder
+  is kept across restarts) and at its end. A side asked (`LAMP_LOOK_FULL_SIDE`,
+  a skill's `look = { side = N }`, #941) is not made: the frame is the
+  camera's own size, and the journal says so. With the bus not readable the
+  journal says so once and a look has no picture; the eyes are still never
+  asked. Journal, numbers only: `a look's picture from camera/image: W by
+  H, N bytes, the head waited for M ms, captured K ms after the ask and J
+  ms old when kept[, P passed over first]`, or `no look's picture from
+  camera/image for the ask ID: no frame in time (…; P passed over, the
+  last WHY)`. **Timing** (CLAUDE.md rule 7): before, the eyes took the
+  next frame they read after the head settled, then shrank it to 1024
+  across and encoded it to fit 64 KiB before writing it; now the still is
+  the next frame captured after the settle (the topic's frames come every
+  66–100 ms, 10 a second on the product's camera, so 0–100 ms after the
+  settle, plus up to 50 ms for the head's reading, as the eyes'), with no
+  decode or encode, one file read and one write of about 129 KB in memory.
+  The picture sent is the camera's own frame, about twice the bytes of the
+  eyes' still (about 129 KB against at most 64 KiB), which the chat's
+  upload carries. Not shown on a lamp: host tests only
+  (`look_topic::tests::*`: the first frame captured after the head settled
+  and none before; no body, no wait; each check passing a frame over for
+  the next; a no dropping the look and its still; given up at 2.5 s, and
+  removed after 15 s; a still left from before removed; and a real bus
+  root, the frames said by a publisher as the eyes', the still kept with
+  the ask's id). Owed before it goes on: the look set's scoring run on a
+  lamp with it on (switches.md).
 - **The look by its own call.** In the product's voice unit, take a look's
   switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
   `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,
@@ -10654,7 +10717,9 @@ Reported by the builders:
   newest picture with its words, as an OpenAI image part (a JPEG `data:`
   URL) to this route's `llm_base_url` (the company relay and the model
   behind it, not Gemini; Google's Gemini API with `LAMP_SECOND_CHAT=gemini`), read from `LAMP_EYES_LOOK_FILE` with the Live route's bounds (1 s
-  and 64 KiB; with `LAMP_LOOK_FULL`, a full look's still and 184 KiB). The
+  and 64 KiB; with `LAMP_LOOK_FULL`, a full look's still and 184 KiB; with
+  `LAMP_LOOK_FROM_TOPIC`, the voice's own still from `camera/image` with a
+  full look's bounds, "A look's picture from `camera/image`" above). The
   picture goes in that turn's first chat round only, never into a round
   after a tool, the thread or a later turn; a picture the chat refuses is
   asked once more with the no-look note, within the look's 5 s bound.
