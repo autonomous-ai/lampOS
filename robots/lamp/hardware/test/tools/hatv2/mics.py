@@ -10,6 +10,12 @@
 #   interface on the same USB device) nor the DAC (lamp_dac), whatever its make (so far the Jieli
 #   4c4a:4155, device_micro2). Without one it is the DAC's own input. Mic 1 is the DAC's input (the
 #   analog mic on CN1) when it has one that hears anything and mic 2 is not on it, else the onboard codec.
+# - basic variant with an analog mic on the onboard codec and no USB mic (lamp-776b, 10 Dec 2026): both
+#   mics are the codec, set to its analog input at PGA 10, and hatv2-setup.sh shares it between them.
+#   Only where /home/orangepi/ANALOG_MIC_OK says the lamp is built so: a USB mic that is loose or dead
+#   looks just the same, and the lamp would pass with its voice on the room's mic. Without that file the
+#   run fails and says what the codec hears. A codec input with nothing plugged in hisses too (776b:
+#   -79 dBFS, and -55 in a quiet room once its mic was in), so it must hear ANALOG_FLOOR or more.
 #
 # Each is heard for 2 s, only its level kept. A live mic's samples always move: one that gives no audio
 # or a flat line (peak to peak under 4 steps of 65536, twice) is dead. lamp-voice and lamp-ears hold the mics, so
@@ -24,6 +30,8 @@ SYSFS = os.environ.get("SYSFS", "/sys/class/sound")
 SYSTEMCTL = os.environ.get("SYSTEMCTL", "systemctl")
 ONBOARD, DAC, LITE = "sndi2s4", "lamp_dac", "Lite"
 SECONDS, RATE, FLAT = 2, 16000, 4
+ANALOG_OK = os.environ.get("ANALOG_OK", "/home/orangepi/ANALOG_MIC_OK")
+ANALOG_FLOOR = -70    # dBFS
 
 
 def read(path):
@@ -63,8 +71,15 @@ def listen(card):
     return None, why
 
 
-def pick(found, hear=listen):
-    """((mic 1's card, what it is), (mic 2's card, what it is)), or SystemExit with the reason."""
+def analog_input():
+    """The onboard codec on its analog input at PGA 10, as lamp-776b's mic was heard (10 Dec 2026)."""
+    for control, value in (("ADC MUX", "AMIC"), ("ADCL PGA", "10"), ("ADCR PGA", "10")):
+        subprocess.run(["amixer", "-q", "-c", ONBOARD, "sset", control, value], check=False, capture_output=True)
+
+
+def pick(found, hear=listen, analog_ok=False, analog=analog_input, dac_lost=False):
+    """((mic 1's card, what it is), (mic 2's card, what it is)), or SystemExit with the reason.
+    analog_ok: the lamp is built with no USB mic. dac_lost: the DAC had an input before it dropped off USB."""
     def label(card):
         c = found[card]
         return f"{c['name'] or card} {c['usbid']}".strip() if c["usbid"] else f"the onboard codec {card}"
@@ -83,7 +98,19 @@ def pick(found, hear=listen):
             raise SystemExit("more than one USB mic that could be mic 2 (voice): " + ", ".join(map(label, usb)))
         dac_in = DAC in found and found[DAC]["records"]
         if not usb and not dac_in:
-            raise SystemExit("no mic 2 (voice): no USB mic, and the DAC has no input")
+            none = "no mic 2 (voice): no USB mic, and the DAC " + (
+                "lost its input when it dropped off USB" if dac_lost else "has no input")
+            if ONBOARD not in found:
+                raise SystemExit(none)
+            analog()
+            level, why = hear(ONBOARD)
+            what = "the onboard codec's analog input: " + (why or f"{level:.0f} dBFS")
+            if why or level < ANALOG_FLOOR:
+                raise SystemExit(f"{none}; nothing heard on {what}")
+            if not analog_ok:
+                raise SystemExit(f"{none}; a mic is heard on {what}. Built with no USB mic? touch {ANALOG_OK} and run again")
+            said = f"analog on the onboard codec, no USB mic, card {ONBOARD}, {level:.0f} dBFS"
+            return (ONBOARD, said), (ONBOARD, said)
         two = usb[0] if usb else DAC
     said2 = heard("mic 2 (voice)", two)
     if LITE not in found and two != DAC and dac_in and hear(DAC)[1] is None:
@@ -101,7 +128,7 @@ def main():
     for u in held:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
     try:
-        one, two = pick(cards())
+        one, two = pick(cards(), analog_ok=os.path.exists(ANALOG_OK), dac_lost=os.environ.get("DAC_LOST") == "yes")
     finally:
         for u in reversed(held):
             subprocess.run([SYSTEMCTL, "start", u], check=False)
