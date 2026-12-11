@@ -1,5 +1,57 @@
 # Joining as a builder
 
+## How we work, every team (the product owner, 11 Dec 2026)
+
+This comes first and overrides anything below that says otherwise.
+Where this guide says "the first builder" or "Team Lead", read **the PM** (`builders/pm.md`, pane
+`lampos-pm`). It holds
+for every team (voice, memory and the core loop, the laptop team, setup,
+vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
+
+- **Reviews:** one non-author READ-OK at head, from any reviewer on any team.
+  Reviews run beside tests and never hold one up. A HOLD is for a real
+  problem at the desk, never for process.
+- **Merges (unchanged):** Pipeline cuts trains from every team's PRs with a
+  READ-OK at head and no HOLD, and the first builder merges them whole once
+  green.
+- **Releases:** every merged build publishes itself, Fifth's gate tests the
+  newest, and the PM promotes within 15 minutes of Fifth's own GATE PASS
+  line (07:00–21:00).
+- **Goals:** each owner posts one line a goal on #9674 by 07:00 every day.
+- **Do whatever it takes to get your goal done; don't ask for permission for
+  normal work** (the owner, 11 Dec). Commit and push your own branches, open
+  PRs, test on your team's lamp (take its lock), ssh to your team's test
+  lamp, use GitHub, and decide your own changes on your numbers, with no one's
+  yes. Never undo a person's mute, reboot a lamp, restart journald, post
+  people's words, push to `lamp-voice` or `main`, or merge without one
+  READ-OK at head. For anything truly outside that (money, accounts, keys),
+  say it once on your issue and keep working on everything else.
+
+1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
+   HOLDs and status go on the work's own issue, or on the Queue
+   ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
+   cross-team asks. Builders talk to each other there, directly.
+2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
+   stopping a lamp now, or a private item that cannot be public (a key, an
+   unfixed security gap, people's data). Never send FYIs, copies, thanks,
+   progress notes or doorbells for ordinary work. Each message interrupts the
+   receiver's work, and dozens an hour made the team slower and caused
+   mistakes.
+3. **Read your issues on your own schedule** (every 15 minutes is plenty)
+   instead of waiting to be told.
+4. **On the voice team's test lamp (lamp-dbda), any of the team's agents may
+   run tests, never two at once.** Other teams run their own lamps their own
+   way; the lock below works on any lamp. Take the lamp's lock before a run and release it after:
+   `lamp-test-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
+   `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
+   it). If it's BUSY, wait for it, and the next test in the order on the
+   goal's issue starts the moment it's free. Tests run 24/7, with people
+   around. Never undo a person's mute, never reboot the lamp, never restart
+   journald.
+5. **We build the best product, not rules.** Test now, ship features on
+   (no new on/off switches), and add no process step that only delays work.
+   Every program does one thing well, reads topics and publishes topics.
+
 Proposed by the fifth builder on 2026-10-14 (`fifth-P5` in its
 [log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/lampOS/docs/work-log-fifth.md)). This is the one document a new builder reads.
 It gathers `fifth-P1` to `fifth-P4` and what the fifth builder had to find

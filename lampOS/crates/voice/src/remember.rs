@@ -8416,22 +8416,19 @@ fn is_kept_out(request: u64) -> bool {
 
 /// Requests carried as a known person's conversation going on
 /// (`LAMP_CONVERSATION_CARRIES`), each with that person, with
-/// `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]). The newest
+/// ([`carried_line`]). The newest
 /// [`GAP_HELD_MOST`].
 static CARRIED: Mutex<VecDeque<(u64, String)>> = Mutex::new(VecDeque::new());
 
-/// With `on` (`LAMP_CARRIED_LINES_KEEP_TALK`): request `request` was carried
+/// Request `request` was carried
 /// as `person`'s conversation going on (`ScopeLease::carried_for`). Its
 /// exchange stays out of the journal, as every carried line's does; at its
 /// end it keeps the writer's conversation of that same person going
 /// ([`DaysJob::Touch`]), so a talk of carried lines longer than the idle
 /// gap is not cut in two and its earlier piece dropped (lamp-06c1, 5 Nov:
 /// about 97 s of carried lines, and the person's conversation idled out
-/// while they were still talking). Never stored as theirs. Off, nothing.
-pub fn carried_line(request: u64, person: &str, on: bool) {
-    if !on {
-        return;
-    }
+/// while they were still talking). Never stored as theirs.
+pub fn carried_line(request: u64, person: &str) {
     if let Ok(mut carried) = CARRIED.lock() {
         if carried.iter().any(|(was, _)| *was == request) {
             return;
@@ -42176,12 +42173,12 @@ mod tests {
         assert_eq!(Stopped::SourceGone.as_str(), "source_gone");
     }
 
-    /// `LAMP_CARRIED_LINES_KEEP_TALK`: a line carried as a person's
-    /// conversation, its exchange kept out of the journal, is handed on as a
-    /// touch of that person's talk; off, one now another's (narrowed), or
-    /// held only by a face's gap, nothing.
+    /// A line carried as a person's conversation, its exchange kept out of
+    /// the journal, is handed on as a touch of that person's talk; one not
+    /// carried, one now another's (narrowed), or held only by a face's gap,
+    /// nothing.
     #[test]
-    fn a_carried_line_touches_its_persons_talk_only_with_the_switch() {
+    fn a_carried_line_touches_its_persons_talk() {
         const OLIVIA: &str = "p-b2471d941bf88836";
         let first = u64::MAX - 5_385_000;
         let exchange = |request: u64, whose: Option<&str>| crate::thread::FinishedExchange {
@@ -42194,9 +42191,8 @@ mod tests {
         for request in first..first + 4 {
             held_by_gap(request);
         }
-        carried_line(first, OLIVIA, true);
-        carried_line(first + 1, OLIVIA, false);
-        carried_line(first + 2, OLIVIA, true);
+        carried_line(first, OLIVIA);
+        carried_line(first + 2, OLIVIA);
         let (jobs, work) = sync_channel(8);
         let client = held_test_client(jobs);
         hand_on_days(
@@ -42217,32 +42213,6 @@ mod tests {
             })
             .collect();
         assert_eq!(touched, [Some(OLIVIA.to_owned())]);
-    }
-
-    /// `LAMP_CARRIED_LINES_KEEP_TALK` from the environment (Thirteen's P3
-    /// on #5433): off unset or for anything but exactly `on`.
-    #[test]
-    fn carried_lines_keep_talk_is_on_only_for_exactly_on() {
-        use crate::second_provider::{
-            CARRIED_LINES_KEEP_TALK_ENVIRONMENT, carried_lines_keep_talk_from,
-        };
-        let given = |value: Option<&'static str>| {
-            move |name: &str| {
-                assert_eq!(name, CARRIED_LINES_KEEP_TALK_ENVIRONMENT);
-                value.map(str::to_owned)
-            }
-        };
-        assert!(carried_lines_keep_talk_from(given(Some("on"))));
-        for value in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("On"),
-            Some("1"),
-            Some("on "),
-        ] {
-            assert!(!carried_lines_keep_talk_from(given(value)), "{value:?}");
-        }
     }
 
     /// Two lines of a person's 80 s apart, a carried line of theirs 40 s

@@ -717,9 +717,22 @@ one is chosen) and kept in the thread as the lamp's:
   at a time, so the line's words are every result's in order, an interim
   that only grows the one before standing in its place
   (`second_provider::add_line_words`), never the last segment alone: "Wait,
-  not that one." then "Okay." is no answer (Heron's P2 on #6992). Any other
-  words on the way, or with no answer awaited, are thrown away as before,
-  and the journal counts all the line's words: "its final words came back
+  not that one." then "Okay." is no answer (Heron's P2 on #6992).
+- **A call whose final came back empty** (#9697, lamp-dbda, 11 Dec: in an
+  office of people talking, 9 lines lamp-name heard called had their final
+  words come back empty and were held silent, against 2 answered). A line
+  lamp-name heard called at its start keeps its words on the way, whatever
+  they are, and is judged on them as on any words: the person said "Hey
+  Lamp", and words a little off are better than no answer. "At its start"
+  is a hearing from 1.5 s before the line began (`attention::NAME_BEFORE_US`)
+  to 2.5 s after (`attention::HEY_AT_THE_START_US`, the reach of "Hey Lamp"),
+  at `called::LEAST_SCORE` or more, of a line begun clear of the lamp's
+  voice and its echo tail (`second_provider::called_at_its_start`; the
+  journal: "its final words came back empty; its N words on the way go to
+  it: lamp-name heard it called at its start at S (#9697)"). A name heard
+  later in the line is no call for this. Any other words on the way, or
+  with no answer awaited and no such call, are thrown away as before, and
+  the journal counts all the line's words: "its final words came back
   empty; its N words on the way are thrown away (#6840)". For a line in the
   clear, the words on the way are read only with
   `LAMP_SECOND_UNFINISHED_WAIT` on; without it, nothing changes. The

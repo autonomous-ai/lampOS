@@ -503,6 +503,11 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::Voiced {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
@@ -651,6 +656,7 @@ impl FixtureProvider {
             }
             // A note beside the request: the fixture has no model to tell.
             ProviderInput::Called { .. }
+            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }

@@ -1,0 +1,28 @@
+7 Dec agent preference: numeric loss-class audit
+
+Scope: 200 planned host-typed pairs, two AI judges; provisional/unblinded proxy. No human or physical preference claim. Original 167 complete, 13 errors and 20 unrun Lamp outcomes remain.
+
+kind | Lamp consensus win | comparator consensus win | consensus tie | consensus neither | disagreement
+facts | 7 | 17 | 9 | 0 | 7
+context | 1 | 23 | 16 | 0 | 0
+uncertainty | 9 | 19 | 7 | 2 | 3
+tools | 2 | 13 | 2 | 21 | 2
+social | 5 | 19 | 9 | 2 | 5
+total | 24 | 91 | 43 | 25 | 17
+
+176 nonwins are not 176 losses. The 91 consensus comparator wins include 80 completed Lamp answers and 11 failed answers. The published 81 any-judge tie/neither cases overlap 13 of 17 disagreements; the table above uses disjoint classes.
+
+Existing overlapping answer-reason classes, restricted to the 91 consensus losses:
+class | facts | context | uncertainty | tools | social | total
+extra_length | 15 | 8 | 13 | 8 | 10 | 54
+missing_requested_form | 0 | 0 | 0 | 0 | 2 | 2
+disputed_reference | 7 | 0 | 5 | 0 | 0 | 12
+unsupported_capability_or_state | 0 | 0 | 0 | 11 | 3 | 14
+claims_supplied_information_missing | 0 | 6 | 4 | 0 | 0 | 10
+other_wrong_or_missing_answer | 5 | 4 | 2 | 2 | 3 | 16
+
+These are the previously published manual tags for Lamp-answer explanations, intersected with pair outcomes. They are not newly coded pair-choice reasons or proven causes. Classes overlap; 71 losses have a tag, 20 have none (9 completed, 11 failed). No missing reason was invented. No prompt, response or free-text judge explanation is reproduced.
+
+Selected prospective change: v13-request-complete-stop, one sentence changed from retained v9 to target extra_length. This is the largest observed class (54/91 consensus losses), so it is the next hypothesis to test; it is not an estimated recoverable-win count. The historical run predates v9, which already includes brevity rules. Incremental benefit over v9 is unknown. Accuracy, requested detail, format and necessary context remain required.
+
+CANDIDATE.json binds the exact v9 and v13 files. v13 is an unrun proposal for Thursday, not a substituted v12 run, retained winner or cleared panel treatment. The active v12 and owner inventory are unchanged. Fresh prospective comparison and masking/latency gates must pass before retention; collection and panel release gates remain.

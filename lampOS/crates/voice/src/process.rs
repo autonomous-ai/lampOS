@@ -3616,11 +3616,8 @@ fn second_route_worker_environment(
         crate::language::FILE_ENVIRONMENT,
         // The region file (#6414): a lamp in China waits longer for a first round.
         crate::second_provider::REGION_FILE_ENVIRONMENT,
-        crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT,
         crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
-        crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT,
         // A line said_to_me held is no reply to the lamp's news (#8383).
-        crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT,
         crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
         // A call is "Hey Lamp" at a line's start (the product owner, 26 Nov).
         crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
@@ -3648,24 +3645,19 @@ fn second_route_worker_environment(
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
-        crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
         crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
         // first rule, 25 Nov 2026).
-        crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT,
         // "Mom, …" is said to a mother, not a call (26 Nov 2026).
         crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
         // A sure start past a word said to a person, the same rule.
-        crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT,
         crate::second_provider::NAME_STAYS_ENVIRONMENT,
         // A repeat of the line before's end is no call by its text (#3923).
         crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
         // "One," as the lamp's name, and a retry no reply (#4710).
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
-        crate::second_provider::NAME_START_USUAL_ENVIRONMENT,
         // The conversation's windows measured to a line's start (#4594).
-        crate::second_provider::WINDOW_FROM_START_ENVIRONMENT,
         crate::local_time::PLACE_ENVIRONMENT,
         crate::second_provider::net::weather::ENVIRONMENT,
         // The weather's second lookup of a name that won't open (#7593).
@@ -3682,11 +3674,9 @@ fn second_route_worker_environment(
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
-        crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
         lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
-        crate::second_provider::NAME_AS_A_SENTENCE_ENVIRONMENT,
         // A wordless call only on a sure hearing (#5385).
         crate::second_provider::wordless_call::ENVIRONMENT,
         // A plain light or volume ask done at the usage limit (#7346).
@@ -3728,8 +3718,6 @@ fn second_route_worker_environment(
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
-        crate::second_provider::FACE_NAME_ENVIRONMENT,
-        crate::second_provider::STT_WARM_ENVIRONMENT,
         // Read by the speech-to-text stream in this worker (#2527): without
         // it here the worker never saw the switch (lamp-c0a4's A/B).
         crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT,
@@ -3751,14 +3739,12 @@ fn second_route_worker_environment(
         crate::second_provider::RELAY_ROUTES_ENVIRONMENT,
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
-        crate::second_provider::STEADY_FIRST_ENVIRONMENT,
         crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
         crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
-        crate::second_provider::SAID_ONCE_ENVIRONMENT,
         crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
@@ -3785,7 +3771,6 @@ fn second_route_worker_environment(
         crate::second_provider::RECALL_LINE_ENVIRONMENT,
         // A plain due reminder said as a fixed line (#9784).
         crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
-        crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
         // A light or volume turn answered with the call's own line (#2877).
         crate::second_provider::SHORT_DONE_ENVIRONMENT,
         // An empty answer to a line said by name asked again (#3704).
@@ -3872,38 +3857,21 @@ fn second_route_worker_environment(
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
         crate::same_voice::CALLER_ONLY_ENVIRONMENT,
-        crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
         crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
         crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
         crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
         crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // The face last named, the same track alone in view, carries (C63(b)).
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT,
-        // A carried line read and kept as its person's (9 Nov, #5842).
-        crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT,
         // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
-        crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
-        crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
-        // An earlier turn's calls told with its words (lamp build 9699).
-        crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
-        // The exchanges a stored running note holds told in it alone (#6218).
-        crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT,
-        // A recent exchange told once, as history, not again (#6218).
-        crate::second_provider::HISTORY_SAID_ONCE_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
-        crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
         // A narrowed line named for its reply by the one-face count (5 Nov).
-        crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
         // A quiet keep theirs on their one face in view, no mouth (17 Nov).
         crate::keep_quietly::ONE_FACE_ENVIRONMENT,
         // A one-face forget or correction runs on the yes, no mouth (#8570).
@@ -3929,8 +3897,6 @@ fn second_route_worker_environment(
         // conversation (#3945).
         crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
         // Inside a live back-and-forth the doubt goes to the person (#7332).
-        crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
-        crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT,
         // With no face seen, the caller's follow-up only in their own voice.
         crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
         // Held desk talk makes a busy room (#7332).
@@ -4253,10 +4219,7 @@ mod tests {
     #[test]
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
-            crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT,
             crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
-            crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT,
-            crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT,
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
@@ -4271,26 +4234,19 @@ mod tests {
             crate::name_bright::QUIET_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
-            crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
-            crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT,
             crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
-            crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT,
             crate::second_provider::NAME_STAYS_ENVIRONMENT,
             crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
-            crate::second_provider::NAME_START_USUAL_ENVIRONMENT,
-            crate::second_provider::WINDOW_FROM_START_ENVIRONMENT,
             crate::second_provider::net::key_terms::ENVIRONMENT,
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
-            crate::second_provider::STEADY_FIRST_ENVIRONMENT,
             crate::second_provider::MEMORY_FIRST_ENVIRONMENT,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
-            crate::second_provider::SAID_ONCE_ENVIRONMENT,
             crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::keep_at_once::ENVIRONMENT,
@@ -4305,7 +4261,6 @@ mod tests {
             crate::second_provider::CHECKING_LINE_ENVIRONMENT,
             crate::second_provider::RECALL_LINE_ENVIRONMENT,
             crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT,
-            crate::second_provider::SPEECH_TAGS_ENVIRONMENT,
             crate::second_provider::SHORT_DONE_ENVIRONMENT,
             crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT,
             crate::cut_in_wordless::ENVIRONMENT,
@@ -4358,10 +4313,8 @@ mod tests {
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
-            crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
-            crate::second_provider::NAME_AS_A_SENTENCE_ENVIRONMENT,
             crate::second_provider::wordless_call::ENVIRONMENT,
             crate::second_provider::limit_local::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -4383,28 +4336,14 @@ mod tests {
             crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
-            crate::second_provider::FACE_NAME_ENVIRONMENT,
-            crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
             crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT,
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT,
-            crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT,
-            crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT,
-            crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT,
-            crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT,
-            crate::second_provider::HISTORY_SAID_ONCE_ENVIRONMENT,
             crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT,
-            crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT,
-            crate::second_provider::NAME_ONE_FACE_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -4417,8 +4356,6 @@ mod tests {
             crate::look_first::ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
-            crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT,
-            crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT,
             crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
             crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
@@ -5819,10 +5756,7 @@ mod tests {
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
-                    || name == crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT
                     || name == crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT
-                    || name == crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT
-                    || name == crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
@@ -5837,18 +5771,12 @@ mod tests {
                     || name == crate::name_bright::QUIET_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
-                    || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
-                    || name == crate::second_provider::NAME_GREETED_STAND_IN_ENVIRONMENT
                     || name == crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT
-                    || name == crate::second_provider::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT
                     || name == crate::second_provider::NAME_STAYS_ENVIRONMENT
                     || name == crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
-                    || name == crate::second_provider::NAME_START_USUAL_ENVIRONMENT
-                    || name == crate::second_provider::WINDOW_FROM_START_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
-                    || name == crate::second_provider::STT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::PAUSE_CHAT_ENVIRONMENT
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
@@ -5861,13 +5789,11 @@ mod tests {
                     || name == crate::second_provider::SPEECH_SOCKET_ENVIRONMENT
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == crate::second_provider::STEADY_FIRST_ENVIRONMENT
                     || name == crate::second_provider::MEMORY_FIRST_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
-                    || name == crate::second_provider::SAID_ONCE_ENVIRONMENT
                     || name == crate::second_provider::SAY_WITH_CALL_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::keep_at_once::ENVIRONMENT
@@ -5882,7 +5808,6 @@ mod tests {
                     || name == crate::second_provider::CHECKING_LINE_ENVIRONMENT
                     || name == crate::second_provider::RECALL_LINE_ENVIRONMENT
                     || name == crate::second_provider::REMINDER_SAID_FIXED_ENVIRONMENT
-                    || name == crate::second_provider::SPEECH_TAGS_ENVIRONMENT
                     || name == crate::second_provider::SHORT_DONE_ENVIRONMENT
                     || name == crate::second_provider::NO_WORDS_AGAIN_ENVIRONMENT
                     || name == crate::cut_in_wordless::ENVIRONMENT
@@ -5938,10 +5863,8 @@ mod tests {
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
-                    || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
-                    || name == crate::second_provider::NAME_AS_A_SENTENCE_ENVIRONMENT
                     || name == crate::second_provider::wordless_call::ENVIRONMENT
                     || name == crate::second_provider::limit_local::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
@@ -5961,28 +5884,14 @@ mod tests {
                     || name == crate::remember::unplaced_no_ask::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
-                    || name == crate::second_provider::FACE_NAME_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_SEEN_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIED_SAVES_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIED_MEMORY_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT
-                    || name == crate::second_provider::CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT
-                    || name == crate::second_provider::CARRIED_LINES_KEEP_TALK_ENVIRONMENT
-                    || name == crate::second_provider::HISTORY_KEEPS_CALLS_ENVIRONMENT
-                    || name == crate::second_provider::HISTORY_AFTER_NOTE_ENVIRONMENT
-                    || name == crate::second_provider::HISTORY_SAID_ONCE_ENVIRONMENT
                     || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_ENVIRONMENT
-                    || name == crate::second_provider::PERSON_SCOPE_ONE_FACE_READS_ENVIRONMENT
-                    || name == crate::second_provider::NAME_ONE_FACE_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -5995,8 +5904,6 @@ mod tests {
                     || name == crate::look_first::ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT
-                    || name == crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT
                     || name == crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT
                     || name == crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
@@ -6138,24 +6045,13 @@ mod tests {
                     "LAMP_ATTACHMENTS=on",
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_BUSY_CALLED_STRICT=on",
-                    "LAMP_BUSY_ENDS_SOONER=on",
-                    "LAMP_BUSY_FOLLOW_UP_RENEWS=on",
-                    "LAMP_BUSY_NO_FACE_RENEWS=on",
-                    "LAMP_CALL_WORDS_OVER_WAIT=on",
                     "LAMP_CARE_LINE=on",
                     "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
                     "LAMP_CARE_REGION=VN",
                     "LAMP_CARRIED_JOURNAL=on",
-                    "LAMP_CARRIED_LINES_KEEP_TALK=on",
                     "LAMP_CARRY_UNANSWERED_SOUND=on",
                     "LAMP_CHOSEN_VOICE=on",
-                    "LAMP_CONVERSATION_CARRIED_MEMORY=on",
-                    "LAMP_CONVERSATION_CARRIED_SAVES=on",
-                    "LAMP_CONVERSATION_CARRIES=on",
                     "LAMP_CONVERSATION_CARRIES_OWN_TRACK=on",
-                    "LAMP_CONVERSATION_CARRIES_PAST_SILENT=on",
-                    "LAMP_CONVERSATION_LAMP_LINES_TOLD=on",
-                    "LAMP_CONVERSATION_ROOM_LINES_TOLD=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
                     "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
@@ -6185,10 +6081,7 @@ mod tests {
                     "LAMP_HARD_ASKS_TO_AGENT=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
-                    "LAMP_HISTORY_AFTER_NOTE=on",
                     "LAMP_HISTORY_FORGET=on",
-                    "LAMP_HISTORY_KEEPS_CALLS=on",
-                    "LAMP_HISTORY_SAID_ONCE=on",
                     "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
@@ -6293,9 +6186,7 @@ mod tests {
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_ALONE_GREETED=on",
                     "LAMP_NAME_ALONE_LOOKS=on",
-                    "LAMP_NAME_AS_A_SENTENCE=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
-                    "LAMP_NAME_GREETED_STAND_IN=on",
                     "LAMP_NAME_HEY_ONLY=on",
                     "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_NEAR=on",
@@ -6303,18 +6194,13 @@ mod tests {
                     "LAMP_NAME_QUIET=on",
                     "LAMP_NAME_REPEAT_NOT_A_CALL=on",
                     "LAMP_NAME_SAID_TO_A_PERSON=on",
-                    "LAMP_NAME_SECOND_SIGN=on",
-                    "LAMP_NAME_SIGN_TIED=on",
-                    "LAMP_NAME_START_USUAL=on",
                     "LAMP_NAME_STAYS_IN_ITS_LINE=on",
-                    "LAMP_NAME_SURE_OVER_A_PERSON_WORD=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_MORE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
-                    "LAMP_NEWS_REPLY_HEEDS_HELD=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
@@ -6334,7 +6220,6 @@ mod tests {
                     "LAMP_PERSON_NAME_BY_DEFAULT=on",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
                     "LAMP_PERSON_SCOPE_ONE_FACE=on",
-                    "LAMP_PERSON_SCOPE_ONE_FACE_READS=on",
                     "LAMP_PERSON_SCOPE_SEEN=on",
                     "LAMP_PLACE=Hanoi, Vietnam",
                     "LAMP_QUIET_GOING_ON_SAME_ONE=on",
@@ -6361,7 +6246,6 @@ mod tests {
                     "LAMP_SECOND_CHECKING_LINE=on",
                     "LAMP_SECOND_CUE_AFTER_MS=on",
                     "LAMP_SECOND_DEEPSEEK_BASE_URL=https://relay.example.invalid/deepseek",
-                    "LAMP_SECOND_FACE_NAME=on",
                     "LAMP_SECOND_FEW_TOOLS=on",
                     "LAMP_SECOND_FIRST_WORDS=4",
                     "LAMP_SECOND_FLUX=on",
@@ -6374,7 +6258,6 @@ mod tests {
                     "LAMP_SECOND_MEMORY_FIRST=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
-                    "LAMP_SECOND_NAME_ONE_FACE=on",
                     "LAMP_SECOND_OPEN_NAME=on",
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
@@ -6383,7 +6266,6 @@ mod tests {
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
-                    "LAMP_SECOND_SAID_ONCE=on",
                     "LAMP_SECOND_SAY_WITH_CALL=on",
                     "LAMP_SECOND_SCOPED_CONTEXT=on",
                     "LAMP_SECOND_SKILL_LOOK=on",
@@ -6392,12 +6274,9 @@ mod tests {
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
                     "LAMP_SECOND_SPEECH_SOCKET=on",
                     "LAMP_SECOND_SPEECH_SOCKET_MODEL=eleven_flash_v2_5",
-                    "LAMP_SECOND_SPEECH_TAGS=on",
                     "LAMP_SECOND_SPEECH_WARM=on",
                     "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_STAGE_CLOCKS=on",
-                    "LAMP_SECOND_STEADY_FIRST=on",
-                    "LAMP_SECOND_STT_WARM=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
                     "LAMP_SECOND_WEATHER=on",
                     "LAMP_SECOND_WHILE_THEY_APPLY=on",
@@ -6417,7 +6296,6 @@ mod tests {
                     "LAMP_SERVICE_REDO=on",
                     "LAMP_SESSION_PERSON=on",
                     "LAMP_SHORT_DONE=on",
-                    "LAMP_SHORT_REPLIES_CARRY=on",
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",
                     "LAMP_SKILL_ASK_SPEECH=on",
@@ -6448,7 +6326,6 @@ mod tests {
                     "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
-                    "LAMP_WINDOW_FROM_START=on",
                 ],
             ),
             (
