@@ -1,0 +1,12 @@
+1796379548829: 4343 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796379548829: 1 frames with no frame header (a broken frame)
+1796293839836: 5753 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796205543281: 4953 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796357961144: 4835 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796357961144: 1 frames with no frame header (a broken frame)
+1796182448905: 3449 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796182448905: 1 frames with no frame header (a broken frame)
+1796912826585: 1613 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+1796750629610: 3291 frames, SOF0 640x480, sampling ((2, 1), (1, 1), (1, 1)), DRI 40
+1796750629610: 12 frames, SOF0 1280x960, sampling ((2, 1), (1, 1), (1, 1)), DRI 80
+frames25.bin: 20692 frames, SOF0 640x480, sampling ((2, 1), (1, 1), (1, 1)), DRI 40
