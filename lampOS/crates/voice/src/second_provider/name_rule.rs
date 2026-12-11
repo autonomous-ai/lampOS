@@ -1020,15 +1020,28 @@ impl Ruled {
     /// comes, puts nothing back ([`Self::back`] takes only a read still
     /// out). No later sound of theirs is kept.
     pub fn retire(&mut self, through: u64) {
+        self.retire_but(through, None);
+    }
+
+    /// [`Self::retire`], but `keep`'s reads still out stay out, and so does
+    /// its sound in hand: a line given up for a newer one while its rule
+    /// waited on its read, whose rule finishes on its own
+    /// ([`super::name_ruler::Ruler::turn_dropped`], #9697). It is retired
+    /// all the same: no later sound of its is kept, and its late hearings
+    /// are not ruled.
+    pub fn retire_but(&mut self, through: u64, keep: Option<u64>) {
         self.retired_through = self.retired_through.max(through);
-        let in_hand = self.sound_of.is_some_and(|of| of <= through);
+        let kept = |of: u64| keep == Some(of);
+        let in_hand = self.sound_of.is_some_and(|of| of <= through && !kept(of));
         if in_hand {
             self.sound.clear();
             self.sound_of = None;
         }
         for (_, reading) in &mut self.readings {
             match reading {
-                Reading::Sent(_, of) if *of <= through => *reading = Reading::Done(Read::None),
+                Reading::Sent(_, of) if *of <= through && !kept(*of) => {
+                    *reading = Reading::Done(Read::None)
+                }
                 // Only the turn in hand's sound could have been cut for it.
                 Reading::Waiting if in_hand => *reading = Reading::Done(Read::None),
                 _ => {}
