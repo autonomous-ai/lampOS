@@ -1,5 +1,5 @@
 //! While the lamp has an answer in hand for someone, that person comes first
-//! (`LAMP_ASKER_FIRST=on`, #829).
+//! (#829).
 //!
 //! Why: on lamp-4ace on 2026-10-16 at 14:21, in the busy office after
 //! lunch, "Hey Lamp, I got the job today!" was answered by nothing for
@@ -46,15 +46,13 @@
 //! - **Off, record or on** ([`Mode`]): `record` judges and writes the same
 //!   record but never keeps the turn, so the margin can be set from the
 //!   lamp's own levels before the rule acts (the first builder at 21:35).
+//!   The voice always records ([`Mode::from_environment`]), as the product
+//!   ran it; the switch that chose the mode is removed.
 //!
 //! Levels are on the face's scale (`ring_face::level_of`): 0 is -48 dBFS
 //! or under, 255 is -14 dBFS or over, 7.5 to a decibel.
 
 use std::collections::VecDeque;
-
-/// Where the coordinator reads whether the rule is applied: `on`, or
-/// `record` to judge without acting.
-pub const ENVIRONMENT: &str = "LAMP_ASKER_FIRST";
 
 /// How much quieter than the asker new speech may be and still take the
 /// turn: 6 dB. Not yet measured on the voice's microphone: a start from
@@ -107,16 +105,9 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// The voice's mode: always [`Mode::Record`], the product's.
     pub fn from_environment() -> Self {
-        Self::from(std::env::var(ENVIRONMENT).ok().as_deref())
-    }
-
-    fn from(value: Option<&str>) -> Self {
-        match value {
-            Some("on") => Self::On,
-            Some("record") => Self::Record,
-            _ => Self::Off,
-        }
+        Self::Record
     }
 
     pub fn applies(self) -> bool {
@@ -405,12 +396,8 @@ mod tests {
     }
 
     #[test]
-    fn on_or_record_switches_it_on() {
-        assert_eq!(Mode::from(Some("on")), Mode::On);
-        assert_eq!(Mode::from(Some("record")), Mode::Record);
-        for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert_eq!(Mode::from(value), Mode::Off, "{value:?}");
-        }
+    fn the_voice_records_and_on_or_record_apply() {
+        assert_eq!(Mode::from_environment(), Mode::Record);
         assert!(Mode::On.applies() && Mode::Record.applies() && !Mode::Off.applies());
     }
 

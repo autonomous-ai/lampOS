@@ -480,7 +480,6 @@ impl VoicePlan {
             let dir = file.parent().unwrap_or(Path::new("."));
             launch.set.extend([
                 ("LAMP_EYES_LOOK_FILE".to_owned(), file.display().to_string()),
-                ("LAMP_LOOK_FULL".to_owned(), "on".to_owned()),
                 (
                     "LAMP_EYES_FULL_LOOK_FILE".to_owned(),
                     dir.join(lamp_sim::eyes::STILL).display().to_string(),
