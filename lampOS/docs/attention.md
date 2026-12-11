@@ -1080,11 +1080,10 @@ Thirteen's tap-hum comparison on lamp-c0a4 at product speaker level:
 -30 dBFS was ear-only, -25 faint, and -20 clear. First approved -20 at
 11:40; the [#3275 carry instruction](https://github.com/autonomous-ai/lampOS/pull/3275#issuecomment-6368135260)
 records that choice.
-`LAMP_HEAD_TAP_CUE_DBFS` (from -60 to -20) sets it for tuning by ear; a value
-outside that refuses the voice's start. The shared default also sets the
-wake hum, the hand-sleep breath, and the unclear and misheard hums in the
-coordinator when this override is absent. `say`'s `Cue::Hum` uses the same
-default directly, without reading the override. The c0a4 level comparison
+The level is fixed at -20 dBFS (`head_cue::DBFS`; the setting that tuned it
+by ear is gone). The same level sets the wake hum, the hand-sleep breath,
+and the unclear and misheard hums in the coordinator, and `say`'s
+`Cue::Hum`. The c0a4 level comparison
 covered the tap hum only: it does not qualify those other sound paths by
 ear, or measure physical hand-to-first-speaker latency. The trace's
 `head_tap_cue_attempted`, `head_tap_cue_first_write` (ALSA accepted) and
@@ -1120,7 +1119,7 @@ chime, never a beep:
   (brightest at 1.4 kHz falling to 350 Hz), with a faint hum under it
   falling from 247 to 185 Hz. It comes in over 120 ms and fades out over the
   rest, with its loudest tenth of a second at the hum's level
-  (`LAMP_HEAD_TAP_CUE_DBFS`). It is its own sound turn
+  (`head_cue::DBFS`, -20 dBFS). It is its own sound turn
   (`admission_basis: head_sleep_breath`), once a hold (one contact), and only
   while the lamp is quiet, allowed and listening ready (`head_cue::may_sigh`;
   not held to the tap's 30 s). It begins only between 2.0 and 2.2 s of the
@@ -2565,8 +2564,8 @@ their sign, and each answer's window let the next lines of the talk in. With
 lamp is never a reason on its own and only confirms the name heard in the
 sound, and a line is in the conversation going on when it began while the
 lamp's own words played or within 8 s of their end
-(`name_or_follow_up::FOLLOW_UP_FOR`; `LAMP_FOLLOW_UP_FOR_MS` sets it, from 1
-to 15 s, the lead's decision 4 on 23 Oct), however long it then goes on, and
+(`name_or_follow_up::FOLLOW_UP_FOR`, fixed: the setting the lead's decision 4
+of 23 Oct made, never set in the product, is gone), however long it then goes on, and
 nobody has talked past the lamp since; the thread's 45 s and a busy room's
 15 s, read as the line is judged, don't decide there (on lamp-52e6 the same
 day, follow-ups begun as the answers played were answered 0 of 3). Later, a
@@ -2583,8 +2582,7 @@ eyes' newest look, or a line in another voice, make it busy at once
 (`room_told::RoomTold::count_held_talk`, `two_people`). What the model is told
 of the conversation is not changed. Off until a real desk-talk set passes.
 Its costs: in a busy room an answer to the lamp's own question begun more than
-the follow-up window after its words (8 s unless `LAMP_FOLLOW_UP_FOR_MS` sets
-it) needs the name; in a room not known to be busy a person
+the follow-up window after its words (8 s) needs the name; in a room not known to be busy a person
 alone facing the lamp on a phone call is answered line after line, as before
 the switch: the lamp holds none of it, and one face makes no busy room. So is
 a colleague off camera, with no voice model, while the person faces the lamp,

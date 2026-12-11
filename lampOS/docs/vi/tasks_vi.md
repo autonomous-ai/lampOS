@@ -6429,14 +6429,11 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   và 270 và 420 s với `MOST` cao hơn), để đèn không gõ đều như đồng hồ. Mỗi nhịp sau nhịp đầu đến muộn
   thêm 0, 1 hoặc 2 phần ba mươi `EVERY` theo số của việc (0, 3 hoặc 6 s theo
   mặc định), nên nhịp của hai việc ít khi trùng nhau. Nhiều nhất `MOST` nhịp
-  mỗi việc: `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 đến 3600; 30 cho đến
-  #9308, khi chủ sản phẩm chọn "yên hơn"),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 đến 3600, và ít nhất 20:
-  `EVERY_LEAST_S`, giá trị dưới đó thành 20 kèm một dòng nhật ký, để khoảng
-  cách luôn dài hơn cửa sổ yên lặng 15 s và không bao giờ bằng 10 s một nhịp
-  chờ sau khi nói chuyện; review #8977), `LAMP_PROGRESS_STILL_MOST`
-  (2, 1 đến 20; 4 cho đến #9308); giá trị ngoài khoảng hay không phải số nguyên thì dùng mặc
-  định, có một dòng nhật ký. Nhịp không được nói trong 15 s sau thời điểm của
+  mỗi việc. Ba giá trị này cố định trong mã (`task_news::Still::PRODUCT`;
+  các thiết lập của chúng đã bỏ): `FIRST` 60 s (30 cho đến #9308, khi chủ
+  sản phẩm chọn "yên hơn"), `EVERY` 90 s (dài hơn cửa sổ yên lặng 15 s,
+  kiểm tra khi build, và không bao giờ bằng 10 s một nhịp chờ sau khi nói
+  chuyện; review #8977) và `MOST` 2 (4 cho đến #9308). Nhịp không được nói trong 15 s sau thời điểm của
   nó (`BEAT_LATE`, hoặc `EVERY` nếu ngắn hơn; 10 s cho đến 28/11, khi trên
   lamp-ee17 cả ba nhịp của một việc dài bị bỏ) thì bị bỏ, không bao giờ nói
   muộn hay nói hai lần: trên lamp-ee17 (27/11) một nhịp bị giữ 12 s đã được
