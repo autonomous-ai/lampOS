@@ -83,6 +83,19 @@ Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà k
 hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
 26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
 
+Với `LAMP_SURE_CALL_STANDS` (chỉ `on`, tắt nếu không đặt, chỉ có tác dụng khi bật
+`LAMP_NAME_ALONE_LOOKS`): một câu bộ điều phối kết thúc như chỉ là tên đèn mà lamp-name
+nghe chắc (0,999 trở lên, `attention::SURE_SCORE`), gồm lời chào, tên (hoặc "Lamb") và
+1 đến 3 từ nữa ("Hey Lamp what", "Hi Lamp. How"), không phải lệnh dừng, vẫn là lời
+gọi thay vì bị xét theo chữ: đèn chỉ nhìn như với tên trơn, và mấy từ sau tên được ghép
+vào đầu câu được cho qua trong 15 s của lời gọi ("what" + "time is it?" thành
+"what time is it?", chỉ câu đầu tiên). Lý do: bộ chuyển giọng nói thành chữ hay kéo từ
+đầu của câu hỏi vào câu gọi; trên Nova (11/12, cảnh B, 19565 + #10141) 6/20 lời gọi bị
+xét theo chữ và được trả lời, câu trả lời đè lên câu hỏi
+(~/lamp-rows/seventh-9784/out-74ff-1211-154047-live; ba điều kiện của team giọng nói
+trên #9697). Dưới ngưỡng, tắt, hoặc không có công tắc nhìn: như trước. Kiểm thử
+`name_carries::a_sure_calls_words_past_the_name_begin_the_line_after_it`.
+
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
 Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong sản phẩm
