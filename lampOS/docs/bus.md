@@ -182,7 +182,8 @@ too large or badly labelled, and once, not with every message, for a root it
 cannot use or more than 64 live subscribers, with how many were found.
 Past the cap a read tries at most 64 more, so a flood of live sockets costs
 it a bounded number of connects. `subs/` is read at most every 200 ms
-and when a subscriber is found dead; between reads, an event with nobody
+and when a subscriber is found dead (`body/gesture`'s publisher reads it with
+every message, so a listener that has just subscribed gets the next one); between reads, an event with nobody
 subscribed costs no system call but the publisher's own entry, once a second.
 A publisher that declares its topic is the one case that fails at the start:
 it has to write the declaration, so it needs a root it can use.
