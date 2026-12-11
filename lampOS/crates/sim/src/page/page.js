@@ -34,7 +34,13 @@ const closeCamera = () => {
   seen.srcObject = null;
 };
 const seen = element('seen'); // what the lamp sees, shown only while it looks
+let opening = false; // one open at a time: two would share the one <video>, and the loser would stop the picture it shows
 const openCamera = async () => {
+  if (opening) return;
+  opening = true;
+  try { await startCamera(); } finally { opening = false; }
+};
+const startCamera = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
   const video = seen;
   video.srcObject = stream;
@@ -58,10 +64,14 @@ const look = async () => {
 };
 const stopEyes = () => { allowed = false; wanted = false; eyes?.close(); eyes = null; look(); };
 
+const shown = (id, on) => {
+  element(id).setAttribute('aria-pressed', String(on));
+  element(id).querySelector('b').textContent = on ? 'on' : 'off';
+};
 const labels = () => {
-  element('camera').textContent = allowed ? 'Turn the camera off' : 'Turn the camera on';
-  element('speaker').textContent = speaking ? 'Turn the speaker off' : 'Turn the speaker on';
-  element('mic').textContent = audio.state() === 'listening' ? 'Turn the microphone off' : 'Turn the microphone on';
+  shown('camera', allowed);
+  shown('speaker', speaking);
+  shown('mic', audio.state() === 'listening');
 };
 
 const hush = () => {
@@ -90,7 +100,7 @@ element('speaker').addEventListener('click', async () => {
   await speakerOn();
 });
 document.addEventListener('click', (event) => {
-  if (event.target !== element('speaker') && !element('speaker').disabled && !speaking && !off('speaker')) speakerOn();
+  if (!element('speaker').contains(event.target) && !element('speaker').disabled && !speaking && !off('speaker')) speakerOn();
 });
 
 const micOn = async () => { await audio.start(); labels(); };
@@ -140,6 +150,11 @@ for (const button of document.querySelectorAll('[data-sim]')) {
   button.addEventListener('click', () => {
     tell({ sim: button.dataset.sim.split(' ') });
     log(button.textContent);
+    button.classList.remove('fired');
+    void button.offsetWidth; // the glow starts again on a second tap
+    button.classList.add('fired');
+    clearTimeout(button.fading);
+    button.fading = setTimeout(() => button.classList.remove('fired'), 700); // also where motion is reduced and nothing fades
   });
 }
 element('hear').addEventListener('submit', (event) => {
@@ -194,6 +209,7 @@ socket.onmessage = (event) => {
     element('camera').disabled = false;
     element('room').disabled = false;
     turnOn();
+    element('room').disabled = false;
   } else if (message.type === 'say') line(message);
   else if (message.type === 'stop') hush();
 };
