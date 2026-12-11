@@ -17,8 +17,8 @@
 //! nothing back (Reviewer-three's P2 on #9732).
 
 use super::name_rule::{
-    Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, decide_more,
-    more_shadowed, opening, ruled, ruled_late, waits_for_no_late_read,
+    Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, anchored_line,
+    decide_more, more_shadowed, opening, ruled, ruled_late, waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -494,6 +494,15 @@ impl Ruler {
                 ruled(None, Err(Refused::NoLine), score, None, &Read::None, 0)
             );
         }
+        // The anchored check's shadow (#9697), read before the rule takes
+        // a read still out as late: said after the line's own lines.
+        let (anchored, line_end) = {
+            let ruled = self.ruled();
+            (
+                ruled.anchored(request, began_us, &self.kept.bars),
+                ruled.line_end_of(request),
+            )
+        };
         let first = self.ruled().rule(began_us, line.as_ref(), &self.kept.bars);
         let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
         // The two more steps (`LAMP_NAME_WORDS_MORE`): off, the rule's own
@@ -572,6 +581,10 @@ impl Ruler {
                 late.inspect(|late| say(late, false))
             }
         };
+        let now = lamp_ipc::monotonic_us();
+        for anchored in &anchored {
+            eprintln!("{}", anchored_line(request, anchored, line_end, now));
+        }
         match (early, late) {
             (_, Some(late)) if late.ruling.is_ok() => Some((late.score, late.ruling)),
             (Some((score, ruling, _)), _) => Some((score, ruling)),

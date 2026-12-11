@@ -10975,6 +10975,23 @@ goal changes:
 
 `lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)`
 
+**The anchored check's shadow** (#9697; no switch of its own, only with
+`LAMP_NAME_WORDS=on`; it changes nothing). In a busy room a line is
+whatever the speech detector hears without a pause, from anyone, so a call
+inside it is ruled only when the room pauses. For each hearing of a line
+(its start's, and each late one's as above), when the line is ruled, the
+journal says what a check anchored on the hearing itself would have ruled
+(`Ruled::anchored`): on its own window's best and its own segment's second
+read, never the line's words, by the same paths and bars, at its window's
+end (2.5 s after its segment began) or its read's return, whichever is
+later. `ruled_ms` is that time after the hearing, `saved_ms` how much sooner
+it is than the line's own ruling, and `ran_on_ms` how long the line's sound
+went on after it: speech the lamp would have answered over. A read the line
+gave up before it came back has no time (`none`). The line has no
+`path=`, so neither goal's scorers count it; numbers and codes only:
+
+`lamp-voice second: request 4: anchored check: call hearing=late score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms=5100 ran_on_ms=2100 (shadow, #9697)`
+
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
 hearing in no line still opens no call at any score. For each such hearing
