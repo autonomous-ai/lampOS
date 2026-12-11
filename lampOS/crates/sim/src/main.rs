@@ -374,6 +374,8 @@ struct VoicePlan {
     who_socket: Option<PathBuf>,
     /// The same-voice model's path, once fetched (second route); the voice is set to use it (real_voice.rs).
     same_voice: Option<PathBuf>,
+    /// The real ears and name run beside the lamp: a microphone, and their programs and weights in hand.
+    sounds: bool,
 }
 
 impl VoicePlan {
@@ -446,6 +448,10 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::say_environment(&self.dir));
+        // With the sounds, lamp-name says the name on the bus, so the voice hears a call as the product's unit has it.
+        if self.sounds {
+            launch.set.extend(lamp_sim::real_voice::name_environment());
+        }
         if self.services_outside {
             // The lamp's built-in skills: the voice reads each skill's function from the tools folder lamp-skills keeps (`LAMP_SKILLS_DIR`) and offers them
             // through `use_skill`, as the product unit sets both (the container's entrypoint runs lamp-skills on the same folder).
@@ -661,6 +667,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 tasks_folder: (lamp_sim::tasks::outside(args) || agent.is_some())
                     .then(|| lamp_sim::tasks::folder(dir)),
                 services_outside: lamp_sim::real_voice::services_outside(args),
+                sounds,
                 who_socket: lamp_sim::faces::who_asked(args)
                     .then(|| lamp_sim::who_here::socket_of(dir)),
                 same_voice,
@@ -1052,7 +1059,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let expression = kit_port.is_some()
         && !lamp_sim::real_voice::services_outside(args)
         && bin.join(lamp_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
-    let mut body = body_command(&bin, dir, &bus_root, expression)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real lamp-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1354,7 +1361,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root, expression).and_then(|mut c| c.spawn()) {
+                match body_command(&bin, dir, &bus_root, expression, sounds).and_then(|mut c| c.spawn()) {
                     Ok(next) => {
                         body = next;
                         eprintln!("lamp-sim: lamp-body started again");
@@ -1457,6 +1464,7 @@ fn body_command(
     dir: &Path,
     bus_root: &Path,
     expression: bool,
+    sounds: bool,
 ) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
@@ -1545,6 +1553,8 @@ fn body_command(
         &rustix::process::getuid().as_raw().to_string(),
     ]);
     command.args(["--reach-map-owner-self", "on"]);
+    // With the real lamp-name on the bus the body turns to a call, as the product unit has it.
+    command.args(lamp_sim::sounds::body_arguments(sounds));
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1801,6 +1811,7 @@ mod tests {
             Path::new("/nowhere"),
             &dir,
             Path::new("/nowhere/bus"),
+            false,
             false,
         )
         .unwrap();

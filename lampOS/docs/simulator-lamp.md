@@ -177,8 +177,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   `lamp-name` are beside lamp-sim, it starts the product's own `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter,
   door and footsteps on `ears/classes`, and with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the
   product's own `lamp-name`
-  (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`; only shown here, the voice does not act on it
-  yet). Both read the microphone off the bus (`mic1/audio`). Turning the microphone on is the developer's own yes to hearing their room
+  (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`, which the body turns to, see below). Both read the microphone off the bus (`mic1/audio`). Turning the microphone on is the developer's own yes to hearing their room
   and voice, said once at start, and kept as the yes the product's code asks for in the lamp's own folder
   (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
   (lamp-ears is told where by `LAMP_EARS_ROOM_SOUNDS_FILE`, which it reads only with `--device bus:mic1`). The microphone lease is the voice's, as on a
@@ -194,6 +193,15 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
+  A call is answered as a lamp answers it: with them running the real lamp-body is given `--look-at-name on` (the product
+  unit's own flag, `deploy/product/lamp-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
+  to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
+  lamp-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
+  (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
+  second signs, and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
+  unit drops is not set, and a test fails when the unit gains a `LAMP_NAME*` or `LAMP_CALL_*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
+  stand-in voice has no call logic of its own and is given none: the body's turn is what a keyless lamp shows. Sleep wake by
+  name is not wired (it needs the second microphone's sleep audio).
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
   `mic1/audio` as the ears do (`json+pcm`, 50/s). `microphone.stream` and `hear` then work.
   Needs the OS mic permission on macOS (one prompt); say so in the README.

@@ -705,6 +705,58 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
     ]
 }
 
+/// The product unit's switches for the voice's hearing of a call, by name: each is set as `deploy/product/lamp-voice.service` has it, and one the unit no longer
+/// has (its behaviour always on) is not set. They matter only when lamp-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
+/// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
+const NAME_SWITCHES: &[&str] = &[
+    "LAMP_SECOND_NAME_CARRIES",
+    "LAMP_SECOND_OPEN_NAME",
+    "LAMP_CALL_TAKES_NEXT_LINE",
+    "LAMP_CALL_WORDS_OVER_WAIT",
+    "LAMP_NAME_NEAR",
+    "LAMP_NAME_SECOND_SIGN",
+    "LAMP_NAME_SIGN_TIED",
+    "LAMP_NAME_FACE_OR_WORDS",
+    "LAMP_NAME_HEY_ONLY",
+    "LAMP_SIMPLE_CALL",
+    "LAMP_NAME_GREETED_STAND_IN",
+    "LAMP_MOM_NOT_THE_NAME",
+    "LAMP_NAME_AS_A_SENTENCE",
+    "LAMP_NAME_SAID_TO_A_PERSON",
+    "LAMP_NAME_SURE_OVER_A_PERSON_WORD",
+    "LAMP_NAMED_ALWAYS",
+    "LAMP_NAME_STAYS_IN_ITS_LINE",
+    "LAMP_NAME_START_USUAL",
+    "LAMP_NAME_IN_PASSING",
+];
+
+/// The unit's `LAMP_NAME*` lines that are NOT a call's: what the lamp keeps of the people it names (a face's name, a note of a name, a rename). Every other `LAMP_NAME*` line
+/// of the unit is in [`NAME_SWITCHES`], and a test fails when the unit gains one in neither list.
+#[cfg(test)]
+const NAME_NOT_A_CALL: &[&str] = &[
+    "LAMP_NAMES",
+    "LAMP_NAMES_RENAME_ASKED",
+    "LAMP_NAMES_RENAME_YES",
+    "LAMP_NAME_LEARN_FIX",
+    "LAMP_NAME_NOTE",
+    "LAMP_NAME_NOTE_BUSY",
+];
+
+/// The `Environment=` lines of a unit file, name and value.
+fn unit_environment(unit: &str) -> impl Iterator<Item = (&str, &str)> {
+    unit.lines()
+        .filter_map(|line| line.strip_prefix("Environment="))
+        .filter_map(|line| line.split_once('='))
+}
+
+/// How the real voice hears a call as a lamp's does: the product unit's own lines for [`NAME_SWITCHES`].
+pub fn name_environment() -> Vec<(String, String)> {
+    unit_environment(include_str!("../../../deploy/product/lamp-voice.service"))
+        .filter(|(name, _)| NAME_SWITCHES.contains(name))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
+
 /// What to start, whichever route: the same argv and the same fenced environment, with `extra` set besides (the second
 /// route's switches). `provider` is the file `serve` is given first; `language` is the owner's language file.
 fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, String)>) -> Launch {
@@ -3713,6 +3765,24 @@ mod tests {
             ("LAMP_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
         );
         assert_eq!(set.len(), MEMORY_SWITCHES.len() + 1);
+    }
+
+    /// Virtual = real: the voice's call switches are the product unit's own lines, and a call switch the unit gains is not left out unseen.
+    #[test]
+    fn the_voices_call_switches_are_the_product_units_and_the_unit_gains_none_unseen() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let set = name_environment();
+        assert!(set.contains(&("LAMP_NAME_NEAR".to_owned(), "on".to_owned())));
+        for (key, _) in unit_environment(unit).filter(|(key, _)| {
+            ["LAMP_NAME", "LAMP_CALL_"]
+                .iter()
+                .any(|prefix| key.starts_with(prefix))
+        }) {
+            assert!(
+                NAME_SWITCHES.contains(&key) || NAME_NOT_A_CALL.contains(&key),
+                "{key} is a new line of the unit: a call's switch (NAME_SWITCHES) or not (NAME_NOT_A_CALL)?"
+            );
+        }
     }
 
     #[test]
