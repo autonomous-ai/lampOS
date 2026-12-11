@@ -96,8 +96,7 @@ No code: the `lm` command, about 5 minutes a step, on either lamp.
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Simulated, you run and push them with `lm`; asking by voice, noticing you
-and its agent need a real lamp.
+two small files, no code, on either lamp; only asking by voice needs a real one.
 
 1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
