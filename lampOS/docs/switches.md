@@ -1518,7 +1518,7 @@ What a person would notice with each switch on, one plain line per switch counte
 
 Two second-route switches that were off went on with no switch left (the
 owner's rule of 11 Dec: features ship on), together, because each needs the
-other. Their environment variables are gone, so their rows are gone too.
+other: both are set only under `LAMP_SIMPLE_CALL` with `LAMP_SECOND_NAME_CARRIES`. Their environment variables are gone, so their rows are gone too.
 Their journal lines keep their old tags, which the experience kit counts.
 
 - **The look** (was `LAMP_NAME_ALONE_LOOKS`, #9784, #9941): by day as at

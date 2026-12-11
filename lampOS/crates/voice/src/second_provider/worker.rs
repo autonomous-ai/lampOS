@@ -5160,11 +5160,6 @@ pub fn serve(
             "lamp-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (LAMP_SECOND_NAME_CARRIES)"
         );
         engine = engine.carrying_the_name(true);
-        // The name alone is held back by day too: the lamp only looks, and
-        // a line within the stir's hold is said by it (#9784). Always, with
-        // the called name's join below (#10173): the look alone held the
-        // questions begun in its wait (Alex, 10 Dec, 26/40 to 5/40).
-        engine = engine.looking_at_its_name(true);
         // The name after any greeting ("Hi Lamp.") is the name alone, as a
         // call, in the 20 s window too (#9995).
         if std::env::var(crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT)
@@ -5177,10 +5172,16 @@ pub fn serve(
             );
             engine = engine.greeting_its_name(true);
         }
-        // Under the simple call, a called name's line takes the line after
-        // it that nothing tells apart (#9784, #10108; always on, #10173).
+        // Under the simple call, the name alone is held back by day too: the
+        // lamp only looks, and a line within the stir's hold is said by it
+        // (#9784); and a called name's line takes the line after it that
+        // nothing tells apart (#10108). Always on, and only together
+        // (#10173): the look alone held the questions begun in its wait
+        // (Alex, 10 Dec, 26/40 to 5/40).
         if crate::second_provider::simple_call_on() {
-            engine = engine.joining_a_called_names_line(true);
+            engine = engine
+                .looking_at_its_name(true)
+                .joining_a_called_names_line(true);
         }
     }
     // A line the coordinator ended as only the lamp's name is a call only
