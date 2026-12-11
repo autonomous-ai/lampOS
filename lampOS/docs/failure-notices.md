@@ -160,7 +160,7 @@ This crate cannot speak. The coordinator owns that:
 
 ## Offline: the lamp says it cannot reach the internet (#830)
 
-With `LAMP_OFFLINE_VOICE=on` in a serving voice's environment (and
+In a serving voice (always on since 11 Dec, with no switch; with
 `--failure-notice-dir` / `--failure-notice-language` as above), speech heard
 while the provider link has been down for 5 s or more is no longer dropped:
 it is admitted as a **local-only turn** (`commit_offline_input`). The turn
@@ -189,10 +189,10 @@ outage says the line again. The recording goes through the same speaker path, pe
 retirement as `turn_lost`. With no recording provisioned the turn is
 `Skipped` and the lamp is silent, as before.
 
-**In a long outage, the line every time (#8235, `LAMP_OUTAGE_LINE_AGAIN=on`,
-on in the product beside `LAMP_OFFLINE_VOICE=on`).** Seen on lamp-06c1 on 21
+**In a long outage, the line every time (#8235; always on since 11 Dec,
+with no switch).** Seen on lamp-06c1 on 21
 November: in one 48-minute outage the line played twice and 75 turns let
-through after the lamp's name ended in nothing. With the switch, every speech turn of an outage says the
+through after the lamp's name ended in nothing. Now every speech turn of an outage says the
 existing line of its cause, not only the first: never silence (the owner's
 call on #8235, 22 November). No time limit is added and no words are new:
 
@@ -202,7 +202,7 @@ call on #8235, 22 November). No time limit is added and no words are new:
 | The internet up, the service alone down (`voice_service_unreachable`, `LAMP_SERVICE_DOWN_LINE`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
-gets nothing. Off, every turn is as above, the release's files only.
+gets nothing. Before 11 Dec, with the switch off, every turn was as above, the release's files only.
 
 **A scrap just after the line gets no second one (#8632,
 `LAMP_OFFLINE_RINGS=on`, off unless set, on in the product).** On lamp-06c1 on 25 Nov, about
@@ -238,7 +238,7 @@ with no internet; only the local sound rule does.
 
 ## The model service refusing (#4265)
 
-With `LAMP_SECOND_REFUSED_HOLD=on`, a turn that fails because the model
+Always on since 11 Dec, with no switch: a turn that fails because the model
 service refused it or could not be reached (`coordinator/model_refusing.rs`:
 a quota, key or rate refusal, any other 4xx, a 5xx, a refused or timed-out
 connection; never a turn that was only slow) starts a refusal: a quota or
@@ -270,13 +270,13 @@ not. A skill's say (the lead's call on #1711): while turns are held, one
 with fixed words (`text`) is said as they are with no chat asked and ends
 nothing; a `note` or `quoted` line, which the model must word, waits as a
 spoken line does, for the minute's try or its own expiry
-([speaking-first.md](speaking-first.md)). On in the product
-(`deploy/product/lamp-voice.service`); off unless set.
+([speaking-first.md](speaking-first.md)). It was a switch, on in the
+product, until 11 Dec; now it is always on and the unit sets nothing.
 
 ## Service down: the internet answers, the voice service doesn't (#830)
 
-With `LAMP_SERVICE_DOWN_LINE=on`, beside `LAMP_OFFLINE_VOICE=on` and
-`LAMP_REACH_PROBE=on`, a link down past its 5 s grace while
+With `LAMP_SERVICE_DOWN_LINE=on` and `LAMP_REACH_PROBE=on` (the offline
+voice is always on since 11 Dec), a link down past its 5 s grace while
 `lamp-health --reach-probe on` finds the internet answering (a relay outage),
 and nothing else able to answer (no second route answering), is its own
 outage (`service_down_now`). Speech heard then is admitted as a local-only
@@ -404,10 +404,10 @@ recorded under the release's kind, its `wav_sha256` `speech-cache:<key>`.
 again?"); the release has no `turn_lost` file, so with the line not kept
 the sigh stands in. An English lamp plays the files exactly as before.
 
-**`turn_lost` on an English lamp (#8235, `LAMP_OUTAGE_LINE_AGAIN=on`).**
+**`turn_lost` on an English lamp (#8235; always on since 11 Dec).**
 The release has no `turn_lost` file, so on the product it is
 `not_provisioned` and a lost turn got only the sigh (40 such turns on
-lamp-06c1, 21 November). With the switch, the speech cache warms
+lamp-06c1, 21 November). Now the speech cache warms
 `language::TURN_LOST` at start in the lamp's own voice on an English lamp
 too (`TtsCache::keeping_outage_lines`), as it warms the sleep line, and a lost
 turn whose release file is missing says the kept line, recorded under

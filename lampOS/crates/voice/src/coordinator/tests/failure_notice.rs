@@ -1561,7 +1561,7 @@ fn outage_cache(dir: &std::path::Path, warm: bool) -> crate::say::tts_cache::Tts
     cache
 }
 
-/// #8235, `LAMP_OUTAGE_LINE_AGAIN=on` (the owner's call, 22 Nov 03:21:
+/// #8235, the outage's line again (the owner's call, 22 Nov 03:21:
 /// "reponse user everytime"): every speech turn of a long outage says the
 /// existing line of its cause, one run per cause: no internet, the
 /// release's "can't reach the internet"; the service alone, the second

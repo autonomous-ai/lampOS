@@ -239,16 +239,14 @@ Each `Activity::End` records an `EndpointDecision`:
   (`lamp-turn-end`, `smart-turn-v3.2-gpu.onnx`).
 - The client starts at the beginning of `spawn_rig`, so loading overlaps the
   other workers' startup.
-- Two switches for the night's A/B on lamp-4ace (22 Oct, `switches.md`),
-  read as the policy is built (`coordinator/endpoint.rs`), each today's
-  value unset or `off`, and said once and ignored out of its range:
-  `LAMP_ENDPOINT_UNFINISHED_BELOW` (0.01 to 0.6) is the bar under which a
-  verdict holds the line to the 1.5 s unfinished window
-  (`incomplete_probability`, 0.01 without it), and `LAMP_ENDPOINT_UNSURE_MS`
-  (600 to 1500 ms, in 10 ms steps) the silence an uncertain verdict waits
-  (`uncertain_blocks`, never less than the silence window; the window
-  without it). A confident verdict still ends at the commit. The
-  `endpoint_policy` trace records both (`uncertain_blocks` only when set).
+- Two values from the night's A/B on lamp-4ace (22 Oct), set as the policy
+  is built (`coordinator/endpoint.rs`). They were switches until 11 Dec;
+  now they are always on, with no switch. A verdict under 0.5
+  (`UNFINISHED_BELOW`) holds the line to the 1.5 s unfinished window
+  (`incomplete_probability`). An uncertain verdict waits 1200 ms of
+  silence (`UNSURE_MS`, `uncertain_blocks`, never less than the silence
+  window). A confident verdict still ends at the commit. The
+  `endpoint_policy` trace records both.
   Why: in the baseline round that night, of 110 Ends 36 were uncertain at
   the 600 ms window, 17 of them at p 0.2 or under, and 1 unfinished,
   while lines split at natural pauses of 0.6 to 1.4 s.
@@ -259,11 +257,11 @@ Each `Activity::End` records an `EndpointDecision`:
     `includes_silence_wait_ms` is the actual pause; `short_asks` on a
     line under the commit's floor sent to the model all the same, one a
     pause
-    (`LAMP_ENDPOINT_SHORT_VERDICT`, `endpoint-pilot.md`); `speech_ms`, the
+    (at least 0.2 s of speech, always on since 11 Dec, `endpoint-pilot.md`); `speech_ms`, the
     line's speech as the confirmation counted it at the decision, what the
-    commit's floor (`least_speech_blocks`) was held against (with
-    `LAMP_ENDPOINT_LEAST_SPEECH_MS` the floor is lower and the line's start
-    counts toward it, `endpoint-pilot.md`); and
+    commit's floor (`least_speech_blocks`) was held against (the floor is
+    500 ms and the line's start counts toward it, always on since 11 Dec,
+    `endpoint-pilot.md`); and
     `rechecked_from`, the first verdict's probability, when an uncertain
     verdict asked again came back complete and ended the line
     (`ConfirmPolicy::recheck_uncertain`: off, with no switch, for the

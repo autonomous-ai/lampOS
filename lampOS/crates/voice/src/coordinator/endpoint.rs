@@ -8,10 +8,7 @@
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 use crate::{
-    activity::{
-        ConfirmPolicy, TurnDetector, UNFINISHED_BELOW_RANGE, UNSURE_RANGE_MS, unfinished_below,
-        unsure_ms,
-    },
+    activity::{ConfirmPolicy, TurnDetector},
     options::{DirectedOptions, Endpoint, TurnTaking},
 };
 #[cfg(not(test))]
@@ -23,174 +20,89 @@ use lamp_turn_end_wire::{
 use serde_json::{Value, json};
 use std::{io, path::Path, time::Duration};
 
-/// The switch that sends a line too short for the commit's floor to the
-/// model too (`ConfirmPolicy::short_verdict_blocks`, #2135): `on`, and
-/// nothing else.
-pub const SHORT_VERDICT_SWITCH: &str = "LAMP_ENDPOINT_SHORT_VERDICT";
-
-/// Speech blocks a short line needs to be sent with the switch: 0.2 s, so
-/// a word ("Yes.") is asked, and a click or a cough's scrap is not.
+/// Speech blocks a line under the commit's floor needs to be sent to the
+/// end-of-turn model too (`ConfirmPolicy::short_verdict_blocks`, #2135):
+/// 0.2 s, so a word ("Yes.") is asked, and a click or a cough's scrap is
+/// not.
 pub const SHORT_VERDICT_BLOCKS: u16 = 20;
 
-/// The short lines' floor the switch's `value` asks for, under the
-/// profile's own `least`: none with it off, or with no floor to go under.
-fn short_verdict_blocks(value: Option<&str>, least: u16) -> u16 {
-    if value == Some("on") && least > SHORT_VERDICT_BLOCKS {
+/// The short lines' floor under the profile's own `least`: none with no
+/// floor to go under.
+fn short_verdict_blocks(least: u16) -> u16 {
+    if least > SHORT_VERDICT_BLOCKS {
         SHORT_VERDICT_BLOCKS
     } else {
         0
     }
 }
 
-/// The switch that lowers the commit's floor (`ConfirmPolicy::least_speech_blocks`)
-/// to a number of milliseconds of speech, and counts the line's start toward
-/// it (`ConfirmPolicy::count_start`): off unless an integer from
-/// [`LEAST_SPEECH_LEAST_MS`] to the profile's own floor (800 ms with the
-/// lamp's `--end-silence-ms 600`). On lamp-4ace a third of whole played day
-/// lines ended as `silence_fallback: short`, never asked, at 600 ms, not the
-/// 400 ms commit (the first builder on #2602, 22 Oct 04:28). The floor was
-/// for "Hey Lamp," alone (about 0.6 s), taken for a finished turn at 400 ms
-/// on 14 Oct; the call's wait (`--call-wait-ms`, #782) now holds a line
-/// that is only the name.
-pub const LEAST_SPEECH_SWITCH: &str = "LAMP_ENDPOINT_LEAST_SPEECH_MS";
+/// The commit's floor (`ConfirmPolicy::least_speech_blocks`) in ms of
+/// speech, the line's start counted toward it (`ConfirmPolicy::count_start`).
+/// On lamp-4ace a third of whole played day lines ended as
+/// `silence_fallback: short`, never asked, at 600 ms, not the 400 ms commit
+/// (the first builder on #2602, 22 Oct 04:28). At 400 ms the replay
+/// committed "Hey Lamp," said alone (about 0.6 s of speech, the start
+/// counted), the very line the 0.8 s floor was set for on 14 Oct (#2751, 22
+/// Oct 06:10); at 500 that name alone is held by the call's wait
+/// (`--call-wait-ms`, #782), not by the floor.
+pub const LEAST_SPEECH_MS: u16 = 500;
 
-/// The lowest floor the switch takes: 0.5 s. At 400 ms the replay committed
-/// "Hey Lamp," said alone (about 0.6 s of speech, the start counted), the
-/// very line the 0.8 s floor was set for on 14 Oct (the first builder's P2
-/// on #2751, 22 Oct 06:10). At 500 a 0.6 s line is still over it: that
-/// name alone is held by the call's wait (`--call-wait-ms`, #782), not by
-/// the floor.
-pub const LEAST_SPEECH_LEAST_MS: u16 = 500;
-
-/// The floor, in ms of speech, the switch's `value` asks for under the
-/// profile's own `least` blocks: none unless an integer of milliseconds
-/// from [`LEAST_SPEECH_LEAST_MS`] to `least`'s.
-fn least_speech_ms(value: Option<&str>, least: u16) -> Option<u16> {
-    value
-        .and_then(|value| value.trim().parse::<u16>().ok())
-        .filter(|ms| (LEAST_SPEECH_LEAST_MS..=least.saturating_mul(10)).contains(ms))
+/// [`LEAST_SPEECH_MS`] under the profile's own floor of `least` blocks;
+/// none for a profile with no floor or a lower one.
+fn least_speech_ms(least: u16) -> Option<u16> {
+    (LEAST_SPEECH_MS <= least.saturating_mul(10)).then_some(LEAST_SPEECH_MS)
 }
 
-/// The switch under whose probability a verdict holds the line to the
-/// unfinished window (`ConfirmPolicy::incomplete_probability`, held to
-/// `incomplete_blocks`, 1.5 s): a probability from
-/// [`UNFINISHED_BELOW_RANGE`]; unset or `off`, 0.01 as before. A verdict
-/// exactly at it is not under it. For the first builder's night A/B on
-/// lamp-4ace (22 Oct): of 110 Ends there, 36 were uncertain verdicts ended
-/// at the 600 ms window, 17 of them at p 0.2 or under, and 1 held as
-/// unfinished, while made people's lines split into 2 to 4 pieces at
-/// natural pauses of 0.6 to 1.4 s: a leading "Lamp," split off alone,
-/// misheard and held as a short sound, then the rest held for want of the
-/// name.
-pub const UNFINISHED_BELOW_SWITCH: &str = "LAMP_ENDPOINT_UNFINISHED_BELOW";
+/// Under this verdict probability the line is held to the unfinished window
+/// (`ConfirmPolicy::incomplete_probability`, `incomplete_blocks`, 1.5 s). The
+/// first builder's night A/B on lamp-4ace (22 Oct): of 110 Ends, 36 were
+/// uncertain verdicts ended at the 600 ms window, 17 of them at p 0.2 or
+/// under, while people's lines split into 2 to 4 pieces at natural pauses of
+/// 0.6 to 1.4 s.
+pub const UNFINISHED_BELOW: f32 = 0.5;
 
-/// The switch for the silence an uncertain verdict waits before the line
-/// ends (`ConfirmPolicy::uncertain_blocks`): whole ms from
-/// [`UNSURE_RANGE_MS`] in 10 ms steps; unset or `off`, the silence window
-/// (600 ms on lamp-4ace) as before. The same night A/B.
-pub const UNSURE_MS_SWITCH: &str = "LAMP_ENDPOINT_UNSURE_MS";
+/// The silence an uncertain verdict waits before the line ends
+/// (`ConfirmPolicy::uncertain_blocks`), from the same night's A/B.
+pub const UNSURE_MS: u16 = 1200;
 /// `on`: each pause the person goes on from is recorded as
 /// `endpoint_pause_shadow` with the end-of-turn verdict it had, for counting
 /// what a shorter commit would cut off (#9658). It changes no decision.
 pub const PAUSE_SHADOW_SWITCH: &str = "LAMP_ENDPOINT_PAUSE_SHADOW";
 
-/// A switch's value that asks for something: unset, empty and `off` are
-/// today's, with nothing said.
-fn asked_for(value: Option<&str>) -> Option<&str> {
-    value
-        .map(str::trim)
-        .filter(|value| !value.is_empty() && *value != "off")
-}
-
-/// `policy` with the night's two endpoint switches' values (`unfinished`
-/// for [`UNFINISHED_BELOW_SWITCH`], `unsure` for [`UNSURE_MS_SWITCH`]):
-/// each unset or `off` keeps today's; one out of its range is left as
-/// today's too. With the journal's lines for them, said once, as the
-/// policy is built.
-fn with_night_switches(
-    mut policy: ConfirmPolicy,
-    unfinished: Option<&str>,
-    unsure: Option<&str>,
-) -> (ConfirmPolicy, Vec<String>) {
-    let mut said = Vec::new();
-    if let Some(value) = asked_for(unfinished) {
-        match unfinished_below(value) {
-            Some(probability) => {
-                policy = policy.with_dials(Some(probability), None);
-                said.push(format!(
-                    "lamp-voice: a verdict under {probability} holds the line to the {} ms unfinished window ({UNFINISHED_BELOW_SWITCH})",
-                    u64::from(policy.incomplete_blocks) * 10
-                ));
-            }
-            None => said.push(format!(
-                "lamp-voice: {UNFINISHED_BELOW_SWITCH} is not a probability from {} to {}; a verdict under {} is unfinished, as before",
-                UNFINISHED_BELOW_RANGE.start(),
-                UNFINISHED_BELOW_RANGE.end(),
-                policy.incomplete_probability
-            )),
-        }
-    }
-    if let Some(value) = asked_for(unsure) {
-        match unsure_ms(value) {
-            Some(ms) => {
-                policy = policy.with_dials(None, Some(ms));
-                said.push(format!(
-                    "lamp-voice: an uncertain verdict ends the line after {ms} ms of silence, or the silence window if longer ({UNSURE_MS_SWITCH})"
-                ));
-            }
-            None => said.push(format!(
-                "lamp-voice: {UNSURE_MS_SWITCH} is not a whole number of ms from {} to {} in steps of 10; an uncertain verdict ends on the silence window, as before",
-                UNSURE_RANGE_MS.start(),
-                UNSURE_RANGE_MS.end()
-            )),
-        }
-    }
-    (policy, said)
-}
-
-/// The switch that starts the fast worker with ONNX Runtime's threads not
-/// spinning while they wait for work (#1608): off unless `on`. The worker
-/// runs at the voice's real-time priority, where a spinning thread holds its
+/// The end-of-turn worker's real-time priority, below the voice's own
+/// round-robin 20 (#1608): the voice's capture, playback and coordinator
+/// threads take its core back at once, while a verdict still runs ahead of
+/// every ordinary process. The fast worker's threads also do not spin while
+/// they wait for work: at the voice's priority a spinning thread held its
 /// core from everything ordinary there, `lamp-name` among them.
-pub const NO_SPIN_SWITCH: &str = "LAMP_TURN_END_NO_SPIN";
+pub const WORKER_PRIORITY: u8 = 10;
 
-/// The switch that lowers the worker to a real-time priority below the
-/// voice's own round-robin 20 (#1608): a number from 1 to 99; unset, it keeps
-/// the voice's. The voice's capture, playback and coordinator threads then
-/// take its core back at once, while a verdict still runs ahead of every
-/// ordinary process. The worker only ever lowers a priority.
-pub const PRIORITY_SWITCH: &str = "LAMP_TURN_END_PRIORITY";
-
-/// The switch's priority, if it is one from 1 to 99.
-fn priority(value: Option<&str>) -> Option<u8> {
-    value
-        .and_then(|value| value.trim().parse::<u8>().ok())
-        .filter(|priority| (1..=99).contains(priority))
+/// `policy` with the product's floor, short lines, unfinished bar and
+/// uncertain wait.
+fn with_product_dials(mut policy: ConfirmPolicy) -> ConfirmPolicy {
+    if let Some(ms) = least_speech_ms(policy.least_speech_blocks) {
+        policy = policy.with_floor_ms(ms);
+    }
+    policy.short_verdict_blocks = short_verdict_blocks(policy.least_speech_blocks);
+    policy.with_dials(Some(UNFINISHED_BELOW), Some(UNSURE_MS))
 }
 
-/// The worker's command for `endpoint`, its threads not spinning with
-/// `no_spin` (the fast worker only: the exact model has one thread and no
-/// pool) and lowered to real-time `priority`, or none for the silence
-/// window alone.
+/// The worker's command for `endpoint`, its threads not spinning (the fast
+/// worker only: the exact model has one thread and no pool) and lowered to
+/// [`WORKER_PRIORITY`], or none for the silence window alone.
 fn worker_command(
     endpoint: Endpoint,
     program: std::path::PathBuf,
     model: std::path::PathBuf,
-    no_spin: bool,
-    priority: Option<u8>,
 ) -> Option<WorkerCommand> {
     let command = match endpoint {
         Endpoint::Silence => return None,
         Endpoint::SmartTurn => WorkerCommand::smart_turn(program, model),
-        Endpoint::SmartTurnFast if no_spin => {
+        Endpoint::SmartTurnFast => {
             WorkerCommand::smart_turn_fast(program, model).without_spinning()
         }
-        Endpoint::SmartTurnFast => WorkerCommand::smart_turn_fast(program, model),
     };
-    Some(match priority {
-        Some(priority) => command.with_realtime_priority(priority),
-        None => command,
-    })
+    Some(command.with_realtime_priority(WORKER_PRIORITY))
 }
 
 pub(super) struct EndpointRig {
@@ -212,15 +124,7 @@ impl EndpointRig {
             directory.join(WORKER_EXECUTABLE),
             directory.join(SMART_TURN_MODEL_FILE),
         );
-        let no_spin = crate::ring_asleep::enabled(std::env::var(NO_SPIN_SWITCH).ok().as_deref());
-        let asked = std::env::var(PRIORITY_SWITCH).ok();
-        let lowered = priority(asked.as_deref());
-        if asked.is_some() && lowered.is_none() {
-            eprintln!(
-                "lamp-voice: {PRIORITY_SWITCH} is not a priority from 1 to 99; the end-of-turn worker keeps the voice's"
-            );
-        }
-        let command = worker_command(options.endpoint, program, model, no_spin, lowered)?;
+        let command = worker_command(options.endpoint, program, model)?;
         let mut rig = Self::process(command, Limits::default());
         rig.commit_blocks = options.endpoint_commit_blocks;
         Some(rig)
@@ -276,49 +180,11 @@ impl EndpointRig {
         if let Some(commit) = endpoint.commit_blocks {
             policy.commit_blocks = commit;
         }
-        // A lower floor, the line's start counted toward it
-        // (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, #2602); first, so the short
-        // lines' floor below is taken under it.
-        let asked = std::env::var(LEAST_SPEECH_SWITCH).ok();
-        match least_speech_ms(asked.as_deref(), policy.least_speech_blocks) {
-            Some(ms) => {
-                policy = policy.with_floor_ms(ms);
-                eprintln!(
-                    "lamp-voice: a line of {ms} ms of speech or more, its start counted, ends on a complete verdict at the {} ms commit ({LEAST_SPEECH_SWITCH})",
-                    u64::from(policy.commit_blocks) * 10
-                );
-            }
-            None if asked.is_some() => eprintln!(
-                "lamp-voice: {LEAST_SPEECH_SWITCH} is not a whole number of ms from {LEAST_SPEECH_LEAST_MS} to {}; the commit's floor stays",
-                u64::from(policy.least_speech_blocks) * 10
-            ),
-            None => {}
-        }
-        // A line too short for that floor is asked too, and its verdict ends
-        // it no sooner (`LAMP_ENDPOINT_SHORT_VERDICT`, #2135).
-        policy.short_verdict_blocks = short_verdict_blocks(
-            std::env::var(SHORT_VERDICT_SWITCH).ok().as_deref(),
-            policy.least_speech_blocks,
-        );
-        if policy.short_verdict_blocks > 0 {
-            eprintln!(
-                "lamp-voice: a line of {} to {} ms of speech is sent to the end-of-turn model too; only a clearly unfinished one waits past the silence window, to {} ms ({SHORT_VERDICT_SWITCH})",
-                u64::from(policy.short_verdict_blocks) * 10,
-                u64::from(policy.least_speech_blocks) * 10,
-                u64::from(policy.incomplete_blocks) * 10
-            );
-        }
-        // The night's A/B on lamp-4ace (22 Oct): an unfinished verdict's
-        // bar and an uncertain verdict's wait, each today's unless set.
-        let said;
-        (policy, said) = with_night_switches(
-            policy,
-            std::env::var(UNFINISHED_BELOW_SWITCH).ok().as_deref(),
-            std::env::var(UNSURE_MS_SWITCH).ok().as_deref(),
-        );
-        for line in said {
-            eprintln!("{line}");
-        }
+        // The product's endpoint (#2135, #2602, the night A/B of 22 Oct): a
+        // lower floor, the line's start counted toward it, first, so the
+        // short lines' floor is taken under it; then an unfinished verdict's
+        // bar and an uncertain verdict's wait.
+        policy = with_product_dials(policy);
         detector = detector
             .with_confirmation(classifier, policy)
             .map_err(io::Error::other)?;
@@ -449,154 +315,64 @@ mod tests {
     use super::*;
     use lamp_turn_end_wire::{Outcome, Submit, Token};
 
-    /// #2135: only `on` sends short lines to the model, and only under a
-    /// floor there is: 20 blocks with the responsive profile's 80, none
-    /// with the parity profile's 0.
+    /// #2135, #2602 and the night A/B: the responsive profile's floor goes
+    /// to 0.5 s with the start counted, short lines from 0.2 s are asked, an
+    /// unfinished verdict is under 0.5 and an uncertain one waits 1.2 s; the
+    /// parity profile has no floor to lower and no short lines. Each passes
+    /// the policy's check, and the record says them.
     #[test]
-    fn short_lines_are_asked_only_with_the_switch_and_a_floor() {
-        assert_eq!(short_verdict_blocks(Some("on"), 80), SHORT_VERDICT_BLOCKS);
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert_eq!(short_verdict_blocks(value, 80), 0, "{value:?}");
-        }
-        assert_eq!(short_verdict_blocks(Some("on"), 0), 0);
-        assert_eq!(short_verdict_blocks(Some("on"), SHORT_VERDICT_BLOCKS), 0);
-        let policy = ConfirmPolicy {
-            short_verdict_blocks: short_verdict_blocks(Some("on"), 80),
-            ..ConfirmPolicy::responsive()
-        };
-        assert!(policy.validate().is_ok());
+    fn the_products_endpoint_dials() {
+        let quick = with_product_dials(ConfirmPolicy::responsive());
+        assert_eq!(quick.least_speech_blocks, 50);
+        assert!(quick.count_start);
+        assert_eq!(quick.short_verdict_blocks, SHORT_VERDICT_BLOCKS);
+        assert_eq!(quick.incomplete_probability, UNFINISHED_BELOW);
+        assert_eq!(quick.uncertain_blocks, 120);
+        assert!(quick.validate().is_ok());
+        assert_eq!(json!(quick)["uncertain_blocks"], json!(120));
+        let parity = with_product_dials(ConfirmPolicy::default());
+        assert_eq!(
+            parity.least_speech_blocks,
+            ConfirmPolicy::default().least_speech_blocks
+        );
+        assert_eq!(parity.short_verdict_blocks, 0);
+        assert!(parity.validate().is_ok());
+        assert_eq!(least_speech_ms(80), Some(500));
+        assert_eq!(least_speech_ms(40), None);
+        assert_eq!(short_verdict_blocks(SHORT_VERDICT_BLOCKS), 0);
     }
 
-    /// #2602: the floor is lowered only by a whole number of ms from 500 to
-    /// the profile's own (800 with the responsive profile's 80 blocks); unset,
-    /// not a number, under 500 (the first builder's P2 on #2751) or over the
-    /// profile's, it stays. The short
-    /// lines' floor taken under it still passes the policy's check.
+    /// #1608: the fast worker never spins, and either model runs at
+    /// [`WORKER_PRIORITY`].
     #[test]
-    fn the_floor_is_lowered_only_by_ms_from_500_to_the_profiles() {
-        for (value, taken) in [
-            (None, None),
-            (Some(""), None),
-            (Some("on"), None),
-            (Some("500ms"), None),
-            (Some("0.5"), None),
-            (Some("-500"), None),
-            (Some("200"), None),
-            (Some("499"), None),
-            (Some("810"), None),
-            (Some("600"), Some(600)),
-            (Some("500"), Some(500)),
-            (Some(" 550 "), Some(550)),
-            (Some("800"), Some(800)),
-        ] {
-            assert_eq!(least_speech_ms(value, 80), taken, "{value:?}");
-        }
-        // The parity profile has no floor to lower.
-        assert_eq!(least_speech_ms(Some("600"), 0), None);
-        // What it sets: the floor, the start counted, and the short lines'
-        // floor under it, before and after `LAMP_ENDPOINT_SHORT_VERDICT`.
-        for ms in [500, 650, 800] {
-            let mut policy = ConfirmPolicy {
-                short_verdict_blocks: SHORT_VERDICT_BLOCKS,
-                ..ConfirmPolicy::responsive()
-            }
-            .with_floor_ms(ms);
-            assert_eq!(policy.least_speech_blocks, ms / 10);
-            assert!(policy.count_start);
-            assert!(policy.validate().is_ok(), "{ms}");
-            policy.short_verdict_blocks =
-                short_verdict_blocks(Some("on"), policy.least_speech_blocks);
-            assert!(policy.validate().is_ok(), "{ms}");
-        }
-    }
-
-    /// The night's A/B on lamp-4ace (22 Oct): `LAMP_ENDPOINT_UNFINISHED_BELOW`
-    /// takes a probability from 0.01 to 0.6 and `LAMP_ENDPOINT_UNSURE_MS`
-    /// whole ms from 600 to 1500 in 10 ms steps. Unset, empty or `off`,
-    /// today's, with nothing said; any other value keeps today's and is
-    /// said. What they set passes the policy's check.
-    #[test]
-    fn the_nights_endpoint_switches_take_only_their_ranges_and_keep_todays_otherwise() {
-        let today = ConfirmPolicy {
-            fallback_blocks: 60,
-            ..ConfirmPolicy::responsive()
+    fn the_worker_is_lowered_and_the_fast_one_does_not_spin() {
+        let args = |endpoint| {
+            worker_command(endpoint, "w".into(), "m".into()).map(|command| {
+                command
+                    .args
+                    .iter()
+                    .map(|arg| arg.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+            })
         };
-        for (unfinished, unsure) in [
-            (None, None),
-            (Some(""), Some("")),
-            (Some("off"), Some(" off ")),
-        ] {
-            assert_eq!(
-                with_night_switches(today, unfinished, unsure),
-                (today, Vec::new()),
-                "{unfinished:?} {unsure:?}"
-            );
+        assert_eq!(args(Endpoint::Silence), None);
+        let fast = args(Endpoint::SmartTurnFast).unwrap();
+        assert!(fast.iter().any(|arg| arg == "--no-spin"));
+        assert!(fast.iter().any(|arg| arg == "--fast"));
+        assert!(
+            !args(Endpoint::SmartTurn)
+                .unwrap()
+                .iter()
+                .any(|arg| arg == "--no-spin")
+        );
+        for endpoint in [Endpoint::SmartTurn, Endpoint::SmartTurnFast] {
+            let args = args(endpoint).unwrap();
+            let at = args
+                .iter()
+                .position(|arg| arg == "--realtime-priority")
+                .unwrap();
+            assert_eq!(args[at + 1], "10", "{endpoint:?}");
         }
-        for bad in [
-            "on", "0", "0.009", "0.61", "1", "-0.2", "NaN", "inf", "0.2p", "20%",
-        ] {
-            let (policy, said) = with_night_switches(today, Some(bad), None);
-            assert_eq!(policy, today, "{bad}");
-            assert_eq!(said.len(), 1, "{bad}");
-            assert!(said[0].contains(UNFINISHED_BELOW_SWITCH), "{bad}");
-        }
-        for bad in [
-            "on", "599", "590", "1510", "605", "1001", "1.2", "1000ms", "-600",
-        ] {
-            let (policy, said) = with_night_switches(today, None, Some(bad));
-            assert_eq!(policy, today, "{bad}");
-            assert_eq!(said.len(), 1, "{bad}");
-            assert!(said[0].contains(UNSURE_MS_SWITCH), "{bad}");
-        }
-        for (value, taken) in [("0.01", 0.01), ("0.3", 0.3), (" 0.25 ", 0.25), ("0.6", 0.6)] {
-            let (policy, said) = with_night_switches(today, Some(value), None);
-            assert_eq!(
-                policy,
-                ConfirmPolicy {
-                    incomplete_probability: taken,
-                    ..today
-                },
-                "{value}"
-            );
-            assert_eq!(said.len(), 1);
-            assert!(policy.validate().is_ok(), "{value}");
-        }
-        for (value, blocks) in [("600", 60), ("1000", 100), (" 1210 ", 121), ("1500", 150)] {
-            let (policy, _) = with_night_switches(today, None, Some(value));
-            assert_eq!(
-                policy,
-                ConfirmPolicy {
-                    uncertain_blocks: blocks,
-                    ..today
-                },
-                "{value}"
-            );
-            assert!(policy.validate().is_ok(), "{value}");
-        }
-        // Both, and the policy's record says them; off, the record is as
-        // before.
-        let (both, said) = with_night_switches(today, Some("0.3"), Some("1000"));
-        assert_eq!(said.len(), 2);
-        let record = json!(both);
-        assert_eq!(record["incomplete_probability"], json!(0.3_f32));
-        assert_eq!(record["uncertain_blocks"], json!(100));
-        assert!(json!(today).get("uncertain_blocks").is_none());
-    }
-
-    /// #1608: `--no-spin` only with the switch, and only for the fast worker.
-    #[test]
-    fn the_fast_worker_stops_spinning_only_with_its_switch() {
-        let spins = |endpoint, no_spin| {
-            worker_command(endpoint, "w".into(), "m".into(), no_spin, None)
-                .map(|command| command.args.iter().any(|arg| arg == "--no-spin"))
-        };
-        assert_eq!(spins(Endpoint::SmartTurnFast, true), Some(true));
-        assert_eq!(spins(Endpoint::SmartTurnFast, false), Some(false));
-        assert_eq!(spins(Endpoint::SmartTurn, true), Some(false));
-        assert_eq!(spins(Endpoint::Silence, true), None);
-        let fast =
-            worker_command(Endpoint::SmartTurnFast, "w".into(), "m".into(), true, None).unwrap();
-        assert!(fast.args.iter().any(|arg| arg == "--fast"));
     }
 
     #[test]
@@ -620,39 +396,6 @@ mod tests {
             ..report
         });
         assert_eq!(finished["reader_finished_after_us"], 302_000);
-    }
-
-    /// #1608: the worker is lowered only with a priority from 1 to 99, for
-    /// either model; anything else leaves it at the voice's.
-    #[test]
-    fn the_worker_is_lowered_only_with_a_priority_from_1_to_99() {
-        for (value, taken) in [
-            (Some("10"), Some(10)),
-            (Some(" 1 "), Some(1)),
-            (Some("99"), Some(99)),
-            (Some("0"), None),
-            (Some("100"), None),
-            (Some("on"), None),
-            (None, None),
-        ] {
-            assert_eq!(priority(value), taken, "{value:?}");
-        }
-        for endpoint in [Endpoint::SmartTurn, Endpoint::SmartTurnFast] {
-            let lowered =
-                worker_command(endpoint, "w".into(), "m".into(), false, Some(10)).unwrap();
-            let args: Vec<_> = lowered
-                .args
-                .iter()
-                .map(|arg| arg.to_string_lossy().into_owned())
-                .collect();
-            let at = args
-                .iter()
-                .position(|arg| arg == "--realtime-priority")
-                .unwrap();
-            assert_eq!(args[at + 1], "10", "{endpoint:?}");
-            let kept = worker_command(endpoint, "w".into(), "m".into(), false, None).unwrap();
-            assert!(!kept.args.iter().any(|arg| arg == "--realtime-priority"));
-        }
     }
 
     struct Silent;
@@ -711,15 +454,16 @@ mod tests {
             EndpointRig::attach(Some(&mut rig), TurnTaking::Duplex, detector)
                 .map(|(detector, event)| (detector.confirmation_policy().unwrap(), event))
         };
-        // lamp-4ace's 600 ms window: none chosen is the quick profile as it was.
+        // lamp-4ace's 600 ms window: none chosen is the quick profile with
+        // the product's dials.
         let window = || TurnDetector::v1_baseline().with_end_silence(60).unwrap();
         let (none, _) = with(None, window()).unwrap();
         assert_eq!(
             none,
-            ConfirmPolicy {
+            with_product_dials(ConfirmPolicy {
                 fallback_blocks: 60,
                 ..ConfirmPolicy::responsive()
-            }
+            })
         );
         let (later, event) = with(Some(55), window()).unwrap();
         assert_eq!(

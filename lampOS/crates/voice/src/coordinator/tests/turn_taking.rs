@@ -2282,7 +2282,7 @@ fn the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in() {
     assert_eq!(own_line_busy, Some((4, true)));
 }
 
-/// `LAMP_OWN_LINE_OVER_TALK` (#2602's design): while a line the lamp
+/// the lamp's own line over talk (#2602's design): while a line the lamp
 /// started on its own is sounding, talk over it in a room busy as the line
 /// began is let go (`busy_room`), unless the lamp's name, a stop word or a
 /// face turned to the lamp is in it. A room that wasn't busy (or the switch
@@ -2443,7 +2443,7 @@ fn talk_over_the_lamps_own_line_in_a_busy_room_is_let_go() {
     );
 }
 
-/// lamp-52e6 on 22 Oct (`LAMP_OWN_LINE_OVER_TALK=on`): "Lamp, wait." said
+/// lamp-52e6 on 22 Oct (the lamp's own line over talk): "Lamp, wait." said
 /// over a skill's say in a busy room. `lamp-name` says a name once it is
 /// over (there 482 ms after it began), and the talk had been let go as
 /// `busy_room` on its first blocks: the say went on `spoken`. Now talk with

@@ -674,7 +674,7 @@ impl PlaybackMask {
     pub fn under_asker_db(&self) -> Option<f32> {
         self.duplex.as_ref()?.under_asker_db
     }
-    /// `LAMP_OWN_LINE_OVER_TALK=on` (#2602): the lamp's own line is sounding
+    /// the lamp's own line over talk (#2602): the lamp's own line is sounding
     /// in a room busy as it began, so talk over it is the room's and makes it
     /// yield no more: withheld, its audio left the speaker playing zeros, a
     /// playback gap. The talk is still heard as a person's and judged as a

@@ -554,8 +554,8 @@ the voice's own words. Any other later line is passed by, and a
 connection closed or half-closed cancels nothing. lamp-control sends it
 for a computer's `stop` ([control.md](control.md)).
 
-**While the model service refuses** (#4265, `LAMP_SECOND_REFUSED_HOLD=on`,
-the lead's call on #1711; [failure-notices.md](failure-notices.md)): while
+**While the model service refuses** (#4265, the lead's call on #1711;
+always on since 11 Dec; [failure-notices.md](failure-notices.md)): while
 turns are held, a `text` is said as the lamp's own line, its words as they
 are and no chat asked (`Says::take_while_refused`, `onboarding::said_as_is`;
 a `text` with a `"` in it can't be held so and waits); a skill's own sound,

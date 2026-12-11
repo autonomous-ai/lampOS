@@ -10,7 +10,7 @@ use std::sync::Arc;
 pub(super) struct FailureNotices {
     selected: std::result::Result<Arc<Recording>, Missing>,
     /// The internet cannot be reached (#830): said once an outage, by a
-    /// local-only turn, with `LAMP_OFFLINE_VOICE=on`.
+    /// local-only turn, with the offline voice.
     offline: std::result::Result<Arc<Recording>, Missing>,
     /// It can again: said only if `offline` was.
     back_online: std::result::Result<Arc<Recording>, Missing>,
@@ -38,7 +38,7 @@ pub(super) struct FailureNotices {
     /// (#4473 (c)): a line it keeps in that language is said in place of
     /// the release's English file, read when the line is chosen.
     owners: Option<Arc<crate::say::tts_cache::TtsCache>>,
-    /// `LAMP_OUTAGE_LINE_AGAIN=on` (#8235): the outage's line on every
+    /// the outage's line again (#8235): the outage's line on every
     /// speech turn of it, and `turn_lost` from the speech cache.
     line_again: bool,
     /// The speech cache on an English lamp, with the switch (#8235).
@@ -77,7 +77,11 @@ impl FailureNotices {
             return Self::none();
         };
         let loaded = Notices::load(options.directory(), approval);
-        let line_again = std::env::var(OUTAGE_LINE_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on");
+        // Every speech turn of an outage says its line, not only the first,
+        // and an English lamp's lost turn says `turn_lost` from the speech
+        // cache, which warms it (#8235, the owner's call of 22 Nov). A test
+        // asks for it ([`Self::line_again`]).
+        let line_again = cfg!(not(test));
         let get = |kind| {
             loaded.get(kind, options.language()).map(|notice| {
                 Arc::new(Recording {
@@ -147,7 +151,7 @@ impl FailureNotices {
         let (language, words) = cache.owners_words(english)?;
         cached_line(cache, kind, language.code(), words)
     }
-    /// With `LAMP_OUTAGE_LINE_AGAIN=on` (#8235), on an English lamp: the
+    /// With the outage's line again (#8235), on an English lamp: the
     /// English `words` from the speech cache, rendered at start in the
     /// lamp's voice, recorded under `kind`. Never rendered here.
     fn english_line(
@@ -161,7 +165,7 @@ impl FailureNotices {
         let language = self.language.as_deref().unwrap_or("en-US");
         cached_line(self.english.as_ref()?, kind, language, words)
     }
-    /// With `LAMP_OUTAGE_LINE_AGAIN=on` (#8235), what a local-only turn of
+    /// With the outage's line again (#8235), what a local-only turn of
     /// an outage of the service alone says: the second route's down line
     /// ("Sorry, my thoughts are slow just now. Ask me again in a moment."),
     /// the words a turn the service fails says, in the owner's language
@@ -277,7 +281,7 @@ fn notice_words(kind: NoticeKind) -> Option<&'static str> {
 }
 
 /// A turn taken while the lamp could not reach the internet (#830,
-/// `LAMP_OFFLINE_VOICE=on`): admitted, listened to and ended as any other,
+/// the offline voice): admitted, listened to and ended as any other,
 /// but its request never goes to the provider; it is failed locally from
 /// the start. `speech`: what was heard was speech, not a sound let through
 /// (a cough must not make the lamp apologise).
@@ -353,7 +357,7 @@ impl Outage {
         self.line_heard_at_us
     }
     /// The line is owed: not said yet this outage, or, with
-    /// `LAMP_OUTAGE_LINE_AGAIN=on`, on every speech turn of it (#8235).
+    /// its line again, on every speech turn of it (#8235).
     fn line_owed(&self, every_turn: bool) -> bool {
         !self.said || every_turn
     }
@@ -781,7 +785,7 @@ pub(super) fn select_failure_notice_in(
     }
     let owed = outage.line_owed(catalog.line_again);
     // A local-only turn says the offline line, once an outage (with
-    // `LAMP_OUTAGE_LINE_AGAIN=on`, every time, #8235) and only for speech;
+    // again every time, #8235) and only for speech;
     // any other try gets no words, only the ring's offline breath.
     let (selected, stands_in, kind) = match current.local_only {
         // The second route's down line already told the person it broke
@@ -808,7 +812,7 @@ pub(super) fn select_failure_notice_in(
         }
         Some(_) => return Ok(()),
     };
-    // With `LAMP_OUTAGE_LINE_AGAIN=on`, the service's outage says the down
+    // With the outage's line again, the service's outage says the down
     // line and an English lamp's lost turn its `turn_lost`, both from the
     // speech cache (#8235); otherwise in the owner's language when the
     // speech cache keeps it (#4473 (c)).
