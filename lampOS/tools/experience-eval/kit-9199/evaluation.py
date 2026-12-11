@@ -17,6 +17,8 @@ GRAMMAR = {
     "first_audio": re.compile(PREFIX + r"request (\d+) first answer audio (\d+) ms(?: after the words were heard)?$"),
     "speaker": re.compile(PREFIX + r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio$"),
 }
+# #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
+HELD_BY = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d+)\)\s*$")
 STARTS = [
     re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \(LAMP_SIMPLE_CALL, #\d+\)$"),
     re.compile(PREFIX + r"request (\d+): the line after the bare name, taken at once \(LAMP_CALL_TAKES_NEXT_LINE\)$"),
@@ -108,6 +110,9 @@ def requests(events):
         elif kind in ("answered", "held"):
             reason = kind_of(match[2]) if kind == "answered" else "held"
             q["verdicts"].append((ts, kind, reason))
+            if kind == "held" and q.get("held_by") is None:
+                tag = HELD_BY.search(match[2])   # #10173: the rule's tag, as journal_counts kept it
+                q["held_by"] = tag[1] if tag else None
             if q[kind] is None:
                 q[kind] = (ts, reason)
         elif kind == "speaker":
@@ -309,6 +314,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
         row = {"scene": p["scene"], "i": p["i"], "utterance_id": p.get("utterance_id", index),
                "role": slot["role"], "named": bool(p.get("named")), "expect": p.get("expect", "hold" if p["scene"] in ("D", "G") else "answer"),
                "outcome": outcome, "direct": direct, "why": first["verdicts"][0][2] if first and first["verdicts"] else None,
+               "held_by": first.get("held_by") if outcome == "held" and first else None,
                "request_id": first["id"] if first else None, "request_count": len(mine),
                "request_epoch": epochs[first["key"][0]] if first else None,
                "unknown_reason": "missing_B_components" if legacy_b else ("ambiguous_ownership" if ambiguous else None),

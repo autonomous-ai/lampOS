@@ -17,6 +17,14 @@ VOICE = r'lamp-voice(?: second| provider)?: '
 # #9941 second_provider.rs:5575 NAME_LOOKS_HELD, the held reason of a bare name looked at (exact text only).
 NAME_LOOKS_HELD = "its answer is held back: only the lamp's name: the lamp looks and says nothing, and a line within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
 NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)"   # its kept form
+# #10173 (Core Loop): which rule held a line, kept as its trailing tag alone (a switch name or an issue number, a code
+# the voice writes), so a run says per scene what held its calls; the reason's words are never kept.
+HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d+)\)\s*$")
+
+
+def held_kept(message):
+    tag = HELD_TAG.search(message)
+    return f"held ({tag[1]})" if tag else "held"
 
 EVENTS = {
     'lamp-voice': [
@@ -153,7 +161,7 @@ def sanitize(raw):
         elif kind=='answered':fixed=f'request {q}: its answer is played: {ev.kind_of(match[2])}'
         # #9941 (LAMP_NAME_ALONE_LOOKS): a bare name held with a look keeps that reason, counted per arm (score.implicit);
         # it stays a GRAMMAR 'held' line, not an EVENTS entry, since event() runs first and would drop the held outcome.
-        elif kind=='held':fixed=f'request {q}: its answer is held back: '+('only the lamp\'s name, looked at (LAMP_NAME_ALONE_LOOKS)' if message.rstrip('\n').endswith(NAME_LOOKS_HELD) or message.rstrip('\n').endswith(NAME_LOOKED) else 'held')
+        elif kind=='held':fixed=f'request {q}: its answer is held back: '+('only the lamp\'s name, looked at (LAMP_NAME_ALONE_LOOKS)' if message.rstrip('\n').endswith(NAME_LOOKS_HELD) or message.rstrip('\n').endswith(NAME_LOOKED) else held_kept(message))
         elif kind=='speaker':fixed=f'request {q} piece {int(match[2])} handed to the speaker: {int(match[3])} ms of audio'
         elif kind=='first_audio':fixed=f'request {q} first answer audio {int(match[2])} ms after the words were heard'
         break

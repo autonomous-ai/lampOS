@@ -37,6 +37,11 @@ scene-hour (the scorer's exposure), every row's and the voice lane's
 (`calls_not_answered + speaking_over_person + unprompted_room_answers`, with the
 most its unknowns could add), whether or not the compare gives a verdict.
 
+Which rule held a line meant for an answer (#10173): `journal_counts.py` keeps a held line's trailing rule tag
+alone (`(LAMP_SIMPLE_CALL)`, `(#4285)`: a switch name or an issue number the voice writes, never the reason's
+words; anything after the tag keeps plain `held`), each scored line carries it as `held_by`, and `ab_report.py`
+prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hold is `other`).
+
 Only validated lamp-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned
 by at most one utterance, using its validated start diagnostic in the half-open

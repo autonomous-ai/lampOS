@@ -131,7 +131,7 @@ def recall_times(result, events):
 
 
 def arm_summary(items):
-    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "implicit": dict.fromkeys(IMPLICIT, 0),
+    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "held_by": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
            "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
            "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
@@ -139,6 +139,10 @@ def arm_summary(items):
         out["exposure_s"] += result["bad_moments"].get("exposure_s") or 0
         # C's follow-ups said as fresh calls after a miss (#10173): each arm's mix is its own misses' doing.
         for l in result.get("lines", []):
+            # #10173: which rule held each line meant for an answer, per scene (an untagged hold is "other").
+            if l.get("outcome") == "held" and l.get("expect") == "answer":
+                by = out["held_by"].setdefault(l["scene"], {})
+                by[l.get("held_by") or "other"] = by.get(l.get("held_by") or "other", 0) + 1
             if l.get("scene") == "C" and l.get("named"):
                 out["c_named"]["n"] += 1
                 out["c_named"]["ok"] += l.get("outcome") == "answered"
@@ -235,6 +239,8 @@ def text(r):
         if a["c_named"]["n"]:
             lines.append(f"  scene C named after a miss: answered {a['c_named']['ok']}/{a['c_named']['n']}"
                          " (within scene C above)")
+        for s, by in sorted(a["held_by"].items()):
+            lines.append(f"  scene {s} held, by rule: " + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))))
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"
