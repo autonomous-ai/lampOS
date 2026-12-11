@@ -4293,9 +4293,9 @@ fn the_product_summarises_a_long_conversation() {
 }
 
 /// Each recent exchange is told to the model once (#6218's history side,
-/// C131): the owner's yes on 16 Nov. `LAMP_HISTORY_SAID_ONCE` leaves the
-/// history's exchanges out of the thread text, and `LAMP_HISTORY_AFTER_NOTE`
-/// those a stored running note holds out of both, which needs the summary.
+/// C131): the owner's yes on 16 Nov. The voice always leaves the history's
+/// exchanges out of the thread text, and those a stored running note holds
+/// out of both, which needs the summary.
 #[test]
 fn the_product_tells_each_exchange_once() {
     let voice = install::PRODUCT
@@ -4305,8 +4305,6 @@ fn the_product_tells_each_exchange_once() {
         .1;
     let service = section(voice, "Service");
     for line in [
-        "Environment=LAMP_HISTORY_SAID_ONCE=on",
-        "Environment=LAMP_HISTORY_AFTER_NOTE=on",
         "Environment=LAMP_CONVERSATION_SUMMARY=on",
         "Environment=LAMP_VOICE_ROUTE=second",
     ] {
