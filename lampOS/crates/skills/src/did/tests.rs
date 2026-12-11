@@ -149,11 +149,6 @@ fn a_say_the_voice_did_not_play_is_not_told_as_spoken() {
     assert_eq!(told[1].outcome, DidOutcome::Done);
 }
 
-#[test]
-fn the_switch_is_read_from_its_one_name() {
-    assert_eq!(ENVIRONMENT, "LAMP_DID_PUBLISH");
-}
-
 /// Rule 7: a run never waits on its did. 1,000 told on a real bus; the
 /// slowest one stated (target: under 5 ms, mean far under 1 ms) and each
 /// read back whole.

@@ -38,8 +38,6 @@ Environment=LAMP_BODY_POSE_ASK=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): a skill's read step, said behind its
 # gate (the owner's face alone, no voice, not private), through lamp-services' tools socket. Played on lamp-9adf 5 Nov.
 Environment=LAMP_SKILL_READS=on
-# #5518, docs/services.md; 16 Nov
-Environment=LAMP_SKILL_LINK_NOTE=on
 # The private room (the owner's call, 6 Nov), as in lamp-voice.service: a made skill's read runs no ownership check,
 # so it needs no owner's name or known face, but still one face alone in view: two faces hold it, a second face
 # mid-read stops it. No voice heard, not private, not paused and not in quiet hours still hold it, and a voice heard
@@ -133,9 +131,6 @@ Environment=LAMP_SKILLS_DAILY_FILE=/var/lib/lampos-skills-state/daily.json
 # LAMP_WHO_WAS_HERE_KNOWN=on. An Environment= line too, as --known-file is as new as guard mode
 # (19 Oct) and would end an older lamp-skills at its start (#2157).
 Environment=LAMP_SKILLS_KNOWN_FILE=/run/lampos-eyes/known
-# Guard mode's tool described off first (#2827, #5752): "I'm back" turns it off; lamp-06c1, 22 Oct, 5 of 5 off
-# and 5 of 5 on. Its names, sounds and turning it on from the app stay off until their own lamp checks.
-Environment=LAMP_GUARD_WORDS_V2=on
 # The developer folder: skills a paired computer pushed over lamp-control
 # (#3869, docs/skills.md "Skills pushed from a computer"), loaded after the
 # skills folder and held to the protocol's grants. Read only here; the
@@ -147,8 +142,6 @@ Environment=LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
 # The same line in lamp-voice, lamp-skills and lamp-actions; played on lamp-4ace on 6963 (#2793). Installing
 # the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.
 Environment=LAMP_REQUESTED_AUDIO=on
-# LAMP_YAWN_SOONER: its why and rules are its row in docs/switches.md (#3709, #6543).
-Environment=LAMP_YAWN_SOONER=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-voice.
 Environment=LAMP_DESK_TIME=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,

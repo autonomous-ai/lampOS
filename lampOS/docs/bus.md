@@ -882,7 +882,7 @@ An event for each outward action (spoke, moved, lit, started a task): who decide
 (the part, and the skill or rule), a short fact in plain words as the reason (at
 most 120 characters, what the lamp measured or decided, never a word a person
 said), when and how it went (done, refused, cut). lamp-skills tells each run it
-makes with `LAMP_DID_PUBLISH=on`; the voice keeps the last hour (200 at most) in
+makes; the voice keeps the last hour (200 at most) in
 memory with `LAMP_DID_KEEP=on` for the conversation's look-up; nothing survives a
 restart and nothing else reads it. A run is told when it ends, so how it went
 is known (done, cut, or refused at once); a skill made on the lamp is told as
