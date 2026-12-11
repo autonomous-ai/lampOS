@@ -1,4 +1,4 @@
-//! `cargo run --release -p lamp-sim --example sounds_check -- BIN_DIR [SECONDS]`: the `LAMP_SOUNDS=on` chain with a SYNTHETIC
+//! `cargo run --release -p lamp-sim --example sounds_check -- BIN_DIR [SECONDS]`: the room-sounds chain with a SYNTHETIC
 //! microphone and no host device, for a run with no key and no sound of anyone's. The real lamp-ears and lamp-name are started with the
 //! launch lamp-sim gives them (`sounds::ears`, `sounds::name`), on a fresh bus, beside the stand-in voice (which says the same
 //! `voice/privacy` lease a keyless virtual lamp does) and the microphone's own clock (`mic_feed`). The sound is made here, in memory:

@@ -170,24 +170,24 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   simulator. The MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
   (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
-- Real room sounds and the name (`LAMP_SOUNDS=on`, with `--microphone`, off unless exactly `on`): the
-  stand-ins stay the default and the stand-in timing is untouched. With it, lamp-sim starts the product's own
-  `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter, door and footsteps on `ears/classes`, and
-  with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the product's own `lamp-name`
+- Real room sounds and the name follow the microphone (`--microphone`, or the page's with `--page`/`--page-audio`): when `lamp-ears` and
+  `lamp-name` are beside lamp-sim, it starts the product's own `lamp-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter,
+  door and footsteps on `ears/classes`, and with `LAMP_EARS_BODY_SOUNDS=on` coughs, sneezes, sniffs and wheezes on `ears/body`) and the
+  product's own `lamp-name`
   (`--microphone mic1`, the unit's thresholds: "Hey Lamp" on `name/heard`; only shown here, the voice does not act on it
-  yet). Both read the host's microphone off the bus (`mic1/audio`), not the page's: the switch is the developer's own
-  yes to hearing their room and their voice from their own microphone, said once at start, and kept as the yes the
-  product's code asks for in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
+  yet). Both read the microphone off the bus (`mic1/audio`). Turning the microphone on is the developer's own yes to hearing their room
+  and voice, said once at start, and kept as the yes the product's code asks for in the lamp's own folder
+  (`DIR/consent/room-sounds.json`, mode 0600), never under `/var/lib`
   (lamp-ears is told where by `LAMP_EARS_ROOM_SOUNDS_FILE`, which it reads only with `--device bus:mic1`). The microphone lease is the voice's, as on a
   lamp (lamp-ears' no-slide route): the real voice's when it runs, and with no key the stand-in voice's, which says exactly
-  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Without
-  `--microphone` the switch is refused in words before anything starts. Neither of these ends the lamp, and each is said in
-  one line with how to try again: weights that cannot be fetched (offline, a proxy) leave
-  `LAMP_SOUNDS` off for that run; a host microphone that cannot be read (none there, a refusal ffmpeg reports, no `ffmpeg`; with or without
-  `LAMP_SOUNDS`) leaves the lamp's microphone silent until the next start. On macOS a refused permission may give silence with
+  the same lease (no slide, permitted, renewed every 10 ms) and nothing more, so a keyless virtual lamp hears too. Their weights (about
+  18 MB) are fetched once. None of these ends the lamp, and each is said in one line: a program that is not there (the container and
+  the one-line bundle do not carry them yet), weights that cannot be fetched (offline, a proxy; start again to retry);
+  a host microphone that cannot be read (none there, a refusal ffmpeg reports, no `ffmpeg`; with or without
+  the two programs) leaves the lamp's microphone silent until the next start. On macOS a refused permission may give silence with
   no line (not tested, and nothing here detects it): if nothing is heard, check System Settings > Privacy > Microphone. Nothing is recorded: lamp-ears keeps only its two-second
   classifier window in memory, no raw export (`LAMP_BUS_AUDIO` is removed from both programs' environment even when the
-  developer's shell has it on, and lamp-ears refuses `bus:mic1` with it on), lamp-name keeps no sound. With it on, lamp-ears
+  developer's shell has it on, and lamp-ears refuses `bus:mic1` with it on), lamp-name keeps no sound. While they run, lamp-ears
   says `ears/level`, so the stand-in's level stops (a hand clap still tells `ears/sudden`). The weights (YAMNet's graph and
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
@@ -231,8 +231,7 @@ The real voice runs in the container too, which a Mac cannot do natively (it nee
 `lamp-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
 your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
-`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers; `LAMP_VOICE=off` starts the
-lamp without the voice. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
+`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
 unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; the smoke
 starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
 spoken turn needs the real key and a browser microphone: not tried.
@@ -242,7 +241,7 @@ Phonon, a voice with no key (`LAMPOS_PHONON=on` on the launcher, `LAMP_PHONON=on
 
 What runs today, beside lamp-sim (the entrypoint starts each as the product's unit does, with the unit's `LAMP_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`lamp-skills install`, as lamp-update does) and `lamp-skills` serves them, so the voice offers them through `use_skill`; `lamp-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `lamp-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. lamp-sim sets the voice's matching switches (`LAMP_USE_SKILL`, `LAMP_SKILLS_DIR`, `LAMP_ACTIONS_DIR`, the `LAMP_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/lamp-voice.service` and fail when a switch differs. `LAMP_SKILLS=off` starts the lamp without the three (and so without the built-in skills, the light functions and timers: the voice offers only its own 13 functions). Not run: lamp-eyes' `who.sock` (who was here), the mood service (the voice's mood goes straight to the body's socket), lamp-policy (skills run with `LAMP_SKILLS_ASK=skip`, as the unit), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`LAMP_NUDGES_PRESENT`, `LAMP_YAWN_SOONER`, `LAMP_DESK_TIME`, `LAMP_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
-The container also runs `lamp-expression` as its unit does (`LAMP_EXPRESSION=off` starts the lamp without it), with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and `LAMP_BODY_ENERGY`. Without the voice nothing draws its light cues (`expression/light`).
+The container also runs `lamp-expression` as its unit does, with the body's `LAMP_EXPRESSION_BODY` and the voice's `LAMP_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `LAMP_UNPLUG` and `LAMP_BODY_ENERGY`. Without the voice nothing draws its light cues (`expression/light`).
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
