@@ -31,13 +31,13 @@ done
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"
 (cd "$out" && { sha256sum "$name.tar.gz" 2>/dev/null || shasum -a 256 "$name.tar.gz"; } > "$name.tar.gz.sha256")
 
-# The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (No voice model is fetched here: LAMP_PHONON=off.)
+# The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)
 mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"
 # The lamp's folder: short and under a private parent (Unix socket paths, lamp-body's lock).
 mkdir -p -m 700 "$HOME/.lampsim"; dir="$HOME/.lampsim/bundle-$$"
 now() { python3 -c 'import time; print(time.monotonic())'; }
 start=$(now)
-LAMP_PHONON=off LAMP_SIM_SPEAKER=silent "$work/run/$name/lamp-sim" run "$dir" --kit=8799 --listen 127.0.0.1:7799 2> "$work/sim.log" &
+LAMP_SIM_SPEAKER=silent "$work/run/$name/lamp-sim" run "$dir" --kit=8799 --listen 127.0.0.1:7799 2> "$work/sim.log" &
 sim=$!
 # Waits on the kit itself, not on a line of the log: lamp-sim and its parts share that stderr, and a line can be torn mid-write.
 door() { python3 -c 'import socket; socket.create_connection(("127.0.0.1", 8799), 1)' 2>/dev/null; }
