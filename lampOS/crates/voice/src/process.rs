@@ -3697,6 +3697,8 @@ fn second_route_worker_environment(
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
+        // A web make routed by the request's meaning (#10046).
+        crate::make_skill_local::WEB_JUDGED_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
         crate::long_make::ENVIRONMENT,
         crate::make_no_cannot::ENVIRONMENT,
@@ -5545,6 +5547,7 @@ mod tests {
                     || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
+                    || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
@@ -5812,6 +5815,7 @@ mod tests {
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
+                    "LAMP_MAKE_WEB_JUDGED=on",
                     "LAMP_MEMORY_ABOUT_ME_NARROW=on",
                     "LAMP_MEMORY_ABOUT_ME_TOLD=on",
                     "LAMP_MEMORY_DAYS=on",
