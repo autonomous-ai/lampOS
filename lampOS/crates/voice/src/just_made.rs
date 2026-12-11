@@ -154,6 +154,15 @@ impl Conversations {
         }
     }
 
+    /// Whether anyone's conversation holds a make within [`KEPT_FOR`] of
+    /// `now`.
+    pub fn any_made(&mut self, now: Instant) -> bool {
+        self.ended(now);
+        self.talks
+            .iter()
+            .any(|talk| talk.events.iter().any(|event| event.done == Done::Made))
+    }
+
     /// What was made and turned in `person`'s conversation within
     /// [`KEPT_FOR`] of `now`, oldest first. Reading it carries nothing on.
     pub fn of(&mut self, person: &str, now: Instant) -> Vec<Event> {
@@ -581,21 +590,46 @@ pub(crate) fn set_run_here(on: Option<bool>) {
 
 /// Whether `function` runs `newest`, a made skill's name: the same name
 /// with `_` for `-` (a run now's name, or `use_skill`'s), or the tool its
-/// installed `skill.toml` names (one file, at most 64 KiB, read only when
-/// there is a newest make to compare with).
+/// installed `skill.toml` names (one file, at most 64 KiB read, only when
+/// there is a newest make and the names differ).
 fn is_newest(function: &str, newest: &str) -> bool {
+    use std::io::Read as _;
     if function.replace('_', "-") == newest.replace('_', "-") {
         return true;
     }
-    let file = std::path::Path::new(crate::skill_words::INSTALLED)
-        .join(newest)
-        .join("skill.toml");
-    std::fs::read(file)
+    const MOST: u64 = 64 * 1024;
+    let file = installed_directory().join(newest).join("skill.toml");
+    let mut bytes = Vec::new();
+    std::fs::File::open(file)
+        .and_then(|file| file.take(MOST + 1).read_to_end(&mut bytes))
         .ok()
-        .filter(|bytes| bytes.len() <= 64 * 1024)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|read| *read as u64 <= MOST)
+        .and_then(|_| String::from_utf8(bytes).ok())
         .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
         .is_some_and(|table| table.get("tool").and_then(|tool| tool.as_str()) == Some(function))
+}
+
+/// The installed skills' folder [`is_newest`] reads: the product's (a
+/// test's own, as it sets it).
+fn installed_directory() -> std::path::PathBuf {
+    #[cfg(test)]
+    if let Some(here) = INSTALLED_HERE.with(|here| here.borrow().clone()) {
+        return here;
+    }
+    std::path::PathBuf::from(crate::skill_words::INSTALLED)
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// [`installed_directory`] as a test of this thread sets it.
+    static INSTALLED_HERE: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// [`installed_directory`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_installed_here(here: Option<std::path::PathBuf>) {
+    INSTALLED_HERE.with(|cell| *cell.borrow_mut() = here);
 }
 
 /// The skill made newest in `events` (oldest first, as [`Conversations::of`]
@@ -644,17 +678,27 @@ pub fn run_named_here(
     if spoken_ask != Some(false) || !run_on() {
         return spoken_ask;
     }
+    // In memory first: with nothing made within the window, no owner, file
+    // or index is read.
+    if !with(|kept| kept.any_made(Instant::now())) {
+        return spoken_ask;
+    }
     let newest = crate::services::owner_of(lease).and_then(|person| {
-        let mut events = with(|kept| kept.of(&person, Instant::now()));
-        if let Some(directory) = made_directory() {
-            events = still_kept(events, &directory);
-        }
+        let events = with(|kept| kept.of(&person, Instant::now()));
         newest_made(&events).map(str::to_owned)
     });
-    let skill = newest
-        .as_deref()
+    // Still in the made skills' index (not removed since), read only for
+    // the one that matched.
+    let newest = newest
         .filter(|newest| is_newest(function, newest))
-        .unwrap_or(function);
+        .filter(|newest| {
+            made_directory().is_none_or(|directory| {
+                made_skill::entries(&directory)
+                    .iter()
+                    .any(|entry| entry["name"].as_str() == Some(newest))
+            })
+        });
+    let skill = newest.as_deref().unwrap_or(function);
     let named = run_named(spoken_ask, true, skill, newest.as_deref());
     if named == Some(true) {
         eprintln!(
