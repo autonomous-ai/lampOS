@@ -554,6 +554,7 @@ impl Bus {
             self.since_look = 0.0;
             if let (Some(file), Some(base)) = (&self.push_file, self.servos.first_mut())
                 && std::fs::remove_file(file).is_ok()
+                && self.world.is_none()
             {
                 base.push();
             }

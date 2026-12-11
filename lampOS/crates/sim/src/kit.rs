@@ -142,11 +142,13 @@ pub fn expression(
         &catalogue.display().to_string(),
         "--zone",
         "system",
-        "--kernel-clock",
         "--head-touch",
     ]
+    .into_iter()
+    // The unit's `--kernel-clock` gives no time of day off Linux, so the lamp would never know night there.
+    .chain(cfg!(target_os = "linux").then_some("--kernel-clock"))
     .map(str::to_owned)
-    .to_vec();
+    .collect();
     Ok(Some((program, given)))
 }
 
