@@ -1,10 +1,7 @@
 //! Hermes put on the lamp after Harness (#5978; docs/install.md, "Hermes on
-//! the lamp"): on by default on a lamp installed as the product
-//! ([`PRODUCT_DEFAULT`] is on: the product owner's decision, 10 Nov, which
+//! the lamp"): always on (the product owner's decision, 10 Nov, which
 //! the first builder allows with the schedule of
-//! [`crate::hermes_schedule`]); `LAMP_HERMES_ON_LAMP=off` in lamp-update's
-//! own unit turns it off, and any other lamp has it only with `on` there.
-//! It rides on Harness before the sign-in ([`crate::harness_install`]):
+//! [`crate::hermes_schedule`]). It rides on Harness before the sign-in ([`crate::harness_install`]):
 //! with that off, Hermes is off as well.
 //!
 //! Hermes (NousResearch hermes-agent) is a coding agent Harness already
@@ -98,17 +95,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// The switch, in lamp-update's own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_HERMES_ON_LAMP";
-/// Whether a lamp installed as the product installs Hermes with [`SWITCH`]
-/// unset: on, the product owner's decision (10 Nov), under the lead's
-/// schedule ([`crate::hermes_schedule`]: the first round reached but for
-/// the setup walk, frozen while someone speaks, stopped when the privacy
-/// reading is lost); `off`
-/// turns it off. Any other lamp with it unset is off.
-pub const PRODUCT_DEFAULT: bool = true;
 /// The skills switch (#6128), in lamp-update's own unit: `on` exactly
-/// shows Hermes [`SKILLS_SOCKET`] ([`ns_text`]); read as [`SWITCH`] is,
+/// shows Hermes [`SKILLS_SOCKET`] ([`ns_text`]); read with
 /// with [`SKILLS_PRODUCT_DEFAULT`].
 pub const SKILLS_SWITCH: &str = "LAMP_HERMES_SKILLS";
 /// Whether a lamp installed as the product shows Hermes the skills' socket
@@ -374,7 +362,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # sees only its own folder, its work folder and the skills, no lamp service's files or sockets, no camera, mic or
 # serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_HERMES_ON_LAMP=on" >&2
+  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
   exit 1
 }
 LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
@@ -615,7 +603,7 @@ pub fn wrapper_text(tasks: bool) -> String {
 /// it, as in [`WRAPPER_TEXT`]) and given as [`TOKEN_ENV`] with its
 /// [`HERMES_HOME`], and `HERMES_YOLO_MODE` unset, so Hermes asks its
 /// approvals. Data of Hermes's: only in its wrapper's data block.
-pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with LAMP_HERMES_ON_LAMP=on"
+pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it"
   LAMP_HERMES_TOKEN=$T HERMES_HOME=/var/lib/lampos-hermes/.hermes
   export LAMP_HERMES_TOKEN HERMES_HOME
   unset T HERMES_YOLO_MODE

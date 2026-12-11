@@ -274,9 +274,6 @@ pub const OPENCLAW: &str = "openclaw";
 /// [`hermes_install::RECORD`]. Written by OpenClaw's installer, not by this
 /// build.
 pub const OPENCLAW_RECORD: &str = "openclaw-install.json";
-/// OpenClaw's switch, in lamp-update's own unit: on by the product's
-/// default, `off` turns it off.
-pub const OPENCLAW_SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
 /// Why OpenClaw's last try failed, as its record may say. Only those the
 /// app also has a name for ([`SAID_REASONS`]) are said as they are; every
 /// other is `failed`, so the app's list stays as it is.
@@ -399,11 +396,6 @@ pub fn openclaw(
             ..engine("failed")
         },
     }
-}
-
-/// [`OPENCLAW_SWITCH`]'s value: anything but `off` is on.
-pub fn openclaw_on(value: Option<&str>) -> bool {
-    value != Some("off")
 }
 
 /// [`SWITCH`]'s value: `on` exactly.

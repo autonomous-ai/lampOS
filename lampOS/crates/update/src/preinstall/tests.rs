@@ -60,8 +60,9 @@ fn a_product_lamp_wants_all_three_by_the_builds_defaults() {
     }
 }
 
-/// Each switch set to `off` in lamp-update's environment turns its part
-/// off; a lamp that is not the product's wants none.
+/// Harness's and the skills' switches set to `off` in lamp-update's
+/// environment turn their part off; a lamp that is not the product's wants
+/// no Harness.
 #[test]
 fn a_switch_off_or_a_lamp_not_the_products_wants_less() {
     let switches = UpdateSwitches::default();
@@ -71,20 +72,14 @@ fn a_switch_off_or_a_lamp_not_the_products_wants_less() {
             .harness
             .on
     );
-    assert!(
-        !wanted(true, switches, &off(hermes_install::SWITCH))
-            .hermes
-            .0
-    );
-    assert!(
-        !wanted(true, switches, &off(openclaw_install::SWITCH))
-            .openclaw
-            .0
-    );
+    let agents = wanted(true, switches, &none);
+    assert!(agents.hermes.0 && agents.openclaw.0, "always on");
     let skills_off = wanted(true, switches, &off(hermes_install::SKILLS_SWITCH));
     assert!(skills_off.hermes.0 && !skills_off.hermes.1.skills);
     let elsewhere = wanted(false, switches, &none);
-    assert!(!elsewhere.harness.on && !elsewhere.hermes.0 && !elsewhere.openclaw.0);
+    // Hermes and OpenClaw ride on Harness, which a lamp not the product's does
+    // not install.
+    assert!(!elsewhere.harness.on);
 }
 
 /// On an image with none of them, each part gets the ask its installer
@@ -202,8 +197,8 @@ fn openclaw_s_gateway_unit_is_written_as_a_round_writes_it() {
 
     let root = folder("unit-off");
     fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
-    let off = |asked: &str| (asked == openclaw_install::SWITCH).then(|| "off".to_owned());
-    let wanted = super::wanted(true, switches, &off);
+    let mut wanted = super::wanted(true, switches, &none);
+    wanted.openclaw.0 = false;
     assert_eq!(write_units(&root, &wanted), Ok(false));
     assert!(
         !root
