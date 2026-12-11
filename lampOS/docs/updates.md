@@ -4104,11 +4104,8 @@ the round never waits for Harness's download. Its sandbox differs:
 namespace script), since Harness's home may not exist yet under
 `/var/lib`; network on; 3600 s since #5978 (1500 before). It runs
 `lamp-update harness-install`, which also installs the pinned Hermes
-after Harness, as `lampos`, unless `LAMP_HERMES_ON_LAMP=off` in
-lamp-update's own unit (on by default on a product lamp: its
-`PRODUCT_DEFAULT` is on, the product owner's decision, 10 Nov; another
-lamp needs `on`; install.md, "Hermes on the lamp"); a round with that
-switch on and Harness already
+after Harness, as `lampos` (always on, the product owner's decision,
+10 Nov; install.md, "Hermes on the lamp"); a round with Harness already
 there starts the same unit for Hermes. Hermes's install starts in any
 reached round, the first too (`hermes_schedule::window`, the lead's rule,
 V2 15:44 on #5978), with no quiet stretch and no night window; only

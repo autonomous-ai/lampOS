@@ -3940,7 +3940,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   nguyên phiên.
 - **Vẫn ở Harness.** Phiên trên máy tính (mọi engine trên Mac),
   `harness reply-named`, việc mở lại phiên, đăng nhập, và việc tìm
-  target của `LAMP_HERMES_ON_LAMP`. Khối `hooks:` của Harness trong
+  target của chính đèn. Khối `hooks:` của Harness trong
   `config.yaml` của Hermes được giữ nguyên.
 
 Kiểm thử: `direct::tests` chạy mỗi kịch bản ở trên một lần cho mỗi engine với
@@ -4831,8 +4831,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
 
 ## Chính đèn, với OpenClaw (#6226)
 
-`LAMP_OPENCLAW_ON_LAMP=on`, chỉ cùng `--engines-from-machines`; tắt nếu không
-đặt. OpenClaw là engine thứ hai của đèn (không có ngưỡng bộ nhớ: chủ sản
+Chỉ cùng `--engines-from-machines`. OpenClaw là engine thứ hai của đèn (không có ngưỡng bộ nhớ: chủ sản
 phẩm, #6226, mọi đèn đều có 6 GB): nó làm target riêng của đèn, đúng vai trò
 của Hermes (`tasks.md`, "The lamp itself, with Hermes"), khi được chọn hoặc
 khi Hermes chưa cài; Hermes lại là mặc định (#6498, quyết định của lead, thay
@@ -4908,10 +4907,9 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   trong số những engine Harness khởi động được kèm một việc: engine mà
   lamp-tasks không có tên là engine Harness khởi động không có prompt đầu
   (`PROMPT_UNSUPPORTED`), nên không bao giờ được đưa ra, và Devin Cloud
-  chạy trong cloud của Devin, không bao giờ trên đèn. `LAMP_HERMES_ON_LAMP`
-  và `LAMP_OPENCLAW_ON_LAMP` chỉ là công tắc tắt: engine có công tắc tắt
-  thì không được đưa ra (OpenClaw cũng không khi Harness cũ hơn 0.6.11);
-  mọi engine khác không có công tắc. Trên đèn, một engine chỉ được đưa ra
+  chạy trong cloud của Devin, không bao giờ trên đèn. Hermes và
+  OpenClaw là engine của chính đèn (OpenClaw không được đưa ra khi Harness
+  cũ hơn 0.6.11); mọi engine khác do Harness báo. Trên đèn, một engine chỉ được đưa ra
   khi `/usr/local/bin/<engine>` của nó là wrapper do lamp-update ghi, có dòng
   `Written by lamp-update.` trong 512 byte đầu (`LAMP_WRAPPER_MARK`, #6506):
   wrapper chạy engine trong namespace riêng, tách khỏi các dịch vụ của đèn và
@@ -5662,7 +5660,7 @@ chạy: token chỉ dùng để tìm kiếm và đường đó chỉ trả lời
 
 ## Cài đặt của OpenClaw trên đèn (#6226)
 
-Khi `LAMP_OPENCLAW_ON_LAMP` bật, lamp-tasks lúc khởi động gộp những gì
+lamp-tasks lúc khởi động gộp những gì
 OpenClaw trên đèn cần vào `<state>/openclaw.json`
 (`/var/lib/lampos-openclaw/state`, JSON5), đúng như `hermes_config` làm cho
 Hermes, và giữ mọi khóa khác (trong đó có khối `gateway` của lamp-update). Đây
@@ -5942,8 +5940,8 @@ Harness đang chạy dưới: `machineId` của `auth status` nếu có (còn se
 đĩa, kể cả khi đọc là chưa đăng nhập), nếu không thì `computerId` (R5 trên
 #7133). Id đó được dùng chung cho mọi Cli tạo từ cùng config, kể cả Cli riêng
 của một lần chạy skill; khi chưa đọc được id nào, Cli tự đọc `auth status`
-trước `new` đó, và đọc lỗi thì giữ `computerId` (lamp-c0a4, 15/11). Vì vậy, khi bật `LAMP_OPENCLAW_ON_LAMP` hoặc `LAMP_HERMES_ON_LAMP`
-và có `--targets-from-machines`:
+trước `new` đó, và đọc lỗi thì giữ `computerId` (lamp-c0a4, 15/11). Vì vậy, khi
+có `--targets-from-machines`:
 
 - **Target lấy từ chính đèn.** Mỗi lần đọc sign-in thấy chưa đăng nhập và có id
   của máy này, engine của đèn coi là đã cài khi chương trình của nó nằm ở chỗ

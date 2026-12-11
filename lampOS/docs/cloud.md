@@ -937,8 +937,7 @@ since OpenClaw's installer #6226 landed): from OpenClaw's own install
 record, `openclaw-install.json` in lamp-update's records (Hermes's shape,
 with `node` beside `version`; written by OpenClaw's installer), none read
 as `absent`. `off` with OpenClaw off on this lamp
-(`LAMP_OPENCLAW_ON_LAMP=off` in lamp-update's unit, or Harness's switch
-off); else `not_installed`, `installing` or `frozen` while the install's
+(Harness's switch off); else `not_installed`, `installing` or `frozen` while the install's
 watch holds a freeze, `installed` with `version` (the OpenClaw pin),
 `failed`, and `waiting` while a tap waits for a round. Of OpenClaw's error
 codes only `no_userns`, `privacy_lost` and `interrupted` are said as they
@@ -3827,7 +3826,7 @@ never does refused once the wait passes); setup's
 `the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it` and
 `the_dev_monitor_starts_once_unlocked_and_stops_before_the_reply`.
 
-## Hermes' DeepSeek, forwarded on the lamp (#5978, `LAMP_HERMES_ON_LAMP`)
+## Hermes' DeepSeek, forwarded on the lamp (#5978)
 
 This forwarder now serves OpenClaw on the lamp too (#6226, below).
 
@@ -3848,9 +3847,7 @@ being in a file Hermes (user `lampos`) can read. lamp-cloud already holds the
 key (its unit's `LoadCredential=key`), so it forwards Hermes' requests and
 adds the key itself (`lamp_cloud::hermes_llm`).
 
-- **Off** unless `LAMP_HERMES_ON_LAMP=on` or `LAMP_OPENCLAW_ON_LAMP=on` in
-  lamp-cloud's environment (the product's `lamp-cloud.service` sets both,
-  #5978, #6226), and only while lamp-cloud runs (`LAMP_CLOUD=on`).
+- **Always served**, #5978, #6226, while lamp-cloud runs (`LAMP_CLOUD=on`).
 - **OpenClaw on the lamp** (#6226), the lamp's second engine beside Hermes (the default again since #6498), is served by
   the same forwarder: the same port, the same token file and the same
   paths. Its provider `lampos` has the base

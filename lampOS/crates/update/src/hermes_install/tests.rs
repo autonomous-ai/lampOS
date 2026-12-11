@@ -417,28 +417,9 @@ fn mode(path: &Path) -> u32 {
 const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-hermes \
      HERMES_HOME=/var/lib/lampos-hermes/.hermes PATH=/usr/bin:/bin SHELL=/bin/sh ";
 
-/// On by default on a product lamp, the product owner's decision (10
-/// Nov), under the first builder's schedule: unset on a product lamp is
-/// the build's default, on; unset on any other lamp is off; set, only
-/// `on` is on, so `off` turns a product lamp off. `serve` with it off
-/// takes an earlier record and ask away.
+/// `serve` with Hermes off takes an earlier record and ask away.
 #[test]
-fn the_switch_is_on_by_default_on_a_product_lamp_only() {
-    const { assert!(PRODUCT_DEFAULT) };
-    assert!(wanted(None, true, PRODUCT_DEFAULT), "a product lamp, unset");
-    assert!(!wanted(None, false, PRODUCT_DEFAULT), "another lamp, unset");
-    assert!(!wanted(Some("off"), true, PRODUCT_DEFAULT), "off wins");
-    assert!(
-        !wanted(None, true, false),
-        "a default of off: a product lamp"
-    );
-    for value in ["off", "", "ON", "1"] {
-        for product in [true, false] {
-            assert!(!wanted(Some(value), product, true), "{value:?}");
-        }
-    }
-    assert!(wanted(Some("on"), false, PRODUCT_DEFAULT));
-    assert!(wanted(Some("on"), true, PRODUCT_DEFAULT));
+fn serve_with_hermes_off_takes_an_earlier_record_and_ask_away() {
     let lamp = Lamp::new();
     at_start(lamp.root(), &lamp.records(), false, OFF, 1);
     assert_eq!(fs::read_dir(lamp.records()).unwrap().count(), 0);
@@ -2586,19 +2567,13 @@ fn too_little_free_space_is_no_space_and_nothing_is_made() {
 }
 
 /// The product units turn the lamp's Hermes on for voice work (#5978, the
-/// first builder's (a), 11 Nov): lamp-tasks and lamp-cloud each set the
-/// switch, and lamp-tasks has `--engines-from-machines`, without which the
-/// lamp's own Hermes is never looked for. lamp-update's own unit still
-/// decides the install by its `PRODUCT_DEFAULT`, with the schedule; neither
-/// unit names Hermes's folder.
+/// first builder's (a), 11 Nov): lamp-tasks has `--engines-from-machines`,
+/// without which the lamp's own Hermes is never looked for; neither unit
+/// names Hermes's folder.
 #[test]
 fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
     let tasks = include_str!("../../../../deploy/product/lamp-tasks.service");
     let cloud = include_str!("../../../../deploy/product/lamp-cloud.service");
-    let switch = format!("Environment={SWITCH}=on");
-    for (unit, text) in [("lamp-tasks", tasks), ("lamp-cloud", cloud)] {
-        assert!(text.lines().any(|line| line == switch), "{unit}");
-    }
     let serve = tasks
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -2616,7 +2591,7 @@ fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
     }
 }
 
-/// The skills switch (#6128) is read as [`SWITCH`] is, on by default on
+/// The skills switch (#6128) is on by default on
 /// every product lamp (the product owner's decision, 11 Nov: a person has
 /// no way to turn it on): unset is on on a product lamp, off on any other;
 /// set, only `on` is on, so `off` turns a product lamp off.
