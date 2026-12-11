@@ -29,13 +29,10 @@ It prints:
 queued
 starting
 working
-step 0: Reading the request
-step 1: Looking it up
-step 2: Writing the answer
 Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early.
 ```
 
-A lamp as shipped sends no steps, only states and the answer.
+The answer shown is the simulated lamp's stand-in; a lamp's own agent writes its own.
 `--say` has the lamp say the answer when it's quiet and someone is there.
 Ctrl-C or `--timeout` (600 s) ends your wait, not the task. Don't send it again.
 

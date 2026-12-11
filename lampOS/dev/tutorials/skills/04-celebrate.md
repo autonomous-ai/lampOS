@@ -5,7 +5,7 @@
 Say "I did it!" and the lamp cheers with you:
 a happy move, a bright light and one joyful line.
 
-**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** say it. Simulated lamp: `lm call skills/call '{"name":"celebrate"}'`.
 
 Make a folder named `celebrate` with these two files.
 
