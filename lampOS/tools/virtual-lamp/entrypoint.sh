@@ -66,6 +66,8 @@ fi
 # says so in one line and the stand-in voice answers. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 voice+=(--page-audio --controls --real-voice=second)
+# The voice's same-voice check (CAM++, as the product's unit sets it) fetches its model once: into the launcher's mounted folder, so it stays.
+if [ -d /models ] && [ -w /models ]; then voice+=(--models /models); fi
 # The real lamp-skills, lamp-actions and lamp-schedule (started below): lamp-sim sets the voice's skills and schedule switches only then.
 if [ -x /usr/local/bin/lamp-skills ] && [ -x /usr/local/bin/lamp-actions ] && [ -x /usr/local/bin/lamp-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
@@ -95,13 +97,16 @@ if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP
 # Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
 # switches, so they are set before lamp-sim starts the body and the voice.
 if [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
-# Phonon, the lamp's own voice on the CPU (`LAMP_PHONON=on`, off by default: the stand-in voice stays as it is, so the timing the guide's programs see does not move).
+# Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it. Not started with a relay key (the real voice speaks) or on a silent run (`LAMP_SIM_SPEAKER=silent`, nobody listening).
 # lamp-phonon is the product's binary built for this machine (crates/phonon, pure Rust, no key, no cloud): its first start fetches the model (about 65 MB, from its pinned
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of
 # this run. The stand-in voice (a keyless lamp) then says a line through it and the page plays the sound, as the page plays the real voice. Until it
 # serves, and for a line it cannot say, the stand-in speaks as before. As the unit holds it on a lamp: one tensor thread, and a ceiling of 600 MB (MemoryMax): the loop below
 # ends it above that and starts it again (at most five starts, as the unit's StartLimitBurst). LAMP_PHONON_VOICE=Name picks another of its voices (Freya is the default).
-if [ "${LAMP_PHONON:-off}" = on ]; then
+phonon=yes
+if [ -s "$RELAY_FILE" ]; then phonon=no; fi
+if [ "${LAMP_SIM_SPEAKER:-}" = silent ]; then phonon=no; fi
+if [ "$phonon" = yes ]; then
   if [ -x /usr/local/bin/lamp-phonon ]; then
     PH="$PRIV/phonon"; mkdir -p -m 700 "$PH/cred"
     PHSTATE="$PH/state"; [ -d /phonon ] && [ -w /phonon ] && PHSTATE=/phonon; mkdir -p -m 700 "$PHSTATE"
@@ -124,7 +129,7 @@ if [ "${LAMP_PHONON:-off}" = on ]; then
       echo "lamp-phonon: stopped five times in a row; the stand-in voice speaks as before" >&2
     ) >> "$PH.log" 2>&1 &
   else
-    echo "lamp-container: LAMP_PHONON=on, but this image has no lamp-phonon: the stand-in voice speaks as before" >&2
+    echo "lamp-container: this image has no lamp-phonon: the stand-in voice speaks as before" >&2
   fi
 fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
@@ -201,6 +206,20 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!
+  # lamp-policy beside lamp-skills, as the product's unit runs it (lamp-policy.service). It answers one thing here, Welcome back's hello, by the hard rules in code
+  # (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours rules): lamp-skills runs with LAMP_SKILLS_ASK=skip as on a lamp, so every
+  # other skill acts at once and asks nothing. Without it the hello is asked on skills/ask and never answered, so it is not said. The judge model's key is the product's
+  # alone: the file here is a placeholder (never a key, never sent), and the judge's address is a closed port on this machine, so nothing leaves it; its shadow question
+  # fails and is logged. There is no shadow mode here: without --act hello nothing listens to skills/ask.
+  if [ -x /usr/local/bin/lamp-policy ]; then
+    POL="$PRIV/policy"; mkdir -p -m 700 "$POL/log"
+    ( umask 077; printf '%s\n' 'placeholder-no-judge-key-in-the-virtual-lamp' > "$POL/judge-key.placeholder" )
+    /usr/local/bin/lamp-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/lamp-policy.log" 2>&1 &
+    KITPIDS+=($!)
+    echo "lamp-container: lamp-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/lamp-policy.log)" >&2
+  else
+    echo "lamp-container: this image has no lamp-policy: Welcome back's hello is not said" >&2
+  fi
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
