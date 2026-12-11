@@ -173,7 +173,7 @@ export function packageError(bytes) {
 }
 
 async function call(method, url, { body, token, auth = true, json } = {}) {
-  const headers = { Accept: 'application/json', Location: process.env.LAMP_STORE_LOCATION || LOCATION };
+  const headers = { Accept: 'application/json', Location: LOCATION };
   if (auth) {
     if (!token) throw new StoreError(NOT_SIGNED_IN, { code: 'authentication_error' });
     headers.Authorization = `Bearer ${token}`;

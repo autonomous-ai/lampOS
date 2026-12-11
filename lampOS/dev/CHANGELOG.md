@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.93 · not released yet
 
 - `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
+- The store's locale header is always `en-US`: `LAMP_STORE_LOCATION` is no longer read.
 
 ## 0.1.92 · not released yet
 
