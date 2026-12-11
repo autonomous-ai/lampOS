@@ -1369,8 +1369,8 @@ A paired computer keeps clips of its own on its lamp and plays them by name
   `limits.sounds` says each bound.
 - **Played** by `sound` with its name: lamp-control sends the voice its
   path (`say.sock` `{clip}`), which the voice reads only from under its
-  clips folder (`LAMP_SAY_CLIPS`, `/var/lib/lampos-control/sounds` by
-  default), every link followed, with the same checks again, on the asker's
+  clips folder (`/var/lib/lampos-control/sounds`, fixed:
+  `say::DEFAULT_CLIPS`), every link followed, with the same checks again, on the asker's
   thread. It plays as an exact `say` does: it waits while someone is talking
   with the lamp, the speaker is busy, or an answer or reminder is owed;
   the keeper's pause and the privacy switch refuse it; there is no one in

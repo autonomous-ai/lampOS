@@ -11713,15 +11713,11 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   does not tick like a clock. Each
   beat after the first comes 0, 1 or 2 thirtieths of `EVERY` later by the
   task's number (0, 3 or 6 s by default), so two tasks' beats seldom fall
-  together. At most `MOST` beats a task:
-  `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 to 3600; 30 until #9308, when the
-  product owner chose "quieter"),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 to 3600, and at least 20:
-  `EVERY_LEAST_S`, a value under it is 20 with a journal line, so the gap
-  is always over the 15 s quiet window and never the 10 s a beat waits
-  after talk; #8977 review) and
-  `LAMP_PROGRESS_STILL_MOST` (2, 1 to 20; 4 until #9308); a value out of range or not a
-  whole number is its default, with a journal line. A beat not said within
+  together. At most `MOST` beats a task. The three are fixed in code
+  (`task_news::Still::PRODUCT`; their settings are gone): `FIRST` 60 s
+  (30 until #9308, when the product owner chose "quieter"), `EVERY` 90 s
+  (over the 15 s quiet window, checked at build, and never the 10 s a
+  beat waits after talk; #8977 review) and `MOST` 2 (4 until #9308). A beat not said within
   15 s of its time (`BEAT_LATE`, or `EVERY` if shorter; 10 s until 28 Nov,
   when on lamp-ee17 all three beats of a long task were dropped) is dropped, never
   said late or twice: on lamp-ee17 (27 Nov) one held 12 s was said 4 s
