@@ -15,6 +15,8 @@ impl Probability for Loud {
         Ok(if 2 * loud > window.len() { 1.0 } else { 0.0 })
     }
 
+    fn skip(&mut self, _window: &[f32]) {}
+
     fn reset(&mut self) {
         self.resets += 1;
     }
@@ -782,7 +784,7 @@ fn a_model_of_another_size_or_digest_is_refused() {
 }
 
 /// `make_reference.py`'s signal, number for number.
-fn made_up() -> Vec<i16> {
+pub(super) fn made_up() -> Vec<i16> {
     const R: [(f64, f64); 3] = [
         (1.876397, -0.950231),
         (1.706480, -0.924465),

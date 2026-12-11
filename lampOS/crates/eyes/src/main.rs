@@ -1440,6 +1440,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             .ok()
             .as_deref(),
     );
+    // The detector's CPU savers (LAMP_EYES_SPEECH_GATE, LAMP_EYES_SPEECH_BURST),
+    // off unless set, read once here; they change nothing without it.
+    let speech_cost = lamp_eyes::own_speech::Cost::from_environment();
     let own_speech = if own_asked && speaking_heard {
         let model = lamp_eyes::own_speech::model_path();
         // SPAN's voice line by its speech marks needs LAMP_EYES_HEARD_ACTIVITY,
@@ -1448,13 +1451,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             .ok()
             .as_deref()
             == Some("on");
-        match lamp_eyes::own_speech::start(&model, voice_line) {
+        match lamp_eyes::own_speech::start(&model, voice_line, speech_cost) {
             Ok(spans) => {
                 eprintln!(
                     "lamp-eyes: LAMP_EYES_SPEECH_OWN=on: the speaking read's line is the eyes' own speech spans on {} (Silero VAD, {}) or the voice's own speech parts on voice/activity, in place of voice/heard",
                     lamp_eyes::own_speech::TOPIC,
                     model.display()
                 );
+                if !speech_cost.is_off() {
+                    eprintln!("lamp-eyes: {}", speech_cost.describe());
+                }
                 Some(spans)
             }
             Err(error) => {
@@ -1472,6 +1478,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         None
     };
+    if own_speech.is_none() && !speech_cost.is_off() {
+        eprintln!(
+            "lamp-eyes: {} or {} set without the eyes' own speech detector running: nothing changes",
+            lamp_eyes::own_speech::GATE_ENVIRONMENT,
+            lamp_eyes::own_speech::BURST_ENVIRONMENT
+        );
+    }
     // With LAMP_EYES_SPEAKING_HEARD alone, a bus that cannot be read is said
     // once and the switch is dropped (`speaking_heard_lost`): the eyes start
     // and read speaking as without it. --mouth-on-heard needs it, as before.
