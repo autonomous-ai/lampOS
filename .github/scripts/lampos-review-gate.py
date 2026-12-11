@@ -246,13 +246,27 @@ def main():
         if args.status_sha or args.status_head:
             set_status(args.status_sha or head, passes, why)
         if args.also_trains:
+            failed = False
             for train in trains_listing(number):
-                judged = None
-                train_passes, train_why, train_head = gate(train)
-                judged = train_head if (args.status_sha or args.status_head) else None
-                print(f"  train #{train} {train_head[:10]}: {'PASS' if train_passes else 'FAIL'}: {train_why}")
-                if args.status_sha or args.status_head:
-                    set_status(train_head, train_passes, train_why)
+                # Each train on its own: one that can't be judged gets a failing status on its OWN head, the member's
+                # status is left as just posted, and the other trains are still judged (Reviewer 1, #10286).
+                try:
+                    train_passes, train_why, train_head = gate(train)
+                    print(f"  train #{train} {train_head[:10]}: {'PASS' if train_passes else 'FAIL'}: {train_why}")
+                    if args.status_sha or args.status_head:
+                        set_status(train_head, train_passes, train_why)
+                except Exception as error:
+                    failed = True
+                    print(f"review gate: train #{train}: {type(error).__name__}: {error}", file=sys.stderr)
+                    if args.status_sha or args.status_head:
+                        try:
+                            set_status(api(f"repos/{REPO}/pulls/{train}")["head"]["sha"], False,
+                                       f"the gate could not judge ({type(error).__name__}); it fails until it can")
+                        except Exception as again:
+                            print(f"review gate: train #{train}'s failing status was not set either: {again}",
+                                  file=sys.stderr)
+            if failed:
+                return 2
     except Exception as error:  # anything at all: never leave a commit's earlier status standing
         print(f"review gate: {type(error).__name__}: {error}", file=sys.stderr)
         if (args.status_sha or args.status_head) and judged is None and args.status_head:

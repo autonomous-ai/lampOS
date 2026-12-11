@@ -156,6 +156,27 @@ class FailsClosed(unittest.TestCase):
         code, calls = self.run_main(["--pr", "1", "--status-sha", OLD], RuntimeError("gh api"))
         self.assertEqual((code, calls[0][1]), (2, False))
 
+    def test_a_train_that_cannot_be_judged_fails_on_its_own_head(self):
+        import sys
+        calls = []
+        saved = (G.gate, G.set_status, G.api, G.trains_listing, sys.argv)
+        try:
+            def gate(number):
+                if number == 99:
+                    raise KeyError("head")
+                return True, "ok", HEAD
+            G.gate = gate
+            G.set_status = lambda sha, passes, why: calls.append((sha, passes))
+            G.api = lambda path, raw=False: {"head": {"sha": "9" * 40 if path.endswith("/99") else HEAD}}
+            G.trains_listing = lambda number: [99, 98]
+            sys.argv = ["gate", "--pr", "1", "--status-head", "--also-trains"]
+            code = G.main()
+        finally:
+            G.gate, G.set_status, G.api, G.trains_listing, sys.argv = saved
+        # The member keeps its pass; train 99 fails on its own head; train 98 is still judged.
+        self.assertEqual(code, 2)
+        self.assertEqual(calls, [(HEAD, True), ("9" * 40, False), (HEAD, True)])
+
     def test_without_a_status_flag_nothing_is_posted(self):
         code, calls = self.run_main(["--pr", "1"], ValueError("x"))
         self.assertEqual((code, calls), (2, []))
