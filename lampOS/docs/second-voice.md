@@ -611,7 +611,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   "Mm." or "Hm.", the next never the last one played), and is then given up
   only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
   from the words with the default cue time: a "hmm" followed by silence
-  is the worst of both.
+  is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
+  off unless set) it waits 7 s after the sound
+  (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
+  round still coming is answered rather than dropped (journal at start:
+  `a spoken turn's first round may begin as late as 7000 ms after the
+  wait's sound`).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
   lamp-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
