@@ -20,10 +20,8 @@ the phone only with `LAMP_SKILL_MESSAGES=on`** (or `LAMP_MESSAGES=on`) in
 `messages/out` on the lamp's bus, and `lamp-cloud` carries each up as the
 backend's unasked news, which it keeps for the owner and pushes to their
 phones ([messages.md](messages.md), "Unasked texts"). Off unless set; the
-product's `lamp-cloud.service` sets it since 9 Nov (#5752), and its
-`lamp-skills.service` sets `LAMP_GUARD_WORDS_V2=on`. Names, arrivals by sound
-and turning it on from the app stay off in the product until their own lamp
-checks.
+product's `lamp-cloud.service` sets it since 9 Nov (#5752). Names and turning
+it on from the app stay off in the product until their own lamp checks.
 
 ## What it does
 
@@ -41,8 +39,7 @@ checks.
   can say ("I keep an eye on things only when someone asks me out loud, at
   the lamp."). It never turns itself on: a watch has no trigger, and a load,
   a reload or a restart of `lamp-skills` leaves it off.
-- **Off when you're back, in any words** (#2827, with
-  `LAMP_GUARD_WORDS_V2=on` in `lamp-skills`). The model reads `keep_watch`
+- **Off when you're back, in any words** (#2827). The model reads `keep_watch`
   in `lamp-skills`' `tools.json` (`/run/lampos-skills/tools.json`), which
   the voice declares as it is: the skill's `SKILL.md` description and its
   `[choice]` `about`. Those put on first and name "keep an eye" for it, and
@@ -127,7 +124,7 @@ checks.
   someone at the lamp: from when `room/presence` says someone (or a face at
   least 0.10 of the picture's height is seen) until it says nobody again,
   which the eyes say 20 s after the last face or voice.
-- **Arrivals by sound** (#2562, with `LAMP_GUARD_SOUNDS=on`). The ears'
+- **Arrivals by sound** (#2562). The ears'
   room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, with
   `LAMP_EARS_CLASSES=on` in `lamp-ears`) now score a door and footsteps too
   (YAMNet's `Walk, footsteps`, and for a door the highest of `Door`,
@@ -243,7 +240,7 @@ thing leaves `lamp-skills`:
 | `topics`: `humans/faces/tracked` | the faces' sizes, for a face near, and the largest face's place, for the one turn of the head |
 | `topics`: `voice/heard` | that someone spoke just before the call: asked out loud |
 | `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
-| `topics`: `ears/classes` | a door, footsteps and speech, as scores, with `LAMP_GUARD_SOUNDS=on` (#2562); no sound is read or kept |
+| `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
 | `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, from the eyes' known file (`lamp-eyes --known-file`, read by `lamp-skills --known-file`); the name read there stays in the program, never in an event or the journal, and in a text only with `LAMP_GUARD_NAMES=on` and the eyes' `tellable` yes, read as it goes (#2562) |
 | `messages` | one short line on `messages/out` |
@@ -301,7 +298,7 @@ flag: `--known-file` is as new as guard mode, and an older `lamp-skills`
 would end at its start on it (#2157), where it ignores the line. Without the
 file, the watch knows no face, says "someone I don't know" or "someone", and
 ends only when you say stop. Arrivals by sound need `LAMP_EARS_CLASSES=on`
-in `lamp-ears` and `LAMP_GUARD_SOUNDS=on` in `lamp-skills`; turning it on
+in `lamp-ears`; turning it on
 from the app, `LAMP_GUARD_FROM_APP=on` in both `lamp-cloud` and
 `lamp-skills` (`lamp-cloud`'s unit may reach `/run/lampos-skills`). The
 turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
@@ -353,13 +350,11 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   `lamp_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
   `lamp_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
 - `crates/skills/tests/it/skills.rs`,
-  `guard_modes_new_words_come_only_with_their_switch` (#2827): with
-  `LAMP_GUARD_WORDS_V2` on, `keep_watch`'s description and `turn` choice in
-  the tools file are the new words, off first, inside the provider's 1024
-  and 256 bytes; off, they are `SKILL.md`'s and `skill.toml`'s byte for
-  byte; other skills' tools unchanged either way.
+  `guard_modes_new_words_come_only_with_their_switch` (#2827): `keep_watch`'s
+  description and `turn` choice in the tools file are the new words, off
+  first, inside the provider's 1024 and 256 bytes.
 - `skills/guard-mode/tests/`: fourteen cases replayed through the
-  watch, arrivals by sound taken as with `LAMP_GUARD_SOUNDS=on` ([tests/README.md](../skills/guard-mode/tests/README.md)). A
+  watch, arrivals by sound taken ([tests/README.md](../skills/guard-mode/tests/README.md)). A
   replay looks at no time between messages, so one `light/reached` holds
   there: the 30 s rule and the 12 hours are the program's, tested in
   `watch.rs` and `skills.rs`.

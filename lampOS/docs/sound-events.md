@@ -331,7 +331,7 @@ publishes `invalid_model` every 500 ms and retains no audio. Loading and
 inference run on their own thread (`ears-classes`), never on capture or the
 Bus pump. Scores are independent sigmoids of the logits for Speech (0),
 Music (132) and Laughter (13), and Walk, footsteps (48) and a door for
-guard mode (#2562; read by `lamp-skills` only with `LAMP_GUARD_SOUNDS=on`).
+guard mode (#2562).
 A patch none of whose 20 ms blocks rose 6 dB over the room's quiet (the
 level floor of `ears/level`, once it is known) is not run through the
 model: it is published as scored with every score 0, on time, as YAMNet

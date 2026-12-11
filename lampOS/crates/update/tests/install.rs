@@ -3608,37 +3608,22 @@ fn the_product_lets_a_gateway_agents_task_reach_the_public_web() {
 }
 
 /// A skill's read whose service isn't linked says once where to link it
-/// (#5518; the bundled Morning mail, Morning agenda and Tomorrow's plan
-/// otherwise say nothing, every day): `LAMP_SKILL_LINK_NOTE` on, once, in
-/// lamp-skills alone, the one unit whose part reads it, beside
-/// `LAMP_SKILL_READS` and with the `--state-dir` it keeps its note in.
+/// (#5518): lamp-skills always does, so its unit needs the reads and the
+/// `--state-dir` it keeps its note in.
 #[test]
 fn the_product_tells_once_that_a_skills_read_service_is_not_linked() {
     let reader = "lamp-skills.service";
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
-        let wanted = usize::from(*unit == reader);
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| line.contains("LAMP_SKILL_LINK_NOTE"))
-                .count(),
-            wanted,
-            "{unit}"
-        );
-        if wanted == 0 {
+        if *unit != reader {
             continue;
         }
-        for line in [
-            "Environment=LAMP_SKILL_LINK_NOTE=on",
-            "Environment=LAMP_SKILL_READS=on",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "{unit} lacks {line}"
-            );
-        }
+        let reads = "Environment=LAMP_SKILL_READS=on";
+        assert_eq!(
+            service.iter().filter(|set| **set == reads).count(),
+            1,
+            "{unit} lacks {reads}"
+        );
         assert!(
             service
                 .iter()
@@ -9991,11 +9976,11 @@ fn the_product_runs_who_was_heres_reads_with_times_only() {
 }
 
 /// Guard mode, an installable skill from the Store (#5752, #1685): the
-/// product carries its texts with skills' lines alone and describes its
-/// tool off first, and opens nothing more of it. Texts from the app, names,
-/// arrivals by sound and turning it on from the app stay off.
+/// product carries its texts with skills' lines alone, and opens nothing
+/// more of it. Texts from the app, names and turning it on from the app
+/// stay off.
 #[test]
-fn the_product_carries_guard_modes_texts_alone_and_its_off_first_words() {
+fn the_product_carries_guard_modes_texts_alone() {
     let unit = |name: &str| {
         let text = install::PRODUCT
             .iter()
@@ -10010,15 +9995,10 @@ fn the_product_carries_guard_modes_texts_alone_and_its_off_first_words() {
         cloud.contains(&"Environment=LAMP_SKILL_MESSAGES=on"),
         "the cloud lacks LAMP_SKILL_MESSAGES=on"
     );
-    assert!(
-        skills.contains(&"Environment=LAMP_GUARD_WORDS_V2=on"),
-        "the skills lack LAMP_GUARD_WORDS_V2=on"
-    );
     for line in cloud.iter().chain(&skills) {
         for closed in [
             "LAMP_MESSAGES=",
             "LAMP_GUARD_NAMES=",
-            "LAMP_GUARD_SOUNDS=",
             "LAMP_GUARD_FROM_APP=",
         ] {
             assert!(!line.contains(&format!("Environment={closed}")), "{line}");
@@ -10747,10 +10727,6 @@ fn the_product_sees_with_cloud_perception() {
         (
             "lamp-cloud.service",
             &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
-        ),
-        (
-            "lamp-skills.service",
-            &["Environment=LAMP_YAWN_SOONER=on"][..],
         ),
     ] {
         let service = section(unit(name), "Service");

@@ -104,8 +104,6 @@ pub const VOICE: &str = "voice/state";
 /// A reading of the voice lasts this long: it says its state once a second
 /// and on each change, as a routine's quiet gate reads it.
 pub const VOICE_FRESH_US: u64 = 3_000_000;
-/// `on` takes arrivals by sound; off unless set (#2562).
-pub const SOUNDS_ENVIRONMENT: &str = "LAMP_GUARD_SOUNDS";
 /// `on` takes `guard.on` and `guard.off` from the owner's app on the call
 /// socket; off unless set (#2562). lamp-cloud checks the same switch in its
 /// own unit, so this is not the only gate.
@@ -192,17 +190,12 @@ pub const APP_OFF: &str = "guard.off";
 /// lamp-06c1 (22 Oct 09:14) "I'm back. You can stop keeping an eye on
 /// things." was called `{"turn":"on"}`: the old words put on first and
 /// name "keep an eye" for it, so a return that says those words read as on.
-pub const WORDS_ENVIRONMENT: &str = "LAMP_GUARD_WORDS_V2";
-/// Whether [`WORDS_ENVIRONMENT`]'s value turns the new words on: `on` only.
-pub fn words_v2(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-/// `keep_watch`'s description with [`WORDS_ENVIRONMENT`] on: off first,
+/// `keep_watch`'s description (#2827): off first,
 /// with the very lines that were read as on, and "even when their words
 /// name keeping an eye or watching"; on only for a request to start. The
 /// rest is `SKILL.md`'s.
 pub const WORDS_V2_DESCRIPTION: &str = "Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn off when they tell you they're back or here now, thank you for watching, or say you can stop or there's no need, even when their words name keeping an eye or watching: \"I'm back, you can stop keeping an eye on things\", \"thanks, I'm here now\" and \"no need to keep watch\" are all off. Call it with turn on only when the person at the lamp asks you out loud to start keeping an eye on things while they go out (\"keep an eye on things while I'm out\", \"watch my desk\"), never on your own and never for a typed message. While it's on, the ring shows a faint blue mark. It says who came only as someone they've introduced you to or someone you don't know, never a name, and it never records, takes or sends a picture or a sound. Asked about it by someone else, say it's on while the person who turned it on is out, never \"while you're out\".";
-/// The `turn` choice's description with [`WORDS_ENVIRONMENT`] on, off
+/// The `turn` choice's description (#2827), off
 /// first; at most 256 bytes, as a `[choice]` `about` is.
 pub const WORDS_V2_TURN: &str = "off: they're back or here now, thanked you for watching, or said stop or no need, even with \"keep an eye\" or \"watch\" in it; on: they asked you out loud to start keeping an eye on things while they're out";
 /// A door or footsteps scored at least this is a sound someone may have
