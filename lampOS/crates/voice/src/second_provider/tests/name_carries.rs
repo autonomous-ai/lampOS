@@ -2209,8 +2209,24 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
         .joining_a_called_names_line(true)
         .judging_kept_lines(Arc::new(|_, _, _| true));
     say_the_name(&mut engine, true, true);
-    let at = line(&mut engine, &now, 2, Duration::from_millis(1_500), NAME_READ_US, true).await;
-    line(&mut engine, &now, 3, Duration::from_millis(2_000), at, false).await;
+    let at = line(
+        &mut engine,
+        &now,
+        2,
+        Duration::from_millis(1_500),
+        NAME_READ_US,
+        true,
+    )
+    .await;
+    line(
+        &mut engine,
+        &now,
+        3,
+        Duration::from_millis(2_000),
+        at,
+        false,
+    )
+    .await;
     turn_within(&mut engine, Duration::from_secs(8)).await;
     let asked = asked(&played);
     assert_eq!(asked.len(), 1, "{asked:?}");
