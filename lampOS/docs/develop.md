@@ -35,8 +35,7 @@ Event times (`at`) are UTC, `…Z`, on every build.
 
 ## 1. Install the SDK, and try it with no lamp (2 minutes)
 
-**Install, in short** (on a Linux or Mac computer; the SDKs are on neither PyPI nor npm yet, so
-`pip install lampos` and `npm install lampos` find nothing):
+**Install** (Linux or Mac; the SDKs aren't on PyPI or npm yet; on Debian or Ubuntu, `sudo apt install python3-venv` first):
 
 ```sh
 git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS   # the branch matters: main has no SDK
@@ -47,21 +46,23 @@ npm i --install-links "$PWD/lampOS/sdk/js"           # JavaScript, in your proje
 lamp --help                                          # should print the commands
 ```
 
-A one-page cheat sheet of the calls, Python and JavaScript side by side: [cheat-sheet.md](cheat-sheet.md).
+Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 
-
-From a checkout of this repository's `lamp-voice` branch, where the SDKs
-live (`git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS`;
-it is the default branch; `main`, the older V1, has none). On Debian or Ubuntu, run
-`sudo apt install python3-venv` first: without it, Python 3.12's `venv`
-fails.
+**With a lamp**, pair with it (section 3). **Without one**, run a
+simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install './lampOS/sdk/python[check]'      # [check] for `lamp skill check`
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
+# in another terminal:
+sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
+$sim code ~/.lampsim/native                  # a code and a pin
+lamp pair CODE --pin PIN --host 127.0.0.1
 ```
 
-`lamp fake` is a lamp on your own computer. It has every grant, pairs with
+`first.py` below runs on it unchanged (without `LAMPOS_HOME`); `$sim people 1 ~/.lampsim/native` walks
+someone in, `$sim hear "good night lamp" ~/.lampsim/native` says the phrase.
+
+`lamp fake` is a quicker stand-in with no body. It has every grant, pairs with
 this computer at once, and every few seconds says that a person arrived,
 the phrase "good night lamp", and that the person left. It prints every
 request it gets. Give the trial its own `LAMPOS_HOME`, apart from your
