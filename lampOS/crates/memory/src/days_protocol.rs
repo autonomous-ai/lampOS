@@ -403,8 +403,8 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
-    /// #9774: a known person's own summary and newest profile lines
-    /// (`Days::about_me`).
+    /// #9774: a known person's own summary and newest kept things and
+    /// preference and profile lines (`Days::about_me`).
     AboutMe {
         #[serde(default)]
         person: Who,

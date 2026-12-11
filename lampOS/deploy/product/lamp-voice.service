@@ -641,7 +641,7 @@ Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
 # only beside LAMP_MEMORY_HITS_TOLD, which this unit does not set yet.
 Environment=LAMP_MEMORY_TOLD_RANKED=on
 Environment=LAMP_MEMORY_TOLD_OWN_PRIVATE=on
-# An ask about the asker as a whole ("what do you know about me?") told their own summary and profile lines beside the
+# An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things and profile lines beside the
 # turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
 # delete its line here.
 Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on

@@ -12331,8 +12331,9 @@ pub fn turn_hits_told(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
-    // #9774: a placed asker's ask about themself reads their own summary
-    // and profile lines, in place of the search, in one request. With
+    // #9774: a placed asker's ask about themself reads their own summary,
+    // kept things and preference and profile lines, in place of the search,
+    // in one request. With
     // `LAMP_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.
     if let Some(person) = person.filter(|_| about_me_told_on()) {
@@ -12348,7 +12349,8 @@ pub fn turn_hits_told(
                 // search tells is not told twice (#9916 pre-review P3).
                 let answer = about_me_asked(socket, person);
                 let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
-                let about = about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
+                let about =
+                    about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
                 return about_me_and_searched(about, searched);
             }
         } else if asks_about_me(&asked, name.as_deref()) {

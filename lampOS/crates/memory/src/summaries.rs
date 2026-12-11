@@ -902,6 +902,7 @@ mod tests {
                 json!({"op":"summary_prepare","owner":true}),
                 json!({"op":"summary_apply","job":"s1","proposal":{}}),
                 json!({"op":"summary"}),
+                json!({"op":"about_me"}),
             ] {
                 if !person.is_null() {
                     request["person"] = person.clone();
@@ -1109,8 +1110,9 @@ mod tests {
         assert_eq!(texts[0], "Mai kept thing 7.");
         assert_eq!(texts[5], "Mai kept thing 2.");
         assert!(!got.to_string().contains("Lan likes") && !got.to_string().contains("spare key"));
-        // Lan has no summary; the room is refused (a rules scope and an
-        // unknown speaker take `one`'s refusal, as `summary` does).
+        // Lan has no summary; the room is refused (`nightly::known`, through
+        // `summary`; a rules scope and an unknown speaker are refused beside
+        // `summary`'s in `a_summary_is_each_persons_own_never_the_rooms_nor_searched_or_in_the_note`).
         let lan = s.ask(json!({"op":"about_me","person":LAN}), NOW + 50);
         assert_eq!(lan["summary"], Value::Null, "{lan}");
         assert_eq!(lan["entries"][0]["text"], "Lan likes green tea.");
