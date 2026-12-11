@@ -5,7 +5,7 @@
 //! nothing read the mark against the price.
 //!
 //! With [`ENVIRONMENT`] on, a spoken `make_skill` whose request carries one
-//! `$` mark, a watch's threshold by a word before it ([`COMPARED`]), is read
+//! `$` mark, a watch's threshold by the word before it ([`THRESHOLDS`]), is read
 //! against the price a search of the same request already found
 //! (`second_provider::worker::Early::answered`): the one begun from the
 //! line's words once it has answered, or the model's own `web_search` that
@@ -52,22 +52,49 @@ const UNIT_WORDS: [&str; 7] = [
     "dollar", "cent", "buck", "point", "hundred", "thousand", "grand",
 ];
 
-/// Words just before a mark that make it a watch's or a comparison's
-/// threshold ("goes over $2.20", "drops below $50"), never a sum to pay.
-const COMPARED: [&str; 26] = [
-    "above", "below", "under", "over", "beneath", "past", "than", "drop", "drops", "dips", "fall",
-    "falls", "rise", "rises", "climb", "climbs", "cross", "crosses", "hit", "hits", "reach",
-    "reaches", "exceed", "exceeds", "beyond", "top",
+/// The word just before a mark ("goes over $2.20") that makes it a watch's
+/// threshold, and the way it holds: above the mark, below it, or `None`
+/// for one crossed either way. Never a change ("drops by $2.50") or a sum
+/// to pay.
+const THRESHOLDS: [(&str, Option<bool>); 10] = [
+    ("over", Some(true)),
+    ("above", Some(true)),
+    ("past", Some(true)),
+    ("beyond", Some(true)),
+    ("exceed", Some(true)),
+    ("exceeds", Some(true)),
+    ("under", Some(false)),
+    ("below", Some(false)),
+    ("hits", None),
+    ("reaches", None),
 ];
 
-/// How many words before a mark [`COMPARED`] is looked for in.
-const COMPARED_WITHIN: usize = 3;
+/// The words before "than" that say which way it holds.
+const THAN_ABOVE: [&str; 4] = ["more", "higher", "greater", "above"];
+const THAN_BELOW: [&str; 4] = ["less", "lower", "cheaper", "below"];
+
+/// Words between a threshold and the asset it is of, never the asset's.
+const NOT_ASSET: [&str; 12] = [
+    "goes", "go", "gets", "get", "is", "trades", "trade", "price", "s", "the", "its", "moves",
+];
+
+/// Words that end the asset's name, read back from the threshold.
+const BEFORE_ASSET: [&str; 10] = [
+    "if", "when", "once", "whenever", "me", "and", "tell", "let", "know", "of",
+];
+
+/// Words just after a mark that make it a change, not a level ("$2.50 in a
+/// day").
+const CHANGE_AFTER: [&str; 4] = ["in", "per", "within", "a"];
 
 /// `request` with its one `$` mark told at its plausible scale, when `on`,
-/// the mark is a watch's threshold ([`COMPARED`]), the `heard` line says no
-/// unit, and the search's answer `told` gives a price the mark is more than
-/// [`FAR`] times off while its other reading is not; `None` (the request as
-/// it is) otherwise.
+/// the mark is a threshold the word just before it names ([`THRESHOLDS`])
+/// of an asset its words name, the `heard` line is English words with no
+/// unit, and the search's answer `told` gives that asset's price
+/// ([`price_in`]) the mark is more than [`FAR`] times off while its other
+/// reading is within it and not already held; `None` (the request as it
+/// is) otherwise. A missed reading is safe, a wrong one is not, so every
+/// doubt leaves it.
 pub fn request_at_scale(
     on: bool,
     request: &str,
@@ -78,12 +105,14 @@ pub fn request_at_scale(
         return None;
     }
     let heard = heard?.to_lowercase();
-    // "2.2" heard was said with its point.
-    let pointed = heard
-        .as_bytes()
-        .windows(3)
-        .any(|three| three[0].is_ascii_digit() && three[1] == b'.' && three[2].is_ascii_digit());
-    if pointed
+    // Another language's letters, or a number said with its point or comma
+    // ("2.2", "2,20").
+    let foreign = heard.chars().any(|c| c.is_alphabetic() && !c.is_ascii());
+    let pointed = heard.as_bytes().windows(3).any(|three| {
+        three[0].is_ascii_digit() && matches!(three[1], b'.' | b',') && three[2].is_ascii_digit()
+    });
+    if foreign
+        || pointed
         || heard.contains('$')
         || heard
             .split(|c: char| !c.is_alphabetic())
@@ -91,23 +120,64 @@ pub fn request_at_scale(
     {
         return None;
     }
-    let price = price_in(told?)?;
     let [(at, written)] = dollar_amounts(request)[..] else {
         return None;
     };
-    let compared = request[..at]
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .rev()
-        .take(COMPARED_WITHIN)
-        .any(|word| COMPARED.contains(&word));
-    if !compared {
+    let lower = request.to_lowercase();
+    let words = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let before = words(&lower[..at]);
+    let after = words(&lower[at + 1 + written.len()..]);
+    if after
+        .iter()
+        .take(2)
+        .any(|word| CHANGE_AFTER.contains(&word.as_str()))
+    {
         return None;
     }
+    let (threshold, rest) = before.split_last()?;
+    let above = if threshold == "than" {
+        let way = rest.last()?.as_str();
+        if THAN_ABOVE.contains(&way) {
+            Some(true)
+        } else if THAN_BELOW.contains(&way) {
+            Some(false)
+        } else {
+            return None;
+        }
+    } else {
+        THRESHOLDS
+            .iter()
+            .find(|(word, _)| word == threshold)
+            .map(|(_, above)| *above)?
+    };
+    let asset: Vec<String> = rest
+        .iter()
+        .rev()
+        .skip_while(|word| {
+            NOT_ASSET.contains(&word.as_str())
+                || THAN_ABOVE.contains(&word.as_str())
+                || THAN_BELOW.contains(&word.as_str())
+        })
+        .take_while(|word| !BEFORE_ASSET.contains(&word.as_str()))
+        .take(3)
+        .cloned()
+        .collect();
+    if asset.is_empty() {
+        return None;
+    }
+    let price = price_in(told?, &asset)?;
     let (mark, other) = other_reading(written)?;
     let near = |value: f64| value >= price / FAR && value <= price * FAR;
     if near(mark) || !near(other.1) {
+        return None;
+    }
+    // A watch its new mark would tell at once is no reading to trust.
+    if above.is_some_and(|above| (price >= other.1) == above) {
         return None;
     }
     Some(format!(
@@ -167,15 +237,25 @@ fn dollar_amounts(text: &str) -> Vec<(usize, &str)> {
     found
 }
 
-/// The price a search's answer speaks of: the middle of the `$` amounts in
-/// its results' titles and texts; `None` with none.
+/// The price of `asset` (its words, lowercase) a search's answer speaks
+/// of: the middle of the `$` amounts in the results whose title names every
+/// word of it; `None` with none.
 // ponytail: the median of every $ figure in the results, which a page full
 // of other coins' prices can move; read the price beside the asset's name
 // if that ever happens.
-pub fn price_in(told: &Value) -> Option<f64> {
+pub fn price_in(told: &Value, asset: &[String]) -> Option<f64> {
+    let names = |title: &str| {
+        let title: Vec<String> = title
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .map(str::to_owned)
+            .collect();
+        asset.iter().all(|word| title.contains(word))
+    };
     let mut prices: Vec<f64> = told["results"]
         .as_array()?
         .iter()
+        .filter(|result| result["title"].as_str().is_some_and(names))
         .flat_map(|result| {
             [&result["title"], &result["text"]]
                 .into_iter()
@@ -231,12 +311,12 @@ mod tests {
         assert_eq!(
             request_at_scale(
                 true,
-                "Tell me when the coin goes over $220",
+                "Tell me when Bitcoin Cash goes over $220",
                 Some(HEARD),
                 Some(&told)
             )
             .as_deref(),
-            Some("Tell me when the coin goes over $2.20")
+            Some("Tell me when Bitcoin Cash goes over $2.20")
         );
     }
 
@@ -312,12 +392,12 @@ mod tests {
             {"title": "NVDA", "text": "Nvidia trades at $148, cap $3.5T, high $152."},
             {"title": "Cap", "text": "Worth $3.5T. Revenue $35.1B, up $1.9T. Volume $45.6M, $2k"},
         ]});
-        assert_eq!(price_in(&told), Some(152.0));
+        assert_eq!(price_in(&told, &["nvda".into()]), Some(152.0));
         assert_eq!(
             request_at_scale(
                 true,
-                "Tell me when Nvidia goes over $150",
-                Some("Tell me when Nvidia goes over one fifty."),
+                "Tell me when NVDA goes over $150",
+                Some("Tell me when NVDA goes over one fifty."),
                 Some(&told)
             ),
             None
@@ -355,6 +435,87 @@ mod tests {
     #[test]
     fn the_price_is_the_middle_figure_never_one_in_billions() {
         let told = searched("Bitcoin Cash trades at $184.23, up from $1,181.90 and $150.");
-        assert_eq!(price_in(&told), Some(184.23));
+        assert_eq!(
+            price_in(&told, &["bitcoin".into(), "cash".into()]),
+            Some(184.23)
+        );
+    }
+
+    #[test]
+    fn a_change_or_a_word_no_threshold_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for asked in [
+            "Tell me if Bitcoin Cash drops by $2.50",
+            "Tell me if Bitcoin Cash drops $2.50",
+            "Tell me if Bitcoin Cash rises $2.50",
+            "Tell me if Bitcoin Cash goes over $2.50 in a day",
+        ] {
+            assert_eq!(
+                request_at_scale(
+                    true,
+                    asked,
+                    Some("Tell me if Bitcoin Cash drops by two fifty."),
+                    Some(&told)
+                ),
+                None,
+                "{asked}"
+            );
+        }
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Tell me if Bitcoin Cash is more than $2.20",
+                Some(HEARD),
+                Some(&told)
+            )
+            .as_deref(),
+            Some("Tell me if Bitcoin Cash is more than $220")
+        );
+    }
+
+    #[test]
+    fn a_line_in_another_language_or_with_a_comma_is_never_changed() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for heard in [
+            // Vietnamese on purpose: a line not in English is never read again.
+            "Báo tôi khi Bitcoin Cash vượt hai hai mươi.",
+            "Tell me if Bitcoin Cash goes over 2,20.",
+        ] {
+            assert_eq!(
+                request_at_scale(true, ASKED, Some(heard), Some(&told)),
+                None,
+                "{heard}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_price_of_another_asset_is_never_read() {
+        let told = json!({"results": [
+            {"title": "Solana price today", "text": "SOL trades at $184.23."},
+        ]});
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Tell me if XRP goes over $2.20",
+                Some("What's Solana at, and tell me if XRP goes over two twenty."),
+                Some(&told)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_reading_the_watch_would_tell_at_once_is_never_taken() {
+        let told = searched("Bitcoin Cash trades at $25.10.");
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Tell me if Bitcoin Cash goes below $2.20",
+                Some("Tell me if Bitcoin Cash goes below two twenty."),
+                Some(&told)
+            ),
+            None
+        );
     }
 }
