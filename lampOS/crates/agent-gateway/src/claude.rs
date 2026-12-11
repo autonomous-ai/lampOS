@@ -12,17 +12,34 @@
 
 use serde_json::{Value, json};
 
-use crate::Engine;
 use crate::process::{self, Config, Seen};
+use crate::{Engine, TurnKind};
 
 /// The program's name (`/usr/local/bin/claude`, lamp-update's wrapper).
 pub const NAME: &str = "claude";
 
-/// `claude -p`'s arguments for one task's words.
-pub fn args(words: &str) -> Vec<String> {
-    ["-p", "--output-format", "stream-json", "--verbose", words]
-        .map(str::to_owned)
-        .to_vec()
+/// The skill-start launcher (`lamp_tasks::skill_start::LAUNCHER`): the one
+/// command a skill's run may run.
+pub const LAUNCHER: &str = "/usr/local/lib/lampos/skill-start";
+
+/// `claude -p`'s arguments for one task's words, by its kind. A spoken task
+/// as Claude Code is set up; a skill's run may run only the launcher
+/// ([`LAUNCHER`]), as OpenClaw's exec allow-list holds; a make edits its
+/// folder and runs its shell, in the namespace its program makes (only
+/// then does lamp-tasks hand it one, `lamp_tasks::direct::takes_runs`).
+/// The allow-list comes before `-p`, so it never takes the words.
+pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
+    let launcher = format!("Bash({LAUNCHER}:*)");
+    let allowed: &[&str] = match kind {
+        TurnKind::Spoken => &[],
+        TurnKind::SkillTask => &["--allowedTools", &launcher],
+        TurnKind::Make => &["--permission-mode", "acceptEdits", "--allowedTools", "Bash"],
+    };
+    allowed
+        .iter()
+        .chain(&["-p", "--output-format", "stream-json", "--verbose", words])
+        .map(|arg| (*arg).to_owned())
+        .collect()
 }
 
 /// The lamp's Claude Code session ([`Config::lamp`]).
@@ -145,15 +162,29 @@ mod tests {
 
     #[test]
     fn args_are_one_print_run_with_the_words_last() {
+        let print = [
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "New task t1: hi",
+        ];
+        assert_eq!(args("New task t1: hi", TurnKind::Spoken), print);
+        // A skill's run may run the launcher alone.
+        let skill = args("New task t1: hi", TurnKind::SkillTask);
         assert_eq!(
-            args("New task t1: hi"),
+            skill[..2],
             [
-                "-p",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                "New task t1: hi"
+                "--allowedTools",
+                "Bash(/usr/local/lib/lampos/skill-start:*)"
             ]
         );
+        assert_eq!(skill[2..], print);
+        let make = args("New task t1: hi", TurnKind::Make);
+        assert_eq!(
+            make[..4],
+            ["--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+        );
+        assert_eq!(make[4..], print);
     }
 }

@@ -225,7 +225,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 openclaw_switch.as_deref(),
                 lamp_engine.as_deref(),
                 std::env::var_os("HOME").map(PathBuf::from),
-            ),
+            )
+            .map(|side| lamp_tasks::runtime::LampSide {
+                // Codex and Claude Code with their direct switch on are
+                // the lamp's engines while their wrapper is here (#9646,
+                // #9647); Hermes and OpenClaw keep their own switches.
+                direct: lamp_tasks::direct::ENGINES
+                    .into_iter()
+                    .filter(|(engine, switch)| {
+                        matches!(
+                            engine,
+                            lamp_tasks::harness::EngineKind::Codex
+                                | lamp_tasks::harness::EngineKind::Claude
+                        ) && lamp_tasks::direct::on(std::env::var(switch).ok().as_deref())
+                    })
+                    .map(|(engine, _)| engine)
+                    .collect(),
+                ..side
+            }),
         }),
         sign_in_by_code,
         app_socket,

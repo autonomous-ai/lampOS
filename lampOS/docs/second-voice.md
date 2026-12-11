@@ -7379,14 +7379,24 @@ after a take-over, but now for every turn:
   write, make) is a new request, handed over with `start_agent_task` as any
   other. The verdict is unchanged. The journal says `request N: the first
   thing said after the lamp's own news: the model is told a new request in
-  it is handed over as any other`. Tests:
+  it is handed over as any other`. While `ask_agent` is offered
+  (`LAMP_HARD_ASKS_TO_AGENT=on`), the note is `worker::AFTER_NEWS_ASK_NOTE`
+  instead, with First's tie-break (#9961, 10 Dec) for new work alone (to
+  plan, research, write or make something): an answer told in words (a plan,
+  research, working something out) goes to `ask_agent`, work that makes or
+  changes something (a file, a message, a booking, code) to
+  `start_agent_task`; a quick fact, small talk or the lamp's own controls
+  stay the lamp's, as always. Tests:
   `a_new_request_right_after_the_news_is_told_the_note_and_handed_over`,
   `a_reply_right_after_the_news_is_told_the_note_and_answered`,
   `the_first_line_after_the_news_earns_the_after_news_note`.
 - **New work right after the news is handed over in code**
   (`LAMP_TASKS_AFTER_NEWS=on`, #8701; on in the product's
   `lamp-voice.service`; only where work can be handed over, `tools.tasks`;
-  passed to the second worker only). With the note alone, on lamp-ee17 on
+  passed to the second worker only; not while `ask_agent` is offered,
+  `LAMP_HARD_ASKS_TO_AGENT=on`, where a plan or research asked is
+  `ask_agent`'s by First's tie-break on #9961 and the model chooses, told
+  `worker::AFTER_NEWS_ASK_NOTE`). With the note alone, on lamp-ee17 on
   27 Nov, 2 of 5 fair tries still went wrong: "compare three robot vacuums
   under 300 dollars and tell me which to buy" was answered with no call,
   and "find this week's main AI news and summarise it in five points" with

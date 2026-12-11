@@ -3702,7 +3702,24 @@ cả hai người viết.
     của kỹ năng được tạo có thể được cấp `net`.** Script của lần chạy đó ra
     web công khai từ hàng rào skill-start của chính nó, nên một lần tạo
     `internet:` được giao cho OpenClaw viết thành code có `net`
-    (`make_skill_local::net_code_by`). Theo quyết định của chủ đèn ngày
+    (`make_skill_local::net_code_by`). **Codex và Claude Code cũng vậy
+    (#9646, #9647, Finn 10/12):** lamp-tasks chỉ nhận make của chúng trên
+    đường direct, nơi một lần chạy có `net` đi qua đúng hàng rào đó
+    (`gateway_way_out` của `skill_task`), nên chúng cũng được bảo
+    `net_code_told` và việc theo dõi web của chúng được giữ là của chúng
+    (`made_with` codex hoặc claude), không bao giờ bị #8079 giữ lại thành
+    dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
+    `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
+    DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi công tắc direct của
+    chúng bật (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt
+    trong bản product) và wrapper có namespace của chúng có mặt: khi đó câu
+    trả lời targets của lamp-tasks ghi `"direct":true` cho đèn
+    (`agent_tasks::lamp_direct_in`); thiếu nó, một lần tạo trên đèn Codex
+    hoặc Claude Code vẫn như trước, không bao giờ được giao đi
+    (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Test:
+    `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`,
+    `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`.
+    Theo quyết định của chủ đèn ngày
     18/11, `made_skill::code_held` và `put_on_scripts` khi đó cho phép `net`
     cùng code riêng của kỹ năng được tạo, bất kể ai viết, cả lúc lưu lẫn lúc
     manage helper của lamp-skills bật nó sau lời đồng ý; vì vậy
@@ -3800,8 +3817,11 @@ cả hai người viết.
   của chính coordinator (`Agent::for_app`), nên một lần tạo gõ trong app
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
   trước đây lần tạo từ app chỉ giao cho Hermes. Khi bật, lần tạo được giao cho agent của đèn mỗi khi lamp-tasks
-  báo agent đó nhận lần chạy, Hermes hay OpenClaw
-  (`make_skill_agent::ONE_PATH_ENGINES`), và dòng của nó mang
+  báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex hay Claude Code
+  (`make_skill_agent::ONE_PATH_ENGINES`; Codex và Claude Code đi đường trực
+  tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md; make mà
+  lamp-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
+  make run nên DeepSeek làm skill như trước), và dòng của nó mang
   `"one_path":true`. lamp-tasks giữ runner namespace của Hermes cho Hermes;
   với OpenClaw nó gửi luật thành một lượt qua `harness new <engine>` trong
   một thư mục tạo mới (đường chạy chung của #7133), đọc lại `answer.md`,
@@ -4107,7 +4127,7 @@ cả hai người viết.
   đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
   như trước. Trên đèn
-  OpenClaw mà agent viết make web thành code (`net_code_by`:
+  OpenClaw (hoặc Codex, Claude Code, #9646, #9647) mà agent viết make web thành code (`net_code_by`:
   `LAMP_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
   trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
@@ -4311,7 +4331,7 @@ cả hai người viết.
   trên topic hiện diện hoặc con người (`made_skill::BEHAVIOUR_TOPICS`) giữ
   phép tắc của đèn kể cả khi `LAMP_MADE_SKILL_LOOSE` bật (đánh dấu
   `limits: asked`). Ai tạo là dòng của riêng đèn: `made_with: deepseek`,
-  `hermes` hoặc `openclaw` trên thẻ sau `made_by`, và `"made_with"` trong
+  `hermes`, `openclaw`, `codex` hoặc `claude` trên thẻ sau `made_by`, và `"made_with"` trong
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
@@ -4993,8 +5013,9 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   phần tasks) thì kỹ năng được giữ mà không thử. Không áp cho kỹ năng thêm
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
-  `made_with: openclaw`, `hermes` (engine phần tasks báo cho lần tạo) hoặc
-  `deepseek` (model riêng của đèn), bất kể `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`;
+  `made_with: openclaw`, `hermes`, `codex`, `claude` (engine phần tasks báo
+  cho lần tạo; Codex và Claude Code #9646, #9647) hoặc `deepseek` (model
+  riêng của đèn), bất kể `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK`;
   `made_by` vẫn là người yêu cầu (`voice`, `app`).
 
 Kiểm thử: `a_made_skill_always_says_the_engine_that_wrote_it`,

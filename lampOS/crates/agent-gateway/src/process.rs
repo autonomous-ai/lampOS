@@ -1,9 +1,18 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
-//! agent's CLI, started in the agent's work folder through the program
-//! lamp-update wrote for it (`/usr/local/bin/<engine>`, the agent
-//! namespace's wrapper), so it runs as lamp-tasks' user (`lampos`) inside
-//! the same namespace and fence as Hermes's and OpenClaw's runs. No kept
+//! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
+//! folder under the work root, removed when it ends; a skill's run in its
+//! `skill-*` run folder; a make or live ask in its `make-` folder) through
+//! the program
+//! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
+//! which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`:
+//! its own user, mount and PID namespace, built as Hermes's gateway's), so
+//! it runs as lamp-tasks' user (`lampos`), shown only its own folder,
+//! lamp-tasks' work folder, the skills and the skill-start launcher, as
+//! Hermes's direct runs are. A skill's run or a make goes to it only while
+//! that wrapper is lamp-update's namespaced one
+//! (`lamp_tasks::direct::takes_runs`); its arguments follow the turn's
+//! kind ([`Args`]). No kept
 //! conversation: every task starts fresh, so [`AgentSession::reset`] has
 //! nothing to do.
 //!
@@ -38,11 +47,28 @@ use crate::hermes::Logger;
 use crate::hermes::runs::Runs;
 use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 
-/// The lamp's folder of agent homes (`lamp_update::agent_ns::wrapper::HOMES`):
-/// an agent's work folder is `<HOMES>/<engine>`.
-pub const HOMES: &str = "/var/lib/lampos-agents";
+/// Codex's work root (`lampos`'s, 0700, made by the
+/// tap install, #9671): each turn works in a fresh folder of its own in it
+/// ([`TurnFolder`]), never in the agent's config home, so nothing a turn
+/// writes is read by a later one as the agent's config.
+pub const CODEX_WORK: &str = "/var/lib/lampos-codex/work";
+/// Claude Code's work root, as [`CODEX_WORK`].
+pub const CLAUDE_WORK: &str = "/var/lib/lampos-claude/work";
+
+/// The work root of the agent `name` (`codex`, `claude`): [`CODEX_WORK`],
+/// [`CLAUDE_WORK`], else `/var/lib/lampos-<name>/work`.
+pub fn work_of(name: &str) -> PathBuf {
+    match name {
+        crate::codex::NAME => PathBuf::from(CODEX_WORK),
+        crate::claude::NAME => PathBuf::from(CLAUDE_WORK),
+        _ => PathBuf::from(format!("/var/lib/lampos-{name}/work")),
+    }
+}
 /// Where lamp-update writes each agent's program (its wrapper).
 pub const BIN: &str = "/usr/local/bin";
+
+/// The program's arguments for a turn's words and its kind.
+pub type Args = fn(&str, crate::TurnKind) -> Vec<String>;
 
 /// What one engine's CLI line says, in Hermes's run events, given what the
 /// run's stream said before ([`Seen`]).
@@ -63,24 +89,30 @@ pub struct Seen {
 pub struct Config {
     /// The agent's program (lamp-update's wrapper).
     pub program: PathBuf,
-    /// The folder each run starts in.
+    /// The work root ([`work_of`]): each turn with no folder of its own
+    /// starts in a fresh folder in it, removed when its process ends.
     pub work_dir: PathBuf,
     /// The most runs at once.
     pub max_runs: usize,
     /// How long a stopped run's process group has after SIGTERM before
     /// SIGKILL, and after SIGKILL before the stop is left unconfirmed.
     pub grace: Duration,
+    /// What else must hold before a turn is handed over, checked at each
+    /// readiness look and send (lamp-tasks': the agent's program is
+    /// lamp-update's namespaced one, #9646, #9647); its words say why not.
+    pub gate: Option<fn() -> Result<(), String>>,
 }
 
 impl Config {
-    /// The lamp's: `<BIN>/<name>`, run in `<HOMES>/<name>`, two runs at
+    /// The lamp's: `<BIN>/<name>`, its turns in [`work_of`] `name`, two runs at
     /// once, 3 s to stop.
     pub fn lamp(name: &str) -> Config {
         Config {
             program: PathBuf::from(BIN).join(name),
-            work_dir: PathBuf::from(HOMES).join(name),
+            work_dir: work_of(name),
             max_runs: 2,
             grace: Duration::from_secs(3),
+            gate: None,
         }
     }
 }
@@ -107,7 +139,7 @@ struct Child {
 pub struct Session {
     engine: Engine,
     cfg: Config,
-    args: fn(&str) -> Vec<String>,
+    args: Args,
     translate: Translate,
     shared: Arc<Shared>,
     children: HashMap<RunId, Child>,
@@ -116,13 +148,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// `args` makes the program's arguments from a turn's words.
-    pub fn new(
-        engine: Engine,
-        cfg: Config,
-        args: fn(&str) -> Vec<String>,
-        translate: Translate,
-    ) -> Session {
+    /// `args` makes the program's arguments from a turn's words and kind.
+    pub fn new(engine: Engine, cfg: Config, args: Args, translate: Translate) -> Session {
         let name = format!("{engine:?}").to_lowercase();
         Session {
             engine,
@@ -175,6 +202,7 @@ fn follow(
     mut child: std::process::Child,
     translate: Translate,
     stopping: Arc<AtomicBool>,
+    folder: Option<TurnFolder>,
 ) {
     let mut seen = Seen::default();
     if let Some(out) = child.stdout.take() {
@@ -193,6 +221,8 @@ fn follow(
         }
     }
     let status = child.wait();
+    // The turn's folder goes with its process, before its end is told.
+    drop(folder);
     let mut runs = shared.lock();
     if runs.is_open(&run) {
         if stopping.load(Ordering::Acquire) {
@@ -213,6 +243,26 @@ fn follow(
     shared.cv.notify_all();
 }
 
+/// A turn's fresh folder in the work root, made 0700 at its start and
+/// removed whole when dropped: when its process has ended (answered,
+/// failed or stopped), or when it never started.
+struct TurnFolder(PathBuf);
+
+impl TurnFolder {
+    fn make(root: &std::path::Path, run: &RunId) -> std::io::Result<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        let path = root.join(&run.0);
+        std::fs::DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for TurnFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The words of a task id fit for a run id.
 fn plain(task_id: &str) -> String {
     task_id
@@ -227,7 +277,8 @@ impl AgentSession for Session {
         self.engine
     }
 
-    /// Installed: the program an executable file, the work folder there.
+    /// Installed: the program an executable file, the work root there, and
+    /// [`Config::gate`] holding.
     fn ready(&mut self, _within: Duration) -> Result<(), Error> {
         let program = std::fs::metadata(&self.cfg.program)
             .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
@@ -242,6 +293,9 @@ impl AgentSession for Session {
                 "no work folder {}",
                 self.cfg.work_dir.display()
             )));
+        }
+        if let Some(gate) = self.cfg.gate {
+            gate().map_err(Error::NotReady)?;
         }
         Ok(())
     }
@@ -261,9 +315,22 @@ impl AgentSession for Session {
             format!("{:?}", self.engine).to_lowercase(),
             plain(&turn.task_id)
         ));
+        // A make's own folder, else a fresh one of this turn's alone.
+        let folder = match &turn.folder {
+            Some(_) => None,
+            None => Some(TurnFolder::make(&self.cfg.work_dir, &run).map_err(|e| {
+                (self.log)(&format!("task {} has no folder: {e}", turn.task_id));
+                Error::NotReady(format!("no folder for the turn: {e}"))
+            })?),
+        };
+        let cwd = match (&turn.folder, &folder) {
+            (Some(own), _) => own.clone(),
+            (None, Some(fresh)) => fresh.0.clone(),
+            (None, None) => self.cfg.work_dir.clone(),
+        };
         let child = Command::new(&self.cfg.program)
-            .args((self.args)(&turn.message))
-            .current_dir(&self.cfg.work_dir)
+            .args((self.args)(&turn.message, turn.kind))
+            .current_dir(&cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -288,7 +355,7 @@ impl AgentSession for Session {
         let (shared, id, translate) = (self.shared.clone(), run.clone(), self.translate);
         let spawned = std::thread::Builder::new()
             .name(format!("{}-run", run.0))
-            .spawn(move || follow(shared, id, child, translate, stopping));
+            .spawn(move || follow(shared, id, child, translate, stopping, folder));
         if let Err(e) = spawned {
             let _ = kill_process_group(group, Signal::KILL);
             self.shared.lock().fail(&run, &e.to_string());

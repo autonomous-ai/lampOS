@@ -635,7 +635,7 @@ static LAMP_ENGINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The lamp's engines, the default first: as last read; a test sets its
 /// own, on its own thread.
-fn lamp_engines() -> Vec<String> {
+pub(crate) fn lamp_engines() -> Vec<String> {
     #[cfg(test)]
     if let Some(engines) = tests::LAMP_ENGINES_HERE.with(|here| here.borrow().clone()) {
         return engines;
@@ -1825,7 +1825,7 @@ fn where_description(computer: bool) -> String {
         " Leave it out and it goes into an earlier session of theirs that fits by its name or its work, the lamp's own first, else to a new one here on the lamp, done by the lamp's own agent."
     };
     format!(
-        "Where the work is done. Hand over what takes you over 10 s: research, code or files, several steps, or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
+        "Where the work is done. Hand over {WHERE_OVER_TEN} or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
     )
 }
 
@@ -1876,6 +1876,18 @@ pub(crate) fn lamp_target_in(answer: &Value) -> Option<&'static str> {
     lamp_engines_in(answer)?
         .first()
         .map(|engine| display_name(engine))
+}
+
+/// Whether the targets answer says the lamp's own target takes a make on
+/// its direct path (`"direct":true`, lamp-tasks' Codex or Claude Code with
+/// its direct switch on and its namespaced wrapper here, #9646, #9647).
+pub(crate) fn lamp_direct_in(answer: &Value) -> bool {
+    answer.get("ok") == Some(&json!(true))
+        && answer["targets"].as_array().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target["alias"] == LAMP_TARGET && target["direct"] == json!(true))
+        })
 }
 
 /// One of the staff: a target of the tasks part, and its kind.
@@ -2835,8 +2847,8 @@ fn on_the_lamp_description(place: &Place, staff: &[Member]) -> String {
     // says it hands work to a computer before the call is refused.
     let none_paired = if staff.is_empty() { NONE_PAIRED } else { "" };
     format!(
-        "Hand work over: the lamp's own{or_computer}.{none_paired} Call it for what takes \
-         you over 10 s (research, code, files, several steps), what is asked of an agent, and \
+        "Hand work over: the lamp's own{or_computer}.{none_paired} Call it for {OVER_TEN}, \
+         what is asked of an agent, and \
          what you have no function for: hand it over, never say you can't. Never for a quick \
          answer, a story or joke told aloud, or your functions (light, volume, timers, \
          reminders, time, weather, memory, skills). {NO_AGENT_NAME_UNLESS_ASKED} For new work leave out \
@@ -2864,11 +2876,61 @@ pub const MAKE_TOLD: &str = " Making a skill is make_skill's, never this.";
 /// Only while `make_skill` is declared, so it never names a function that
 /// isn't offered.
 pub fn tell_make(tools: &mut [Tool], most: usize) {
+    tell_start(tools, MAKE_TOLD, most);
+}
+
+/// What [`START`]'s description adds while `ask_agent` is offered beside it
+/// (`LAMP_HARD_ASKS_TO_AGENT`, [`crate::agent_asks::tool`]): First's
+/// tie-break on #9961 (10 Dec). On Finn on 10 Dec, "Hello Lamp, plan a
+/// three-day trip to Hue." called this on both the Codex and the Claude
+/// Code default, `ask_agent` offered. The model still judges; no word is
+/// matched.
+pub const ASK_AGENT_TOLD: &str = " ask_agent is offered too: an ask for an answer told in words \
+     now (a plan, research, working something out, finding something out: it names nothing to \
+     make or change, as \"plan a three-day trip\") is ask_agent's, never this. This is only for \
+     work that makes or changes something (a file, a message, a booking, code), as \"write the \
+     plan into a note\".";
+
+/// What [`START`]'s description and its `where` say is handed over
+/// ([`on_the_lamp_description`], [`where_description`]), and what they say
+/// instead while `ask_agent` is offered ([`tell_ask_agent`], #9961): a plan
+/// or research is then ask_agent's, so neither names it.
+const OVER_TEN: &str = "what takes you over 10 s (research, code, files, several steps)";
+const MAKES_OR_CHANGES: &str =
+    "work that makes or changes something (code, files, a message, a booking)";
+const WHERE_OVER_TEN: &str = "what takes you over 10 s: research, code or files, several steps,";
+const WHERE_MAKES_OR_CHANGES: &str =
+    "work that makes or changes something: code, files, a message, a booking,";
+
+/// `tools`' [`START`] while `ask_agent` is offered beside it (#9961): its
+/// description and `where` say it is for work that makes or changes
+/// something, never research or several steps (the description only when
+/// it still fits `most`), and then [`ASK_AGENT_TOLD`] ([`tell_start`]).
+pub fn tell_ask_agent(tools: &mut [Tool], most: usize) {
     for tool in tools.iter_mut().filter(|tool| tool.name == START) {
-        if !tool.description.contains(MAKE_TOLD.trim())
-            && tool.description.len() + MAKE_TOLD.len() <= most
+        let made = tool.description.replace(OVER_TEN, MAKES_OR_CHANGES);
+        if made.len() <= most {
+            tool.description = made;
+        }
+        if let Some(said) = tool
+            .parameters
+            .as_mut()
+            .and_then(|parameters| parameters.pointer_mut("/properties/where/description"))
+            && let Some(text) = said.as_str()
         {
-            tool.description.push_str(MAKE_TOLD);
+            *said = json!(text.replace(WHERE_OVER_TEN, WHERE_MAKES_OR_CHANGES));
+        }
+    }
+    tell_start(tools, ASK_AGENT_TOLD, most);
+}
+
+/// `told` ([`MAKE_TOLD`], [`ASK_AGENT_TOLD`]) put after [`START`]'s own
+/// words in `tools`, once, when the two still fit `most`; one that would
+/// not is left as it was.
+pub fn tell_start(tools: &mut [Tool], told: &str, most: usize) {
+    for tool in tools.iter_mut().filter(|tool| tool.name == START) {
+        if !tool.description.contains(told.trim()) && tool.description.len() + told.len() <= most {
+            tool.description.push_str(told);
         }
     }
 }

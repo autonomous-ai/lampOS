@@ -1916,7 +1916,14 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `offline` is `computer_offline`; the engine said not installed there
     (an explicit `installed: false`, from an older Harness or the raw
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
-    Codex only) is `engine_not_signed_in`, in that order. Unknown always
+    Codex only) is `engine_not_signed_in`, in that order. The lamp's own
+    Codex or Claude Code on its direct session (its switch on and its
+    program lamp-update's namespaced one, `lamp_tasks::direct::takes_runs`;
+    #9646, #9647) is never refused `engine_not_signed_in`: installed by the
+    app's tap, its login is kept only in its namespace, so Harness's look of
+    the lamp reads it signed out; the session's own fence gate decides where
+    it runs, and a real logout is learned only at run time. Test:
+    `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`. Unknown always
     proceeds: `installed` null goes whatever `installable` says, and
     Harness's own refusal of a failed start (`ENGINE_NOT_INSTALLED`)
     decides (#8283). Harness's CLI says `installed` only as `true` or
@@ -2236,8 +2243,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared with the lamp's words goes to the lamp even when the `lamp`
     target went away since (the lamp's reading went stale): it is said not
     set up, never sent to a computer. A finished task's news adds that it was
-    done here on the lamp ("I did it here on the lamp"); a session joined
-    on a computer is told as that computer's. The lamp's own engine is never
+    done here on the lamp ("I did it here on the lamp"), for Hermes,
+    OpenClaw, or another of the lamp's own engines as the tasks part last
+    said them (Codex, Claude Code run directly, #9646, #9647; so a computer
+    someone named `lamp` stays a computer); a session joined on a computer
+    is told as that computer's. The lamp's own engine is never
     named to the person (#7930, the owner): its read-back, `where` and
     hand-over say "the lamp", its news says "the lamp" and adds "Never tell
     the person which agent runs their work; say what is being done or what
@@ -2252,6 +2262,33 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     I'll look into that."), never "giving that to the lamp", and one not set
     up "That isn't set up here yet."
     (`the_lamps_own_work_is_handed_over_in_the_first_person`).
+  - **An answer in words is `ask_agent`'s (First's tie-break on #9961,
+    10 Dec).** While `ask_agent` is offered beside it
+    (`LAMP_HARD_ASKS_TO_AGENT=on` with a tasks part, [switches.md](switches.md)),
+    `start_agent_task`'s description ends: "ask_agent is offered too: an ask
+    for an answer told in words now (a plan, research, working something
+    out, finding something out: it names nothing to make or change, as
+    "plan a three-day trip") is ask_agent's, never this. This is only for
+    work that makes or changes something (a file, a message, a booking,
+    code), as "write the plan into a note"." (`agent_tasks::ASK_AGENT_TOLD`,
+    added in `tools::core_tools` before `MAKE_TOLD`, within each route's
+    bound as `MAKE_TOLD` is). With the lamp's own target its own words say
+    so too (`agent_tasks::tell_ask_agent`, within the same bound): "what
+    takes you over 10 s (research, code, files, several steps)" reads "work
+    that makes or changes something (code, files, a message, a booking)",
+    and `where`'s "what takes you over 10 s: research, code or files, several
+    steps," reads "work that makes or changes something: code, files, a
+    message, a booking,". `ask_agent`'s own description says the same
+    from its side, and the first line after the lamp's news is told
+    `worker::AFTER_NEWS_ASK_NOTE` with no forced round (new work alone, as
+    before: a quick fact, small talk and the lamp's own controls stay the
+    lamp's)
+    ([second-voice.md](second-voice.md)). On Finn on 10 Dec, with
+    `ask_agent` offered, "Hello Lamp, plan a three-day trip to Hue." called
+    `start_agent_task` on both the Codex and the Claude Code default. The
+    model still judges; no word is matched. Off, every description and note
+    is as before, byte for byte. Test:
+    `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`.
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is
@@ -2776,7 +2813,14 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     namespace, away from the lamp's services and the person's things. A
     program put there any other way (a `claude` installed by hand) is not
     offered and the app can't make it the default (`engine_not_installed`),
-    whatever Harness reports. Before a look has
+    whatever Harness reports. Once a look has reported, Codex and Claude
+    Code with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
+    `LAMP_TASKS_CLAUDE_DIRECT`, `LampSide::direct`, #9646, #9647) are
+    among them while their wrapper is there, even when Harness has not
+    reported them yet, after Harness's engines: lamp-tasks runs them
+    itself, so an agent the app's tap installed a moment ago can be made
+    the default at once, not at Harness's next look (about 5 minutes; Finn,
+    7 Dec: `engine_not_installed` 41 s after `installed`). Before a look has
     reported (or signed out, #6407), the lamp's engines are the ones
     switched on, as before. The default comes first, then every other in
     Harness's order (`lamp_order`): the owner's choice in the app when it is
@@ -6903,7 +6947,9 @@ With the switch on and a session built:
   <N> s; its agent: started (the lamp's default agent)`. A skill's answer is kept only when the launcher claimed the start
   and the fence said the script started (`Live::ran`); otherwise the run fails
   closed, as before. A make's answer is its folder's `answer.md`, else its chat
-  (`make_answer`). A cancelled run or one past its deadline is aborted on the
+  (`make_answer`); a per-turn Codex or Claude Code live ask's, its
+  `answer.md`, else any chat answer (`voice_ask::run_answer`), as on
+  Harness's path; OpenClaw's asks as before (`make_answer`). A cancelled run or one past its deadline is aborted on the
   gateway (`chat.abort`).
 - **One turn at a time.** Turns go in one at a time, spoken tasks ahead of
   skill runs and makes, then the oldest first. Each turn's text is the one
@@ -7301,9 +7347,20 @@ turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p
 --output-format stream-json --verbose <words>`, started through the program
 lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
-the agent namespace's wrapper, so the run is in the same namespace and fence as
-the other agents') in the agent's home (`/var/lib/lampos-agents/<engine>`), as
-lamp-tasks' user, in a process group of its own. Its JSON lines are read as a
+which run the agent only inside its own namespace,
+`/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's: its own folder,
+lamp-tasks' work folder and the skills shown, the skill-start launcher on `PATH`,
+lamp-skills' and lamp-control's sockets by the same switches as Hermes's
+gateway; docs/install.md, "Codex and Claude Code on the lamp"), as
+lamp-tasks' user, in a process group of its own, never in the agent's config
+home: a spoken turn in a fresh folder of its own,
+`/var/lib/lampos-<engine>/work/<run id>` (0700, made at its start and removed
+once its process ended, answered, failed or stopped; the session is not
+ready without the work root), a skill run's turn in its run folder
+(`/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run id>`), a make's or
+live ask's in its make folder (`.../lamp-tasks/lamp/make-...`): the only
+folder the namespace binds writable for that turn, so nothing a turn writes
+becomes config a later turn reads. Its JSON lines are read as a
 Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
 a tool item or `tool_use` is a tool's start and end, the agent's message its
 words, `turn.completed` or `result` the end with the last message as the
@@ -7313,10 +7370,61 @@ SIGTERM to the run's process group, SIGKILL after 3 s, and ends the turn
 `stopped` once the process is gone, as Hermes's `cancelled`. At most two runs
 at once; a third waits as for a gateway not ready. There is no kept
 conversation, so a rotation's reset does nothing. The session is not ready
-while the agent's program is not there, and the lamp's default is never an
-engine not installed (`lamp_order`), so the switch changes nothing on a lamp
-without the agent. Skill runs and makes never come here (`takes_runs`). The
-model route (part 1) and the install (part 2) are needed for a real run.
+while the agent's program is not there, or while it is not lamp-update's
+namespaced wrapper (below; `lamp_tasks::direct::fence_gate`), so no turn of
+any kind, a spoken one too, runs outside the namespace; and the lamp's
+default is never an engine not installed (`lamp_order`), so the switch
+changes nothing on a lamp without the agent. With the switch on, the agent is
+one of the lamp's engines (the app may make it the default) as soon as
+lamp-update's namespaced wrapper is there, whether or not Harness's last look
+reported it, and never while its wrapper is any other, plain or #9671's
+first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
+reads such an agent signed out (its login lives only in its namespace), so a
+spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
+while its direct session takes runs (above, "Refused at `prepare`").
+
+A skill's `do.task`, a make and a live ask on Codex or Claude Code, the
+lamp's default, take the same path as a skill run or make on Hermes's direct
+session (a live ask as a gateway agent's, with no linked service, which is
+refused `no_services` as on OpenClaw)
+(`skill_turn`: the run's skill-start grant, its prompt naming the launcher
+`/usr/local/lib/lampos/skill-start <run-id>`, the answer kept only when the
+launcher claimed the start and the fence said the script started; a live
+ask's, its `answer.md`, else the agent's final chat answer, as on Harness's
+path, so an ask answered only in chat is told, while a make's plain chat is
+still dropped), but only
+while the agent's program is lamp-update's namespaced one
+(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
+`#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'
+direct runs (#9646 #9647). Written by lamp-update.`, the line `unset
+LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
+`exec /usr/bin/unshare ... /usr/local/lib/lampos/<engine>-ns "$@"`, whose
+script shows the skill-start folder (`Q=/run/lampos-skill-start`). A wrapper
+without those lines (#9671's first, plain one, or any other) is refused, so a
+skill's run or a make on Codex or Claude Code is refused as before and nothing
+is started: the switch
+never puts an agent outside a namespace on a skill's run. A make the
+lamp-tasks of a Codex or Claude Code lamp takes none for (its direct switch
+off, or its wrapper not the namespaced one) is refused `not_taken`
+(`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
+it makes the skill with its own model, as before (docs/skills.md). So that the
+voice hands such a lamp no make at all, the targets answer's `lamp` target
+carries `"direct":true` only while its Codex or Claude Code takes a make
+there (`crate::direct::takes_runs`, as the make socket picks it), absent on
+every other lamp; lamp-voice hands a make to Codex or Claude Code only with
+it (`make_skill_agent::Agent::takes`), so with the switch off the make is
+as before (test:
+`the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Each turn's
+arguments follow its kind: Claude Code's skill run may run the launcher
+alone (`--allowedTools Bash(/usr/local/lib/lampos/skill-start:*)`, as
+OpenClaw's exec allow-list), its make edits and runs its shell
+(`--permission-mode acceptEdits --allowedTools Bash`); Codex's skill run and
+make run with its own sandbox off
+(`--dangerously-bypass-approvals-and-sandbox`), the launcher's fence and the
+make's check needing namespaces of their own, held in by the agent's own
+namespace. Both are told to run the launcher in the foreground and wait for
+its end. A spoken task's arguments are as above. The model route (part 1)
+and the install (part 2) are needed for a real run.
 
 #### A person's stop of a running task (`stop`)
 

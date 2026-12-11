@@ -7482,7 +7482,22 @@ the same code for both writers.
   skill's own code may be granted `net`.** Such a run's script reaches the
   public web from its own skill-start fence, so an `internet:` make is
   handed to OpenClaw to write as code granted `net`
-  (`make_skill_local::net_code_by`). By the owner's ruling of 18 Nov,
+  (`make_skill_local::net_code_by`). **Codex and Claude Code the same
+  (#9646, #9647, Finn 10 Dec):** lamp-tasks takes their makes only on their
+  direct path, where a run granted `net` goes through that same fence
+  (`skill_task`'s `gateway_way_out`), so they are told `net_code_told` too
+  and their web watch is kept as their own (`made_with` codex or claude),
+  never held by #8079 as an `internet:` line for DeepSeek to remake
+  (before, Claude Code was told `net_told`, printed the line, `the agent's
+  (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
+  before. Only with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
+  `LAMP_TASKS_CLAUDE_DIRECT`, off in the product) and their namespaced
+  wrapper here: lamp-tasks' targets answer then says `"direct":true` for
+  the lamp (`agent_tasks::lamp_direct_in`), and without it a Codex or
+  Claude Code lamp's make is as before, never handed over
+  (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Tests:
+  `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`,
+  `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`. By the owner's ruling of 18 Nov,
   `made_skill::code_held` and `put_on_scripts` then allow `net` beside a
   made skill's own code whoever wrote it, as it is kept and as lamp-skills'
   manage helper puts it on after the person's yes; so
@@ -7679,7 +7694,11 @@ the same code for both writers.
   environment (`Agent::for_app`), so a make typed in the app on an
   OpenClaw lamp goes to OpenClaw as a spoken one does; before, the app's
   make went to Hermes only. With it, the make is handed to the lamp's agent whenever lamp-tasks says
-  it takes runs, Hermes or OpenClaw (`make_skill_agent::ONE_PATH_ENGINES`),
+  it takes runs, Hermes, OpenClaw, Codex or Claude Code
+  (`make_skill_agent::ONE_PATH_ENGINES`; Codex and Claude Code on their
+  direct path, only through lamp-update's namespaced wrapper, docs/tasks.md;
+  one lamp-tasks takes none for there answers `not_taken`, which the voice
+  reads as no make run, so DeepSeek makes the skill as before),
   and its line carries `"one_path":true`. lamp-tasks keeps Hermes's
   namespace runner for Hermes; for OpenClaw it sends the rules as one turn
   through `harness new <engine>` in a fresh make folder (#7133's one run
@@ -7990,7 +8009,7 @@ the same code for both writers.
   #7742's web task, the model's `cannot:` and a make judged no quick
   reaction reach the middle form told nothing more and are never asked
   again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
-  lamp whose agent does write a web make
+  lamp (or Codex or Claude Code, #9646, #9647) whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule did not hold before #9798
   (Twelve's P3 on #8706) and does not with its switch off: #7742's route stands, the held answer handed to OpenClaw to
@@ -8045,8 +8064,8 @@ the same code for both writers.
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
-  OpenClaw with `LAMP_TASK_NET_GATEWAY`), where such a skill is what it is
-  told to write and is kept as before. m4's own comment says its script
+  OpenClaw, Codex or Claude Code with `LAMP_TASK_NET_GATEWAY`), where such
+  a skill is what it is told to write and is kept as before. m4's own comment says its script
   "only prints the line with the mark", so it likely never fetched: an
   agent's answer is also held when it hands its task back on the clock
   (`agent_hands_back`: a `clock/local` trigger, a `[[do]]` task, no grants,
@@ -8244,7 +8263,7 @@ the same code for both writers.
   skill on a presence or person topic (`made_skill::BEHAVIOUR_TOPICS`)
   keeps the lamp's manners even with `LAMP_MADE_SKILL_LOOSE` on (marked
   `limits: asked`). Who made it is the lamp's line alone: `made_with:
-  deepseek`, `hermes` or `openclaw` on the card after `made_by`, and
+  deepseek`, `hermes`, `openclaw`, `codex` or `claude` on the card after `made_by`, and
   `"made_with"` in its `made.json` entry; one the model wrote is dropped, as
   `made_by` is, switch on or off. Off, every make is byte for byte as
   before. Tests: `a_quick_reaction_is_a_persons_act_with_only_light_body_or_words`,
@@ -8938,8 +8957,9 @@ forces one), a skill it makes is made whole, with everything a run needs:
   voice with no tasks folder at all (`LAMP_TASKS_DIR` unset, no tasks
   part) keeps it untried. Not for a skill added from a file.
 - **Who wrote it** is always on its card and in its `made.json` entry:
-  `made_with: openclaw`, `hermes` (the engine the tasks part named for the
-  make) or `deepseek` (the lamp's own model), whatever
+  `made_with: openclaw`, `hermes`, `codex`, `claude` (the engine the tasks
+  part named for the make; Codex and Claude Code #9646, #9647) or `deepseek`
+  (the lamp's own model), whatever
   `LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK` says; `made_by` stays who asked
   (`voice`, `app`).
 

@@ -3770,11 +3770,15 @@ impl Runner for HarnessRunner {
         // the run (or make) goes into Hermes's kept session as a gateway
         // agent's does, through the skill-start launcher (`by_start`); its
         // per-run wrapper, token file and namespace are not used, so they
-        // are not checked.
+        // are not checked. The same for Codex and Claude Code with their
+        // direct switch on (#9646, #9647), only while their program is
+        // lamp-update's namespaced one (`crate::direct::takes_runs`).
         let default_engine = (harness.default_engine)().unwrap_or(lamp.engine);
-        let hermes_direct = default_engine == EngineKind::Hermes
-            && crate::direct::takes_runs(default_engine, false);
-        let one_path = if hermes_direct {
+        let direct_default = matches!(
+            default_engine,
+            EngineKind::Hermes | EngineKind::Codex | EngineKind::Claude
+        ) && crate::direct::takes_runs(default_engine, false);
+        let one_path = if direct_default {
             Some((default_engine, true))
         } else if self.default_agent || self.makes {
             let engine = default_engine;
@@ -9315,5 +9319,32 @@ mod tests {
         assert!(source.contains(
             "        }\n        tell_run(&run.skill, &run.run, SkillTaskStage::Started, Some(engine));\n        // A run granted `net`"
         ));
+    }
+
+    /// #9646, #9647: the folders a per-turn agent's namespace (#9671)
+    /// binds writable for its turn, exactly as lamp-tasks makes them on the
+    /// lamp (`lampos`'s home /var/lib/lampos-tasks, the product unit's): a
+    /// skill run's `skill-<run id>` right in the project, a make's or live
+    /// ask's `make-...` right in the make work folder, a spoken turn's fresh
+    /// folder right in `/var/lib/lampos-<engine>/work`; no deeper path.
+    #[test]
+    fn a_per_turn_agents_turn_folders_are_the_namespaces_writable_ones() {
+        let w = Path::new("/var/lib/lampos-tasks/harnesses/lamp-tasks");
+        let project = lamp_project(Path::new("/var/lib/lampos-tasks"));
+        assert_eq!(project, w);
+        assert_eq!(
+            project.join(format!("{RUN_FOLDER_PREFIX}r1")),
+            w.join("skill-r1")
+        );
+        assert_eq!(Path::new(crate::skill_make::MAKE_WORK), w.join("lamp"));
+        assert!(crate::skill_make::FOLDER_HEAD.starts_with("make-"));
+        assert_eq!(
+            lamp_agent_gateway::process::Config::lamp("codex").work_dir,
+            Path::new("/var/lib/lampos-codex/work")
+        );
+        assert_eq!(
+            lamp_agent_gateway::process::Config::lamp("claude").work_dir,
+            Path::new("/var/lib/lampos-claude/work")
+        );
     }
 }

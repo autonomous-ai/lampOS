@@ -25,7 +25,7 @@ fn fake(stream: &str, then: &str) -> (tempfile::TempDir, Config) {
     std::fs::write(
         &program,
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{0}/args'\ncat '{0}/stream.jsonl'\n{then}\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{0}/args'\npwd >> '{0}/cwd'\ncat '{0}/stream.jsonl'\n{then}\n",
             d.display()
         ),
     )
@@ -36,6 +36,7 @@ fn fake(stream: &str, then: &str) -> (tempfile::TempDir, Config) {
         work_dir: d.to_path_buf(),
         max_runs: 2,
         grace: Duration::from_millis(300),
+        gate: None,
     };
     (dir, cfg)
 }
@@ -49,6 +50,7 @@ fn turn(id: &str) -> Turn {
         task_id: id.to_owned(),
         message: format!("New task {id}: say hi"),
         kind: TurnKind::Spoken,
+        folder: None,
     }
 }
 
@@ -221,4 +223,130 @@ fn not_ready_until_installed() {
     assert!(why.contains("not installed"), "{why}");
     assert!(matches!(s.send(&turn("t1")), Err(Error::NotReady(_))));
     assert!(!Path::new("/usr/local/bin/codex-not-here").exists());
+}
+
+/// #9646, #9647: a skill's run reaches the program with its kind's
+/// arguments (Claude Code: the launcher alone allowed), the words last.
+#[test]
+fn a_skill_turn_reaches_the_program_with_its_kinds_arguments() {
+    let (dir, cfg) = fake(CLAUDE, "");
+    let mut s = quiet(crate::claude::session(cfg));
+    let mut skill = turn("t1");
+    skill.kind = TurnKind::SkillTask;
+    let run = s.send(&skill).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Answered { .. }
+    ));
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        crate::claude::args("New task t1: say hi", TurnKind::SkillTask)
+    );
+    assert!(args.contains("Bash(/usr/local/lib/lampos/skill-start:*)\n-p\n"));
+}
+
+/// #9646, #9647 (P3-1): the lamp's work root is `/var/lib/lampos-<engine>/work`,
+/// never the agent's config home; a session is ready only with it there.
+#[test]
+fn the_lamps_work_root_is_not_the_config_home() {
+    assert_eq!(
+        Config::lamp("codex").work_dir,
+        Path::new("/var/lib/lampos-codex/work")
+    );
+    assert_eq!(
+        Config::lamp("claude").work_dir,
+        Path::new("/var/lib/lampos-claude/work")
+    );
+    let (dir, mut cfg) = fake(CODEX, "");
+    cfg.work_dir = dir.path().join("work");
+    let mut s = quiet(crate::codex::session(cfg));
+    let Err(Error::NotReady(why)) = s.ready(Duration::ZERO) else {
+        panic!("ready with no work root")
+    };
+    assert!(why.contains("no work folder"), "{why}");
+    std::fs::create_dir(dir.path().join("work")).unwrap();
+    s.ready(Duration::ZERO).unwrap();
+}
+
+/// The folders the fake program ran in, in order.
+fn cwds(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("cwd"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// #9646, #9647 (P3-1): each turn works in a fresh folder of its own in the
+/// work root, gone once its process ended, answered or stopped; a make's
+/// turn works in its own folder, which stays (lamp-tasks removes it).
+#[test]
+fn each_turn_works_in_a_fresh_folder_gone_after_it() {
+    let (dir, cfg) = fake(CODEX, "");
+    let mut s = quiet(crate::codex::session(cfg));
+    for id in ["t1", "t2"] {
+        let run = s.send(&turn(id)).unwrap();
+        assert!(matches!(
+            s.wait(&run, Duration::from_secs(5)).unwrap(),
+            Outcome::Answered { .. }
+        ));
+    }
+    let seen = cwds(dir.path());
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_ne!(seen[0], seen[1]);
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    for cwd in &seen {
+        let cwd = Path::new(cwd);
+        assert_eq!(cwd.parent(), Some(root.as_path()), "{cwd:?}");
+        until("its folder gone", || !cwd.exists());
+    }
+    // A stopped turn's folder goes too.
+    let (dir, cfg) = fake("{\"type\":\"turn.started\"}\n", "sleep 30");
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t3")).unwrap();
+    until("started", || cwds(dir.path()).len() == 1);
+    let cwd = cwds(dir.path())[0].clone();
+    assert!(Path::new(&cwd).is_dir());
+    s.abort(&run).unwrap();
+    until("the stopped turn's folder gone", || {
+        !Path::new(&cwd).exists()
+    });
+    // A make's or a skill run's turn: the run's own folder, left in place.
+    for (kind, name) in [(TurnKind::Make, "make-1"), (TurnKind::SkillTask, "skill-1")] {
+        let (dir, cfg) = fake(CLAUDE, "");
+        let mut s = quiet(crate::claude::session(cfg));
+        let own = dir.path().join(name);
+        std::fs::create_dir(&own).unwrap();
+        let mut its = turn("t4");
+        its.kind = kind;
+        its.folder = Some(own.clone());
+        let run = s.send(&its).unwrap();
+        let _ = s.wait(&run, Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            cwds(dir.path()),
+            [std::fs::canonicalize(&own).unwrap().display().to_string()]
+        );
+        assert!(own.is_dir());
+    }
+}
+
+/// #9646, #9647 (P2-2 on #9947): a session whose gate says no (lamp-tasks':
+/// the agent's program is not lamp-update's namespaced one) is not ready,
+/// and a spoken turn is refused with nothing started.
+#[test]
+fn a_closed_gate_refuses_every_turn() {
+    let (dir, mut cfg) = fake(CODEX, "");
+    cfg.gate = Some(|| Err("not in its own namespace".into()));
+    let mut s = quiet(crate::codex::session(cfg));
+    let Err(Error::NotReady(why)) = s.ready(Duration::ZERO) else {
+        panic!("ready with the gate closed")
+    };
+    assert_eq!(why, "not in its own namespace");
+    assert!(matches!(s.send(&turn("t1")), Err(Error::NotReady(_))));
+    assert!(!dir.path().join("args").exists(), "nothing started");
+    let (_dir, mut cfg) = fake(CODEX, "");
+    cfg.gate = Some(|| Ok(()));
+    let mut s = quiet(crate::codex::session(cfg));
+    s.ready(Duration::ZERO).unwrap();
 }
