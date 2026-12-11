@@ -296,9 +296,9 @@ session trace's `input_admitted`).
   clock; one cut off never does.
 - **After a Stop that cut the lamp's speech** (a hand, the head, or a stop
   word said over it with `LAMP_STOP_WORDS`) the clock is cleared, so
-  nothing said next is marked from an earlier answer, with
-  `LAMP_STOP_TOLD` or without. With it, the first line after the Stop is
-  told the lamp's words are over (`STOPPED_NOTE`) instead.
+  nothing said next is marked from an earlier answer. The first line
+  after the Stop is told the lamp's words are over (`STOPPED_NOTE`)
+  instead.
 - **A continuation after an early end** isn't marked again. Its first part
   was told beside its own sound, in the same session.
 - **The provider worker** then gives the model `follows_on::NOTE` with the

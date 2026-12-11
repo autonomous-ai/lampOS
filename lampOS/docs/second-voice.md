@@ -1806,9 +1806,7 @@ order is kept. A written turn is the same from the chat on.
     is sent`. Its own words anywhere else, at both ends, or one alone
     ("so", "no"), leave the line as heard. The heard line is still told as
     heard. With `LAMP_SECOND_OWN_ECHO_CUT_END=on` (off unless set, on in
-    the product since the memory stack's switch-on, #9390; #8570, beside #7569 and #8478; inert
-    without `LAMP_SAID_AS_HEARD=on`, whose coordinator alone sends
-    `heard_of_cut`), a line whose `Start` says it cut that very
+    the product since the memory stack's switch-on, #9390; #8570, beside #7569 and #8478), a line whose `Start` says it cut that very
     answer (`heard_of_cut`, `own_echo::Line::cut_it`) has no run taken from
     its **end**: the lamp's voice stopped where the line began, so its last
     words are the person's, and the journal says `of its W words, K at its
@@ -1874,15 +1872,15 @@ order is kept. A written turn is the same from the chat on.
   `a_kept_listener_goes_after_its_time_or_when_listening_stops` and
   `the_first_line_after_a_start_goes_to_a_socket_opened_before_it` (with
   `no_listener_is_opened_before_a_line_outside_a_runtime`).
-- **With `LAMP_SECOND_UNFINISHED_WAIT=on` a line whose words so far end
-  unfinished waits longer before its end** (off unless set; #3026). A
+- **A line whose words so far end unfinished waits longer before its
+  end** (always on, `unfinished_words`; #3026). A
   line's end is decided by the coordinator's detector from the sound
   alone: the silence window, or the end-of-turn model's verdict
   (`activity::TurnDetector`); no rule looked at the words. In the owner's
   test on lamp-4ace on 22 Oct (19:04–19:08) 5 of 28 lines were cut at a
   mid-sentence pause ("Lamp, I'm thinking about … going for a run tomorrow
   morning, is that a good idea?") and the second half was answered alone.
-  With the switch:
+  Now:
   - **the second route's worker reads each result's words as they come**
     (`Listener::said`, interim and final) while the line is heard, and
     tells the coordinator whenever the words so far come to end on an
@@ -1897,7 +1895,7 @@ order is kept. A written turn is the same from the chat on.
     A last word followed by "?" or "!" was said as an end and is finished;
   - **the line's speech to text keeps the fillers** (#3126): Deepgram
     drops "um" and "uh" from its words unless asked, so on lamp-4ace all
-    44 held ends were `joining` and none `filler`. With the switch a
+    44 held ends were `joining` and none `filler`. A
     request's line asks for them (`filler_words=true`,
     `SttStream::connect_hearing_fillers` from `Net::listen`); the stop
     words' and the wait words' streams do not, nor Flux, which takes no
@@ -1905,8 +1903,7 @@ order is kept. A written turn is the same from the chat on.
     words, and its early words for a prepared chat, have them taken out
     (`unfinished_words::without_fillers`, in the worker as the words come
     back), so the join, the not-for-me words, the name checks, the thread
-    and the model read the line as before. Without the switch nothing is
-    asked and nothing is taken out;
+    and the model read the line as before;
   - **the detector holds an end that comes due while they do**
     (`TurnDetector::words_end`) for at most 1.3 s more of quiet
     (`unfinished_words::WAIT_BLOCKS`, the first builder's guess for a real
@@ -2711,7 +2708,7 @@ order is kept. A written turn is the same from the chat on.
     line was answered "Okay, I'll stop." with no call 8 times in 29 core
     gates, and told the first words it still got no call in about 35 of 146
     tries (#7285). The early words' chat chooses by its own words the same way
-    (`cut_in_told::note`). With `LAMP_SAID_AS_HEARD=on` too, an
+    (`cut_in_told::note`). An
     answer cut and kept as heard is followed in the history by
     `cut_in_told::CUT_HERE`, so a later "go on", told no note, says where
     it was and goes on from the cut (`worker::messages`).
@@ -2807,7 +2804,7 @@ order is kept. A written turn is the same from the chat on.
     resumed rest is written whole as it starts, so a cut in it keeps what
     it has not said too. The first piece's speech begins before the line
     plays, so the rest follows the line's clip with no wait. Otherwise (cut
-    before the model's stream ended, or `LAMP_SAID_AS_HEARD` off) the line is played and the
+    before the model's stream ended) the line is played and the
     model asked, as a written turn whose only message is that note (no
     person's words), to go on from the cut, not from the start, with no
     apology (`cut_in_wordless::resume_ask`). A cut of one
@@ -2894,9 +2891,8 @@ order is kept. A written turn is the same from the chat on.
   about 0.6 s after. The journal says "its answer waits for the Policy's
   decision", then "the Policy's decision came after N ms" or "no decision
   of the Policy's came in N ms".
-- **The first request after a stop is told of it.** With
-  `LAMP_STOP_TOLD=on`, the first request after a hand or the head stopped
-  the lamp carries `after_stop`. Gemini is told so with `STOPPED_NOTE`. This
+- **The first request after a stop is told of it.** The first request
+  after a hand or the head stopped the lamp carries `after_stop`. Gemini is told so with `STOPPED_NOTE`. This
   route gives the same note as a system message just before the person's
   words, in that chat only, so the stopped story is not begun again.
   A request with `after_stop` that is never asked (it heard nothing, was
@@ -6021,8 +6017,8 @@ after a take-over, but now for every turn:
     own, so this unsaying stays behind `LAMP_JOIN_CUT_WORDS` with the
     join's. An answer that began playing is never joined or carried, and
     the thread keeps it as before. Without the switch nothing changes, and
-    a cut line neither joined nor carried keeps its exchange: with
-    `LAMP_SAID_AS_HEARD` its part is "—", so the person's words are not
+    a cut line neither joined nor carried keeps its exchange: its part is
+    "—", so the person's words are not
     lost.
 - **An ask left on its holding line is not told to later turns**
   (`LAMP_LATE_ANSWER_LET_GO=on`; exactly `on`, off unless set, in no
@@ -6059,8 +6055,8 @@ after a take-over, but now for every turn:
   `with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn`,
   `an_ask_answered_after_its_search_is_still_given_to_the_next_turn`, and
   the thread's `an_exchange_left_on_its_holding_line_is_told_to_no_later_turn`.
-- **What the lamp said is kept as what was heard** (`LAMP_SAID_AS_HEARD=on`,
-  off unless set, on in the product unit since #4547; #1712, the first builder's yes on #1722, 20 Oct 09:38).
+- **What the lamp said is kept as what was heard** (always on,
+  `crate::said_as_heard`; on in the product unit since #4547; #1712, the first builder's yes on #1722, 20 Oct 09:38).
   - **The fault it fixes:** this route sends each piece of an answer, its
     words and then its sound, as fast as speech is made, and a reply holds
     up to 30 s of audio. The worker keeps each piece's words as the lamp's
@@ -6619,7 +6615,7 @@ after a take-over, but now for every turn:
       (`Engine::stop_through`), in the route (`Shared::said_until_us`) and
       in the rule (`Did::WentQuiet`), so a later line, told of the stop
       (`after_stop`) or not, never starts a fresh 20 s, though
-      `LAMP_STOP_TOLD` keeps the stop for 120 s (Reviewer-three's P2 on
+      the stop told keeps the stop for 120 s (Reviewer-three's P2 on
       #8892). A stop said aloud ("never mind", "stop", "enough") is told to
       the rule at the stop, before its own line (`Shared::stop_said`), and
       the route's end is brought back to it, so what the lamp says next, the
@@ -9128,7 +9124,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   person stopped the search with a hand. Do not look again unless they ask
   you to in words, and say nothing about the push." and the journal says `request N chat round R: look_for
   not run: the body was pushed`. The person's next request is told, once,
-  as `LAMP_STOP_TOLD` tells a stop: "(For you to know, not to answer: the
+  as a stop is told: "(For you to know, not to answer: the
   person stopped the search with a hand, pushing the lamp as it looked.
   The search is over: do not look again unless they ask you to in words,
   and say nothing about the push.)" (`search_pushed::NOTE`), and that
@@ -9305,7 +9301,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   off until the issue's played before/after on lamp-06c1: 20 everyday lines,
   at least 8 with a fitting door, none on the command, stop and busy-room
   lines.
-- **`voice/link`** (`LAMP_VOICE_LINK`) is this route's link, Ready from its
+- **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The
   link, when it is the only voice").

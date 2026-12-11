@@ -2637,7 +2637,7 @@ With the switch:
     `LAMP_NAME_LEARN_FIX=on` (on in the product unit, #7331), one turn that is no
     yes only because the question was cut before its name was heard (the
     thread holds the question's answer as the one cut last, and what played
-    of it does not say A, `LAMP_SAID_AS_HEARD`; `Thread::cut_played`) keeps
+    of it does not say A, `crate::said_as_heard`; `Thread::cut_played`) keeps
     the hold instead, once, and the model is told the question was not
     heard and to ask it again (`held_rename::ask_again_note`); the 60 s and
     every other guard stand, and nothing is renamed without the yes to the

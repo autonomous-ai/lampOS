@@ -1657,8 +1657,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   bị bỏ và được đếm trong journal, trừ khi lamp-name nghe thấy câu đó được
   gọi ngay ở đầu câu: khi đó đèn trả lời theo các chữ ấy (#9697,
   docs/not-speech.md). Với một câu bắt đầu khi đèn im, các chữ
-  đó chỉ được đọc khi bật `LAMP_SECOND_UNFINISHED_WAIT`; tắt thì không gì
-  thay đổi. Trên lamp-9adf ngày 13/11
+  đó cũng được đọc (`unfinished_words`, luôn bật). Trên lamp-9adf ngày 13/11
   câu "Yes." của chủ đèn cho một lần dời lịch trả về 0 chữ và lệnh ghi bị
   bỏ ở câu kế tiếp.
 - **Không lời nhắc, không câu huỷ của đèn.** Lời nhắc riêng của đèn "Say
