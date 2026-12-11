@@ -3253,10 +3253,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         let mut failed = None;
         // The newest frame read this turn, for the frame link.
         let mut link_read = None;
-        // For the camera stream: the permission's hold the newest frame read
-        // this turn was read under, the same on both sides of its dequeue;
-        // none without a frame, without the stream, or across a change.
-        let mut image_hold = None;
         if let Some(open) = port.as_mut() {
             loop {
                 let asked_us = lamp_ipc::monotonic_us();
@@ -3273,7 +3269,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Ok(Some(got)) => {
                         let retained_hold = dequeue_hold
                             .and_then(|hold| frame_dequeue_hold(Some(hold), permit.held()));
-                        image_hold = frame_dequeue_hold(image_before, permit.held());
+                        // For the camera stream: the permission's hold this
+                        // frame was read under, the same on both sides of its
+                        // dequeue; none without the stream, or across a change.
+                        let image_hold = frame_dequeue_hold(image_before, permit.held());
                         frames += 1;
                         frames_all += 1;
                         newest = got.bytes_used.min(frame.len());
@@ -3298,6 +3297,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         latest = Some(newest);
                         latest_us = lamp_eyes::photo::frame_us(got.timestamp);
                         latest_hold = retained_hold;
+                        // The camera stream (`camera/image`, #9416): EVERY
+                        // frame as it is read, not only a turn's newest, so a
+                        // turn that drains two frames (a look longer than a
+                        // frame's interval) still says both: a 10 fps camera
+                        // gave the topic about 6.9 a second with a turn's
+                        // newest alone (lamp-dbda, 11 Dec, #10152). As the
+                        // camera made it, never decoded or encoded for this,
+                        // at most every camera_image::EVERY, and only under
+                        // the hold it was read under, checked again before
+                        // its write, its rename and its message (#9426).
+                        if let Some(hold) = image_hold
+                            && newest > 0
+                            && let Some(image) = camera_image.as_mut()
+                        {
+                            image.frame(&frame[..newest], latest_us, hold, &|| permit.held());
+                        }
                         // LAMP_EYES_SPEAKING_ASD: every frame while a line
                         // is heard, with one or two near faces, to the read;
                         // never a wait (a frame it has no room for is dropped).
@@ -3385,18 +3400,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             )
         {
             eprintln!("lamp-eyes: frame link: a frame not offered: {error}");
-        }
-        // The camera stream (`camera/image`, #9416): the newest frame read
-        // this turn, as the camera made it, never decoded or encoded for
-        // this, at most four a second, and only under the hold it was read
-        // under, checked again before its write, its rename and its message
-        // (#9426): one whose hold ended or changed meanwhile is removed,
-        // with what was kept before it, and never said.
-        if let Some(hold) = image_hold
-            && newest > 0
-            && let Some(image) = camera_image.as_mut()
-        {
-            image.frame(&frame[..newest], latest_us, hold, &|| permit.held());
         }
         // With LAMP_EYES_SPEAKING_STEADY, the body's newest joint reading,
         // read at most every 40 ms (half its period, not each ~5 ms pass), so
