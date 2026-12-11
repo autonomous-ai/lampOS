@@ -48,6 +48,8 @@ struct Real {
     eyes: Eyes,
     seems: Option<Publisher>,
     said_seq: u64,
+    /// Whether there is a camera's picture now: without one the stand-in says who is there.
+    live: fn() -> bool,
 }
 
 impl People {
@@ -69,8 +71,15 @@ impl People {
         })
     }
 
-    /// Faces from the real eyes in place of the fixed stand-in (`--faces`); `seems` says whether `humans/seems` is said.
-    pub fn seeing(mut self, bus: &Bus, eyes: Eyes, seems: bool) -> io::Result<People> {
+    /// Faces from the real eyes in place of the fixed stand-in (`--faces`, `--full`) while `live` says there is a picture;
+    /// `seems` says whether `humans/seems` is said.
+    pub fn seeing(
+        mut self,
+        bus: &Bus,
+        eyes: Eyes,
+        seems: bool,
+        live: fn() -> bool,
+    ) -> io::Result<People> {
         let seems = if seems {
             Some(bus.publisher_declared(HumanSeems::TOPIC, &HumanSeems::declaration(), "eyes")?)
         } else {
@@ -80,6 +89,7 @@ impl People {
             eyes,
             seems,
             said_seq: 0,
+            live,
         });
         Ok(self)
     }
@@ -113,7 +123,7 @@ impl People {
 
     /// The count now, from the file.
     pub fn count(&self) -> usize {
-        if let Some(real) = &self.real {
+        if let Some(real) = self.real.as_ref().filter(|real| (real.live)()) {
             return real.eyes.latest().map_or(0, |look| look.faces.faces.len());
         }
         std::fs::read_to_string(&self.file)
@@ -126,8 +136,14 @@ impl People {
     /// Says who is in view, once, and keeps the presence file to match: fresh while someone is in view (the voice takes a file
     /// older than 1.5 s as nobody), gone when nobody is.
     pub fn say(&mut self) -> io::Result<()> {
-        let look = self.real.as_ref().and_then(|real| real.eyes.latest());
-        let count = if self.real.is_some() {
+        // Asked once, so that one turn is the eyes' or the stand-in's throughout.
+        let eyes_decide = self.real.as_ref().is_some_and(|real| (real.live)());
+        let look = self
+            .real
+            .as_ref()
+            .filter(|_| eyes_decide)
+            .and_then(|real| real.eyes.latest());
+        let count = if eyes_decide {
             look.as_ref().map_or(0, |look| look.faces.faces.len())
         } else {
             self.count()
@@ -155,8 +171,8 @@ impl People {
                 .publish_json(lamp_ipc::monotonic_us(), &look.faces)?;
             return Ok(());
         }
-        if self.real.is_some() {
-            // The eyes see nobody (or the camera is closed): an empty list, as the stand-in's no-one.
+        if eyes_decide {
+            // The eyes see nobody: an empty list, as the stand-in's no-one.
             self.faces
                 .publish_json(lamp_ipc::monotonic_us(), &Faces { faces: Vec::new() })?;
             return Ok(());

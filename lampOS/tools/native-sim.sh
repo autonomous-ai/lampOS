@@ -162,7 +162,7 @@ name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
 # A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
-full= # `--full`: also the MuJoCo body, memory and the policy
+full= # `--full`: also the MuJoCo body, memory, the policy and (lamp-sim's) real faces, whose two models it fetches once (5 MB)
 mujoco=
 from_tag=
 options=()
