@@ -1723,24 +1723,6 @@ pub const NAME_ONE_FACE_ENVIRONMENT: &str = "LAMP_SECOND_NAME_ONE_FACE";
 pub const CONVERSATION_CARRIES_PAST_SILENT_ENVIRONMENT: &str =
     "LAMP_CONVERSATION_CARRIES_PAST_SILENT";
 
-/// With [`PERSON_SCOPE_SEEN_ENVIRONMENT`], a person's turn is also told the
-/// room's exchanges of the same conversation, marked as said in the room
-/// (#4339, `worker::ROOM_LINES_TOLD`,
-/// `thread::Thread::recent_with_room_lines`): room to person only, never
-/// another person's, never into the scope's running summary or talk note.
-/// `on`, and nothing else; off, each turn is told its own scope's, as
-/// before.
-pub const CONVERSATION_ROOM_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_ROOM_LINES_TOLD";
-
-/// A person's turn is also told the lines the lamp began itself (a written
-/// note: a skill's say such as a wellbeing nudge, a reminder, task news),
-/// kept as the room's and said aloud, within the chat's window and whenever
-/// said (#9364, `worker::LAMP_LINES_TOLD`,
-/// `thread::RoomTold::lamps`), marked as said in the room: "what did you
-/// just say?" after one. Never another person's own lines. `on`, and
-/// nothing else; off, as before.
-pub const CONVERSATION_LAMP_LINES_TOLD_ENVIRONMENT: &str = "LAMP_CONVERSATION_LAMP_LINES_TOLD";
-
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line keeps the
 /// memory writer's conversation of the person it is carried for going
 /// (`remember::carried_line`, `DaysJob::Touch`): never journalled or stored
