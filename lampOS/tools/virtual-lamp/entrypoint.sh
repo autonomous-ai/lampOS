@@ -203,6 +203,20 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!
+  # lamp-policy beside lamp-skills, as the product's unit runs it (lamp-policy.service). It answers one thing here, Welcome back's hello, by the hard rules in code
+  # (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours rules): lamp-skills runs with LAMP_SKILLS_ASK=skip as on a lamp, so every
+  # other skill acts at once and asks nothing. Without it the hello is asked on skills/ask and never answered, so it is not said. The judge model's key is the product's
+  # alone: the file here is a placeholder (never a key, never sent), and the judge's address is a closed port on this machine, so nothing leaves it; its shadow question
+  # fails and is logged. There is no shadow mode here: without --act hello nothing listens to skills/ask.
+  if [ -x /usr/local/bin/lamp-policy ]; then
+    POL="$PRIV/policy"; mkdir -p -m 700 "$POL/log"
+    ( umask 077; printf '%s\n' 'placeholder-no-judge-key-in-the-virtual-lamp' > "$POL/judge-key.placeholder" )
+    /usr/local/bin/lamp-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/lamp-policy.log" 2>&1 &
+    KITPIDS+=($!)
+    echo "lamp-container: lamp-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/lamp-policy.log)" >&2
+  else
+    echo "lamp-container: this image has no lamp-policy: Welcome back's hello is not said" >&2
+  fi
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
