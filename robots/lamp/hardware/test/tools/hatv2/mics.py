@@ -8,14 +8,10 @@
 # - ReSpeaker variant (card Lite): mic 2 is the Lite, mic 1 the onboard codec (sndi2s4).
 # - basic variant: mic 2 is the one USB sound card that records and is neither a camera (a video
 #   interface on the same USB device) nor the DAC (lamp_dac), whatever its make (so far the Jieli
-#   4c4a:4155, device_micro2). Without one it is the DAC's own input. Mic 1 is the DAC's input (the
-#   analog mic on CN1) when it has one that hears anything and mic 2 is not on it, else the onboard codec.
-# - basic variant with an analog mic on the onboard codec and no USB mic (lamp-776b, 10 Dec 2026): both
-#   mics are the codec, set to its analog input at PGA 10, and hatv2-setup.sh shares it between them.
-#   Only where /home/orangepi/ANALOG_MIC_OK says the lamp is built so: a USB mic that is loose or dead
-#   looks just the same, and the lamp would pass with its voice on the room's mic. Without that file the
-#   run fails and says what the codec hears. A codec input with nothing plugged in hisses too (776b:
-#   -79 dBFS, and -55 in a quiet room once its mic was in), so it must hear ANALOG_FLOOR or more.
+#   4c4a:4155, device_micro2), on the HAT's USB port 2. Mic 1 is the DAC's input (the analog mic on CN1)
+#   when it has one that hears anything, else the onboard codec.
+# Every lamp has both (the hardware lead, 11 Dec 2026), so no mic stands in for a missing one: without
+# the USB mic the run fails, and says what the kernel saw on port 2.
 #
 # Each is heard for 2 s, only its level kept. A live mic's samples always move: one that gives no audio
 # or a flat line (peak to peak under 4 steps of 65536, twice) is dead. lamp-voice and lamp-ears hold the mics, so
@@ -30,8 +26,6 @@ SYSFS = os.environ.get("SYSFS", "/sys/class/sound")
 SYSTEMCTL = os.environ.get("SYSTEMCTL", "systemctl")
 ONBOARD, DAC, LITE = "sndi2s4", "lamp_dac", "Lite"
 SECONDS, RATE, FLAT = 2, 16000, 4
-ANALOG_OK = os.environ.get("ANALOG_OK", "/home/orangepi/ANALOG_MIC_OK")
-ANALOG_FLOOR = -70    # dBFS
 
 
 def read(path):
@@ -71,15 +65,27 @@ def listen(card):
     return None, why
 
 
-def analog_input():
-    """The onboard codec on its analog input at PGA 10, as lamp-776b's mic was heard (10 Dec 2026)."""
-    for control, value in (("ADC MUX", "AMIC"), ("ADCL PGA", "10"), ("ADCR PGA", "10")):
-        subprocess.run(["amixer", "-q", "-c", ONBOARD, "sset", control, value], check=False, capture_output=True)
+def port_2(hub, log):
+    """What the kernel's log says of the HAT hub's port 2, where the USB mic goes."""
+    seen = [line for line in log.splitlines() if f"usb {hub}.2:" in line]
+    if any("low-speed" in line for line in seen):
+        # lamp-776b, 11 Dec 2026. The mic is full-speed: low-speed is its two data wires crossed.
+        return "a device there connects as low-speed and fails: D+ and D- of the mic's cable are likely swapped"
+    if any("error" in line or "not accepting" in line for line in seen):
+        return "a device there fails to connect: check the mic's cable"
+    return "nothing seen there since the lamp started" if not seen else "what was there is gone or is no mic"
 
 
-def pick(found, hear=listen, analog_ok=False, analog=analog_input, dac_lost=False):
-    """((mic 1's card, what it is), (mic 2's card, what it is)), or SystemExit with the reason.
-    analog_ok: the lamp is built with no USB mic. dac_lost: the DAC had an input before it dropped off USB."""
+def no_usb_mic():
+    for d in glob.glob("/sys/bus/usb/devices/*"):
+        if (read(f"{d}/idVendor"), read(f"{d}/idProduct")) == ("1a86", "8091"):    # the HAT's hub
+            log = subprocess.run(["dmesg"], capture_output=True, text=True, errors="replace").stdout
+            return port_2(os.path.basename(d), log)
+    return "the HAT's USB hub is not there"
+
+
+def pick(found, hear=listen, why_none=no_usb_mic):
+    """((mic 1's card, what it is), (mic 2's card, what it is)), or SystemExit with the reason."""
     def label(card):
         c = found[card]
         return f"{c['name'] or card} {c['usbid']}".strip() if c["usbid"] else f"the onboard codec {card}"
@@ -97,23 +103,11 @@ def pick(found, hear=listen, analog_ok=False, analog=analog_input, dac_lost=Fals
         if len(usb) > 1:
             raise SystemExit("more than one USB mic that could be mic 2 (voice): " + ", ".join(map(label, usb)))
         dac_in = DAC in found and found[DAC]["records"]
-        if not usb and not dac_in:
-            none = "no mic 2 (voice): no USB mic, and the DAC " + (
-                "lost its input when it dropped off USB" if dac_lost else "has no input")
-            if ONBOARD not in found:
-                raise SystemExit(none)
-            analog()
-            level, why = hear(ONBOARD)
-            what = "the onboard codec's analog input: " + (why or f"{level:.0f} dBFS")
-            if why or level < ANALOG_FLOOR:
-                raise SystemExit(f"{none}; nothing heard on {what}")
-            if not analog_ok:
-                raise SystemExit(f"{none}; a mic is heard on {what}. Built with no USB mic? touch {ANALOG_OK} and run again")
-            said = f"analog on the onboard codec, no USB mic, card {ONBOARD}, {level:.0f} dBFS"
-            return (ONBOARD, said), (ONBOARD, said)
-        two = usb[0] if usb else DAC
+        if not usb:
+            raise SystemExit(f"no mic 2 (voice): no USB mic on the HAT's port 2 ({why_none()})")
+        two = usb[0]
     said2 = heard("mic 2 (voice)", two)
-    if LITE not in found and two != DAC and dac_in and hear(DAC)[1] is None:
+    if LITE not in found and dac_in and hear(DAC)[1] is None:
         one = DAC
     elif ONBOARD in found:
         one = ONBOARD
@@ -127,13 +121,8 @@ def main():
             if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in held:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)
-    levels = ["alsactl", "-f", "/run/mics-codec.state"]     # a failed run leaves the codec as it was
-    subprocess.run(levels + ["store", ONBOARD], check=False, capture_output=True)
     try:
-        one, two = pick(cards(), analog_ok=os.path.exists(ANALOG_OK), dac_lost=os.environ.get("DAC_LOST") == "yes")
-    except SystemExit:
-        subprocess.run(levels + ["restore", ONBOARD], check=False, capture_output=True)
-        raise
+        one, two = pick(cards())
     finally:
         for u in reversed(held):
             subprocess.run([SYSTEMCTL, "start", u], check=False)

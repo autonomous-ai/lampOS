@@ -17,9 +17,9 @@ OTHER, DAC, DAC_IN = {"Device": card("1234:5678", "Any Mic")}, {"lamp_dac": card
 LITE = {"Lite": card("2886:0019", "ReSpeaker Lite")}
 
 
-def got(found, dead=(), level=-40.0, **more):
+def got(found, dead=()):
     try:
-        one, two = m.pick(found, lambda c: (None, "a flat line") if c in dead else (level, None), analog=lambda: None, **more)
+        one, two = m.pick(found, lambda c: (None, "a flat line") if c in dead else (-40.0, None), lambda: "why")
         return one[0], two[0]
     except SystemExit as e:
         return str(e)
@@ -31,20 +31,15 @@ for name, have, want in (
         ("a USB mic of any make", got({**CODEC, **DAC, **OTHER}), ("sndi2s4", "Device")),
         ("a mic on the DAC's input", got({**CODEC, **DAC_IN, **JIELI}), ("lamp_dac", "device_micro2")),
         ("nothing on the DAC's input", got({**CODEC, **DAC_IN, **JIELI}, {"lamp_dac"}), ("sndi2s4", "device_micro2")),
-        ("no USB mic: the voice on the DAC", got({**CODEC, **DAC_IN, **CAM}), ("sndi2s4", "lamp_dac")),
+        ("no USB mic, though the DAC has an input", got({**CODEC, **DAC_IN, **CAM}), "no mic 2 (voice): no USB mic on the HAT's port 2 (why)"),
         ("ReSpeaker", got({**CODEC, **LITE, **CAM}), ("sndi2s4", "Lite")),
         ("ReSpeaker beside a USB mic", got({**CODEC, **LITE, **JIELI}), ("sndi2s4", "Lite")),
-        ("no voice mic", got({**HDMI, **DAC, **CAM}), "no mic 2 (voice): no USB mic, and the DAC has no input"),
-        ("776b: an analog mic, not said to be built so", got({**CODEC, **DAC, **CAM}, level=-55.0),
-         "no mic 2 (voice): no USB mic, and the DAC has no input; a mic is heard on the onboard codec's analog input: -55 dBFS. Built"),
-        ("776b: built with the analog mic", got({**CODEC, **DAC, **CAM}, level=-55.0, analog_ok=True), ("sndi2s4", "sndi2s4")),
-        ("built so, nothing plugged in", got({**CODEC, **DAC, **CAM}, level=-79.0, analog_ok=True),
-         "no mic 2 (voice): no USB mic, and the DAC has no input; nothing heard on the onboard codec's analog input: -79 dBFS"),
-        ("built so, a dead codec", got({**CODEC, **DAC, **CAM}, {"sndi2s4"}, analog_ok=True),
-         "no mic 2 (voice): no USB mic, and the DAC has no input; nothing heard on the onboard codec's analog input: a flat line"),
-        ("said to be built so, but a USB mic is in", got({**CODEC, **DAC, **JIELI}, analog_ok=True), ("sndi2s4", "device_micro2")),
-        ("the DAC's input lost in its USB drop", got({**HDMI, **DAC}, dac_lost=True),
-         "no mic 2 (voice): no USB mic, and the DAC lost its input when it dropped off USB"),
+        ("no voice mic", got({**CODEC, **DAC, **CAM}), "no mic 2 (voice): no USB mic on the HAT's port 2 (why)"),
+        ("port 2: 776b's crossed data wires", m.port_2("1-1", "[1] usb 1-1.2: new low-speed USB device number 5 using xhci-hcd\n"
+                                                              "[1] usb 1-1.2: device descriptor read/64, error -32"), "a device there connects as low-speed"),
+        ("port 2: a bad cable", m.port_2("5-1", "usb 5-1.2: new full-speed USB device number 5\nusb 5-1.2: device descriptor read/64, error -71"), "a device there fails"),
+        ("port 2: nothing", m.port_2("1-1", "usb 1-1.1: new high-speed USB device number 3\nusb 3-1.2: device descriptor read/64, error -71"), "nothing seen there"),
+        ("port 2: unplugged since", m.port_2("1-1", "usb 1-1.2: new full-speed USB device number 5\nusb 1-1.2: USB disconnect, device number 5"), "what was there is gone"),
         ("two USB mics", got({**CODEC, **DAC, **JIELI, **OTHER}), "more than one"),
         ("no room mic", got({**DAC, **JIELI}), "no mic 1"),
         ("a dead voice mic", got({**CODEC, **DAC, **JIELI}, {"device_micro2"}), "mic 2 (voice) (USB Composite Device 4c4a:4155) is dead"),

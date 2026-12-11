@@ -449,9 +449,6 @@ EOF
     why=$(tail -1 "$V2_AUDIO/amp.err" 2>/dev/null)
     fail "HAT v2: the amp's mute (line 37) could not be held, the prompts would be silent: ${why:-the holder was not ready in 8 s}"
   fi
-  # Whether the DAC can record, before the amp is first unmuted: the AB17X that drops off USB there can
-  # come back without its input (lamp-17f0, 10 Dec), and the mic step below then says so.
-  dac_in=no; compgen -G "/proc/asound/lamp_dac/pcm*c" >/dev/null && dac_in=yes
   # The softvol control comes with the first open: a second of silence, then the level.
   # A card just renamed by udev (basic: lamp_dac) can refuse its first open
   # for a moment (lamp-1baa, 10 Dec; the same open worked by hand after): 5 tries.
@@ -492,11 +489,7 @@ sleep 5; quiet_voice
 # (hatv2/mics.py); hatv2-setup.sh writes the mapping at the end of a passed run.
 if [[ $HAT == v2 ]]; then
   status "RUNNING mics"
-  DAC_LOST=no
-  if [[ $dac_in == yes ]] && ! compgen -G "/proc/asound/lamp_dac/pcm*c" >/dev/null; then
-    DAC_LOST=yes; rec "DAC_INPUT_LOST=yes: card lamp_dac had an input before its first sound, and has none now"
-  fi
-  mics=$(DAC_LOST=$DAC_LOST python3 "$HOME_DIR/hatv2/mics.py" 2>"$V2_AUDIO/mics.err") || fail "HAT v2: $(tail -1 "$V2_AUDIO/mics.err")"
+  mics=$(python3 "$HOME_DIR/hatv2/mics.py" 2>"$V2_AUDIO/mics.err") || fail "HAT v2: $(tail -1 "$V2_AUDIO/mics.err")"
   eval "$mics"
   rec "MIC_1=$MIC1" "MIC_2=$MIC2"
 fi

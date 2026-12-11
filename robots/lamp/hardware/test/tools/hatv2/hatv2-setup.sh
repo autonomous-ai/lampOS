@@ -86,11 +86,6 @@ mkdir -p $SD/lamp-controls.service.d
 sed -e "/^pcm.device_micro1 /,/^ctl.device_micro1 /s/card sndi2s4/card $MIC1_CARD/" \
     -e "/^pcm.device_micro2 /,/^ctl.device_micro2 /s/card device_micro2/card $MIC2_CARD/" \
     "$HERE/$ASOUND" > /etc/asound.conf && chmod 644 /etc/asound.conf || fail "$ASOUND"
-# One mic for both (mics.py: an analog mic on the onboard codec): lamp-voice and lamp-ears each open
-# theirs, so the codec is shared, in lampOS's capture sizes (periods of 10 ms, a buffer of 40 ms).
-if [ "$MIC1_CARD" = "$MIC2_CARD" ]; then
-  python3 "$HERE/mic-shared.py" "$MIC1_CARD" /etc/asound.conf || fail "$ASOUND: one mic for both"
-fi
 if [ "$GPIOD" = python3-libgpiod ]; then rm -rf "$PYLIB"
 else install -m 644 -D "$HERE/py/gpiod.py" "$PYLIB/gpiod.py" || fail "the gpiod stand-in"; fi
 # Written before install_amp_auto.sh first starts lamp-amp-auto: its cards, and the stand-in's path.
@@ -124,12 +119,10 @@ head -c 3840 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 240
   || fail "the speaker does not open as lamp-voice asks: $(tail -1 /tmp/hatv2-aplay.err)"
 systemctl is-active -q lamp-ears && ears_was=yes || ears_was=no   # it holds mic 1
 systemctl stop lamp-ears
-# Both at once, as lamp-ears and lamp-voice hold them.
-arecord -q -D device_micro1 -f S16_LE -c 1 -r 16000 -d 3 /dev/null 2>/tmp/hatv2-arecord1.err & one_pid=$!
-sleep 1
-arecord -q -D device_micro2 -f S16_LE -c 1 -r 16000 -d 1 /dev/null 2>/tmp/hatv2-arecord2.err; two_rc=$?
-wait $one_pid || fail "the microphone device_micro1 does not open: $(tail -1 /tmp/hatv2-arecord1.err)"
-[ $two_rc = 0 ] || fail "the microphone device_micro2 does not open beside device_micro1: $(tail -1 /tmp/hatv2-arecord2.err)"
+for m in device_micro1 device_micro2; do
+  arecord -q -D $m -f S16_LE -c 1 -r 16000 -d 1 /dev/null 2>/tmp/hatv2-arecord.err \
+    || fail "the microphone $m does not open: $(tail -1 /tmp/hatv2-arecord.err)"
+done
 dac_level=""
 if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset') at 100%; the lamp volume is the softvol
   if [ -n "$DAC_CTL" ]; then
