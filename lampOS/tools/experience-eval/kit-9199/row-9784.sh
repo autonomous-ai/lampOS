@@ -46,6 +46,9 @@ set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
 LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + KEEP in run mode
+# Or the repository's own lampOS/tools/lamp-lock.sh as on lamp-voice (Core Loop, 11 Dec, #10173): the kit uses only its
+# status/try/renew/release, which the two share (KEEP is only lamp-lock-keep.sh's run mode), for a Mac without Seventh's copy.
+LOCK_SHA_REPO=a55b878c0665
 # ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
 #   "<unit> <sha256 of the unit's binary in the artifact, or - for the installed one> [KEY=value ...]"
 # each KEY=value an Environment= line in the unit's /run drop-in. From 8 Dec 23:27 (the Lead): B = #9820 alone, at its
@@ -206,7 +209,8 @@ if [[ $MODE == dry ]]; then   # a DRY never reaches a real lamp, lock, turn line
   [[ $LOCK == "$HOME/seventh-watch/"* || $TURNF == "$HOME/lamp-rows/"* || $KIT_HOME == "$HOME/lamp-rows/"* ]] &&
     { echo "REFUSED: DRY with a real lock, turn line or kit home"; exit 64; }
 else
-  [[ $(shasum -a 256 "$LOCK" 2>/dev/null | cut -c1-12) == "$LOCK_SHA" ]] || { echo "PIN-FAIL $LOCK is not $LOCK_SHA"; exit 2; }
+  lsha=$(shasum -a 256 "$LOCK" 2>/dev/null | cut -c1-12)
+  [[ $lsha == "$LOCK_SHA" || $lsha == "$LOCK_SHA_REPO" ]] || { echo "PIN-FAIL $LOCK is not $LOCK_SHA or $LOCK_SHA_REPO"; exit 2; }
 fi
 OUT=$KIT_HOME/out-$HEX-$(date +%m%d-%H%M%S)-$MODE; mkdir -p "$OUT"
 WHAT="#$ISSUE experience-eval BASELINE on $LAMP ($LNAME), installed build as is, scenes A-E from $SPK (say, Mac $MACVOL)${EMPTY_ROOM:+ + diagnostics}, kit $KSHA"
