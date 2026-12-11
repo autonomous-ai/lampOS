@@ -479,7 +479,7 @@ back as without the switch. `duplex_policy` gives both numbers
 under the person being answered is the room's.** Once a yield has
 silenced the lamp, its talk in the clear is compared, before cancellation,
 with the level of the person the reply answers (`asker_first`'s middle of
-their own line, measured with `LAMP_ASKER_FIRST` at `record` or `on`): the
+their own line, measured by the asker-first rule, always on in record mode): the
 only place the two can be compared, since over the lamp's own voice the
 canceller takes much of a quiet voice with the echo. From its sixth such
 block (`NEAR_ASKER_BLOCKS`), talk whose middle level is more than 6 dB

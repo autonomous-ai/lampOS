@@ -3275,7 +3275,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   (`LAMP_HISTORY_KEEPS_CALLS` không giữ lệnh gọi có tham số), và các bản ghi
   nói những lần ghi đó đã `done`. Chưa có kiểm tra câu trả lời nào chặn một
   câu đọc lại hay một câu "done" nói ra khi lượt không gọi dịch vụ
-  (`LAMP_ACTION_CLAIM_CHECKED` chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
+  (bước kiểm tra lời nhận đã làm chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
   khi khởi động, các bản ghi của chủ được hỏi memory một lần bên cạnh các
   lượt (câu trả lời hỏi trước một lần quên chạy sau đó bị bỏ), và một lần
   ghi còn `prepared` qua lần khởi động lại thành `timed_out` ("no send came

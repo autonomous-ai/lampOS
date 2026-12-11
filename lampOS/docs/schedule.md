@@ -922,7 +922,7 @@ cancel answers `said_too_long_ago` with `SAID_TOO_LONG_AGO` (nothing changed,
 never say it is snoozed), not only "no longer active". Its description says
 "snooze it" with no length is 300 seconds (`SNOOZE_DEFAULT_SECONDS`), and
 never to say it is snoozed unless the call returns committed; a reply that
-says so with no snooze is held (`LAMP_ACTION_CLAIM_CHECKED`,
+says so with no snooze is held (the action-claim check,
 `action_claim::SNOOZED`). Tests: `a_reminder_just_said_*`,
 `a_snooze_after_the_window_does_nothing_and_says_so`,
 `another_persons_line_never_snoozes_or_cancels_a_reminder_just_said` and
@@ -2086,8 +2086,8 @@ rings. With it:
   the schedule (`tools::ask_schedule_for`), told `reminders::CANNOT_RING`
   ("Nothing was set … Say you couldn't set it"), so
   `second_provider::timer_line` gives no "Timer set." line. On the second
-  route such a refused call is no call of its kind for the claim check
-  (`LAMP_ACTION_CLAIM_CHECKED`), so a "Timer set." in the model's own words
+  route such a refused call is no call of its kind for the claim check,
+  so a "Timer set." in the model's own words
   after it is held and asked again, then said as the not-done line. The Live
   route has no such check: there it rests on the refusal's words. Both
   voice routes' workers get the switch and the directory (`process`,

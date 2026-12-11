@@ -3238,7 +3238,7 @@ with `LAMP_SERVICE_RECORDS` on; the connector records plan, PR 1b,
   words but never their `service_write` calls (`LAMP_HISTORY_KEEPS_CALLS`
   keeps no call with arguments), and the records said those writes were
   done. No reply check holds a read-back or a "done" said with no services
-  call in the turn yet (`LAMP_ACTION_CLAIM_CHECKED` covers the light, the
+  call in the turn yet (the action-claim check covers the light, the
   volume, the Schedule and forgets only). Read from what the voice holds, never waited for; after a
   start the owner's records are asked of the memory once beside the turns
   (an answer asked before a forget that ran since is dropped), and a write
