@@ -315,6 +315,7 @@ pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
         ["touch", kind @ ("tap" | "pet")] => ("touch", (*kind).to_owned()),
         ["button", kind @ ("press" | "long_press")] => ("button", (*kind).to_owned()),
         ["hand"] => ("hand", "wave".to_owned()),
+        ["push"] => ("push", "a hand".to_owned()),
         ["air", reading @ ..] if !reading.is_empty() => {
             let text = reading.join(" ");
             if air_of(&text).is_none() {

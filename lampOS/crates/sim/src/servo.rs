@@ -71,6 +71,15 @@ const TOP_ACCEL: f64 = 20_000.0;
 /// top speed, about 0.7 turn a second).
 const TOP_SPEED: f64 = 3_000.0;
 
+/// A push (`lamp-sim push DIR`): a hand turns the base this far over [`PUSH_MOVES`] seconds, holds it there until
+/// [`PUSH_LASTS`], then lets go. The load is a hand's, over the body's bound.
+const PUSH_COUNTS: f64 = 150.0;
+const PUSH_MOVES: f64 = 0.6;
+const PUSH_LASTS: f64 = 2.5;
+const PUSH_LOAD: u16 = 400;
+/// How often the bus looks for a push asked.
+const PUSH_LOOK: f64 = 0.05;
+
 /// One servo: its registers and where it is.
 #[derive(Clone, Debug)]
 pub struct Servo {
@@ -92,6 +101,8 @@ pub struct Servo {
     /// While a world answers: where the profile (speed, acceleration, range) has taken the goal, ahead of the world's joint by
     /// at most [`MOST_LEAD`]. This is what the world is asked to reach; the model's own `position` is the world's.
     carrot: f64,
+    /// A hand pushing it: from where, which way (counts), and for how long so far.
+    push: Option<(f64, f64, f64)>,
 }
 
 impl Servo {
@@ -108,6 +119,7 @@ impl Servo {
             world: None,
             world_velocity: 0.0,
             carrot: f64::from(position),
+            push: None,
         };
         servo.put(reg::MODEL, &MODEL_NUMBER.to_le_bytes());
         servo.put(reg::LIMITS, &min.to_le_bytes());
@@ -129,6 +141,21 @@ impl Servo {
 
     fn word(&self, at: usize) -> u16 {
         u16::from_le_bytes([self.regs[at], self.regs[at + 1]])
+    }
+
+    /// A hand takes hold of it and turns it, toward the side with more room.
+    pub fn push(&mut self) {
+        let (min, max) = (
+            f64::from(self.word(reg::LIMITS)),
+            f64::from(self.word(reg::LIMITS + 2)),
+        );
+        let way = if max - self.position >= self.position - min {
+            1.0
+        } else {
+            -1.0
+        };
+        let to = (self.position + way * PUSH_COUNTS).clamp(min, max);
+        self.push = Some((self.position, to - self.position, 0.0));
     }
 
     /// Where it is, in counts.
@@ -268,9 +295,16 @@ impl Servo {
     }
 
     fn step_model(&mut self, dt: f64) {
+        let by_hand = self.push.is_some();
+        if let Some((from, by, held)) = self.push {
+            let held = held + dt;
+            self.position = from + by * (held / PUSH_MOVES).min(1.0);
+            self.velocity = 0.0;
+            self.push = (held < PUSH_LASTS).then_some((from, by, held));
+        }
         let before = self.position;
         let before_velocity = self.velocity;
-        if self.torque() && dt > 0.0 {
+        if self.torque() && dt > 0.0 && !by_hand {
             let (min, max) = (
                 f64::from(self.word(reg::LIMITS)),
                 f64::from(self.word(reg::LIMITS + 2)),
@@ -317,7 +351,9 @@ impl Servo {
         // little for moving (0.1% units); a joint held at rest with no arm to hold
         // shows none (the base, roll and pitch of lamp-75c9 read 0).
         let index = usize::from(self.id.saturating_sub(1)).min(4);
-        let load: u16 = if self.torque() {
+        let load: u16 = if self.torque() && by_hand {
+            PUSH_LOAD
+        } else if self.torque() {
             (self.gravity(index)
                 + accelerating.abs() / 1_000.0 * LOAD_PER_ACCEL
                 + velocity.abs() / 1_000.0 * LOAD_PER_SPEED)
@@ -344,6 +380,9 @@ pub struct Bus {
     pose: Pose,
     /// A MuJoCo world the servos follow (`--mujoco`).
     world: Option<crate::mujoco::Link>,
+    /// The file `lamp-sim push` writes, and the seconds since it was last looked for.
+    push_file: Option<std::path::PathBuf>,
+    since_look: f64,
 }
 
 /// What every servo stores unless told otherwise: the full 0..=4095, which `lamp-body` takes
@@ -479,7 +518,15 @@ impl Bus {
             buffer: Vec::new(),
             pose: Pose::default(),
             world: None,
+            push_file: None,
+            since_look: 0.0,
         }
+    }
+
+    /// A push is asked by writing `file` ([`Servo::push`], on the base). Nothing in a MuJoCo world, which owns the joints.
+    pub fn pushed_by(mut self, file: std::path::PathBuf) -> Self {
+        self.push_file = Some(file);
+        self
     }
 
     /// The servos follow `world` while it answers (`--mujoco`).
@@ -502,6 +549,15 @@ impl Bus {
         // A process that was stopped (a laptop asleep) hands the whole gap over:
         // the servos move and warm for at most this long, as one tick of a lamp would.
         let dt = dt.min(MOST_STEP);
+        self.since_look += dt;
+        if self.since_look >= PUSH_LOOK {
+            self.since_look = 0.0;
+            if let (Some(file), Some(base)) = (&self.push_file, self.servos.first_mut())
+                && std::fs::remove_file(file).is_ok()
+            {
+                base.push();
+            }
+        }
         let answer = self.world.as_ref().and_then(|world| world.answer_at());
         let mut targets = [0u16; 5];
         for (k, (servo, slot)) in self.servos.iter_mut().zip(self.pose.iter()).enumerate() {
@@ -1156,5 +1212,26 @@ mod tests {
             "the journal's standing read and get body's arm"
         );
         assert_eq!(L75C9.home, [1791, 2057, 2000]);
+    }
+
+    #[test]
+    fn a_push_turns_the_base_holds_it_against_its_goal_and_lets_go() {
+        let file = crate::test_root().join(format!("lsm-push-{}", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        let mut bus = Bus::new([2000; 5], [(1000, 3000); 5]).pushed_by(file.clone());
+        bus.servos[0].put(reg::TORQUE, &[1]);
+        for _ in 0..150 {
+            bus.step(0.01); // 1.5 s: taken and held, the goal still 2000
+        }
+        let base = &bus.servos()[0];
+        assert!(!file.exists());
+        assert_eq!(base.position(), 2150);
+        assert_eq!(base.word(reg::LOAD), PUSH_LOAD);
+        assert_eq!(bus.servos()[1].position(), 2000);
+        for _ in 0..300 {
+            bus.step(0.01); // let go: back to its goal
+        }
+        assert_eq!(bus.servos()[0].position(), 2000);
+        assert_eq!(bus.servos()[0].word(reg::LOAD), 0);
     }
 }

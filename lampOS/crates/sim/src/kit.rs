@@ -117,6 +117,39 @@ pub fn actions(
     Ok(Some((program, given)))
 }
 
+/// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
+const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
+
+/// lamp-expression as `lamp-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
+/// when there is none beside lamp-sim. Its environment: `LAMP_REST_REQUESTS=on`, as there.
+pub fn expression(
+    bin: &Path,
+    bus_root: &Path,
+    dir: &Path,
+) -> io::Result<Option<(PathBuf, Vec<String>)>> {
+    let program = bin.join("lamp-expression");
+    if !program.is_file() {
+        return Ok(None);
+    }
+    let catalogue = dir.join("expression.json");
+    std::fs::write(&catalogue, EXPRESSION)?;
+    let given = [
+        "serve",
+        "--enable",
+        "--bus-root",
+        &bus_root.display().to_string(),
+        "--catalogue",
+        &catalogue.display().to_string(),
+        "--zone",
+        "system",
+        "--kernel-clock",
+        "--head-touch",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    Ok(Some((program, given)))
+}
+
 /// The bridge's arguments: loopback only, this lamp's bus and run folder, no deploys.
 pub fn arguments(port: u16, bus_root: &Path, run: &Path) -> Vec<String> {
     [
