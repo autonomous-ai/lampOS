@@ -160,15 +160,13 @@ pub const SERVICES_SAME_FROM: f32 = 0.55;
 /// only ever confirms ([`OwnerVoice`], the memory owner's decision of 4 Nov:
 /// CAM++ one way only). A line no face was seen speaking, in the voice of
 /// the known person whose face is the one face in view, at
-/// [`CONFIRM_BAR_ENVIRONMENT`]'s bar or over, counts as seen said by them.
+/// [`CONFIRM_BAR`] or over, counts as seen said by them.
 /// A score under it does nothing, and no score ends, holds or splits a
 /// conversation ([`Voices::confirming_only`]). Off unless set.
 pub const CONFIRMS_ENVIRONMENT: &str = "LAMP_SAME_VOICE_CONFIRMS";
 /// The cosine against the known person's own prints a line needs to be
-/// confirmed as theirs ([`CONFIRMS_ENVIRONMENT`]): a number over 0 and at
-/// most 1, else [`CONFIRM_BAR`].
-pub const CONFIRM_BAR_ENVIRONMENT: &str = "LAMP_SAME_VOICE_CONFIRM_BAR";
-/// [`CONFIRM_BAR_ENVIRONMENT`]'s default, set from real voices: the memory
+/// confirmed as theirs ([`CONFIRMS_ENVIRONMENT`]), fixed, set from real
+/// voices: the memory
 /// owner's own voice on lamp-06c1's mic against 14 Mac `say` voices
 /// through its speaker, printed on the lamp's CPU (4 Nov, 20:48;
 /// `drafts/memory-architecture/campp-voices/owner2/bar-20261104.md`). At
@@ -736,15 +734,6 @@ pub struct Voices<P: Printer> {
     confirm_only: bool,
 }
 
-/// The bar [`CONFIRM_BAR_ENVIRONMENT`] says: a number over 0 and at most 1,
-/// else [`CONFIRM_BAR`].
-pub fn confirm_bar(value: Option<&str>) -> f32 {
-    value
-        .and_then(|value| value.trim().parse::<f32>().ok())
-        .filter(|bar| bar.is_finite() && *bar > 0.0 && *bar <= 1.0)
-        .unwrap_or(CONFIRM_BAR)
-}
-
 /// With [`CONFIRMS_ENVIRONMENT`] `on`, the bar a line is confirmed at.
 pub fn confirms_from_environment() -> Option<f32> {
     confirms_from(|name| std::env::var(name).ok())
@@ -752,8 +741,7 @@ pub fn confirms_from_environment() -> Option<f32> {
 
 /// [`confirms_from_environment`], each variable read by `var`.
 pub fn confirms_from(var: impl Fn(&str) -> Option<String>) -> Option<f32> {
-    (var(CONFIRMS_ENVIRONMENT).as_deref() == Some("on"))
-        .then(|| confirm_bar(var(CONFIRM_BAR_ENVIRONMENT).as_deref()))
+    (var(CONFIRMS_ENVIRONMENT).as_deref() == Some("on")).then_some(CONFIRM_BAR)
 }
 
 /// The known person's own voice, to confirm a line as theirs by
@@ -2524,30 +2512,19 @@ exec sleep 30"#,
         }
     }
 
-    /// The confirm's bar is read from `LAMP_SAME_VOICE_CONFIRM_BAR`, only
-    /// with `LAMP_SAME_VOICE_CONFIRMS=on`; a bar out of (0, 1] or not a
-    /// number is the default.
+    /// The confirm's bar is [`CONFIRM_BAR`], only with
+    /// `LAMP_SAME_VOICE_CONFIRMS=on`.
     #[test]
-    fn the_confirm_bar_is_read_from_the_environment() {
-        let env = |confirms: Option<&'static str>, bar: Option<&'static str>| {
+    fn the_confirm_bar_is_fixed_and_only_with_the_switch() {
+        let env = |confirms: Option<&'static str>| {
             move |name: &str| match name {
                 CONFIRMS_ENVIRONMENT => confirms.map(str::to_owned),
-                CONFIRM_BAR_ENVIRONMENT => bar.map(str::to_owned),
                 _ => None,
             }
         };
-        assert_eq!(confirms_from(env(None, Some("0.6"))), None);
-        assert_eq!(confirms_from(env(Some("yes"), Some("0.6"))), None);
-        assert_eq!(confirms_from(env(Some("on"), None)), Some(CONFIRM_BAR));
-        assert_eq!(confirms_from(env(Some("on"), Some("0.62"))), Some(0.62));
-        assert_eq!(confirms_from(env(Some("on"), Some(" 1 "))), Some(1.0));
-        for wrong in ["0", "-0.4", "1.2", "NaN", "inf", "high", ""] {
-            assert_eq!(
-                confirms_from(env(Some("on"), Some(wrong))),
-                Some(CONFIRM_BAR),
-                "{wrong}"
-            );
-        }
+        assert_eq!(confirms_from(env(None)), None);
+        assert_eq!(confirms_from(env(Some("yes"))), None);
+        assert_eq!(confirms_from(env(Some("on"))), Some(CONFIRM_BAR));
     }
 
     /// Off, the worker's flags are as before: nothing after the model's,

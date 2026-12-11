@@ -315,13 +315,6 @@ pub fn someone_there(
 /// is asked for or kept. `tasks/status` is listened to either way, only for
 /// a task newly settled (#560).
 pub const PROGRESS_ENVIRONMENT: &str = "LAMP_PROGRESS_NEWS";
-/// With `still`: the first beat, seconds after the hand-over (60); then
-/// the gap to the next, in seconds (90), each later gap a third of it
-/// longer ([`beat_after`]); at most this many a task (2).
-pub const STILL_FIRST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_FIRST_S";
-pub const STILL_EVERY_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_EVERY_S";
-pub const STILL_MOST_ENVIRONMENT: &str = "LAMP_PROGRESS_STILL_MOST";
-
 /// The still-working beats (`still`): while a task's agent works, a fixed
 /// line ([`note_beat`]) at `first` after the hand-over, then at gaps that
 /// begin at `every` and grow ([`beat_after`]), at most `most`, with no
@@ -334,62 +327,17 @@ pub struct Still {
 }
 
 impl Still {
-    fn from_environment() -> Self {
-        let read = |name| std::env::var(name).ok();
-        Self::of(
-            read(STILL_FIRST_ENVIRONMENT).as_deref(),
-            read(STILL_EVERY_ENVIRONMENT).as_deref(),
-            read(STILL_MOST_ENVIRONMENT).as_deref(),
-        )
-    }
-
-    /// From the settings' values, each unset at its default: the product
-    /// owner chose "quieter" (#9308), so the first beat at 60 s and at most
-    /// 2 a task.
-    fn of(first: Option<&str>, every: Option<&str>, most: Option<&str>) -> Self {
-        Self {
-            first: Duration::from_secs(setting(STILL_FIRST_ENVIRONMENT, first, 1..=3_600, 60)),
-            every: still_every(every),
-            most: u32::try_from(setting(STILL_MOST_ENVIRONMENT, most, 1..=20, 2)).unwrap_or(2),
-        }
-    }
+    /// The lamp's beats, fixed: the product owner chose "quieter" (#9308),
+    /// so the first beat at 60 s and at most 2 a task; the gap 90 s, over
+    /// the quiet window ([`QUIET_US`], #8977 review).
+    pub const PRODUCT: Self = Self {
+        first: Duration::from_secs(60),
+        every: Duration::from_secs(90),
+        most: 2,
+    };
 }
 
-/// The least `EVERY` (#8977 review): at 10 s the gap from one beat to the
-/// next was the 10 s a beat waits after talk ([`TALK_OVER_US`]); over the
-/// quiet window ([`QUIET_US`]) always.
-const EVERY_LEAST_S: u64 = 20;
-const _: () = assert!(EVERY_LEAST_S * 1_000_000 > QUIET_US);
-
-/// `EVERY` ([`STILL_EVERY_ENVIRONMENT`]): seconds 1 to 3600, else 90; one
-/// under [`EVERY_LEAST_S`] is that, with a journal line.
-fn still_every(value: Option<&str>) -> Duration {
-    let every = setting(STILL_EVERY_ENVIRONMENT, value, 1..=3_600, 90);
-    if every < EVERY_LEAST_S {
-        eprintln!(
-            "lamp-voice: {STILL_EVERY_ENVIRONMENT} is under {EVERY_LEAST_S}: {EVERY_LEAST_S} instead"
-        );
-    }
-    Duration::from_secs(every.max(EVERY_LEAST_S))
-}
-
-/// A setting's `value`: a whole number in `range`, else `default`, with a
-/// journal line when it was set to something else.
-fn setting(
-    name: &str,
-    value: Option<&str>,
-    range: std::ops::RangeInclusive<u64>,
-    default: u64,
-) -> u64 {
-    match value.map(|value| value.trim().parse::<u64>()) {
-        None => default,
-        Some(Ok(read)) if range.contains(&read) => read,
-        Some(_) => {
-            eprintln!("lamp-voice: {name} is not a whole number in {range:?}: {default} instead");
-            default
-        }
-    }
-}
+const _: () = assert!(Still::PRODUCT.every.as_micros() > QUIET_US as u128);
 
 /// What progress news tells: the policy's, and the beats. `true` is the
 /// policy's alone, as before the beats.
@@ -1066,7 +1014,7 @@ impl TaskNews {
         let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
         let progress = Progress {
             policy: progress_on(switch.as_deref()),
-            still: still_on(switch.as_deref()).then(Still::from_environment),
+            still: still_on(switch.as_deref()).then_some(Still::PRODUCT),
         };
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
@@ -7855,27 +7803,9 @@ mod tests {
         }
     }
 
-    /// A setting: a value of the person's own; one out of range or not a
-    /// whole number is its default; unset, the default.
+    /// `true` is the policy's news alone, as before the beats.
     #[test]
-    fn the_beats_settings_parse_and_bad_values_fall_back() {
-        let first = |value| setting(STILL_FIRST_ENVIRONMENT, value, 1..=3_600, 30);
-        assert_eq!(first(None), 30);
-        assert_eq!(first(Some(" 20 ")), 20);
-        for bad in ["0", "x", "-1", "", "3601", "1.5"] {
-            assert_eq!(first(Some(bad)), 30, "{bad}");
-        }
-        // `EVERY` above the quiet window (#8977 review): under 20 s is 20.
-        let every = |value| still_every(value).as_secs();
-        assert_eq!(
-            (every(None), every(Some("45")), every(Some("x"))),
-            (90, 45, 90)
-        );
-        for under in ["1", "10", "15", "19", "20"] {
-            assert_eq!(every(Some(under)), 20, "{under}");
-        }
-        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("6"), 1..=20, 4), 6);
-        assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("21"), 1..=20, 4), 4);
+    fn progress_true_is_the_policys_alone() {
         assert_eq!(
             Progress::from(true),
             Progress {
@@ -7885,12 +7815,12 @@ mod tests {
         );
     }
 
-    /// #9308, the product owner's "quieter": unset, the first beat at 60 s
-    /// and at most 2 a task, the second at 150 s; none after, however long
-    /// the task works.
+    /// #9308, the product owner's "quieter": the first beat at 60 s and at
+    /// most 2 a task, the second at 150 s; none after, however long the
+    /// task works.
     #[test]
     fn the_product_beats_first_at_60_s_and_at_most_2_a_task() {
-        let still = Still::of(None, None, None);
+        let still = Still::PRODUCT;
         assert_eq!(
             still,
             Still {

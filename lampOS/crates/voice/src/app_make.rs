@@ -66,8 +66,6 @@ use std::{
 pub const ENVIRONMENT: &str = "LAMP_APP_MAKE_SKILL";
 /// The socket's path, absolute.
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_APP_MAKE_SOCKET";
-/// The group, by name, that may ask (`lampos`, `lamp-cloud`'s).
-pub const GROUP_ENVIRONMENT: &str = "LAMP_APP_MAKE_GROUP";
 /// The socket in a directory of its own, as the say service's.
 pub const DEFAULT_SOCKET: &str = "/run/lampos-app-make/make.sock";
 /// The app's asks, beside the made skills' own index.
@@ -491,18 +489,16 @@ pub fn status(directory: &Path, request_id: Option<&str>, now_unix_ms: u64) -> V
     told
 }
 
-/// The group lamp-cloud runs as, by default: the socket is opened to it.
+/// The group lamp-cloud runs as, the one that may ask: the socket is opened
+/// to it.
 pub const DEFAULT_GROUP: &str = "lampos";
 
-/// The socket's group: `value` ([`GROUP_ENVIRONMENT`]), or
-/// [`DEFAULT_GROUP`] unset, by `groups` (`/etc/group`). One not known
-/// starts nothing: never a socket nobody may reach (reviewer-two's P2 on
-/// #2887).
-pub fn group_named(value: Option<&str>, groups: &str) -> Result<u32, String> {
-    let name = value
-        .filter(|name| !name.is_empty())
-        .unwrap_or(DEFAULT_GROUP);
-    crate::say::group_id(groups, name).ok_or_else(|| format!("the group {name:?} is not known"))
+/// The socket's group, [`DEFAULT_GROUP`], by `groups` (`/etc/group`). Not
+/// known, it starts nothing: never a socket nobody may reach (reviewer-two's
+/// P2 on #2887).
+pub fn group_named(groups: &str) -> Result<u32, String> {
+    crate::say::group_id(groups, DEFAULT_GROUP)
+        .ok_or_else(|| format!("the group {DEFAULT_GROUP:?} is not known"))
 }
 
 /// What an ask made here is kept as made from: `local:app:<ms>:1`, the
@@ -963,7 +959,7 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
     let path = std::env::var_os(SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from);
     let groups = fs::read_to_string("/etc/group").unwrap_or_default();
-    let group = match group_named(std::env::var(GROUP_ENVIRONMENT).ok().as_deref(), &groups) {
+    let group = match group_named(&groups) {
         Ok(id) => Some(id),
         Err(why) => {
             eprintln!("lamp-voice: an app's skill: {why}; not started");
@@ -1819,19 +1815,16 @@ mod tests {
         }
     }
 
-    /// The socket's group: `lampos` unset, the one named otherwise, and
-    /// none known starts nothing (reviewer-two's P2 on #2887).
+    /// The socket's group is `lampos`, and none known starts nothing
+    /// (reviewer-two's P2 on #2887).
     #[test]
-    fn the_socket_is_opened_to_lampos_unless_another_group_is_named() {
+    fn the_socket_is_opened_to_lampos() {
         let groups = "root:x:0:\nlampos:x:990:\nstaff:x:50:\n";
-        assert_eq!(group_named(None, groups), Ok(990));
-        assert_eq!(group_named(Some(""), groups), Ok(990));
-        assert_eq!(group_named(Some("staff"), groups), Ok(50));
+        assert_eq!(group_named(groups), Ok(990));
         assert_eq!(
-            group_named(Some("nobody-here"), groups),
-            Err("the group \"nobody-here\" is not known".to_owned())
+            group_named("root:x:0:\n"),
+            Err("the group \"lampos\" is not known".to_owned())
         );
-        assert!(group_named(None, "root:x:0:\n").is_err());
     }
 
     /// Made by the lamp's own model (#4914), on a lamp with no tasks part
