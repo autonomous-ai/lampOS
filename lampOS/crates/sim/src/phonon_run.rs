@@ -1,4 +1,4 @@
-//! Phonon in the native virtual lamp: `lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim (`LAMP_PHONON=off` does not) and the
+//! Phonon in the native virtual lamp: `lamp-sim run DIR --kit` starts the `lamp-phonon` beside lamp-sim and the
 //! stand-in voice speaks through it (phonon_say.rs), on this computer's speaker or the browser page's (`--page-audio`). The container does the same in its
 //! entrypoint (tools/virtual-lamp/entrypoint.sh) and never passes `--kit`.
 //!
@@ -23,8 +23,7 @@ use std::{
 };
 
 const PROGRAM: &str = "lamp-phonon";
-/// The switch and the voice's name, the container's own.
-const SWITCH: &str = "LAMP_PHONON";
+/// The voice's name, the container's own.
 const VOICE: &str = "LAMP_PHONON_VOICE";
 const STARTS: u32 = 5;
 const AGAIN: Duration = Duration::from_secs(5);
@@ -41,11 +40,6 @@ static STARTED: OnceLock<(PathBuf, &'static str)> = OnceLock::new();
 /// The socket and voice of the `lamp-phonon` this lamp-sim started, for the stand-in voice.
 pub(crate) fn started() -> Option<(PathBuf, &'static str)> {
     STARTED.get().cloned()
-}
-
-/// On unless `LAMP_PHONON=off`.
-pub fn wanted() -> bool {
-    std::env::var(SWITCH).map_or(true, |value| value != "off")
 }
 
 /// Whether the model is already kept in `state` (its largest file, the last of the fetch to matter here).
@@ -83,12 +77,7 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
     }
     let program = bin.join(PROGRAM);
     if !program.is_file() {
-        // A build from source with no lamp-phonon is as it was; said only to one who asked for it.
-        if std::env::var(SWITCH).is_ok_and(|value| value == "on") {
-            eprintln!(
-                "lamp-sim: {SWITCH}=on, but there is no {PROGRAM} beside lamp-sim: the stand-in voice speaks as before"
-            );
-        }
+        // A build from source with no lamp-phonon is as it was.
         return Ok(false);
     }
     if !page && !player() {
@@ -112,7 +101,7 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
     let log = dir.join("phonon.log");
     if !kept(&state) {
         eprintln!(
-            "lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into {} ({SWITCH}=off to skip); the stand-in voice speaks until it serves",
+            "lamp-sim: fetching the lamp's voice (Phonon), about 65 MB, once, into {}; the stand-in voice speaks until it serves",
             state.display()
         );
     }

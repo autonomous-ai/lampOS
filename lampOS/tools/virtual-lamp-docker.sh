@@ -132,26 +132,24 @@ case "$tz" in ""|*[!A-Za-z0-9_+/-]*) tzarg=();; *) tzarg=(-e "TZ=$tz");; esac
 echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
-# Phonon, the lamp's own voice on the CPU, is on (docs/simulator-lamp.md): LAMPOS_PHONON=off or LAMP_PHONON=off leaves it out, and so does
-# LAMP_SIM_SPEAKER=silent. With a relay key the real voice speaks and nothing would use it, so it is on only when asked for. Its model is kept
-# in $LAMPOS_VIRTUAL_HOME/phonon, so only the first start fetches it.
-phonon="${LAMPOS_PHONON:-${LAMP_PHONON:-}}"
-if [ -z "$phonon" ]; then phonon=on; if [ -s "$folder/keys/voice-keys.toml" ] && [ "${LAMP_VOICE:-on}" = on ]; then phonon=off; fi; fi
-speakerarg=(); if [ "${LAMP_SIM_SPEAKER:-}" = silent ]; then phonon=off; speakerarg=(-e LAMP_SIM_SPEAKER=silent); fi
-phononarg=(-e LAMP_PHONON=off)
-if [ "$phonon" = on ]; then
+# Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it (docs/simulator-lamp.md). Its model is kept in $LAMPOS_VIRTUAL_HOME/phonon,
+# so only the first start fetches it. Not with a relay key (the real voice speaks) or on a silent run (LAMP_SIM_SPEAKER=silent, nobody listening).
+phonon=yes; if [ -s "$folder/keys/voice-keys.toml" ]; then phonon=no; fi
+speakerarg=(); if [ "${LAMP_SIM_SPEAKER:-}" = silent ]; then phonon=no; speakerarg=(-e LAMP_SIM_SPEAKER=silent); fi
+phononarg=()
+if [ "$phonon" = yes ]; then
   mkdir -p "$folder/phonon" && chmod 700 "$folder/phonon"
-  phononarg=(-e LAMP_PHONON=on -v "$folder/phonon:/phonon"); [ -z "${LAMPOS_PHONON_VOICE:-}" ] || phononarg+=(-e "LAMP_PHONON_VOICE=$LAMPOS_PHONON_VOICE")
-  # An image from before Phonon never reads LAMP_PHONON and says nothing: ask the image for the binary and say so here (exit 1 = no binary; any other failure is the run's to report).
+  phononarg=(-v "$folder/phonon:/phonon"); [ -z "${LAMPOS_PHONON_VOICE:-}" ] || phononarg+=(-e "LAMP_PHONON_VOICE=$LAMPOS_PHONON_VOICE")
+  # An image from before Phonon says nothing: ask the image for the binary and say so here (exit 1 = no binary; any other failure is the run's to report).
   has=0; docker run --rm --entrypoint test "$image" -x /usr/local/bin/lamp-phonon >/dev/null || has=$?
   if [ "$has" = 1 ]; then
     echo "virtual-lamp-docker: the image $image has no Phonon (the lamp's own voice), so this lamp will not talk with it. Get a newer image (docker pull $image) or build one from this checkout (--build)." >&2
   elif [ ! -s "$folder/phonon/phonon-31m-en/model.q8.gguf" ]; then
     # The first start downloads the voice: said here once, before the model is kept.
-    echo "virtual-lamp-docker: Phonon: not ready: downloading the voice (about 65 MB, this first start only; LAMPOS_PHONON=off to skip). Until it is in, say answers 'not ready' and makes no sound." >&2
+    echo "virtual-lamp-docker: Phonon: not ready: downloading the voice (about 65 MB, this first start only). Until it is in, say answers 'not ready' and makes no sound." >&2
   fi
 fi
-docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" "${phononarg[@]}" ${speakerarg[@]+"${speakerarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
+docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${speakerarg[@]+"${speakerarg[@]}"} ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
