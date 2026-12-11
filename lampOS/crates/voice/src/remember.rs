@@ -11321,13 +11321,19 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// places' lines decide the room's places, and then their own told places
 /// with [`TOLD_MEANING_ENVIRONMENT`]'s free places, exactly as without the
 /// switch; the extra places' lines fill only the told places all of that
-/// leaves ([`journal_told_up_to`]). The first places are the ones the
-/// 10 places in 4,096 bytes would hold ([`hits_first_places`]). So no line
-/// told without the switch, theirs or the room's, is pushed out, as long
-/// as the memory ranks the same first places in the wider answer and the
-/// wider search answers within its bound: one cut there loses all their
-/// own lines, counted in `journal_cut` as any cut search is. The room's
-/// search is never widened. Off, byte for byte as before. Read once.
+/// leaves ([`journal_told_up_to`]). The first places are the ones 8
+/// places (10 stemmed) in 4,096 bytes would hold ([`hits_first_places`]).
+/// So no line told without the switch, theirs or the room's, is pushed
+/// out, as long as three things hold: the memory ranks the same first
+/// places in the wider answer; with lamp-memory's
+/// `LAMP_MEMORY_CORRECTION_PULL` (on in the product) its scan for later
+/// corrections, which starts at the answer's oldest line and reads at most
+/// 200 exchanges, still reaches the changes the narrower scan reached; and
+/// the wider search answers within its bound (one cut there loses all
+/// their own lines, counted in `journal_cut` as any cut search is). The
+/// memory marks every observation it answers as used, so observations at
+/// the extra places, told or not, fade later. The room's search is never
+/// widened. Off, byte for byte as before. Read once.
 pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
 static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].

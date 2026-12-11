@@ -646,11 +646,16 @@ Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): ri�
 những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
 cùng các chỗ trống của `LAMP_MEMORY_TOLD_MEANING`, y như khi tắt; dòng ở chỗ thêm
 chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
-khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là bộ nhớ xếp cùng những chỗ
-đầu trong câu trả lời rộng hơn và lần tìm rộng hơn trả lời kịp trong giới hạn của
-nó. Những chỗ đầu là những chỗ mà 10 chỗ trong 4.096 byte sẽ giữ
-(`remember::hits_first_places`); một lần tìm rộng hơn bị cắt thì mất hết các dòng
-của chính họ, được đếm trong `journal_cut` như mọi lần tìm bị cắt. Lần tìm của căn phòng vẫn như trước.
+khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
+những chỗ đầu trong câu trả lời rộng hơn; với `LAMP_MEMORY_CORRECTION_PULL` của
+lamp-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
+của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
+quét hẹp hơn tới được; và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
+cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
+bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với `LAMP_MEMORY_RECALL_STEM`)
+trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
+mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
+phai muộn hơn (90 ngày không dùng). Lần tìm của căn phòng vẫn như trước.
 Tắt thì từng byte như trước.
 
 Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
