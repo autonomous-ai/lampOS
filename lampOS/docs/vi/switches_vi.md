@@ -1073,7 +1073,14 @@ dòng của họ trước, của phòng vào chỗ họ để lại, dòng đư�
 chỗ thứ 7 hay 8 được kể, điều mà giới hạn 6 bỏ ra. Mỗi dòng bị cắt ở 160 ký tự
 (`remember::HIT_CHARS`); không có giới hạn byte nào áp lên các dòng được kể. Mỗi dòng
 thêm là thêm một chỗ cho một từ cùng gốc kể nhầm (#10126, với
-`LAMP_MEMORY_RECALL_STEM`). Không đặt thì 6, như trước.
+`LAMP_MEMORY_RECALL_STEM`). Lần tìm của căn phòng được hỏi mỗi khi dòng của chính họ còn để
+trống một chỗ kể (`own < most`), nên với 8, một lượt có 6 hay 7 dòng của họ giờ gửi thêm
+yêu cầu thứ hai đó, trong giới hạn `LAMP_MEMORY_HITS_WITHIN_MS` (400 trong sản phẩm); và 2
+chỗ thêm có thể mang dòng của căn phòng («someone here said») tới người hỏi, với các rào
+chắn của căn phòng như trước: chỉ lượt của một người được nhận ra, đóng bằng
+`HITS_ROOM_NOT_ASKER_NOTE` (không bao giờ kể như của họ), `private_line` (không dòng sức
+khoẻ, thuốc hay tiền), không dòng nào về một người trong ngày họ đã xoá hết
+(`forgot_today`). Không đặt thì 6, như trước.
 
 Bench offline của memory-builder (11/12, không gọi model, 16 chủ đèn của art 1208m
 trên te1211 490e2e42a8 cùng các dòng của #9933): dòng được hỏi được kể ở 249 trên

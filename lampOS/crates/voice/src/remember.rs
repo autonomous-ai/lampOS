@@ -11767,7 +11767,9 @@ pub const FOCUS_JOURNAL: usize = 6;
 /// a whole number, 1 through [`HITS_PLACES_ASKED`]; unset, not a number or
 /// out of that range, [`FOCUS_JOURNAL`]. Theirs and the room's share it, as
 /// they share [`FOCUS_JOURNAL`]; the search asks as many places as before,
-/// so a line it ranked 7th or 8th is told. On art 1208m's 16 owners
+/// so a line it ranked 7th or 8th is told; the room's search, asked
+/// whenever their lines leave a place free, is asked on more turns, and its
+/// lines (with its guards) can take the extra places. On art 1208m's 16 owners
 /// (memory-builder's offline bench, 11 Dec) the asked line was told in 249
 /// of 317 owner asks at 8 against 236 at 6, none told at 6 lost. Read once.
 pub const TOLD_MOST_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MOST";

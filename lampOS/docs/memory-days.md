@@ -687,7 +687,7 @@ left out (the seven days before today and today; a
 named weekday's latest day up to today, a week back after "last" or "since"
 when it is today; the 14 days to today for "fortnight", "couple of weeks",
 "two weeks"; "yesterday", "last night" and "last week" as the told search
-reads them; to today with "since"), and tells up to 6 of them newest first,
+reads them; to today with "since"), and tells up to 6 of them (the told cap: `LAMP_MEMORY_TOLD_MOST`, 8 in the product, #9674) newest first,
 at most 2 of one day, never the person's questions (a line ending in "?", as
 speech to text punctuates it) nor a line holding a secret (a line with,
 e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits

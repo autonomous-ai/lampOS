@@ -2549,7 +2549,7 @@ và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu
 đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
 với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
 «last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+rồi kể tối đa 6 dòng (giới hạn kể: `LAMP_MEMORY_TOLD_MOST`, 8 trong sản phẩm, #9674), mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
 ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
 nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
