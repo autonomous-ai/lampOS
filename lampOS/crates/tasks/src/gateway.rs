@@ -105,7 +105,7 @@ const PANE_ENDED: [&str; 6] = ["stopped", "failed", "offline", "exited", "done",
 /// while `working`, a turn still running in it. Idle, it is only lamp-tasks'
 /// standing session, never a person's: while OpenClaw is the default,
 /// lamp-update keeps the Gateway for the default alone, and once the
-/// default moved away (or with `LAMP_TASKS_OPENCLAW_DIRECT` on) nothing
+/// default moved away (or with the direct session) nothing
 /// types into it, and lamp-tasks closes it itself. Counted, it kept
 /// OpenClaw's Gateway beside Hermes's after an engine switch (lamp-ee17,
 /// its kept session listed idle while its close was refused `WORKING`).

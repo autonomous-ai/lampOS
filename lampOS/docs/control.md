@@ -1056,8 +1056,7 @@ paired computer. OpenClaw or Hermes takes it, whichever is the lamp's default.
   `failed`, `stopped` or `needs_input` has no `result`.
 - **Where a real agent runs:** only on a lamp with
   `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw or Hermes as its agent
-  (the lamp's default; Hermes needs `LAMP_TASKS_HERMES_DIRECT` as OpenClaw needs
-  `LAMP_TASKS_OPENCLAW_DIRECT`). On Hermes: `task.done` with its last words, no
+  (the lamp's default). On Hermes: `task.done` with its last words, no
   `task.progress` steps yet (only OpenClaw's steps are read). The
   virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the
   event shape; its answers say "stand-in brain on the virtual lamp: no real

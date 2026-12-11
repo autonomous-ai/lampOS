@@ -426,11 +426,9 @@ impl Tracker {
         // For each machine: any task in its first ten minutes, any task
         // not yet asked for.
         let mut machines: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-        // A direct task (`LAMP_TASKS_OPENCLAW_DIRECT` or
-        // `LAMP_TASKS_HERMES_DIRECT` on, that engine's) is read from its
+        // A direct task (OpenClaw's or Hermes's) is read from its
         // gateway run (`direct::Direct::refresh`), never by Harness's `ps`:
-        // it makes no machine due. Another engine and the switch off: as
-        // before.
+        // it makes no machine due. Another engine: as before.
         for task in watched.iter().filter(|task| {
             !crate::direct::lamp_path(&task.engine, &task.machine_id, &task.agent_id)
         }) {
@@ -771,10 +769,10 @@ mod tests {
     const OFFICE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const HOME: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    /// `LAMP_TASKS_OPENCLAW_DIRECT` on: a direct OpenClaw task on the
+    /// A direct OpenClaw task on the
     /// lamp's machine makes no Harness `ps` due, and its look is the run's
     /// (or `observe_failed` once gone), never Harness's `show`. A Hermes
-    /// task beside it, and the switch off, keep the Harness poller.
+    /// task beside it keeps the Harness poller.
     #[test]
     fn a_direct_openclaw_task_is_never_asked_of_harness_and_hermes_still_is() {
         let mut openclaw = watched(1, OFFICE, A, Some(1_000));

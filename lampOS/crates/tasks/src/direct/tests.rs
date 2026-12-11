@@ -1171,11 +1171,9 @@ fn a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words(engine: En
 }
 
 /// The other engine, a named session or another machine is not this
-/// session's path; and with the switches off (anything but `on`) nothing is
-/// set, so every seam leaves the Harness path untouched.
+/// session's path; and the crate's tests set no lamp session, so every
+/// seam leaves the Harness path untouched.
 fn other_engines_keep_the_harness_path(engine: Engine) {
-    assert_eq!(SWITCH, "LAMP_TASKS_OPENCLAW_DIRECT");
-    assert_eq!(HERMES_SWITCH, "LAMP_TASKS_HERMES_DIRECT");
     assert!(!on(None));
     assert!(!on(Some("1")));
     assert!(!on(Some("ON")));

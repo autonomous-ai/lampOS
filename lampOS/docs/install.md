@@ -2643,9 +2643,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      it the lamp's own Hermes is never looked for, and the lamp is no
      target) and `--reply-named` and reopening a closed session (lamp-tasks)
      come with the routing that reads them, the voice's side always on (#6094).
-   - **lamp-tasks, straight to Hermes's gateway** (`LAMP_TASKS_HERMES_DIRECT=on`
-     in lamp-tasks' own environment; on in the product's
-     `lamp-tasks.service`; docs/switches.md, its row; docs/tasks.md,
+   - **lamp-tasks, straight to Hermes's gateway** (docs/tasks.md,
      "The lamp's agent spoken to directly"). lamp-tasks hands every turn of
      the lamp's own Hermes (a spoken task, a skill's `do.task`, a make) to
      Hermes's own API server over HTTP itself, with no Harness pane, no
@@ -3067,8 +3065,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      check still failing is found again by the next round. There is no
      switch of its own: it only makes systemd run lamp-update's own unit
      as its text says.
-   - **lamp-tasks, straight to the Gateway** (`LAMP_TASKS_OPENCLAW_DIRECT=on`
-     in the product's `lamp-tasks.service`, M8; docs/switches.md, its row):
+   - **lamp-tasks, straight to the Gateway** (M8):
      lamp-tasks hands every OpenClaw turn to the Gateway over its WebSocket
      itself, with no Harness pane, no `openclaw tui`, no tmux and no
      `openclaw … --gateway` CLI call. Nothing in lamp-update changes for it,
@@ -3098,9 +3095,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        lamp-tasks puts it back over its own socket (`exec.approvals.get` and
        `set`) before each skill run, so a Gateway whose approvals were wiped
        needs no CLI call from lamp-tasks.
-     - Off, lamp-tasks uses Harness as before. Hermes has its own switch
-       for the same path (`LAMP_TASKS_HERMES_DIRECT`, "Hermes on the lamp"
-       above).
+     - Hermes takes the same path ("Hermes on the lamp" above).
    - **The forwarder token:** the wrapper exports `LAMP_HERMES_TOKEN` from
      lamp-cloud's `/var/lib/lampos-cloud/hermes-token`, as Hermes's does,
      for the `lampos` provider's `apiKey` (`${LAMP_HERMES_TOKEN}`).

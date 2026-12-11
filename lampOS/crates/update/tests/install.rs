@@ -5761,30 +5761,12 @@ fn the_products_one_session_has_its_make_and_tool_switches() {
     }
 }
 
-/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly
-/// (`LAMP_TASKS_OPENCLAW_DIRECT`, `on` exactly), once, in lamp-tasks alone:
-/// no other product unit names it. Its way to the gateway stays open: no
-/// network sandbox (the gateway's loopback port is the lamp's own, its
-/// namespaces never a network one) and OpenClaw's folder, with the token,
-/// not hidden from it.
+/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly.
+/// Its way to the gateway stays open: no network sandbox (the gateway's
+/// loopback port is the lamp's own, its namespaces never a network one)
+/// and OpenClaw's folder, with the token, not hidden from it.
 #[test]
 fn the_product_speaks_to_openclaws_gateway_directly() {
-    // lamp_tasks::direct::SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_OPENCLAW_DIRECT";
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
     let tasks = install::PRODUCT
         .iter()
         .find(|(name, _)| *name == "lamp-tasks.service")
@@ -5822,29 +5804,14 @@ fn the_product_speaks_to_openclaws_gateway_directly() {
 }
 
 /// Hermes direct: the product's lamp-tasks speaks to Hermes's API gateway
-/// directly (`LAMP_TASKS_HERMES_DIRECT`, `on` exactly), once, in lamp-tasks
-/// alone, and the gateway it needs is on in the product by lamp-update's
+/// directly, and the gateway it needs is on in the product by lamp-update's
 /// carried switch file (`LAMP_HERMES_GATEWAY=on`, once), never by a unit, so a
 /// lamp already in a home takes it. lamp-tasks' way to the gateway stays
 /// open: no network sandbox and the gateway's key folder not hidden from it.
 #[test]
 fn the_product_speaks_to_hermess_gateway_directly() {
-    // lamp_tasks::direct::HERMES_SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_HERMES_DIRECT";
-    let line = format!("Environment={name}=on");
     let gateway = lamp_update::hermes_gateway::SWITCH;
     for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
         let gateway_set = text
             .lines()
             .filter(|set| !set.starts_with('#') && set.contains(gateway))
