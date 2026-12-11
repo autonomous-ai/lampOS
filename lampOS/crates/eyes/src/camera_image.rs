@@ -49,7 +49,7 @@ pub const PATH: &str = "/run/lampos-eyes/camera.jpg";
 /// within the 500 ms the topic is declared to keep
 /// (`ImageRef::declaration`) unless a look between two reads of the camera
 /// runs long (the frames are read on the look's thread).
-pub const EVERY: Duration = Duration::from_millis(66);
+pub const EVERY: Duration = Duration::from_millis(50);
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.

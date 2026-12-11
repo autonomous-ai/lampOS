@@ -3145,7 +3145,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             if fast.is_some() || asd.is_some() {
                                 lamp_eyes::tap::FAST_FPS
                             } else {
-                                10
+                                20
                             },
                         )
                         .map_err(|error| format!("{error:?}"))?,
