@@ -3,35 +3,75 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The virtual lamp</title>
 <style>
-  body { font: 16px system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }
-  button { font: inherit; padding: .5em 1em; margin: 0 .5em .5em 0; }
-  #log { white-space: pre-wrap; color: #555; max-height: 4em; overflow: auto; }
+  /* Mirror's own colours and type (dev/mirror/src/style.css), so the page and the Mirror under it read as one. */
+  :root { color-scheme: dark; --ground: #080b16; --bar: #0b0f1c; --pane: #0f1322; --pane-2: #141a2d; --line: #222a42; --edge: #33405f;
+          --text: #d9deea; --muted: #8b94ab; --accent: #ffb547; --lit: #3a2a10; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--ground); color: var(--text); max-width: 52em; margin: 2em auto; padding: 0 1em; }
+  h1 { font-size: 16px; margin: 0 0 .6em; }
+  p { margin: .4em 0; }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--pane-2); border: 1px solid var(--edge); border-radius: 6px; padding: .35em .8em; cursor: pointer; }
+  button:hover:enabled { border-color: var(--accent); }
+  button:disabled, fieldset:disabled button { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The three switches: lit amber when on, grey with a struck-through icon when off. */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .device { display: inline-flex; align-items: center; gap: 8px; padding: .5em 1em; border-radius: 999px; color: var(--muted); }
+  .device b { font-size: 12px; font-weight: 400; min-width: 1.7em; text-align: left; }
+  .device[aria-pressed="true"] { background: var(--lit); border-color: var(--accent); color: var(--accent); }
+  .device[aria-pressed="true"] .slash { display: none; }
+  #state, #hint, #looking { color: var(--muted); margin: 0; }
+  #hint { color: var(--accent); }
+  #hint:empty, #looking:empty { display: none; }
+
+  summary { cursor: pointer; color: var(--muted); margin: .5em 0; width: max-content; }
+  summary:hover { color: var(--text); }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  /* One kind of event, one strip: its icon, then its buttons. */
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; background: var(--pane); border: 1px solid var(--line); border-radius: 10px; }
+  .group > span { display: inline-flex; padding: 0 7px; color: var(--muted); }
+  .group button { border-color: transparent; }
+  /* The tap is seen to land: the button glows like the lamp's ring and fades. */
+  button.fired { animation: fired .7s ease-out; }
+  @keyframes fired { from { background: var(--accent); color: var(--ground); box-shadow: 0 0 14px var(--accent); } }
+  @media (prefers-reduced-motion: reduce) { button.fired { animation: none; background: var(--lit); border-color: var(--accent); } }
+  #hear { display: flex; gap: 6px; flex: 1 1 22em; }
+  input { background: #0a0e1a; border: 1px solid var(--line); border-radius: 6px; padding: .35em .7em; flex: 1; min-width: 0; }
+  #log { white-space: pre-wrap; color: var(--muted); font-size: 12px; max-height: 3em; overflow: auto; margin-top: .4em; }
+  video { width: 320px; max-width: 100%; }
+
   /* With Mirror below, the controls take the width and as little height as they can. */
-  body:has(#mirror) { max-width: none; margin: 0; padding: 0 .5em; font-size: 14px; }
-  body:has(#mirror) h1, body:has(#mirror) p { margin: .3em 0; }
+  body:has(#mirror) { max-width: none; margin: 0; padding: 0; }
+  body:has(#mirror) header { padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  body:has(#mirror) details { padding: 0 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  body:has(#mirror) details[open] { padding-bottom: 8px; }
+  body:has(#mirror) #log { padding: 0 14px; }
   /* Mirror shows the camera and says what it is: no second picture, title or explanation above it. */
   body:has(#mirror) h1, body:has(#mirror) .about { display: none; }
   /* The camera is read from this element: out of sight, but not display:none, where a browser may stop its frames. */
   body:has(#mirror) #seen { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  body:has(#mirror) #state, body:has(#mirror) #hint, body:has(#mirror) #looking { display: inline-block; margin-right: 1em; }
-  #mirror { width: 100%; height: 100vh; border: 0; }
-  fieldset { border: 0; padding: 0; margin: 0; }
-  input { font: inherit; padding: .5em; width: 18em; max-width: 100%; }
-  video { width: 320px; max-width: 100%; }
+  #mirror { display: block; width: 100%; height: 100vh; border: 0; }
 </style>
 <h1>The virtual lamp</h1>
-<p id="state">Connecting…</p>
-<p><button id="speaker" disabled>Turn the speaker on</button> <button id="mic" disabled>Turn the microphone on</button> <button id="camera" disabled>Turn the camera on</button></p>
-<p id="looking" aria-live="polite"></p>
-<p id="hint" aria-live="polite"></p>
+<header>
+  <button id="mic" class="device" type="button" aria-pressed="false" title="Microphone" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg><span>Mic</span><b aria-hidden="true">off</b></button>
+  <button id="speaker" class="device" type="button" aria-pressed="false" title="Speaker" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg><span>Speaker</span><b aria-hidden="true">off</b></button>
+  <button id="camera" class="device" type="button" aria-pressed="false" title="Camera" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/><path class="slash" d="M4 4l16 16"/></svg><span>Camera</span><b aria-hidden="true">off</b></button>
+  <p id="state">Connecting…</p>
+  <p id="looking" aria-live="polite"></p>
+  <p id="hint" aria-live="polite"></p>
+</header>
 <p class="about">On once you say yes to the browser. The camera opens only while a program is looking. Close the page to give all three back.</p>
 <video id="seen" muted playsinline hidden></video>
 <details id="happen" open><summary>Make something happen</summary>
 <fieldset id="room" disabled>
-  <p><button data-sim="people 1">Someone comes</button> <button data-sim="people 0">They leave</button> <button data-sim="hand">Wave</button> <button data-sim="sat 45">Sat 45 min</button></p>
-  <p><button data-sim="sound music">Music</button> <button data-sim="sound laughter">Laughter</button> <button data-sim="sound door">Door</button> <button data-sim="sound footsteps">Footsteps</button> <button data-sim="clap">Clap</button></p>
-  <p><button data-sim="touch tap">Tap</button> <button data-sim="touch pet">Pet</button> <button data-sim="button press">Button</button> <button data-sim="button long_press">Hold button</button></p>
-  <p><button data-sim="air co2_ppm=500 temperature=22">Fresh air</button> <button data-sim="air co2_ppm=1800 temperature=27">Stuffy air</button></p>
+  <div class="group" role="group" aria-label="Person"><span title="Person"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><button type="button" data-sim="people 1">Someone comes</button><button type="button" data-sim="people 0">They leave</button><button type="button" data-sim="hand">Wave</button><button type="button" data-sim="sat 45">Sat 45 min</button></div>
+  <div class="group" role="group" aria-label="Sound"><span title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></span><button type="button" data-sim="sound music">Music</button><button type="button" data-sim="sound laughter">Laughter</button><button type="button" data-sim="sound door">Door</button><button type="button" data-sim="sound footsteps">Footsteps</button><button type="button" data-sim="clap">Clap</button></div>
+  <div class="group" role="group" aria-label="Touch"><span title="Touch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5a1.8 1.8 0 0 1 3.600 0v5l4.700 1.200a2.5 2.5 0 0 1 1.800 2.900L18 21h-7l-5-6a1.7 1.700 0 0 1 2.500-2.300z"/></svg></span><button type="button" data-sim="touch tap">Tap</button><button type="button" data-sim="touch pet">Pet</button><button type="button" data-sim="button press">Button</button><button type="button" data-sim="button long_press">Hold button</button></div>
+  <div class="group" role="group" aria-label="Air"><span title="Air"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h6"/></svg></span><button type="button" data-sim="air co2_ppm=500 temperature=22">Fresh air</button><button type="button" data-sim="air co2_ppm=1800 temperature=27">Stuffy air</button></div>
   <form id="hear"><input id="words" maxlength="300" aria-label="Words the lamp hears" placeholder="Words the lamp hears"> <button>Say to the lamp</button></form>
 </fieldset>
 </details>
