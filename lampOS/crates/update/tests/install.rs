@@ -10732,14 +10732,13 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
 }
 
 /// An installed app's tools are on in the product (#8386's switch-on,
-/// #8406): `LAMP_APP_TOOLS=on` once in each of the two units that still
-/// read it, `lamp-control` (says each running app's tools on `apps/tools`
-/// and sends `app.call` to its socket) and the apps helper's
-/// `lamp-apps-manage@` (its package reader takes a manifest's `tools`), and
-/// in no other product unit: the voice offers the tools to the model and
-/// sends their calls always (its switch removed, 11 Dec). In lamp-control
-/// alone, an app naming `tools` would be refused at install. lamp-control
-/// and the helper read it only beside `LAMP_STORE_APPS`.
+/// #8406): `LAMP_APP_TOOLS=on` once in each of the two units whose package
+/// reader takes a manifest's `tools`, the apps helper's `lamp-apps-manage@`
+/// and `lamp-control` (a pushed app), and in no other product unit: the
+/// voice and lamp-control offer and send an app's tools always (their
+/// switches removed, 11 Dec). In lamp-control alone, an app naming `tools`
+/// would be refused at install. The helper reads it only beside
+/// `LAMP_STORE_APPS`.
 #[test]
 fn the_product_offers_an_apps_tools_in_its_two_units() {
     let name = lamp_voice::app_tools::ENVIRONMENT;
@@ -10755,7 +10754,7 @@ fn the_product_offers_an_apps_tools_in_its_two_units() {
             .count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
         assert_eq!(mentioned, on, "{unit}: {name}");
-        if on == 1 {
+        if *unit == "lamp-apps-manage@.service" {
             assert!(
                 service.contains(&"Environment=LAMP_STORE_APPS=on"),
                 "{unit} lacks LAMP_STORE_APPS"

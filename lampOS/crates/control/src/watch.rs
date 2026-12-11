@@ -730,7 +730,7 @@ impl Watch {
     }
 
     /// The person's own light, to glow once in when a new computer is let in
-    /// (`LAMP_CONTROL_PAIR_CUE`), or none when a cue would be out of place: the
+    /// (`pair_cue`), or none when a cue would be out of place: the
     /// lamp is private, paused, asleep or talking, its light is off or not
     /// known, or the ring is showing something other than that light (a
     /// computer's or a skill's, which a cue never takes over), or the light is

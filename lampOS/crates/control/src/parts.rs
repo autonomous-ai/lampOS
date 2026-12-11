@@ -244,7 +244,7 @@ pub struct Lamp {
     /// The camera, read from the eyes' newest frame (`--sight-file`); none
     /// without one.
     camera: Option<crate::camera::Camera>,
-    /// The lamp's NPU service, for `pose` (`LAMP_NPU=on`, `crate::npu`);
+    /// The lamp's NPU service, for `pose` (`crate::npu`);
     /// none, and `pose` is told it is off.
     npu: Option<crate::npu::Npu>,
     /// Where the computers' own clips are kept (`crate::sounds`), which the
@@ -548,7 +548,7 @@ impl Lamp {
         self
     }
 
-    /// `pose` through lamp-npu's socket at `path` (`LAMP_NPU=on`).
+    /// `pose` through lamp-npu's socket at `path`.
     pub fn posing(mut self, path: PathBuf) -> Self {
         self.npu = Some(crate::npu::Npu::new(path));
         self
@@ -2629,7 +2629,7 @@ mod tests {
         (path, serving)
     }
 
-    /// `pose` (#7415): off without `LAMP_NPU`'s socket; never while the
+    /// `pose` (#7415): off without an NPU socket; never while the
     /// lamp is private, or with no watch to say it isn't; else sent on to
     /// lamp-npu off the door's lock, its answer given back, and dropped if
     /// the lamp turned private meanwhile.
