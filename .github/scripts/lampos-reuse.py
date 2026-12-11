@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Find the train pull request's tested ARM64 build for lamp-voice's push (#6556).
+"""Find the tested ARM64 build for lamp-voice's push: a merge group's (#9674), or a train pull request's (#6556).
+
+A merge group (lamp-voice's merge queue, rebase): the queue pushes the group's own commit to lamp-voice, so a
+push whose commit is a merge group's, with a whole green ARM64 run on it (build, release, every test runner),
+its binaries artifact `lampos-arm64-<sha>`, its tested commit named as that same sha and its caches lamp-voice's
+alone, publishes that run's artifact: the very commit was built and tested. Otherwise, the train path below.
 
 A train (`first/train-*`) pull request's run tests every crate with the push
 run's own profile. When lamp-voice's push is that pull request's merge and its
@@ -66,8 +71,55 @@ def api(path):
         return json.loads(r.read())
 
 
+def whole(get, run):
+    """Whether a run's build, release and every test runner, 1/N to N/N, each once, all succeeded."""
+    jobs = [j for j in get(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
+            if j["name"].startswith(ARM64)]
+    shards = sorted(m.groups() for j in jobs if (m := SHARD.fullmatch(j["name"])))
+    total = len(shards)
+    names = [j["name"] for j in jobs]
+    return (total > 0 and shards == sorted((str(i), str(total)) for i in range(1, total + 1))
+            and len(jobs) == total + 2 and BUILD in names and RELEASE in names
+            and all(j["conclusion"] == "success" for j in jobs))
+
+
+def caches_lamp_voices(get, run, artifacts):
+    """Raises Refused unless each build job's restored cache is lamp-voice's alone (or none: cold)."""
+    keys = sorted(m.groups() for a in artifacts if (m := CACHED.fullmatch(a["name"])))
+    require([job for job, _ in keys] == CACHING, f"run {run['id']} records no single restored cache per job {CACHING}")
+    for job, key in keys:
+        if key == "none":
+            continue
+        refs = [c["ref"] for c in get(f"actions/caches?key={key}&per_page=100")["actions_caches"] if c["key"] == key]
+        require(refs and all(r == f"refs/heads/{BRANCH}" for r in refs),
+                f"run {run['id']}'s {job} restored {key}, which is not lamp-voice's alone ({sorted(set(refs))})")
+
+
+def merge_group(get, sha, repo):
+    """(run_id, artifact, reason) when this push is a merge group's commit with a whole green run on it; None when
+    no merge group ran on it (not a merge-queue push: the train path decides); raises Refused when one did but
+    its run can't be published."""
+    runs = get(f"actions/workflows/lampos-arm64.yml/runs?event=merge_group&head_sha={sha}&per_page=30")["workflow_runs"]
+    runs = [r for r in runs if r["head_sha"] == sha and r["event"] == "merge_group" and r["path"] == WORKFLOW
+            and r["head_branch"].startswith(f"gh-readonly-queue/{BRANCH}/") and r["repository"]["full_name"] == repo]
+    if not runs:
+        return None
+    run = next((r for r in runs if r["status"] == "completed" and r["conclusion"] == "success" and whole(get, r)), None)
+    require(run is not None, f"merge group {sha} has no ARM64 run whose build, release and every test runner passed")
+    artifacts = [a for a in get(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"] if not a["expired"]]
+    tested = [m.group(1) for a in artifacts if (m := TESTED.fullmatch(a["name"]))]
+    require(tested == [sha], f"run {run['id']} names {tested} as tested, not this push's {sha}")
+    name = f"lampos-arm64-{sha}"
+    require(any(a["name"] == name for a in artifacts), f"run {run['id']}'s artifact {name} is absent or expired")
+    caches_lamp_voices(get, run, artifacts)
+    return run["id"], name, f"merge group run {run['id']} built and tested this very commit {sha}; publishing its {name}"
+
+
 def decide(get, sha, repo):
     """(run_id, artifact, reason) for a reuse; raises Refused otherwise."""
+    grouped = merge_group(get, sha, repo)
+    if grouped is not None:
+        return grouped
     pulls = [p for p in get(f"commits/{sha}/pulls")
              if p.get("merged_at") and p.get("merge_commit_sha") == sha and p["base"]["ref"] == BRANCH]
     require(len(pulls) == 1, f"no single pull request merged as {sha} ({len(pulls)})")
@@ -83,15 +135,8 @@ def decide(get, sha, repo):
                 and r["path"] == WORKFLOW and r["repository"]["full_name"] == repo
                 and r["status"] == "completed" and r["conclusion"] == "success"):
             continue
-        jobs = [j for j in get(f"actions/runs/{r['id']}/attempts/{r['run_attempt']}/jobs?per_page=100")["jobs"]
-                if j["name"].startswith(ARM64)]
         # The build, the release and every test runner, 1/N to N/N, each once: a missing or skipped one is no pass.
-        shards = sorted(m.groups() for j in jobs if (m := SHARD.fullmatch(j["name"])))
-        total = len(shards)
-        whole = total > 0 and shards == sorted((str(i), str(total)) for i in range(1, total + 1))
-        names = [j["name"] for j in jobs]
-        if whole and len(jobs) == total + 2 and BUILD in names and RELEASE in names \
-                and all(j["conclusion"] == "success" for j in jobs):
+        if whole(get, r):
             run = r
             break
     require(run is not None, f"#{pr['number']} has no ARM64 run on {head} whose build, release and every test runner passed")
@@ -106,14 +151,7 @@ def decide(get, sha, repo):
             f"run {run['id']} tested tree {commit['tree']['sha']} ({tested[0]}), this push's is {mine}: lamp-voice moved under the train")
     name = f"lampos-arm64-{head}"
     require(any(a["name"] == name for a in artifacts), f"run {run['id']}'s artifact {name} is absent or expired")
-    keys = sorted(m.groups() for a in artifacts if (m := CACHED.fullmatch(a["name"])))
-    require([job for job, _ in keys] == CACHING, f"run {run['id']} records no single restored cache per job {CACHING}")
-    for job, key in keys:
-        if key == "none":
-            continue
-        refs = [c["ref"] for c in get(f"actions/caches?key={key}&per_page=100")["actions_caches"] if c["key"] == key]
-        require(refs and all(r == f"refs/heads/{BRANCH}" for r in refs),
-                f"run {run['id']}'s {job} restored {key}, which is not lamp-voice's alone ({sorted(set(refs))})")
+    caches_lamp_voices(get, run, artifacts)
     return run["id"], name, (f"#{pr['number']}'s run {run['id']} tested tree {commit['tree']['sha']} ({tested[0]}), "
                              f"this push's tree is {mine}: equal; publishing its {name}")
 
