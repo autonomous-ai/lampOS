@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -284,6 +285,44 @@ fn take(path: &Path) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
     let _ = std::fs::remove_file(path);
     Some(text)
+}
+
+/// Whole or not there: the running lamp reads and removes the file, and one read half written is a lost word. The temporary name is
+/// each write's own: two of the page's buttons may be writing at once.
+fn put_whole(dir: &Path, file: &str, text: &str) -> io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let part = dir.join(format!(".{file}.{}.{n}", std::process::id()));
+    std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, dir.join(file)))
+}
+
+/// Makes one thing happen to the lamp in `dir`, from the words of `lamp-sim`'s own commands (`people 1`, `sound door`, `clap`, …): what
+/// the command line and the page's buttons both call. `None` for words that are none of them.
+pub fn do_word(dir: &Path, words: &[&str]) -> Option<io::Result<()>> {
+    // A line each, not a file written over: two claps are two.
+    if words == ["clap"] {
+        return Some(crate::senses::clap(dir));
+    }
+    let (file, text) = match words {
+        ["people", n] if n.parse::<u8>().is_ok() => ("people", (*n).to_owned()),
+        ["hear", text] => ("hear", (*text).to_owned()),
+        ["sound", class] if SOUND_CLASSES.contains(class) => ("sound", (*class).to_owned()),
+        ["touch", kind @ ("tap" | "pet")] => ("touch", (*kind).to_owned()),
+        ["button", kind @ ("press" | "long_press")] => ("button", (*kind).to_owned()),
+        ["hand"] => ("hand", "wave".to_owned()),
+        ["air", reading @ ..] if !reading.is_empty() => {
+            let text = reading.join(" ");
+            if air_of(&text).is_none() {
+                return Some(Err(io::Error::other(
+                    "air takes key=value words: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm",
+                )));
+            }
+            ("air", text)
+        }
+        ["sat", minutes] if minutes.parse::<u16>().is_ok() => ("sat", (*minutes).to_owned()),
+        _ => return None,
+    };
+    Some(put_whole(dir, file, &text))
 }
 
 /// A reading from `key=value` words (`pm2_5=41 co2_ppm=1350`); the rest of
