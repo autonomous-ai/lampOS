@@ -718,7 +718,14 @@ fn on_the_field_is_offered() {
     std::fs::remove_dir_all(&dir).unwrap();
     let write = offered.iter().find(|tool| tool.name == WRITE).unwrap();
     let parameters = write.parameters.as_ref().unwrap();
-    assert_eq!(parameters["properties"][FIELD]["description"], DESCRIPTION);
+    // The services list changing a draft, so its note is told too.
+    let description = parameters["properties"][FIELD]["description"]
+        .as_str()
+        .unwrap();
+    assert!(
+        description.contains(super::DRAFT_NOTE) && description.ends_with(super::TOLD_LAST),
+        "{description}"
+    );
     assert!(parameters.to_string().len() <= lamp_gemini::MAX_TOOL_JSON_BYTES);
 }
 
