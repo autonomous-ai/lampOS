@@ -569,16 +569,6 @@ Environment=LAMP_ONE_FACE_REMINDERS=on
 Environment=LAMP_PERSON_SCOPE_ONE_FACE_READS=on
 # LAMP_SECOND_NAME_ONE_FACE: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_ONE_FACE=on
-# LAMP_CONVERSATION_CARRIES: its why and rules are its row in docs/switches.md (#4339, #4479).
-Environment=LAMP_CONVERSATION_CARRIES=on
-# LAMP_CONVERSATION_CARRIED_SAVES: its why and rules are its row in docs/switches.md (#4339, #4508).
-Environment=LAMP_CONVERSATION_CARRIED_SAVES=on
-# LAMP_CONVERSATION_CARRIED_MEMORY: its why and rules are its row in docs/switches.md (#5842).
-Environment=LAMP_CONVERSATION_CARRIED_MEMORY=on
-# LAMP_CONVERSATION_CARRIES_PAST_SILENT: its why and rules are its row in docs/switches.md (#4339).
-Environment=LAMP_CONVERSATION_CARRIES_PAST_SILENT=on
-# LAMP_CARRIED_LINES_KEEP_TALK: its why and rules are its row in docs/switches.md.
-Environment=LAMP_CARRIED_LINES_KEEP_TALK=on
 # LAMP_SECOND_FACE_NAME: its why and rules are its row in docs/switches.md (#2539, #3371, #4090).
 Environment=LAMP_SECOND_FACE_NAME=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS, FORGET_ALL (docs/memory-days.md).
