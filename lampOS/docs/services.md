@@ -2052,9 +2052,7 @@ apart stopped a read before a word. Anything else closes it at once.
 "stopped: someone came in, 2 of 5 read", "not read: <the service's plain
 error>", never a title, sender or subject.
 
-**Not linked at the run** (`LAMP_SKILL_LINK_NOTE=on` in `lamp-skills`,
-with its `--state-dir`; on in the product unit, off unless set,
-[switches.md](switches.md)). A read refused
+**Not linked at the run** (`lamp-skills`, with its `--state-dir`). A read refused
 because the service isn't linked (`NOT_LINKED`; never "couldn't be
 reached" or another refusal) is said once, as exact words through the say
 socket after the gate is judged again: "Gmail isn't linked to this lamp

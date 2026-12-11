@@ -115,11 +115,6 @@ pub const FORMATS: [u32; 2] = [1, 2];
 /// definition.
 pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"];
 
-/// `LAMP_YAWN_SOONER=on`: a trigger's `sooner` shortens its `for` while its
-/// field is past its line (#3709: a yawn seen in the sitting brings Stretch
-/// break forward). Off unless set: `sooner` is read, checked and ignored.
-pub const SOONER_ENVIRONMENT: &str = "LAMP_YAWN_SOONER";
-
 /// `LAMP_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
 /// voice's follow-up to a nudge knows what the nudge was about. The voice's
@@ -571,16 +566,6 @@ pub const STOP_KIND_LEAD: &str = "When they name a kind ('stop the water nudge',
 pub const STOP_ABOUT_MOST_BYTES: usize = 512;
 /// The most a `when` may say: `SKILL.md`'s, or a `[stop]`'s (#6218).
 pub const WHEN_MOST_BYTES: usize = 200;
-/// The switch that gives the tools file its `when` lines (#6218): each
-/// tool's short when to call it and when not, which the voice lists in
-/// place of the description. Off unless `on`; off, the file is as before,
-/// byte for byte.
-pub const SUMMARY_ENVIRONMENT: &str = "LAMP_USE_SKILL_SUMMARY";
-/// Whether [`SUMMARY_ENVIRONMENT`]'s value turns the `when` lines on: `on`
-/// only.
-pub fn summary_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// Whether `kind` is a `[stop] kind`: a lowercase letter, then lowercase
 /// letters, digits and single hyphens between them, at most
@@ -3272,7 +3257,7 @@ struct Condition {
     /// The topics that begin its clock again (`broken_by`).
     broken_by: Vec<String>,
     /// Its lower `above`s, each while another topic's field is above a line
-    /// ([`SOONER_ENVIRONMENT`], #6543); empty without `sooner`. Of those
+    /// (#6543); empty without `sooner`. Of those
     /// holding, the lowest wins. Only on an `above` without `for`.
     sooner: Vec<WhileSooner>,
     /// Failing, it drops the skill's kept chances (`drops_kept`, #6543).
@@ -3370,7 +3355,7 @@ pub struct Trigger {
     /// night the lamp rested (#1672): `yields_to`.
     pub yields_to: Option<(String, String)>,
     /// Its shorter `for`s, each while another topic's field is above a line
-    /// ([`SOONER_ENVIRONMENT`], #3709); empty without `sooner`. Of those
+    /// (#3709); empty without `sooner`. Of those
     /// holding, the shortest `for` wins (#6543).
     pub sooner: Vec<Sooner>,
     /// Another trigger of the skill, by name, and how long after its run
@@ -7939,9 +7924,6 @@ pub struct Engine {
     /// With [`REST_THROUGH_SOUNDS_ENVIRONMENT`] on: a `[[while]]`'s
     /// `through` and `broken_by` are kept (#1672).
     rest_through_sounds: bool,
-    /// With [`SOONER_ENVIRONMENT`] on: a trigger's `sooner` is kept (#3709),
-    /// and a `[[while]]`'s (#6543).
-    sooner: bool,
     /// With [`DESK_TIME_ENVIRONMENT`] on: a note's [`SITTING_SLOT`] says the
     /// current sitting (#7694).
     desk_time: bool,
@@ -8260,7 +8242,6 @@ impl Engine {
             dropped: Vec::new(),
             reads: HashMap::new(),
             rest_through_sounds: false,
-            sooner: false,
             desk_time: false,
             lowered: HashMap::new(),
             picked: std::sync::Mutex::default(),
@@ -8286,14 +8267,6 @@ impl Engine {
         self
     }
 
-    /// A trigger's `sooner` shortens its `for` while its field is past its
-    /// line (`LAMP_YAWN_SOONER=on`, #3709), and a `[[while]]`'s lowers its
-    /// `above` (#6543). Without it `sooner` is ignored.
-    pub fn sooner(mut self) -> Self {
-        self.sooner = true;
-        self
-    }
-
     /// A note's [`SITTING_SLOT`] says the current sitting
     /// ([`DESK_TIME_ENVIRONMENT`], #7694). Without it the slot is dropped.
     pub fn telling_the_sitting(mut self) -> Self {
@@ -8307,16 +8280,13 @@ impl Engine {
     /// 7199 lowered to 3599 (sooner humans/doing_more drank_seen above 0)`.
     /// Numbers and the topics and fields only.
     fn note_lowered(&mut self, now_us: u64) {
-        if !self.sooner {
-            return;
-        }
         for skill in &self.skills {
             for (index, condition) in skill.conditions.iter().enumerate() {
                 let Test::Above(field, own) = &condition.test else {
                     continue;
                 };
                 let key = (skill.name.clone(), index);
-                let now = Self::lowered(seen!(self, skill), condition, true, now_us);
+                let now = Self::lowered(seen!(self, skill), condition, now_us);
                 let was = self.lowered.get(&key).copied();
                 let line = match (was, now) {
                     (None, None) => continue,
@@ -10167,16 +10137,12 @@ impl Engine {
 
     /// The `above` a holding `sooner` of `condition` lowers its own to, the
     /// lowest of those holding (#6543), with the one that gives it; none
-    /// while none holds, or with `sooner` (the switch) off.
+    /// while none holds.
     fn lowered<'a>(
         latest: &HashMap<String, (Value, u64, Option<u64>)>,
         condition: &'a Condition,
-        sooner: bool,
         now_us: u64,
     ) -> Option<&'a WhileSooner> {
-        if !sooner {
-            return None;
-        }
         condition
             .sooner
             .iter()
@@ -10193,7 +10159,6 @@ impl Engine {
         latest: &HashMap<String, (Value, u64, Option<u64>)>,
         condition: &Condition,
         since_us: Option<&u64>,
-        sooner: bool,
         now_us: u64,
     ) -> bool {
         // A topic that has said nothing yet: held only when asked to be.
@@ -10204,7 +10169,7 @@ impl Engine {
         if condition.stale_holds && Self::fresh(latest, &condition.topic, now_us).is_none() {
             return true;
         }
-        if let Some(lowered) = Self::lowered(latest, condition, sooner, now_us) {
+        if let Some(lowered) = Self::lowered(latest, condition, now_us) {
             return Self::fresh(latest, &condition.topic, now_us)
                 .is_some_and(|value| condition.holds_on(value, Some(lowered.above)));
         }
@@ -10217,7 +10182,6 @@ impl Engine {
     fn conditions_hold(
         latest: &HashMap<String, (Value, u64, Option<u64>)>,
         holding: &HashMap<(String, usize), u64>,
-        sooner: bool,
         skill: &Skill,
         now_us: u64,
     ) -> bool {
@@ -10233,7 +10197,6 @@ impl Engine {
                     latest,
                     condition,
                     holding.get(&(skill.name.clone(), index)),
-                    sooner,
                     now_us,
                 )
             })
@@ -10246,7 +10209,6 @@ impl Engine {
     fn held_back(
         latest: &HashMap<String, (Value, u64, Option<u64>)>,
         holding: &HashMap<(String, usize), u64>,
-        sooner: bool,
         skill: &Skill,
         now_us: u64,
     ) -> String {
@@ -10280,7 +10242,6 @@ impl Engine {
                     latest,
                     condition,
                     holding.get(&(skill.name.clone(), *index)),
-                    sooner,
                     now_us,
                 )
             });
@@ -10333,7 +10294,6 @@ impl Engine {
     fn unmet(
         latest: &HashMap<String, (Value, u64, Option<u64>)>,
         holding: &HashMap<(String, usize), u64>,
-        sooner: bool,
         skill: &Skill,
         now_us: u64,
     ) -> String {
@@ -10349,16 +10309,12 @@ impl Engine {
                     latest,
                     condition,
                     holding.get(&(skill.name.clone(), *index)),
-                    sooner,
                     now_us,
                 )
             })
             .map_or_else(String::new, |(_, condition)| {
                 // A lowered `above` is the one it wants now (#6543).
-                let shows = match (
-                    &condition.test,
-                    Self::lowered(latest, condition, sooner, now_us),
-                ) {
+                let shows = match (&condition.test, Self::lowered(latest, condition, now_us)) {
                     (Test::Above(field, _), Some(lowered)) => {
                         Test::Above(field.clone(), lowered.above).shows()
                     }
@@ -10446,14 +10402,7 @@ impl Engine {
                 .then_some(None)?,
         };
         let run_item = run.from.as_ref().and_then(|(_, item)| item.as_deref());
-        Self::conditions_hold(
-            seen!(self, skill),
-            &self.holding,
-            self.sooner,
-            skill,
-            now_us,
-        )
-        .then(|| {
+        Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us).then(|| {
             calls_with(
                 seen!(self, skill),
                 &self.picked,
@@ -10479,13 +10428,8 @@ impl Engine {
             {
                 continue;
             }
-            let conditions = Self::conditions_hold(
-                seen!(self, skill),
-                &self.holding,
-                self.sooner,
-                skill,
-                now_us,
-            );
+            let conditions =
+                Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us);
             for (index, trigger) in skill.triggers.iter().enumerate() {
                 if trigger.when == When::Changes
                     && (!conditions
@@ -10845,20 +10789,10 @@ impl Engine {
                     };
                     watch.items = Some(items);
                     for name in came {
-                        if !Self::conditions_hold(
-                            seen!(self, skill),
-                            &self.holding,
-                            self.sooner,
-                            skill,
-                            now_us,
-                        ) {
-                            let unmet = Self::unmet(
-                                seen!(self, skill),
-                                &self.holding,
-                                self.sooner,
-                                skill,
-                                now_us,
-                            );
+                        if !Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us)
+                        {
+                            let unmet =
+                                Self::unmet(seen!(self, skill), &self.holding, skill, now_us);
                             dropped(
                                 &mut self.dropped,
                                 watch,
@@ -10982,23 +10916,11 @@ impl Engine {
                     if kept_past_wait
                         && holds
                         && chooses(skill, &value)
-                        && !Self::conditions_hold(
-                            seen!(self, skill),
-                            &self.holding,
-                            self.sooner,
-                            skill,
-                            now_us,
-                        )
+                        && !Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us)
                     {
                         watch.wait_dropped = watch.waiting_us;
                         let held_by = (!trigger.once_per_day).then(|| {
-                            Self::held_back(
-                                seen!(self, skill),
-                                &self.holding,
-                                self.sooner,
-                                skill,
-                                now_us,
-                            )
+                            Self::held_back(seen!(self, skill), &self.holding, skill, now_us)
                         });
                         runs.push(wait_dropped_run(skill, trigger, held_by));
                     }
@@ -11070,9 +10992,8 @@ impl Engine {
                     .sooner
                     .iter()
                     .filter(|sooner| {
-                        self.sooner
-                            && Self::fresh(seen!(self, skill), &sooner.topic, now_us)
-                                .is_some_and(|value| sooner.test.holds(value))
+                        Self::fresh(seen!(self, skill), &sooner.topic, now_us)
+                            .is_some_and(|value| sooner.test.holds(value))
                     })
                     .map(|sooner| sooner.for_us)
                     .min()
@@ -11408,13 +11329,7 @@ impl Engine {
                 // chance its own conditions hold back would not have spoken
                 // anyway, so it goes on as without the key.
                 if let Some(by) = stood_in
-                    && Self::conditions_hold(
-                        seen!(self, skill),
-                        &self.holding,
-                        self.sooner,
-                        skill,
-                        now_us,
-                    )
+                    && Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us)
                 {
                     if trigger.when != When::Appears {
                         watch.spent = false;
@@ -11635,13 +11550,7 @@ impl Engine {
                     dropped(&mut self.dropped, watch, &skill.name, gate, now_us, || why);
                     continue;
                 }
-                if !Self::conditions_hold(
-                    seen!(self, skill),
-                    &self.holding,
-                    self.sooner,
-                    skill,
-                    now_us,
-                ) {
+                if !Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us) {
                     // Held back by a condition (someone talking): with a
                     // `wait`, the chance is kept while the trigger holds,
                     // and taken at its next message once they hold.
@@ -11655,7 +11564,6 @@ impl Engine {
                                 seen!(self, skill),
                                 condition,
                                 self.holding.get(&(skill.name.clone(), at)),
-                                self.sooner,
                                 now_us,
                             )
                     });
@@ -11665,8 +11573,7 @@ impl Engine {
                         // A chance kept waiting says so, once a hold: a
                         // matured spell waiting out a talk left no line for
                         // up to its whole `wait` (#6592).
-                        let (latest, holding, sooner) =
-                            (seen!(self, skill), &self.holding, self.sooner);
+                        let (latest, holding) = (seen!(self, skill), &self.holding);
                         dropped(
                             &mut self.dropped,
                             watch,
@@ -11677,7 +11584,7 @@ impl Engine {
                                 format!(
                                     "its while did not hold: kept up to {} s for it (held by {})",
                                     trigger.wait_us / 1_000_000,
-                                    Self::held_back(latest, holding, sooner, skill, now_us)
+                                    Self::held_back(latest, holding, skill, now_us)
                                 )
                             },
                         );
@@ -11710,13 +11617,7 @@ impl Engine {
                             self.word_windows.insert(skill.name.clone(), 2);
                         }
                         let held_by = (!trigger.once_per_day).then(|| {
-                            Self::held_back(
-                                seen!(self, skill),
-                                &self.holding,
-                                self.sooner,
-                                skill,
-                                now_us,
-                            )
+                            Self::held_back(seen!(self, skill), &self.holding, skill, now_us)
                         });
                         runs.push(wait_dropped_run(skill, trigger, held_by));
                     }
@@ -11726,13 +11627,7 @@ impl Engine {
                     // which #3007 gives every trigger with a `wait`, not
                     // here: it must not be said twice.
                     if trigger.wait_us == 0 && !(once && trigger.once_per_day) {
-                        let unmet = Self::unmet(
-                            seen!(self, skill),
-                            &self.holding,
-                            self.sooner,
-                            skill,
-                            now_us,
-                        );
+                        let unmet = Self::unmet(seen!(self, skill), &self.holding, skill, now_us);
                         dropped(
                             &mut self.dropped,
                             watch,
@@ -12236,13 +12131,7 @@ impl Engine {
             return Err("Requested audio is disabled or has no spoken context.".into());
         }
         arguments(skill, args)?;
-        if !Self::conditions_hold(
-            seen!(self, skill),
-            &self.holding,
-            self.sooner,
-            skill,
-            now_us,
-        ) {
+        if !Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us) {
             return Err("I can't do that just now.".into());
         }
         let ran = self.tool_ran.get(&skill.name).copied();
@@ -12841,45 +12730,22 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// Each is in the tools' names' order, whatever order `skills` is in, so
 /// the voice's cut past its bound, the last first, is by name.
 pub fn tools_file(skills: &[Skill]) -> Value {
-    tools_file_summary(
-        skills,
-        requested_audio::from_environment(),
-        watch::words_v2(std::env::var(watch::WORDS_ENVIRONMENT).ok().as_deref()),
-        summary_on(std::env::var(SUMMARY_ENVIRONMENT).ok().as_deref()),
-    )
+    tools_file_with_requested_audio(skills, requested_audio::from_environment())
 }
 
-/// Explicit switch form, including deterministic tests. Package validation
-/// uses the loader and does not grant execution or advertisement.
+/// [`tools_file`] with requested audio said by the caller, for
+/// deterministic tests. Package validation uses the loader and does not
+/// grant execution or advertisement.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
-pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value {
-    tools_file_with(skills, enabled, false)
-}
-
-/// [`tools_file_with_requested_audio`] with guard mode's words too:
-/// `guard_words_v2` gives `keep_watch` [`watch::WORDS_V2_DESCRIPTION`] and
-/// [`watch::WORDS_V2_TURN`] in place of its `SKILL.md` description and its
-/// `[choice]` `about` (#2827, `LAMP_GUARD_WORDS_V2`); off, every tool is
-/// as its skill says, byte for byte.
-pub fn tools_file_with(skills: &[Skill], enabled: bool, guard_words_v2: bool) -> Value {
-    tools_file_summary(skills, enabled, guard_words_v2, false)
-}
-
-/// [`tools_file_with`] with the `when` lines too (#6218,
-/// [`SUMMARY_ENVIRONMENT`]): with `summary`, `"when"` maps each tool in the
-/// file that has one to it, a skill's tool to its `SKILL.md`'s, a `[stop]`
+/// Guard mode's `keep_watch` is described by [`watch::WORDS_V2_DESCRIPTION`]
+/// and [`watch::WORDS_V2_TURN`] (#2827). `"when"` maps each tool that has
+/// one to it (#6218): a skill's tool to its `SKILL.md`'s, a `[stop]`
 /// function to the `[stop]` `when` of the skill it was taken from (the
 /// first in order, as its `about`), and `stay_plugged_in` to
-/// [`unplug::STAY_WHEN`]. No tool with one, or `summary` off, and there is
-/// no `"when"`: the file is as [`tools_file_with`] made it before.
-pub fn tools_file_summary(
-    skills: &[Skill],
-    enabled: bool,
-    guard_words_v2: bool,
-    summary: bool,
-) -> Value {
+/// [`unplug::STAY_WHEN`]; no tool with one, and there is no `"when"`.
+pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value {
     let mut whens = serde_json::Map::new();
     let mut asks = serde_json::Map::new();
     let mut made_asks = serde_json::Map::new();
@@ -12912,7 +12778,7 @@ pub fn tools_file_summary(
                     json!({"note": note, "walk": search.walk, "looked": search.looked, "default": default}),
                 );
             }
-            let reworded = guard_words_v2 && skill.name == watch::GUARD;
+            let reworded = skill.name == watch::GUARD;
             let description = if reworded {
                 watch::WORDS_V2_DESCRIPTION
             } else {
@@ -13159,7 +13025,7 @@ pub fn tools_file_summary(
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
     }
-    if summary && !whens.is_empty() {
+    if !whens.is_empty() {
         // By name, as the tools are.
         file["when"] = json!(whens.into_iter().collect::<BTreeMap<_, _>>());
     }
@@ -13455,7 +13321,7 @@ pub struct KnownAt {
 /// it as it goes. Its mark is `light`, the mark given back `ends`, a text
 /// `text`, a turn of the head `body.gaze` and its words aloud `say`. With
 /// `clock`, the case's first message is at that local time. Arrivals by
-/// sound are taken, as the program takes them with `LAMP_GUARD_SOUNDS=on`.
+/// sound are taken, as the program takes them.
 pub fn replay_watch(
     dir: &Path,
     recording: &Path,

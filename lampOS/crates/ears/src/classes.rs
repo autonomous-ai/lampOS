@@ -510,7 +510,7 @@ impl Model {
             // dropped (the owner, 21 Oct); kept, it is one more sigmoid.
             laughter: sigmoid(logits[LAUGHTER]),
             // Guard mode's arrivals by sound (#2562), read only with
-            // LAMP_GUARD_SOUNDS=on in lamp-skills.
+            // lamp-skills' guard mode.
             door: door(logits),
             footsteps: sigmoid(logits[FOOTSTEPS]),
         })

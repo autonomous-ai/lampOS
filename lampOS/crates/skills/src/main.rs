@@ -758,7 +758,7 @@ fn say_dropped(engine: &mut Engine) {
     }
 }
 
-/// What `lamp/did` is told (#7757, `LAMP_DID_PUBLISH`): the facts runs fired
+/// What `lamp/did` is told (#7757): the facts runs fired
 /// on and the runs under way, kept by the one thread that publishes events,
 /// and where the dids go. With the switch off `out` is none and nothing is
 /// kept. A publish is never waited on.
@@ -1294,19 +1294,6 @@ fn serve(
         );
         engine = engine.resting_through_sounds();
     }
-    // A trigger's sooner brings it forward, only with LAMP_YAWN_SOONER=on
-    // (#3709: a yawn in the sitting, Stretch break at 30 minutes, not 50).
-    if watch::switched_on(
-        std::env::var(lamp_skills::SOONER_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ) {
-        eprintln!(
-            "lamp-skills: a trigger's sooner shortens its for ({})",
-            lamp_skills::SOONER_ENVIRONMENT
-        );
-        engine = engine.sooner();
-    }
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
@@ -1354,18 +1341,13 @@ fn serve(
         }
     }
     // A made skill's read told once that its service isn't linked (#5288's
-    // fallback, `LAMP_SKILL_LINK_NOTE=on`): kept in the state folder, so a
-    // restart never tells it again. Nowhere to keep it, nothing is told.
-    if lamp_skills::service_read::link_note_on() {
-        match &options.state {
-            Some(state) => {
-                let _ = LINK_NOTED.set(state.join(lamp_skills::service_read::LINK_NOTED_FILE));
-            }
-            None => eprintln!(
-                "lamp-skills: {} is on without --state-dir, so a read not linked is not told",
-                lamp_skills::service_read::LINK_NOTE_ENVIRONMENT
-            ),
+    // fallback): kept in the state folder, so a restart never tells it
+    // again. Nowhere to keep it, nothing is told.
+    match &options.state {
+        Some(state) => {
+            let _ = LINK_NOTED.set(state.join(lamp_skills::service_read::LINK_NOTED_FILE));
         }
+        None => eprintln!("lamp-skills: no --state-dir, so a read not linked is not told"),
     }
     if let Some(state) = &options.state {
         match engine.keep_off_in(state) {
@@ -1508,13 +1490,10 @@ fn serve(
         }),
         looks: RefCell::new(HashMap::new()),
         watching: RefCell::new(Watching {
-            // Arrivals by sound only with LAMP_GUARD_SOUNDS=on (#2562), and
-            // names only with LAMP_GUARD_NAMES=on: those the eyes'
-            // `tellable` says said yes, read as each text goes.
-            watches: Watches::hearing(watch::switched_on(
-                std::env::var(watch::SOUNDS_ENVIRONMENT).ok().as_deref(),
-            ))
-            .naming(guard_tellable(options.known_file.as_deref())),
+            // Arrivals by sound too (#2562), and names only with
+            // LAMP_GUARD_NAMES=on: those the eyes' `tellable` says said yes,
+            // read as each text goes.
+            watches: Watches::hearing(true).naming(guard_tellable(options.known_file.as_deref())),
             marks: HashMap::new(),
             texts: None,
             known_file: options.known_file.clone(),
@@ -1552,9 +1531,9 @@ fn serve(
     // One run a skill at a time: what is under way, by skill, and the runs
     // of a list's items waiting their turn.
     let mut runs = Runs::default();
-    // `LAMP_DID_PUBLISH=on` (#7757): every run that does something outward is
-    // told on lamp/did with the facts it fired on; off, nothing is declared.
-    if lamp_skills::did::on() {
+    // Every run that does something outward is told on lamp/did with the
+    // facts it fired on (#7757).
+    {
         let out = bus
             .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
             .inspect_err(|error| eprintln!("lamp-skills: lamp/did not declared: {error}"))
@@ -1892,22 +1871,10 @@ fn serve(
                 if let Some(tools) = tools {
                     write_tools(tools, &engine);
                 }
-                // The ears' room sounds for a watch only with
-                // LAMP_GUARD_SOUNDS=on (#2562): nothing is listened to for
-                // it without, unless another skill reads them.
-                let sounds = runner.watching.borrow().watches.sounds
-                    || engine.skills().iter().any(|skill| {
-                        skill.watch.is_none()
-                            && skill
-                                .reads()
-                                .iter()
-                                .any(|(topic, _)| topic == watch::SOUNDS)
-                    });
                 let topics: Vec<_> = engine
                     .topics()
                     .into_iter()
                     .filter(|topic| topic != lamp_skills::LOCAL_CLOCK_TOPIC)
-                    .filter(|topic| sounds || topic != watch::SOUNDS)
                     .collect();
                 subscribers
                     .retain(|subscriber| topics.iter().any(|topic| topic == subscriber.topic()));
@@ -4663,7 +4630,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
     // Only for a request this process made: a repeated call keeps its timer.
     if since == began {
         let (sockets, bus, request) = (sockets.clone(), bus.clone(), request.clone());
-        let minutes = unplug::stay_minutes(std::env::var(unplug::STAY_ENVIRONMENT).ok().as_deref());
+        let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
@@ -6372,7 +6339,7 @@ const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
 static READ_DAYS: Mutex<std::collections::BTreeMap<String, i64>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// With `LAMP_SKILL_LINK_NOTE=on` and a `--state-dir`: the file that keeps
+/// With a `--state-dir`: the file that keeps
 /// the skills told their service isn't linked
 /// (`lamp_skills::service_read::LINK_NOTED_FILE`).
 static LINK_NOTED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();

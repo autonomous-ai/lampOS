@@ -11,10 +11,7 @@ use std::path::Path;
 /// Crates that may name the topic or the type, and why.
 const MAY_NAME_IT: &[(&str, &str)] = &[
     ("msgs", "the type and its topic"),
-    (
-        "skills",
-        "tells each outward run it makes (LAMP_DID_PUBLISH)",
-    ),
+    ("skills", "tells each outward run it makes"),
     (
         "body",
         "tells what the body chooses to do, once it ends (LAMP_DID_BODY)",
