@@ -868,6 +868,42 @@ pub const LINE_AFTER_US: u64 = 2_500_000;
 /// hearing is ruled without it.
 pub const SEGMENT_WAIT: std::time::Duration = std::time::Duration::from_millis(3_000);
 
+/// How much longer a read past [`SEGMENT_WAIT`] is still listened for, only
+/// to say in the journal how long it took and what class it came back as
+/// ([`read_timed`]): it is ruled late all the same, and nothing more of its
+/// sound is sent. Why (#9697, 11 Dec): 2 of 80 reads on lamp-dbda's DAY yw
+/// and Thursday's w and w2 were late, one of them a call missed (yw play
+/// 391, 0.939), and no kept line said how late, or what they said, so
+/// whether a longer wait would hear such a call can't be read.
+pub const LATE_READ_MEASURED_FOR: std::time::Duration = std::time::Duration::from_millis(7_000);
+
+/// The journal's line for a second read of `request`'s line: how it ended
+/// and how many ms after it was asked for; for a late one, also how it
+/// ended after the wait, measured only ([`LATE_READ_MEASURED_FOR`]). Its
+/// class and word count only, never a word.
+pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
+    let how = match read {
+        Read::Back(opening) => format!(
+            "back class={} words={}",
+            opening.class.as_str(),
+            opening.words
+        ),
+        Read::Failed => "failed".to_owned(),
+        Read::None => "given up".to_owned(),
+        Read::Late => "not back".to_owned(),
+    };
+    if late {
+        format!(
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only ({ENVIRONMENT})",
+            SEGMENT_WAIT.as_millis()
+        )
+    } else {
+        format!(
+            "lamp-voice second: request {request}: name words second read: {how} at {ms} ms ({ENVIRONMENT})"
+        )
+    }
+}
+
 /// The most of a turn's sound kept for a wake segment: 5 s.
 const SOUND_KEPT: usize = 16_000 * 5;
 /// A wake segment with less sound than this is not read: 0.6 s.
@@ -2792,6 +2828,33 @@ mod tests {
             Ok(Path::Segment)
         );
         assert_eq!(decided_by_the_line(0.95, Some(&long), &bars), None);
+    }
+
+    /// #9697, 11 Dec: each second read is said with how it ended and when,
+    /// classes and counts only; a late one also with what came after the
+    /// wait, measured only.
+    #[test]
+    fn a_second_read_is_said_with_its_time_and_class_never_a_word() {
+        let back = Read::Back(opening("Hey Lamp, what time is it?"));
+        assert_eq!(
+            read_timed(7, &back, 812, false),
+            "lamp-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms (LAMP_NAME_WORDS)"
+        );
+        assert_eq!(
+            read_timed(7, &back, 4_210, true),
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only (LAMP_NAME_WORDS)"
+        );
+        for (read, said) in [
+            (Read::Failed, "failed"),
+            (Read::None, "given up"),
+            (Read::Late, "not back"),
+        ] {
+            assert!(
+                read_timed(7, &read, 10_000, true).contains(&format!("then {said} at 10000 ms")),
+                "{said}"
+            );
+        }
+        assert!(!read_timed(7, &back, 812, false).contains("Lamp,"));
     }
 
     /// #9697: a greeting and another name in the line's own words is a call

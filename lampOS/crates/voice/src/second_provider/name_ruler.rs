@@ -18,7 +18,7 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, anchored_line,
-    decide_more, more_shadowed, opening, ruled, ruled_late, waits_for_no_late_read,
+    decide_more, more_shadowed, opening, read_timed, ruled, ruled_late, waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -237,18 +237,33 @@ impl Ruler {
             let task = tokio::spawn({
                 let live = Arc::clone(&live);
                 async move {
-                    let read = tokio::time::timeout(
-                        super::name_rule::SEGMENT_WAIT,
-                        second_read(listening, sound, &live),
-                    )
-                    .await
-                    .unwrap_or(Read::Late);
+                    let asked = tokio::time::Instant::now();
+                    let ms = || u64::try_from(asked.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let mut reading = Box::pin(second_read(listening, sound, &live));
+                    let read = tokio::time::timeout(super::name_rule::SEGMENT_WAIT, &mut reading)
+                        .await
+                        .unwrap_or(Read::Late);
                     // An ended read's result is no evidence: `back` takes
                     // only a read still out, and ending it gave it up.
                     kept.ruled
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .back(segment, read);
+                    if read != Read::Late {
+                        eprintln!("{}", read_timed(request, &read, ms(), false));
+                        return;
+                    }
+                    // Late: ruled so above. It sends no more sound: marked
+                    // ended here, a read still sending gives up at its next
+                    // block ("given up"); one whose sound all went is still
+                    // listened for, only to say how late and as what, and
+                    // its result changes nothing. Its turn ending aborts it.
+                    *live.lock().unwrap_or_else(|e| e.into_inner()) = false;
+                    let then =
+                        tokio::time::timeout(super::name_rule::LATE_READ_MEASURED_FOR, reading)
+                            .await
+                            .unwrap_or(Read::Late);
+                    eprintln!("{}", read_timed(request, &then, ms(), true));
                 }
             })
             .abort_handle();
@@ -855,6 +870,36 @@ mod tests {
             ruler.rule(7, 10_000_000),
             Some((0.95, Err(Refused::NoPath)))
         );
+    }
+
+    /// A read that answers 4 s after it was asked for, past the 3 s wait:
+    /// ruled late and no call, and what it then says changes nothing; it is
+    /// only measured (#9697, 11 Dec).
+    #[tokio::test(start_paused = true)]
+    async fn a_read_back_after_its_wait_is_still_late_and_only_measured() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        line(
+            &ruler,
+            fake(Some("Hey Lamp"), 4_000, &taken),
+            0.95,
+            "What time is it?",
+        );
+        ruler.settle(7, 10_000_000).await;
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        let sent = taken.lock().unwrap().iter().sum::<usize>();
+        // Past the wait, and past when its words came: still late, and no
+        // more of its sound was sent.
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        assert_eq!(ruler.missed(), (1, 0));
+        assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), sent);
     }
 
     /// A stream that cannot be opened: no wait, no call, counted failed.
