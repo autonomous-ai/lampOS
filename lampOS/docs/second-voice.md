@@ -8522,12 +8522,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`look_told::CANT_TELL_NOTE_TOLD`). A worded line that carries a parked look's still
   (`LAMP_LOOK_CARRIES_STILL`) carries the same note, after the look's notes and before the carry
   note (`second_provider::carry_note`). Offline on 28 of lamp-6baf's 8 Dec stills (56 answers a
-  variant): confidently wrong 8 to 3 of 38, plain wrong 6 to 10, correct 23 to 22 (switches.md).
-  That first wording still named 5 of 75 confidently wrong on lamp-6baf's 9 Dec 19:31 run, from
-  close-ups and moiré; this one, replayed on the 165 stills of the 07:17 and 19:31 runs, took
-  confidently wrong from 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct from 87.0 % to
-  88.7 %, plain (hedged) wrong from 5 to 9, and on can't-tell scenes confidently wrong from 4 to
-  2 of 44 (the vision evals' `look-confident-20261209`). When point-light is offered in the same
+  variant), the first wording against no note: confidently wrong 8 to 3 of 38, plain wrong 6 to
+  10 of 38, correct 23 to 22 of 38 (the vision evals' `look-models-20261208`). That first wording
+  still named 5 of 75 confidently wrong on lamp-6baf's 9 Dec 19:31 run, from close-ups and moiré;
+  this one, replayed on the 165 stills of the 07:17 and 19:31 runs, 2 answers each, took
+  confidently wrong from 11 to 9 of 284 look answers (3.9 % to 3.2 %), correct from 247 to 252 of
+  284 (87.0 % to 88.7 %), plain (hedged) wrong from 5 to 9 of 284, and on can't-tell scenes
+  confidently wrong from 4 to 2 of 44 (the vision evals' `look-confident-20261209`). Each figure is
+  recounted, with its source files, in
+  [verification/look-cant-tell-20261211](verification/look-cant-tell-20261211/README.md). When point-light is offered in the same
   round (installed and on, its `point_light` or `use_skill` naming it),
   the look's description ends "Never to put your light on a thing they
   name, as in "point the light at my book": that is point_light's."
@@ -8903,10 +8906,12 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the tell still goes out for a line just retired and the coordinator
   takes it (`look_carried` says `in_hand`). A carry of a look the
   coordinator no longer holds, or from a line never told it, changes
-  nothing and is said (`look_carry_unheld`). Replayed on the 7 Dec run, 12 of 12 such answers
-  were right against 0 of 12, and "never mind…" and "Stop, forget it." were
-  heeded 3 times of 4 each, both with the still sent; a stop now sends
-  none. `LAMP_SECOND_SKILL_LOOK`
+  nothing and is said (`look_carry_unheld`). Replayed on the 7 Dec run with the 8 Dec carry
+  note, 12 of 12 such answers were right against 0 of 12 (3 scenes × 4 runs), and "never
+  mind…" and "Stop, forget it." were heeded 3 of 4 each, both with the still sent; a stop now
+  sends none. With the shipped `CARRY_NOTE` the same room lines answered the look 24 of 24
+  ([verification/look-carries-still-20261211](verification/look-carries-still-20261211/README.md)).
+  `LAMP_SECOND_SKILL_LOOK`
   works only with a full look; without one it says so at the start and
   does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
