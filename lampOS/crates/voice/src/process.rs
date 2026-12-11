@@ -3897,6 +3897,7 @@ fn second_route_worker_environment(
         crate::remember::FORGET_ASKED_ENVIRONMENT,
         crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
         crate::second_provider::CUE_AFTER_ENVIRONMENT,
+        crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
         crate::second_provider::LOOK_NOTE_ENVIRONMENT,
         crate::second_provider::LOOK_WALK_ENVIRONMENT,
         // A look is told what was asked and told of it, and kept with its
@@ -4322,6 +4323,7 @@ mod tests {
             crate::same_voice::CALLER_ONLY_ENVIRONMENT,
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CUE_AFTER_ENVIRONMENT,
+            crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
@@ -5879,6 +5881,7 @@ mod tests {
                     || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CUE_AFTER_ENVIRONMENT
+                    || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
@@ -6277,6 +6280,7 @@ mod tests {
                     "LAMP_SECOND_CHAT_GZIP=on",
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
+                    "LAMP_SECOND_CHAT_WAIT_LONGER=on",
                     "LAMP_SECOND_CHAT_WARM=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
                     "LAMP_SECOND_CUE_AFTER_MS=on",
