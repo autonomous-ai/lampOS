@@ -59,6 +59,35 @@ struct Kept {
     /// A late hearing is ruled too, or ruled and only said
     /// (`LAMP_NAME_WORDS_LATE`): 0 off, 1 shadow, 2 on.
     late: AtomicU8,
+    /// The line whose rule waits on its second read now ([`Ruler::settle`]).
+    waiting: Mutex<Option<Waiting>>,
+    /// A line given up for a newer one while its rule waited, whose rule
+    /// finishes on its own ([`Ruler::turn_dropped`]).
+    finishing: Mutex<Option<u64>>,
+    /// Calls such lines made, for the line after them
+    /// ([`Ruler::take_dropped`]): when each line began, and its score. The
+    /// newest [`DROPPED_KEPT`].
+    dropped: Mutex<Vec<(u64, f32)>>,
+}
+
+/// A line whose rule waits on its second read: its request, when it began,
+/// and what its own words open with, kept here since a newer line's words
+/// take [`Kept::line`]'s place.
+#[derive(Clone, Copy, Debug)]
+struct Waiting {
+    request: u64,
+    began_us: u64,
+    line: Option<Opening>,
+}
+
+/// How many calls of lines given up while their rule waited are kept for
+/// the line after them: a line takes them at its judgement, so more than a
+/// few is lines no judgement read.
+const DROPPED_KEPT: usize = 8;
+
+/// `mutex`'s value, also after a panic elsewhere held it.
+fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A second read that was sent: whose turn it is, whether it may still
@@ -83,6 +112,9 @@ pub struct Ruler {
     kept: Arc<Kept>,
     stop: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
+    /// False for the view a dropped line's rule finishes on
+    /// ([`Self::turn_dropped`]): its end retires nothing.
+    owns: bool,
 }
 
 impl Ruler {
@@ -124,9 +156,13 @@ impl Ruler {
                 jobs: Mutex::new(Vec::new()),
                 private: AtomicBool::new(false),
                 late: AtomicU8::new(0),
+                waiting: Mutex::new(None),
+                finishing: Mutex::new(None),
+                dropped: Mutex::new(Vec::new()),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             reader: None,
+            owns: true,
         }
     }
 
@@ -227,24 +263,110 @@ impl Ruler {
 
     /// The turns through `through` are over or were stopped: their kept
     /// sound goes, and each second read of theirs ends here, sending
-    /// nothing more.
+    /// nothing more. A line given up while its rule waited
+    /// ([`Self::turn_dropped`]) through `through` makes no call either.
     pub fn retire(&self, through: u64) {
-        self.ruled().retire(through);
-        self.kept
-            .jobs
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|job| {
-                if job.request <= through {
-                    job.end();
-                }
-                job.request > through && !job.task.is_finished()
+        held(&self.kept.waiting).take_if(|waiting| waiting.request <= through);
+        held(&self.kept.finishing).take_if(|request| *request <= through);
+        self.end_through(through, None);
+    }
+
+    /// A newer line took the turns through `through` over (its start, or
+    /// its authority): as [`Self::retire`], but a line whose rule waits on
+    /// its read keeps it, for its turn may be dropped next and its rule
+    /// finish on its own ([`Self::turn_dropped`]), and so does a line whose
+    /// rule is finishing.
+    pub fn retire_for_a_newer_line(&self, through: u64) {
+        let keep = held(&self.kept.finishing)
+            .filter(|request| *request <= through)
+            .or_else(|| {
+                held(&self.kept.waiting)
+                    .map(|waiting| waiting.request)
+                    .filter(|request| *request <= through)
             });
+        self.end_through(through, keep);
+    }
+
+    /// `request`'s turn is dropped: given up for a newer line, or after a
+    /// stop, which retired it first ([`Self::retire`]). Given up while its
+    /// rule waited on its second read (#9697, the busy room's requests 103
+    /// and 158 on 11 Dec: the next line began about a second into the wait,
+    /// and the line was never ruled), its rule finishes here on its own,
+    /// bounded by the same wait, and a call it makes is kept for the line
+    /// after it ([`Self::take_dropped`]). Otherwise, as
+    /// [`Self::retire_for_a_newer_line`].
+    pub fn turn_dropped(&self, request: u64) {
+        let waiting = held(&self.kept.waiting).take_if(|waiting| waiting.request == request);
+        let runtime = tokio::runtime::Handle::try_current();
+        match (waiting, runtime) {
+            (Some(waiting), Ok(runtime)) if !self.kept.private.load(Ordering::SeqCst) => {
+                *held(&self.kept.finishing) = Some(request);
+                self.end_through(request, Some(request));
+                let view = Self {
+                    kept: Arc::clone(&self.kept),
+                    stop: Arc::clone(&self.stop),
+                    reader: None,
+                    owns: false,
+                };
+                runtime.spawn(async move { view.finish(waiting).await });
+            }
+            _ => self.retire_for_a_newer_line(request),
+        }
+    }
+
+    /// A dropped line's rule, finished: it waits as its turn would have,
+    /// rules, and keeps a call for the next line unless a stop, a mute or
+    /// a privacy change retired it meanwhile. Then its read ends.
+    async fn finish(&self, waiting: Waiting) {
+        let Waiting {
+            request,
+            began_us,
+            line,
+        } = waiting;
+        self.settle_on(request, began_us, line).await;
+        let ruling = self.rule_on(request, began_us, line);
+        let still = held(&self.kept.finishing)
+            .take_if(|finishing| *finishing == request)
+            .is_some();
+        let call = ruling
+            .and_then(|(score, ruling)| ruling.ok().map(|path| (score, path)))
+            .filter(|_| still);
+        eprintln!("{}", given_up_ruled(request, call, still));
+        if let Some((score, _)) = call {
+            let mut dropped = held(&self.kept.dropped);
+            dropped.push((began_us, score));
+            let over = dropped.len().saturating_sub(DROPPED_KEPT);
+            dropped.drain(..over);
+        }
+        self.end_through(request, None);
+    }
+
+    /// Calls of lines given up while their rule waited, not yet taken:
+    /// when each line began, by this process's clock, and its score. The
+    /// next line's judgement places each as a call no line took
+    /// (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`).
+    pub fn take_dropped(&self) -> Vec<(u64, f32)> {
+        std::mem::take(&mut *held(&self.kept.dropped))
+    }
+
+    /// The turns through `through` but `keep` are retired: their sound and
+    /// reads end.
+    fn end_through(&self, through: u64, keep: Option<u64>) {
+        self.ruled().retire_but(through, keep);
+        held(&self.kept.jobs).retain(|job| {
+            let ends = job.request <= through && Some(job.request) != keep;
+            if ends {
+                job.end();
+            }
+            !ends && !job.task.is_finished()
+        });
     }
 
     /// Every turn so far, as [`Self::retire`]: a mute, a privacy change or
     /// the voice's end.
     fn retire_all(&self) {
+        held(&self.kept.waiting).take();
+        held(&self.kept.finishing).take();
         self.ruled().retire_all();
         for job in self
             .kept
@@ -288,6 +410,17 @@ impl Ruler {
     /// ([`super::name_rule::decided_by_the_line`]).
     pub async fn settle(&self, request: u64, began_us: u64) {
         let line = self.line(request);
+        *held(&self.kept.waiting) = Some(Waiting {
+            request,
+            began_us,
+            line,
+        });
+        self.settle_on(request, began_us, line).await;
+        held(&self.kept.waiting).take_if(|waiting| waiting.request == request);
+    }
+
+    /// [`Self::settle`] with `request`'s own words' opening as `line`.
+    async fn settle_on(&self, request: u64, began_us: u64, line: Option<Opening>) {
         loop {
             // The lock is let go before the wait.
             let until = self
@@ -337,7 +470,16 @@ impl Ruler {
     /// lamp-name gave no step in the line's window and, with
     /// `LAMP_NAME_WORDS_LATE`, the line has no late hearing either.
     pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
-        let line = self.line(request);
+        self.rule_on(request, began_us, self.line(request))
+    }
+
+    /// [`Self::rule`] with `request`'s own words' opening as `line`.
+    fn rule_on(
+        &self,
+        request: u64,
+        began_us: u64,
+        line: Option<Opening>,
+    ) -> Option<(f32, Result<Path, Refused>)> {
         // Sure hearings since the last line that fell in no line: the voice
         // took none for them, and no hearing opens a call without one.
         let no_line = self.ruled().no_line(began_us);
@@ -448,6 +590,9 @@ impl Ruler {
 
 impl Drop for Ruler {
     fn drop(&mut self) {
+        if !self.owns {
+            return;
+        }
         // No second read outlives the voice.
         self.retire_all();
         self.stop.store(true, Ordering::Relaxed);
@@ -494,6 +639,23 @@ async fn second_read(listening: Listening, sound: Vec<i16>, live: &Mutex<bool>) 
 
 /// The reader: each step as it comes, dated by this process's clock, until
 /// `stop`. A bus that fails is said once and tried again.
+/// The journal's line for a line given up for a newer one while its rule
+/// waited ([`Ruler::turn_dropped`]): what its finished rule made of it, in
+/// codes and a score only.
+fn given_up_ruled(request: u64, call: Option<(f32, Path)>, still: bool) -> String {
+    let ruled = match call {
+        Some((score, path)) => format!(
+            "a call path={} score={score:.3}, kept for the line after it",
+            path.as_str()
+        ),
+        None if still => "no call".to_owned(),
+        None => "retired meanwhile, no call kept".to_owned(),
+    };
+    format!(
+        "lamp-voice second: request {request}: name words: given up for a newer line while its rule waited: {ruled} ({ENVIRONMENT})"
+    )
+}
+
 fn read(mut steps: lamp_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
     let mut failing = false;
     while !stop.load(Ordering::Relaxed) {
@@ -852,6 +1014,91 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// #9697 (the busy room on 11 Dec, requests 103 and 158): a line whose
+    /// rule waits on its segment's read, given up for a newer line about a
+    /// second in, its turn dropped. Its rule finishes on its own when the
+    /// read is back, and its call is kept, once, for the line after it.
+    #[tokio::test(start_paused = true)]
+    async fn a_line_given_up_while_its_rule_waits_is_ruled_and_its_call_kept_for_the_next() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
+        line(
+            &ruler,
+            fake(Some("Hey Lamp."), 1_000, &taken),
+            0.62,
+            "Halem, what time is it?",
+        );
+        let settling = tokio::spawn({
+            let ruler = Arc::clone(&ruler);
+            async move { ruler.settle(7, 10_000_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // The next line begins: the turn before it is retired for it, then
+        // dropped, its task with it.
+        ruler.retire_for_a_newer_line(7);
+        settling.abort();
+        ruler.turn_dropped(7);
+        assert!(ruler.take_dropped().is_empty());
+        tokio::time::sleep(Duration::from_millis(1_000)).await;
+        assert_eq!(ruler.take_dropped(), vec![(10_000_000, 0.62)]);
+        assert!(ruler.take_dropped().is_empty());
+        assert_eq!(ruler.missed(), (0, 0));
+    }
+
+    /// A stop, a mute or a privacy change while a given-up line's rule
+    /// finishes retires it: its read ends, and no call is kept.
+    #[tokio::test(start_paused = true)]
+    async fn a_given_up_line_stopped_while_its_rule_finishes_keeps_no_call() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
+        line(
+            &ruler,
+            fake(Some("Hey Lamp."), 1_000, &taken),
+            0.62,
+            "Halem, what time is it?",
+        );
+        let settling = tokio::spawn({
+            let ruler = Arc::clone(&ruler);
+            async move { ruler.settle(7, 10_000_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        ruler.retire_for_a_newer_line(7);
+        settling.abort();
+        ruler.turn_dropped(7);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        ruler.retire(8);
+        tokio::time::sleep(Duration::from_millis(1_000)).await;
+        assert!(ruler.take_dropped().is_empty());
+    }
+
+    /// A newer line's start keeps the read of a line whose rule waits: a
+    /// turn kept running (for a coming name) rules on it itself, as before,
+    /// and nothing is kept for the next line. A turn dropped with its rule
+    /// done already leaves nothing to finish.
+    #[tokio::test(start_paused = true)]
+    async fn a_newer_lines_start_leaves_a_waiting_lines_read_to_its_own_rule() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Arc::new(Ruler::unread(Bars::FROZEN));
+        line(
+            &ruler,
+            fake(Some("Hey Lamp."), 1_000, &taken),
+            0.62,
+            "Halem, what time is it?",
+        );
+        let settling = tokio::spawn({
+            let ruler = Arc::clone(&ruler);
+            async move { ruler.settle(7, 10_000_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        ruler.retire_for_a_newer_line(7);
+        settling.await.unwrap();
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.62, Ok(Path::Segment))));
+        ruler.turn_dropped(7);
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        assert!(ruler.take_dropped().is_empty());
+        assert_eq!(ruler.missed(), (0, 0));
     }
 
     /// A read's own turn retired takes it; an older turn retired does not.
