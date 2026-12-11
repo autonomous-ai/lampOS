@@ -3,8 +3,8 @@
 **Built, on in the product.** The tools file (#8491, 6aff726a6b), the call to the app's
 socket, `app.call` and `app.answer` (#8496, b936da4015), the timeout and
 `app.call.stopped` (#8511, f6e2596e05) and the voice's side (fd4dc6fdd3) are
-in the code. `LAMP_APP_TOOLS` is on in the product units (`lamp-voice`,
-`lamp-control`, `lamp-apps-manage@`; #8386's switch-on). It began as the design asked for on #8386
+in the code. The voice's side is always on; `LAMP_APP_TOOLS` stays a switch of
+`lamp-control` and `lamp-apps-manage@`, on in their product units (#8386's switch-on). It began as the design asked for on #8386
 (the first builder's 18:14 GMT+7, 23 Nov 2026), for Heron (the voice and
 safety), Eighth (lamp-control) and Migrate (the SDK). Where this page and the
 code differ, the code is the truth. Not built yet: the per-app rate of 20 calls
@@ -74,8 +74,7 @@ Two fixes were agreed on #8386 the same evening:
 - **An app running now is already offered to the model** on the second
   route: `start_app(app, trigger)`, declared at each request from the running
   apps, with only checked names and trigger words in quotes
-  ([second-voice.md](second-voice.md), and `LAMP_APP_TRIGGERS` in
-  [switches.md](switches.md)). It is refused in a care turn, for a line let
+  ([second-voice.md](second-voice.md); always on). It is refused in a care turn, for a line let
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
 - **The voice and lamp-control already talk about apps on the bus:**
@@ -164,8 +163,8 @@ runs the same ones, and the voice runs the link's own again at each read):
 
 ## The voice: a section of their own, beside the skills'
 
-Heron's part. Behind a new switch, `LAMP_APP_TOOLS` (lamp-voice and
-lamp-control, `on` only, off unless set, inside `LAMP_STORE_APPS`; it is in
+Heron's part. Always on in the voice. lamp-control's side stays behind
+`LAMP_APP_TOOLS` (`on` only, off unless set, inside `LAMP_STORE_APPS`; it is in
 `docs/switches.md` and the census tests; on in the product units, #8386's switch-on).
 
 **The second route only, in the first build** (Heron's answer, 18:23 on

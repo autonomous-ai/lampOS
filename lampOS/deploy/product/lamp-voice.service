@@ -253,8 +253,6 @@ Environment=LAMP_TIME_PLACES=on
 # Tell the time only once the kernel says the clock is set: no battery clock (#811, #830).
 Environment=LAMP_KERNEL_CLOCK=on
 Environment=LAMP_SESSION_FACT=on
-# Switched on lamp-4ace 16-17 Oct (#1238's census, install.md); not here: lamp-4ace's and the office's own, flags the product doesn't pass (#1332).
-Environment=LAMP_TOOL_LEAD_IN=on
 Environment=LAMP_WAIT_KEEPS_ANSWER=on
 # A heard request answered only "One moment." or "Let me check." with nothing called is asked once to go on
 # (holding-answer.md, #4711), on Live and the second route alike: the coordinator passes `--holding-answer` to its
@@ -351,27 +349,14 @@ Environment=LAMP_ONE_AS_LAMP=on
 Environment=LAMP_FIRST_WORDS=kept
 # LAMP_SOFT_START: its why and rules are its row in docs/switches.md (#3411).
 Environment=LAMP_SOFT_START=on
-Environment=LAMP_TASKS_ASKED=on
-Environment=LAMP_TASKS_WHO=on
-# Work goes only to the agent named: one named who isn't set up is said so, never given to another (#1722; the
-# 27 Oct demo, where "have Hermes do it" went to Claude Code unsaid, #3504). Checked on lamp-75c9 on 22 Oct.
-Environment=LAMP_TASKS_NAMED_ONLY=on
 # LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
 # Its why and rules are its row in docs/switches.md.
 Environment=LAMP_TASKS_AFTER_NEWS=on
-# LAMP_TASKS_BEHIND: work behind earlier work is said so at its hand-over, and a repeat joins it (#8966).
-# Its why and rules are its row in docs/switches.md.
-Environment=LAMP_TASKS_BEHIND=on
-# LAMP_TASKS_CORRECT: its why and rules are its row in docs/switches.md (#2838, #6857).
-Environment=LAMP_TASKS_CORRECT=on
 # LAMP_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
 Environment=LAMP_TASKS_SIGN_IN=on
 Environment=LAMP_TASKS_SIGN_IN_APP=on
-# LAMP_TASKS_REPLY_NAMED: its why and rules are its row in docs/switches.md (#5535, #5978).
-Environment=LAMP_TASKS_REPLY_NAMED=on
 # LAMP_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=LAMP_TASKS_HARNESS_STATUS=on
-Environment=LAMP_TASKS_STOP=on
 Environment=LAMP_CUT_KEEPS_NAME=on
 Environment=LAMP_SELFTEST_SPEAKER=on
 # Each stall of 50 ms or more in the voice's loops, with what held it, in /run/lampos-voice (#1179): cheap, and
@@ -422,14 +407,10 @@ Environment=LAMP_MAKE_SKILL=on
 Environment=LAMP_MAKE_NO_ASKS=on
 # A voice make the lamp's own model can't keep goes to the lamp's own agent when it is Hermes (#6059, docs/skills.md); on again 15 Nov, a code make passed 3 of 3 on 9adf.
 Environment=LAMP_MAKE_SKILL_AGENT=on
-# On the one run path too (#7245): a make DeepSeek fails goes to the lamp's agent when lamp-tasks says it takes
-# runs, OpenClaw as well as Hermes, through `harness new <engine>` (docs/tasks.md). Off: Hermes only, as before.
-Environment=LAMP_MAKE_AGENT_ONE_PATH=on
 # #7245, docs/skills.md: a make on the agent gets the skill guide too (with V1's tools on in lamp-tasks, its lamp-skills pack check)
 Environment=LAMP_MAKE_AGENT_GUIDE=on
 # #7270, docs/skills.md; owner, 16 Nov
 Environment=LAMP_MADE_NOT_ON_TOLD=on
-Environment=LAMP_APP_MAKE_SKILL=on
 # A skill added from a file in the app, on a spoken yes (#5080): lamp-cloud hands it over the app-make socket,
 # the same line in lamp-cloud.service; it never starts on its own.
 Environment=LAMP_SKILL_UPLOAD=on
@@ -460,9 +441,6 @@ Environment=LAMP_SKILL_SECRETS=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a make may write its own code granted net; passed to the provider and second routes.
 Environment=LAMP_TASK_NET_GATEWAY=on
-# On OpenClaw, a web watch made by voice keeps the lamp's watch rule (#9798): judged a watch by meaning, it is the
-# middle form's clock watch (90 minutes at least, told once while it holds), not the agent's own net code.
-Environment=LAMP_MAKE_WATCH_ON_OPENCLAW=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.
@@ -509,16 +487,10 @@ Environment=LAMP_TIMER_ASKS_HOW_LONG=on
 # And a line that is only a plain question about the person's reminders calls list_reminders (lamp-52e6, 9 Nov:
 # "what reminders do I have?" was answered in words with no call in 2 of 8 asks).
 Environment=LAMP_REMINDERS_ASKED=on
-# And a line that is only a plain ask for a light scene or a light show calls its skill (lamp-52e6, 9 Nov: "movie
-# light" and "show me a light show" were answered in words and no call, and the light never changed).
-Environment=LAMP_SKILL_ASKED=on
 # An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
 Environment=LAMP_SKILL_NAMED=on
 # #7180, docs/skills.md; first builder, 16 Nov
 Environment=LAMP_TOLD_WHEN_ASKED=on
-# And a line that plainly asks the lamp to make a skill, saying what it does, calls make_skill (lamp-52e6, 13 Nov,
-# build 12635: a make of a skill that checks the processor temperature was answered "I can't" with no call, #6835).
-Environment=LAMP_MAKE_SKILL_ASKED=on
 # A line is a known person's only when their own face was seen speaking it, else the room's (#3437, reviewer-three's
 # P1 and P2 on #3435): so what the memory keeps without being asked, and "forget everything about me", reach only
 # the person who said it.
@@ -675,11 +647,6 @@ Environment=LAMP_EYES_LOOK_FILE=/run/lampos-eyes/sight.jpg
 # What the lamp sees, when asked, from the eyes' full look (lamp-eyes --full-look), not the 320 working frame.
 Environment=LAMP_LOOK_FULL=on
 Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
-# LAMP_APP_TRIGGERS: #7415 piece 3b-2b; a line that spells a running app's trigger starts it with no chat round. Its rules are its row in docs/switches.md.
-Environment=LAMP_APP_TRIGGERS=on
-# LAMP_APP_TOOLS: #8406, #8386's switch-on; a running app's tools offered to the model on the owner's turn (the second
-# route's worker alone), the same line in lamp-control and lamp-apps-manage@. Its rules are its row in docs/switches.md.
-Environment=LAMP_APP_TOOLS=on
 # LAMP_LOOK_TOLD and LAMP_LOOK_KEPT_WITH_ASK: their why and rules are their rows in docs/switches.md
 # (a look named the person's toy motorcycle a camera, and was kept under the room without its question).
 Environment=LAMP_LOOK_TOLD=on
