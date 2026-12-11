@@ -5161,17 +5161,10 @@ pub fn serve(
         );
         engine = engine.carrying_the_name(true);
         // The name alone is held back by day too: the lamp only looks, and
-        // a line within the stir's hold is said by it (#9784).
-        if std::env::var(crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        {
-            eprintln!(
-                "lamp-voice second: a line that is only the lamp's name is not answered: the lamp only looks, and a line begun within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
-            );
-            engine = engine.looking_at_its_name(true);
-        }
+        // a line within the stir's hold is said by it (#9784). Always, with
+        // the called name's join below (#10173): the look alone held the
+        // questions begun in its wait (Alex, 10 Dec, 26/40 to 5/40).
+        engine = engine.looking_at_its_name(true);
         // The name after any greeting ("Hi Lamp.") is the name alone, as a
         // call, in the 20 s window too (#9995).
         if std::env::var(crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT)
@@ -5184,15 +5177,9 @@ pub fn serve(
             );
             engine = engine.greeting_its_name(true);
         }
-        // `LAMP_CALLED_NAME_JOINS` (#9784): under the simple call, a called
-        // name's line takes the line after it that nothing tells apart.
-        if crate::second_provider::simple_call_on()
-            && std::env::var(crate::second_provider::CALLED_NAME_JOINS_ENVIRONMENT)
-                .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a line begun in the wait of a name the rule lets out as a call, and that nothing tells apart from it, is said by it (LAMP_CALLED_NAME_JOINS)"
-            );
+        // Under the simple call, a called name's line takes the line after
+        // it that nothing tells apart (#9784, #10108; always on, #10173).
+        if crate::second_provider::simple_call_on() {
             engine = engine.joining_a_called_names_line(true);
         }
     }

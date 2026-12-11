@@ -17769,17 +17769,9 @@ pub const OPEN_NAME_ENVIRONMENT: &str = "LAMP_SECOND_OPEN_NAME";
 /// else.
 pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
 
-/// Where the worker reads [`Engine::looking_at_its_name`]: `on`, and
-/// nothing else.
-pub const NAME_ALONE_LOOKS_ENVIRONMENT: &str = "LAMP_NAME_ALONE_LOOKS";
-
 /// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
 /// else.
 pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
-
-/// `on` exactly: a called name's line takes the line after it that nothing
-/// tells apart ([`Engine::joining_a_called_names_line`], #9784).
-pub const CALLED_NAME_JOINS_ENVIRONMENT: &str = "LAMP_CALLED_NAME_JOINS";
 
 /// Where the worker reads whether, right after a start, a line's room not
 /// yet known only for want of history is taken as quiet for a join when the
