@@ -5,13 +5,36 @@
 <style>
   body { font: 16px system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }
   button { font: inherit; padding: .5em 1em; margin: 0 .5em .5em 0; }
-  #log { white-space: pre-wrap; color: #555; }
+  #log { white-space: pre-wrap; color: #555; max-height: 4em; overflow: auto; }
+  /* With Mirror below, the controls take the width and as little height as they can. */
+  body:has(#mirror) { max-width: none; margin: 0; padding: 0 .5em; font-size: 14px; }
+  body:has(#mirror) h1, body:has(#mirror) p { margin: .3em 0; }
+  /* Mirror shows the camera and says what it is: no second picture, title or explanation above it. */
+  body:has(#mirror) h1, body:has(#mirror) .about { display: none; }
+  /* The camera is read from this element: out of sight, but not display:none, where a browser may stop its frames. */
+  body:has(#mirror) #seen { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  body:has(#mirror) #state, body:has(#mirror) #hint, body:has(#mirror) #looking { display: inline-block; margin-right: 1em; }
+  #mirror { width: 100%; height: 100vh; border: 0; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  input { font: inherit; padding: .5em; width: 18em; max-width: 100%; }
+  video { width: 320px; max-width: 100%; }
 </style>
 <h1>The virtual lamp</h1>
 <p id="state">Connecting…</p>
 <p><button id="speaker" disabled>Turn the speaker on</button> <button id="mic" disabled>Turn the microphone on</button> <button id="camera" disabled>Turn the camera on</button></p>
 <p id="looking" aria-live="polite"></p>
 <p id="hint" aria-live="polite"></p>
-<p>On once you say yes to the browser. The camera opens only while a program is looking. Close the page to give all three back.</p>
+<p class="about">On once you say yes to the browser. The camera opens only while a program is looking. Close the page to give all three back.</p>
+<video id="seen" muted playsinline hidden></video>
+<details id="happen" open><summary>Make something happen</summary>
+<fieldset id="room" disabled>
+  <p><button data-sim="people 1">Someone comes</button> <button data-sim="people 0">They leave</button> <button data-sim="hand">Wave</button> <button data-sim="sat 45">Sat 45 min</button></p>
+  <p><button data-sim="sound music">Music</button> <button data-sim="sound laughter">Laughter</button> <button data-sim="sound door">Door</button> <button data-sim="sound footsteps">Footsteps</button> <button data-sim="clap">Clap</button></p>
+  <p><button data-sim="touch tap">Tap</button> <button data-sim="touch pet">Pet</button> <button data-sim="button press">Button</button> <button data-sim="button long_press">Hold button</button></p>
+  <p><button data-sim="air co2_ppm=500 temperature=22">Fresh air</button> <button data-sim="air co2_ppm=1800 temperature=27">Stuffy air</button></p>
+  <form id="hear"><input id="words" maxlength="300" aria-label="Words the lamp hears" placeholder="Words the lamp hears"> <button>Say to the lamp</button></form>
+</fieldset>
+</details>
 <div id="log" aria-live="polite"></div>
+<!--mirror-->
 <script type="module" src="/page.js"></script>
