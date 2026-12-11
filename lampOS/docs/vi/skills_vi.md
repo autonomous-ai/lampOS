@@ -4133,6 +4133,46 @@ cả hai người viết.
   (`on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch`,
   `on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `on_openclaw_a_web_make_no_watch_still_goes_to_it_as_code`).
+  **Với `LAMP_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
+  trong unit sản phẩm),** trên đèn mà agent viết make web thành code
+  (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
+  giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
+  còn bằng `WATCH_JUDGE` một từ: chỉ là việc theo dõi khi cả ba phần
+  đúng. Trên Alex (lamp-9adf, 11/12, o05/o08) bộ đánh giá một từ đã coi
+  "when I say quake, tell me the latest big earthquake" và "when I say
+  gas, tell me US gas prices" là việc theo dõi: skill thành việc theo dõi
+  theo đồng hồ không có `asks`, mất câu gọi, chạy ngay khi nạp. Nay câu
+  gọi như vậy (`own` sai) được giao cho OpenClaw viết thành code; một
+  việc theo dõi thật ("tell me when Bitcoin goes above one hundred
+  thousand dollars") vẫn là việc theo dõi của dạng giữa. Task chỉ do lời
+  hỏi bắt đầu của #10238 (đèn Hermes, m5) vẫn hỏi `WATCH_JUDGE`, công tắc
+  bật hay tắt. Dòng nhật ký giữ nguyên chữ của #9798 (`answer is a watch
+  on the web by the request's meaning (its internet: line alone, judged
+  in N ms): held as its watch`, hoặc `internet: line: the request is no
+  watch on the web by its meaning`), sau `(#9798)` thêm `(by
+  WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. Cũng trên đèn đó,
+  với `LAMP_TASK_NET` bật, skill của DeepSeek chỉ nói lời cố định
+  (`says_fixed_only`: mỗi bước `[[do]]` là một `say` cố định, không
+  `say = { note }`, không script, không cấp `net`), ở câu trả lời đầu
+  hay ở một lần sửa, hỏi `WEB_WATCH_JUDGE` một lần: giá trị chỉ internet
+  biết (`internet`) được lấy khi người hỏi (`own` sai) hoặc được theo dõi
+  tới một mốc (`own` và `mark`) thì được giữ là dòng `internet:` và giao
+  cho agent viết thành code, việc theo dõi đủ ba phần thì là việc theo
+  dõi của dạng giữa (Alex, o01: "when I say space news, tell me the
+  latest launch" được giữ là một câu nói "Here is the latest rocket
+  launch news." và không lấy gì). Lời nhắc theo giờ chỉ nhắc tới một chủ
+  đề web ("at nine, remind me to check the stock market": `own`, không
+  `mark`), thứ internet không cho biết, không chắc hay trễ: giữ như đã
+  tạo. Chưa sửa được: một tra cứu theo giờ mà DeepSeek làm thành câu nói
+  cố định ("every morning at eight, tell me the weather") cũng được giữ
+  như đã tạo, vì bộ đánh giá không phân biệt được nó với lời nhắc kia;
+  cần thêm một phần riêng trong bộ đánh giá. Mỗi make như vậy tốn một lần
+  gọi bộ đánh giá. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
+  hai quy tắc này; hai quy tắc này mới chỉ có unit test
+  (`on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
+  `with_the_switch_on_openclaw_a_phrase_asks_bare_line_goes_to_it_as_code`,
+  `with_the_switch_on_openclaw_a_fixed_say_for_a_web_value_goes_to_it_as_code`,
+  `m5_an_asked_task_judged_a_watch_answered_only_asked_for_is_asked_again`).
   Câu trả lời đầu tiên của DeepSeek và mỗi lần
   sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
   #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
