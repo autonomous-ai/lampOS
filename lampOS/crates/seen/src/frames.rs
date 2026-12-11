@@ -344,6 +344,15 @@ impl<S: Source> Taker<S> {
         self.counts
     }
 
+    /// Where the frames come from.
+    pub fn source(&self) -> &S {
+        &self.source
+    }
+
+    pub fn source_mut(&mut self) -> &mut S {
+        &mut self.source
+    }
+
     /// Whether anything is held: a connection, a request in flight, a grant
     /// or bytes.
     pub fn holds_anything(&self) -> bool {

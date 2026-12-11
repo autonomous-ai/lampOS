@@ -54,6 +54,10 @@ pub struct OnTrack {
 #[derive(Clone, Debug, Default)]
 pub struct Readings {
     privacy: Option<(Option<bool>, u64)>,
+    /// The privacy lease's lineage (its controller boot and microphone
+    /// generation), when valid, and when it came: read only by the frames
+    /// from `camera/image` ([`crate::topic::Lineage`]).
+    lineage: Option<(Option<(String, u64)>, u64)>,
     presence: Option<(Option<bool>, u64)>,
     faces: Option<(Option<usize>, u64)>,
     /// The one face in view, by its passing id, and its box in the newest
@@ -73,6 +77,24 @@ impl Readings {
     pub fn privacy(&mut self, lease: &MicrophonePrivacy, now_us: u64) {
         let open = lease.check().is_ok().then_some(lease.permitted);
         self.privacy = Some((open, now_us));
+        let lineage = lease
+            .check()
+            .is_ok()
+            .then(|| (lease.controller_boot.clone(), lease.microphone_generation));
+        self.lineage = Some((lineage, now_us));
+    }
+
+    /// The fresh privacy lease's lineage: its controller boot and
+    /// microphone generation, which changes on every privacy close and
+    /// reopen; none while no valid lease is fresh.
+    pub fn lineage(&self, now_us: u64) -> Option<(&str, u64)> {
+        let (lineage, at) = self.lineage.as_ref()?;
+        if now_us < *at || now_us - at > PRIVACY_LAST_US {
+            return None;
+        }
+        lineage
+            .as_ref()
+            .map(|(boot, generation)| (boot.as_str(), *generation))
     }
 
     pub fn presence(&mut self, presence: &RoomPresence, now_us: u64) {
@@ -277,6 +299,33 @@ mod tests {
         assert_eq!(inputs.asleep, None);
         // A reading from the future (another clock) is not taken.
         assert_eq!(readings.inputs(true, true, S - 1).privacy_open, None);
+    }
+
+    /// The lease's lineage, for the frames from `camera/image`: its
+    /// controller boot and generation while a valid lease is fresh (50 ms);
+    /// none for an invalid one, a stale one or one from the future.
+    #[test]
+    fn the_privacy_lineage_is_the_fresh_valid_leases() {
+        let mut readings = Readings::default();
+        assert_eq!(readings.lineage(S), None);
+        readings.privacy(&lease(true), S);
+        let boot = "0123456789abcdef0123456789abcdef";
+        assert_eq!(readings.lineage(S), Some((boot, 1)));
+        assert_eq!(readings.lineage(S + PRIVACY_LAST_US), Some((boot, 1)));
+        assert_eq!(readings.lineage(S + PRIVACY_LAST_US + 1), None);
+        assert_eq!(readings.lineage(S - 1), None);
+        // Closed and opened again: another generation.
+        let mut again = lease(true);
+        again.microphone_generation = 3;
+        readings.privacy(&again, S);
+        assert_eq!(readings.lineage(S), Some((boot, 3)));
+        // A closed lease still says its lineage; the gate is closed by it.
+        readings.privacy(&lease(false), S);
+        assert_eq!(readings.lineage(S), Some((boot, 1)));
+        let mut bad = lease(true);
+        bad.controller_boot = "0".repeat(32);
+        readings.privacy(&bad, S);
+        assert_eq!(readings.lineage(S), None);
     }
 
     #[test]

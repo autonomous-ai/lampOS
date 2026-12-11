@@ -53,6 +53,9 @@
 //! - [`heat`]: with `LAMP_HEAT_BACKOFF=on`, `board/heat` read at most once
 //!   a second, and the bursts and posture frames spaced out on a warm or
 //!   hot board (#7879).
+//! - [`topic`]: with `LAMP_SEEN_FROM_TOPIC=on`, every frame from the eyes'
+//!   `camera/image` (#10152), a [`frames::Source`] for the same taker,
+//!   subscribed only while the gate is open, and never the frame link.
 pub mod activity;
 pub mod backoff;
 pub mod burst;
@@ -74,6 +77,7 @@ pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
+pub mod topic;
 pub mod watch;
 pub mod wire;
 
