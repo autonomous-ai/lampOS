@@ -10,6 +10,8 @@ lamp pair 12345678 --pin 3f9a… --host lamp-xxxx.local  # once, with the code a
 claude mcp add lamp -- lamp-mcp
 ```
 
+**No lamp?** Pair with the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
+
 **On the lamp itself:** a coding agent that runs on the lamp as the user the owner turned on needs no `lamp pair`: `lamp-mcp` finds the local agent's socket (`/run/lampos-agent/agent.sock`) when there is no pairing (see the [guide](../GUIDE.md)).
 
 **On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
@@ -43,10 +45,10 @@ line on stderr, naming the folder it looked in, and exits with code 2:
 `LAMPOS_LOG=debug` and its redaction: proofs, signatures, keys, nonces and pins
 never, and a said text only by its length and a tag keyed for the run. stdout stays the MCP stream.
 Phrases and events' fields are logged as they are, and your MCP client may keep a server's stderr in its own logs
-(Claude Code does), so with `--verbose` the phrases the lamp matched can outlive the session.
+(Claude Code does): with `--verbose`, matched phrases can outlive the session.
 
 **When the lamp restarts** (every update), lamp-mcp connects again by itself
-and makes its event subscriptions again, pausing 1, 2, 5, then 10 s while the
+and resubscribes, pausing 1, 2, 5, then 10 s while the
 lamp can't be reached. A tool called while the lamp is away answers `closed`;
 the next call after it is back works. A tool still waiting when the connection
 ends (`lamp_say` or `lamp_start_turn` with `wait`, a body tool) ends `closed` at
