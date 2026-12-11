@@ -1835,8 +1835,9 @@ fn the_product_finds_memory_by_meaning() {
     );
 }
 
-/// The nightly pass is on in the product, with patterns and feelings (the
-/// memory owner's call on 5 Nov): it needs the memory's socket, Days and
+/// The nightly pass is always on, with patterns and feelings (the memory
+/// owner's call on 5 Nov; no switch since 11 Dec): it needs the memory's
+/// socket, Days and
 /// the second route's relay, which the unit sets too, and lamp-memory's
 /// nightly ops, which `--memory-days` brings.
 #[test]
@@ -1850,9 +1851,6 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     };
     let service = section(unit("lamp-voice.service"), "Service");
     for line in [
-        "Environment=LAMP_MEMORY_NIGHTLY=on",
-        "Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on",
-        "Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on",
         "Environment=LAMP_MEMORY_DAYS=on",
         "Environment=LAMP_VOICE_ROUTE=second",
         "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
@@ -1891,10 +1889,10 @@ fn the_product_voice_unit_turns_the_told_switches_on() {
     }
 }
 
-/// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
-/// C109): the owner's yes on 16 Nov. A chapter is written only in the
-/// nightly pass's thread, from its kept items, so the unit sets the nightly
-/// pass too, and lamp-memory runs Days for the weekly ops.
+/// Weekly chapters are always on (B2, C109): the owner's yes on 16 Nov, no
+/// switch since 11 Dec. A chapter is written only in the nightly pass's
+/// thread, from its kept items, and lamp-memory runs Days for the weekly
+/// ops.
 #[test]
 fn the_product_writes_a_weekly_chapter() {
     let unit = |name: &str| {
@@ -1904,17 +1902,6 @@ fn the_product_writes_a_weekly_chapter() {
             .unwrap()
             .1
     };
-    let service = section(unit("lamp-voice.service"), "Service");
-    for line in [
-        "Environment=LAMP_MEMORY_WEEKLY_CHAPTERS=on",
-        "Environment=LAMP_MEMORY_NIGHTLY=on",
-    ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
     let memory = section(unit("lamp-memory.service"), "Service");
     assert!(
         memory
@@ -3714,24 +3701,6 @@ fn the_voice_turns_a_made_skill_off_never_removing_it() {
     assert_eq!(
         lamp_voice::made_skill::OFF_SAID_ENVIRONMENT,
         "LAMP_MADE_SKILL_OFF_SAID"
-    );
-}
-
-/// Each second-route turn is told the light as `light/state` says it now
-/// (`LAMP_LIGHT_TOLD`): on lamp-52e6 at 9928 (4 Nov), "what colour is the
-/// light?" was answered "White" three times while the light was warm at
-/// level 1, the voice having no way to read it.
-#[test]
-fn the_product_tells_each_turn_the_light() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_LIGHT_TOLD=on"),
-        "the voice lacks LAMP_LIGHT_TOLD"
     );
 }
 
@@ -10712,7 +10681,6 @@ fn the_product_offers_an_apps_tools_in_its_two_units() {
 fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
         "LAMP_DESK_OWNER_HOLD",
-        "LAMP_LAMP_LINES_OWNER",
         "LAMP_NIGHTLY_RETRY_ONCE",
         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
         "LAMP_MEMORY_OBSERVE_FOLDS",

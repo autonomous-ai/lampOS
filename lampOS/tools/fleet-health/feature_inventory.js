@@ -170,8 +170,8 @@ window.LampFeatures = {
       "kind": "action",
       "title": "Go to sleep",
       "source": "crates/voice/src/sleep_asked.rs",
-      "line": 77,
-      "availability": "LAMP_SLEEP_ASKED (product: on); registry conditions and runtime readiness also apply.",
+      "line": 71,
+      "availability": "Always on where head sleep works (LAMP_HEAD_TOUCH and the durable mute); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {

@@ -336,7 +336,7 @@ pub struct Settings {
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
     /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
+    /// ([`crate::sleep_asked`], #3748), where a tap can wake it.
     pub sleep_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], `LAMP_SEEN_ACTIVITY=on`, #6543).
@@ -434,11 +434,7 @@ pub fn arguments_from_environment() -> Vec<String> {
         std::env::var(crate::watches::ENVIRONMENT).ok().as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
-    flags.extend(crate::sleep_asked::arguments(
-        std::env::var(crate::sleep_asked::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    ));
+    flags.extend(crate::sleep_asked::arguments());
     flags.extend(crate::without_a_tool::arguments(
         std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
@@ -7108,15 +7104,15 @@ mod tests {
         assert_ne!(texted, unavailable());
     }
 
-    /// #3748: `go_to_sleep` is declared and routed only with
-    /// `LAMP_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
+    /// #3748: `go_to_sleep` is declared and routed only with its flag (the
+    /// coordinator drops it where a tap can't wake), taken last, and it is answered at
     /// once with the line to say, or not now for a request begun while
     /// onboarding was under way, on either route.
     #[test]
     fn go_to_sleep_is_the_voices_own_and_says_its_line_or_not_now() {
         let untouched = ["--session".to_owned(), "7".to_owned()];
         let mut flags = crate::requested_audio::arguments_from_environment();
-        flags.extend(crate::sleep_asked::arguments(Some("on")));
+        flags.extend(crate::sleep_asked::arguments());
         flags.extend(untouched.clone());
         let (on, rest) = take(&flags).unwrap();
         assert!(on.sleep_asked);

@@ -938,7 +938,7 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             lamp_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
         }
-        // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests] [--output-caps]
+        // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--output-caps]
         #[cfg(target_os = "linux")]
         [command, role, dir, parent, worker, mode, flags @ ..] if command == "worker" && role == "ring" && mode == "--continuous" => {
             let parent = parse_boot(parent)?;
@@ -954,9 +954,7 @@ fn run() -> Result<()> {
             let (eye, flags) = lamp_voice::ring_sight::take(flags);
             let (eye_strong, flags) = lamp_voice::ring_sight::take_strong(flags);
             let (head_touch, flags) = lamp_voice::ring_head::take(flags);
-            let (light_requests, flags) = lamp_voice::ring_light::take(flags);
             let (skill_light_speaking, flags) = lamp_voice::ring_light::take_speaking(flags);
-            let (light_keep, flags) = lamp_voice::ring_light::take_keep(flags);
             let (every_pulse, flags) = lamp_voice::ring_light::take_every_pulse(flags);
             let (output_caps, flags) = lamp_voice::ring_caps::take(flags);
             if !flags.is_empty() {
@@ -973,9 +971,8 @@ fn run() -> Result<()> {
                     eye,
                     eye_strong,
                     head_touch,
-                    light_requests,
                     skill_light_speaking,
-                    light_keep,
+                    light_keep: Some(Path::new(lamp_voice::ring_light::KEEP_PATH)),
                     every_pulse,
                     output_caps,
                 },

@@ -1,15 +1,15 @@
-//! The lamp's own lines in its owner's scope (`LAMP_LAMP_LINES_OWNER`,
-//! #9373): a line the lamp begins itself (a skill's say, a wellbeing nudge,
-//! a reminder, an agent's task news) is said to its owner on a personal
+//! The lamp's own lines in its owner's scope (#9373, always on): a line
+//! the lamp begins itself (a skill's say, a wellbeing nudge, a reminder,
+//! an agent's task news) is said to its owner on a personal
 //! lamp, so it is read and kept as the owner's, not the room's.
 //!
-//! - **The owner's**, with the switch and `LAMP_DESK_OWNER_HOLD` on, an
+//! - **The owner's**, with `LAMP_DESK_OWNER_HOLD` on, an
 //!   owner bound ([`crate::known_faces::owner_snapshot`]'s memory id), and
 //!   nobody else at the desk ([`crate::at_desk`]: the owner or nobody).
 //! - Else **the room's**, as before: no owner, someone known or unknown
 //!   other than the owner at the desk, the desk not held (with the hold off
 //!   it always reads nobody, so it can't say who is there), a reminder
-//!   another known person set, or the switch off.
+//!   another known person set.
 //!
 //! A written turn that goes on from a person's own line is never the
 //! lamp's: a look, a skill's search, an add-on's quoted line, the walk's ask
@@ -18,31 +18,30 @@
 //! (`memory_scope::ScopeSnapshot::lamp_line_of`): read and kept as the
 //! owner's, but no forget, correction, rule or yes runs on it, since no one
 //! said it. Telling it to the next turn is #9364's.
-use std::sync::OnceLock;
-
 use crate::at_desk::AtDesk;
 use crate::provider_worker::ProviderInput;
 
-/// Only the exact value `on`.
+/// The old switch's name, no longer read here: `process.rs` still passes it
+/// to the second route's worker.
 pub const ENVIRONMENT: &str = "LAMP_LAMP_LINES_OWNER";
-
-static ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
     static ON_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether the switch is on in this process, read once.
+/// Whether the lamp's own lines are its owner's: always. Only this crate's
+/// tests set it for their own thread ([`set_on_for_test`]), as tests in
+/// `second_provider` still try it off.
 pub fn on() -> bool {
     #[cfg(test)]
-    if ON_FOR_TEST.with(std::cell::Cell::get) {
-        return true;
-    }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    let on = ON_FOR_TEST.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let on = true;
+    on
 }
 
-/// The switch on or off for the calling test's thread alone.
+/// On or off for the calling test's thread alone.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: bool) {
     ON_FOR_TEST.with(|cell| cell.set(on));
@@ -72,7 +71,7 @@ fn whose_of(own: bool, owner: Option<String>, desk: AtDesk) -> Option<String> {
 
 /// The owner's memory id for `input` when it is the lamp's own line (a
 /// written turn by [`written_own`], or a reminder no other known person
-/// set) and the switch is on with the desk held; `None`, the room's as
+/// set) with the desk held; `None`, the room's as
 /// before, otherwise. The one rule every keeper of a lamp line asks, so the
 /// thread's note and the answer's scope agree.
 pub fn of(input: &ProviderInput) -> Option<String> {
@@ -185,18 +184,6 @@ mod tests {
         }
         crate::known_faces::owner_for_test(None);
         set_on_for_test(false);
-        crate::at_desk::set_on_for_test(false);
-    }
-
-    #[test]
-    fn off_each_kind_is_the_rooms_even_with_an_owner() {
-        let _desk = desk_held_for_test();
-        set_on_for_test(false);
-        crate::known_faces::owner_for_test(Some(Some("Ann".into())));
-        for input in kinds() {
-            assert_eq!(of(&input), None, "{input:?}");
-        }
-        crate::known_faces::owner_for_test(None);
         crate::at_desk::set_on_for_test(false);
     }
 

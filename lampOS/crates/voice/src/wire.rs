@@ -53,7 +53,7 @@ pub enum Control {
     /// nothing from it. Never sent with the switch off.
     CheckLink,
     /// The Stuffy air skill's own line about the air was said whole at
-    /// `at_us` (`LAMP_AIR_FACTS=on` with `LAMP_SKILL_SAY_WAITS=on`, #8773): a
+    /// `at_us` (with `LAMP_SKILL_SAY_WAITS=on`, #8773): a
     /// provider worker counts the air's note as told then
     /// (`air_told::AirTold::told`), so the model is not told for three hours
     /// that it may suggest a window. Sent to the provider workers alone;

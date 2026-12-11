@@ -92,9 +92,9 @@ RELAY=$!
 # A developer kit client that subscribes to camera/jpeg gets the SIMULATED head camera, as on a lamp: the bridge writes this file while subscribed and lamp-sim
 # opens the head for it. In this container's own private folder; only with the on-demand camera and the kit on.
 if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
-# Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
-# switches, so they are set before lamp-sim starts the body and the voice.
-if [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
+# Expression (lamp-expression, started below): the body takes its moves only with the product unit's own switch, so it is set before lamp-sim
+# starts the body (the voice always tells it what it hears and says).
+if [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on; fi
 # Phonon, the lamp's own voice on the CPU (`LAMP_PHONON=on`, off by default: the stand-in voice stays as it is, so the timing the guide's programs see does not move).
 # lamp-phonon is the product's binary built for this machine (crates/phonon, pure Rust, no key, no cloud): its first start fetches the model (about 65 MB, from its pinned
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of

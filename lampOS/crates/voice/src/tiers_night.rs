@@ -21,13 +21,12 @@
 //! - this night's calls, bytes and tokens are under [`NIGHT_CALLS`],
 //!   [`NIGHT_BYTES`] and [`NIGHT_TOKENS`].
 //!
-//! The bounds are this pass's own. The memory's `nightly` pass
-//! (`LAMP_MEMORY_NIGHTLY`) shares the night's hours and its quiet and slide
-//! gates but keeps its own budget: with both switches set, a night may ask
-//! the relay up to twice the calls, bytes and tokens, both through
-//! memory's one-at-a-time socket. The product sets both
-//! (`LAMP_MEMORY_NIGHTLY=on` and `LAMP_MEMORY_TIERS=shadow`, the owner's
-//! call of 27 Nov), so both passes run.
+//! The bounds are this pass's own. The memory's `nightly` pass (always on)
+//! shares the night's hours and its quiet and slide gates but keeps its own
+//! budget: with this pass on too, a night may ask the relay up to twice the
+//! calls, bytes and tokens, both through memory's one-at-a-time socket. The
+//! product sets `LAMP_MEMORY_TIERS=shadow` (the owner's call of 27 Nov), so
+//! both passes run.
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
 //! flight dropped and its job with it, when anyone speaks, a line is handed

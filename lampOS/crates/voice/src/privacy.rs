@@ -99,7 +99,7 @@ impl PrivacyGate {
         }
         let allowed = self.allowed(now);
         // The memory's nightly pass works only with the slide open and
-        // stops the moment it closes (`LAMP_MEMORY_NIGHTLY`).
+        // stops the moment it closes (`crate::nightly`).
         crate::nightly::privacy(allowed);
         // The memory's night works only with the slide open and stops the
         // moment it closes (`LAMP_MEMORY_TIERS`).

@@ -75,8 +75,8 @@ pub struct Senses {
     /// Expression's night sleep, for the asleep face at rest (#3748): only
     /// with `LAMP_NIGHT_ASLEEP_FACE=on` ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
-    /// An update's breath and its one look after (#7516): only with
-    /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
+    /// An update's breath and its one look after (#7516), with a bus
+    /// ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
     /// The primary button held: from 2 s to 5 s the face's sleep cue
     /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
@@ -265,7 +265,6 @@ pub struct RingOptions<'a> {
     pub eye: bool,
     pub eye_strong: bool,
     pub head_touch: bool,
-    pub light_requests: bool,
     pub skill_light_speaking: bool,
     pub light_keep: Option<&'a std::path::Path>,
     /// Every pulse played (`LAMP_RING_EVERY_PULSE=on`, a dev lamp's).
@@ -283,9 +282,9 @@ pub struct RingOptions<'a> {
 /// same bus see a person ([`crate::ring_sight`]). With `head_touch`, a hand
 /// kept on the head dims it, a countdown to sleep ([`crate::ring_head`]).
 /// With a bus, the face at rest breathes the lamp's one breath where Mood
-/// keeps it on that bus ([`crate::ring_mood`]). With `light_requests`, lights asked for that lapse are shown over the
+/// keeps it on that bus ([`crate::ring_mood`]). Lights asked for that lapse are shown over the
 /// person's ([`crate::ring_requests`], #940), and with
-/// `skill_light_speaking` as well the one shown tints the Speaking face
+/// `skill_light_speaking` the one shown tints the Speaking face
 /// ([`Face::skill_light`]). With `light_keep`, the
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
@@ -300,7 +299,6 @@ pub fn run_continuous(
         eye,
         eye_strong,
         head_touch,
-        light_requests,
         skill_light_speaking,
         light_keep,
         every_pulse,
@@ -309,12 +307,10 @@ pub fn run_continuous(
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
         Ok((mut light, begins)) => {
-            light.tint_speaking(light_requests && skill_light_speaking);
+            light.tint_speaking(skill_light_speaking);
             light.every_pulse(every_pulse);
             // Without them the ring still shows the person's light.
-            if light_requests
-                && let Err(error) = boot_clock().and_then(|clock| light.take_requests(root, &clock))
-            {
+            if let Err(error) = boot_clock().and_then(|clock| light.take_requests(root, &clock)) {
                 eprintln!("lamp-voice ring: lights asked for that lapse are not taken: {error}");
             }
             Some((light, begins))
@@ -361,7 +357,6 @@ pub fn run_continuous(
         .map(crate::ring_night::RingNight::on)
         .transpose()?;
     let update = bus_root
-        .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)
         .transpose()?;
     // Whenever there is a bus: the button's sleep hold has no switch

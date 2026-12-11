@@ -249,14 +249,16 @@ static THREAD_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLoc
 /// Where the room is kept across a restart, if anywhere, and the boot it
 /// is kept for (#1465).
 static ROOM_FILE: std::sync::OnceLock<(std::path::PathBuf, String)> = std::sync::OnceLock::new();
+/// Whether a stuffy room is told beside what a person says: always from the
+/// flags ([`parse_flags`]); a test's own [`Files`] may leave it out.
+static AIR_FACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether an unwell part is told beside what a person says, as
+/// [`AIR_FACTS`].
+static HEALTH_FACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether a new session is told how things stand.
 static SESSION_FACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether the session is told how busy the room is.
 static ROOM_FACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Whether a stuffy room is told beside what a person says.
-static AIR_FACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Whether an unwell part is told beside what a person says.
-static HEALTH_FACTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether the model is told, while a person is still speaking, that the
 /// lamp's name was heard (`crate::called`).
 static NAME_NOTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -302,7 +304,7 @@ pub struct Files {
     /// Where the room is kept across a restart (`--room-file`, #1465).
     pub room_file: Option<std::path::PathBuf>,
     /// Whether a stuffy room is told beside what a person says
-    /// (`--air-facts`, `crate::air_told`).
+    /// (`crate::air_told`): always from the flags ([`parse_flags`]).
     pub air_facts: bool,
     /// Whether a known person's face read is told to the second voice
     /// beside what they say (`--second-seems`, `crate::seems_told`).
@@ -312,7 +314,7 @@ pub struct Files {
     /// `crate::doing_told`).
     pub second_doing: bool,
     /// Whether an unwell part is told beside what a person says
-    /// (`--health-facts`, `crate::health_told`).
+    /// (`crate::health_told`): always from the flags ([`parse_flags`]).
     pub health_facts: bool,
     /// Whether the link is never given up (`--keep-link`).
     pub keep_link: bool,
@@ -510,10 +512,10 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (room_facts, flags) = crate::room_told::take(flags);
     let (cut_ins_not_talk, flags) = crate::room_told::take_cut_ins(flags);
     let (room_file, flags) = crate::room_told::take_file(flags)?;
-    let (air_facts, flags) = crate::air_told::take(flags);
+    let (_, flags) = crate::air_told::take(flags);
     let (second_seems, flags) = crate::seems_told::take(flags);
     let (second_doing, flags) = crate::doing_told::take(flags);
-    let (health_facts, flags) = crate::health_told::take(flags);
+    let (_, flags) = crate::health_told::take(flags);
     // `LAMP_VOICE_DAY_SHED` (#7664): the relay's share of the day read on
     // every answer, and kept for the coordinator.
     let (day_shed, flags) = crate::day_shed::take(flags);
@@ -582,10 +584,10 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         room_facts,
         cut_ins_not_talk,
         room_file,
-        air_facts,
+        air_facts: true,
         second_seems,
         second_doing,
-        health_facts,
+        health_facts: true,
         keep_link,
         wait_for_room,
         tools,
@@ -931,8 +933,8 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
     },
-    /// The request in hand began while onboarding is under way, with
-    /// `LAMP_SLEEP_ASKED=on` (#3748), sent just after its Start: a
+    /// The request in hand began while onboarding is under way (#3748),
+    /// sent just after its Start: a
     /// `go_to_sleep` it calls is answered not now ([`crate::sleep_asked`]).
     Onboarding {
         request: u64,
@@ -1971,9 +1973,6 @@ pub async fn run_with_continuation(
     if let Some(path) = files.look {
         let _ = LOOK_FILE.set(path);
     }
-    // A recall's weekly chapters (`LAMP_MEMORY_WEEKLY_CHAPTERS`): the
-    // recall runs here, so this worker reads the switch itself.
-    crate::nightly::chapters_from_environment();
     LOOK_FULL.store(files.look_full, std::sync::atomic::Ordering::Relaxed);
     SESSION_FACT.store(files.session_fact, std::sync::atomic::Ordering::Relaxed);
     ROOM_FACTS.store(files.room_facts, std::sync::atomic::Ordering::Relaxed);
@@ -2300,13 +2299,13 @@ async fn serve_with_visual<C: Connect>(
     // The session last told how things stand, if new ones are.
     let session_fact = SESSION_FACT.load(std::sync::atomic::Ordering::Relaxed);
     let room_facts = ROOM_FACTS.load(std::sync::atomic::Ordering::Relaxed);
-    // The air, read from the lamp's bus every few seconds when it is told.
+    // The air, read from the lamp's bus every few seconds.
     let air_bus = BUS_ROOT
         .get()
         .filter(|_| AIR_FACTS.load(std::sync::atomic::Ordering::Relaxed))
         .and_then(|root| lamp_bus::Bus::new(root).ok());
     let mut air_told = crate::air_told::AirTold::default();
-    // The lamp's health, read from the bus every five seconds when it is told.
+    // The lamp's health, read from the bus every five seconds.
     let health_bus = BUS_ROOT
         .get()
         .filter(|_| HEALTH_FACTS.load(std::sync::atomic::Ordering::Relaxed))
@@ -2322,18 +2321,17 @@ async fn serve_with_visual<C: Connect>(
         .map(crate::known_faces::known_file_of);
     let mut known_read_at: Option<Instant> = None;
     let mut known_told: Option<(SessionId, String)> = None;
-    // What the owner linked in the app's Connectors, with LAMP_SERVICES_TOLD=on
-    // and the services' folder (#5523): told beside the owner's open line,
+    // What the owner linked in the app's Connectors, with the services'
+    // folder (#5523): told beside the owner's open line,
     // once a session for each set of names, read from what `lamp-services`
     // last said (`crate::services::Linked`), never waited on.
     let services_linked = options
         .tools
         .services
         .clone()
-        .filter(|_| crate::services_told::on_from_environment())
         .map(|folder| {
             eprintln!(
-                "lamp-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is (LAMP_SERVICES_TOLD)"
+                "lamp-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is"
             );
             crate::services::Linked::new(folder)
         });
@@ -8231,7 +8229,7 @@ pub(crate) mod tests {
         assert!(intake.stopped);
     }
 
-    /// #8773 (`LAMP_AIR_FACTS`): the Stuffy air skill's line said whole
+    /// #8773 (the air told): the Stuffy air skill's line said whole
     /// (`Control::AirSaid`) is kept, with its time, for the loop that marks
     /// the air's note told; like a capacity grant, it renews nothing.
     #[test]
