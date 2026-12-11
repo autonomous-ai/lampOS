@@ -2103,7 +2103,7 @@
       "type": "object",
       "properties": {
         "rates": {
-          "description": "Present when the door's rates are off, lamp-control's default (`--rates default` turns them on): every rate lifted but `refused` and `phrases`, whose windows are then the only ones told.",
+          "description": "No action is paced: of the per-class windows only `refused` and `phrases` are told. A lamp before this could leave it out and tell each class's.",
           "const": "off"
         },
         "quiet_hours": {
@@ -2319,7 +2319,7 @@
           ]
         },
         "notes": {
-          "description": "A computer's own notes (notes.set): a key's and a value's largest, how many keys and bytes each computer keeps, and the rates of writes (set, delete) and reads (get, list).",
+          "description": "A computer's own notes (notes.set): a key's and a value's largest, how many keys and bytes each computer keeps; a lamp that paced them also told the rates of writes (set, delete) and reads (get, list).",
           "type": "object",
           "properties": {
             "key_max_bytes": {

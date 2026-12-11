@@ -1659,10 +1659,6 @@ async fn a_skill_is_pushed_in_parts_installed_by_the_helper_listed_removed_and_t
     assert!(!lamp.dir.join("push/package.tar").exists());
     assert!(!lamp.dir.join("push/push.json").exists());
     let client = said["client"].as_str().unwrap().to_owned();
-    // A second push within 10 s is over its rate, before any byte is kept.
-    let rate = send(&mut socket, frames[0].clone()).await;
-    assert_eq!(rate["error"]["code"], "rate", "{rate}");
-
     let listed = send(&mut socket, json!({"id": 20, "op": "skill.list"})).await;
     assert_eq!(listed["skills"][0]["name"], "desk-wave", "{listed}");
     let removed = send(
@@ -2025,10 +2021,9 @@ async fn a_re_pair_with_other_grants_holds_pushed_skills_to_them() {
 }
 
 /// Reviewer-two's P2 on #3910: `skill.list` and `skill.remove` are bounded
-/// before the helper is asked: one at a time for a computer (`busy`), and
-/// 6 a minute (`rate`).
+/// before the helper is asked: one at a time for a computer (`busy`).
 #[tokio::test]
-async fn skill_requests_to_the_helper_are_one_at_a_time_and_rated() {
+async fn skill_requests_to_the_helper_are_one_at_a_time() {
     let lamp = lamp_built("push-bound", Box::new(session::Unrouted), |door, dir| {
         door.with_push_folder(dir.to_path_buf())
     })
@@ -2056,18 +2051,8 @@ async fn skill_requests_to_the_helper_are_one_at_a_time_and_rated() {
     let listed = next(&mut socket).await;
     assert_eq!(listed["re"], 2, "{listed}");
     assert_eq!(listed["ok"], true, "{listed}");
-    for id in 4..9 {
-        let listed = send(&mut socket, json!({"id": id, "op": "skill.list"})).await;
-        assert_eq!(listed["ok"], true, "{listed}");
-    }
-    let rate = send(&mut socket, json!({"id": 9, "op": "skill.list"})).await;
-    assert_eq!(rate["error"]["code"], "rate", "{rate}");
-    assert_eq!(
-        rate["error"]["why"], "skill.list and skill.remove: 6 a minute",
-        "{rate}"
-    );
-    // The refused ones never reached the helper.
-    assert_eq!(helper.lock().unwrap().asked.len(), 6);
+    // The refused one never reached the helper.
+    assert_eq!(helper.lock().unwrap().asked.len(), 1);
 }
 
 /// Reviewer-two's and harness-reviewer's P3s on #3910: with the helper
@@ -2241,7 +2226,7 @@ async fn a_motion_is_told_finished_or_dropped_as_the_body_says() {
             )
         },
         // As the product: rates off (lamp-control's default).
-        |door, _| door.with_rates_off(),
+        |door, _| door,
     )
     .await;
     let (mut socket, hello) = paired_hello(&told, json!(["body"]), 41).await;
@@ -2359,7 +2344,7 @@ async fn a_motions_done_goes_to_the_connection_that_asked_it_alone() {
                     .telling_motions(gestures),
             )
         },
-        |door, _| door.with_rates_off(),
+        |door, _| door,
     )
     .await;
     let mut a = paired(&told, json!(["body"]), 45).await;
@@ -4382,7 +4367,7 @@ fn apps_helper(socket: &std::path::Path) -> Arc<std::sync::Mutex<AppsHelper>> {
 
 async fn app_lamp(name: &str) -> (Lamp, Arc<std::sync::Mutex<AppsHelper>>) {
     let lamp = lamp_built(name, Box::new(session::Unrouted), move |door, dir| {
-        door.with_rates_off().with_app_push(dir.join("staging"))
+        door.with_app_push(dir.join("staging"))
     })
     .await;
     std::fs::create_dir_all(lamp.dir.join("staging")).unwrap();
@@ -4403,9 +4388,7 @@ async fn app_lamp_owing(
 ) -> (Lamp, Arc<std::sync::Mutex<AppsHelper>>, Said) {
     let said: Said = Arc::default();
     let lamp = lamp_built(name, Box::new(Says(said.clone())), move |door, dir| {
-        door.with_rates_off()
-            .with_app_push(dir.join("staging"))
-            .with_apps_owed(owed)
+        door.with_app_push(dir.join("staging")).with_apps_owed(owed)
     })
     .await;
     std::fs::create_dir_all(lamp.dir.join("staging")).unwrap();
@@ -4586,11 +4569,7 @@ async fn a_revoke_the_apps_helper_never_heard_is_told_after_a_restart() {
     let owed = owed_file("restart");
     let before = lamp_built("app-push-down", Box::new(session::Unrouted), {
         let owed = owed.clone();
-        move |door, dir| {
-            door.with_rates_off()
-                .with_app_push(dir.join("staging"))
-                .with_apps_owed(owed)
-        }
+        move |door, dir| door.with_app_push(dir.join("staging")).with_apps_owed(owed)
     })
     .await;
     // The helper is down: its socket is not there.
