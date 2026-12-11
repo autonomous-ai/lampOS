@@ -4,8 +4,9 @@
 //! place in the picture. With `--sight-file` it also keeps its newest frame,
 //! that one only, in a private file for the voice service, and with
 //! `--full-look-file` one still the voice service asked for, in another.
-//! With `LAMP_EYES_CAMERA_IMAGE=on` it keeps the camera's newest frame for
-//! any program on the lamp, and says where on `camera/image` (#9416).
+//! With the bus on it keeps the camera's newest frame for any program on
+//! the lamp, and says where on `camera/image` (#9416), always: the switch it
+//! had is gone.
 
 use std::{
     ffi::OsString,
@@ -1926,7 +1927,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         )
     };
     // The camera stream for any program on the lamp (`camera/image`, #9416):
-    // with LAMP_EYES_CAMERA_IMAGE=on and the bus, the camera's own newest
+    // whenever the bus is on, the camera's own newest
     // frame in a file the group may read, said after each one. Removed with
     // the working frame at every close below.
     let mut camera_image = lamp_eyes::camera_image::CameraImage::from_environment();
