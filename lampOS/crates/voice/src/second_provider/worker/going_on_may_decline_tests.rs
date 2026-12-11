@@ -604,3 +604,135 @@ fn the_carry_switch_is_nothing_without_the_going_on_switch() {
     assert!(!with(false, Some("on")));
     assert!(!with(true, Some("yes")) && !with(true, None));
 }
+
+/// `LAMP_GOING_ON_WEAK_CALL_NOTE` (#9697 plan item 4): a call is weak only
+/// when the words rule made it on a path other than `sure` under the bar,
+/// with no tap, and only with the bar set.
+#[test]
+fn a_call_is_weak_only_when_the_words_rule_made_it_under_the_bar() {
+    use crate::second_provider::name_rule::Path;
+    let bar = Some(0.7);
+    assert!(call_is_weak(bar, false, Some((0.642, Path::Line))));
+    assert!(call_is_weak(bar, false, Some((0.5, Path::Segment))));
+    assert!(!call_is_weak(bar, false, Some((0.7, Path::Line))));
+    assert!(!call_is_weak(bar, false, Some((0.6, Path::Sure))));
+    assert!(!call_is_weak(bar, true, Some((0.642, Path::Line))));
+    assert!(!call_is_weak(bar, false, None));
+    assert!(!call_is_weak(None, false, Some((0.642, Path::Line))));
+}
+
+/// The switch's value: a bar from 0.05 to 1, and only with
+/// `LAMP_GOING_ON_MAY_DECLINE`.
+#[test]
+fn the_weak_call_bar_is_a_number_and_only_with_the_decline() {
+    use crate::second_provider::going_on_weak_call_bar_with as bar;
+    assert_eq!(bar(true, Some("0.7")), Some(0.7));
+    assert_eq!(bar(true, Some("1")), Some(1.0));
+    for value in [
+        None,
+        Some(""),
+        Some("on"),
+        Some("0"),
+        Some("1.5"),
+        Some("-0.3"),
+    ] {
+        assert_eq!(bar(true, value), None, "{value:?}");
+    }
+    assert_eq!(bar(false, Some("0.7")), None);
+}
+
+/// After a weak call, the declinable going-on line is told `WEAK_CALL_NOTE`,
+/// which is people's talk for every gate; after a call that is not weak, or
+/// without the switch, `CONVERSATION_ALONE` as today. Only the note changes:
+/// the line is declinable and its round one held either way.
+#[test]
+fn after_a_weak_call_the_going_on_line_is_told_the_weak_call_note() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (bar, weak, want) in [
+        (Some(0.7), true, WEAK_CALL_NOTE),
+        (Some(0.7), false, CONVERSATION_ALONE),
+        (None, true, CONVERSATION_ALONE),
+    ] {
+        let mut heeding = heeding(true, Some(5));
+        if let Some(bar) = bar {
+            heeding.noting_weak_calls(bar);
+        }
+        heeding.called_weak = weak;
+        let now = monotonic_us();
+        assert_eq!(
+            judged(
+                &mut heeding,
+                9,
+                now,
+                "And what about tomorrow?",
+                signs(vec![])
+            ),
+            None
+        );
+        assert_eq!(
+            told(&heeding, 9),
+            (Some(want), SIMPLE_NOTE, false, true),
+            "bar {bar:?}, weak {weak}"
+        );
+    }
+    assert!(may_be_peoples_talk(WEAK_CALL_NOTE));
+}
+
+/// A call let out that the words rule did not make weak (here lamp-name's
+/// hearing at the line's start, no rule) ends a weak conversation: the
+/// going-on line after it is told `CONVERSATION_ALONE`.
+#[test]
+fn a_call_not_weak_ends_the_weak_conversation() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(true, None);
+    heeding.noting_weak_calls(0.7);
+    heeding.called_weak = true;
+    let now = monotonic_us();
+    assert_eq!(
+        judged(
+            &mut heeding,
+            8,
+            now,
+            "Hey Lamp, what time is it?",
+            signs(vec![(now, 0.99)])
+        ),
+        None
+    );
+    assert!(!heeding.called_weak);
+}
+
+/// Hear's HOLD on #9697: every call let out sets whether its conversation
+/// is weak. A heard call's question (`SIMPLE_HEARD_CALL`, no words-rule
+/// ruling) after a weak conversation opens one that is not: its going-on
+/// line is told `CONVERSATION_ALONE`, not `WEAK_CALL_NOTE`.
+#[test]
+fn a_heard_call_ends_the_weak_conversation() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut heeding = heeding(true, None);
+    heeding.noting_weak_calls(0.7);
+    heeding.called_weak = true;
+    let now = monotonic_us();
+    let base = now.saturating_sub(30 * S);
+    assert_eq!(
+        judged(
+            &mut heeding,
+            11,
+            base,
+            "Something else entirely.",
+            signs(vec![])
+        ),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+    assert!(heeding.called_weak, "a held line changes nothing");
+    assert_eq!(
+        judged(
+            &mut heeding,
+            12,
+            base + 5 * S,
+            "What is eight minus two?",
+            signs(vec![(base + 3 * S, 0.95)])
+        ),
+        None
+    );
+    assert!(!heeding.called_weak, "the heard call's question");
+}

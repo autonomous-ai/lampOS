@@ -5588,6 +5588,13 @@ pub fn serve(
             "lamp-voice second: a held line that answers, in its place, the cut words of a line it may decline may be declined as that line could be; its verdict waits on that answer (LAMP_GOING_ON_CARRY_MAY_DECLINE)"
         );
     }
+    // `LAMP_GOING_ON_WEAK_CALL_NOTE` (#9697 plan item 4), only with the
+    // switch above: after a weak call, the line it may decline is told so.
+    if let Some(bar) = crate::second_provider::going_on_weak_call_bar() {
+        eprintln!(
+            "lamp-voice second: in a conversation a call opened on the words rule under {bar} (not sure, not a tap), a line let out only as begun within 20 s of the lamp's words is told the call may not have been said to the lamp (LAMP_GOING_ON_WEAK_CALL_NOTE)"
+        );
+    }
     engine = engine.declining_silently(declines_silent || going_on_may_decline);
     if let Some(voiced) = speech_tags {
         eprintln!(
@@ -6286,6 +6293,12 @@ pub fn serve(
                         std::env::var(LATE_ENVIRONMENT).ok().as_deref(),
                     );
                     rule.ruling_late(late);
+                    let after_line = crate::second_provider::name_rule::after_line_shadow(
+                        std::env::var(crate::second_provider::name_rule::AFTER_LINE_ENVIRONMENT)
+                            .ok()
+                            .as_deref(),
+                    );
+                    rule.shadowing_after_line(after_line);
                     let rule = Arc::new(rule);
                     if let Ok(mut heeding) = heeding.lock() {
                         heeding.ruling_by_name_words(Arc::clone(&rule));
@@ -6318,6 +6331,14 @@ pub fn serve(
                             "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled with what is in hand when its line is ruled and only said, as path=late shadow: the line waits for nothing more and its ruling stands; a read still out is said as segment=late. No word is kept ({LATE_ENVIRONMENT}=shadow)"
                         ),
                         crate::second_provider::name_rule::LateRule::Off => {}
+                    }
+                    if after_line {
+                        eprintln!(
+                            "lamp-voice second: a call the words rule makes on its line path under {}, heard within {} s after another line the voice took ended, is said as one item 3 would close, keep or wait on, with what the rule would say without that path: the call stands, nothing waits, and no word is kept ({}=shadow)",
+                            crate::second_provider::name_rule::AFTER_LINE_BELOW,
+                            crate::second_provider::name_rule::AFTER_LINE_US / 1_000_000,
+                            crate::second_provider::name_rule::AFTER_LINE_ENVIRONMENT
+                        );
                     }
                     if crate::name_bright::mode_here() == crate::name_bright::Mode::Quiet {
                         let taken = heeding
@@ -9435,6 +9456,12 @@ pub(crate) struct Heeding {
     /// `LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on`
     /// ([`Self::letting_going_on_cut_ins_decline`]).
     cut_in_may_decline: bool,
+    /// `LAMP_GOING_ON_WEAK_CALL_NOTE`'s bar ([`Self::noting_weak_calls`]).
+    weak_call_bar: Option<f32>,
+    /// With it, whether the conversation going on was opened by a weak call
+    /// ([`call_is_weak`]): set by each call let out, the lamp's own turn
+    /// clearing it.
+    called_weak: bool,
     /// With it, the request last let out only as begun within 20 s of the
     /// lamp's words ([`SIMPLE_GOING_ON`]): told the conversation's note
     /// ([`Self::conversation_note_for`]), and it may be declined.
@@ -10300,6 +10327,13 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     ) {
         heeding.letting_going_on_cut_ins_decline();
     }
+    // `LAMP_GOING_ON_WEAK_CALL_NOTE` (#9697 plan item 4), only with it too.
+    if let Some(bar) = second::going_on_weak_call_bar_with(
+        going_on_may_decline,
+        switch(second::GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT).as_deref(),
+    ) {
+        heeding.noting_weak_calls(bar);
+    }
 }
 
 /// How a line is heeded, as the coordinator's flags to the worker
@@ -11028,7 +11062,34 @@ pub(crate) const CUT_IN_GOING_ON_NOTE: &str = "(For you to know, not to answer: 
 /// in words, the app and local fast paths, the day's shed) treats both alike
 /// (Reviewer 1's HOLD on #9957).
 pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
-    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE
+    note == CONVERSATION_ALONE || note == CUT_IN_GOING_ON_NOTE || note == WEAK_CALL_NOTE
+}
+
+/// With `LAMP_GOING_ON_WEAK_CALL_NOTE` (#9697 goal 2, plan item 4), told in
+/// the place of [`CONVERSATION_ALONE`] beside a line the one simple rule let
+/// out only as begun within 20 s of the lamp's words, in a conversation a
+/// weak call opened ([`Heeding::noting_weak_calls`]): on lamp-dbda on 9 Dec
+/// a call heard at 0.642 on the words rule's line path was answered, and the
+/// three going-on lines after it, each told the note a sure call's
+/// follow-up gets, were answered too.
+pub(crate) const WEAK_CALL_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, and the line that began this conversation was only faintly heard as your name, so it may not have been said to you at all. People near you may be talking to each other, on a call or with something playing. If this is plainly said to someone else, a remark to the room or a sound from a call or a video, call not_for_me and say nothing. A clear follow-up to what you just said is for you.)";
+
+/// Whether a call let out opens a weak conversation for
+/// [`WEAK_CALL_NOTE`]: the words rule made it a call (`ruled`: its score and
+/// path) on a path other than `sure`, at a score under `bar`, and no tap or
+/// computer's turn called it (`tapped`). With no bar, or no ruling (the
+/// rule off, a tap alone), never.
+pub(crate) fn call_is_weak(
+    bar: Option<f32>,
+    tapped: bool,
+    ruled: Option<(f32, crate::second_provider::name_rule::Path)>,
+) -> bool {
+    bar.is_some_and(|bar| {
+        !tapped
+            && ruled.is_some_and(|(score, path)| {
+                path != crate::second_provider::name_rule::Path::Sure && score < bar
+            })
+    })
 }
 
 /// Told beside the first line said after the lamp's own news
@@ -11373,6 +11434,8 @@ impl Heeding {
             unasked: None,
             going_on_may_decline: false,
             cut_in_may_decline: false,
+            weak_call_bar: None,
+            called_weak: false,
             declinable: None,
             held_after_declinable: None,
             carried_decline: None,
@@ -11520,6 +11583,16 @@ impl Heeding {
     /// for the lamp's own work is still said to it.
     pub(crate) fn letting_going_on_cut_ins_decline(&mut self) {
         self.cut_in_may_decline = true;
+    }
+
+    /// `LAMP_GOING_ON_WEAK_CALL_NOTE` (#9697 goal 2, plan item 4), only with
+    /// [`Self::letting_going_on_decline`]: in a conversation opened by a call
+    /// the words rule made on a path other than `sure` under `bar`, with no
+    /// tap ([`call_is_weak`]), the line it may decline is told
+    /// [`WEAK_CALL_NOTE`] in the place of [`CONVERSATION_ALONE`]
+    /// ([`Self::conversation_note_for`]). Only the note changes.
+    pub(crate) fn noting_weak_calls(&mut self, bar: f32) {
+        self.weak_call_bar = Some(bar);
     }
 
     /// With [`Self::letting_going_on_decline`] (#9697 goal 2): `request`,
@@ -15768,9 +15841,13 @@ impl Heeding {
             // window is a call is the words rule's, before the one rule
             // reads it. With no step of lamp-name's there it has nothing to
             // rule on, and a hearing lamp-name said all the same is no call.
+            let mut ruled_call = None;
             if let Some(rule) = self.name_rule.clone() {
                 match rule.rule(request, seen.began_us) {
-                    Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
+                    Some((score, Ok(path))) => {
+                        attention.named_by_the_words_rule(score);
+                        ruled_call = Some((score, path));
+                    }
                     Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
                     None => {
                         if attention.heard_at_the_start().is_some() {
@@ -15838,6 +15915,26 @@ impl Heeding {
             // `LAMP_GOING_ON_MAY_DECLINE` (#9697 goal 2): such a line may be
             // declined; every other line is said to the lamp.
             self.declinable = (self.going_on_may_decline && going_on).then_some(request);
+            // `LAMP_GOING_ON_WEAK_CALL_NOTE`: every call let out says whether
+            // the conversation it opens is weak. Only a words-rule call can
+            // be ([`call_is_weak`]); a heard call's question
+            // (`SIMPLE_HEARD_CALL`, no ruling of its own) and the lamp's own
+            // turn open one that is not, as today (Hear's HOLD on #9697).
+            if self.going_on_may_decline && self.weak_call_bar.is_some() {
+                if own == crate::attention::Verdict::Play(SIMPLE_CALLED) {
+                    self.called_weak =
+                        call_is_weak(self.weak_call_bar, attention.tapped(), ruled_call);
+                    if self.called_weak {
+                        eprintln!(
+                            "lamp-voice second: request {request}: a weak call: the conversation it opens tells its going-on lines it may not have been said to the lamp (LAMP_GOING_ON_WEAK_CALL_NOTE)"
+                        );
+                    }
+                } else if own == crate::attention::Verdict::Play(SIMPLE_HEARD_CALL)
+                    || (matches!(own, crate::attention::Verdict::Play(_)) && attention.judged_own())
+                {
+                    self.called_weak = false;
+                }
+            }
             self.unasked = (going_on
                 && !crate::thread::current(self.thread.as_deref(), |thread| {
                     thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
@@ -16290,6 +16387,12 @@ impl Heeding {
             CUT_IN_GOING_ON_NOTE
         } else if self.follow_up_line == Some(request) {
             FOLLOW_UP_NOTE
+        } else if self.going_on_may_decline
+            && self.called_weak
+            && self.weak_call_bar.is_some()
+            && self.declinable == Some(request)
+        {
+            WEAK_CALL_NOTE
         } else {
             CONVERSATION_ALONE
         })

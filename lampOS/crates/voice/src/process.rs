@@ -3580,11 +3580,15 @@ fn second_route_worker_environment(
         // And a held line answering such a line's cut words in its place
         // (#9697; not in the product unit).
         crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT,
+        // And such a line after a weak call told it may not have been said
+        // to the lamp (#9697 plan item 4; not in the product unit).
+        crate::second_provider::GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
         crate::second_provider::name_rule::MORE_ENVIRONMENT,
         crate::second_provider::name_rule::LATE_ENVIRONMENT,
+        crate::second_provider::name_rule::AFTER_LINE_ENVIRONMENT,
         crate::name_bright::QUIET_ENVIRONMENT,
         crate::second_provider::name_words::ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
@@ -4188,10 +4192,12 @@ mod tests {
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT,
+            crate::second_provider::GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_rule::MORE_ENVIRONMENT,
             crate::second_provider::name_rule::LATE_ENVIRONMENT,
+            crate::second_provider::name_rule::AFTER_LINE_ENVIRONMENT,
             crate::name_bright::QUIET_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
@@ -5718,10 +5724,12 @@ mod tests {
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT
+                    || name == crate::second_provider::GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_rule::MORE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::LATE_ENVIRONMENT
+                    || name == crate::second_provider::name_rule::AFTER_LINE_ENVIRONMENT
                     || name == crate::name_bright::QUIET_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
@@ -6056,6 +6064,7 @@ mod tests {
                     "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_GOING_ON_NOT_OWN=on",
+                    "LAMP_GOING_ON_WEAK_CALL_NOTE=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
@@ -6173,6 +6182,7 @@ mod tests {
                     "LAMP_NAME_SURE_OVER_A_PERSON_WORD=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
+                    "LAMP_NAME_WORDS_AFTER_LINE=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_MORE=on",

@@ -102,6 +102,35 @@ như vậy không được luật nào xét: lượt phát 128 trên lamp-dbda n
 gọi 0.914 ở giây thứ 3,5 của một dòng bắt đầu trước nó 1,6 giây, bị giữ mà
 không có dòng nào của luật.
 
+`LAMP_NAME_WORDS_AFTER_LINE` (`shadow` đúng nguyên văn; mặc định tắt; giá trị
+khác, kể cả `on`, là tắt vì chưa được xây; chỉ đọc khi `LAMP_NAME_WORDS=on`)
+là mục 3 của mục tiêu 2 trong #9697 (bộ tách b), **chỉ ở chế độ bóng**: một
+lời gọi mà quy tắc chữ công nhận theo đường `line` với điểm dưới 0.7
+(`name_rule::AFTER_LINE_BELOW`), có lần nghe bắt đầu không quá 10 giây
+(`AFTER_LINE_US`) sau khi một dòng khác mà giọng nói đã nhận kết thúc (mẫu âm
+cuối của dòng đó; giữ âm của 4 dòng mới nhất, vì khi nói nhanh âm của dòng sau
+có thể đến trước khi dòng này được xét), được ghi thêm một dòng nhật ký như một lời gọi mà mục 3 sẽ
+xử lý (`Ruled::after_line`). Điểm bắt đầu lần nghe là đầu chuỗi bước chứa bước
+cao nhất trong cửa sổ của dòng, các bước cách nhau không quá 0,25 giây
+(`Steps::run_start`). Dòng nhật ký nói `decide` sẽ quyết gì khi chữ mở đầu của
+dòng không còn được tính là lời gọi: `would close` (không đường nào đạt),
+`would keep` (một từ chỉ có nguyên âm và tên, hoặc lần đọc thứ hai đã về, vẫn
+đạt) hoặc `would wait` (lần đọc thứ hai chưa về), kèm bước cao nhất của lamp-name
+trong dòng trước đó (`before_best`, hoặc `none`): nếu cao, dòng trước có thể là
+một lời gọi bị lỡ và lời gọi này là lần gọi lại; chỉ lớp và số, không có chữ.
+**Lời gọi vẫn giữ nguyên**: không chờ gì, không đổi kết quả hay trạng thái của
+luật, và các bộ chấm điểm trực tiếp không đếm dòng này. Lý do: chuỗi bốn câu
+trả lời không mong muốn của cuộc gọi tại bàn (lamp-dbda, 9/12, p2) được mở bởi
+một lời gọi `line` điểm thấp ngay sau một dòng khác (request 544); phát lại
+ngoại tuyến, đóng nó đưa p2 từ 4,10 câu mỗi giờ về 0 (#9697 c7593778652). Ô
+(10 giây, 0.7) được chọn trên chính p2, nên con số 0 đó là trong mẫu; chi phí
+của nó được đọc trên các đêm khác trước. Một công tắc thực sự hành động chỉ
+được viết khi phần đọc của mục 3 đạt (0 lời gọi thật bị mất), Hear đọc, rồi
+theo quy trình thường lệ.
+
+Người dùng nhận thấy: không có gì; đèn chỉ ghi lại, cho người làm ra nó, một
+lời gọi mà sau này nó có thể học cách bỏ qua.
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
@@ -268,6 +297,30 @@ c7564666257).
 
 Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
 bị bỏ qua; mọi thứ khác như trước.
+
+## Sau một lời gọi yếu, câu tiếp lời được báo rằng lời gọi có thể không dành cho đèn (#9697, `LAMP_GOING_ON_WEAK_CALL_NOTE`)
+
+Một ngưỡng điểm từ 0.05 đến 1; tắt nếu không đặt hoặc đặt giá trị khác; chỉ có
+tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on` (và vì thế cùng
+`LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong unit sản phẩm. Một
+lời gọi mà quy tắc chữ (`LAMP_NAME_WORDS`) công nhận theo một đường khác `sure`
+với điểm dưới ngưỡng, không có chạm đầu và không do máy mở lượt, mở một cuộc
+nói chuyện yếu (`worker::call_is_weak`, đặt khi mỗi lời gọi được cho qua, xoá
+khi đèn tự mở lượt). Trong cuộc nói chuyện đó, câu mà `LAMP_GOING_ON_MAY_DECLINE`
+cho phép mô hình từ chối được báo `worker::WEAK_CALL_NOTE` thay cho
+`CONVERSATION_ALONE`: lời gọi mở đầu có thể không nói với đèn
+(`Heeding::conversation_note_for`); câu được mang lời cũng nhận ghi chú này.
+`may_be_peoples_talk` coi nó là lời người với người ở mọi cổng. Chỉ ghi chú
+thay đổi: không đổi cửa sổ, ngưỡng, kết quả hay quy tắc từ chối. Mỗi lời gọi
+yếu ghi một dòng nhật ký. Lý do: bốn câu trả lời không mong muốn của cuộc gọi
+tại bàn (lamp-dbda, 9/12, p2) là một chuỗi mở bằng một lời gọi trên đường line
+ở 0.642, và mọi câu tiếp lời sau đó được báo cùng ghi chú như sau một lời gọi
+chắc chắn. Mặc định đề xuất: quyết định bằng một A/B trên máy chủ (câu tiếp lời
+và lời trong phòng sau một lời gọi yếu, #9697), rồi cuộc gọi tại bàn ở chế độ
+bóng.
+
+Người dùng nhận thấy: sau một lời gọi đèn chỉ nghe loáng thoáng, lời nói tiếp
+theo dễ được bỏ qua hơn; mọi thứ khác như trước.
 
 ## Xếp theo số từ khớp (#9762, `LAMP_MEMORY_RANK_MATCH_FIRST`)
 

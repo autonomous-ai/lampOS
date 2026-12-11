@@ -1284,6 +1284,38 @@ pub(crate) fn going_on_carry_may_decline_with(may_decline: bool, value: Option<&
     may_decline && value == Some("on")
 }
 
+/// A score bar from 0.05 to 1, off unless set; only with
+/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697 goal 2, plan item 4): in a
+/// conversation opened by a weak call, one the words rule
+/// (`LAMP_NAME_WORDS`) made a call on a path other than `sure` at a score
+/// under this bar, with no tap and no computer's turn, the line that switch
+/// lets the model decline is told `worker::WEAK_CALL_NOTE` in the place of
+/// `worker::CONVERSATION_ALONE` (`worker::Heeding::noting_weak_calls`). Why:
+/// on lamp-dbda on 9 Dec the desk call's four unwanted replies were one
+/// chain opened by a call on the line path at 0.642, and every going-on
+/// line after it was told the note a sure call's follow-up gets. Only the
+/// note changes: no window, bar or verdict. Not in the product unit.
+pub const GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT: &str = "LAMP_GOING_ON_WEAK_CALL_NOTE";
+
+/// [`GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT`]'s bar in this process, with
+/// [`going_on_may_decline_on`]: without it, none.
+pub fn going_on_weak_call_bar() -> Option<f32> {
+    going_on_weak_call_bar_with(
+        going_on_may_decline_on(),
+        std::env::var(GOING_ON_WEAK_CALL_NOTE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`going_on_weak_call_bar`] from `LAMP_GOING_ON_MAY_DECLINE`'s state and
+/// the switch's value: a number from 0.05 to 1, and only with it; anything
+/// else is off.
+pub(crate) fn going_on_weak_call_bar_with(may_decline: bool, value: Option<&str>) -> Option<f32> {
+    let bar = value?.trim().parse::<f32>().ok()?;
+    (may_decline && (0.05..=1.0).contains(&bar)).then_some(bar)
+}
+
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")

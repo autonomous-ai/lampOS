@@ -17,8 +17,8 @@
 //! nothing back (Reviewer-three's P2 on #9732).
 
 use super::name_rule::{
-    Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, decide_more,
-    more_shadowed, opening, ruled, ruled_late,
+    Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, after_line_shadowed,
+    decide_more, more_shadowed, opening, ruled, ruled_late,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -59,6 +59,9 @@ struct Kept {
     /// A late hearing is ruled too, or ruled and only said
     /// (`LAMP_NAME_WORDS_LATE`): 0 off, 1 shadow, 2 on.
     late: AtomicU8,
+    /// Item 3's shadow (`LAMP_NAME_WORDS_AFTER_LINE=shadow`): each `line`
+    /// call it would close is said, and stands.
+    after_line: AtomicBool,
 }
 
 /// A second read that was sent: whose turn it is, whether it may still
@@ -124,6 +127,7 @@ impl Ruler {
                 jobs: Mutex::new(Vec::new()),
                 private: AtomicBool::new(false),
                 late: AtomicU8::new(0),
+                after_line: AtomicBool::new(false),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             reader: None,
@@ -143,6 +147,13 @@ impl Ruler {
             LateRule::On => 2,
         };
         self.kept.late.store(late, Ordering::Relaxed);
+    }
+
+    /// Say each `line` call item 3 would close, or not
+    /// ([`super::name_rule::AFTER_LINE_ENVIRONMENT`]): off unless asked.
+    /// Only said: every ruling stands.
+    pub fn shadowing_after_line(&self, shadow: bool) {
+        self.kept.after_line.store(shadow, Ordering::Relaxed);
     }
 
     fn late(&self) -> LateRule {
@@ -379,6 +390,21 @@ impl Ruler {
                 "{}",
                 ruled(Some(request), ruling, score, line.as_ref(), &read, after_ms)
             );
+            // Item 3's shadow (`LAMP_NAME_WORDS_AFTER_LINE=shadow`): a
+            // `line` call it would close is said beside the rule's line,
+            // and the call stands.
+            if ruling == Ok(Path::Line) && self.kept.after_line.load(Ordering::Relaxed) {
+                let after = self.ruled().after_line(
+                    request,
+                    began_us,
+                    line.as_ref(),
+                    score,
+                    &self.kept.bars,
+                );
+                if let Some(after) = after {
+                    eprintln!("{}", after_line_shadowed(request, score, &after));
+                }
+            }
         }
         // `LAMP_NAME_WORDS_LATE`: a line its start makes no call, or that
         // has no step there, has its late hearings ruled, each on its own

@@ -52,6 +52,71 @@ pub const MORE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_MORE";
 /// (#9697).
 pub const LATE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_LATE";
 
+/// Item 3 of #9697 goal 2 (separator b), in shadow only: `shadow` exactly;
+/// off unless set. Read with the rule on only. A call the rule makes on the
+/// `line` path ([`Path::Line`]) under [`AFTER_LINE_BELOW`], whose hearing
+/// began within [`AFTER_LINE_US`] of the end of another line the voice took,
+/// is said as one it would close, with what [`decide`] would rule without
+/// the `line` path ([`Ruled::after_line`], [`after_line_shadowed`]). The
+/// call stands, nothing waits, and nothing of the rule's state changes.
+///
+/// Why: on lamp-dbda's desk call of 9 Dec (p2) the one false call that
+/// opened a chain of 4 replies, request 544, was a `line` call at a low
+/// score said just after another line; replayed offline, closing it takes
+/// that arm from 4.10 replies an hour to 0 (#9697, c7593778652). The cell
+/// (10 s, 0.7) was picked on that arm, so its cost is read on other nights
+/// first (item 3's read, with the bar of 0 main-way calls lost); this
+/// shadow lets the lamp's own ruling be checked against that offline read
+/// before any switch acts.
+pub const AFTER_LINE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_AFTER_LINE";
+/// How many lines' sound item 3's shadow keeps the ends of.
+pub const LINE_ENDS_KEPT: usize = 4;
+/// Item 3's cell: a hearing begun this long or less after another line's end.
+pub const AFTER_LINE_US: u64 = 10_000_000;
+/// Item 3's cell: a `line` call under this score.
+pub const AFTER_LINE_BELOW: f32 = 0.7;
+/// Steps further apart than this end a run of them: while a score is up,
+/// lamp-name says a step about every 80 ms. Where a hearing began is the
+/// start of the run of its highest step.
+pub const STEP_RUN_GAP_US: u64 = 250_000;
+
+/// Whether [`AFTER_LINE_ENVIRONMENT`] asks for the shadow: `shadow` exactly.
+pub fn after_line_shadow(value: Option<&str>) -> bool {
+    value == Some("shadow")
+}
+
+/// What item 3's shadow finds on one `line` call ([`Ruled::after_line`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AfterLine {
+    /// From the other line's end to where the hearing began.
+    pub gap_us: u64,
+    /// lamp-name's best step in that other line, from 0.3 s before its
+    /// sound to its end: None when none is kept.
+    pub before_best: Option<f32>,
+    /// What [`decide`] rules without the `line` path, with the read in
+    /// hand. None: the segment's second read is still out.
+    pub then: Option<Result<Path, Refused>>,
+}
+
+/// The journal's line for item 3's shadow on `request`'s call: whether it
+/// would close it (no path without `line`), keep it (a later path holds) or
+/// wait for a read still out, the score, the gap and the ruling then. No
+/// words.
+pub fn after_line_shadowed(request: u64, score: f32, after: &AfterLine) -> String {
+    let (would, then) = match after.then {
+        Some(Ok(path)) => ("keep", path.as_str()),
+        Some(Err(refused)) => ("close", refused.as_str()),
+        None => ("wait", "read_out"),
+    };
+    format!(
+        "lamp-voice second: request {request}: name words after line shadow: would {would} path=line score={score:.3} gap_ms={} before_best={} then={then} ({AFTER_LINE_ENVIRONMENT}=shadow)",
+        after.gap_us / 1_000,
+        after
+            .before_best
+            .map_or_else(|| "none".to_owned(), |best| format!("{best:.3}"))
+    )
+}
+
 /// [`LATE_ENVIRONMENT`]'s three values. `shadow` rules a late hearing and
 /// says so as `path=late shadow`, never acting: the line waits for nothing
 /// more and its ruling stands ([`Ruled::shadow_late`]).
@@ -783,6 +848,34 @@ impl Steps {
             .reduce(f32::max)
     }
 
+    /// Where the hearing in `from_us..=to_us` began: the run of steps its
+    /// highest step (the earliest of equals) is in, walked back while the
+    /// steps are no more than [`STEP_RUN_GAP_US`] apart.
+    pub fn run_start(&self, from_us: u64, to_us: u64) -> Option<u64> {
+        let window: Vec<(u64, f32)> = self
+            .kept
+            .iter()
+            .copied()
+            .filter(|(at, _)| (from_us..=to_us).contains(at))
+            .collect();
+        let top = window
+            .iter()
+            .enumerate()
+            .fold(None::<(usize, f32)>, |best, (i, (_, score))| match best {
+                Some((_, high)) if *score <= high => best,
+                _ => Some((i, *score)),
+            })?
+            .0;
+        let mut start = window[top].0;
+        for (at, _) in window[..top].iter().rev() {
+            if start.saturating_sub(*at) > STEP_RUN_GAP_US {
+                break;
+            }
+            start = *at;
+        }
+        Some(start)
+    }
+
     /// The time of the newest step's sound.
     pub fn newest(&self) -> u64 {
         self.kept.back().map_or(0, |(at, _)| *at)
@@ -839,6 +932,12 @@ pub struct Ruled {
     /// where its line ends, for [`Self::whole`]. Kept past the sound itself,
     /// which [`Self::retire`] drops; read only for a request not retired.
     line_end: Option<(u64, u64)>,
+    /// The newest [`LINE_ENDS_KEPT`] lines' sound: each request, its first
+    /// and its last sample's time. Item 3's shadow measures from the newest
+    /// other line ended before a hearing ([`Self::after_line`]); more than
+    /// one, as in fast talk the next line's sound can come before a line is
+    /// ruled (Hear's ask on #9697).
+    line_ends: std::collections::VecDeque<(u64, u64, u64)>,
     /// Each wake segment's start and its read.
     readings: std::collections::VecDeque<(u64, Reading)>,
     /// Sure hearings no line has been ruled with yet: when each began and
@@ -890,6 +989,16 @@ impl Ruled {
         let over = self.sound.len().saturating_sub(SOUND_KEPT);
         self.sound.drain(..over);
         self.sound_end_us = end_us;
+        match self.line_ends.iter_mut().find(|(of, _, _)| *of == request) {
+            Some((_, _, end)) => *end = (*end).max(end_us),
+            None => {
+                let began = end_us.saturating_sub(samples.len() as u64 * 1_000_000 / 16_000);
+                if self.line_ends.len() == LINE_ENDS_KEPT {
+                    self.line_ends.pop_front();
+                }
+                self.line_ends.push_back((request, began, end_us));
+            }
+        }
         self.line_end = Some((
             request,
             match self.line_end {
@@ -1145,6 +1254,62 @@ impl Ruled {
             .filter(|first| decided_by_the_line(*first, line, bars).is_none())
             .and_then(|_| self.window_read_back(from, to));
         decide_more(whole, line, read.as_ref(), bars).is_ok()
+    }
+
+    /// Item 3's shadow on `request`'s line, begun at `began_us`, which the
+    /// rule made a call on the `line` path at `score` ([`AFTER_LINE_ENVIRONMENT`]):
+    /// None unless the score is under [`AFTER_LINE_BELOW`] and the hearing
+    /// began within [`AFTER_LINE_US`] after the end of another line the
+    /// voice took. Else the gap, and what [`decide`] rules then with the
+    /// line's own words no longer opening as the call: a vowel-only word and
+    /// the name, or the second read in hand. Changes nothing.
+    pub fn after_line(
+        &self,
+        request: u64,
+        began_us: u64,
+        line: Option<&Opening>,
+        score: f32,
+        bars: &Bars,
+    ) -> Option<AfterLine> {
+        if score >= AFTER_LINE_BELOW {
+            return None;
+        }
+        let (from, to) = Self::window(began_us);
+        let heard = self.steps.run_start(from, to)?;
+        let (_, before_began, ended) = self
+            .line_ends
+            .iter()
+            .copied()
+            .filter(|(of, _, end)| *of != request && *end <= heard)
+            .max_by_key(|(_, _, end)| *end)?;
+        let gap_us = heard - ended;
+        if gap_us > AFTER_LINE_US {
+            return None;
+        }
+        // The other line's own best step: a high one there may be a call
+        // missed, and this one its repeat (Hear, #9697).
+        let before_best = self
+            .steps
+            .best(before_began.saturating_sub(LINE_BEFORE_US), ended);
+        let without = line.map(|line| Opening {
+            calls: false,
+            ..*line
+        });
+        let read = match self.steps.segment(from, to).and_then(|segment| {
+            self.readings
+                .iter()
+                .find(|(of, _)| *of == segment)
+                .map(|(_, reading)| reading)
+        }) {
+            Some(Reading::Done(Read::Back(opening))) => Some(Some(*opening)),
+            Some(Reading::Sent(..) | Reading::Waiting) => None,
+            _ => Some(None),
+        };
+        Some(AfterLine {
+            gap_us,
+            before_best,
+            then: read.map(|read| decide(score, without.as_ref(), read.as_ref(), bars)),
+        })
     }
 
     /// The second read of the window `from..=to`'s segment, if it is back.
@@ -1843,6 +2008,150 @@ mod tests {
     }
 
     /// A line's hearing through the second read, as the voice runs it.
+    /// Item 3's shadow: line 3's sound ends at `before_end_us`, line 4
+    /// begins at 10.0 s with the name heard from 10.4 s at `scores`, and its
+    /// segment's second read, sent, comes back as `read`.
+    fn after_line_of(before_end_us: u64, scores: &[f32], read: Option<&str>) -> Ruled {
+        let mut ruled = Ruled::default();
+        ruled.sound(3, &vec![1; 16_000], before_end_us);
+        heard(&mut ruled, 10_400_000, scores);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert_eq!(ruled.due(&B, std::time::Instant::now()).len(), 1);
+        if let Some(read) = read {
+            ruled.back(10_400_000, Read::Back(opening(read)));
+        }
+        ruled
+    }
+
+    #[test]
+    fn a_low_line_call_just_after_another_line_is_one_item_3_would_close() {
+        let line = opening("Hey Lamp, what time is it");
+        let mut ruled = after_line_of(7_000_000, &[0.3, 0.6, 0.5], Some("What time is it"));
+        assert_eq!(
+            ruled.rule(10_000_000, Some(&line), &B),
+            Some((0.6, Ok(Path::Line), Read::None))
+        );
+        let after = ruled.after_line(4, 10_000_000, Some(&line), 0.6, &B);
+        assert_eq!(
+            after,
+            Some(AfterLine {
+                gap_us: 3_400_000,
+                before_best: None,
+                then: Some(Err(Refused::NoPath)),
+            })
+        );
+        assert_eq!(
+            after_line_shadowed(4, 0.6, &after.unwrap()),
+            "lamp-voice second: request 4: name words after line shadow: would close path=line score=0.600 gap_ms=3400 before_best=none then=no_path (LAMP_NAME_WORDS_AFTER_LINE=shadow)"
+        );
+    }
+
+    #[test]
+    fn a_later_path_keeps_it_and_a_read_still_out_is_waited_on() {
+        let line = opening("Hey Lamp, what time is it");
+        // The second read opens as the call: the segment path keeps it.
+        let ruled = after_line_of(7_000_000, &[0.3, 0.6, 0.5], Some("Hey Lamp"));
+        let after = ruled
+            .after_line(4, 10_000_000, Some(&line), 0.6, &B)
+            .unwrap();
+        assert_eq!(after.then, Some(Ok(Path::Segment)));
+        assert!(after_line_shadowed(4, 0.6, &after).contains("would keep path=line"));
+        // A vowel-only word and the name, from its bar, keeps it too.
+        let vowel = opening("A lamp, what time is it");
+        let mut kept = vowel;
+        kept.calls = true;
+        let after = ruled
+            .after_line(4, 10_000_000, Some(&kept), 0.6, &B)
+            .unwrap();
+        assert_eq!(after.then, Some(Ok(Path::LineVowel)));
+        // The read is still out: neither, it is said as waited on.
+        let ruled = after_line_of(7_000_000, &[0.3, 0.6, 0.5], None);
+        let after = ruled
+            .after_line(4, 10_000_000, Some(&line), 0.6, &B)
+            .unwrap();
+        assert_eq!(after.then, None);
+        assert!(after_line_shadowed(4, 0.6, &after).contains("would wait path=line"));
+        assert!(after_line_shadowed(4, 0.6, &after).contains("then=read_out"));
+    }
+
+    #[test]
+    fn item_3_holds_only_under_its_score_and_within_its_gap() {
+        let line = opening("Hey Lamp, what time is it");
+        let ruled = after_line_of(7_000_000, &[0.3, 0.6, 0.5], Some("What time is it"));
+        // At the bar or over: not item 3's.
+        assert_eq!(ruled.after_line(4, 10_000_000, Some(&line), 0.7, &B), None);
+        // 10.0 s from the other line's end is within; 10.1 s is not.
+        let ruled = after_line_of(400_000, &[0.3, 0.6, 0.5], Some("What time is it"));
+        assert_eq!(
+            ruled
+                .after_line(4, 10_000_000, Some(&line), 0.6, &B)
+                .map(|after| after.gap_us),
+            Some(10_000_000)
+        );
+        let ruled = after_line_of(300_000, &[0.3, 0.6, 0.5], Some("What time is it"));
+        assert_eq!(ruled.after_line(4, 10_000_000, Some(&line), 0.6, &B), None);
+        // No other line before it: nothing to measure from.
+        let mut alone = Ruled::default();
+        heard(&mut alone, 10_400_000, &[0.3, 0.6, 0.5]);
+        alone.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        assert_eq!(alone.after_line(4, 10_000_000, Some(&line), 0.6, &B), None);
+        // Another line that ends after the hearing began is not before it.
+        let ruled = after_line_of(10_500_000, &[0.3, 0.6, 0.5], Some("What time is it"));
+        assert_eq!(ruled.after_line(4, 10_000_000, Some(&line), 0.6, &B), None);
+    }
+
+    #[test]
+    fn a_line_before_the_newest_is_kept_and_its_best_step_said() {
+        let line = opening("Hey Lamp, what time is it");
+        let mut ruled = Ruled::default();
+        // Line 2, 4.0 to 5.0 s, with a name step of 0.85 in it: maybe a
+        // call missed.
+        heard(&mut ruled, 4_200_000, &[0.85]);
+        ruled.sound(2, &vec![1; 16_000], 5_000_000);
+        heard(&mut ruled, 10_400_000, &[0.3, 0.6, 0.5]);
+        ruled.sound(4, &vec![1; 16_000 * 2], 11_500_000);
+        // Line 5's sound comes before line 4 is ruled: line 2 is still
+        // there to measure from.
+        ruled.sound(5, &vec![1; 16_000], 13_000_000);
+        let after = ruled
+            .after_line(4, 10_000_000, Some(&line), 0.6, &B)
+            .unwrap();
+        assert_eq!((after.gap_us, after.before_best), (5_400_000, Some(0.85)));
+        assert!(after_line_shadowed(4, 0.6, &after).contains("before_best=0.850"));
+        // Only the newest four lines are kept.
+        for request in 6..=9 {
+            ruled.sound(request, &vec![1; 1_600], 14_000_000 + request * 1_000_000);
+        }
+        assert_eq!(ruled.after_line(4, 10_000_000, Some(&line), 0.6, &B), None);
+    }
+
+    #[test]
+    fn a_hearing_begins_where_its_highest_steps_run_began() {
+        let mut steps = Steps::default();
+        for (at, score) in [
+            (9_000_000, 0.2),
+            (10_000_000, 0.3),
+            (10_080_000, 0.65),
+            (10_160_000, 0.65),
+            (10_240_000, 0.5),
+        ] {
+            steps.push(at, score, &B);
+        }
+        // The highest is at 10.08 s (the earliest of equals), its run began
+        // at 10.0 s, and the step 1 s before is another run.
+        assert_eq!(steps.run_start(8_000_000, 11_000_000), Some(10_000_000));
+        assert_eq!(steps.run_start(10_200_000, 11_000_000), Some(10_240_000));
+        assert_eq!(steps.run_start(11_000_000, 12_000_000), None);
+    }
+
+    #[test]
+    fn the_after_line_switch_is_shadow_exactly() {
+        assert!(after_line_shadow(Some("shadow")));
+        for value in [None, Some("on"), Some("Shadow"), Some(""), Some("1")] {
+            assert!(!after_line_shadow(value), "{value:?}");
+        }
+    }
+
     fn heard(ruled: &mut Ruled, began_us: u64, scores: &[f32]) {
         for (index, score) in scores.iter().enumerate() {
             ruled.step(began_us + 80_000 * index as u64, *score, &B);
