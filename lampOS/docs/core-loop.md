@@ -84,7 +84,7 @@ for "do this"**. The product owner agreed this split on 30 Nov.
       its context. The lamp's own answer goes to the speech service (ElevenLabs)
       to be spoken;
     - **a camera picture to the reply model** when the person asks the lamp to
-      look: the eyes' full look (`LAMP_LOOK_FULL=on`), only while the camera is
+      look: the eyes' full look, only while the camera is
       open, so never while the lamp is private.
   - **To the decision model's service, in shadow:** each utterance, as text, to
     the Policy's `--endpoint` ([policy.md](policy.md), "What is heard is sent to

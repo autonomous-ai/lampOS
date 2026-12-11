@@ -2220,7 +2220,7 @@ sau:
     `no_clash_note_when_nothing_waits`.
 
 Một câu "đã tạo" mà không có lần tạo nào đứng sau thì không bao giờ được nói
-(`LAMP_ACTION_CLAIM_CHECKED`, `action_claim::made_claim`): câu trả lời mở đầu
+(bước kiểm tra lời nhận đã làm, `action_claim::made_claim`): câu trả lời mở đầu
 bằng "I made", một cái tên tối đa 8 từ, rồi dấu ':' kèm "It waits for you to agree" ở phía sau, ", and it's on",
 ". It waits for you to agree", hoặc "I made it but couldn't put it on", trong
 một lượt không có lời gọi `make_skill`, bị giữ lại như mọi hành động được nói
@@ -2459,7 +2459,7 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
   hỏi (`made_remove::NONE_FOUND_BEFORE`).
 - **Không bao giờ nói sai rằng đã gỡ, đã tắt hay đã bật khi không có lời gọi
   nào làm việc đó** (#7683, `LAMP_SKILL_CLAIM_CHECKED`, chỉ `on`, mặc định
-  tắt, cùng `LAMP_ACTION_CLAIM_CHECKED` và `LAMP_MAKE_SKILL`; chỉ chuyển cho
+  tắt, cùng `LAMP_MAKE_SKILL`; chỉ chuyển cho
   worker của tuyến thứ hai; bật trong `lamp-voice` của sản phẩm từ lần bật
   #7730, sau một câu sai "Space facts is off." không có lời gọi nào trên
   lamp-9adf). Trên lamp-9adf
@@ -5044,8 +5044,8 @@ lớp chặn cuối:
   kỹ năng xung đột của chủ, như lần tạo chạy ngay (của khách thì không bao
   giờ). Câu mở đầu "I'll make it now." của đèn cho một lời gọi trống (#7554)
   không được nói khi đang có lần tạo chạy hoặc chờ, nên câu duy nhất là
-  "mình sẽ làm cái giá vàng ngay sau". Với
-  `LAMP_ACTION_CLAIM_CHECKED`, câu đó không phải lời khẳng định, và một
+  "mình sẽ làm cái giá vàng ngay sau". Với bước kiểm tra lời nhận đã
+  làm, câu đó không phải lời khẳng định, và một
   `make_skill` đang xếp hàng không bao giờ chống lưng cho "I made …"
   (`action_claim::queued_makes_in`). Lần thứ ba chờ nhận câu cố định
   "Two skills are already waiting for me to make them, so I can't take
@@ -5734,8 +5734,8 @@ chối khi cài.
    bằng mã. Khi tắt, hoặc không có kỹ năng như vậy, hàm và các dòng giữ
    nguyên từng byte như trước. Một kỹ năng loại này tạo trước thay đổi này
    giữ mô tả đầu tiên và không được nói như vậy: hãy tạo lại. Bước kiểm tra
-   lời nhận đã làm (`LAMP_ACTION_CLAIM_CHECKED`,
-   [second-voice.md](../second-voice.md)) không chặn những lời như vậy
+   lời nhận đã làm
+   ([second-voice.md](../second-voice.md)) không chặn những lời như vậy
    ("turning red now" sau lời mở đầu, "I'll keep quiet"): các mẫu của nó
    là của ánh sáng, âm lượng và Schedule, và mở rộng chúng không nằm trong
    thay đổi này.

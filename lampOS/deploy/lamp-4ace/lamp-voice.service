@@ -58,7 +58,6 @@ Environment=LAMP_HEAD_TOUCH=on
 Environment=LAMP_NAME_IN_PASSING=ignored
 Environment=LAMP_SELFTEST_SPEAKER=on
 Environment=LAMP_POLICY_HOLDS_ACTIONS=on
-Environment=LAMP_LOOK_FULL=on
 Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
 # Since 2026-10-14: in a busy room every answer needs a sign it was meant for the lamp (docs/attention.md).
 Environment=LAMP_ATTENTION=busy-near
@@ -101,8 +100,6 @@ Environment=LAMP_MOTION_KEEPS_ANSWER=on
 Environment=LAMP_MOTION_VOICE=record
 Environment=LAMP_STOP_TOLD=on
 # LAMP_ADDRESSED stays off: Ten's census (#1238) says "most likely wrong on lamp-4ace" (it sits sideways to the desk).
-# LAMP_ASKER_FIRST records first, to set its 6 dB margin from lamp-4ace (group-talk.md).
-Environment=LAMP_ASKER_FIRST=record
 Environment=LAMP_NAMES=checked
 Environment=LAMP_MARK_WEIRD=on
 Environment=LAMP_TASK_NEWS_AT_PAUSE=on

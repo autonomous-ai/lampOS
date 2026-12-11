@@ -420,8 +420,8 @@ that start; the rest of what they say begins a new line once the move is
 over. A move is under a second.
 
 **The asker's voice isn't the motors (`LAMP_MOTION_VOICE=record|on`, the
-first builder on #1722, 21 Oct 03:27; off unless set, and it needs
-`LAMP_ASKER_FIRST` on or `record` for the asker's level).** The rule above
+first builder on #1722, 21 Oct 03:27; off unless set; the asker's level
+comes from the asker-first rule, which always records it).** The rule above
 was built on that one 04:34 line, whose level was never recorded. On
 lamp-4ace on 21 Oct its 168 let-gos all fell on played lines (within 0.2 s
 before to 0.3 s after one), and at 03:11 the rest of "my name is" was let
@@ -738,10 +738,10 @@ with no switch, except under `LAMP_SIMPLE_CALL`).**
   the talk began takes it as before, none by then lets it go, a short
   hold's deadline lets it go first).
 
-**With `LAMP_ASKER_FIRST=on`, the person asked comes first while the
-answer is awaited** (`crates/voice/src/asker_first.rs`, #829; off unless
-set, and `record` to judge it without acting, as the product's voice unit
-runs it). On lamp-4ace in the busy
+**The person asked comes first while the answer is awaited, judged and
+recorded only** (`crates/voice/src/asker_first.rs`, #829; the voice always
+runs it in record mode, judging without acting: it never keeps the turn,
+and the acting mode below is no longer reachable). On lamp-4ace in the busy
 office at 14:21 on 2026-10-16, "Hey Lamp, I got the job today!" had no
 answer yet 4.7 s after it ended. Then "¿Qué?" from across the room was
 taken as a new request and replaced it (`user_interrupted`): the floor
@@ -840,7 +840,7 @@ with whoever asked, and leaves the talk across the room alone.
   start from the room microphone's rises in [ears.md](ears.md): 19.5 to
   26.5 dB over the room's quiet for people at the desk, 9.8 to 15.1 dB
   for people farther off, and those overlap (desk talk to someone else,
-  14.7 to 23.5 dB). `LAMP_ASKER_FIRST=record` is how it is set: the rule's
+  14.7 to 23.5 dB). The rule always runs in record mode: the rule's
   record with `acted` false, the turn taken as without the rule, beside
   each turn's `asker_level` and each request's `speech_level`. Recorded
   only, it never waits: the candidate is taken at once and followed, and
