@@ -1,3 +1,0 @@
-call 1 at 2707598.23 s: body/gesture called began after 0.01 s
-call 2 at 2707609.24 s: body/gesture called began after 0.02 s
-call 3 at 2707620.26 s: body/gesture called began after 0.02 s
