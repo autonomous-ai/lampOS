@@ -180,6 +180,15 @@ def report(run, base):
             raise ValueError("ledger differs from the frozen order")
     eligible, last = reference_tables(base)
     measure_of_run = run_measure(run, order)
+    # 12 Dec: friday_run reads each block's stages again once the voice's session files
+    # are written (stages-after.jsonl); those stand over the per-case read.
+    after = run / "stages-after.jsonl"
+    if after.is_file():
+        for line in after.read_text().splitlines():
+            r = json.loads(line)
+            if r["attempt"] not in ledger or not isinstance(r["answer_stages"], list):
+                raise ValueError("stages-after names an unknown case or holds no list")
+            ledger[r["attempt"]] = dict(ledger[r["attempt"]], answer_stages=r["answer_stages"])
     rows = [
         case_row(c, ledger[c["attempt"]], run / "segments" / f"{c['attempt']:03d}", eligible, last,
                  measure_of_run)

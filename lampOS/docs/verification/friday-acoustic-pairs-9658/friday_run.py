@@ -241,8 +241,23 @@ class Lamp:
         self.wait_active(ready_within)
         if self.dropin_state() != "absent":
             raise Stop("the drop-in is still present")
+
+    def cleanup(self):
         if self.stage:
             self.run(f"rm -rf {self.stage}")
+            self.stage = None
+
+    def stages_again(self, reads):
+        """Each block's answer stages read again, once its voice has stopped and its
+        session files are written (12 Dec: read seconds after a case, 158 of 159 came
+        back empty). `reads`: (attempt, invocation, since_s) per played case. A case
+        gets its block's records from the block's first case on; the case reader
+        keeps only its own (its request, decided within 2 ms of the bus verdict)."""
+        first = {}
+        for _, invocation, since in reads:
+            first.setdefault(invocation, since)
+        block = {inv: self.answer_stages(inv, since, timeout=30) for inv, since in first.items()}
+        return [(attempt, block[invocation]) for attempt, invocation, _ in reads]
 
 
 def local(template, **values):
@@ -306,6 +321,7 @@ def run(args):
         near_url(url)
     lamp = Lamp(shlex.split(args.ssh), log, near, args.guard)
     played, outcome, changed, previous_end = [], "incomplete", False, None
+    stage_reads = []  # (attempt, invocation, since_s) per played case, read again after
     block, ready, block_state = None, None, None
     # The case in progress and whether its recorder runs, for an interrupted run.
     current, recording, play_started, stop_confirmed = None, False, False, None
@@ -388,6 +404,7 @@ def run(args):
                 endpoint_quiet_ms = lamp.endpoint_waits(before["invocation"], case_since_s)
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
                 endpoint_quiet_ms = None
+            stage_reads.append((n, before["invocation"], case_since_s))
             try:
                 answer_stages = lamp.answer_stages(before["invocation"], case_since_s)
             except (Stop, subprocess.SubprocessError, ValueError, KeyError):
@@ -462,6 +479,21 @@ def run(args):
                 restored = "PRODUCT RESTORED"
             except (Stop, subprocess.SubprocessError, OSError) as failure:
                 log(f"restore failed: {failure}")
+            if restored == "PRODUCT RESTORED" and stage_reads:
+                try:
+                    again = lamp.stages_again(stage_reads)
+                    (out / "stages-after.jsonl").write_text(
+                        "".join(json.dumps(dict(attempt=a, answer_stages=s)) + "\n" for a, s in again)
+                    )
+                except (Stop, subprocess.SubprocessError, OSError, ValueError, KeyError) as failure:
+                    log(f"stages not read again: {failure}")
+            # As before: the stage folder goes only once the product is back (a failed
+            # restore leaves the staged guard for the back timer).
+            if restored == "PRODUCT RESTORED":
+                try:
+                    lamp.cleanup()
+                except (Stop, subprocess.SubprocessError, OSError) as failure:
+                    log(f"stage folder not removed: {failure}")
         else:
             restored = "PRODUCT UNCHANGED"
         verdict = None
