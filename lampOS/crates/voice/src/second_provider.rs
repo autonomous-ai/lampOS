@@ -15159,10 +15159,12 @@ async fn spoken(
             // answer's where it fits, so a sound that cut it costs no round.
             // Only a line with no words of its own: one with words has
             // something of its own to tell beside them, and asks again.
-            let in_place = match empty
-                .then(|| kept_round::take_for(&shared, carried.request))
-                .unwrap_or(Err("this line has words of its own"))
-            {
+            let offered = if empty {
+                kept_round::take_for(&shared, carried.request)
+            } else {
+                Err("this line has words of its own")
+            };
+            let in_place = match offered {
                 Ok(prepared) => {
                     eprintln!(
                         "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
