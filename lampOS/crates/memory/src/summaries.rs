@@ -39,15 +39,20 @@ pub const OTHER_BYTES: usize = 1_024;
 pub const ABOUT_ME_LINES: usize = 6;
 /// `about_me`'s lines at most with [`ABOUT_ME_MORE_SWITCH`]: the same
 /// newest first, so the first [`ABOUT_ME_LINES`] are as without it. 24, not
-/// 12: on the 1208k corpus stores a person held 11 to 21 such lines, and
-/// a line from the first things they told about themselves sat as far
-/// down as 17th.
+/// 12: on three 1208k corpus store dumps a person held 11 to 21 such lines,
+/// and a line from the first things they told about themselves sat as far
+/// down as 17th (memory-builder `score-v2/ABOUTME-FIX.md:46-47`).
 pub const ABOUT_ME_MORE_LINES: usize = 24;
 /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
 /// `about_me` answers up to [`ABOUT_ME_MORE_LINES`]. The voice tells them
 /// while they fit its bytes (`remember::ABOUT_ME_BYTES`), cutting only the
 /// tail. Off unless [`Days::enable_about_me_more`].
 pub const ABOUT_ME_MORE_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_MORE";
+
+/// Whether [`ABOUT_ME_MORE_SWITCH`]'s value turns it on: exactly `on`.
+pub fn about_me_more_set(value: Option<&str>) -> bool {
+    value == Some("on")
+}
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -1101,6 +1106,14 @@ mod tests {
         let mut s = Scratch::new("about-me-more");
         let (items, _) = s.mai();
         assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        s.ask(
+            json!({"op":"remember","person":LAN,"at_unix_ms":NOW+40,"text":"Lan likes green tea."}),
+            NOW + 40,
+        );
+        s.ask(
+            json!({"op":"remember","at_unix_ms":NOW+40,"text":"The room's spare key is in the drawer."}),
+            NOW + 40,
+        );
         for n in 0..30 {
             let kept = s.ask(
                 json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
@@ -1128,6 +1141,13 @@ mod tests {
         // person's first-told lines.
         assert_eq!(on[15], "Mai kept thing 14.");
         assert_eq!(on[23], "Mai kept thing 6.");
+        // Still only theirs at 24: never Lan's or the room's.
+        assert!(on.iter().all(|line| line.starts_with("Mai kept thing")), "{on:?}");
+        // Exactly `on`, as every lamp-memory switch.
+        assert!(about_me_more_set(Some("on")));
+        for value in [Some("On"), Some("1"), Some(""), Some("on "), None] {
+            assert!(!about_me_more_set(value), "{value:?}");
+        }
     }
 
     #[test]

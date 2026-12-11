@@ -308,7 +308,11 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             log("rank_match_first=on");
         }
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
-        if std::env::var(lamp_memory::summaries::ABOUT_ME_MORE_SWITCH).as_deref() == Ok("on") {
+        if lamp_memory::summaries::about_me_more_set(
+            std::env::var(lamp_memory::summaries::ABOUT_ME_MORE_SWITCH)
+                .ok()
+                .as_deref(),
+        ) {
             store.enable_about_me_more();
             log("about_me_more=on");
         }

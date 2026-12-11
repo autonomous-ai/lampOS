@@ -12398,7 +12398,9 @@ fn turn_hits_searched(
 /// Only the exact value `on` (#9774): a spoken turn that asks about the
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
-/// preferences and profile lines, newest first ([`about_me_told`]), in
+/// preferences and profile lines (24 with lamp-memory's
+/// `LAMP_MEMORY_ABOUT_ME_MORE`, while [`ABOUT_ME_BYTES`] hold), newest
+/// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
 /// second route's worker counts the sole owner as placed with
@@ -35491,10 +35493,10 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_MORE` (#9388): with a 1,748-byte summary, as on
-    /// the 1208k corpus store, and 24 lines of 72 bytes, more than 12 lines
-    /// are told, the answer's first ones in its order, and the byte cut
-    /// drops only the tail.
+    /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
+    /// with no voice change: from a 24-line answer, a 1,748-byte summary and
+    /// lines of 72 bytes, more than 12 lines are told, the answer's first
+    /// ones in its order, and the byte cut drops only the tail.
     #[test]
     fn the_about_me_note_tells_past_twelve_lines_beside_a_corpus_sized_summary() {
         const NOW: u64 = 1_792_000_000_000;
