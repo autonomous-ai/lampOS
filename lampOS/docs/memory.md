@@ -3078,16 +3078,19 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     sun out", "my friend" or a person called Thu or May never does. No key
     comes from a Vietnamese ordinal ("lần thứ hai", "tầng thứ ba": "thứ"
     after lần, người, con, bước, năm, tầng, điều, phần, cái or đứa), a
-    clause opening "Thứ hai," (secondly), "mỗi tháng 2 lần", "tháng năm"
+    clause opening "Thứ hai," after a "thứ nhất" (secondly; without one it
+    is the weekday), "mỗi tháng 2 lần", "tháng năm"
     without a day number, a fraction ("1/2", "3/4" with no "on" or "ngày"
     before it), "24/7", or a day a month cannot have. A key is "0" and
     lower-case letters (`lamp_local_time::is_date_key`), which no word
     starts with. An asked date counts once, by its key, not again by the
-    words it was read from (`lamp_local_time::date_words`): in the voice's
+    words it was read from (`lamp_local_time::date_words`), in the voice's
     kept hits and, with `LAMP_MEMORY_RANK_MATCH_FIRST`, in the memory's
-    ranking, where a line whose written date holds every date key asked
-    counts one more, only when the ask names a weekday or a date (never a
-    month alone). So the dated keep goes before a month of lines that only
+    ranking. In both, a line whose written date suffix holds every date key
+    asked counts one more (`lamp_local_time::written_date_lift`, one rule),
+    only when the ask names a weekday or a date (never a month alone),
+    whatever its own words say ("Vet on Friday (Fri 11 Dec)" is lifted). So
+    the dated keep goes before a month of lines that only
     say "Friday", "(Fri 18 Dec)" gets nothing for "Friday 11 December",
     and "the concert in December" lifts no December keep. A
     meaning search embeds no key or written date

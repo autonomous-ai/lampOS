@@ -534,6 +534,40 @@ pub fn is_date_key(word: &str) -> bool {
         && word[1..].bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
+/// The keys of the dates the voice wrote in `text` (its written date
+/// suffixes, [`without_dates`]) alone, not of a date its words name.
+pub fn written_date_keys(text: &str) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    written_dates(text, |_, _, days| {
+        for (weekday, day, month) in days {
+            for key in [
+                format!("0{}", DAYS[weekday]),
+                format!("0{}", MONTHS[month as usize - 1]),
+                day_key(day, month),
+            ] {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+    });
+    keys
+}
+
+/// The one rank lift a line gets for its written date (1 or 0), shared by
+/// the voice's kept hits and lamp-memory's `rank_match_first`: 1 when the
+/// ask names a day (a weekday or a date, not a month alone) and the
+/// line's written date ([`written_date_keys`]) holds every date key asked
+/// (`asked`, [`date_keys`] of the ask). "Dentist on Friday (Fri 11 Dec)"
+/// is lifted for "Friday", whatever its words say too.
+pub fn written_date_lift(asked: &[String], text: &str) -> usize {
+    if !asked.iter().any(|key| !is_month_key(key)) {
+        return 0;
+    }
+    let written = written_date_keys(text);
+    usize::from(asked.iter().all(|key| written.contains(key)))
+}
+
 /// Whether `key` is a month's key ([`date_keys`]: `0dec`), which names no
 /// day.
 pub fn is_month_key(key: &str) -> bool {
@@ -585,14 +619,17 @@ fn read_dates(text: &str) -> (Vec<String>, Vec<String>) {
         spans.push((from, lower.len()));
     }
     let words: Vec<&str> = spans.iter().map(|&(from, to)| &lower[from..to]).collect();
-    // "Thứ hai, …" opening a clause is "secondly", not Monday.
+    // "Thứ hai, …" opening a clause after a "thứ nhất" earlier in the
+    // text is "secondly", not Monday; without one it is the weekday.
     let secondly = |at: usize| {
+        let listed = words[..at].windows(2).any(|pair| pair == ["thứ", "nhất"]);
         let opens = lower[..spans[at].0]
             .trim_end()
             .chars()
             .last()
             .is_none_or(|c| ".!?;:\n".contains(c));
-        opens
+        listed
+            && opens
             && spans
                 .get(at + 1)
                 .is_some_and(|&(_, to)| lower[to..].starts_with(','))
@@ -721,8 +758,9 @@ fn read_dates(text: &str) -> (Vec<String>, Vec<String>) {
                             .flatten()
                     })
             })
-            // "mỗi tháng 2 lần" is twice a month, no month.
-            && words.get(at + width) != Some(&"lần")
+            // "mỗi tháng 2 lần" is twice a month, no month ("N lần một
+            // tháng" has no number after "tháng" to read).
+            && !(before == Some("mỗi") && words.get(at + width) == Some(&"lần"))
         {
             add(format!("0{}", MONTHS[month as usize - 1]));
             took(at, at + width);
@@ -862,14 +900,38 @@ mod written_date_tests {
             "phần thứ năm",
             "cái thứ sáu",
             "đứa thứ bảy",
-            "Thứ hai, tôi muốn nói thêm",
-            "Tốt. Thứ ba, đừng quên",
+            "Thứ nhất là giá. Thứ hai, tôi muốn nói thêm",
+            "Thứ nhất, nhanh. Tốt. Thứ ba, đừng quên",
             "mỗi tháng 2 lần",
-            "1 tháng 3 lần",
+            "2 lần một tháng",
         ] {
             assert!(date_keys(text).is_empty(), "{text}: {:?}", date_keys(text));
         }
         assert_eq!(date_keys("Thứ hai tôi đi khám"), ["0mon"]);
+        // Without a "thứ nhất" before it, "Thứ hai," opening a line is
+        // Monday (speech-to-text puts commas in).
+        assert_eq!(date_keys("Thứ hai, tôi đi khám"), ["0mon"]);
+        assert_eq!(date_keys("Thứ sáu, nhớ mang ô"), ["0fri"]);
+        assert_eq!(date_keys("tháng 12 lần trước"), ["0dec"]);
+        assert_eq!(date_keys("tháng 12 lần đầu"), ["0dec"]);
+        assert_eq!(
+            super::written_date_keys("Dentist on Friday (Fri 11 Dec)"),
+            ["0fri", "0dec", day_key(11, 12).as_str()]
+        );
+        let friday = date_keys("what do I have on Friday?");
+        assert_eq!(
+            super::written_date_lift(&friday, "Dentist on Friday (Fri 11 Dec)"),
+            1
+        );
+        assert_eq!(super::written_date_lift(&friday, "Maybe Friday works"), 0);
+        assert_eq!(
+            super::written_date_lift(&date_keys("December"), "Lunch (Fri 11 Dec)"),
+            0
+        );
+        assert_eq!(
+            super::written_date_lift(&date_keys("Friday 11 December"), "Plumber (Fri 18 Dec)"),
+            0
+        );
         assert_eq!(date_keys("thứ sáu tuần sau"), ["0fri"]);
         assert_eq!(date_keys("chủ nhật này"), ["0sun"]);
         assert_eq!(date_keys("thứ 6 nhé"), ["0fri"]);

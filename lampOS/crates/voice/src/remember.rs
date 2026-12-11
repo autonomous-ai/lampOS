@@ -14632,6 +14632,7 @@ fn hits_told(
         .into_iter()
         .filter(|word| !dated.contains(word))
         .collect();
+    let asked_keys = lamp_local_time::date_keys(heard);
     let today = local_day(now_unix_ms, zone);
     let mut found: Vec<Hit> = answer
         .get("entries")?
@@ -14646,13 +14647,16 @@ fn hits_told(
                 .and_then(|on| day_it_is_about(on, today));
             // `LAMP_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
             let focus = hits_told_on() && lookup_focus_on();
+            // A kept thing whose written date holds the day asked gets the
+            // memory's one lift too (`written_date_lift`, #10033).
             let shared = hit_words(text)
                 .iter()
                 .filter(|word| {
                     wanted.contains(word)
                         || (focus && wanted.iter().any(|asked| same_root(asked, word)))
                 })
-                .count();
+                .count()
+                + lamp_local_time::written_date_lift(&asked_keys, text);
             // A guest's kept fact, told as the guest's (#8639, W3).
             let told = if guest::said(entry) {
                 format!("{}{text}", guest::SAID)
@@ -40088,11 +40092,13 @@ mod tests {
             "what did Thu say"
         ));
         assert!(!found("Lunch tomorrow (Fri 1 May)", "May called"));
-        // A date asked counts once: a line saying "Friday" does not
-        // outrank the newer dated keep by the word and its key.
+        // A date asked counts once, and a written date holding it lifts
+        // its keep by one, as the memory ranks (`written_date_lift`): the
+        // older "Dentist on Friday (Fri 11 Dec)" goes before a newer line
+        // that only says "Friday".
         let both = json!({"ok":true,"entries":[
-            {"id":5,"at_unix_ms":NOW - 1_000,"text":"Dinner on Friday at Mai's"},
-            {"id":6,"at_unix_ms":NOW,"text":"Dentist tomorrow (Fri 11 Dec)"}
+            {"id":5,"at_unix_ms":NOW,"text":"Dinner on Friday at Mai's"},
+            {"id":6,"at_unix_ms":NOW - 1_000,"text":"Dentist on Friday (Fri 11 Dec)"}
         ]});
         let (told, _, _, _) =
             hits_told(&both, "what do I have on Friday?", NOW, None, false).unwrap();

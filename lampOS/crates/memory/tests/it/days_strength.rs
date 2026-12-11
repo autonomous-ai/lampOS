@@ -313,6 +313,11 @@ fn a_dated_keep_ranks_before_lines_that_only_name_the_day() {
         &mut store,
         json!({"op":"remember","person":PERSON,"at_unix_ms":NOW - 3 * 86_400_000,"text":"Dentist tomorrow (Fri 11 Dec)"}),
     );
+    // The common way to say it: the day word and the date the voice wrote.
+    send(
+        &mut store,
+        json!({"op":"remember","person":PERSON,"at_unix_ms":NOW - 5 * 86_400_000,"text":"Vet on Friday (Fri 11 Dec)"}),
+    );
     for day in 0..30u64 {
         send(
             &mut store,
@@ -324,8 +329,17 @@ fn a_dated_keep_ranks_before_lines_that_only_name_the_day() {
         &mut store,
         json!({"op":"search","person":PERSON,"query":"what do I have on Friday","limit":3}),
     );
+    let mut first: Vec<&str> = found["entries"].as_array().unwrap()[..2]
+        .iter()
+        .map(|entry| entry["text"].as_str().unwrap_or_default())
+        .collect();
+    first.sort();
     assert_eq!(
-        found["entries"][0]["text"], "Dentist tomorrow (Fri 11 Dec)",
+        first,
+        [
+            "Dentist tomorrow (Fri 11 Dec)",
+            "Vet on Friday (Fri 11 Dec)"
+        ],
         "{found}"
     );
 }

@@ -340,19 +340,14 @@ fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
         .into_iter()
         .map(|(record, day)| {
             let body = format!("{} {} {}", record.heard, record.said, record.text);
-            let all = lamp_local_time::date_keys(&body);
-            let said = lamp_local_time::date_keys(&lamp_local_time::without_dates(&body));
+            // ponytail: heard, said and text joined, so a written date in
+            // one field and a day word in another count as one line's; rare,
+            // split the fields if a corpus shows it.
             let mut held = search::content_words(&body);
-            held.extend(all.iter().cloned());
-            // +1 at most: the line's written date holds every date key
-            // asked, and the ask names a day, not a month alone.
-            let written = usize::from(
-                keys.iter().any(|key| !lamp_local_time::is_month_key(key))
-                    && keys
-                        .iter()
-                        .all(|key| all.contains(key) && !said.contains(key)),
-            );
-            let count = words.iter().filter(|word| held.contains(word)).count() + written;
+            held.extend(lamp_local_time::date_keys(&body));
+            // +1 at most, by the voice's rule (`written_date_lift`).
+            let count = words.iter().filter(|word| held.contains(word)).count()
+                + lamp_local_time::written_date_lift(&keys, &body);
             (count, record, day)
         })
         .collect();
@@ -5866,6 +5861,53 @@ mod tests {
         assert_ne!(mine.unwrap(), (room, true), "the room's my is apart");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// `rank_match_first` lifts a keep whose written date holds the day
+    /// asked, whatever its own words say: "Vet on Friday (Fri 11 Dec)"
+    /// goes before lines the index put first that only say "Friday", and
+    /// a keep dated another day gets no lift (#10033).
+    #[test]
+    fn rank_match_first_lifts_a_keep_written_for_the_day_asked() {
+        let record = |id: u64, kind: &str, heard: &str, text: &str| Record {
+            id,
+            person: "p-0123456789abcdef".to_owned(),
+            kind: kind.to_owned(),
+            at_unix_ms: 1_791_892_800_000 - id,
+            heard: heard.to_owned(),
+            said: String::new(),
+            text: text.to_owned(),
+            category: None,
+            source_ids: vec![],
+            supersedes: None,
+            active: true,
+        };
+        let pool = vec![
+            (
+                record(1, "exchange", "Maybe Friday works for the market", ""),
+                "2026-12-01".to_owned(),
+            ),
+            (
+                record(2, "exchange", "Friday is busy", ""),
+                "2026-12-02".to_owned(),
+            ),
+            (
+                record(3, "kept", "", "Plumber on Friday (Fri 18 Dec)"),
+                "2026-12-03".to_owned(),
+            ),
+            (
+                record(4, "kept", "", "Vet on Friday (Fri 11 Dec)"),
+                "2026-12-04".to_owned(),
+            ),
+        ];
+        let ids = |query: &str, pool: &Vec<(Record, String)>| -> Vec<u64> {
+            rank_match_first(query, pool.clone())
+                .iter()
+                .map(|record| record.id)
+                .collect()
+        };
+        assert_eq!(ids("what do I have on Friday", &pool)[..2], [3, 4]);
+        assert_eq!(ids("what is on Friday 11 December", &pool)[0], 4);
     }
 
     /// A kept date stays in what `once` compares (#10033): "Dentist
