@@ -4328,6 +4328,23 @@ cả hai người viết.
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
+- **Mốc của một watch lệch xa giá hiện tại được đọc ở thang hợp lý
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, tắt nếu không đặt, bật trong
+  unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
+  thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
+  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Khi bật,
+  một `make_skill` nói ra có `request` chứa đúng một mốc `$` được đối chiếu,
+  trước khi lần tạo hay hàng đợi đọc nó, với giá mà lần tìm kiếm bắt đầu từ
+  lời nghe được đã tìm thấy (`second_provider::worker::Early::answered`:
+  chỉ câu trả lời đã về và chưa bị `web_search` lấy; không tìm kiếm mới,
+  lần tạo không bao giờ chờ), là số `$` ở giữa trong kết quả
+  (`watch_mark::price_in`). Mốc lệch hơn 10 lần so với giá đó theo bất kỳ
+  chiều nào (`watch_mark::FAR`) mà cách đọc kia nằm trong khoảng ("$2.20"
+  thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) được thay bằng cách đọc đó.
+  Không bao giờ đổi: lời nghe được có nói đơn vị ("two dollars twenty",
+  "point", "hundred", có `$` trong lời nghe được), không có lời nghe được,
+  không có giá, hai mốc. Tắt: request như mô hình viết. Kiểm thử:
+  `watch_mark::tests`.
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ

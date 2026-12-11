@@ -2183,6 +2183,15 @@ impl Early {
             }
         }
     }
+
+    /// The answer of the search begun for `request`, only when it has
+    /// already come and no `web_search` took it, never waited for or taken
+    /// (`LAMP_WATCH_MARK_SCALE`, [`crate::watch_mark`]).
+    pub(crate) fn answered(&self, request: u64) -> Option<serde_json::Value> {
+        let begun = self.begun.lock().ok()?;
+        let (of, _, _, answer) = begun.as_ref()?;
+        (*of == request).then(|| answer.peek().cloned()).flatten()
+    }
 }
 
 /// A search begun early, as its request takes it: when it began, and its
@@ -7782,6 +7791,34 @@ async fn run_call(
         return ToolAnswer::plain(search.answer(&call.name, &call.args).await);
     }
     let made = call.name == crate::made_skill::MAKE;
+    let mut call = call;
+    // A spoken watch's `$` mark far off the price the line's early search
+    // already found is told at its plausible scale ("two twenty" near $184
+    // is $220), before any make or queue reads it (`LAMP_WATCH_MARK_SCALE`,
+    // #10046).
+    if made
+        && heard
+        && crate::watch_mark::on()
+        && let Some(asked) = call.args["request"].as_str()
+        && let Some(scaled) = crate::watch_mark::request_at_scale(
+            true,
+            asked,
+            crate::thread::THREAD
+                .lock()
+                .ok()
+                .and_then(|thread| thread.heard_in_own_line(request))
+                .as_deref(),
+            early
+                .as_ref()
+                .and_then(|early| early.answered(request))
+                .as_ref(),
+        )
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: a watch mark far off the live price is read at its plausible scale (LAMP_WATCH_MARK_SCALE)"
+        );
+        call.args["request"] = serde_json::Value::String(scaled);
+    }
     // `LAMP_MAKE_QUEUE` (#7679): a new make while another is made waits its
     // turn, told at once; a drop of a waiting one is answered here. Off, or
     // any other use of the function, as before.
