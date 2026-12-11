@@ -501,7 +501,9 @@ const VI_MONTHS: [(&str, u32); 11] = [
 /// Dec", "December 11th", "ngày 11 tháng 12"). Never a short form alone
 /// ("fri", "thu", "dec"), nor "may" without a day number by it: a name
 /// ("Thu", "May") or "sun" is no date. Nor a Vietnamese ordinal ("lần thứ
-/// hai", "con thứ ba", "người thứ năm", "bước thứ sáu"), "tháng năm"
+/// hai", "tầng thứ ba", after lần, người, con, bước, năm, tầng, điều,
+/// phần, cái or đứa), a clause opening "Thứ hai," (secondly), a "tháng"
+/// with "lần" after its number ("mỗi tháng 2 lần"), "tháng năm"
 /// (months and years) without a day number before it, a day a month
 /// cannot have ("31/2"), "24/7", or a bare d/m of one digit each ("1/2",
 /// "3/4", fractions) unless a date word comes before it ("on", "ngày").
@@ -530,6 +532,13 @@ pub fn is_date_key(word: &str) -> bool {
     matches!(word.len(), 3 | 4)
         && word.starts_with('0')
         && word[1..].bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
+/// Whether `key` is a month's key ([`date_keys`]: `0dec`), which names no
+/// day.
+pub fn is_month_key(key: &str) -> bool {
+    key.strip_prefix('0')
+        .is_some_and(|month| MONTHS.contains(&month))
 }
 
 /// `text` without its written dates ([`without_dates`]) and without any
@@ -562,10 +571,32 @@ fn read_dates(text: &str) -> (Vec<String>, Vec<String>) {
         }
     });
     let lower = without_dates(text).to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !(c.is_alphanumeric() || c == '/'))
-        .filter(|word| !word.is_empty())
-        .collect();
+    // Each word's byte span in `lower`, for the punctuation around it.
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    for (at, c) in lower.char_indices() {
+        if c.is_alphanumeric() || c == '/' {
+            start.get_or_insert(at);
+        } else if let Some(from) = start.take() {
+            spans.push((from, at));
+        }
+    }
+    if let Some(from) = start {
+        spans.push((from, lower.len()));
+    }
+    let words: Vec<&str> = spans.iter().map(|&(from, to)| &lower[from..to]).collect();
+    // "Thứ hai, …" opening a clause is "secondly", not Monday.
+    let secondly = |at: usize| {
+        let opens = lower[..spans[at].0]
+            .trim_end()
+            .chars()
+            .last()
+            .is_none_or(|c| ".!?;:\n".contains(c));
+        opens
+            && spans
+                .get(at + 1)
+                .is_some_and(|&(_, to)| lower[to..].starts_with(','))
+    };
     let mut read: Vec<String> = Vec::new();
     let mut took = |from: usize, to: usize| {
         for word in &words[from..to] {
@@ -629,8 +660,24 @@ fn read_dates(text: &str) -> (Vec<String>, Vec<String>) {
             add(day_key(day, month));
             took(at, at + 1);
         }
+        // An ordinal ("lần thứ hai", "tầng thứ ba") is no weekday.
         if *word == "thứ"
-            && !matches!(before, Some("lần" | "người" | "con" | "bước"))
+            && !matches!(
+                before,
+                Some(
+                    "lần"
+                        | "người"
+                        | "con"
+                        | "bước"
+                        | "năm"
+                        | "tầng"
+                        | "điều"
+                        | "phần"
+                        | "cái"
+                        | "đứa"
+                )
+            )
+            && !secondly(at)
             && let Some(weekday) = next.and_then(|next| {
                 VI_DAYS.iter().position(|day| day == next).or_else(|| {
                     (number(next, 7) && *next != "1")
@@ -674,12 +721,14 @@ fn read_dates(text: &str) -> (Vec<String>, Vec<String>) {
                             .flatten()
                     })
             })
+            // "mỗi tháng 2 lần" is twice a month, no month.
+            && words.get(at + width) != Some(&"lần")
         {
             add(format!("0{}", MONTHS[month as usize - 1]));
             took(at, at + width);
             if let Some(day) = day.filter(|day| fits(*day, month)) {
                 add(day_key(day, month));
-                let from = if at >= 2 && words[at - 2] == "ngày" {
+                let from = if at >= 2 && matches!(words[at - 2], "ngày" | "mùng" | "mồng") {
                     at - 2
                 } else {
                     at - 1
@@ -777,7 +826,7 @@ fn written_day(part: &str) -> Option<(usize, u32, u32)> {
 #[cfg(test)]
 mod written_date_tests {
     use super::{
-        DAYS, MONTHS, date_keys, date_words, day_key, is_date_key, with_date_keys,
+        DAYS, MONTHS, date_keys, date_words, day_key, is_date_key, is_month_key, with_date_keys,
         without_date_keys, without_dates,
     };
 
@@ -806,6 +855,30 @@ mod written_date_tests {
         );
         assert_eq!(date_keys("on 3/4"), [day_key(3, 4)]);
         assert_eq!(date_keys("thứ hai tuần sau"), ["0mon"]);
+        for text in [
+            "năm thứ hai đại học",
+            "tầng thứ ba",
+            "điều thứ tư là",
+            "phần thứ năm",
+            "cái thứ sáu",
+            "đứa thứ bảy",
+            "Thứ hai, tôi muốn nói thêm",
+            "Tốt. Thứ ba, đừng quên",
+            "mỗi tháng 2 lần",
+            "1 tháng 3 lần",
+        ] {
+            assert!(date_keys(text).is_empty(), "{text}: {:?}", date_keys(text));
+        }
+        assert_eq!(date_keys("Thứ hai tôi đi khám"), ["0mon"]);
+        assert_eq!(date_keys("thứ sáu tuần sau"), ["0fri"]);
+        assert_eq!(date_keys("chủ nhật này"), ["0sun"]);
+        assert_eq!(date_keys("thứ 6 nhé"), ["0fri"]);
+        assert_eq!(date_keys("11 tháng 12"), ["0dec", day_key(11, 12).as_str()]);
+        assert_eq!(
+            date_keys("mùng 5 tháng 1"),
+            ["0jan", day_key(5, 1).as_str()]
+        );
+        assert!(is_month_key("0dec") && !is_month_key("0fri") && !is_month_key(&day_key(11, 12)));
         let mut words = date_words("ngày 11 tháng 12, thứ sáu");
         words.sort();
         assert_eq!(words, ["11", "12", "ngày", "sáu", "tháng", "thứ"]);

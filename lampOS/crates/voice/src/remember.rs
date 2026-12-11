@@ -14621,7 +14621,17 @@ fn hits_told(
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
-    let wanted = hit_words(heard);
+    // An asked date counts once, by its key: not again by the words it
+    // was read from ("friday", "thứ sáu"), as the memory's
+    // `rank_match_first` counts it (#10033).
+    let dated: Vec<String> = hit_words(&lamp_local_time::date_words(heard).join(" "))
+        .into_iter()
+        .filter(|word| !lamp_local_time::is_date_key(word))
+        .collect();
+    let wanted: Vec<String> = hit_words(heard)
+        .into_iter()
+        .filter(|word| !dated.contains(word))
+        .collect();
     let today = local_day(now_unix_ms, zone);
     let mut found: Vec<Hit> = answer
         .get("entries")?
@@ -40078,6 +40088,19 @@ mod tests {
             "what did Thu say"
         ));
         assert!(!found("Lunch tomorrow (Fri 1 May)", "May called"));
+        // A date asked counts once: a line saying "Friday" does not
+        // outrank the newer dated keep by the word and its key.
+        let both = json!({"ok":true,"entries":[
+            {"id":5,"at_unix_ms":NOW - 1_000,"text":"Dinner on Friday at Mai's"},
+            {"id":6,"at_unix_ms":NOW,"text":"Dentist tomorrow (Fri 11 Dec)"}
+        ]});
+        let (told, _, _, _) =
+            hits_told(&both, "what do I have on Friday?", NOW, None, false).unwrap();
+        let dentist = told.find("Dentist").unwrap();
+        assert!(
+            told.find("Dinner").is_some_and(|dinner| dentist < dinner),
+            "{told}"
+        );
         // The told search's words carry no key: the memory reads its own,
         // and a meaning search embeds words (#10033).
         let focused = focus_words("what do I have on Friday?", false);

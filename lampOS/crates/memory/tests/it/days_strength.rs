@@ -329,3 +329,79 @@ fn a_dated_keep_ranks_before_lines_that_only_name_the_day() {
         "{found}"
     );
 }
+
+/// The written-date lift is one at most, and only for an exact date or
+/// weekday asked: "(Fri 18 Dec)" gets nothing for "Friday 11 December",
+/// so a line saying that date outranks it; a month asked alone lifts no
+/// December keep above the lines about the concert (#10033).
+#[test]
+fn a_dated_keep_is_lifted_only_by_its_exact_date() {
+    const DAY: u64 = 86_400_000;
+    let scratch = Scratch::new("dated-exact");
+    let mut store = scratch.open();
+    store.enable_rank_match_first();
+    let line = |entry: &Value| {
+        entry["text"]
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .or(entry["heard"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let lines = |found: &Value| -> Vec<String> {
+        found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(line)
+            .collect()
+    };
+    for (days, text) in [
+        (9, "Dentist tomorrow (Fri 11 Dec)"),
+        (8, "Plumber tomorrow (Fri 18 Dec)"),
+        (7, "Lunch with Ana tomorrow (Tue 15 Dec)"),
+        (6, "Car service tomorrow (Mon 7 Dec)"),
+        (5, "Haircut tomorrow (Wed 9 Dec)"),
+    ] {
+        send(
+            &mut store,
+            json!({"op":"remember","person":PERSON,"at_unix_ms":NOW - days * DAY,"text":text}),
+        );
+    }
+    for (days, heard) in [
+        (4, "We have the party Friday 11 December"),
+        (3, "Concert in December with Mai"),
+        (2, "Concert tickets are sold out"),
+    ] {
+        send(
+            &mut store,
+            json!({"op":"append","person":PERSON,"at_unix_ms":NOW - days * DAY,"heard":heard,"said":"Okay."}),
+        );
+    }
+    let found = send(
+        &mut store,
+        json!({"op":"search","person":PERSON,"query":"what is on Friday 11 December","limit":3}),
+    );
+    let order = lines(&found);
+    assert_eq!(order[0], "Dentist tomorrow (Fri 11 Dec)", "{found}");
+    let at = |text: &str| order.iter().position(|line| line == text);
+    let party = at("We have the party Friday 11 December").expect("the party line");
+    assert!(
+        at("Plumber tomorrow (Fri 18 Dec)").is_none_or(|plumber| party < plumber),
+        "{order:?}"
+    );
+    let found = send(
+        &mut store,
+        json!({"op":"search","person":PERSON,"query":"when is the concert in December","limit":3}),
+    );
+    let order = lines(&found);
+    for concert in [
+        "Concert in December with Mai",
+        "Concert tickets are sold out",
+    ] {
+        assert!(
+            order.iter().any(|line| line == concert),
+            "{concert}: {order:?}"
+        );
+    }
+}

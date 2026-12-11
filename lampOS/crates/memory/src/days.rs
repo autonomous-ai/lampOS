@@ -319,9 +319,12 @@ fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
 /// entry per day goes first, then the rest (#9762). A date the query names
 /// counts once, by its key (`lamp_local_time::date_keys`, in place of the
 /// words it was read from), on a line that names it or a line the voice
-/// dated with it (`LAMP_KEEP_DATES`); a line dated with it counts it twice,
-/// so "Dentist tomorrow (Fri 11 Dec)" goes before lines that only say
-/// "Friday" (#10033).
+/// dated with it (`LAMP_KEEP_DATES`). A line whose written date holds
+/// every date key asked gets one more, at most one, and only when the ask
+/// names a day (a weekday or a date), never a month alone: "Dentist
+/// tomorrow (Fri 11 Dec)" goes before lines that only say "Friday", while
+/// "(Fri 18 Dec)" gets nothing for "Friday 11 December" and a December
+/// keep nothing for "the concert in December" (#10033).
 fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
     let keys = lamp_local_time::date_keys(query);
     let dated: BTreeSet<String> =
@@ -341,10 +344,14 @@ fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
             let said = lamp_local_time::date_keys(&lamp_local_time::without_dates(&body));
             let mut held = search::content_words(&body);
             held.extend(all.iter().cloned());
-            let written = keys
-                .iter()
-                .filter(|key| all.contains(key) && !said.contains(key))
-                .count();
+            // +1 at most: the line's written date holds every date key
+            // asked, and the ask names a day, not a month alone.
+            let written = usize::from(
+                keys.iter().any(|key| !lamp_local_time::is_month_key(key))
+                    && keys
+                        .iter()
+                        .all(|key| all.contains(key) && !said.contains(key)),
+            );
             let count = words.iter().filter(|word| held.contains(word)).count() + written;
             (count, record, day)
         })
