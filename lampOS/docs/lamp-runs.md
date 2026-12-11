@@ -86,7 +86,7 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_UNCLEAR_HUM` | #1417 | The light lines: the hum after an empty "Sorry?", and nothing new elsewhere. | Mac (played) | #1712 |
 | `LAMP_SHORT_SOUNDS` | commit 3e3de2d7a | The not-speech played set under `quiet-room-checked`: short words kept, room sounds not answered. | Mac (played) | #1712 |
 | `lamp-skills` `LAMP_WHO_WAS_HERE_NAMES` | #1997 (#2115) | Who was here with a person who said yes to being named: "Was anyone here while I was out?" names them; someone who didn't say yes is "someone the lamp knows" at most. Third's privacy read of part 3 is on #2115, merged into #1712 (20 Oct 11:01). | Mac (a screen face that says yes to being named, one that doesn't) | #1712 |
-| `LAMP_ASKER_FIRST` | #1092 | A `record` run through the two-person scenes sets the 6 dB margin. | Mac (played) | #1712 |
+| The asker-first rule (always in record mode since 11 Dec, no switch) | #1092 | A `record` run through the two-person scenes sets the 6 dB margin. | Mac (played) | #1712 |
 | `LAMP_ROOM_FILE` | #1465 | A deliberate voice restart in a quiet room, then the 10:57 follow-up, with #1474. | Mac (played) | #1712 |
 | `LAMP_RESEND_LOST_LINE` | #705 | A recorded drop replayed: answered once, and a line with a tool call not resent. | nothing (replay) | #1712 |
 | `lamp-name --not-while-speaking` | #705 | The 18 Oct scene again (the lamp's own reply heard at 0.990), off and on; a call right after a reply still heard. | Mac (played) | lamp-voice |

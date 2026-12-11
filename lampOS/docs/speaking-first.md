@@ -266,7 +266,7 @@ giving the model one with everything said was switched off).
   ([conversation-thread.md](conversation-thread.md)). Until then a
   follow-up ("and what colour is it?") is answered from the same picture.
 
-- With `LAMP_LOOK_FULL=on` (#836, off unless set) a look is a full look.
+- With `LAMP_EYES_FULL_LOOK_FILE` set (#836) a look is a full look.
   As soon as the lamp's words ask for its eyes, the eyes are asked for one
   larger still (`{"look_full":ID}` on the eyes' permit socket, a new id
   for every ask, counted from the clock when the service began;
@@ -274,8 +274,8 @@ giving the model one with everything said was switched off).
   ([eyes.md](eyes.md), "A full look"), while the lamp is still saying
   "Let me look". The eyes mark the still with the id (a JPEG comment,
   `lamp-look ID`) in their own file, `--full-look-file`, which the voice
-  reads from `LAMP_EYES_FULL_LOOK_FILE` (a full look needs both it and
-  `LAMP_LOOK_FULL=on`; the worker is given that path as `--eyes-look`). The
+  reads from `LAMP_EYES_FULL_LOOK_FILE` (a full look needs it; the worker
+  is given that path as `--eyes-look`). The
   working frame stays in the sight file. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look
   (`look_full_still` in the record, with how long after and whether the
@@ -302,7 +302,7 @@ giving the model one with everything said was switched off).
   head down before answering (#1146), so the eyes wait for it to settle.
   It goes on from there as above, the still's wait counted from that ask;
   the model's own words after it ask nothing more. Only with
-  `LAMP_LOOK_FULL=on`, only for the turn in hand, never for a reminder's
+  the full look's file, only for the turn in hand, never for a reminder's
   or one the lamp wrote itself, and only for the session that made the
   call (no renewal while it is owed). A look dropped, tool's or words',
   is recorded as `look_dropped` with `why`, a tool's look the coordinator
@@ -333,12 +333,12 @@ giving the model one with everything said was switched off).
   does.
   Without the variable nothing is asked, waited for or said differently.
 
-- What the person asked and told it, beside the picture (`LAMP_LOOK_TOLD=on`,
-  #7814; on in the product). On lamp-06c1 on 17 November the person had
+- What the person asked and told it, beside the picture (#7814, always
+  on). On lamp-06c1 on 17 November the person had
   said several times that the toy on the desk was their red toy
   motorcycle, and the lamp had kept it, yet each of three looks called it
   a red toy camera: the look turn's only words were the fixed note, and
-  what the person said sat far up the history. With the switch the route's
+  what the person said sat far up the history. Now the route's
   own look function, `take_a_look`, takes two optional string arguments
   the model writes: `question`, what they asked, and `told`, what they
   already said about it. The look turn's words, beside the picture and
@@ -357,11 +357,11 @@ giving the model one with everything said was switched off).
   and "the look is told what was asked: question …, what they told …,
   memory's hits yes|none (LAMP_LOOK_TOLD)".
 - The look kept with its question, as the asker's
-  (`LAMP_LOOK_KEPT_WITH_ASK=on`, #7814; on in the product). The look turn
+  (#7814, always on). The look turn
   is one the lamp writes, so it used to be the room's, and the person's
   words had been taken by the turn that asked: each look was kept as two
   exchanges, the question with "Let me look." in the person's, and what the
-  lamp saw, with nothing said, in the room's. With the switch the look
+  lamp saw, with nothing said, in the room's. Now the look
   turn goes on in the asking turn's scope, read from its lease as the look
   is asked (the person's own; the room's for a line held only by a
   face's gap, carried as a conversation going on, revoked, or nobody's),
