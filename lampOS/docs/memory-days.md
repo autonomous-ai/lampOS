@@ -2961,7 +2961,9 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   `LAMP_MEMORY_ABOUT_ME_MORE=on` in lamp-memory's environment, the first 6
   the same) of the person's own active kept things and
   observations of category `preference` or `profile`, newest first, no
-  app's fact. One request for an ask about the asker themself. A known
+  app's fact; with `LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's
+  environment, then up to 12 (`summaries::ABOUT_ME_THREAD_LINES`) of their
+  active `thread` observations, newest first, no app's fact. One request for an ask about the asker themself. A known
   person's own scope only: the room, a rules scope and an unknown speaker
   are `bad_person`.
 - **Privacy:** a known person's own scope only: the room, a rules scope and

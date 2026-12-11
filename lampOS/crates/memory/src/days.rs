@@ -384,6 +384,9 @@ pub struct Days {
     /// [`crate::summaries::ABOUT_ME_MORE_LINES`]. Off unless
     /// [`Self::enable_about_me_more`].
     pub(crate) about_me_more: bool,
+    /// `LAMP_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
+    /// thread lines. Off unless [`Self::enable_about_me_threads`].
+    pub(crate) about_me_threads: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -517,6 +520,7 @@ impl Days {
             rank_match_first: false,
             fused_interleave: false,
             about_me_more: false,
+            about_me_threads: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -696,6 +700,12 @@ impl Days {
     /// up to [`crate::summaries::ABOUT_ME_MORE_LINES`].
     pub fn enable_about_me_more(&mut self) {
         self.about_me_more = true;
+    }
+
+    /// Switches `LAMP_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
+    /// answers up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
+    pub fn enable_about_me_threads(&mut self) {
+        self.about_me_threads = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
