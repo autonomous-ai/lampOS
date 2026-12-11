@@ -650,18 +650,21 @@ khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba
 những chỗ đầu trong câu trả lời rộng hơn; với `LAMP_MEMORY_CORRECTION_PULL` của
 lamp-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
 của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
-quét hẹp hơn tới được; và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
+quét hẹp hơn tới được, và không đặt lời sửa được kéo vào nào (tối đa 2 cho mỗi dòng,
+không được đánh dấu, `PULL_PER_LINE`) vào những chỗ đầu mà byte của câu trả lời hẹp
+hơn đã bỏ ra; và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
 cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
 bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với `LAMP_MEMORY_RECALL_STEM`)
 trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
 mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
-phai muộn hơn (90 ngày không dùng). Lần tìm của căn phòng vẫn như trước.
+phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
+với một sự kiện, cảm xúc hay khuôn mẫu, `FADE_DAYS`). Lần tìm của căn phòng vẫn như trước.
 Tắt thì từng byte như trước.
 
 Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
 `MISS-BUCKETS-1208j.md:211`): kiểm được 0 trên 340 câu hỏi của chủ đèn đổi kết
 quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng được ghi log. Chi
-phí chưa đo: khoảng 10 mục đọc thêm và tới 4 KB câu trả lời. Trên 1208j lần tìm
+phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
 hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
 của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
 không đặt `LAMP_MEMORY_HITS_WITHIN_MS` nên giới hạn ở đó là 60 ms của
