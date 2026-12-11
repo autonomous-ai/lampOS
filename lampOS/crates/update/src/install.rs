@@ -588,7 +588,7 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     (
         "desk-tutor",
         "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (`LAMP_LOOK_FULL=on` with `lamp-eyes --full-look`) is in the \
+         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
          product since #2791's product half",
     ),
     (

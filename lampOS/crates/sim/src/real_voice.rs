@@ -737,7 +737,7 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
             // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
             // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`LAMP_CUT_IN_*`,
-            // `LAMP_FIRST_WORDS`, `LAMP_ASKER_FIRST`), which stay out here with the other feature switches.
+            // `LAMP_FIRST_WORDS`), which stay out here with the other feature switches; the asker's record is always on.
             "--turn-taking".to_owned(),
             "duplex".to_owned(),
             // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window

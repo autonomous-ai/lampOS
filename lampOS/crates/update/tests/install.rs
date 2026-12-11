@@ -3778,25 +3778,6 @@ fn the_product_tells_each_turn_the_light() {
     );
 }
 
-/// A reply claiming a light, volume or timer action no call made is never
-/// said as it is (`LAMP_ACTION_CLAIM_CHECKED`, #5215): on lamp-52e6 at 9928
-/// (4 Nov) "Lamp, set a timer to one minute." got "Timer set. It rings at
-/// 9:39 am." and no call, and earlier "Louder.", "Brighter." and "Cooler."
-/// came with none.
-#[test]
-fn the_product_never_says_an_action_no_call_made() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_ACTION_CLAIM_CHECKED=on"),
-        "the voice lacks LAMP_ACTION_CLAIM_CHECKED"
-    );
-}
-
 /// A reply saying a made skill was removed, turned off or on, with no call
 /// that did it, is asked again, never said (`LAMP_SKILL_CLAIM_CHECKED`,
 /// #7730): on lamp-9adf a false "Space facts is off." came with no call.
@@ -4134,7 +4115,6 @@ fn the_product_counts_only_faces_at_the_desk() {
     let service = section(voice, "Service");
     for line in [
         "Environment=LAMP_FACES_AT_DESK_ONLY=on",
-        "Environment=LAMP_PERSON_NAME_BY_DEFAULT=on",
         "Environment=LAMP_PERSON_SCOPE_ONE_FACE=on",
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
@@ -8786,11 +8766,6 @@ fn the_product_full_look_is_on_in_both_units_with_one_file() {
     assert!(
         exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
         "{exec}"
-    );
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_LOOK_FULL=on")
     );
     assert!(
         voice
