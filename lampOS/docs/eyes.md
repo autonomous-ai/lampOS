@@ -4246,7 +4246,13 @@ with the known face's id the eyes keep beside the known file
   pace scored AUC 0.52 over 51,728 looks (10,211 talking), on the four
   meetings with the room's mixed sound, ES2002a, ES2004a, IS1008a and
   IS1009a, chosen-from and held-out together. Host tests
-  (`speaking::heard_tests`); not played on a lamp.
+  (`speaking::heard_tests`). On a lamp only within #10098's switched-on
+  set, where with the one face near `LAMP_EYES_SPEAKING_SPAN`'s reading
+  stands in for this one's (its live rows under "HEARD_SPAN with the
+  Light-ASD veto" below). This reading itself is not measured alone on a
+  lamp; it was given in 11 Dec 00:02's Store probe, on 73 looks of one
+  minute, once no Light-ASD read had landed for 30 s
+  ([row-10098-lines.txt](verification/attention-live-20261210/product-path-20261211/row-10098-lines.txt)).
   - **The voice's own detector too (`LAMP_EYES_HEARD_ACTIVITY=on`;
     on in the product since #9157's switch-on).** The product voice
     says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
@@ -4337,6 +4343,16 @@ with the known face's id the eyes keep beside the known file
     `a_look_only_the_voices_line_holds_reaches_spans_line`,
     `with_heard_activity_off_the_voices_line_is_not_joined`,
     `a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before`.
+    **Live on lamp-6baf** with #10098's switched-on set, the played set on
+    a display in a quiet room, sound from the Mac's speakers, nobody at the
+    desk (756 scored seconds): on 10 Dec 22:30, build `9a9aed3f`, talk
+    caught 201 of 228 (88.2%), silent read speaking 23 of 332 (6.9%),
+    others' talk read speaking 10 of 196 (5.1%); on 11 Dec 05:48, #10147's
+    build `62397eb8`, 208 of 228 (91.2%), 23 of 332 (6.9%) and 4 of 196
+    (2.0%); today's rule replayed on 22:30's recording 108, 39 and 17
+    (47.4%, 11.7%, 8.7%)
+    ([verification/attention-live-20261210](verification/attention-live-20261210/README.md),
+    [verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
   - **A long line's last read (`LAMP_EYES_ASD_LONG_SPAN=on`, with
     `LAMP_EYES_SPEAKING_SPAN`; development only, #9157).** Office babble
     holds SPAN's line open for minutes, and the mean of the reads since it
@@ -4558,7 +4574,18 @@ with the known face's id the eyes keep beside the known file
   332 alone silent seconds through on the two runs, about 99% (about 90%
   with the second round's spans). Host tests
   (`own_speech::tests`; with the model, which is not in git, tract
-  against ONNX Runtime to 1e-4); not played on a lamp.
+  against ONNX Runtime to 1e-4). On lamp-6baf it was the line of #10098's
+  switched-on set in both live runs, through the lamp's microphone with
+  nobody at the desk (the rows under "HEARD_SPAN with the Light-ASD
+  veto": 201 and 208 of 228 talk seconds caught, 23 of 332 silent ones
+  read speaking both times). Its minute lines, 14 a run
+  ([22:30's](verification/attention-live-20261210/journal-counters.txt),
+  [05:48's](verification/attention-confirm-20261211/journal-counters.txt)):
+  38,633 and 38,843 blocks read, none failed, 0 and 1 holes; the model's
+  time by the clock on its thread (a wait for a CPU counts too) 71.2 s for
+  24,144 windows (772.6 s of sound, 9.2%) and 69.8 s for 24,274 (776.8 s,
+  9.0%), 2.59 to 3.46 ms a 32 ms window by minute. A person talking at
+  the desk is in no lamp run yet.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
   set, only with `LAMP_EYES_SPEAKING_HEARD`; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
@@ -4676,7 +4703,20 @@ with the known face's id the eyes keep beside the known file
     the hole check in, against about 895 µs for 1ad1a45e6b's stand-in's
     framing and MFCCs alone, before its bus read, socket and the eyes'
     parsing; the longest block 94 µs on the quietest run. By the
-    Mac-to-lamp scale (×7) about 0.35% of a lamp core. Not run on a lamp.
+    Mac-to-lamp scale (×7) about 0.35% of a lamp core. **On lamp-6baf**,
+    live with #10098's switched-on set and the stand-in gone
+    (`mfcc stand-in: none` at the start of
+    [22:30's run](verification/attention-live-20261210/session-start.txt)
+    and [05:48's](verification/attention-confirm-20261211/session-start.txt)):
+    14 minute lines a run, 83,858 MFCC frames made with no hole (10 Dec
+    22:30, build `9a9aed3f`) and 83,866 with 1 (11 Dec 05:48, #10147's
+    build `62397eb8`); the ASD minute lines' MFCC records 83,916 and
+    83,920, 5,918 to 6,006 a minute, one a frame, with no fallback for no
+    sound; about 235 µs a block on average in each (216 to 258 µs by
+    minute; the longest 16.3 and 11.2 ms), about 1.2% of the time by the
+    clock on the detector's thread, above the ×7 estimate
+    ([22:30's journal counters](verification/attention-live-20261210/journal-counters.txt),
+    [05:48's](verification/attention-confirm-20261211/journal-counters.txt)).
   - **The verdict:** a frame over `ASD_BAR` (0.4, picked on validation only
     for the pinned fine-tune: 75.4% (494 of 655) and 75.1% (538 of 716) of
     the held-out meetings' speaking seconds at 2.6% (67 of 2,535) and 2.4%
@@ -4775,16 +4815,20 @@ with the known face's id the eyes keep beside the known file
   front of the lamp, talking or silent (278 samples; p90 47.3%), 43.2% while
   the TV steps played (98 samples) and 16.5% with no face (14 samples)
   ([verification/attention-20261208-10/cost](verification/attention-20261208-10/cost/README.md)).
+  11 Dec 05:48's confirming run, #10147's build `62397eb8` with the same
+  set, measured 41.4% (278 samples), 42.6% (97) and 15.4% (14)
+  ([verification/attention-confirm-20261211](verification/attention-confirm-20261211/README.md)).
   These replace the Mac-to-lamp estimate (×7: about 26% of a core for the
   decode at 21 frames a second, 32% with the looks that fall to the CPU
-  while lamp-npu reads, about 49% in all while someone talks). Dim-room
-  exposure at 25 a second is not measured on a lamp.
+  while lamp-npu reads, about 49% in all while someone talks). Both runs
+  faced the played set on a display; a dim room's exposure at 25 a second
+  is not measured on a lamp.
 
   **The switch's cost against the NPU goal.** The NPU goal (#8964, #9674)
   is lamp-eyes at 20% of a core or less at the desk, measured with nobody
-  talking: about 17% with #9750's skip, and 16.5% with no face in the run
-  above. With a face near, the run above measured 41-43% of a core, about
-  twice that goal's 20%. That run had `LAMP_EYES_SPEAKING_SPAN` on, which
+  talking: about 17% with #9750's skip, and 16.5% and 15.4% with no face
+  in the runs above. With a face near, they measured 41-43% of a core,
+  about twice that goal's 20%. Both had `LAMP_EYES_SPEAKING_SPAN` on, which
   decodes every frame of a near face, line or not: with it, the goal was met
   only with no face near; with this switch off it is met. Without SPAN the
   read decodes only while a line is heard, which no lamp run has measured.
@@ -4794,7 +4838,23 @@ with the known face's id the eyes keep beside the known file
   Host tests (`asd::tests`, `npu::asd::tests`; among them a 300 ms NPU that
   drops no frame, two faces both read every second, a camera close while a
   read is at the NPU, a timestamp's jitter that keeps each frame in its slot,
-  and crops and MFCCs gone 2 s after they were taken); not run on a lamp.
+  and crops and MFCCs gone 2 s after they were taken). **On lamp-6baf**,
+  live with #10098's switched-on set (10 Dec 22:30, build `9a9aed3f`;
+  11 Dec 05:48, #10147's build `62397eb8`;
+  [22:30's journal counters](verification/attention-live-20261210/journal-counters.txt),
+  [05:48's](verification/attention-confirm-20261211/journal-counters.txt)):
+  Light-ASD read 767 seconds in 14 minute lines in each run, 54 to 60 a
+  minute after the first minute's 30; none skipped while the NPU was busy,
+  none cleared or aged, no fallback for no sound or the NPU, and 0 and 4
+  for too few frames; 19,335 and 19,305 frames cropped, none dropped, 4
+  and 2 undecoded; 2,544 of 2,548 and 2,547 of 2,550 looks on the NPU (4
+  and 3 fell to the CPU, told busy, once at the rate limit). On 11 Dec
+  00:02's product paths it read 287 seconds in 5 minute lines (49, 59, 60,
+  59, 60;
+  [journal-counters-main.txt](verification/attention-live-20261210/product-path-20261211/journal-counters-main.txt)).
+  With SPAN on its own verdict is not used: live, it decides through
+  SPAN's veto (the rows under "HEARD_SPAN with the Light-ASD veto"), and
+  the verdict figures above are offline.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
