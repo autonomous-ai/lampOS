@@ -60,7 +60,7 @@ def tutorial_bridge(monkeypatch):
     def fast(request):
         if not request.get("prompt"):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
-        return {"text": "This is a stand-in answer: no model runs on the simulated lamp."}  # lm sim's answer
+        return {"text": "Time for a short walk."}  # the simulated lamp's answer (crates/sim kit_stand_ins.rs)
 
     # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
     # off in the executive's own words (crates/actions light.rs OFF), as lm sim says it.
@@ -142,12 +142,13 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         assert code == 0, f"{argv}: {out}\n{err}"
         assert not err, f"{argv}: {err}"
         out = out.replace(f"127.0.0.1:{bridge.port}", f"{ADDRESS}:8765")
+        out = re.sub(r"^step \d+: .*\n", "", out, flags=re.M)  # a lamp, real or simulated, sends no steps
         if argv[1] == "doctor":
             assert "all good: lm ls lists what the lamp has" in out
         elif argv[1] == "ls":
             assert all(part in out for part in ("topics:", "services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
         elif argv[1] == "hz":
             assert re.search(r"average rate: \d+\.\d{2} a second \(window: \d+\)", out)
-        else:  # lm slow too: the page shows lm sim's whole run, states, steps and answer
+        else:  # lm slow too: the page shows the whole run, states and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)

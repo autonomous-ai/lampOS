@@ -6,7 +6,8 @@ Say "Hey Lamp, give me a pep talk": the lamp nods, warms its light and cheers yo
 A Physical Skill is a folder of two files. `SKILL.md` says what it is and when to use it.
 `skill.toml` says how it starts and what it does.
 
-**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** push, then ask. Simulated: push, then
+`lm call skills/call '{"name":"pep_talk"}'`.
 
 Make a folder named `pep-talk` with these two files.
 
