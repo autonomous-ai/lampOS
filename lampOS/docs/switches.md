@@ -1592,8 +1592,10 @@ Their journal lines keep their old tags, which the experience kit counts.
   `LAMP_SIMPLE_CALL`, a line begun in the wait of a name the rule lets out
   as a call, and kept apart from it only for want of a sign
   (`Joined::for_want_of_a_sign`), is said by the name and asked with its
-  words. Never with a sign of two people, at night, or after a name that is
-  not a call. Why: the look alone held the questions begun in its wait
+  words. One face in view at each line in a room not known to be quiet is
+  such a want (#10173: it had been taken for a sign, and on lamp-dbda on
+  11 Dec held 3 questions after a bare call); a busy room is not. Never
+  with a sign of two people, at night, or after a name that is not a call. Why: the look alone held the questions begun in its wait
   (Alex, 10 Dec: scene B answered 5 of 40 against 26 without the look,
   20 of 22 held questions begun in the wait).
 

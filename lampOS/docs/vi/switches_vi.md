@@ -396,7 +396,9 @@ nói, không giữ được phòng, hoặc phòng, với nhiều nhất một kh
 ở mỗi câu, không được biết là yên tĩnh; không bao giờ khi thấy hai khuôn mặt nói
 hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong cuộc trò
 chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
-chờ), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
+chờ; một khuôn mặt ở mỗi câu trong phòng chưa biết là yên tĩnh cũng là thiếu dấu
+hiệu, #10173: trước đó bị coi là dấu hiệu, giữ 3 câu hỏi sau lời gọi trần trên
+lamp-dbda ngày 11/12), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
 mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
 (`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
 và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và

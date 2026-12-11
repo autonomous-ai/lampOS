@@ -12898,20 +12898,34 @@ impl Heeding {
     /// ([`Joined::NoSecond`]) only when both were said in a quiet room. One
     /// face in view in a busy room, or in one not known to be quiet, may be
     /// a person turned away from the lamp while another speaks: the name
-    /// never carries on it.
+    /// never carries on it. In a room only not known to be quiet (neither
+    /// line judged in a busy one) that is the want of a sign, as with no
+    /// face in view there ([`Joined::for_want_of_a_sign`]), so the called
+    /// name's join still takes the line (#10173: on lamp-dbda on 11 Dec,
+    /// three questions after a bare call held so, with one face in view
+    /// at each); a busy room is a sign of a second person and keeps its
+    /// own words.
     pub(crate) fn one_speaker(&mut self, name: u64, request: u64) -> Joined {
-        let quiet = |heeding: &Self| {
-            [name, request].iter().all(|of| {
+        use crate::room_told::Room;
+        let rooms = |heeding: &Self| {
+            [name, request].map(|of| {
                 heeding
                     .rooms
                     .as_ref()
-                    .and_then(|rooms| rooms.iter().rev().find(|(line, _)| line == of))
-                    .is_some_and(|(_, room)| room.room == crate::room_told::Room::Quiet)
+                    .and_then(|rooms| rooms.iter().rev().find(|(line, _)| *line == of))
+                    .map(|(_, room)| room.room)
             })
         };
         let in_quiet = |said: Joined, heeding: &Self| match said {
-            Joined::NoSecond(why) if !quiet(heeding) => {
-                Joined::Not(format!("{why}, but not both in a quiet room"))
+            Joined::NoSecond(why) => {
+                let rooms = rooms(heeding);
+                if rooms.iter().all(|room| *room == Some(Room::Quiet)) {
+                    Joined::NoSecond(why)
+                } else if rooms.contains(&Some(Room::Busy)) {
+                    Joined::Not(format!("{why}, but not both in a quiet room"))
+                } else {
+                    Joined::Not(format!("{why}{}", super::ROOM_NOT_KNOWN_QUIET))
+                }
             }
             said => said,
         };
@@ -36819,6 +36833,16 @@ mod tests {
         assert!(
             matches!(one("nc", [Some(1), Some(1)], Unknown), Joined::Not(_)),
             "one face each, a room not known"
+        );
+        // #10173: the called name's join takes the room not known (the want
+        // of a sign, as with no face in view), never the busy one.
+        assert!(
+            one("nc2", [Some(1), Some(1)], Unknown).for_want_of_a_sign(),
+            "one face each, a room not known: for want of a sign"
+        );
+        assert!(
+            !one("na2", [Some(1), Some(1)], Busy).for_want_of_a_sign(),
+            "one face each, a busy room: a sign of a second person"
         );
         assert!(
             matches!(one("nd", [Some(1), Some(2)], Quiet), Joined::Not(_)),

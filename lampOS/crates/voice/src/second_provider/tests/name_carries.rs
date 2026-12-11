@@ -2011,14 +2011,21 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
             "{MISSING}; no face in view at request 1's end, no face in view at request 2's, in a busy room"
         ))
     };
+    // One face in view at each (`one_speaker`, #10173): in a room not known
+    // to be quiet, the want of a sign; in a busy one, a sign of a second.
+    const ONE_EACH: &str = "no sign of a second person: 1 face in view at request 1's end, 1 face in view at request 2's, no other voice heard and no two faces seen speaking in the conversation";
+    let one_each_not_known = || Joined::Not(format!("{ONE_EACH}{ROOM_NOT_KNOWN_QUIET}"));
+    let one_each_busy = || Joined::Not(format!("{ONE_EACH}, but not both in a quiet room"));
     let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
     const JOINED: Option<&str> = Some("Hey Lamp. What time is it?");
     const NAME: Option<&str> = Some("Hey Lamp.");
     // (switch, the one-speaker verdict, the name's line let out, asleep, asked)
     type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
-    let cases: [Case; 12] = [
+    let cases: [Case; 14] = [
         (false, no_sign, true, false, NAME),
         (true, no_sign, true, false, JOINED),
+        (true, one_each_not_known, true, false, JOINED),
+        (true, one_each_busy, true, false, NAME),
         (true, no_room, true, false, JOINED),
         (true, no_check, true, false, JOINED),
         (true, two_faces, true, false, NAME),
