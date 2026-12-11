@@ -26,6 +26,14 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.95 · not released yet
+
+- `lm sim`'s lamp now stands as a recorded lamp stands: its joint angles in `body/joint_states` are
+  within 1.4 degrees of that lamp's (they were 4 to 10 degrees off). Yours may stand a little
+  differently.
+- `lm sim`'s light starts warm white at level 1, as a lamp does before anyone sets one (it was
+  orange, level 2).
+
 ## 0.1.94 · not released yet
 
 - `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
