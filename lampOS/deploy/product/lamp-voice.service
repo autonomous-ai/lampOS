@@ -629,8 +629,8 @@ Environment=LAMP_TOLD_DATES=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on lamp-voice, as the corpus ON arms ran them
-# (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the prod arm of the 1211 night
-# corpus, exactly these shipped lines vs OFF, decides whether they stay on.
+# (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
+# 9 via env) decides whether they stay on.
 # LAMP_MEMORY_NIGHTLY_SETTLE stays off until Reviewer-three's two post-merge P2s on #9772 are fixed.
 # LAMP_OWNER_AWAY_KEEP (#9374) is not here: it turns on with #9565 (owner-away fail-closed) after that PR's own row.
 Environment=LAMP_MEMORY_HITS_JOURNAL=on
