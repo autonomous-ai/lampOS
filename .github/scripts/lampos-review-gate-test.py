@@ -15,8 +15,9 @@ MINE = "<!-- harness-tab:x assignee:dee/pipeline -->"
 THEIRS = "<!-- harness-tab:x assignee:dee/reviewer-1 -->"
 
 
-def note(at, body, login="deehw"):
-    return {"created_at": f"2026-12-11T0{at}:00:00Z", "body": body, "user": {"login": login}}
+def note(at, body, login="deehw", association="OWNER"):
+    return {"created_at": f"2026-12-11T0{at}:00:00Z", "body": body, "user": {"login": login},
+            "author_association": association}
 
 
 def pr(body=MINE, login="deehw", ref="pipeline/x", head=HEAD, state="open", draft=False):
@@ -40,8 +41,17 @@ class Verdicts(unittest.TestCase):
     def test_the_authors_own_read_ok_does_not_count(self):
         self.assertIn("the author's", self.check([note(1, f"READ-OK {HEAD}\n{MINE}")]))
 
-    def test_another_account_is_another_reader(self):
-        self.assertIsNone(self.check([note(1, f"READ-OK {HEAD}\n{MINE}", login="someone-else")]))
+    def test_another_team_account_is_another_reader(self):
+        self.assertIsNone(self.check([note(1, f"READ-OK {HEAD}\n{MINE}", login="teammate", association="MEMBER")]))
+
+    def test_an_outside_accounts_read_ok_is_passed_over(self):
+        for outside in ("NONE", "CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "MANNEQUIN", None):
+            why = self.check([note(1, f"READ-OK {HEAD}", login="stranger", association=outside)])
+            self.assertIn("no READ-OK", why, outside)
+
+    def test_an_outside_accounts_hold_is_passed_over(self):
+        notes = [note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD {HEAD}", login="stranger", association="NONE")]
+        self.assertIsNone(self.check(notes))
 
     def test_a_hold_after_the_read_ok_stands(self):
         why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD {HEAD} Reviewer 3")])
@@ -99,6 +109,18 @@ class Readme(unittest.TestCase):
     def test_the_lamps_own_readme_is_not_ruled(self):
         self.files["lampOS/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
+
+
+class Trains(unittest.TestCase):
+    def test_a_train_is_this_repositorys_branch(self):
+        request = pr(ref="first/train-tk")
+        request["head"]["repo"] = {"full_name": G.REPO}
+        self.assertTrue(G.is_train(request))
+
+    def test_a_forks_branch_named_like_a_train_is_not_one(self):
+        request = pr(ref="first/train-tk")
+        request["head"]["repo"] = {"full_name": "stranger/lampOS"}
+        self.assertFalse(G.is_train(request))
 
 
 class MergeGroup(unittest.TestCase):
