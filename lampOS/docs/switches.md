@@ -1564,6 +1564,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_LONG_FORM_GAIN` | Nothing you'd notice yet: quiet stories play up to 6 dB louder, so volume steps feel louder; night cap holds. |
 | `LAMP_SHUTDOWN` | You can turn the lamp off from the app or a long press; it rests, shows a safe-to-unplug light and goes off. |
 | `LAMP_SERVICES` | Link your mail, calendar and work apps in the app; the lamp reads them to you, its owner, when you ask. |
+| `LAMP_SERVICES_LINKED_TOOLS` | Nothing you'd notice, except a slightly quicker answer: the lamp is told only about the services you linked. |
 | `LAMP_SKILL_READS` | A skill you make can read you a linked service, like your calendar, only when you are alone with the lamp. |
 | `LAMP_SKILL_LINK_NOTE` | A skill you made that reads a service you haven't linked tells you once where to link it in the app. |
 | `LAMP_SKILL_TASK_SURE` | A task a skill hands to the lamp's agent waits its turn, and you hear when it fails. |
