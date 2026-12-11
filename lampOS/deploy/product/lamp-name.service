@@ -1,5 +1,7 @@
 # lampOS name: hears "Lamp" in what the microphone hears and says so on the bus (lampOS/docs/name.md).
 # The product unit (lampOS/docs/install.md).
+# --steps 0.1: every step's score from 0.1 on name/step, which the voice's words rule (LAMP_NAME_WORDS) reads; its
+# lowest bar (the segment's, 0.1) must be at or over it (#9697).
 [Unit]
 Description=lampOS name (lamp-name)
 PartOf=lampos.target
@@ -16,7 +18,7 @@ Group=lampos
 Slice=lampos-parts.slice
 CPUAffinity=6 7
 Nice=5
-ExecStart=/opt/lampOS/name/current/lamp-name --models /opt/lampOS/name/models --microphone mic2 --least 0.9 --step-ms 10 --wake 0.03 --near 0.5 --bus-root /run/lampos-bus
+ExecStart=/opt/lampOS/name/current/lamp-name --models /opt/lampOS/name/models --microphone mic2 --least 0.9 --step-ms 10 --wake 0.03 --near 0.5 --steps 0.1 --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

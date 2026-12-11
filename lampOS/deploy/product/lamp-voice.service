@@ -142,6 +142,15 @@ Environment=LAMP_NAME_FACE_OR_WORDS=on
 # strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,
 # and no sensor or other rule holds or lets out a line. Its rules are its row in docs/switches.md.
 Environment=LAMP_SIMPLE_CALL=on
+# The words rule, profile (4a) of #9697: which hearing of the name is a call, by its score and by what the speech to
+# text wrote, so a call lamp-name scores under its own 0.9 bar is heard when the line's words open with the call. Its
+# bars, the quiet path for a call with no line of its own, and the next line as that call's question go with it.
+# lamp-name runs with --steps 0.1 for it. Their why and rules are their rows in docs/switches.md (#9697).
+Environment=LAMP_NAME_WORDS=on
+Environment=LAMP_NAME_WORDS_BARS=0.999,0.3,0.5,0.1,off,off,0.9
+Environment=LAMP_NAME_QUIET=on
+Environment=LAMP_NAME_QUIET_BARS=0.999,0.9,-5
+Environment=LAMP_HEARD_CALL_TAKES_NEXT_LINE=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
