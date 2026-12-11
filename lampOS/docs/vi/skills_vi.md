@@ -4333,18 +4333,22 @@ cả hai người viết.
   unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
   thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
   10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Khi bật,
-  một `make_skill` nói ra có `request` chứa đúng một mốc `$` được đối chiếu,
+  một `make_skill` nói ra có `request` chứa đúng một mốc `$`, là ngưỡng của
+  watch nhờ một từ so sánh trong 3 từ ngay trước nó (`watch_mark::COMPARED`:
+  over, under, above, below, drops, rises, crosses...; "pay $2.20 rent" không
+  bao giờ bị đọc lại), được đối chiếu,
   trước khi lần tạo hay hàng đợi đọc nó, với giá mà lần tìm kiếm bắt đầu từ
   lời nghe được đã tìm thấy (`second_provider::worker::Early::answered`:
   lần tìm bắt đầu từ lời nghe được khi đã có kết quả, hoặc khi chính
   `web_search` của mô hình đã lấy nó hay tự tìm câu hỏi riêng, một bản sao
-  chỉ đọc của kết quả đó (`Early::keep`, Kai f18); không tìm kiếm mới, lần
-  tạo không bao giờ chờ), là số `$` ở giữa trong kết quả
-  (`watch_mark::price_in`). Mốc lệch hơn 10 lần so với giá đó theo bất kỳ
+  chỉ đọc của kết quả đó (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật);
+  không tìm kiếm mới, lần tạo không bao giờ chờ), là số `$` ở giữa trong kết
+  quả (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến nghìn
+  tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là 184). Mốc lệch hơn 10 lần so với giá đó theo bất kỳ
   chiều nào (`watch_mark::FAR`) mà cách đọc kia nằm trong khoảng ("$2.20"
   thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) được thay bằng cách đọc đó.
   Không bao giờ đổi: lời nghe được có nói đơn vị ("two dollars twenty",
-  "point", "hundred", có `$` trong lời nghe được), không có lời nghe được,
+  "point", "hundred", "2.2", có `$` trong lời nghe được), không có lời nghe được,
   không có giá, hai mốc. Tắt: request như mô hình viết. Kiểm thử:
   `watch_mark::tests`, `second_provider::worker::watch_mark_tests` (qua
   `run_call`, bật và tắt, có `web_search` trước lần tạo).

@@ -7827,7 +7827,10 @@ async fn run_call(
         };
         // A make later in the turn reads the price it found
         // (`LAMP_WATCH_MARK_SCALE`, #10046: Kai f18 searched first).
-        if searched && let Some(early) = early.as_ref() {
+        if searched
+            && crate::watch_mark::on()
+            && let Some(early) = early.as_ref()
+        {
             early.keep(request, &told);
         }
         return ToolAnswer::plain(told);

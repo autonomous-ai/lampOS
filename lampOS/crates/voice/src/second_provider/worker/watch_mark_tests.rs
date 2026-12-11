@@ -23,9 +23,62 @@ fn call(name: &str, args: Value) -> lamp_gemini::ToolCall {
     }
 }
 
+/// How the model searched before its make, if it did.
+#[derive(Clone, Copy)]
+enum Searched {
+    /// No `web_search`: the search begun from the words alone.
+    Not,
+    /// A `web_search` the search begun from the words answered.
+    AsHeard,
+    /// A `web_search` of its own query, which that search does not answer:
+    /// searched at a search service of the test's own, the early search
+    /// finding no price.
+    OwnQuery,
+}
+
+/// A search service of the test's own at its address: one answer, the
+/// Bitcoin Cash price, to one request.
+fn search_service() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut read = Vec::new();
+        let mut piece = [0u8; 4096];
+        // The headers, then the body's length.
+        while let Ok(n) = socket.read(&mut piece) {
+            read.extend_from_slice(&piece[..n]);
+            let text = String::from_utf8_lossy(&read).to_lowercase();
+            if let Some(end) = text.find("\r\n\r\n") {
+                let length = text
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|length| length.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if read.len() >= end + 4 + length {
+                    break;
+                }
+            }
+            if n == 0 {
+                break;
+            }
+        }
+        let body =
+            json!({"results": [{"title": "Bitcoin Cash", "summary": "BCH trades at $184.23."}]})
+                .to_string();
+        let _ = write!(
+            socket,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        );
+    });
+    format!("http://{address}")
+}
+
 /// The request the make went on with for `request`, the switch `on`, after
-/// the model's `web_search` first when `searched_first`.
-fn made_request(request: u64, on: bool, searched_first: bool) -> String {
+/// the model searched as `searched`.
+fn made_request(request: u64, on: bool, searched: Searched) -> String {
     crate::thread::THREAD
         .lock()
         .unwrap()
@@ -38,12 +91,24 @@ fn made_request(request: u64, on: bool, searched_first: bool) -> String {
         .unwrap();
     runtime.block_on(async {
         let early = Arc::new(Early::default());
-        let query = "Bitcoin Cash goes over two twenty".to_owned();
-        early.begin(request, query.clone(), Box::pin(async { found() }));
+        let heard_query = "Bitcoin Cash goes over two twenty".to_owned();
+        let (query, base, early_told) = match searched {
+            Searched::OwnQuery => (
+                "BCH price today USD".to_owned(),
+                search_service(),
+                json!({"results": []}),
+            ),
+            // Never reached: the search begun from the words answers it.
+            _ => (
+                heard_query.clone(),
+                "http://127.0.0.1:9".to_owned(),
+                found(),
+            ),
+        };
+        early.begin(request, heard_query, Box::pin(async move { early_told }));
         tokio::task::yield_now().await;
-        // Never reached: the search begun from the words answers it.
-        let search = Arc::new(Search::deepseek_at("http://127.0.0.1:9", "test").unwrap());
-        if searched_first {
+        let search = Arc::new(Search::deepseek_at(&base, "test").unwrap());
+        if !matches!(searched, Searched::Not) {
             let told = run_call(
                 crate::tools::Settings::default(),
                 Some(search.clone()),
@@ -54,8 +119,19 @@ fn made_request(request: u64, on: bool, searched_first: bool) -> String {
                 None,
             )
             .await;
-            assert_eq!(told.told, found());
+            assert_eq!(
+                crate::watch_mark::price_in(&told.told),
+                Some(184.23),
+                "{}",
+                told.told
+            );
         }
+        // Held again: other tests' lines may have pushed it out of the
+        // shared thread while the search ran.
+        crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .line_of(request, HEARD);
         let _ = run_call(
             crate::tools::Settings::default(),
             Some(search),
@@ -79,7 +155,7 @@ fn made_request(request: u64, on: bool, searched_first: bool) -> String {
 #[test]
 fn with_the_switch_a_make_reads_the_mark_against_the_early_search() {
     assert_eq!(
-        made_request(9_100_461, true, false),
+        made_request(9_100_461, true, Searched::Not),
         "Tell me when Bitcoin Cash goes over $220"
     );
 }
@@ -87,13 +163,22 @@ fn with_the_switch_a_make_reads_the_mark_against_the_early_search() {
 #[test]
 fn with_the_switch_a_make_after_the_models_web_search_still_reads_its_price() {
     assert_eq!(
-        made_request(9_100_462, true, true),
+        made_request(9_100_462, true, Searched::AsHeard),
         "Tell me when Bitcoin Cash goes over $220"
     );
 }
 
 #[test]
 fn with_the_switch_off_the_make_goes_on_as_the_model_wrote_it() {
-    assert_eq!(made_request(9_100_463, false, false), ASKED);
-    assert_eq!(made_request(9_100_464, false, true), ASKED);
+    assert_eq!(made_request(9_100_463, false, Searched::Not), ASKED);
+    assert_eq!(made_request(9_100_464, false, Searched::AsHeard), ASKED);
+    assert_eq!(made_request(9_100_466, false, Searched::OwnQuery), ASKED);
+}
+
+#[test]
+fn with_the_switch_a_make_after_the_models_own_query_reads_that_searchs_price() {
+    assert_eq!(
+        made_request(9_100_465, true, Searched::OwnQuery),
+        "Tell me when Bitcoin Cash goes over $220"
+    );
 }

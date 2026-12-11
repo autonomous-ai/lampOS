@@ -8270,17 +8270,21 @@ the same code for both writers.
   watch on $2.20 with the coin near $184 (Hermes and Kai, f18, 10 Dec): the
   voice model wrote the spoken shorthand as dollars and cents. With the
   switch on, a spoken `make_skill` whose `request` carries exactly one `$`
-  mark is read, before any make or queue reads it, against the price a
+  mark that a watch's word within 3 words before it makes a threshold
+  (`watch_mark::COMPARED`: over, under, above, below, drops, rises,
+  crosses and the like; "pay $2.20 rent" is never read) is read, before any make or queue reads it, against the price a
   search of the same request already found
   (`second_provider::worker::Early::answered`: the one begun from the
   line's words once it has come, or, when the model's own `web_search`
   took it or searched its own query, a read-only copy of that search's
-  answer (`Early::keep`, Kai f18); no new search, the make never waits),
-  the middle `$` figure of its results (`watch_mark::price_in`). A mark more
+  answer (`Early::keep`, Kai f18, kept only with the switch on); no new
+  search, the make never waits), the middle `$` figure of its results
+  (`watch_mark::price_in`), never one in thousands to trillions ("$3.5T",
+  "$3.6B.", "$45.6M,", "$12k" or the word; "$184 by" is 184). A mark more
   than 10 times off that price either way (`watch_mark::FAR`) whose other
   reading is within it ("$2.20" as 220, a 3 or 4 digit "$220" as 2.20) is
   told that reading. Never changed: a line heard that says its unit
-  ("two dollars twenty", "point", "hundred", a `$` in the words heard), no
+  ("two dollars twenty", "point", "hundred", "2.2", a `$` in the words heard), no
   line heard, no price, two marks. Off: the request as the model wrote it.
   Tests: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
   (through `run_call`, switch on and off, a `web_search` before the make).
