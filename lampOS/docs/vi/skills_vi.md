@@ -6143,14 +6143,14 @@ hiện là chưa nạp. Tắt: `asks` của kỹ năng tự tạo bị dọn đi
 (`made_skill::MADE_ASKS`), prompt, brief, `skill.toml` của file tải lên và
 `tools.json` giữ nguyên từng byte như trước.
 
-## Tạo kỹ năng bám theo lời đã nghe (`LAMP_MADE_UNRELATED_REFUSED=on`, tắt)
+## Tạo kỹ năng bám theo lời đã nghe (luôn bật)
 
-Tắt nếu không đặt `LAMP_MADE_UNRELATED_REFUSED=on`, chưa có trong unit sản
-phẩm nào (#7621: trên c0a4 câu "every day at four fifteen in the morning,
+Luôn bật từ 11/12/2026, khi công tắc của nó, `LAMP_MADE_UNRELATED_REFUSED`,
+bị bỏ (chủ sản phẩm: tính năng ra mắt ở trạng thái bật; #7621: trên c0a4 câu "every day at four fifteen in the morning,
 look up the title of the example dot com web page and tell me what it says"
 lại thành `moon-time`, một câu nói khi nghe "moon time", và thành
 `morning-skip`, một điệu nhảy lúc 04:15, và cả hai đều được giữ và bật).
-Khi bật, và chỉ khi ngôn ngữ của đèn là tiếng Anh, kỹ năng tạo bằng giọng
+Khi ngôn ngữ của đèn là tiếng Anh, kỹ năng tạo bằng giọng
 nói được đối chiếu với chính câu của người dùng (`thread.heard_in_own_line`,
 không bao giờ lấy lời mới nhất nghe được) và request, trong
 `made_skill::keep_asked`, trước khi giữ bất cứ gì, kể cả kỹ năng bắt đầu
@@ -6183,9 +6183,7 @@ bằng lời nói:
   Could you say it again?", không bao giờ nói kỹ năng suýt được tạo.
 
 Lần tạo trong app không có bước phán xét và không bao giờ bị nó từ chối. Ở
-ngôn ngữ khác bước kiểm tra được bỏ qua và ghi nhật ký. `lamp-voice` truyền
-đúng `on` cho worker `provider` và `second`. Khi tắt, mọi lần tạo giống hệt
-từng byte như trước.
+ngôn ngữ khác bước kiểm tra được bỏ qua và ghi nhật ký.
 
 ## Không hỏi gì (`LAMP_MAKE_NO_ASKS=on`, bật trong sản phẩm)
 
@@ -6333,7 +6331,7 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
   dọn. "Quên hết" của chủ đèn xóa toàn bộ `undo.json` và `undo/`, như bản
   in giọng nói của họ.
 - **Không chắc thì không làm.** Lần tạo bị đánh giá là không đúng điều được
-  yêu cầu (`LAMP_MADE_UNRELATED_REFUSED`), hoặc lời gọi không có yêu cầu,
+  yêu cầu (mục trên, luôn bật), hoặc lời gọi không có yêu cầu,
   không tạo gì và không hỏi gì: không có "Could you say it again?".
 - **Không bao giờ nói "bật" khi đang tắt.** Bật không được thì nói một câu
   rõ ràng kèm lý do ("I made it but couldn't put it on: …"), và không để

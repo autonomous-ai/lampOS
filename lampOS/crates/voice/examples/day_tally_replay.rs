@@ -1,5 +1,5 @@
 //! One UTC day's tally replayed from the voice's journal, off the lamp
-//! (#7664): what `LAMP_VOICE_DAY_TALLY` would have counted of that day's
+//! (#7664): what the day tally (`day_tally`) would have counted of that day's
 //! chat answers, from `journalctl -u lamp-voice -o short-iso` pulls saved
 //! on another machine, or from a lamp-side token TSV (`--tsv`). Read only;
 //! numbers and no words ([`lamp_voice::day_tally::replay`]).

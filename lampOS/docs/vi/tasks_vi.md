@@ -5339,7 +5339,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   lời nhờ mới. "Yes, go ahead and start it now.", "Yeah sure, go ahead and
   do it.", "Yes, sounds good, start it.", "Okay, yes, please start that."
   và "Yes please, hand it over." không phải: mỗi câu đều khởi động việc
-  đang chờ, dù `LAMP_TASKS_ONE_YES` bật hay tắt (P2 của Heron trên #6572).
+  đang chờ, dù worker có `--tasks-one-yes` hay không (P2 của Heron trên #6572).
   Ghi chú của lời nhờ mới nói một lần gọi `start_agent_task` với lời nhờ đó
   sẽ thay việc đang chờ, việc cũ sẽ không chạy. Không có gì được đánh dấu
   khi dựng ghi chú, trước khi model đọc câu: chỉ một `start_agent_task`
@@ -5403,10 +5403,11 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   khi đó là một tiếng yes đơn thuần nghe ngay sau câu hỏi của đèn trong
   120 s và không bị cắt (`agent_tasks::yes_to_a_question`), và quy tắc
   cùng lượt (`yes_in_the_same_turn`, #5169) áp dụng dù có hay không có
-  `LAMP_TASKS_ONE_YES`, với mọi giới hạn của nó: chỉ yes cho câu ngay
+  `--tasks-one-yes`, với mọi giới hạn của nó: chỉ yes cho câu ngay
   trước đó của đèn, câu đọc lại đủ việc này. Yes cho một câu cũ hơn, quá
-  120 s, hoặc sau khi bị cắt không khởi động gì mới. `LAMP_TASKS_ONE_YES`
-  giờ chỉ đổi mô tả của `start_agent_task` (gọi hàm trước) và lời của
+  120 s, hoặc sau khi bị cắt không khởi động gì mới. `--tasks-one-yes`
+  (luôn bật cùng phần tasks từ 11/12/2026, khi công tắc `LAMP_TASKS_ONE_YES`
+  bị bỏ) chỉ đổi mô tả của `start_agent_task` (gọi hàm trước) và lời của
   `task`. Test: `one_yes_to_a_words_only_read_back_prepares_and_starts_it`,
   `one_yes_counts_only_inside_the_exchange_and_the_window`.
 - **Không có máy tính trong `where` khi chưa ghép đôi (#6547 (1c)).** Khi
@@ -6658,7 +6659,7 @@ Test: `news_refused_while_muted_or_listening_is_held_then_told_once`,
 Trên 52e6 ngày 12/11 (row-6361c), câu "have your agent list five fruits that
 are good when you're sick and write them to fruits dot md" tới Hermes chỉ còn
 "Create a file called fruits.md": mất danh sách và con số, tệp không có loại
-quả nào. Với `LAMP_TASKS_ONE_YES`, tham số `task` của `start_agent_task` giờ
+quả nào. Với `--tasks-one-yes` (luôn bật cùng phần tasks), tham số `task` của `start_agent_task` giờ
 đọc "Every part of what the person asked, in their own words: what to do, and
 any count, list, topic, file name or place they said. Never shorten it; the
 agent works out the rest." (thay cho "A short ask is enough: the agent works

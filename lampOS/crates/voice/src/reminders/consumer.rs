@@ -161,7 +161,7 @@ const HELD: &str = "held: an attempt may have been heard and was never proven sa
                     so it is not offered again";
 /// A due item the person stopped over its ring, a spoken stop, the head or
 /// the button, after some of it played: they heard it (Seventh's P3 on
-/// #5258, with `LAMP_RING_STOP_ENDS_IT`).
+/// #5258; always, its switch removed on 11 Dec 2026).
 const STOPPED_HELD: &str = "held: stopped by the person over its ring, so it is not \
                             offered again";
 /// A fenced cut-in after some of its audio: once more, as a repeat.

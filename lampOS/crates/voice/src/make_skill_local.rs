@@ -2030,7 +2030,7 @@ fn make_in_heard(
     // The person's own line alone, for the judge of a made skill with no
     // word of the ask (#7621): never the newest words heard, another
     // utterance's, since a false refusal is worse than no check (#6537).
-    let _own = (made_in != 0 && made_skill::unrelated_on()).then(|| {
+    let _own = (made_in != 0).then(|| {
         OwnLine::set(heard_lines.or_else(|| {
             crate::thread::THREAD
                 .lock()
@@ -4950,13 +4950,10 @@ fn made_and_journaled_by(
         own: own_accounts_now(),
         heard,
         named: given.as_deref(),
-        judge: own_line
-            .as_deref()
-            .filter(|_| made_skill::unrelated_on())
-            .map(|line| made_skill::Judge {
-                line,
-                ask: &judge_ask,
-            }),
+        judge: own_line.as_deref().map(|line| made_skill::Judge {
+            line,
+            ask: &judge_ask,
+        }),
         made_with: made_skill::MadeWith::DeepSeek,
     };
     // Whether the last answer was the model's own `cannot:`: its reason is
@@ -7696,6 +7693,15 @@ light = { dim = 1 }
         (url, served)
     }
 
+    /// The bodies a make sent its maker, its judge's questions (#7621)
+    /// left out.
+    pub(crate) fn made_bodies(bodies: Vec<String>) -> Vec<String> {
+        bodies
+            .into_iter()
+            .filter(|body| !body.contains("Does the made skill do what was asked?"))
+            .collect()
+    }
+
     #[test]
     fn discovery_does_not_consume_the_skill_chat_reply() {
         let (root, keeping) = keeping("discovery-control");
@@ -7947,13 +7953,12 @@ light = { dim = 1 }
     pub(crate) const FOURTEEN_ASK: &str = "every day at 4:15 in the morning, look up the title of the \
                                 example.com web page and tell me what it says";
 
-    /// #7621, its switch on: moon-time, with no word of Fourteen's line, is
+    /// #7621: moon-time, with no word of Fourteen's line, is
     /// judged in one more call of the make's chat; its no refuses it with
     /// no repair and no agent, nothing kept or put on, and the voice model
     /// is told to say exactly the ask-again line, never the skill's name.
     #[test]
     fn a_make_judged_not_what_was_asked_is_asked_again_with_no_repair() {
-        made_skill::set_unrelated_here(Some(true));
         made_skill::set_english_here(Some(true));
         made_skill::set_asks_here(Some(true));
         let (root, keeping) = keeping("unrelated-judged");
@@ -7990,7 +7995,6 @@ light = { dim = 1 }
         assert!(made_skill::entries(&keeping.directory).is_empty());
         made_skill::set_asks_here(None);
         made_skill::set_english_here(None);
-        made_skill::set_unrelated_here(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -8034,24 +8038,21 @@ light = { dim = 1 }
     }
 
     /// #7621: the same make with the judge failing (an error answer) is
-    /// kept and put on; with the switch off or the lamp not in English it
-    /// is made with no judge at all, exactly as before.
+    /// kept and put on; with the lamp not in English it is made with no
+    /// judge at all, exactly as before.
     #[test]
-    fn a_failed_judge_or_its_switch_off_makes_as_before() {
+    fn a_failed_judge_or_another_language_makes_as_before() {
         made_skill::set_asks_here(Some(true));
-        for (index, (on, english, replies)) in [
+        for (index, (english, replies)) in [
             (
-                true,
                 true,
                 vec![(200, MOON_TIME.to_owned()), (500, "busy".to_owned())],
             ),
-            (false, true, vec![(200, MOON_TIME.to_owned())]),
-            (true, false, vec![(200, MOON_TIME.to_owned())]),
+            (false, vec![(200, MOON_TIME.to_owned())]),
         ]
         .into_iter()
         .enumerate()
         {
-            made_skill::set_unrelated_here(Some(on));
             made_skill::set_english_here(Some(english));
             let (root, keeping) = keeping(&format!("unrelated-off-{index}"));
             let calls = replies.len();
@@ -8075,7 +8076,6 @@ light = { dim = 1 }
         }
         made_skill::set_asks_here(None);
         made_skill::set_english_here(None);
-        made_skill::set_unrelated_here(None);
     }
     const NOW: u64 = 1_800_000_000_000;
 
@@ -8213,7 +8213,9 @@ light = { dim = 1 }
     #[test]
     fn a_cut_ask_carried_into_the_next_line_makes_one_skill() {
         let (root, keeping) = keeping("one-ask");
-        let (url, served) = service(vec![(200, good())]);
+        // The fixture's evening-dim shares no word with the blink ask, so
+        // the make's judge is asked too (#7621, always on): its yes keeps it.
+        let (url, served) = service(vec![(200, good()), (200, "Yes.".to_owned())]);
         let url_gone = url.clone();
         let asked = manage_helper(&keeping.manage);
         let heard = "make me a skill: when I come back to my desk, blink the light green twice.";
@@ -8252,7 +8254,11 @@ light = { dim = 1 }
             "{second}"
         );
         assert_eq!(take_said_line(), None, "nothing new to say for a cut turn");
-        assert_eq!(served.join().unwrap(), 1, "the model was asked once");
+        assert_eq!(
+            served.join().unwrap(),
+            2,
+            "the model was asked once, and its judge once"
+        );
         assert_eq!(made_skill::entries(&keeping.directory).len(), 1);
         // Past the window, the same ask is asked of the model again (gone
         // here, so not made).
@@ -8871,7 +8877,14 @@ light = { dim = 1 }
             ("change-only-unheard", None, 7_936_201),
         ] {
             let (root, keeping) = keeping(name);
-            let (url, served) = service_sent(vec![(200, good()), (200, good())]);
+            // Each make's judge (#7621, always on) is asked after it, and
+            // says yes: the fixture's evening-dim shares no word with the ask.
+            let (url, served) = service_sent(vec![
+                (200, good()),
+                (200, "Yes.".to_owned()),
+                (200, good()),
+                (200, "Yes.".to_owned()),
+            ]);
             let helper = manage_helper(&keeping.manage);
             let directory = keeping.directory.clone();
             let chat = chat_at(url);
@@ -8907,7 +8920,7 @@ light = { dim = 1 }
             );
             let changed = changed.get().unwrap();
             assert_eq!(changed["changed"], true, "{name}: {changed}");
-            let bodies = served.join().unwrap();
+            let bodies = made_bodies(served.join().unwrap());
             assert_eq!(bodies.len(), 2, "{name}: made again with the change");
             // The first ask's trigger and task survive the fragment.
             assert!(bodies[1].contains(FIRST), "{name}: {}", bodies[1]);
@@ -8948,7 +8961,13 @@ light = { dim = 1 }
         // The change's line: a request no other test's.
         const LINE: u64 = 7_936_077;
         let (root, keeping) = keeping("changed-whole-while-made");
-        let (url, served) = service_sent(vec![(200, good()), (200, good())]);
+        // Each make's judge (#7621, always on) says yes, as above.
+        let (url, served) = service_sent(vec![
+            (200, good()),
+            (200, "Yes.".to_owned()),
+            (200, good()),
+            (200, "Yes.".to_owned()),
+        ]);
         let helper = manage_helper(&keeping.manage);
         let directory = keeping.directory.clone();
         let chat = chat_at(url);
@@ -8986,7 +9005,7 @@ light = { dim = 1 }
         );
         let changed = changed.get().unwrap();
         assert_eq!(changed["changed"], true, "{changed}");
-        let bodies = served.join().unwrap();
+        let bodies = made_bodies(served.join().unwrap());
         assert_eq!(bodies.len(), 2, "made again with the change");
         assert!(bodies[0].contains(FIRST), "{}", bodies[0]);
         // The remake: the first ask as its earlier wording, the ask as it
@@ -11967,6 +11986,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_make_asking_for_a_linked_service_goes_straight_to_the_agent() {
         services_through_agent(Some(true));
+        // The agent's fixture skill, evening-dim, shares no word with these
+        // asks, and the chat here is never to be asked: the make's judge
+        // (#7621, its own tests above) is left out of this routing test by
+        // its one bound, the lamp's language.
+        made_skill::set_english_here(Some(false));
         for (n, (request, heard)) in [
             ("when I leave my desk, email me that I'm out", None),
             ("every morning at eight, read me my new mail", None),
@@ -12004,6 +12028,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             assert_eq!(tasks.hand_overs(), 1, "{request}");
             let _ = std::fs::remove_dir_all(&root);
         }
+        made_skill::set_english_here(None);
         services_through_agent(None);
     }
 
