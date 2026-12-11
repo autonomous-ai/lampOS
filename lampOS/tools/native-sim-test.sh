@@ -11,7 +11,7 @@ esac
 name=lamp-sim-$platform
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/made/$name" "$work/fake"
-printf '#!/bin/sh\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/lamp-sim"
+printf '#!/bin/sh\necho "given $*"\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/lamp-sim"
 chmod +x "$work/made/$name/lamp-sim"
 cat > "$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
@@ -39,11 +39,11 @@ case $url in
 esac
 CURL
 chmod +x "$work/bin/curl"
-fetch() { # fetch SUM: runs the script as `curl | bash` does, with a fresh cache
+fetch() { # fetch SUM [OPTION...]: runs the script as `curl | bash` does, with a fresh cache
   rm -rf "$work/home"; mkdir -p "$work/home"
   printf '%s' "$1" > "$work/fake/sum"
   HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PATH="$work/bin:$PATH" \
-    bash < "$tools/native-sim.sh" 2>&1
+    bash -s -- "${@:2}" < "$tools/native-sim.sh" 2>&1
 }
 fail() { echo "native-sim-test: $1: $2" >&2; exit 1; }
 
@@ -53,6 +53,11 @@ printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
 ran() { printf '%s\n' "$1" | tail -1; }
 said=$(fetch good) || fail "the highest release with a bundle" "$said"
 [ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
+# The browser page is on unless turned off; --no-page is the script's own and lamp-sim is not given it.
+given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* //p'; }
+[ "$(given "$said")" = "--kit --page" ] || fail "the page by default" "$said"
+said=$(fetch good --no-page --listen "127.0.0.1:1 x") || fail "--no-page" "$said"
+[ "$(given "$said")" = "--kit --listen 127.0.0.1:1 x" ] || fail "--no-page" "$said"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
 # GitHub failing is said, never read as "no bundle here" and an older one run.
