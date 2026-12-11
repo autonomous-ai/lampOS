@@ -9,9 +9,9 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 - **Reviews:** one non-author READ-OK at head, from any reviewer on any team.
   Reviews run beside tests and never hold one up. A HOLD is for a real
   problem at the desk, never for process.
-- **Merges:** one lane into `lamp-voice`, Pipeline's. Every couple of hours
-  it cuts a train from every PR with a READ-OK at head and no HOLD, from any
-  team, and merges it whole once green. Teams don't cut their own trains.
+- **Merges:** one lane into `lamp-voice`, the Lead's team's. It merges trains
+  from every team's PRs with a READ-OK at head and no HOLD, whole and once
+  green. Mark PRs that must land together 'merge together' on the Queue.
 - **Releases:** every merged build publishes itself, Fifth's gate tests the
   newest, and the PM promotes within 15 minutes of Fifth's own GATE PASS
   line (07:00–21:00).
