@@ -699,7 +699,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
-| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second where it is on (declared: at least every 500 ms) | off on a product lamp | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
+| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
@@ -805,9 +805,9 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/image`
 
-**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second where it is on (declared: at least every 500 ms) · **Seen** off on a product lamp: on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the bridge's own channel, shows the eyes' newest frame without it, from their sight file
+**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
-The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes only with `LAMP_EYES_CAMERA_IMAGE=on` and `LAMP_BUS=on`, off unless set and in no product unit (#9416): while the camera is open, at most four a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
+The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, at most about fifteen a second (the camera's own rate bounds it), each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -1679,7 +1679,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/Faces` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1.8 a second
 
-A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on; `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
+A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on, or `heard` with the eyes' `LAMP_EYES_SPEAKING_ONE_FACE=on` (the one near face while a line is heard: a guess, not a read of the mouth; #9157); `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -6250,4 +6250,4 @@ A face's mouth, judged from its landmarks over the last second or so.
 |---|---|---|---|
 | `state` | one of `yes`, `no`, `unknown` | — | `yes`, `no`, or `unknown` when the face is too small, turned, too new, or its landmarks jitter too much to tell. |
 | `score` | number | — | How much the mouth moved, on the scale of what judged it (`from`): from YuNet's corners, beyond the landmarks' own jitter, in inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2, the… |
-| `from` | one of `corners`, `mesh` (may be absent) | — | What judged it. |
+| `from` | one of `corners`, `mesh`, `heard` (may be absent) | — | What judged it. |
