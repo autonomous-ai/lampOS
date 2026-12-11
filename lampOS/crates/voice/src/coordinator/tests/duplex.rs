@@ -522,7 +522,7 @@ fn the_lamps_own_voice_through_a_whole_reply_neither_yields_nor_becomes_a_turn()
     assert_eq!(h.mask.suppressed_blocks(), 0, "heard, not masked");
 }
 
-/// `LAMP_OWN_LINE_OVER_TALK` (#2602; lamp-52e6 on 22 Oct): talk over the
+/// the lamp's own line over talk (#2602; lamp-52e6 on 22 Oct): talk over the
 /// lamp's own line in a busy room is let go, and the line doesn't pause for
 /// it either. There every candidate of the talk was let go, but each yield
 /// had withheld the line's audio, the speaker played zeros, and the say

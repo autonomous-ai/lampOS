@@ -107,9 +107,6 @@ Environment=LAMP_AIR_FACTS=on
 Environment=LAMP_HEALTH_FACTS=on
 Environment=LAMP_RING_EYE=strong
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
-# LAMP_TURN_END_PRIORITY: its why and rules are its row in docs/switches.md (#1608, #2602).
-Environment=LAMP_TURN_END_PRIORITY=10
-Environment=LAMP_TURN_END_NO_SPIN=on
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (LAMP_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
 Environment=LAMP_VOICE_ROUTE=second
@@ -129,12 +126,8 @@ Environment=LAMP_SECOND_SKILL_LOOK=on
 Environment=LAMP_SECOND_SCOPED_CONTEXT=on
 Environment=LAMP_SECOND_CHAT_WARM=on
 Environment=LAMP_SECOND_SPEECH_WARM=on
-# LAMP_SECOND_PLAYOUT_START_MS: its why and rules are its row in docs/switches.md.
-Environment=LAMP_SECOND_PLAYOUT_START_MS=100
 # LAMP_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SECOND_NAME_CARRIES=on
-# LAMP_CALL_TAKES_NEXT_LINE: its why and rules are its row in docs/switches.md (#3396, #3411).
-Environment=LAMP_CALL_TAKES_NEXT_LINE=on
 # LAMP_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
 Environment=LAMP_FIRST_SECONDS_QUIET=on
 Environment=LAMP_SECOND_OPEN_NAME=on
@@ -150,11 +143,6 @@ Environment=LAMP_SIMPLE_CALL=on
 # LAMP_MOM_NOT_THE_NAME: "Mom, can I have a snack?" is said to a mother: "mom" in the words is no stand-in for the
 # lamp's name; a hearing of the name still counts (26 Nov 2026). Its why and rules are its row in docs/switches.md.
 Environment=LAMP_MOM_NOT_THE_NAME=on
-# The line's end: a 0.5 s line is a line, a short one gets the end-of-turn model's verdict, an unsure one waits.
-Environment=LAMP_ENDPOINT_LEAST_SPEECH_MS=500
-Environment=LAMP_ENDPOINT_SHORT_VERDICT=on
-Environment=LAMP_ENDPOINT_UNFINISHED_BELOW=0.5
-Environment=LAMP_ENDPOINT_UNSURE_MS=1200
 Environment=LAMP_SECOND_UNFINISHED_WAIT=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
@@ -201,10 +189,6 @@ Environment=LAMP_SERVICES_TOLD=on
 # A claim in the model's own words ("I've kept the light on until ten.") with no call is held too (#5215, GO-159).
 Environment=LAMP_ACTION_CLAIM_WORDED=on
 Environment=LAMP_NOT_FOR_ME_WORDS=on
-# Talk over the lamp's own line (a say, a reminder, news) in a busy room is let go and the line goes on; its name,
-# a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
-# dropped 5/5 with it off; name 2/2, face 3/3, quiet room 3/3 still cut it (2 Nov).
-Environment=LAMP_OWN_LINE_OVER_TALK=on
 # The weather for any place and day. A known face's name is told only on a line bound to the person seen speaking it
 # (reviewer-two's condition on #3371).
 Environment=LAMP_SECOND_WEATHER=on
@@ -219,12 +203,7 @@ Environment=LAMP_CHOSEN_VOICE=on
 # Speed: the relay's near routes, the chat's connection kept, the link said for lamp/online.
 Environment=LAMP_RELAY_ROUTES=on
 Environment=LAMP_SECOND_CHAT_KEPT=on
-# The model service refusing every turn (#4265; lamp-52e6 30 Oct, the lead's call on #1711): said once and held,
-# a line sent each minute to find it back; a skill's fixed words are said meanwhile, a note the model words waits.
-Environment=LAMP_SECOND_REFUSED_HOLD=on
 Environment=LAMP_VOICE_LINK=on
-# LAMP_CAMERA_FOLLOWS_EYES: its why and rules are its row in docs/switches.md (#2233, #2402).
-Environment=LAMP_CAMERA_FOLLOWS_EYES=on
 # A line another face was seen speaking is the room's, not the known person's (#2008, with lamp-eyes'
 # LAMP_EYES_SPEAKING): "seeing who speaks", which the lead's decision puts on with scoped context.
 Environment=LAMP_SECOND_SPEAKING_FACE=on
@@ -269,10 +248,6 @@ Environment=LAMP_QUIET_PACE=on
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
 Environment=LAMP_PROVIDER_PATIENCE=on
 Environment=LAMP_START_OFFLINE=on
-# LAMP_OFFLINE_VOICE: its why and rules are its row in docs/switches.md (#830).
-Environment=LAMP_OFFLINE_VOICE=on
-# LAMP_OUTAGE_LINE_AGAIN: with LAMP_OFFLINE_VOICE, its why and rules are its row in docs/switches.md (#8235).
-Environment=LAMP_OUTAGE_LINE_AGAIN=on
 # LAMP_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
 # its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
 Environment=LAMP_OFFLINE_RINGS=on

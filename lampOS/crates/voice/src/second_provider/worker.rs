@@ -31691,7 +31691,7 @@ mod tests {
     /// `LAMP_NAME_SECOND_SIGN`, `LAMP_NAME_STAYS_IN_ITS_LINE` and
     /// `LAMP_BUSY_ENDS_SOONER`; no voice model, no `LAMP_NAME_OR_FOLLOW_UP`,
     /// no `LAMP_GOING_ON_NOT_OWN`. The engine's switches
-    /// (`LAMP_SECOND_NAME_CARRIES`, `LAMP_CALL_TAKES_NEXT_LINE`,
+    /// (`LAMP_SECOND_NAME_CARRIES`, the call taking the next line,
     /// `LAMP_NOT_FOR_ME_WORDS`) are not on this path.
     fn remark_scene(scene: Scene, lines: &[SceneLine]) -> Vec<Option<&'static str>> {
         remark_scene_with_privacy(scene, lines, None)

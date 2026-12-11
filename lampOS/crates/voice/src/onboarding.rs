@@ -1515,7 +1515,7 @@ pub struct Onboarding {
     /// What starts the read's thread: [`harness_line::spawn`]; a fake in
     /// tests.
     harness_spawn: harness_line::Spawn,
-    /// The model service refusing turns (#4265, `LAMP_SECOND_REFUSED_HOLD`):
+    /// The model service refusing turns (#4265, turns held while refused):
     /// a step that fails meanwhile is held as `later`.
     model_refusing: bool,
     /// Turns held while refusing: nothing is begun until the minute's try,
@@ -5380,7 +5380,7 @@ impl Onboarding {
 
     /// Whether the model service refuses turns now, and whether turns are
     /// held this minute (#4265): set by the coordinator each loop, only with
-    /// `LAMP_SECOND_REFUSED_HOLD=on`.
+    /// turns held while refused.
     pub fn set_model_refusing(&mut self, refusing: bool, held: bool) {
         self.model_refusing = refusing;
         self.model_held = refusing && held;

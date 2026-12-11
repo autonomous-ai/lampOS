@@ -6166,10 +6166,10 @@ A request is admitted for a person only while the authority permits the
 camera (`memory_camera_allowed`): the eyes' known file is otherwise not
 read. With the eyes a process of their own (`LAMP_EYES_PERMIT_SOCKET`, no
 camera of the voice's own), they may look exactly while the microphone is
-permitted, and with `LAMP_CAMERA_FOLLOWS_EYES=on` (off unless set) the
-coordinator says so in the authority (`eyes_look_with_the_microphone`); a
-mute denies both. Without it the camera is never permitted there, and every
-turn on both routes is the room's. **The product's voice unit sets it, so a
+permitted, and the coordinator says so in the authority
+(`eyes_look_with_the_microphone`; a switch until 11 Dec, now always on); a
+mute denies both. Before 11 Dec, with the switch off, the camera was never
+permitted there, and every turn on both routes was the room's. **So a
 product lamp has per-person memory and #764's per-person Live sessions**: Live opens a new session between turns when the person at
 the lamp changes, telling it only that person's thread and kept things, and
 on the second route with `LAMP_SECOND_SCOPED_CONTEXT=on` each heard turn is

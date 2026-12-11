@@ -545,8 +545,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       of the three it needs. So a very short line may still wait as the
       room's; the lamp run should note the eyes' rate.
     - **The reader:** the coordinator reads the eyes' faces every 100 ms off
-      the audio path (`speaking_faces::read_from`), only with either switch
-      (`LAMP_OWN_LINE_KEEPS` or `LAMP_OWN_LINE_OVER_TALK`).
+      the audio path (`speaking_faces::read_from`), only with
+      `LAMP_OWN_LINE_KEEPS` or with talk over the lamp's own line let go
+      (always on since 11 Dec, with no switch, except under
+      `LAMP_SIMPLE_CALL`).
       It keeps passing ids and two booleans, and nothing past 30 s.
     - **It needs the eyes to judge speaking while the sound waits:**
       `LAMP_EYES_SPEAKING=on` with the mouth model running. With
@@ -649,13 +651,14 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   - the cut-in test of a person speaking over one, unchanged.
 
 **Talk over the lamp's own line in a busy room isn't a cut-in
-(`LAMP_OWN_LINE_OVER_TALK=on`, #2602's design; on in the product since #4933).**
+(#2602's design; on in the product since #4933; always on since 11 Dec,
+with no switch, except under `LAMP_SIMPLE_CALL`).**
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
   `user_interrupted` under office talk. `LAMP_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
   `LAMP_CUT_INS_NOT_TALK` doesn't reach this: it only stops the provider
   worker counting cut-ins toward its busy room.
-- **With the switch,** while one of the lamp's own lines (the same lines as
+- **Now,** while one of the lamp's own lines (the same lines as
   above: a skill's say, a reminder, news, its hello, a setup line) is
   sounding (it has reached the speaker: the speaker accepted some of it,
   `Reply::reached_speaker`, so a line paused since still counts; audio
@@ -675,12 +678,12 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
     lamp-52e6 on 22 Oct "Lamp, wait." was said 482 ms after it began, its
     talk had been let go on its first blocks, and the say went on `spoken`;
   - the eyes saw no face speaking through it turned to the lamp
-    (`turned_speakers`, as above; the eyes' reader runs with either switch);
+    (`turned_speakers`, as above; the eyes' reader runs whenever this does);
   - `lamp-name` heard no stop word as it began (`stop/heard`, only when
     `LAMP_STOP_HEARD` runs that listener).
 - **Still stops it:** "Lamp, …", a person turned to the lamp and speaking, a
   head tap or the button, and any talk in a room that wasn't busy. An answer
-  to a person keeps today's rules. Needs no other switch.
+  to a person keeps today's rules. Needs no switch.
 - **No pause either:** while such a line sounds (`busy_room_line`), the
   duplex mask doesn't yield to talk over it (`PlaybackMask::room_talk`):
   a yield withholds the line's audio, the speaker plays zeros, and on

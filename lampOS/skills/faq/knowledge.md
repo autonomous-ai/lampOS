@@ -54,7 +54,7 @@ My button:
 <!-- LAMP_SHUTDOWN: on in the product -->
 My privacy switch: slide it and both my microphones and my camera are off until you slide it back.
 Unplugging me wakes me too: plugged back in, I'm listening. Use the privacy switch to keep me from listening, even across a power cut.
-<!-- The eyes open the camera only while the voice permits the microphone (docs/eyes.md, docs/privacy-switch.md); LAMP_CAMERA_FOLLOWS_EYES: on in the product -->
+<!-- The eyes open the camera only while the voice permits the microphone (docs/eyes.md, docs/privacy-switch.md); the camera following the eyes is always on since 11 Dec, with no switch -->
 <!-- LAMP_PRIVACY_CONTROLS: on in the product -->
 To start over from scratch, push a paperclip into the hole marked RESET on the back of my base, beside the round POWER button, and hold it five seconds. That erases everything.
 

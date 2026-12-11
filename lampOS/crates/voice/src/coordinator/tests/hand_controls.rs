@@ -4797,7 +4797,7 @@ fn a_head_touch_while_the_lamp_is_still_thinking_asks_nothing() {
     assert!(trace.iter().any(|row| row["kind"] == "head_touch_noticed"));
 }
 
-/// #2233: with `LAMP_CAMERA_FOLLOWS_EYES=on`, a voice whose camera is the
+/// #2233: with the camera following the eyes, a voice whose camera is the
 /// eyes' permits it with the microphone, and a mute by hand denies it with
 /// the microphone, as the eyes are told no at once.
 #[test]

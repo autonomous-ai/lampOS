@@ -1064,9 +1064,9 @@ call.
 
 Both of #1608's switches for the end-of-turn worker are on in lamp-4ace's
 unit and stay, and since 22 Oct in the product and template units too (the
-first builder's yes on #2602, 15:0x): `LAMP_TURN_END_NO_SPIN=on` (its ONNX Runtime threads do not
-spin while they wait) and `LAMP_TURN_END_PRIORITY=10` (it lowers itself to
-round-robin 10 under the voice's 20), so the voice's capture and `lamp-name`
+first builder's yes on #2602, 15:0x), and since 11 Dec they are always on, with no switch: its ONNX Runtime threads do not
+spin while they wait, and it lowers itself to
+round-robin 10 under the voice's 20 (`WORKER_PRIORITY`), so the voice's capture and `lamp-name`
 get their cores back from a verdict at once. The first builder's battery
 `mon-te-0840` on voice `5b8295c70` (`b2688bfd390e`), 08:40:59 to 08:56:50
 +07 with both on, held against that morning's baseline (`base-0537`, both
