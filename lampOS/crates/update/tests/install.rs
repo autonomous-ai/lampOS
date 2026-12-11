@@ -8195,12 +8195,11 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
             .collect()
     };
     let voice = settings(unit("lamp-voice.service"));
-    for line in ["Environment=LAMP_START_OFFLINE=on"] {
-        assert!(
-            voice.iter().any(|set| set == line),
-            "the voice lacks {line}"
-        );
-    }
+    let line = "Environment=LAMP_START_OFFLINE=on";
+    assert!(
+        voice.iter().any(|set| set == line),
+        "the voice lacks {line}"
+    );
     let health = settings(unit("lamp-health.service"));
     let start = health
         .iter()
