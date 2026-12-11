@@ -9512,8 +9512,8 @@ nothing is added to a turn's prompt but the one open-work line below.
   result told as `TASK_HANDED_OVER` ("handed over then, runs on its
   own; a bare \"how far is it\", \"is it done\" or \"how's it going\" is
   about it: call check_agent_task. A new ask, even in the same words,
-  needs its own start_agent_task"). A model's own confirm that handed the task over is kept
-  with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
+  needs its own start_agent_task"). A model's own confirm that handed
+  the task over is kept with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
   kept nothing, and the next turn's "how far is it?" got `calls=none` and
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
