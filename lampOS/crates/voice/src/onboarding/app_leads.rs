@@ -13,10 +13,10 @@
 //! on its next tick.
 //!
 //! The app may stop the walk (`{"walk": {"stop": {"walk_id", "reason"}}}`,
-//! Mobile on #9839, 10 Dec): `closed` pauses it (the step running cut, one
-//! short line, nothing more until the app's `start` or `go`), `skipped`
-//! ends it (steps not ended left for later, its own line, `onboarding.done`
-//! with `skipped`).
+//! Mobile on #9839, 10 Dec): either reason, `closed` or `skipped`, ends it
+//! for good (the owner, 11 Dec): steps not ended left for later, never
+//! offered again by voice, its own line, `onboarding.done` with `skipped`.
+//! Only the app's silence pauses it (below).
 //!
 //! The lamp never acts on its own once an app led (the owner, 10 Dec): an
 //! app that led and then said nothing for [`WAIT_US`] (no `start`, `go`,
@@ -51,14 +51,35 @@ pub const WAIT_US: u64 = 30_000_000;
 /// What the lamp says when the app stops the walk to finish later
 /// (`stop` `closed`), in the owner's language (`in_language::LINES`).
 pub const STOPPED_CLOSED: &str = "(Say only this, nothing before or after it: \"Okay, let's finish later. Open the app when you're ready.\")";
-/// What the lamp says when the app skips the rest of the walk (`stop`
-/// `skipped`), instead of the closing.
-pub const STOPPED_SKIPPED: &str = "(Say only this, nothing before or after it: \"Okay, we'll skip the rest. You can set me up again from the app.\")";
+/// What the lamp says, once, when the app stops the walk (`stop`, either
+/// reason), instead of the closing, followed like it by [`CALL_GUIDE`]
+/// (the owner, 11 Dec: one who cancelled by mistake still knows how to
+/// call the lamp).
+pub const STOPPED_SKIPPED: &str = "(Say only this, nothing before or after it: \"No problem, you can set me up again in the app any time.\")";
 /// "Where you sit" asked again by the app with its four photos already
 /// kept this walk (after `stop closed`): said once, the step done.
 pub const PHOTOS_ALREADY: &str = "(Say only this, nothing before or after it: \"Your photos are already taken, so let's go on.\")";
 /// The outcome the step a `stop` cut is told with (`onboarding.step`).
 pub const STOPPED: &str = "stopped";
+
+/// With the switch on, the walk has no "how you sound" (the owner, 11
+/// Dec): where you sit, who you are, touch, then the closing, which ends
+/// with this sentence (`Onboarding::closing_line`), said in the owner's
+/// language (`in_language::LINES`): the call and the question in one
+/// breath, never the name alone. After a stopped walk's line too
+/// ([`STOPPED_SKIPPED`]).
+pub const CALL_GUIDE: &str = "Whenever you need me, just say 'Hey Lamp' and then your question, like 'Hey Lamp, what time is it?'";
+
+/// `order` as the walk runs it with the switch on (`on`): without "how you
+/// sound". An older app's `go how_you_sound` is still taken, and ends it
+/// done at once, nothing said or listened for.
+pub fn walk_order(order: &[Step], on: bool) -> Vec<Step> {
+    order
+        .iter()
+        .copied()
+        .filter(|step| !on || *step != Step::HowYouSound)
+        .collect()
+}
 
 /// What the app asked, for the runner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,7 +94,7 @@ pub enum Command {
     /// End the walk: its steps not ended are left for later, and the
     /// closing is said.
     Finish,
-    /// Stop the walk: paused (`closed`) or ended (`skipped`).
+    /// Stop the walk: `closed` or `skipped`, either ends it as skipped.
     Stop { skipped: bool },
     /// The app is there (its `onboarding.get`, passed on by lamp-cloud).
     Seen,
@@ -223,7 +244,9 @@ pub fn answer(ask: &Value, view: Option<&View>, now_ms: u64) -> Value {
             .get("step")
             .and_then(Value::as_str)
             .and_then(Step::named)
-            .filter(|step| view.order.contains(step))
+            // An older app's `go how_you_sound`, out of the order: taken,
+            // and done at once (`walk_order`).
+            .filter(|step| view.order.contains(step) || *step == Step::HowYouSound)
         else {
             return json!({"taken": false, "order": order});
         };
@@ -456,6 +479,36 @@ mod tests {
             ]
         );
         assert!(answer(&json!({"start": {}}), None, 1)["error"].is_string());
+        // With the switch on the order has no "how you sound"; an older
+        // app's go for it is still taken.
+        let order = walk_order(&view().order, true);
+        assert_eq!(order, [Step::WhereYouSit, Step::WhoYouAre, Step::Touch]);
+        assert_eq!(walk_order(&view().order, false), view().order);
+        let no_call = View {
+            order,
+            ..view()
+        };
+        assert_eq!(
+            answer(&json!({"start": {}}), Some(&no_call), 1)["order"],
+            json!(["where_you_sit", "who_you_are", "touch"])
+        );
+        assert_eq!(
+            answer(
+                &json!({"go": {"walk_id": 7, "step": "how_you_sound"}}),
+                Some(&no_call),
+                1
+            )["taken"],
+            true
+        );
+        assert_eq!(
+            take_commands(),
+            [
+                Command::Lead { walk_id: 7 },
+                Command::Go {
+                    step: Step::HowYouSound
+                }
+            ]
+        );
         // In the same test: the queue is the process's own.
         the_apps_stop_names_the_step_it_cuts_and_seen_waits_once();
     }

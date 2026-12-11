@@ -1404,13 +1404,13 @@ pub(super) const LINES: &[Line] = &[
         "Vos photos sont déjà prises, alors continuons.",
         "Dine billeder er allerede taget, så lad os fortsætte.",
     ]),
-    ("Okay, we'll skip the rest. You can set me up again from the app.", [
-        "Được rồi, mình bỏ qua phần còn lại nhé. Bạn có thể cài đặt lại cho mình trong ứng dụng.",
-        "わかりました、残りは飛ばします。アプリからいつでも設定し直せます。",
-        "好的，剩下的先跳过。你可以随时在应用里重新设置我。",
-        "알겠어요, 나머지는 건너뛸게요. 앱에서 언제든 다시 설정할 수 있어요.",
-        "D'accord, on saute le reste. Vous pourrez me configurer à nouveau depuis l'application.",
-        "Okay, vi springer resten over. Du kan sætte mig op igen fra appen.",
+    ("No problem, you can set me up again in the app any time.", [
+        "Không sao, bạn có thể làm lại phần cài đặt trong app bất cứ lúc nào.",
+        "大丈夫です。アプリからいつでも設定し直せます。",
+        "没关系，你可以随时在 App 里重新设置我。",
+        "괜찮아요. 앱에서 언제든 다시 설정할 수 있어요.",
+        "Pas de souci, vous pourrez me configurer à nouveau dans l'app quand vous voulez.",
+        "Det gør ikke noget, du kan sætte mig op igen i appen når som helst.",
     ]),
     // A redo asked by voice with the walk led from the app
     // (`app_leads::REDO_IN_THE_APP`): the menu names stay as the app has them.
@@ -1543,6 +1543,17 @@ pub(super) const LINES: &[Line] = &[
         "괜찮아요. 필요할 때마다 'Hey Lamp'라고 불러 주세요.",
         "Pas de souci. Dites simplement « Hey Lamp » quand vous avez besoin de moi.",
         "Det gør ikke noget. Sig bare »Hey Lamp«, når du har brug for mig.",
+    ]),
+    // How to call the lamp, ending the closing of the walk led from the app
+    // (`app_leads::CALL_GUIDE`, the owner, 11 Dec): the call and the
+    // question in one breath, "Hey Lamp" never translated.
+    ("Whenever you need me, just say 'Hey Lamp' and then your question, like 'Hey Lamp, what time is it?'", [
+        "Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'",
+        "私に用があるときは、「Hey Lamp」に続けてそのまま質問してください。たとえば「Hey Lamp、今何時？」のように。",
+        "需要我的时候，说“Hey Lamp”，接着直接说你的问题，比如“Hey Lamp，现在几点了？”",
+        "제가 필요할 때는 'Hey Lamp'라고 하고 바로 질문해 주세요. 예를 들면 'Hey Lamp, 지금 몇 시야?'처럼요.",
+        "Quand vous avez besoin de moi, dites simplement « Hey Lamp » suivi de votre question, par exemple « Hey Lamp, quelle heure est-il ? »",
+        "Når du har brug for mig, så sig bare »Hey Lamp« og derefter dit spørgsmål, for eksempel »Hey Lamp, hvad er klokken?«",
     ]),
     ("Want to see something fun? Say 'Hey Lamp, turn blue.'", [
         "Muốn xem điều thú vị không? Nói 'Hey Lamp, chuyển sang màu xanh dương.' nhé.",
@@ -2690,38 +2701,58 @@ pub(super) fn said(note: String, language: Option<Language>) -> String {
             if at % 2 == 0 {
                 return part.to_owned();
             }
-            if let Some((counter, line)) = Counter::find(part) {
-                return line_in(&line, language).map_or_else(
-                    || part.to_owned(),
-                    |said| {
-                        let said = match language {
-                            Language::Vietnamese | Language::French | Language::Danish => {
-                                first_letter(&said, false)
-                            }
-                            _ => said,
-                        };
-                        format!("{}{said}", counter.said(Some(language)))
-                    },
-                );
+            // The closing ending with how to call the lamp (the walk led
+            // from the app, `app_leads::CALL_GUIDE`): each part in the
+            // language.
+            if let Some(head) = part
+                .strip_suffix(super::app_leads::CALL_GUIDE)
+                .and_then(|head| head.strip_suffix(' '))
+                .filter(|head| !head.trim().is_empty())
+                && let Some(guide) = line_in(super::app_leads::CALL_GUIDE, language)
+            {
+                let gap = match language {
+                    Language::Japanese | Language::Chinese => "",
+                    _ => " ",
+                };
+                return format!("{}{gap}{guide}", quoted_in(head, language));
             }
-            // The walk Lamp leads by voice (#8871): "All set!" and what it
-            // learned, said as its parts are.
-            if let Some((name, rest)) = find_all_set(part) {
-                return super::walk_v2::done_rest_in(rest, language).map_or_else(
-                    || part.to_owned(),
-                    |said| format!("{}{said}", super::walk_v2::all_set(language, name)),
-                );
-            }
-            if let Some((name, rest)) = find_all_done(part) {
-                return line_in(rest, language).map_or_else(
-                    || part.to_owned(),
-                    |said| format!("{}{said}", all_done(language, name)),
-                );
-            }
-            line_in(part, language).unwrap_or_else(|| part.to_owned())
+            quoted_in(part, language)
         })
         .collect::<Vec<_>>()
         .join("\"")
+}
+
+/// One quoted line of a note in `language` ([`said`]).
+fn quoted_in(part: &str, language: Language) -> String {
+    if let Some((counter, line)) = Counter::find(part) {
+        return line_in(&line, language).map_or_else(
+            || part.to_owned(),
+            |said| {
+                let said = match language {
+                    Language::Vietnamese | Language::French | Language::Danish => {
+                        first_letter(&said, false)
+                    }
+                    _ => said,
+                };
+                format!("{}{said}", counter.said(Some(language)))
+            },
+        );
+    }
+    // The walk Lamp leads by voice (#8871): "All set!" and what it
+    // learned, said as its parts are.
+    if let Some((name, rest)) = find_all_set(part) {
+        return super::walk_v2::done_rest_in(rest, language).map_or_else(
+            || part.to_owned(),
+            |said| format!("{}{said}", super::walk_v2::all_set(language, name)),
+        );
+    }
+    if let Some((name, rest)) = find_all_done(part) {
+        return line_in(rest, language).map_or_else(
+            || part.to_owned(),
+            |said| format!("{}{said}", all_done(language, name)),
+        );
+    }
+    line_in(part, language).unwrap_or_else(|| part.to_owned())
 }
 
 /// The walk's step words (#4080, the lead, 9 Nov): "Step one: " ...

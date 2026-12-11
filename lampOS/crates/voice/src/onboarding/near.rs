@@ -140,6 +140,10 @@ const TEACH_PROMPTS: u8 = 2;
 /// reset the budget. One never-heard reservation may be returned by Progress.
 const V2_PROMPTS: u8 = 3;
 const V2_LET_THROUGH_US: u64 = 180_000_000;
+/// With the walk led from the app, how long "how you sound" stays told as
+/// asked before it ends done: the app's `onboarding.step` sees `asked`,
+/// then `done` (lamp-cloud reads the walk's latest state on its own beat).
+const TOLD_ASKED_US: u64 = 3_000_000;
 
 /// Why a gapped prompt with nothing said after it is given back.
 const GAPPED: &str = "the prompt was played with a gap";
@@ -358,6 +362,10 @@ pub(crate) struct NearFlow {
     /// The last call try refused, as one short word for the app
     /// (`onboarding.step`'s `why` on a failed step). Memory only.
     pub(super) why: Option<&'static str>,
+    /// With the walk led from the app (`LAMP_ONBOARDING_APP_LEADS`), when
+    /// the step was told the app as asked: it ends done [`TOLD_ASKED_US`]
+    /// later, nothing said or listened for. Memory only.
+    told_asked_us: Option<u64>,
 }
 
 impl NearFlow {
@@ -918,6 +926,7 @@ impl Onboarding {
         self.near.answers = false;
         self.near.slow = false;
         self.near.heard_refused = 0;
+        self.near.told_asked_us = None;
     }
 
     pub(super) fn near_pending(&self) -> Option<lamp_msgs::OnboardingInvitation> {
@@ -1180,6 +1189,9 @@ impl Onboarding {
         if !self.collecting() {
             return Err("the step is not led");
         }
+        if self.app.on {
+            return Err("led from the app, the step takes no call");
+        }
         if self.near.v2 {
             if self.desired.walk_v2_call_accepted
                 || self.desired.walk_v2_paused
@@ -1242,7 +1254,10 @@ impl Onboarding {
     /// answered as a chat's call, "what do you need"): a line that is only
     /// the lamp's name is the step's, never a turn.
     pub(crate) fn near_waits_for_call(&self) -> bool {
-        self.collecting()
+        // Led from the app, the step waits for nothing: "Hey Lamp, what time
+        // is it?" is a request, answered as any other.
+        !self.app.on
+            && self.collecting()
             && (self.near.waits_for_call()
                 || (!self.near.v2 && !self.near.sentence_part() && self.walk_led_now()))
     }
@@ -1764,8 +1779,38 @@ impl Onboarding {
                     || wall_ms.saturating_sub(started_ms) >= V2_LET_THROUGH_US / 1_000))
     }
 
+    /// The walk led from the app (`LAMP_ONBOARDING_APP_LEADS`, the owner,
+    /// 11 Dec): "how you sound" says nothing and listens for nothing. Told
+    /// the app as asked, it ends done [`TOLD_ASKED_US`] later, so the app
+    /// sees `asked` then `done`. No near-call bar is written: the call's
+    /// bar stays what it was. How to call the lamp is said once, at the end
+    /// of the walk's closing (`app_leads::CALL_GUIDE`).
+    fn near_told_only(&mut self, now_us: u64) {
+        self.near.offer = None;
+        self.near.listening = None;
+        self.near.awaited = None;
+        self.near.seen.clear();
+        let Some(told_us) = self.near.told_asked_us else {
+            self.near.told_asked_us = Some(now_us);
+            self.asked_told = Some((Step::HowYouSound, (self.unix_clock)()));
+            self.records.push(json!({"kind":"onboarding_step",
+                "step":Step::HowYouSound.name(),"state":"told_only","at_us":now_us}));
+            return;
+        };
+        if now_us.saturating_sub(told_us) >= TOLD_ASKED_US {
+            self.near.told_asked_us = None;
+            self.desired.call_told_only = true;
+            self.finish(Step::HowYouSound, Outcome::Done, None, now_us);
+        }
+    }
+
     /// The step being led, with storage idle.
     pub(super) fn near_tick(&mut self, now_us: u64, quiet_us: u64, can_speak: bool, present: bool) {
+        // Led from the app, nobody needs to be there: nothing is said.
+        if self.app.on {
+            self.near_told_only(now_us);
+            return;
+        }
         if self
             .seen_us
             .is_some_and(|seen| now_us.saturating_sub(seen) >= GONE_US)

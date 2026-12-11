@@ -592,6 +592,11 @@ pub struct Progress {
     /// Strict spoken Hey Lamp evidence, separate from acoustic calibration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walk_v2_call_accepted: bool,
+    /// "How you sound" ended done with nothing asked: the walk led from the
+    /// app (`LAMP_ONBOARDING_APP_LEADS`) has no such step, and an older
+    /// app's `go how_you_sound` ends it so (`near::near_told_only`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub call_told_only: bool,
     /// First Call Lamp opportunity; restart cannot renew the three-minute bound.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub walk_v2_call_started_unix_ms: u64,
@@ -1048,6 +1053,7 @@ impl Progress {
                     && self.sentence_prompts == 0
                     && tries.is_empty()
                     && !self.walk_v2_call_accepted
+                    && !self.call_told_only
             })
         {
             return Err(invalid());
@@ -2125,6 +2131,7 @@ impl Onboarding {
             walk.set_walk_v2();
             walk.start_gate = WalkStartGate::probe();
         }
+        walk.set_app_leads_order();
         walk.harness_line = std::env::var(harness_line::ENVIRONMENT).as_deref() == Ok("on");
         if walk.harness_line {
             walk.harness_socket = harness_line::socket_from_environment();
@@ -2207,6 +2214,17 @@ impl Onboarding {
         // Existing acoustic calibration is neither replaced nor erased.
         self.near.three_calls = false;
         self.near.v2 = true;
+    }
+
+    /// With `LAMP_ONBOARDING_APP_LEADS` on (`app.on`), the walk's order
+    /// without "how you sound" ([`app_leads::walk_order`]).
+    pub(crate) fn set_app_leads_order(&mut self) {
+        if !self.app.on || !self.definition.order.contains(&Step::HowYouSound) {
+            return;
+        }
+        let mut definition = (*self.definition).clone();
+        definition.order = app_leads::walk_order(&definition.order, true);
+        self.definition = Arc::new(definition);
     }
 
     pub(crate) fn with_definition(
@@ -2727,7 +2745,8 @@ impl Onboarding {
     fn step_available(&self, step: Step) -> bool {
         match step {
             Step::Privacy => self.privacy_available(),
-            Step::HowYouSound => self.walk_v2 || self.near_available(),
+            // Led from the app, it says and hears nothing: always there.
+            Step::HowYouSound => self.app.on || self.walk_v2 || self.near_available(),
             Step::RoomSounds => self.no_slide,
             Step::FaceExpressions => self.face_ask,
             Step::GivingWay => self.giving_way_available(),
@@ -6115,9 +6134,25 @@ impl Onboarding {
     /// the walk knows at this moment (#4080), the nameless line once their
     /// face is forgotten (the reviewers' P1 on #5809).
     fn closing_line(&self) -> Option<String> {
-        self.closing
-            .as_deref()
-            .map(|done| in_language::with_name(done, self.desired.owner.as_deref()))
+        self.closing.as_deref().map(|done| {
+            in_language::with_name(&self.with_call_guide(done), self.desired.owner.as_deref())
+        })
+    }
+
+    /// With the switch on, the walk's closing (done, or ended by the app's
+    /// stop) ends with how to call the lamp ([`app_leads::CALL_GUIDE`]),
+    /// inside its quoted line; never the paused walk's line.
+    fn with_call_guide(&self, done: &str) -> String {
+        if !self.app.on
+            || done == app_leads::STOPPED_CLOSED
+            || fixed_words(done).is_none()
+        {
+            return done.to_owned();
+        }
+        match done.strip_suffix("\")") {
+            Some(line) => format!("{line} {}\")", app_leads::CALL_GUIDE),
+            None => done.to_owned(),
+        }
     }
 
     /// Every step in the skill's order has an outcome.
@@ -6298,7 +6333,9 @@ impl Onboarding {
                 self.save();
             }
             app_leads::Command::Go { step } => {
-                if !self.definition.order.contains(&step) {
+                // An older app's `go how_you_sound`, out of the order with
+                // the switch on: taken, and done at once (`near_told_only`).
+                if !self.definition.order.contains(&step) && step != Step::HowYouSound {
                     return;
                 }
                 if self.app_running().is_some_and(|running| running != step) {
@@ -6373,7 +6410,11 @@ impl Onboarding {
                     ..app_leads::Lead::default()
                 };
             }
-            app_leads::Command::Stop { skipped } => self.app_stop(skipped, now_us),
+            // Any stop of the app's ends onboarding for good, `closed` as
+            // `skipped` (the owner, 11 Dec): `onboarding.done` with
+            // `skipped`, nothing resumed or offered again, the photos still
+            // pending dropped. Only the app's silence pauses the walk.
+            app_leads::Command::Stop { .. } => self.app_stop(true, now_us),
             app_leads::Command::Seen => {
                 if self.app.app {
                     self.app.heard_us = Some(now_us);
@@ -6418,11 +6459,10 @@ impl Onboarding {
             self.owed = Some(app_leads::STOPPED_CLOSED.to_owned());
             return;
         }
-        // Dated again once its line has played, as a finish's is.
-        if self.desired.done_at_unix_ms.is_some() {
-            self.desired.done_at_unix_ms = None;
-            self.desired.done_waits_closing = true;
-        }
+        // Dated (again) once its line has played, as a finish's is: the
+        // app's `onboarding.done` with `skipped`, a first walk's too.
+        self.desired.done_at_unix_ms = None;
+        self.desired.done_waits_closing = true;
         self.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
         let left: Vec<Step> = self
             .definition
@@ -6928,6 +6968,7 @@ impl Onboarding {
             Step::HowYouSound => {
                 self.forget_near();
                 self.near.generation = 0;
+                self.desired.call_told_only = false;
                 self.desired.near_call_prompts = 0;
                 self.desired.walk_v2_call_started_unix_ms = 0;
                 self.near.v2_started_us = None;
@@ -8747,11 +8788,13 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
                 .ok()
                 // The walk Lamp leads by voice (#8871): the runner's order.
                 .map(|definition| {
-                    if walk_v2::on() {
+                    let order = if walk_v2::on() {
                         walk_v2::with_steps(&definition.order)
                     } else {
                         definition.order
-                    }
+                    };
+                    // Led from the app: no "how you sound".
+                    app_leads::walk_order(&order, app_leads::on())
                 })
         })
         .as_deref()
@@ -17835,6 +17878,111 @@ mod tests {
             .unwrap_or_default()
     }
 
+    /// The owner, 11 Dec: led from the app the walk has no "how you sound"
+    /// (where you sit, who you are, touch, then the closing). An older
+    /// app's `go how_you_sound` is still taken: told asked, then done, with
+    /// nothing said or listened for, no near-call bar written and no why.
+    /// Switch off: the step stays in the order.
+    #[test]
+    fn led_from_the_app_how_you_sound_is_out_of_the_walk_and_an_old_go_ends_it_done() {
+        use app_leads::Command;
+        let mut off = Room::new("app-leads-call-off");
+        off.walk.set_app_leads_order();
+        assert!(off.walk.definition.order.contains(&Step::HowYouSound));
+
+        let mut room = Room::new("app-leads-no-call");
+        room.walk.app.on = true;
+        room.walk.set_app_leads_order();
+        assert!(!room.walk.definition.order.contains(&Step::HowYouSound));
+        assert!(room.walk.definition.order.contains(&Step::Touch));
+        room.walk
+            .app_command(Command::Lead { walk_id: 77 }, room.at);
+        room.wait(S, Some(SIDE));
+        let pending = room.walk.pending();
+        assert!(!pending.walk_steps.iter().any(|step| step == "how_you_sound"));
+        assert!(
+            !pending
+                .app_walk
+                .expect("the app's walk")
+                .order
+                .iter()
+                .any(|step| step == "how_you_sound")
+        );
+        // An older app's go: asked first, nothing said, then done.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::HowYouSound,
+            },
+            room.at,
+        );
+        let notes = room.wait(S, Some(SIDE));
+        assert_eq!(notes, NONE);
+        assert!(room.walk.near_pending().is_none(), "no prompt offered");
+        assert!(!room.walk.near_waits_for_call(), "a call is a request");
+        assert_eq!(
+            asking(&room).map(|(step, _)| step).as_deref(),
+            Some("how_you_sound")
+        );
+        assert_eq!(room.outcome(Step::HowYouSound), None);
+        let notes = room.wait(4 * S, Some(SIDE));
+        assert_eq!(notes, NONE, "nothing said, no re-prompt");
+        assert_eq!(room.outcome(Step::HowYouSound), Some(Outcome::Done));
+        assert!(room.walk.desired.near_call_tries.is_empty());
+        let ended = room.walk.pending().steps_ended;
+        let call = ended
+            .iter()
+            .find(|end| end.step == "how_you_sound")
+            .expect("told ended");
+        assert_eq!((call.outcome.as_str(), call.why.as_deref()), ("done", None));
+        assert_eq!(asking(&room), None);
+        // A "Hey Lamp" line is never the step's.
+        assert!(room.walk.near_text_call(room.at, room.at + S).is_err());
+    }
+
+    /// The owner, 11 Dec: led from the app, the closing of a finished walk,
+    /// and the line of one the app stopped, end with how to call the lamp,
+    /// the call and the question in one breath, in the owner's language;
+    /// never with the switch off.
+    #[test]
+    fn led_from_the_app_the_closing_ends_with_how_to_call_the_lamp() {
+        let mut room = Room::new("app-leads-closing");
+        room.walk.closing = Some(skill::PREFERENCES_DONE.to_owned());
+        assert_eq!(
+            room.walk.closing_line().as_deref(),
+            Some(skill::PREFERENCES_DONE),
+            "switch off"
+        );
+        room.walk.app.on = true;
+        let line = room.walk.closing_line().expect("closing");
+        assert!(
+            line.ends_with(&format!(" {}\")", app_leads::CALL_GUIDE)),
+            "{line}"
+        );
+        assert!(line.starts_with(FIXED_OPENING) && fixed_words(&line).is_some());
+        let vietnamese = in_language::said(line, Some(crate::language::Language::Vietnamese));
+        assert!(
+            vietnamese.ends_with(
+                " Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'\")"
+            ),
+            "{vietnamese}"
+        );
+        assert!(!vietnamese.contains("All done"), "{vietnamese}");
+        // The app's stop: its own line, then the same sentence.
+        room.walk.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
+        let stopped = room.walk.closing_line().expect("stop's line");
+        assert!(
+            stopped.ends_with(&format!(
+                "any time. {}\")",
+                app_leads::CALL_GUIDE
+            )),
+            "{stopped}"
+        );
+        assert_eq!(
+            in_language::said(stopped, Some(crate::language::Language::Vietnamese)),
+            "(Say only this, nothing before or after it: \"Không sao, bạn có thể làm lại phần cài đặt trong app bất cứ lúc nào. Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'\")"
+        );
+    }
+
     /// The owner, 9 Dec (`LAMP_ONBOARDING_APP_LEADS`): the phone leads the
     /// walk step by step and the lamp only runs the step it is told, then
     /// waits. A step again after its end is a redo of it; a redo by voice is
@@ -17946,11 +18094,12 @@ mod tests {
         assert_eq!(controlled_by(&room), "lamp");
     }
 
-    /// Mobile on #9839, 10 Dec: the app's `stop` `closed` cuts the step
-    /// running, says one short line, tells the step `stopped` and pauses
-    /// the walk (no fallback); its `start` and `go` lead on from that step.
+    /// The owner, 11 Dec: the app's `stop` `closed` ends onboarding for
+    /// good, as `skipped` does: the step running cut and told `stopped`,
+    /// the skip's own line and nothing after it, `onboarding.done` with
+    /// `skipped`, nothing offered again by voice.
     #[test]
-    fn the_apps_stop_closed_pauses_the_walk_until_it_leads_on() {
+    fn the_apps_stop_closed_ends_the_walk_as_skipped() {
         use app_leads::Command;
         let mut room = Room::new("app-stop-closed");
         room.walk.app.on = true;
@@ -17965,6 +18114,48 @@ mod tests {
         assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
         room.walk
             .app_command(Command::Stop { skipped: false }, room.at);
+        let line = room.walk.with_call_guide(app_leads::STOPPED_SKIPPED);
+        assert_eq!(room.wait(6 * S, Some(SIDE)), [line]);
+        let pending = room.walk.pending();
+        let walk = pending.app_walk.as_ref().expect("the app's walk");
+        assert!(walk.skipped && !walk.paused, "{walk:?}");
+        assert_eq!(walk.controlled_by, "lamp");
+        assert!(pending.done_at_unix_ms.is_some(), "onboarding.done");
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "who_you_are" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
+        for step in room.walk.definition.order.clone() {
+            assert_eq!(room.outcome(step), Some(Outcome::Later), "{step:?}");
+        }
+        assert_eq!(room.walk.under_way(), Some(false));
+        assert_eq!(room.wait(90 * S, Some(SIDE)), NONE, "nothing after it");
+        room.walk.app_command(Command::Seen, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "never resumed");
+    }
+
+    /// Before 11 Dec a `stop closed` paused the walk; now only the app's
+    /// silence does ([`Onboarding::app_stop`] with `closed`): one short
+    /// line, the step `stopped`, and the app's `start` and `go` lead on.
+    #[test]
+    fn the_apps_silence_pauses_the_walk_until_it_leads_on() {
+        use app_leads::Command;
+        let mut room = Room::new("app-quiet-paused");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.walk.app_stop(false, room.at);
         assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
         let pending = room.walk.pending();
         assert!(pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
@@ -18015,7 +18206,8 @@ mod tests {
         room.walk
             .app_command(Command::Stop { skipped: true }, room.at);
         let notes = room.wait(6 * S, Some(SIDE));
-        assert_eq!(notes, [app_leads::STOPPED_SKIPPED], "{notes:?}");
+        let line = room.walk.with_call_guide(app_leads::STOPPED_SKIPPED);
+        assert_eq!(notes, [line], "{notes:?}");
         for step in room.walk.definition.order.clone() {
             assert_eq!(room.outcome(step), Some(Outcome::Later), "{step:?}");
         }
@@ -18058,7 +18250,7 @@ mod tests {
             room.wait(8 * S, Some(NEAR_MIDDLE));
             assert_eq!(room.walk.sit_photos, SitPhotos::Running);
             room.walk
-                .app_command(Command::Stop { skipped: false }, room.at);
+                .app_stop(false, room.at);
             assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
             assert_eq!(room.walk.sit_photos, SitPhotos::Idle);
             assert_eq!(room.outcome(Step::WhereYouSit), None);
@@ -18337,6 +18529,8 @@ mod tests {
         let walked = |on: bool| {
             let mut room = Room::new(if on { "redo-app-on" } else { "redo-app-off" });
             room.walk.app.on = on;
+            // As the voice starts with the switch on: no "how you sound".
+            room.walk.set_app_leads_order();
             room.walk.app.lamp = true;
             assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
             report(&room.walk, "where_you_sit", "skipped");
