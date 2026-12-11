@@ -1712,6 +1712,12 @@ pub fn tool() -> lamp_gemini::Tool {
     if crate::make_no_asks::on() {
         description.push_str(crate::make_no_asks::AT_ONCE_TOLD);
     }
+    // A standing ask told a make, never a remember, a search or a promise
+    // (`LAMP_MAKE_STANDING_TOLD`, #10046): past Gemini Live's 1,024 bytes,
+    // within the second route's own 16,384, the product's route.
+    if crate::skill_recurring::standing_on() {
+        description.push_str(crate::skill_recurring::STANDING_TOLD);
+    }
     // A thing for the lamp to do at a time or on a repeat is a skill, never
     // a reminder (`LAMP_SKILL_RECURRING_TOLD`, lamp-9adf, 17 Nov): told on
     // the request, since with every switch on the description has no room.
@@ -11897,6 +11903,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             request: "remind me to drink water".into(),
             given: given.map(str::to_owned),
             at: std::time::Instant::now(),
+            was_on: false,
         };
         assert_eq!(
             held(json!({REQUEST: "hum", GIVEN_NAME: " evening rate "}), None).as_deref(),
@@ -14933,7 +14940,29 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let bytes = parameters.to_string().len();
         assert!(bytes <= PRODUCT_MOST_PARAMETERS_BYTES, "{bytes}");
         assert!(all.validate().is_ok());
-        let (kept, left_out) = crate::tools::admitted(vec![all]);
+        let (kept, left_out) = crate::tools::admitted(vec![all.clone()]);
+        assert_eq!((kept.len(), left_out), (1, Vec::<String>::new()));
+        // A standing ask told (`LAMP_MAKE_STANDING_TOLD`, #10046, the second
+        // worker's alone): past Live's 1,024, within the second route's own
+        // bound, which the product's chat requests are held to; the
+        // parameters unchanged.
+        crate::skill_recurring::set_standing_here(Some(true));
+        let standing = tool();
+        crate::skill_recurring::set_standing_here(None);
+        assert_eq!(
+            standing.description,
+            format!(
+                "{}{}",
+                all.description,
+                crate::skill_recurring::STANDING_TOLD
+            )
+        );
+        assert!(standing.description.len() > 1_024);
+        assert_eq!(standing.parameters, all.parameters);
+        let (kept, left_out) = crate::tools::admitted_described(
+            vec![standing],
+            crate::second_provider::MOST_DESCRIPTION_BYTES,
+        );
         assert_eq!((kept.len(), left_out), (1, Vec::<String>::new()));
         crate::skill_recurring::set_on_here(None);
         crate::make_core_offer::set_on_here(None);

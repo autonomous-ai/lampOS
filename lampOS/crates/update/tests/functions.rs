@@ -26,6 +26,10 @@ const VOICE_SIDE: &str = "the_product_voice_s_functions_in_a_process_of_their_ow
 /// test's name.
 const DECLARED: &str = "declared: ";
 const LEFT_OUT: &str = "left out: ";
+/// Each function of a product chat request the second route's own bound
+/// for a description would refuse
+/// (`lamp_voice::second_provider::MOST_DESCRIPTION_BYTES`, #8756).
+const CHAT_LEFT_OUT: &str = "chat left out: ";
 /// Each function a chat request of the product's voice route is given.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
@@ -95,6 +99,15 @@ const PRODUCT_FUNCTIONS: usize = 53;
 /// within the bound of 64 (#7433), so nothing is cut.
 const HARD_ASKS_FUNCTIONS: usize = PRODUCT_FUNCTIONS + 1;
 
+/// Whether the voice unit's switch `name` reaches the second worker alone,
+/// never the provider worker that declares a Gemini Live session, read from
+/// `lamp_voice::process`'s own list (`second_route_alone`): among them a
+/// standing ask told a make past Live's 1,024 bytes
+/// (`LAMP_MAKE_STANDING_TOLD`, #10046).
+fn second_alone(name: &str) -> bool {
+    lamp_voice::process::second_route_alone(name)
+}
+
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
     let mut inside = false;
@@ -148,6 +161,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
             );
         }
     }
+    // A session's functions, as Gemini Live's link takes them: the
+    // provider worker's view, run with the switches it gets
+    // ([`second_alone`] left out).
     let (kept, left_out) = lamp_voice::tools::admitted(declared);
     for tool in kept {
         println!("{DECLARED}{}", tool.name);
@@ -178,6 +194,15 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     let look = lamp_voice::sight::full_look_file().is_some()
         && std::env::var_os(lamp_voice::sight::LOOK_ENVIRONMENT).is_some();
     let chat = lamp_voice::second_provider::worker::chat_tools(&settings, &search, look);
+    // The second route's own bound for a description (#8756), past Live's
+    // 1,024 with `LAMP_MAKE_STANDING_TOLD` (#10046).
+    let (_, chat_left_out) = lamp_voice::tools::admitted_described(
+        chat.clone(),
+        lamp_voice::second_provider::MOST_DESCRIPTION_BYTES,
+    );
+    for why in chat_left_out {
+        println!("{CHAT_LEFT_OUT}{why}");
+    }
     for tool in &chat {
         println!("{CHAT}{}", tool.name);
         let named = format!("{}:", lamp_voice::use_skill::NAME);
@@ -216,6 +241,7 @@ struct Product {
     skill_tools: Vec<String>,
     declared: Vec<String>,
     left_out: Vec<String>,
+    chat_left_out: Vec<String>,
     chat: Vec<String>,
     reached: Vec<String>,
     cut: Vec<String>,
@@ -273,24 +299,40 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
     )
     .unwrap();
 
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    command.args([VOICE_SIDE, "--exact", "--nocapture", "--test-threads=1"]);
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("LAMP_") {
-            command.env_remove(name);
+    // The voice's side with the unit's whole environment: the second
+    // worker's view, and with only what the provider worker gets.
+    let side = |provider: bool| {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args([VOICE_SIDE, "--exact", "--nocapture", "--test-threads=1"]);
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("LAMP_") {
+                command.env_remove(name);
+            }
         }
-    }
-    for (name, value) in voice_environment(VOICE) {
-        if name == "LAMP_ACTIONS_DIR" {
-            command.env(name, folder.path());
-        } else {
+        for (name, value) in voice_environment(VOICE) {
+            if provider && second_alone(&name) {
+                continue;
+            }
+            if name == "LAMP_ACTIONS_DIR" {
+                command.env(name, folder.path());
+            } else {
+                command.env(name, value);
+            }
+        }
+        for (name, value) in extra {
             command.env(name, value);
         }
-    }
-    for (name, value) in extra {
-        command.env(name, value);
-    }
-    let output = command.env(CATALOGS, folder.path()).output().unwrap();
+        command.env(CATALOGS, folder.path()).output().unwrap()
+    };
+    let provider = side(true);
+    assert!(
+        provider.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&provider.stdout),
+        String::from_utf8_lossy(&provider.stderr)
+    );
+    let provider_said = String::from_utf8_lossy(&provider.stdout).into_owned();
+    let output = side(false);
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
@@ -310,8 +352,17 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
             .filter(|skill| skill.enabled)
             .filter_map(|skill| skill.tool.clone())
             .collect(),
-        declared: found(DECLARED),
-        left_out: found(LEFT_OUT),
+        // A Live session's functions, as the provider worker declares them.
+        declared: provider_said
+            .lines()
+            .filter_map(|line| line.split_once(DECLARED).map(|(_, rest)| rest.to_owned()))
+            .collect(),
+        // Live's link, as the provider worker declares a session's.
+        left_out: provider_said
+            .lines()
+            .filter_map(|line| line.split_once(LEFT_OUT).map(|(_, rest)| rest.to_owned()))
+            .collect(),
+        chat_left_out: found(CHAT_LEFT_OUT),
         chat: found(CHAT),
         reached: found(REACHED),
         cut: found(CUT),
@@ -357,9 +408,14 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
         chat,
         reached,
         left_out,
+        chat_left_out,
         ..
     } = product_with(&[]);
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
+    assert!(
+        chat_left_out.is_empty(),
+        "left out of a chat request by the second route's bound: {chat_left_out:?}"
+    );
     for name in executive.iter().map(|function| function.name) {
         assert!(
             chat.iter().any(|told| told == name),
@@ -418,9 +474,14 @@ fn with_hard_asks_on_the_lamps_agent_is_counted_within_the_bound() {
         executive,
         chat,
         left_out,
+        chat_left_out,
         ..
     } = product_with(&[(lamp_voice::agent_asks::HARD_ENVIRONMENT, "on")]);
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
+    assert!(
+        chat_left_out.is_empty(),
+        "left out of a chat request by the second route's bound: {chat_left_out:?}"
+    );
     assert!(
         chat.len() <= lamp_voice::second_provider::MAX_TOOLS,
         "{chat:?}"
@@ -574,6 +635,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         skill_tools,
         declared,
         left_out,
+        chat_left_out,
         chat,
         reached,
         ..
@@ -616,6 +678,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
+    assert!(
+        chat_left_out.is_empty(),
+        "left out of a chat request by the second route's bound: {chat_left_out:?}"
+    );
     assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS, "{declared:?}");
     assert!(
         declared

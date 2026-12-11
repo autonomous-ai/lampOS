@@ -4037,6 +4037,58 @@ cả hai người viết.
   giá trị trên web vượt một mốc là một skill, không phải nhắc việc hay đọc
   ngay. Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói,
   nên "how much is Bitcoin now?" vẫn là một lần đọc. Khi tắt, như trước.
+  **Một yêu cầu lâu dài đến được `make_skill`, không phải `remember`, tìm
+  kiếm hay một lời hứa (#10046, `LAMP_MAKE_STANDING_TOLD`).** Trên lamp-9adf
+  (Alex, 19145, 10/12, hàng live của kit-10046) "When I say space news,
+  tell me the latest launch." gọi `remember` rồi nói "Got it — when you say
+  "space news," I'll tell you the latest launch."; "When I say top song,
+  …" không gọi gì mà vẫn hứa như vậy; "When I say rate check, …" tìm trên
+  web và đọc tỷ giá một lần; "Tell me if Bitcoin goes above sixty
+  thousand." tìm rồi hỏi lại. Không skill nào được tạo. Mô tả của
+  `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
+  câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
+  dõi chỉ nằm ở tham số `request`, vì mô tả đã ở 1.018/1.024 byte của
+  Gemini Live. Khi bật (trong lamp-voice của sản phẩm, chỉ worker thứ
+  hai), lúc `make_skill` được khai báo: mô tả thêm
+  `skill_recurring::STANDING_TOLD` (vượt 1.024 của Live, trong 16.384 của
+  route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
+  `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
+  "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
+  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`.
+  `STANDING_TOLD` nói: một yêu cầu lâu dài là make, xét theo nghĩa, có hay
+  không có chữ skill: một hành động của đèn vượt quá lời nói vào một giờ,
+  do đèn tự bắt đầu (đọc, lấy dữ liệu, đèn, đầu hay tiếng ngân theo giờ hay
+  lặp lại, theo một sự kiện cảm biến như "when the air gets stuffy, flash
+  the light red", khi giá trị trên web vượt mốc, hay một hành động hoặc
+  việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
+  không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
+  một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
+  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
+  (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
+  skill có sẵn khác thì được bật khi đang tắt),
+  và `make_core_offer::before_make` quyết định (`LAMP_MAKE_CORE_OFFER`):
+  skill lõi khớp đang bị tắt thì được bật kèm cách hoàn tác (#7747); skill
+  chào lõi đang bật (`make_core_offer::GREETERS`, Welcome back, một lời chào
+  của #2825) thì, với công tắc này, không bao giờ tạo thêm cái thứ hai: đèn
+  nêu tên nó một lần kèm cách hoàn tác ("make my own instead" tạo skill của
+  người và để Welcome back vẫn bật) (`make_core_offer::already_on`), hoặc
+  nêu tên mà không kèm cách hoàn tác khi cách hoàn tác của một skill khác
+  vừa được bật vẫn còn hạn (cách đó được giữ, vì "make my own instead" sẽ
+  hoàn tác skill kia), không gợi ý gì thêm; skill khác đang bật thì được tạo như yêu cầu; skill tắt trong file của
+  nó (Light out, cài ở trạng thái tắt trong sản phẩm) thì được tạo như yêu
+  cầu. Cách đèn trả lời khi được nói chuyện (đơn vị, độ dài câu trả lời,
+  cách gọi tên) hay giới hạn tự nói trước vẫn là `keep_rule`. Ý nghĩa của một
+  câu nói với người ("when I say the usual I mean an oat latte") vẫn là
+  remember; hỏi giá trị ngay lúc này vẫn là tìm kiếm; nhắc việc hay hẹn giờ
+  do hàm riêng đặt không phải skill lâu dài. Không bao giờ nói một skill
+  lâu dài sẽ làm gì sau này, lặp lại hay theo câu nói nếu lần gọi đó chưa
+  tạo ra nó. Không có code nào đọc câu trả lời: một guard giữ lại câu "when you
+  say X, I'll …" khi không có make đã được thử rồi bỏ sau hai lần
+  pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
+  một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
+  mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 4
+  (tắt) về 0 (bật) trong lần chạy ở 6e2427b0d1 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
   ninety thousand dollars, tell me right away." bị đặt trên topic
@@ -4462,6 +4514,49 @@ cả hai người viết.
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
+- **Mốc của một watch lệch xa giá hiện tại được đọc ở thang hợp lý
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, tắt nếu không đặt, bật trong
+  unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
+  thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
+  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Bỏ sót một
+  lần đọc thì an toàn, đọc sai thì không, nên mọi trường hợp nghi ngờ đều giữ
+  mốc như mô hình viết. Khi bật, một `make_skill` nói ra được đọc lại, trước
+  khi lần tạo hay hàng đợi đọc nó, chỉ khi tất cả các điều sau đều đúng:
+  - `request` chứa đúng một mốc `$`, và từ ngay trước nó là một ngưỡng
+    (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
+    below, hoặc "than" sau more, higher, greater, above, less,
+    lower, cheaper hay below); không bao giờ là mức thay đổi ("drops by
+    $2.50", "rises $2.50", hoặc có "in", "per", "within" hay "a" trong 2 từ
+    sau mốc: "$2.50 in a day"), mốc vượt theo chiều nào cũng được ("hits",
+    "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
+    hay một khoản tiền ("pay $2.20 rent");
+  - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
+    ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
+    ("Bitcoin Cash"), và giá là số
+    `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
+    đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
+    nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
+    184). Lần tìm là của cùng request
+    (`second_provider::worker::Early::answered`): lần tìm bắt đầu từ lời
+    nghe được khi đã có kết quả, hoặc khi chính `web_search` của mô hình đã
+    lấy nó hay tự tìm câu hỏi riêng, một bản sao chỉ đọc của kết quả đó
+    (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật); không tìm kiếm mới,
+    lần tạo không bao giờ chờ;
+  - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
+    ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
+    không có phân số ("half", "quarter", "third(s)", "fifth(s)": "two and a
+    half" là $2.50), không có "2.2" hay "2,20", không có `$`, và không có các chữ số của mốc
+    viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
+  - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
+    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
+    không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
+    trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
+    $220" khi giá đang $25 thì giữ nguyên).
+
+  Khi đó request được thay bằng cách đọc kia. Tắt: request như mô hình viết.
+  Kiểm thử: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (qua `run_call`, bật và tắt, có `web_search` trước lần tạo, theo lời nghe
+  được hoặc câu hỏi riêng của mô hình).
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ

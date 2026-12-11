@@ -7916,6 +7916,62 @@ the same code for both writers.
   a reminder or a read now. The model judges the meaning; nothing matches
   the person's words (the Lead, 7 Dec 19:4x: no word list), so "how much is
   Bitcoin now?" stays a read. Off, as before.
+  **A standing ask reaches `make_skill`, never a remember, a search or a
+  promise (#10046, `LAMP_MAKE_STANDING_TOLD`).** On lamp-9adf (Alex, 19145,
+  10 Dec, kit-10046's live row) "When I say space news, tell me the latest
+  launch." called `remember` and said "Got it — when you say "space news,"
+  I'll tell you the latest launch."; "When I say top song, name Billboard's
+  top hit." called nothing and promised the same; "When I say rate check,
+  …" searched and read a rate once; "Tell me if Bitcoin goes above sixty
+  thousand." searched and asked "Want me to set that up?". No skill was
+  made. `make_skill`'s description named a skill's triggers (a time,
+  someone coming or going, a pat …) but neither a said phrase nor a web
+  value, and what it can do (light, head, words, hum, a linked service)
+  but not a read of the web; the watch was told only on its `request`,
+  since the description sat at 1,018 of Gemini Live's 1,024 bytes.
+  `remember`'s "keep it in mind for later" fit a phrase's standing rule.
+  With the switch (on in the product's lamp-voice, the second worker
+  alone), while `make_skill` is declared: its description adds
+  `skill_recurring::STANDING_TOLD` (a standing ask is a make by meaning:
+  later, on a repeat, when a web value passes a mark, or each time they say
+  a phrase, which a skill hears and may read the web for; call it now,
+  never remember it, search it once or answer it now; never say the lamp
+  will act later or on a phrase unless the call made it), past Live's
+  1,024 and within the second route's 16,384 bytes; `remember` adds
+  `REMEMBER_TOLD`, `keep_rule` `RULE_TOLD` (its "how you should behave
+  from now on … 'always'" fit "when I say X, do Y": `keep_rule` was the
+  most-called function in place of a make across kit-10046's live runs on
+  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. The line: a lamp
+  act beyond words said at a time, which the lamp starts by itself (a
+  read, a fetch, its light, head or hum at a time or on a repeat, on a
+  sensed event such as "when the air gets stuffy, flash the light red", a
+  web value passing a mark, a lamp act or a fetch on a phrase the person
+  says) is a make; words said to them at a time or every day ("every day
+  at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
+  a built-in skill does is a make too (the greeter, Welcome back, named
+  with its undo when on; any other built-in turned on when off), and `make_core_offer::before_make`
+  decides it (`LAMP_MAKE_CORE_OFFER`): a matching core skill turned off is
+  turned on with its undo (#7747); one of the core greeters already on
+  (`make_core_offer::GREETERS`, Welcome back, #2825's one hello), with this
+  switch, is never made a second time: nothing is made, the lamp names it
+  once with its undo ("make my own instead" makes their ask and leaves
+  Welcome back on) (`make_core_offer::already_on`), or names it without
+  the undo while another skill's turn-on undo is still pending (that undo
+  is kept, and "make my own instead" would undo it), and suggests nothing
+  more, since Welcome back's note asks for "only a hello and their name …
+  nothing else"; any other skill already on is made as asked; one off in its files (Light out, installed off in the product)
+  is made as asked; how the lamp answers when spoken to (units, answer
+  length, what to call them) or a limit on speaking first stays a
+  `keep_rule`; what a phrase means to
+  them ("when I say the usual I mean an oat latte") stays a remember; a
+  value asked as it is now stays a search; a reminder or a timer its own
+  function set is no standing skill. No code reads the reply: a guard that held a "when you say X, I'll …"
+  reply with no `make_skill` was tried and dropped after two pre-reviews
+  (an English reply-shape matcher held true say-backs of a kept rule or a
+  remember, let question-shaped asks by, and kept finding new holes); the
+  words alone took `probe-tools --make`'s promises from 4 (switch off) to 0 (on) in head's run at 6e2427b0d1 ([second-voice.md](second-voice.md)), in the probe's own reading ("when you say", "whenever you say", "next time you say" or "if you say" with "I'll" or "I will", no '?'). An ask back
+  ("Want me to set that up?") is the model's, and a make
+  on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
   dollars, tell me right away." was put on a topic `price/bitcoin` the lamp
@@ -8488,6 +8544,50 @@ the same code for both writers.
   `made_with_is_the_lamps_line_for_each_engine_and_the_models_is_dropped`,
   and lamp-skills' `a_guarded_nudge_made_by_the_agent_passes_both_caps_with_its_maker`
   (the real checker and the manage helper).
+- **A watch's mark far off the live price is read at its plausible scale
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, off unless set, on in the
+  product unit).** "Tell me if Bitcoin Cash goes over two twenty" was made a
+  watch on $2.20 with the coin near $184 (Hermes and Kai, f18, 10 Dec): the
+  voice model wrote the spoken shorthand as dollars and cents. A missed
+  reading is safe and a wrong one is not, so every doubt leaves the mark as
+  the model wrote it. With the switch on, a spoken `make_skill` is read,
+  before any make or queue reads it, only when all of these hold:
+  - its `request` carries exactly one `$` mark, and the word just before it
+    is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
+    exceed(s), under, below, or "than" after more, higher,
+    greater, above, less, lower, cheaper or below); never a change ("drops
+    by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
+    words after the mark: "$2.50 in a day"), a mark crossed either way
+    ("hits", "reaches": every reading has a direction for the check below)
+    or a sum ("pay $2.20 rent");
+  - the words before the threshold name an asset, at most its 3 nearest
+    words read back up to "if", "when", "me", "and", "of" and the like
+    ("Bitcoin Cash"), and the
+    price is the middle `$` figure of only the search results whose title
+    names every word of it (`watch_mark::price_in`), never one in thousands
+    to trillions ("$3.5T", "$3.6B.", "$45.6M,", "$12k" or the word; "$184
+    by" is 184). The search is one of the same request
+    (`second_provider::worker::Early::answered`): the one begun from the
+    line's words once it has come, or, when the model's own `web_search`
+    took it or searched its own query, a read-only copy of that answer
+    (`Early::keep`, Kai f18, kept only with the switch on); no new search,
+    and the make never waits;
+  - the line heard is English words with no unit: no letter outside ASCII,
+    no "dollar", "cent", "point", "hundred" and the like, no fraction
+    ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
+    no "2.2" or "2,20",
+    no `$`, and not the mark's digits run together ("over 220": speech to
+    text already chose the scale);
+  - the mark is more than 10 times off that price either way
+    (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
+    "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
+    shape) is within it, and that reading would not tell at once
+    (a "below $220" watch with the price at $25 is left).
+
+  Then the request is told that reading. Off: the request as the model wrote
+  it. Tests: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (through `run_call`, switch on and off, a `web_search` before the make, as
+  heard or of the model's own query).
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,

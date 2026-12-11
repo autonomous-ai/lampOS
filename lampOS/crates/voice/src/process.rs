@@ -3592,6 +3592,17 @@ fn credentials_worker_environment(
         .map(|path| (crate::second_config::CREDENTIALS_ENV, path.to_owned()))
 }
 
+/// Whether the voice unit's switch `name` reaches the second route's worker
+/// alone, by [`second_route_worker_environment`]'s own list: the provider
+/// worker, which declares a Gemini Live session, never gets it (#10046's
+/// `LAMP_MAKE_STANDING_TOLD`, past Live's 1,024 bytes). For the product's
+/// census tests, never by hand.
+pub fn second_route_alone(name: &str) -> bool {
+    let on = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
+    !second_route_worker_environment("second", on).is_empty()
+        && second_route_worker_environment("provider", on).is_empty()
+}
+
 // The second route's Gemini endpoint and voice, its key terms and the
 // lamp's place (#1712), and whether it listens for the names the lamp knows
 // (#753), and whether a named ask is a hand-over (#1722, read by `serve`
@@ -3851,6 +3862,8 @@ fn second_route_worker_environment(
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
         // A web make routed by the request's meaning (#10046).
         crate::make_skill_local::WEB_JUDGED_ENVIRONMENT,
+        // A watch mark far off the live price read at its plausible scale (#10046).
+        crate::watch_mark::ENVIRONMENT,
         // Only a quick reaction made by DeepSeek, any other by the agent (#6811).
         crate::made_skill::REACTIONS_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
@@ -3858,6 +3871,8 @@ fn second_route_worker_environment(
         crate::make_no_cannot::ENVIRONMENT,
         // What a skill on the lamp already does offered, not made (#7747).
         crate::make_core_offer::ENVIRONMENT,
+        // A standing ask told a make, never a remember or a search (#10046).
+        crate::skill_recurring::STANDING_ENVIRONMENT,
         // A live read or a hard ask handed to the lamp's agent (17 Nov).
         crate::agent_asks::SERVICES_ENVIRONMENT,
         crate::agent_asks::HARD_ENVIRONMENT,
@@ -4250,6 +4265,17 @@ mod tests {
         assert!(second_route_worker_environment("second", |_| None).is_empty());
     }
 
+    /// #10046: the standing asks' switch reaches the second worker alone,
+    /// read from its own list; a switch it doesn't list is not.
+    #[test]
+    fn the_standing_switch_is_the_second_routes_alone() {
+        assert!(second_route_alone(
+            crate::skill_recurring::STANDING_ENVIRONMENT
+        ));
+        assert!(!second_route_alone("LAMP_MEMORY_DAYS"));
+        assert!(!second_route_alone("LAMP_NOT_A_SWITCH"));
+    }
+
     /// #753: whether the second route listens for the names the lamp knows
     /// goes to its worker only.
     #[test]
@@ -4341,7 +4367,9 @@ mod tests {
             crate::made_skill::REACTIONS_ENVIRONMENT,
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
+            crate::watch_mark::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
+            crate::skill_recurring::STANDING_ENVIRONMENT,
             crate::agent_asks::SERVICES_ENVIRONMENT,
             crate::agent_asks::HARD_ENVIRONMENT,
             crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
@@ -5919,10 +5947,12 @@ mod tests {
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
+                    || name == crate::watch_mark::ENVIRONMENT
                     || name == crate::made_skill::REACTIONS_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
+                    || name == crate::skill_recurring::STANDING_ENVIRONMENT
                     || name == crate::agent_asks::SERVICES_ENVIRONMENT
                     || name == crate::agent_asks::HARD_ENVIRONMENT
                     || name == crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT
@@ -6224,6 +6254,7 @@ mod tests {
                     "LAMP_MAKE_SKILL=on",
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",
+                    "LAMP_MAKE_STANDING_TOLD=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MAKE_WEB_JUDGED=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
@@ -6450,6 +6481,7 @@ mod tests {
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
+                    "LAMP_WATCH_MARK_SCALE=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",

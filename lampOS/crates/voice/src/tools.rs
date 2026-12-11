@@ -1087,6 +1087,22 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.push(crate::make_skill_local::tool());
         // A make is make_skill's, never a task's (#8022 case 2).
         crate::agent_tasks::tell_make(&mut tools, described);
+        // A standing ask is make_skill's, never a remember nor a kept rule
+        // (`LAMP_MAKE_STANDING_TOLD`, #10046).
+        if crate::skill_recurring::standing_on() {
+            crate::skill_recurring::tell(
+                &mut tools,
+                crate::remember::REMEMBER,
+                crate::skill_recurring::REMEMBER_TOLD,
+                described,
+            );
+            crate::skill_recurring::tell(
+                &mut tools,
+                crate::rules::KEEP_RULE,
+                crate::skill_recurring::RULE_TOLD,
+                described,
+            );
+        }
         // A change to a skill the person made, its own function beside it
         // (#8008, [`crate::made_change::FUNCTION`]).
         tools.push(crate::made_change::tool());
@@ -1278,7 +1294,7 @@ fn read_catalog(path: &Path) -> Result<Vec<Tool>, String> {
         .tools;
     // More functions than a session takes is no fault of the file: the
     // first that fit are told (`declared`), as before #1020 (Sixth on it).
-    let (kept, left_out) = admitted_within(tools, usize::MAX);
+    let (kept, left_out) = admitted_within(tools, usize::MAX, lamp_gemini::MOST_DESCRIPTION_BYTES);
     if left_out.is_empty() {
         Ok(kept)
     } else {
@@ -3684,17 +3700,32 @@ fn read_answer(
 /// done that, and nothing said so (#799). Names and lengths only:
 /// descriptions are the voice's own fixed words or the executive's.
 pub fn admitted(tools: Vec<Tool>) -> (Vec<Tool>, Vec<String>) {
-    admitted_within(tools, lamp_gemini::MAX_TOOLS)
+    admitted_within(
+        tools,
+        lamp_gemini::MAX_TOOLS,
+        lamp_gemini::MOST_DESCRIPTION_BYTES,
+    )
 }
 
-/// [`admitted`], keeping at most `most`.
-fn admitted_within(tools: Vec<Tool>, most: usize) -> (Vec<Tool>, Vec<String>) {
+/// [`admitted`] with a description of at most `described` bytes, a route's
+/// own bound and not Gemini Live's: the second route's
+/// ([`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756), which the
+/// product's chat requests are held to. No count past Live's: a route's
+/// list is cut to its own count as it is made
+/// (`second_provider::worker::chat_tools`).
+pub fn admitted_described(tools: Vec<Tool>, described: usize) -> (Vec<Tool>, Vec<String>) {
+    admitted_within(tools, usize::MAX, described)
+}
+
+/// [`admitted`], keeping at most `most`, each description within
+/// `described` bytes.
+fn admitted_within(tools: Vec<Tool>, most: usize, described: usize) -> (Vec<Tool>, Vec<String>) {
     let mut kept: Vec<Tool> = Vec::new();
     let mut left_out = Vec::new();
     for tool in tools {
         let name = said_name(&tool.name);
-        if tool.validate().is_err() {
-            left_out.push(format!("{name} ({})", fault(&tool)));
+        if tool.validate_within(described).is_err() {
+            left_out.push(format!("{name} ({})", fault(&tool, described)));
         } else if kept.iter().any(|earlier| earlier.name == tool.name) {
             left_out.push(format!("{name} (a name given twice)"));
         } else if kept.len() == most {
@@ -3715,11 +3746,11 @@ fn said_name(name: &str) -> String {
 /// What of `tool` the link would refuse, found by the link's own check
 /// with each part in turn made plain, so that its rules are not written
 /// twice.
-fn fault(tool: &Tool) -> String {
+fn fault(tool: &Tool, described: usize) -> String {
     let passes = |change: &dyn Fn(&mut Tool)| {
         let mut changed = tool.clone();
         change(&mut changed);
-        changed.validate().is_ok()
+        changed.validate_within(described).is_ok()
     };
     if passes(&|tool| tool.description = "a".into()) {
         format!("{} bytes described", tool.description.len())
@@ -6745,6 +6776,63 @@ mod tests {
             answer.told
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// `remember` is told a standing ask is `make_skill`'s and
+    /// `make_skill` says so, on the second route's bound; with no make, or
+    /// off, each is as before.
+    #[test]
+    fn a_standing_ask_is_told_make_skills_beside_remember_with_its_switch() {
+        let settings = |make_skill: bool| Settings {
+            memory: Some(PathBuf::from("/nonexistent")),
+            make_skill,
+            ..Settings::default()
+        };
+        let described = |make_skill: bool, name: &str| {
+            uncut_within(
+                &settings(make_skill),
+                crate::second_provider::MAX_TOOLS,
+                crate::second_provider::MOST_DESCRIPTION_BYTES,
+            )
+            .0
+            .into_iter()
+            .find(|tool| tool.name == name)
+            .map(|tool| tool.description)
+        };
+        let remember = crate::remember::REMEMBER;
+        let make = crate::made_skill::MAKE;
+        let rule = crate::rules::KEEP_RULE;
+        crate::rules::set_on_for_test(true);
+        crate::skill_recurring::set_standing_here(Some(false));
+        let (remember_off, make_off) = (described(true, remember), described(true, make));
+        let rule_off = described(true, rule);
+        crate::skill_recurring::set_standing_here(Some(true));
+        let (remember_on, make_on) = (described(true, remember), described(true, make));
+        let (rule_on, rule_unmade) = (described(true, rule), described(false, rule));
+        let unmade = described(false, remember);
+        crate::skill_recurring::set_standing_here(None);
+        crate::rules::set_on_for_test(false);
+        let rule_off = rule_off.unwrap();
+        assert_eq!(
+            rule_on.unwrap(),
+            format!("{rule_off}{}", crate::skill_recurring::RULE_TOLD)
+        );
+        assert_eq!(rule_unmade.unwrap(), rule_off);
+        let remember_off = remember_off.unwrap();
+        assert_eq!(
+            remember_on.unwrap(),
+            format!("{remember_off}{}", crate::skill_recurring::REMEMBER_TOLD)
+        );
+        assert_eq!(unmade.unwrap(), remember_off);
+        assert_eq!(
+            make_on.unwrap(),
+            format!(
+                "{}{}",
+                make_off.unwrap(),
+                crate::skill_recurring::STANDING_TOLD
+            )
+        );
     }
 
     /// The first builder's condition on #7335: no new function. With

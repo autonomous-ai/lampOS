@@ -25,11 +25,14 @@
 //!   undo ([`turned_on_line`]).
 //! - **It matches but can't be turned on** (already on, off in its files,
 //!   or the helper refused): the make goes on as asked, and nothing is said
-//!   of that skill.
+//!   of that skill. The one exception, with `LAMP_MAKE_STANDING_TOLD`
+//!   (#10046): one of the core [`GREETERS`], on, is never made a second
+//!   time (#2825's one hello); nothing is made, one line names it with its
+//!   undo ([`already_on`]).
 //! - **The undo:** "make my own instead", or the like, judged by the voice
 //!   model, comes back as [`UNDO`] alone within [`UNDO_WITHIN`] ([`undo`]):
-//!   that one skill is turned back off and the person's first ask is made,
-//!   once.
+//!   that one skill is turned back off (left on when it was already on) and
+//!   the person's first ask is made, once.
 //!
 //! Off, `make_skill`'s parameters and answers are byte for byte as before.
 use crate::second_provider::net::{ChatEvent, Message};
@@ -107,6 +110,9 @@ pub struct Turned {
     /// makes: none when they gave none.
     pub given: Option<String>,
     pub at: Instant,
+    /// It was already on (a core greeter, [`already_on`], #10046): the
+    /// undo makes the first ask and leaves it on, as it was.
+    pub was_on: bool,
 }
 
 /// The newest turn-on in place of a make.
@@ -198,6 +204,40 @@ pub fn turned_on_line(name: &str) -> String {
     format!("{spoken} already does that, so I turned it on. Say 'make my own instead' to undo.")
 }
 
+/// The core skills that greet, each the lamp's one hello on its event
+/// (#2825: Welcome back is the only hello on an arrival, the voice's own
+/// removed; docs/skills.md "Welcome back is the lamp's only hello on an
+/// arrival", speaking-first.md "One hello, from the skill"). A make another
+/// skill already on does, a Store, pushed or made one, is made as asked.
+pub const GREETERS: [&str; 1] = ["welcome-back"];
+
+/// What the model is told for a make that one of the [`GREETERS`], on,
+/// already does (#10046, with `LAMP_MAKE_STANDING_TOLD`): nothing made, a
+/// second greeter would break #2825's one hello; one line naming it, with
+/// the undo that makes their own when `undo` (its undo was kept). Without
+/// it (another skill's turn-on undo still pending, kept), it is named
+/// alone: "make my own instead" would undo that other skill, not this one.
+/// Nothing more is suggested: Welcome back's own note asks for "only a
+/// hello and their name … nothing else", so a kept rule is not claimed to
+/// reword it.
+pub fn already_on(name: &str, undo: bool) -> Value {
+    let spoken = crate::made_skill::spoken_name(name);
+    let next = if undo {
+        format!(
+            "Say only this, once, in the conversation's language: that {spoken} already does that, and to say 'make my own instead' to have a skill of their own made. Call nothing."
+        )
+    } else {
+        format!(
+            "Say only this, once, in the conversation's language: that {spoken} already does that, and it is on. Call nothing."
+        )
+    };
+    json!({
+        "not_made": "nothing was made: the lamp's own greeter already does this, and it is on",
+        "already_on": name,
+        "next": next,
+    })
+}
+
 /// A `make_skill` call's `args` before a make, with the switch on, in the
 /// voice's request `request`: when `judge` names one of the [`candidates`]
 /// `skills` reads that is turned off by voice or in the app, and `turn`
@@ -205,7 +245,8 @@ pub fn turned_on_line(name: &str) -> String {
 /// `turned` for its undo). Else none, to make as asked: the skills not
 /// read, no candidate (the judge not asked), the judge's "none", another
 /// answer, a timeout or an error, or a match that is on, off in its files,
-/// or not turned on.
+/// or not turned on. With `LAMP_MAKE_STANDING_TOLD`, one of the core
+/// [`GREETERS`] on is the exception: [`already_on`], its undo kept.
 pub fn before_make(
     args: &Value,
     request: u64,
@@ -245,6 +286,44 @@ pub fn before_make(
         );
         return None;
     };
+    // One of the core [`GREETERS`] already on, with `LAMP_MAKE_STANDING_TOLD`
+    // (#10046): never made a second time (a second greeter beside Welcome
+    // back would break #2825's one hello). The lamp names it with its undo
+    // and suggests nothing more. A pending turn-on's undo is never
+    // overwritten, and then the greeter is named without the undo, which
+    // would undo that other skill. Off, made as asked, as before.
+    if skill.state == State::On
+        && !skill.made_here
+        && GREETERS.contains(&skill.name.as_str())
+        && crate::skill_recurring::standing_on()
+    {
+        let mut kept = slot(turned);
+        // A real turn-on's undo still pending is kept, and the greeter is
+        // named without offering "make my own instead": said here, it would
+        // turn that other skill off and make this ask in its place.
+        let pending = kept.as_ref().is_some_and(|done| {
+            !done.was_on && now.saturating_duration_since(done.at) <= UNDO_WITHIN
+        });
+        if pending {
+            eprintln!(
+                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made; another skill's undo is pending, so none offered (#2825, #10046)"
+            );
+        } else {
+            eprintln!(
+                "lamp-voice: request {request}: the lamp's one greeter does it and is on: nothing made, its undo kept and offered (#2825, #10046)"
+            );
+            *kept = Some(Turned {
+                name: skill.name.clone(),
+                request: asked.to_owned(),
+                given: args[crate::make_skill_local::GIVEN_NAME]
+                    .as_str()
+                    .map(str::to_owned),
+                at: now,
+                was_on: true,
+            });
+        }
+        return Some(already_on(&skill.name, !pending));
+    }
     if skill.state != State::TurnedOff {
         eprintln!(
             "lamp-voice: request {request}: a skill on the lamp does it but can't be turned on here, made as asked (#7747)"
@@ -267,6 +346,7 @@ pub fn before_make(
             .as_str()
             .map(str::to_owned),
         at: now,
+        was_on: false,
     });
     let line = turned_on_line(&skill.name);
     Some(json!({
@@ -376,7 +456,12 @@ pub fn undo(
                      they'd like made. Call nothing now."
         }));
     };
-    if let Err(why) = turn_off(&done.name) {
+    let turned_back = if done.was_on {
+        Ok(())
+    } else {
+        turn_off(&done.name)
+    };
+    if let Err(why) = turned_back {
         let spoken = crate::made_skill::spoken_name(&done.name);
         eprintln!("lamp-voice: request {request}: an undo didn't turn the skill back off: {why}");
         return Err(json!({
@@ -388,9 +473,15 @@ pub fn undo(
         }));
     }
     *kept = None;
-    eprintln!(
-        "lamp-voice: request {request}: a skill turned on in place of a make turned back off; the first ask is made (#7747)"
-    );
+    if done.was_on {
+        eprintln!(
+            "lamp-voice: request {request}: a make the lamp's greeter already does, undone: nothing turned off, it stays on; the first ask is made (#10046)"
+        );
+    } else {
+        eprintln!(
+            "lamp-voice: request {request}: a skill turned on in place of a make turned back off; the first ask is made (#7747)"
+        );
+    }
     Ok(done)
 }
 
@@ -573,11 +664,155 @@ mod tests {
         assert_eq!((only_theirs, unreadable), (None, None));
     }
 
+    /// #10046: c01 and c02 with Welcome back on are never made a second
+    /// time: the lamp names it with its undo and suggests nothing; turned
+    /// off, it is turned on as any core skill (#7747). With
+    /// the standing switch off, one on is made as asked, as before.
+    #[test]
+    fn a_greeting_welcome_back_gives_is_never_made_again() {
+        let lamp = |state| {
+            vec![skill(
+                "welcome-back",
+                "The hello when someone is back at their desk.",
+                state,
+                false,
+            )]
+        };
+        for request in [
+            "From now on, when I come home, say welcome.",
+            "Greet me when I sit down.",
+        ] {
+            crate::skill_recurring::set_standing_here(Some(true));
+            let (told, turned, kept) = made(lamp(State::On), request, Some("welcome-back"), Ok(()));
+            let told = told.expect("told it is on");
+            assert_eq!(told["already_on"], "welcome-back", "{request}");
+            let next = told["next"].as_str().unwrap();
+            for part in ["once", "conversation's language", "make my own instead"] {
+                assert!(next.contains(part), "{part}: {next}");
+            }
+            assert!(!next.contains("keep_rule"), "{next}");
+            assert_eq!(turned, None, "{request}");
+            // Its undo is kept: "make my own instead" makes the first ask
+            // and leaves Welcome back on, as it was.
+            let kept = kept.expect("an undo kept");
+            assert!(kept.was_on);
+            let slot = Mutex::new(Some(kept));
+            let undone = undo(5, &slot, Instant::now(), |_| -> Result<(), String> {
+                panic!("an already-on greeter turned off")
+            })
+            .expect("undone");
+            assert_eq!(undone.request, request);
+            let (told, turned, _) = made(
+                lamp(State::TurnedOff),
+                request,
+                Some("welcome-back"),
+                Ok(()),
+            );
+            assert_eq!(told.unwrap()["turned_on"], "welcome-back", "{request}");
+            assert_eq!(turned.as_deref(), Some("welcome-back"));
+            crate::skill_recurring::set_standing_here(Some(false));
+            let (told, _, _) = made(lamp(State::On), request, Some("welcome-back"), Ok(()));
+            assert_eq!(told, None, "{request}: off, made as before");
+            crate::skill_recurring::set_standing_here(None);
+        }
+        // A real turn-on's undo pending is never overwritten by already_on.
+        crate::skill_recurring::set_standing_here(Some(true));
+        set_on_here(Some(true));
+        let real = Turned {
+            name: "sip-of-water".into(),
+            request: SAT.into(),
+            given: None,
+            at: Instant::now(),
+            was_on: false,
+        };
+        let slot = Mutex::new(Some(real.clone()));
+        let told = before_make(
+            &ask("Greet me when I sit down."),
+            6,
+            &slot,
+            || Ok(lamp(State::On)),
+            |_| Some("welcome-back".to_owned()),
+            never_turned,
+            Instant::now(),
+        );
+        set_on_here(None);
+        crate::skill_recurring::set_standing_here(None);
+        let told = told.unwrap();
+        assert_eq!(told["already_on"], "welcome-back");
+        let next = told["next"].as_str().unwrap();
+        assert!(!next.contains("make my own instead"), "{next}");
+        assert!(next.contains("welcome back already does that"), "{next}");
+        assert_eq!(slot.lock().unwrap().as_ref(), Some(&real));
+        // That undo gone past its five minutes, the greeter's own undo is
+        // kept and offered again.
+        crate::skill_recurring::set_standing_here(Some(true));
+        set_on_here(Some(true));
+        let stale = Instant::now();
+        let slot = Mutex::new(Some(real.clone()));
+        let told = before_make(
+            &ask("Greet me when I sit down."),
+            7,
+            &slot,
+            || Ok(lamp(State::On)),
+            |_| Some("welcome-back".to_owned()),
+            never_turned,
+            stale + UNDO_WITHIN + Duration::from_secs(1),
+        );
+        set_on_here(None);
+        crate::skill_recurring::set_standing_here(None);
+        let told = told.unwrap();
+        assert!(
+            told["next"]
+                .as_str()
+                .unwrap()
+                .contains("make my own instead"),
+            "{told}"
+        );
+        assert!(slot.lock().unwrap().as_ref().unwrap().was_on);
+        // A skill on that isn't a core greeter (a pushed one in skills-dev,
+        // a Store one) is made as asked, nothing kept.
+        crate::skill_recurring::set_standing_here(Some(true));
+        let pushed = vec![skill(
+            "my-hello",
+            "Says hello when I sit down.",
+            State::On,
+            false,
+        )];
+        let (told, turned, kept) = made(
+            pushed,
+            "Greet me when I sit down.",
+            Some("my-hello"),
+            Ok(()),
+        );
+        crate::skill_recurring::set_standing_here(None);
+        assert_eq!((told, turned), (None, None));
+        assert!(kept.is_none());
+        // "When I leave, turn off the light": Light out is installed off in
+        // the product (`PRODUCT_SKILLS_OFF`), off in its files, so it can't
+        // be turned on here: made as asked, as before.
+        crate::skill_recurring::set_standing_here(Some(true));
+        let light_out = vec![skill(
+            "light-out",
+            "The light goes out when nobody is at the desk.",
+            State::InstalledOff,
+            false,
+        )];
+        let (told, turned, _) = made(
+            light_out,
+            "When I leave, turn off the light.",
+            Some("light-out"),
+            Ok(()),
+        );
+        crate::skill_recurring::set_standing_here(None);
+        assert_eq!((told, turned), (None, None));
+    }
+
     /// A match that can't be turned on (already on, off in its files, or the
     /// helper refused) goes straight on to make as asked: nothing told of
     /// it, nothing kept for an undo.
     #[test]
     fn a_match_that_cant_be_turned_on_is_made_as_asked_and_never_named() {
+        crate::skill_recurring::set_standing_here(Some(false));
         for (sip, request, named, turn) in [
             (State::On, SAT, "sip-of-water", Ok(())),
             (State::Snoozed, SAT, "sip-of-water", Ok(())),
