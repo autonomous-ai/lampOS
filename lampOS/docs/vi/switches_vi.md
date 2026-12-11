@@ -1,5 +1,21 @@
 # Các công tắc
 
+## Chạy ngay kỹ năng vừa tạo (#10046, `LAMP_RUN_JUST_MADE`)
+
+Tắt trừ khi đặt đúng `on`; bật trong `lamp-voice.service` của sản phẩm, truyền
+cho cả hai route (`process::run_just_made_worker_environment`). Chỉ có tác dụng
+cùng `LAMP_TASK_NO_YES` và `LAMP_MADE_SKILL_OFF_SAID` bật. Lý do (gap U2): ngay
+sau khi tạo một kỹ năng có task, câu "Run that new skill now" bị từ chối
+`lamp_skills::NOT_NAMED` (19428 OpenClaw trên Kai: s01, s03, s04, 3 trên 3), vì
+#8475 chỉ chạy ngay task của kỹ năng tự tạo khi chủ đèn gọi đúng tên. Khi bật,
+lần chạy ngay của kỹ năng tự tạo (`run` của `make_skill`, mọi nơi gọi
+`made_run::asked_here`) cũng báo `spoken_ask` true cho kỹ năng là lần tạo mới
+nhất của chủ đèn trong cuộc trò chuyện này, trong `just_made::KEPT_FOR` (10
+phút) (`just_made::run_named_here`). Câu của người khác, lần tạo cũ hơn 10
+phút, hay lần tạo cũ khi đã có kỹ năng khác tạo sau nó, vẫn bị từ chối như
+trước. Bản ghi lời hỏi của giọng nói không được ghi, nên một lần gửi của lần
+chạy đó vẫn chờ lời đồng ý riêng. Tắt: dòng gửi lamp-skills như trước.
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

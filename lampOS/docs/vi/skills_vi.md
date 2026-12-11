@@ -3191,6 +3191,16 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   didn't run now, and why: …", không bao giờ nói nó đang chạy. lamp-skills
   không trả lời thì là "my skills didn't answer, so it may not have
   started".
+- **Kỹ năng vừa tạo, với `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2; tắt
+  trong code, bật trong `lamp-voice.service` của sản phẩm). Ngay sau khi
+  tạo, "Run that new skill now" không gọi tên kỹ năng nào nên bị từ chối
+  `NOT_NAMED` (#8475). Khi bật, lần chạy ngay được coi là đã gọi tên khi kỹ
+  năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này, trong 10
+  phút (`just_made::run_named_here`). Câu của người khác, lần tạo quá 10
+  phút, hay lần tạo cũ khi đã có kỹ năng khác tạo sau, vẫn bị từ chối. Một
+  lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng. Journal ghi
+  `a run now of the skill the owner just made, taken as named
+  (LAMP_RUN_JUST_MADE)`.
 - **Được gọi tên một lần, trừ khi nó nói trước** (#8475). Mỗi lần chạy mà
   coordinator được báo (`MadeRunNow`: một lần chạy ngay, hay một tool call
   của kỹ năng đã đánh dấu lần chạy task của nó) nợ một câu gọi tên

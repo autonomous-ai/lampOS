@@ -2186,6 +2186,20 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   call`) are not gated; such a call runs on its declared grants, unmarked,
   so its sends keep their yes. Off: every yes below, byte for byte as
   before.
+  **The skill just made, with `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2;
+  off in code, on in the product's `lamp-voice.service`): right after a
+  make, "Run that new skill now" named no skill, so its run now was refused
+  `NOT_NAMED`. A made skill's run now (`make_skill`'s `run`, any of its
+  callers through `made_run::asked_here`) is taken as named also when the
+  skill is the owner's newest make in this conversation, within
+  `just_made::KEPT_FOR` (10 minutes), as the conversation's memory keeps it
+  (`just_made::run_named_here`, read with `LAMP_MADE_SKILL_OFF_SAID` on):
+  another person's line (none kept for them), a make older than the
+  window, or an older make once another skill was made after it, is
+  refused as before. Only lamp-skills' word changes: the voice's record of
+  spoken asks is not written, so a send of that run still waits for its own
+  spoken yes. Journal: `lamp-voice: request N: a run now of the skill the
+  owner just made, taken as named (LAMP_RUN_JUST_MADE)`.
 - **Asked aloud when it comes up** (#6071's V2; Seventh's row on build 832:
   a Store or pushed skill used before anyone asked what it uses got nothing
   and was never told why). A run refused for want of the yes (either line
