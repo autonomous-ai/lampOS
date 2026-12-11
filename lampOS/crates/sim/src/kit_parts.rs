@@ -33,6 +33,91 @@ pub const BODY: (&str, &str) = ("LAMP_EXPRESSION_BODY", "on");
 pub const EXPRESSION_PROGRAM: &str = "lamp-expression";
 const SCHEDULE_PROGRAM: &str = "lamp-schedule";
 
+/// lamp-memory's switches, as its product unit sets them and the container's entrypoint runs it.
+const MEMORY: &[(&str, &str)] = &[
+    ("LAMP_MEMORY_TIERS", "shadow"),
+    ("LAMP_MEMORY_RANK_MATCH_FIRST", "on"),
+    ("LAMP_MEMORY_RECALL_FUSED", "on"),
+    ("LAMP_MEMORY_CORRECTION_PULL", "on"),
+];
+
+/// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
+pub fn full(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--full")
+}
+
+/// With `--full` and lamp-memory beside lamp-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
+pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, PathBuf)> {
+    (full(args) && bin.join("lamp-memory").is_file())
+        .then(|| (dir.join("memory/memory.sock"), dir.join("memory")))
+}
+
+/// `--full`'s parts, as the container's entrypoint starts them: lamp-memory, and lamp-policy answering Welcome back's hello by its rules.
+/// No judge model is asked: its key file is a placeholder and its address a closed port on this computer, so nothing leaves it.
+pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
+    let bus = bus_root.display().to_string();
+    let at = |name: &str| dir.join(name).display().to_string();
+    let (mut parts, mut missing) = (Vec::new(), Vec::new());
+    for (name, without) in [
+        ("lamp-memory", "memory is"),
+        ("lamp-policy", "Welcome back's hello is"),
+    ] {
+        let program = bin.join(name);
+        if !program.is_file() {
+            missing.push(format!("no {name} beside lamp-sim: {without} off"));
+            continue;
+        }
+        let (args, env) = if name == "lamp-memory" {
+            private(&dir.join("memory"))?;
+            let args = words(&[
+                "--dir",
+                &at("memory"),
+                "--socket",
+                &at("memory/memory.sock"),
+                "--keep-days",
+                "30",
+                "--zone",
+                "system",
+                "--memory-days",
+                "--bus-root",
+                &bus,
+            ]);
+            (args, MEMORY)
+        } else {
+            private(&dir.join("policy/log"))?;
+            let key = dir.join("policy/judge-key.placeholder");
+            std::fs::write(&key, "placeholder-no-judge-here\n")?;
+            std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+            let args = words(&[
+                "--zone",
+                "system",
+                "--hello",
+                "--act",
+                "hello",
+                "--gate",
+                "--hello-by-rule",
+                "--rules",
+                "--key-file",
+                &at("policy/judge-key.placeholder"),
+                "--endpoint",
+                "http://127.0.0.1:9/decisions",
+                "--log-dir",
+                &at("policy/log"),
+                "--bus-root",
+                &bus,
+            ]);
+            (args, &[] as &[(&str, &str)])
+        };
+        parts.push(Part {
+            name,
+            program,
+            args,
+            env,
+        });
+    }
+    Ok((parts, missing))
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
