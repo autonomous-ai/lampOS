@@ -1123,7 +1123,7 @@ pub struct ConfirmPolicy {
     /// room the question was then held for want of its name. 0: no floor.
     pub least_speech_blocks: u16,
     /// A line under `least_speech_blocks` but with at least this many
-    /// speech blocks is sent to the model as well (`LAMP_ENDPOINT_SHORT_VERDICT`,
+    /// speech blocks is sent to the model as well (`coordinator::endpoint::SHORT_VERDICT_BLOCKS`,
     /// #2135). Its verdict ends it no sooner: a complete one waits for
     /// `fallback_blocks` as above, an uncertain one ends there too, and only
     /// a clearly incomplete one holds it to `incomplete_blocks`. On lamp-4ace
@@ -1142,7 +1142,7 @@ pub struct ConfirmPolicy {
     /// The utterance's start counts toward `least_speech_blocks`: the
     /// confirmation's count begins at the speech blocks the detector already
     /// heard to start the line (its [`START_BLOCKS`] run), not at 0
-    /// (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28). Without it the six start blocks never count, so a line needs
     /// 0.86 s of speech, not the floor's 0.8 s, to be asked. Absent from the
     /// policy's record when off, so that record is as before.
@@ -1150,7 +1150,7 @@ pub struct ConfirmPolicy {
     pub count_start: bool,
     /// An uncertain verdict ends the line at this pause, when it is longer
     /// than the silence window (`fallback_blocks`), in place of the window
-    /// (`LAMP_ENDPOINT_UNSURE_MS`, the first builder's night A/B on
+    /// (`coordinator::endpoint::UNSURE_MS`, the first builder's night A/B on
     /// lamp-4ace, 22 Oct: of 110 Ends, 36 were uncertain verdicts ended at
     /// the 600 ms window, 17 of them at p 0.2 or under, while people's lines
     /// split at natural pauses of 0.6 to 1.4 s). 0: at the window, as before.
@@ -1159,19 +1159,19 @@ pub struct ConfirmPolicy {
     pub uncertain_blocks: u16,
 }
 
-/// The probabilities `LAMP_ENDPOINT_UNFINISHED_BELOW` takes for
+/// The probabilities the night A/B took for
 /// [`ConfirmPolicy::incomplete_probability`] (the first builder's night A/B
 /// on lamp-4ace, 22 Oct), and `turn_end_replay --unfinished-below` with it.
 pub const UNFINISHED_BELOW_RANGE: std::ops::RangeInclusive<f32> = 0.01..=0.6;
 
-/// The waits `LAMP_ENDPOINT_UNSURE_MS` takes for
+/// The waits the night A/B took for
 /// [`ConfirmPolicy::uncertain_blocks`], in ms: from the lamp's window to the
 /// unfinished window. `turn_end_replay --unsure-ms` takes the same.
 pub const UNSURE_RANGE_MS: std::ops::RangeInclusive<u16> = 600..=1500;
 
 /// The probability `value` asks for, if it is one in
 /// [`UNFINISHED_BELOW_RANGE`]: the voice's read of
-/// `LAMP_ENDPOINT_UNFINISHED_BELOW`, after trimming, shared with the replay.
+/// the unfinished bar, after trimming, for the replay.
 pub fn unfinished_below(value: &str) -> Option<f32> {
     value
         .parse::<f32>()
@@ -1181,7 +1181,7 @@ pub fn unfinished_below(value: &str) -> Option<f32> {
 
 /// The wait in ms `value` asks for, if it is a whole number in
 /// [`UNSURE_RANGE_MS`] and a multiple of 10: the voice's read of
-/// `LAMP_ENDPOINT_UNSURE_MS`, after trimming, shared with the replay.
+/// the uncertain wait, after trimming, for the replay.
 pub fn unsure_ms(value: &str) -> Option<u16> {
     value
         .parse::<u16>()
@@ -1237,7 +1237,7 @@ impl ConfirmPolicy {
     }
 
     /// The commit's floor at `ms` of speech, the line's start counted toward
-    /// it (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
+    /// it (`coordinator::endpoint::LEAST_SPEECH_MS`, the first builder on #2602, 22 Oct
     /// 04:28), and the short lines' floor kept under it. The switch takes
     /// only 200 ms up to the profile's own floor; this is what it then sets.
     pub fn with_floor_ms(self, ms: u16) -> Self {
@@ -2102,8 +2102,7 @@ mod tests {
         }
     }
 
-    /// The night's dials (`LAMP_ENDPOINT_UNFINISHED_BELOW`,
-    /// `LAMP_ENDPOINT_UNSURE_MS`, `turn_end_replay`'s two flags) take only
+    /// The night's dials (`turn_end_replay`'s two flags) take only
     /// their ranges, and `with_dials` sets exactly the two fields: none
     /// leaves the policy as it was, as the replay's "before" is.
     #[test]

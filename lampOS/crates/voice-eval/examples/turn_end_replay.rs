@@ -20,8 +20,8 @@
 //! counts as no speech, with the voice's own hold after six blocks over it
 //! (`room_floor::Near`, `LAMP_FAINT_HOLD_MS`), as `--faint-floor-db` does in
 //! the voice. `--unfinished-below` and `--unsure-ms` are the voice's night
-//! dials (`LAMP_ENDPOINT_UNFINISHED_BELOW`, `LAMP_ENDPOINT_UNSURE_MS`), read
-//! as the voice reads them (`lamp_voice::activity::unfinished_below` and
+//! dials (the product's are `coordinator::endpoint::UNFINISHED_BELOW` and
+//! `UNSURE_MS`), read as the voice read them (`lamp_voice::activity::unfinished_below` and
 //! `unsure_ms`, after trimming), and a value out of their range is refused,
 //! not ignored: with either, every clip and profile is replayed twice, once
 //! as the profile is (`"dials": "before"`) and once with them
@@ -197,8 +197,8 @@ fn profile(text: &str) -> Result<Profile, Error> {
     };
     // The voice's switches, as the lamp sets them: an uncertain verdict
     // asked again (`recheck_uncertain`), lines under the floor asked
-    // from 0.2 s (`LAMP_ENDPOINT_SHORT_VERDICT`), and the line's start
-    // counted toward the floor (`count_start`, as `LAMP_ENDPOINT_LEAST_SPEECH_MS`
+    // from 0.2 s (as the product), and the line's start
+    // counted toward the floor (`count_start`, as the product's floor
     // sets it with the floor in LEAST_SPEECH_MS, #2602).
     for flag in flags {
         match *flag {

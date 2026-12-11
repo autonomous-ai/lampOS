@@ -909,7 +909,7 @@ pub fn signed_out(report: lamp_msgs::Diagnostic, signed_out: bool) -> lamp_msgs:
 }
 
 /// The voice's report with the model service refusing the lamp's turns
-/// (#4265, `LAMP_SECOND_REFUSED_HOLD`): a warning naming the refusal's
+/// (#4265, turns held while refused): a warning naming the refusal's
 /// kinds and how long it has lasted, beside what else is said, so the team
 /// hears of it before a person does. `None`, the report as it is.
 pub fn model_refusing(

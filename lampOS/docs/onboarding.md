@@ -1330,7 +1330,7 @@ this state are in [memory.md](memory.md), "The owner's face and typed name".
 
 ### While the model service refuses (#4265)
 
-With `LAMP_SECOND_REFUSED_HOLD=on`, while the model service refuses the
+Always (no switch since 11 Dec), while the model service refuses the
 lamp's turns (failure-notices.md, "The model service refusing"), the walk
 begins nothing while turns are held and the step being led is not failed.
 Once a minute the hold lifts and the walk goes on by itself. A step offered

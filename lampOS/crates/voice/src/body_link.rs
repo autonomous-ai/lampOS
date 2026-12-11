@@ -91,7 +91,7 @@ impl Attention {
     /// `BUSY_ENDS_AFTER_US`, borrowed, not measured): the lamp's own line
     /// counts as an answer and clears `busy` as soon as it is heard, and 30 s
     /// of quiet forget it, but the room it began in was busy all the same
-    /// (`LAMP_OWN_LINE_OVER_TALK`, #2602's design).
+    /// (the lamp's own line over talk, #2602's design).
     pub fn busy_lately(&self, now_us: u64) -> bool {
         self.busy()
             || self

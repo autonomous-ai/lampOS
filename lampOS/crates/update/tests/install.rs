@@ -8173,8 +8173,8 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice
-/// starts without one and has the offline line (`LAMP_START_OFFLINE`,
-/// `LAMP_OFFLINE_VOICE`), and health publishes `lamp/online` from its link
+/// starts without one (`LAMP_START_OFFLINE`) and has the offline line
+/// (always, since 11 Dec), and health publishes `lamp/online` from its link
 /// (`--online on`). The internet probe (`--reach-probe`, `LAMP_REACH_PROBE`)
 /// is only for a lamp with the voice's second route: without it, a relay
 /// outage would read as online and a person's speech be dropped without a
@@ -8195,10 +8195,7 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
             .collect()
     };
     let voice = settings(unit("lamp-voice.service"));
-    for line in [
-        "Environment=LAMP_START_OFFLINE=on",
-        "Environment=LAMP_OFFLINE_VOICE=on",
-    ] {
+    for line in ["Environment=LAMP_START_OFFLINE=on"] {
         assert!(
             voice.iter().any(|set| set == line),
             "the voice lacks {line}"

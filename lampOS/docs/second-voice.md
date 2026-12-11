@@ -785,7 +785,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   function refuses (run once, never again after the chat), hears the limit
   as above. Only the relay's own word keys it (its `usage_limit` 429,
   #7642): 429s that last `LIMIT_AFTER` without it still say the limit
-  line, but a plain ask is then the model's, its chat asked as before. With `LAMP_SECOND_REFUSED_HOLD`, a spoken line held only for
+  line, but a plain ask is then the model's, its chat asked as before. With the refusal hold (always on since 11 Dec), a spoken line held only for
   429s is sent all the same (`model_refusing::only_rate_limited`), so the
   route can match it; any other refusal still holds it. **The time
   (#7642):** a line that plainly asks the lamp's time and nothing more
@@ -2266,8 +2266,9 @@ order is kept. A written turn is the same from the chat on.
     a short one may be let go, and a line admitted after the 2.5 s is not
     carried. A short line that doesn't begin with the name ("So I") waits
     only with `Called`.
-  - **With `LAMP_CALL_TAKES_NEXT_LINE=on` as well** (the coordinator; off
-    unless set; the first builder, 24 Oct): once the second route's final
+  - **The next line taken at once** (the coordinator; the first builder,
+    24 Oct; always on since 11 Dec, with no switch, needing only
+    `LAMP_SECOND_NAME_CARRIES`): once the second route's final
     words for the turn in hand are only the name
     (`attention::only_the_name`: "Lamp.", "Hey Lamp,", "Lamb."), its
     answer unheard, a sound begun within 2.5 s of its end is decided at
@@ -2279,8 +2280,7 @@ order is kept. A written turn is the same from the chat on.
     as a call ("Yes?"); with `words`, 1 of 10, its words not back in time.
     A short line begun with the name ("Lamp, can") is still not known to
     the coordinator. The journal says `request N: only the lamp's name: a
-    sound begun within 2.5 s of its end takes the turn at once
-    (LAMP_CALL_TAKES_NEXT_LINE)`, and `request M: the line after the bare
+    sound begun within 2.5 s of its end takes the turn at once`, and `request M: the line after the bare
     name, taken at once`. That line's speech to text hears the call's sound
     first, as a wordless piece's is (`KeptSound`), while the name is still
     carried by its rule: on lamp-52e6 "Lamp, go to sleep." cut after
@@ -3750,7 +3750,7 @@ rule (`LAMP_ATTENTION`), this route holds those calls as Live does, by the
 Policy's decision about the turn. Its gate then says Live's own lines with
 the real wait ([attention.md](attention.md#on-the-second-route-1712)).
 
-## The first sound's start horizon (`LAMP_SECOND_PLAYOUT_START_MS`)
+## The first sound's start horizon (#2135; always on since 11 Dec)
 
 Every unit runs the voice with `--playout-start-ms 350` (`deploy/product`,
 lamp-4ace, lamp-52e6). The coordinator holds an answer's first write to the
@@ -3761,16 +3761,14 @@ burst (`PlayoutStart::LONGEST_MS`). A second-route answer pays it too,
 after `first_answer_audio_ms`: so it isn't in `answer_stages`, but the
 person hears it.
 
-**With `LAMP_SECOND_PLAYOUT_START_MS=0..500`** (#2135; the first builder on
-#1722 at 17:46; off unless set), a reply begun while the second route's
-worker is the provider takes that horizon instead (`playout_for`,
-`Rig::playout_start_now`). That's the second route as the only voice, or
+**Since 11 Dec, always, with no switch** (#2135; the first builder on
+#1722 at 17:46), a reply begun while the second route's worker is the
+provider takes a 100 ms horizon instead (`SECOND_PLAYOUT_START_MS`,
+`playout_for`, `Rig::playout_start_now`). That's the second route as the only voice, or
 standing in for Gemini. A reply begun while Gemini's worker is the provider
-keeps the unit's, continuity included. A value `--playout-start-ms` doesn't
-take (over 500, or not a number) leaves the unit's, and the journal says so
-at start. Set, it says
-`while the second route answers, a reply's first sound waits for N ms of
-audio, not the unit's M ms`.
+keeps the unit's, continuity included. Until 11 Dec this was a switch
+(0 to 500 ms, off unless set), and the journal named its value at start;
+now nothing is said.
 
 **Choosing the value** from a lamp's session records (counts and ms
 only): each `turn_finished` has `start_gate.horizon_us` (the horizon that
@@ -4020,8 +4018,8 @@ record is written.
   `lamp-voice second: no service host answers after a turn failed on the
   network: the link is down, checked every 5 s` and `… a service host
   answers again: the link is back`. So the offline logic follows it as it
-  follows Gemini's ([offline.md](offline.md)): with `LAMP_OFFLINE_VOICE=on`
-  the offline line once and the breath, `lamp/online` false from health and
+  follows Gemini's ([offline.md](offline.md)): with the offline voice (always
+  on since 11 Dec) the offline line once and the breath, `lamp/online` false from health and
   Expression's offline face, and "I'm back online." after; offline speech is
   a local-only turn that never reaches this worker, which is why the check
   runs on its own. The first turn of an outage still fails as before (it is
@@ -6683,7 +6681,7 @@ after a take-over, but now for every turn:
         question, 4.4 s into it, past `HEY_AT_THE_START_US`, and its own
         question began 2.7 s after the hearing.
       - Why no other rule took it: the rule's carry, `after_the_call`, starts
-        only from a call some line was let out by. `LAMP_CALL_TAKES_NEXT_LINE`
+        only from a call some line was let out by. Taking the next line at once
         and `LAMP_SECOND_NAME_CARRIES` need a line of the bare name. The ring
         had shown both questions as listening: `coordinator::quiet_line` takes
         a rising up to 15 s before a line as its sign.

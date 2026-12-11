@@ -1,5 +1,28 @@
 # Các công tắc
 
+## Các công tắc đã bỏ ngày 11/12/2026
+
+Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm
+thì bỏ công tắc. Hành vi đó luôn bật, biến môi trường không còn, nên dòng của
+nó trong `docs/switches.md` cũng được xoá. Hôm đó bỏ mười ba công tắc:
+
+- cuối lượt nói: ngưỡng sàn 500 ms có tính cả phần đầu câu, câu ngắn từ
+  0.2 s cũng được hỏi mô hình, kết quả dưới 0.5 được giữ như câu chưa xong,
+  kết quả chưa chắc chờ 1200 ms im lặng (`coordinator/endpoint.rs`);
+- tiến trình xét cuối lượt: các luồng không quay chờ, và chạy ở mức ưu tiên
+  thời gian thực 10 (`WORKER_PRIORITY`);
+- camera theo quyền của mắt, cùng với micrô;
+- giọng khi mất mạng: câu báo mất mạng, nhịp thở màu hổ phách, "back online";
+- khi mất mạng lâu, mỗi lượt nói đều nghe câu báo, và `turn_lost` lấy từ bộ
+  nhớ đệm giọng nói;
+- lời nói chen vào câu của chính đèn trong phòng đông người được bỏ qua (vẫn
+  tắt khi có `LAMP_SIMPLE_CALL`, như trước);
+- âm thanh đầu tiên của tuyến thứ hai phát sau 100 ms âm thanh
+  (`SECOND_PLAYOUT_START_MS`);
+- tạm giữ các lượt khi dịch vụ mô hình từ chối đèn;
+- sau một tiếng gọi tên trơn, âm thanh tiếp theo được nhận ngay (chỉ cần
+  `LAMP_SECOND_NAME_CARRIES`).
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

@@ -51,7 +51,7 @@ actual CI checkout, artifact and each binary's SHA256. Eyes and Voice need the e
 onboarding skill and its normal private progress path. Eyes uses its existing
 `--recogniser`, `--people`, `--who-socket` and `--known-file` arguments. Voice's
 `LAMP_EYES_WHO_SOCKET` must name that endpoint. Keep the existing camera-permission
-route enabled (`LAMP_CAMERA_FOLLOWS_EYES=on`) and the actual Controls/ring workers.
+route (always on since 11 Dec, no switch) and the actual Controls/ring workers.
 `LAMP_MAKE_SKILL=on` and the normal skill/dependency services are needed for the
 last two exercises. Cloud needs its existing app-onboarding gate to advertise
 and forward the new six-step contract. No second setup switch or legacy face-save tool substitutes.

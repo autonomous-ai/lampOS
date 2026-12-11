@@ -90,7 +90,7 @@ case $command in
       Environment)
         if [[ $unit == lamp-voice.service ]]; then
           [[ ! -f $r/run/systemd/system/$unit.d/zz-simple-call-1129.conf ]] || printf 'LAMP_SIMPLE_CALL=on '
-          printf 'LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json LAMP_ONBOARDING=on LAMP_CAMERA_FOLLOWS_EYES=on\n'
+          printf 'LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json LAMP_ONBOARDING=on\n'
         elif [[ $unit == lamp-cloud.service ]]; then
           printf 'LAMP_CLOUD=on LAMP_APP_ONBOARDING_DONE=on\n'
         fi ;;
