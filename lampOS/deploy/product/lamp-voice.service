@@ -189,9 +189,6 @@ Environment=LAMP_CUT_IN_STALE_ONSET=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=LAMP_LIGHT_TOLD=on
-# A reply claiming a light, volume or timer action no call made is asked again once, then said not done: on lamp-52e6
-# "Timer set. It rings at 9:39 am." (9928) and "Louder."/"Brighter."/"Cooler." came with no call (#5215).
-Environment=LAMP_ACTION_CLAIM_CHECKED=on
 # #7730, docs/switches.md; first builder, 18 Nov ("Space facts is off." with no call on lamp-9adf)
 Environment=LAMP_SKILL_CLAIM_CHECKED=on
 # LAMP_LIVE_FACT_CHECKED: its why and rules are its row in docs/switches.md (#7605, #7719). A live figure (a price,
@@ -200,8 +197,6 @@ Environment=LAMP_LIVE_FACT_CHECKED=on
 # The owner's line is told which services are linked in the app, so "what can you do with my calendar?"
 # is answered from it, not as the app's job (#5523).
 Environment=LAMP_SERVICES_TOLD=on
-# A claim in the model's own words ("I've kept the light on until ten.") with no call is held too (#5215, GO-159).
-Environment=LAMP_ACTION_CLAIM_WORDED=on
 Environment=LAMP_NOT_FOR_ME_WORDS=on
 # Talk over the lamp's own line (a say, a reminder, news) in a busy room is let go and the line goes on; its name,
 # a turned face or a tap still stops it (#2602's design, #4933): on lamp-52e6 a talk-over say was spoken 3/3 (3 Nov),
@@ -247,16 +242,12 @@ Environment=LAMP_WAIT_KEEPS_ANSWER=on
 # provider and second workers. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
 Environment=LAMP_HOLDING_ANSWER=on
 Environment=LAMP_STOP_TOLD=on
-Environment=LAMP_ASKER_FIRST=record
 Environment=LAMP_NAMES=checked
 # A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs LAMP_NAMES=checked.
 Environment=LAMP_NAMES_RENAME_ASKED=on
 Environment=LAMP_NAMES_RENAME_YES=on
 # LAMP_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
 Environment=LAMP_NAME_LEARN_FIX=on
-# LAMP_FACE_SAVE_KNOWN_ONLY: a new face's save past the face question on the eyes' known file alone is kept only
-# for a face the eyes know (#7704); its row in docs/switches.md.
-Environment=LAMP_FACE_SAVE_KNOWN_ONLY=on
 # LAMP_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
 # the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
 Environment=LAMP_FACE_QUESTION_NOT_ASK=on
@@ -639,19 +630,11 @@ Environment=LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language
 Environment=LAMP_PERSON_NAME_OWNER_ONLY=on
 # LAMP_PRIVATE_ROOM: its why and rules are its row in docs/switches.md.
 Environment=LAMP_PRIVATE_ROOM=on
-# A reply is told the person speaking is most likely the one who set the lamp up, unless someone else is
-# seen or heard now; the reply only, nothing personal kept on it (LAMP_PERSON_NAME_BY_DEFAULT, #3884).
-Environment=LAMP_PERSON_NAME_BY_DEFAULT=on
 # LAMP_FACES_AT_DESK_ONLY: its why and rules are its row in docs/switches.md.
 Environment=LAMP_FACES_AT_DESK_ONLY=on
 Environment=LAMP_EYES_LOOK_FILE=/run/lampos-eyes/sight.jpg
 # What the lamp sees, when asked, from the eyes' full look (lamp-eyes --full-look), not the 320 working frame.
-Environment=LAMP_LOOK_FULL=on
 Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
-# LAMP_LOOK_TOLD and LAMP_LOOK_KEPT_WITH_ASK: their why and rules are their rows in docs/switches.md
-# (a look named the person's toy motorcycle a camera, and was kept under the room without its question).
-Environment=LAMP_LOOK_TOLD=on
-Environment=LAMP_LOOK_KEPT_WITH_ASK=on
 # Take a look (#9680, #10030): their rows in docs/switches.md.
 Environment=LAMP_LOOK_ASKED_ABOUT=on
 Environment=LAMP_LOOK_ASKED_FORCED=on
