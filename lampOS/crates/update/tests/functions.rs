@@ -541,7 +541,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
 /// link refuses `recall` too, since `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well. Since #2826 Dance's is reached through
+/// `remember` as well, and since `LAMP_MAKE_STANDING_TOLD` (#10046)
+/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -600,8 +601,9 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
     // make_skill's 2,295 (#10046: `LAMP_MAKE_STANDING_TOLD`, on in the
-    // product, tells a standing ask a make;
-    // [`a_standing_ask_told_make_skill_is_past_live_alone`]), all past
+    // product, tells a standing ask a make; with the product unit's whole
+    // environment, as for recall, since the provider worker never gets the
+    // switch; [`a_standing_ask_told_make_skill_is_past_live_alone`]), all past
     // Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`). The product's
     // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
     // and leaves none out (above), so a Live session has three fewer than
@@ -641,9 +643,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
 }
 
 /// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
-/// a standing ask past Live's 1,024 bytes. On a Live drop-in (not the
-/// product's route) Live's link refuses it and never declares it: counted
-/// as Live-refused, not a product failure. The product's route keeps it
+/// a standing ask past Live's 1,024 bytes. With the product unit's whole
+/// environment, as for recall, Live's link refuses it and never declares
+/// it: counted as Live-refused, not a product failure (the provider worker,
+/// which declares a Live session, never gets the switch). The product's route keeps it
 /// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
 /// never left out.
 #[test]
