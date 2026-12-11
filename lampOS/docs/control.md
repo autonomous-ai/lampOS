@@ -286,7 +286,7 @@ The admin socket's `{"clients": true}` answer also says `listening`: whether the
 - **The body's lease:** with `--lease-socket` (lamp-body's, docs/body.md "Held by lamp-control"), while a computer holds `body` the door holds the body too, so the lamp's own life (the rest glance, Expression's offsets, a stand timing out) stands back. It holds for 30 s, renewed every 10 s, and lets go when no computer holds `body`. The body's own end of it (`lost` for a hand, privacy, a pause, a sleep, a slump or a lapse) ends the computer's `body` lease with that why, a lapse as `expired`; a why the door doesn't know, or a hold the body refuses, ends it as `released`, so a computer never thinks the lamp's own life stands back when it doesn't. A body that restarts is held again at the next 250 ms check, and a line from a connection the door has dropped is ignored. A body that can't be reached is journaled once, and the lamp's own life goes on.
 - **Following a hand:** a `look` at `hand` under the `body` lease has each hold say `"follow":"hand"` (`{"hold":{"for_ms":30000,"follow":"hand"}}`), said at once when it starts or stops, not at the next renewal; a hold without it follows nothing. The fast loop is meant to be lamp-body's, on the lamp, from `humans/hands/tracked`, so the picture and the loop never leave it. lamp-control says on the bus whether a hand is wanted, `humans/hands/wanted` (`true` while a computer's `look` at `hand` stands, looked at every 100 ms, told at every change and again every 10 s while it stands, `lamp_msgs::HandsWanted`), so the eyes look for a hand only then. It is in development: lamp-body does not know `follow` yet, and the eyes do not yet publish `humans/hands/tracked` (`lamp_msgs::HandTrack`). It ends with the holder's `stop` (never rated), another look once it is taken (a refused look, such as one at `face`, leaves it following), or the lease ending, and a new holder never starts out following. A body that doesn't know `follow` refuses the hold, which ends the lease as `released`, as any refused hold does.
 - **No pacing** (the person's decision, 30 Oct 02:1x: "remove the rate"): no action is rated by how often it is asked. Three limits stay: the refused actions' guard (20 a second, then the connection closes); the phrase changes (6 a minute), which bound `hear` for privacy, not pace: unbounded, a program could cycle a word list to learn what people near the lamp say; and `agent.task` (one a minute and 20 a day), since each starts the lamp's agent on the grant alone, with no spoken yes. Hello's `limits` says `"rates": "off"`, with only the `refused` and `phrases` windows, so a client doesn't pace itself. The body still bounds every move itself (below).
-- **The quiet hours, off by default** (the owner's "no limits for developers", 30 Oct): `--quiet-hours HH:MM-HH:MM` (or `LAMP_CONTROL_QUIET`; the flag wins) sets this lamp's window and turns them on; unset, or `off`, they are off. It is read once at the start, and a bad value (a window whose ends are the same minute too) stops lamp-control there. The window, or `off`, is journaled at start and said in hello's `limits`. `--zone` (an IANA name, or `system`, the default) is the lamp's local time for the quiet hours below. With a window set, a zone that can't be read is journaled, and every computer's `say` and `sound` is refused as quiet until it can, never a silent UTC; with them off, the time is never asked and nothing is refused.
+- **The lamp's local time:** `--zone` (an IANA name, or `system`, the default) is the clock a skill run's quiet hours are read against ("Limits and quiet hours"). A paired computer has no quiet hours.
 - **Skill push:** with `--manage-socket` (root's manage helper, `/run/lampos-skills-manage/manage.sock`), the skill ops are served and a pushed package is kept in `--state-dir`'s `push/` for the helper ("Skills pushed from a computer" below). Without it, each is refused with "skill push is not on this lamp". The product unit doesn't pass it, so skill push is not yet on customer lamps.
 - **The certificate:** made on first start in `--state-dir` (`/var/lib/lampos-control`): P-256, valid to 2100, `cert.der` and `key.der`, the key 0600. Its pin, the certificate's SHA-256 in hex, is returned with every pairing code; the journal at start keeps only its first 8 characters (the ones the lamp says aloud), never the whole pin (#5299).
 - **Why a connection was ended:** when the lamp cuts a computer's connection (the owner revoked it, or changed its grants) the close frame (code 1000) carries the reason as its text: `this computer was revoked by the owner` (`server::CLOSED_REVOKED`) after a revoke, and `grants changed by the owner` (`server::CLOSED_GRANTS`) after `set_grants`, so a program that lost a stream can tell a change of grants from a drop. The SDKs log one line from it, `the lamp closed the connection: <why>`, and keep it as `lamp.close_reason` / `lamp.closeReason`; a close with no reason (an idle timeout) logs nothing.
@@ -491,8 +491,7 @@ so one made for pairing can never stand as a hello's, or the other way round
 listener's included, after its leases' `lost`, and its leases end; they also end when its last
 connection closes. `limits` says `"rates": "off"` (no action is paced; a lamp before this build could send per-class windows) and the `refused` and `phrases` windows, each a list of `{"most": N, "within_ms": M}`. It also says
 `hold_max_ms`, a light's longest `for_ms` (30000, as before, so a client that sizes a light or a renewal from it still works), `lease_max_ms`, the longest one lease take or renewal asks for (600000), `say_max_bytes`, the longest say's text in
-UTF-8 bytes (900, the voice's own cap, lamp-voice's `MOST_WORDS_BYTES`), and `quiet_hours`: this lamp's window,
-`{"from": "22:00", "to": "07:00"}`, or `"off"`, the default. There is no ceiling on renewing, and a say is counted
+UTF-8 bytes (900, the voice's own cap, lamp-voice's `MOST_WORDS_BYTES`), and `quiet_hours`: `"off"` for a paired computer or an app, and for a skill's run the owner's window (`{"from": "22:00", "to": "07:00"}`) or `"off"`. There is no ceiling on renewing, and a say is counted
 in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamps sent, are gone.
 
 ### Subscribe and state
@@ -764,7 +763,7 @@ folded, may wait up to that long for its first motion to begin.
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
 | `busy` | another client holds the part, or this one by another lease; a `turn.end` with no turn of this computer's, "not this computer's turn" |
 | `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or lamp-tasks' own words (its agent not ready, say) |
-| `quiet_hours` | `say`, `sound` and `turn.start` in this lamp's quiet hours, when it has them set (off by default), and a skill run's in the lamp's quiet hours, the owner's setting from the app, off by default (#7625; see "Limits, rates and quiet hours") |
+| `quiet_hours` | a skill run's `say`, `sound` and `turn.start` in the lamp's quiet hours, the owner's setting from the app, off by default (#7625; see "Limits and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
 | `preparing` | `pose` while the lamp fetches its pose model on first use; `retry_ms` says when to ask again ("Poses") |
@@ -928,8 +927,8 @@ listening. The person wins over each, as "Who wins" says.
 {"id":21,"op":"listen.set","on":true}
 ```
 
-- **`turn.start`** is held to `say`'s quiet hours, with or without a
-  `prompt`. It needs no lease, and another computer's `voice` lease doesn't
+- **`turn.start`** from a skill's run is held to `say`'s quiet hours, with
+  or without a `prompt`. It needs no lease, and another computer's `voice` lease doesn't
   stop it, as it doesn't stop a `say`. It goes to the voice as
   `{"skill":"control","turn":"start","expires_in_ms":30000}`, the prompt as
   `text`. The reply is `{"to":"voice"}` once it is handed on; then `done`:
@@ -1062,7 +1061,7 @@ paired computer. OpenClaw or Hermes takes it, whichever is the lamp's default.
   `task.progress` (`n` 1, `kind` `reply`, `result` "done in the fake") and
   one `task.done` (`finished`, `result` "done in the fake") to that computer.
 
-## Limits, rates and quiet hours
+## Limits and quiet hours
 
 Every motion goes through `lamp-body`'s limits, which no sender can raise:
 its speed and acceleration caps and pitch floor (`body.rs`), each joint's
@@ -1107,18 +1106,9 @@ says `retry_ms`, the time until the oldest counted action leaves its window.
 A refused action isn't counted.
 
 At night the ring's night caps still clamp every light, and nothing moves
-while the lamp sleeps. **Quiet hours:** off by default (the owner's "no
-limits for developers", 30 Oct). When this lamp sets a window
-(`--quiet-hours`, one definition in `lamp_local_time::QuietWindow`;
-lamp-skills keeps its own), a computer's `say`, `sound` and `turn.start`
-are refused inside it with `quiet_hours`, the window in its why ("quiet hours: 22:00
-to 07:00 local, this lamp's setting"), and so are they while the lamp's
-local time isn't known (its clock not yet set, or its zone unreadable:
-"quiet hours: the lamp's local time isn't known"). A refusal reaches no
-part, and it's journaled once a
-computer a night. With no window, or `off`, nothing is refused, even while
-its time isn't known. **A skill's run is held to the lamp's quiet hours
-whatever that setting** (#7625): a run's `say` (but a make's tried run's, below), `sound`
+while the lamp sleeps. **Quiet hours:** a paired computer
+has none (the owner's "no limits for developers", 30 Oct). **A skill's run
+is held to the lamp's quiet hours** (#7625): a run's `say` (but a make's tried run's, below), `sound`
 and `turn.start` on the run socket are refused `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a skill's
 run", the window the owner set) inside the very window lamp-skills and the
 told path read (`lamp_local_time::quiet_window`, the owner's quiet hours from
@@ -1134,11 +1124,8 @@ skill speaks failed its try. Its `sound` and `turn.start` are held as any run's.
 path, a run that hands its answer back (a `-read` grant through Harness),
 which keeps the quiet hours and lifts them for 5 minutes after the ask
 ([tasks.md](tasks.md)). A run's hello says the window in `limits`
-(`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, or `"off"`). Paired computers are as above.
-Journaled at start.
-Besides that setting,
-the owner's per-client allowance, with the app's setting, will be the only
-thing that lifts it (Fourteen, Eighth and Nine on #3504). Every command and its answer is
+(`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, or `"off"`).
+A refusal reaches no part, and is journaled once a run a night. Every command and its answer is
 journaled as one line (client id and name, op, result: "The journal"
 below); the app can show the last 100 and revoke a client, which closes its
 connections at once.

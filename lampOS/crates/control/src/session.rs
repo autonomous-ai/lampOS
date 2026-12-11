@@ -414,16 +414,12 @@ pub struct Door {
 /// to root's helper).
 pub const ASKING_MOST: usize = 4;
 
-/// The lamp's quiet hours on the door: off by default (the owner's "no
-/// limits for developers", 30 Oct). Set (`--quiet-hours`, a
-/// `lamp_local_time::QuietWindow`), `say` and `sound` are refused inside
-/// this lamp's window and while the lamp's local time isn't known; never
-/// with the window `off`, whatever the clock.
+/// The lamp's quiet hours on the door: a skill's run is held to the owner's
+/// window ([`Door::run_quiet_window`]); a paired computer's `say` and
+/// `sound` never are (the owner's "no limits for developers", 30 Oct).
 pub struct Quiet {
     /// The lamp's zone, or none when it couldn't be read.
     pub local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>,
-    /// This lamp's window; none when its setting is `off`.
-    pub window: Option<lamp_local_time::QuietWindow>,
     /// When each computer's refusal was last journaled (unix s), so the
     /// journal says it once a night.
     journaled: BTreeMap<String, u64>,
@@ -437,30 +433,15 @@ impl Quiet {
     pub fn new(local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>) -> Self {
         Self {
             local_time,
-            window: None,
             journaled: BTreeMap::new(),
         }
-    }
-
-    /// This lamp's own window, or `None` for `off` (the default).
-    pub fn with_window(mut self, window: Option<lamp_local_time::QuietWindow>) -> Self {
-        self.window = window;
-        self
-    }
-
-    /// Why `client`'s say or sound is refused at `wall_s`, if it is.
-    fn refuses(&mut self, client: &str, wall_s: u64) -> Option<String> {
-        // Off by this lamp's own setting: never quiet.
-        let window = self.window?;
-        let label = format!("{window} local, this lamp's setting");
-        self.refuses_in(client, wall_s, &label, |minute| window.contains(minute))
     }
 
     /// Why a skill run's say or sound is refused at `wall_s`, if it is
     /// (#7625): the lamp's quiet hours exactly as lamp-skills and the told
     /// path read them (`lamp_local_time::quiet_window`, the owner's setting
     /// from the app, off unless set: never refused then), never a window of
-    /// lamp-control's own, nor the paired computers' `--quiet-hours`.
+    /// lamp-control's own.
     fn refuses_run(&mut self, client: &str, wall_s: u64) -> Option<String> {
         let window = lamp_local_time::quiet_window()?;
         let label = format!("{window} local, a skill's run");
@@ -1806,17 +1787,15 @@ impl Door {
                 .runs
                 .of_client(&client, now_us)
                 .is_some_and(|run| run.tried);
-        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. }) && !tried_say {
-            let run = session.run_socket && self.quiet.is_some();
-            let why = match self.quiet.as_mut() {
-                Some(quiet) if run => quiet.refuses_run(&client, wall_s),
-                Some(quiet) => quiet.refuses(&client, wall_s),
-                None if run => Some("quiet hours: the lamp's local time isn't known".to_owned()),
-                None => None,
-            };
-            if let Some(why) = why {
-                return refuse(ErrorCode::QuietHours, why);
-            }
+        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. })
+            && session.run_socket
+            && !tried_say
+            && let Some(why) = self
+                .quiet
+                .as_mut()
+                .and_then(|quiet| quiet.refuses_run(&client, wall_s))
+        {
+            return refuse(ErrorCode::QuietHours, why);
         }
         let class = Class::of(&op);
         if let Some(class) = class
@@ -2029,7 +2008,7 @@ impl Door {
             );
             *self.open.entry(app.client.clone()).or_default() += 1;
             session.client = Some(app.client.clone());
-            let limits = limits(self.quiet.as_ref().and_then(|quiet| quiet.window));
+            let limits = limits(None);
             let mut said = json!({
                 "lamp": self.lamp_info(),
                 "grants": app.said_grants(),
@@ -2133,7 +2112,7 @@ impl Door {
         };
         *self.open.entry(client.to_owned()).or_default() += 1;
         session.client = Some(client.to_owned());
-        let mut limits = limits(self.quiet.as_ref().and_then(|quiet| quiet.window));
+        let mut limits = limits(None);
         // A gesture's, a move's and a feeling's move's `done` (#4209): told
         // so an SDK waits for it only where it comes.
         if motion_done {
@@ -2236,25 +2215,6 @@ fn quiet_hours_of(quiet: Option<lamp_local_time::QuietWindow>) -> Value {
     match quiet {
         Some(window) => json!({"from": hhmm(window.from), "to": hhmm(window.to)}),
         None => json!("off"),
-    }
-}
-
-/// This lamp's quiet hours from its setting: `--quiet-hours` first, then
-/// `LAMP_CONTROL_QUIET`, else off (the owner's "no limits for developers",
-/// 30 Oct). A window turns them on; a bad value stops lamp-control at its
-/// start.
-pub fn quiet_window_of(
-    flag: Option<&str>,
-    env: Option<&str>,
-) -> Result<Option<lamp_local_time::QuietWindow>, String> {
-    match (flag, env) {
-        (Some(flag), _) => {
-            lamp_local_time::QuietWindow::parse(flag).map_err(|e| format!("--quiet-hours {e}"))
-        }
-        (None, Some(env)) => {
-            lamp_local_time::QuietWindow::parse(env).map_err(|e| format!("LAMP_CONTROL_QUIET {e}"))
-        }
-        (None, None) => Ok(None),
     }
 }
 
@@ -3062,73 +3022,6 @@ mod tests {
         assert!(!later.close);
     }
 
-    /// The quiet hours on the door (#3917, one definition in #3924): a
-    /// computer's `say` and `sound` are refused `quiet_hours` from 22:00 to
-    /// 07:00 local, and while the lamp's local time isn't known; the refusal
-    /// reaches no part and isn't counted against the rate.
-    #[test]
-    fn say_and_sound_are_refused_in_the_quiet_hours_and_while_the_time_is_unknown() {
-        let computer = Computer::new(1);
-        let (door, mut session, mut fake) =
-            paired(&computer, &[Grant::Speak, Grant::Light, Grant::Hear]);
-        // UTC+7, as the lamps' own; 2026-10-28 at 00:00 UTC is 07:00 there.
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
-        let mut door = door.with_quiet_hours(
-            Quiet::new(Some(utc7)).with_window(Some(lamp_local_time::QuietWindow::DEFAULT)),
-        );
-        const MIDNIGHT_UTC: u64 = 1_793_145_600;
-        let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
-        macro_rules! send {
-            ($door:expr, $frame:expr, $wall_s:expr) => {
-                $door.handle(&mut session, $frame, &mut fake, 2 * S, $wall_s)
-            };
-        }
-        let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
-        let sound = r#"{"id":4,"op":"sound","name":"hum"}"#;
-        // A turn, with a prompt or without, opens the lamp to talk.
-        let turn = r#"{"id":6,"op":"turn.start"}"#;
-        let prompted = r#"{"id":7,"op":"turn.start","prompt":"Shall we go over the list?"}"#;
-        for hour in [22, 23, 0, 3, 6] {
-            for frame in [say, sound, turn, prompted] {
-                let refused = send!(door, frame, at(hour));
-                assert_eq!(
-                    code_of(&refused),
-                    Some("quiet_hours"),
-                    "{hour}: {refused:?}"
-                );
-                assert_eq!(
-                    reply(&refused)["error"]["why"],
-                    "quiet hours: 22:00 to 07:00 local, this lamp's setting"
-                );
-            }
-        }
-        // Nothing reached a part, and a light at night is the ring's to clamp.
-        let light = r#"{"id":5,"op":"light","colour":"warm","level":2,"for_ms":1000}"#;
-        assert_eq!(reply(&send!(door, light, at(23)))["ok"], true);
-        assert_eq!(fake.did.len(), 1, "{:?}", fake.did);
-        assert!(fake.did[0].ends_with(" light"), "{:?}", fake.did);
-        // By day it goes through, and the night's refusals weren't counted:
-        // six says a minute is still the rate.
-        for id in 0..6 {
-            let frame = format!(r#"{{"id":{},"op":"say","text":"Hi."}}"#, 10 + id);
-            assert_eq!(reply(&send!(door, &frame, at(12)))["ok"], true, "{id}");
-        }
-        // A clock that isn't set yet, or a zone that couldn't be read: quiet.
-        let unset = send!(door, say, 1_000);
-        assert_eq!(code_of(&unset), Some("quiet_hours"));
-        assert_eq!(
-            reply(&unset)["error"]["why"],
-            "quiet hours: the lamp's local time isn't known"
-        );
-        let (door, mut session, mut fake) = paired(&Computer::new(2), &[Grant::Speak]);
-        let mut door = door.with_quiet_hours(
-            Quiet::new(None).with_window(Some(lamp_local_time::QuietWindow::DEFAULT)),
-        );
-        let unknown = door.handle(&mut session, say, &mut fake, 2 * S, at(12));
-        assert_eq!(code_of(&unknown), Some("quiet_hours"));
-        assert!(fake.did.is_empty());
-    }
-
     /// A refusal for `camera` or `microphone` says the app doesn't grant it yet (only a code made on the lamp does); the others keep
     /// their short words.
     #[test]
@@ -3295,115 +3188,14 @@ mod tests {
         assert!(!closed.contains("start workout"), "{closed}");
     }
 
-    /// A lamp's own quiet hours (`--quiet-hours`): `off` refuses nothing,
-    /// not even with the time unknown; a window within a day and one across
-    /// midnight refuse inside it only, saying it; hello's limits tell it.
-    #[test]
-    fn a_lamps_own_quiet_hours_are_held_and_told() {
-        use lamp_local_time::QuietWindow;
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
-        const MIDNIGHT_UTC: u64 = 1_793_145_600;
-        let at = |minute_local: u64| MIDNIGHT_UTC + ((minute_local + 1_440 - 420) % 1_440) * 60;
-        let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
-        let hello_limits = |door: &mut Door, fake: &mut Fake, computer: &Computer| {
-            let (mut session, welcome) = door.open();
-            let outcome = door.handle(&mut session, &computer.hello_frame(&welcome), fake, S, 1);
-            reply(&outcome)["limits"]["quiet_hours"].clone()
-        };
-        // A window, local minutes and whether each is quiet, and hello's word.
-        type Case = (Option<QuietWindow>, &'static [(u64, bool)], Value);
-        let cases: [Case; 4] = [
-            (None, &[(23 * 60, false), (3 * 60, false)], json!("off")),
-            (
-                Some(QuietWindow::DEFAULT),
-                &[
-                    (21 * 60 + 59, false),
-                    (22 * 60, true),
-                    (6 * 60 + 59, true),
-                    (7 * 60, false),
-                ],
-                json!({"from": "22:00", "to": "07:00"}),
-            ),
-            (
-                QuietWindow::parse("23:30-06:15").unwrap(),
-                &[
-                    (23 * 60 + 29, false),
-                    (23 * 60 + 30, true),
-                    (6 * 60 + 14, true),
-                    (6 * 60 + 15, false),
-                ],
-                json!({"from": "23:30", "to": "06:15"}),
-            ),
-            (
-                QuietWindow::parse("13:00-14:00").unwrap(),
-                &[
-                    (12 * 60 + 59, false),
-                    (13 * 60, true),
-                    (13 * 60 + 59, true),
-                    (14 * 60, false),
-                    (23 * 60, false),
-                ],
-                json!({"from": "13:00", "to": "14:00"}),
-            ),
-        ];
-        for (n, (window, minutes, told)) in cases.into_iter().enumerate() {
-            let computer = Computer::new(10 + n as u8);
-            let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak]);
-            let mut door =
-                door.with_quiet_hours(Quiet::new(Some(utc7.clone())).with_window(window));
-            assert_eq!(
-                hello_limits(&mut door, &mut fake, &computer),
-                told,
-                "{window:?}"
-            );
-            for (i, (minute, quiet)) in minutes.iter().enumerate() {
-                // Each say a minute apart from the last, inside the rate.
-                let outcome = door.handle(
-                    &mut session,
-                    say,
-                    &mut fake,
-                    (2 + 61 * i as u64) * S,
-                    at(*minute),
-                );
-                if *quiet {
-                    assert_eq!(
-                        code_of(&outcome),
-                        Some("quiet_hours"),
-                        "{window:?} {minute}"
-                    );
-                    let why = format!(
-                        "quiet hours: {} local, this lamp's setting",
-                        window.unwrap()
-                    );
-                    assert_eq!(reply(&outcome)["error"]["why"], json!(why));
-                } else {
-                    assert_eq!(
-                        reply(&outcome)["ok"],
-                        true,
-                        "{window:?} {minute}: {outcome:?}"
-                    );
-                }
-            }
-        }
-        // Off holds even while the lamp's time isn't known.
-        let (door, mut session, mut fake) = paired(&Computer::new(20), &[Grant::Speak]);
-        let mut door = door.with_quiet_hours(Quiet::new(None).with_window(None));
-        assert_eq!(
-            reply(&door.handle(&mut session, say, &mut fake, 2 * S, 1_000))["ok"],
-            true
-        );
-    }
-
-    /// Quiet hours are off by default (the owner's "no limits for
-    /// developers", 30 Oct): a door wired as `serve` wires it with no
-    /// setting refuses no say or sound, by night or with the lamp's time
+    /// A paired computer has no quiet hours (the owner's "no limits for
+    /// developers", 30 Oct): the door refuses no say or sound of its, by night or with the lamp's time
     /// unknown, and hello says `off`, the lease bound and no say length.
     #[test]
-    fn quiet_hours_are_off_by_default_and_a_say_at_an_unknown_time_goes_through() {
+    fn a_computers_say_goes_at_night_and_at_an_unknown_time() {
         let computer = Computer::new(30);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak]);
-        let window = quiet_window_of(None, None).unwrap();
-        let mut door = door.with_quiet_hours(Quiet::new(None).with_window(window));
+        let mut door = door.with_quiet_hours(Quiet::new(None));
         let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
         assert_eq!(
             reply(&door.handle(&mut session, say, &mut fake, 2 * S, 1_000))["ok"],
@@ -3438,7 +3230,7 @@ mod tests {
     /// #7625 (lamp-9adf, 18 Nov): a skill's run spoke for itself 6 min 19 s
     /// after a night ask, through its own `say`, with quiet hours off for
     /// computers. A run's say, sound and turn meet the lamp's quiet hours
-    /// whatever the computers' setting, and while the lamp's time is
+    /// and while the lamp's time is
     /// unknown; by day they go; a paired computer is as before. The lamp's
     /// quiet hours are the owner's setting: here 22:00 to 07:00, held for
     /// this test's thread.
@@ -3475,7 +3267,7 @@ mod tests {
             reply(&door.handle(&mut session, say, &mut fake, 3 * S, at(12)))["ok"],
             true
         );
-        // The lamp's time unknown: a run is quiet, as a computer is with a window.
+        // The lamp's time unknown: a run is quiet.
         let unknown = door.handle(&mut session, say, &mut fake, 4 * S, 1_000);
         assert_eq!(code_of(&unknown), Some("quiet_hours"));
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
@@ -3486,7 +3278,7 @@ mod tests {
             Some("quiet_hours"),
             "no zone wired: unknown"
         );
-        // A paired computer at 23:00, quiet hours off for computers: said.
+        // A paired computer at 23:00: said.
         let computer = Computer::new(40);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak, Grant::Hear]);
         let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
@@ -3504,12 +3296,9 @@ mod tests {
         // One window for the whole lamp (the first builder's condition on
         // #7625): every minute of the day, a run is held exactly when
         // lamp-skills and the told path count the lamp's quiet hours
-        // (`lamp_local_time::quiet_hours`), whatever a computer's setting.
+        // (`lamp_local_time::quiet_hours`).
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door.with_quiet_hours(
-            Quiet::new(Some(utc7.clone()))
-                .with_window(Some(lamp_local_time::QuietWindow { from: 60, to: 120 })),
-        );
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         let local = lamp_local_time::LocalTime::Offset(7 * 60);
         for minute in 0..1_440u64 {
             let wall_s = MIDNIGHT_UTC + ((minute + 1_440 - 7 * 60) % 1_440) * 60;
@@ -3768,34 +3557,6 @@ mod tests {
             door.handle(&mut session, light, &mut fake, 3 * S + 20, 1)
                 .close
         );
-    }
-
-    /// The setting at start: the flag, else the environment, else off; a
-    /// bad value stops lamp-control.
-    #[test]
-    fn the_quiet_hours_setting_is_read_at_start_and_a_bad_one_refused() {
-        use lamp_local_time::QuietWindow;
-        assert_eq!(quiet_window_of(None, None), Ok(None));
-        assert_eq!(quiet_window_of(None, Some("off")), Ok(None));
-        assert_eq!(quiet_window_of(Some("off"), None), Ok(None));
-        assert_eq!(
-            quiet_window_of(Some("23:00-06:00"), Some("off")),
-            Ok(Some(QuietWindow {
-                from: 23 * 60,
-                to: 6 * 60
-            }))
-        );
-        assert!(
-            quiet_window_of(Some("22-07"), None)
-                .unwrap_err()
-                .starts_with("--quiet-hours ")
-        );
-        assert!(
-            quiet_window_of(None, Some(""))
-                .unwrap_err()
-                .starts_with("LAMP_CONTROL_QUIET ")
-        );
-        assert!(quiet_window_of(Some("08:00-08:00"), None).is_err());
     }
 
     #[test]

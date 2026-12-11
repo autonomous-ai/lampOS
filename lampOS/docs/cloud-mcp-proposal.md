@@ -50,7 +50,7 @@ agent ──MCP over HTTPS──▶ backend ──MQTT (lamp-cloud's channel)─
   agent. One the lamp holds no record for, or has revoked, is refused, whatever
   the backend passed on.
 - **Rates are each agent's own**, the same table as a computer's (control.md,
-  "Limits, rates and quiet hours"), counted by the lamp. One agent can't use up
+  "Limits and quiet hours"), counted by the lamp. One agent can't use up
   another's, or a paired computer's.
 - **The journal line names the agent** by its id, and by its name when that is
   a plain word, as for a computer (control.md, "The journal").

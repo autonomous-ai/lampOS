@@ -23,7 +23,7 @@ use std::{
 };
 
 /// The window the app offers when the owner turns quiet hours on, 22:00 to
-/// 07:00 local (`docs/control.md`, "Limits, rates and quiet hours"). It is
+/// 07:00 local (`docs/control.md`, "Limits and quiet hours"). It is
 /// no longer kept by default: the lamp's quiet hours are off unless the
 /// owner sets them in the app ([`QUIET_HOURS_FILE`]).
 pub const QUIET_FROM_MINUTE: u16 = 22 * 60;
