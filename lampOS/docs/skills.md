@@ -7986,7 +7986,9 @@ the same code for both writers.
   for it (#8079)`. A plain `internet:` line (DeepSeek's or the agent's),
   #7742's web task, the model's `cannot:` and a make judged no quick
   reaction reach the middle form told nothing more and are never asked
-  again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
+  again for a trigger (`ASKED_ONLY`): read as before. The exception is a
+  line held as a watch by the #9798 judge, including #8079's asked task
+  since #10238. On an OpenClaw
   lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule did not hold before #9798

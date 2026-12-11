@@ -4102,7 +4102,8 @@ cả hai người viết.
   agent), web task của #7742, `cannot:` của mô hình và một lần tạo được
   đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
-  như trước. Trên đèn
+  như trước. Ngoại lệ là một dòng được bộ đánh giá #9798 giữ làm watch,
+  kể cả asked task của #8079 từ #10238. Trên đèn
   OpenClaw mà agent viết make web thành code (`net_code_by`:
   `LAMP_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi không áp dụng trước #9798 (P3 của
