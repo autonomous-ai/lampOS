@@ -21,7 +21,7 @@
 //! when it is on), but never a core skill's: the lamp's own skills are
 //! told whole to the model and asked by their own words, some with a
 //! choice the model makes (which scene, which dance), and
-//! `LAMP_SKILL_ASKED` forces them ([`crate::tools::skill_asked`]). A skill
+//! the skill ask forces them ([`crate::tools::skill_asked`]). A skill
 //! installed from the Store, pushed from a computer or made at the lamp is
 //! the one the model talks itself out of. Only a skill that takes no choice
 //! and no yes-or-no: one that does ("white noise", rain or ocean) is the
@@ -64,14 +64,14 @@
 //! words for what it does itself ("turn off the light", "good night",
 //! "remind me in ten minutes", the first-round rules' phrases:
 //! `LAMP_MEMORY_KEEP_ASKED`, `LAMP_SCHEDULE_ASKED`, `LAMP_REMINDERS_ASKED`,
-//! `LAMP_SKILL_ASKED`), or only words said around an ask ("hey lamp").
+//! `tools::skill_asked`), or only words said around an ask ("hey lamp").
 //! Whether a line means yes is never judged by a word list (the owner's
 //! ruling on #6842): while the lamp waits for an answer (its last words
 //! asked something, or a read-back, a confirm or a held yes of any kind
 //! waits), no line is read for a skill at all, and the model reads it in
 //! context (`second_provider`'s `lamp_awaits_answer`).
-//! After an exact miss, [`SPEECH_ENVIRONMENT`] also allows a whole declared ask with one
-//! conservative transcription difference. Two different candidate skills never start by this rule.
+//! After an exact miss, a whole declared ask is also allowed with one
+//! conservative transcription difference (always on). Two different candidate skills never start by this rule.
 use crate::known_faces::lower_words;
 use crate::tools::skill_asked::{AROUND, REQUESTS, phrase_at};
 use serde_json::{Value, json};
@@ -95,11 +95,15 @@ pub fn on() -> bool {
 /// name with none).
 pub const MADE: &str = "made:";
 
-/// The default-on speech hints and whole-line near matching of declared asks.
+/// The removed switch of the speech hints and whole-line near matching of
+/// declared asks (always on since 11 Dec), kept as the name the
+/// coordinator passes on.
 pub const SPEECH_ENVIRONMENT: &str = "LAMP_SKILL_ASK_SPEECH";
 
+/// Always on: the switch was removed (it was on unless set `off`). Kept for
+/// the second route's key terms.
 pub(crate) fn speech_on() -> bool {
-    std::env::var_os(SPEECH_ENVIRONMENT).as_deref() != Some(std::ffi::OsStr::new("off"))
+    true
 }
 
 mod speech;
@@ -206,7 +210,7 @@ pub(crate) const NEGATIONS: &[&str] = &[
 ];
 
 /// Words that, anywhere in an ask, make it a question (as
-/// `LAMP_SKILL_ASKED` leaves "what", "who" and the rest to the model).
+/// `tools::skill_asked` leaves "what", "who" and the rest to the model).
 const QUESTION_WORDS: &[&str] = &[
     "what", "what's", "whats", "who", "who's", "whos", "whom", "whose", "why", "how", "how's",
     "hows", "where", "where's", "wheres", "when", "which", "whether",
@@ -946,7 +950,7 @@ pub fn heard(settings: &crate::tools::Settings, heard: &str) -> Option<(String, 
     if !short(heard) {
         return None;
     }
-    Catalog::read(settings).call(settings.use_skill, heard, speech_on())
+    Catalog::read(settings).call(settings.use_skill, heard)
 }
 
 /// Whether `heard` is a line short enough to be a plain ask by a name.
@@ -1057,7 +1061,7 @@ impl Catalog {
         }
     }
 
-    fn call(&self, use_skill: bool, heard: &str, speech: bool) -> Option<(String, Value)> {
+    fn call(&self, use_skill: bool, heard: &str) -> Option<(String, Value)> {
         let wanted: Vec<_> = self
             .wanted
             .iter()
@@ -1070,9 +1074,6 @@ impl Catalog {
         };
         if let Some(found) = exact(heard) {
             return Some(found);
-        }
-        if !speech {
-            return None;
         }
         let words = lower_words(heard);
         let body = speech::after_greeting(&words);
@@ -1120,9 +1121,7 @@ impl Heard {
         if kept.as_ref().is_none_or(|(at, _)| *at != stamps) {
             *kept = Some((stamps, Catalog::read(&self.settings)));
         }
-        kept.as_ref()?
-            .1
-            .call(self.settings.use_skill, heard, speech_on())
+        kept.as_ref()?.1.call(self.settings.use_skill, heard)
     }
 
     /// [`names_made`] over the skills made on the lamp that [`Self::heard`]
@@ -1363,11 +1362,10 @@ mod tests {
             "HI LAMP, okay, playing my night!",
         ] {
             assert_eq!(
-                catalog.call(false, line, true),
+                catalog.call(false, line),
                 Some(call(false, "evening_plan")),
                 "{line}"
             );
-            assert_eq!(catalog.call(false, line, false), None, "{line}");
             assert_eq!(cached.heard(line), heard(&settings, line), "{line}");
         }
         for line in [
@@ -1390,7 +1388,7 @@ mod tests {
             "playing my evening tomorrow",
             "evening my plan",
         ] {
-            assert_eq!(catalog.call(false, line, true), None, "{line}");
+            assert_eq!(catalog.call(false, line), None, "{line}");
             assert_eq!(cached.heard(line), None, "{line}");
         }
         for line in [
@@ -1398,17 +1396,15 @@ mod tests {
             "give me a pep talk",
             "Hey Lamp, please give me a pep talk.",
         ] {
-            for on in [false, true] {
-                assert_eq!(
-                    catalog.call(false, line, on),
-                    Some(call(false, "pep_talk")),
-                    "{line}"
-                );
-            }
+            assert_eq!(
+                catalog.call(false, line),
+                Some(call(false, "pep_talk")),
+                "{line}"
+            );
         }
         // These are examples in pep-talk's description. They remain the model's to interpret.
         for line in ["cheer me on", "I need a boost"] {
-            assert_eq!(catalog.call(false, line, true), None, "{line}");
+            assert_eq!(catalog.call(false, line), None, "{line}");
         }
 
         // A new, similar skill makes the noisy line ambiguous; either exact ask still wins.

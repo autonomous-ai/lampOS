@@ -1,11 +1,11 @@
 //! An installed app's spoken triggers, on the voice's side (#7415 piece 6,
-//! `LAMP_APP_TRIGGERS`, on in the product). The apps running now list their manifests'
+//! always on). The apps running now list their manifests'
 //! triggers on `apps/triggers` (lamp-control); a final line that says one is
 //! told to lamp-control on `apps/trigger`, and if the app takes it
 //! (`apps/took`) within [`HOLD`] the voice ends that request in code and
 //! says nothing: the app speaks for itself. A line that says no trigger, or
 //! one nothing takes, goes to the model exactly as before, so a lamp with
-//! the switch off, or no app running, is unchanged.
+//! no app running is unchanged.
 //!
 //! A trigger is matched on the whole line and nothing else: its own words,
 //! once the line is normalised (case, punctuation and apostrophes, the words
@@ -23,15 +23,17 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-/// `on`, and nothing else.
+/// The removed switch's name, kept only as the label the second route's
+/// log lines carry and the coordinator passes on (always on since 11 Dec).
 pub const ENVIRONMENT: &str = "LAMP_APP_TRIGGERS";
 /// How long a line that says a trigger waits for the app to take it before
 /// it goes to the model as any other line (a matched line only).
 pub const HOLD: Duration = Duration::from_secs(3);
 
-/// Whether [`ENVIRONMENT`] is `on`.
+/// Always on: the switch was removed (it was on in the product). Kept for
+/// the second route's callers.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    true
 }
 
 /// The words the lamp itself reads as an answer or a command: a trigger made
