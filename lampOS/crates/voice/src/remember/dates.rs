@@ -132,6 +132,12 @@ pub fn undated(text: &str) -> Cow<'_, str> {
     Cow::Owned(left)
 }
 
+/// A text without the dates [`keep_text`] and [`told_text`] put in, for
+/// the name and root matchers alone, with [`on`] (`remember::root_words`,
+/// `name_words`, a kept hit's root path); every other parenthetical stays.
+/// One rule with lamp-memory's name rank (`search::names_in`).
+pub use lamp_local_time::without_dates;
+
 /// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
 /// unchanged, so `LAMP_KEEP_DATES` reads a keep exactly as before
 /// ([`rules`]).
@@ -149,9 +155,62 @@ pub fn rules() -> Rules {
     if told_on() { Rules::Told } else { Rules::Keep }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// [`ENVIRONMENT`] for one test's own thread.
+    static ON_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Whether a keep's relative day words are dated ([`ENVIRONMENT`]).
 pub fn on() -> bool {
+    #[cfg(test)]
+    if ON_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
     ON.get() == Some(&true)
+}
+
+/// [`on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_on_for_test(on: bool) {
+    ON_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// The text a name or root matcher reads: with [`on`], without the dates
+/// [`keep_text`] and [`told_text`] put in ([`without_dates`]), so "(Thu 10
+/// Dec)" names no Thu and "(Sun 13 Dec)" roots no "sun"; off, `text` as
+/// it is, byte for byte.
+pub fn matched(text: &str) -> Cow<'_, str> {
+    if on() {
+        without_dates(text)
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// Whether `asked` is a whole English weekday or month name that `word`, a
+/// word of a written date ("fri", "dec"), starts: "friday" names "fri",
+/// while "friend", "sun" or a name asked never names a date. April, May,
+/// June and August are names too, so they name none here.
+pub fn names_day(asked: &str, word: &str) -> bool {
+    const NAMES: [&str; 15] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "january",
+        "february",
+        "march",
+        "july",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    word.len() == 3 && asked != word && NAMES.contains(&asked) && asked.starts_with(word)
 }
 
 /// Set it once for this process, as `remember::start` does from the
@@ -1367,6 +1426,32 @@ mod tests {
         ] {
             let read = told_text(said, true, now(), Some(&zone));
             assert_eq!(undated(&read), said, "{read}");
+        }
+    }
+
+    /// The match words skip exactly the dates a keep or a told line gains,
+    /// raw or folded, a span's too: [`day_told`]'s format is the one
+    /// `lamp_local_time::without_dates` reads.
+    #[test]
+    fn without_dates_takes_out_every_date_put_in() {
+        let zone = zone();
+        for said in [
+            "Dentist tomorrow at nine",
+            "Hiking this weekend, then exams next week",
+            "Họp thứ sáu tuần sau",
+            "Ngày mai đi khám răng",
+        ] {
+            for rules in [Rules::Keep, Rules::Told] {
+                let kept = keep_text(said, true, now(), Some(&zone), rules);
+                assert_ne!(kept, said);
+                assert_eq!(without_dates(&kept), said, "{kept}");
+                let folded = super::super::about_fold(&kept);
+                assert_eq!(
+                    without_dates(&folded),
+                    super::super::about_fold(said),
+                    "{folded}"
+                );
+            }
         }
     }
 

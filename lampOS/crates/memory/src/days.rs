@@ -372,6 +372,10 @@ pub struct Days {
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
+    /// `LAMP_KEEP_DATES` (#10033): the voice writes a keep's date after its
+    /// relative day word, which the name rank reads past
+    /// ([`search::names_in`]). Off unless [`Self::enable_keep_dates`].
+    keep_dates: bool,
     /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
     /// [`FUSED_INTERLEAVE_SWITCH`]: off unless
@@ -511,6 +515,7 @@ impl Days {
             unsent_asked: false,
             unsent: None,
             rank_match_first: false,
+            keep_dates: false,
             fused_interleave: false,
             epoch: String::new(),
             taste_rules: false,
@@ -662,6 +667,12 @@ impl Days {
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
         self.rank_match_first = true;
+    }
+
+    /// Switches `LAMP_KEEP_DATES` on (#10033): a date the voice wrote in a
+    /// line names nobody in the fused recall's name rank.
+    pub fn enable_keep_dates(&mut self) {
+        self.keep_dates = true;
     }
 
     /// A known person's own `search` ranks its keyword hits, their
@@ -1899,7 +1910,7 @@ impl Days {
             )? {
                 let (id, text) = line?;
                 eligible.insert(id);
-                let count = search::names_in(&names, &text);
+                let count = search::names_in(&names, &text, self.keep_dates);
                 if count > 0 {
                     named.push((id, count));
                 }
