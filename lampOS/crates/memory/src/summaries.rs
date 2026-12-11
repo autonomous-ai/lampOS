@@ -1142,7 +1142,10 @@ mod tests {
         assert_eq!(on[15], "Mai kept thing 14.");
         assert_eq!(on[23], "Mai kept thing 6.");
         // Still only theirs at 24: never Lan's or the room's.
-        assert!(on.iter().all(|line| line.starts_with("Mai kept thing")), "{on:?}");
+        assert!(
+            on.iter().all(|line| line.starts_with("Mai kept thing")),
+            "{on:?}"
+        );
         // Exactly `on`, as every lamp-memory switch.
         assert!(about_me_more_set(Some("on")));
         for value in [Some("On"), Some("1"), Some(""), Some("on "), None] {
