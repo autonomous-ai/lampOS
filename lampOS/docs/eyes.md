@@ -240,8 +240,8 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
-  camera stream" below) no frame is written anywhere, kept between looks
+- Without `--sight-file`, no frame is written anywhere other than the
+  camera stream's file ("The camera stream" below), kept between looks
   or sent anywhere, but for one: with `LAMP_EYES_NPU=shadow` or `on`, each
   look's 320 by 256 picture goes to lamp-npu's `faces` socket for the
   detector's run (with `,mesh` a meshed face's crop, with `,print` a
@@ -3121,20 +3121,21 @@ the full seems read as before. With the switch off and no yes, no read
 runs, as before. Every other face, or no read, leaves it out: unknown,
 not away.
 
-### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+### The camera stream: `camera/image` (always on with the bus, #9416)
 
 So that any program on the lamp can follow what the camera sees, the way a
 ROS program follows an image topic, without opening the camera the eyes
 own: a new vision program, a recorder, or the developer kit's bridge (to
-come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
-product unit sets it: a developer turns it on with a drop-in on the eyes'
-unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
-bus the journal says so once and nothing is written. Code:
+come), which streams the file to a laptop as `camera/jpeg`. Always on
+whenever the eyes' bus is (`LAMP_BUS=on`, which every eyes unit sets): it
+had a switch of its own, `LAMP_EYES_CAMERA_IMAGE`, off by default, and the
+owner had it taken out on 11 Dec ("It should always be on"). With the bus
+off nothing is declared, written or said. Code:
 `crates/eyes/src/camera_image.rs`.
 
 - **The file.** While the camera is open, its newest frame, as the camera
   made it (MJPEG, never decoded or encoded for this), replaces
-  `/run/lampos-eyes/camera.jpg` at most every 250 ms: written beside it
+  `/run/lampos-eyes/camera.jpg` at most every 66 ms: written beside it
   (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
   or the one before, never part of one. Mode 0640, set whatever the umask:
   the eyes' user and the `lampos` group may read it, nobody else. It is the
@@ -3151,10 +3152,13 @@ bus the journal says so once and nothing is written. Code:
   the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
   captured it: the driver's monotonic timestamp taken onto the wall clock,
   in seconds since 1970). Each message is good for 2 s, as the faces' are.
-  At most four a second: with the camera's ten frames a second, one comes
-  within the declared 500 ms unless a look between two reads runs past
-  about 250 ms (the frames are read on the look's thread; not measured on a
-  lamp). The
+  At most about fifteen a second (66 ms apart, since 11 Dec, #10152: for
+  the app's live view and Mirror), bounded by the camera's own rate: every
+  frame at the product's ten a second, fifteen of twenty-five while
+  Light-ASD or a frames reader keeps the camera fast. Each is the camera's
+  own frame at its own size (1280 by 960 in the product), not a smaller
+  copy. One comes well within the declared 500 ms unless a look between
+  two reads runs long (the frames are read on the look's thread). The
   publisher is kept alive while the camera is shut, so a subscriber sees
   the topic late, not its source gone.
 - **The camera closed** (not permitted, failed, reopened at another size):
@@ -3185,7 +3189,8 @@ bus the journal says so once and nothing is written. Code:
   hold ends or changes.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
-  at most four times a second. The sight file and the looks are unchanged.
+  at most about fifteen times a second. The sight file and the looks are
+  unchanged.
 - **Where the sight file comes from, for comparison.** `--sight-file`
   (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
   (every 250 ms with a face in view, 500 ms while one sits still with
@@ -3200,8 +3205,8 @@ bus the journal says so once and nothing is written. Code:
 - **Not shown on a lamp yet:** host tests only
   (`camera_image::tests`: a frame said on a temporary bus root with its file
   renamed into place at 0640 and decodable, the next held for 250 ms, a cut
-  frame not said, the file gone at a close; with the switch off or the bus
-  off, nothing declared, written or said; a failed rename leaving nothing
+  frame not said, the file gone at a close; with the bus off, nothing
+  declared, written or said; a failed rename leaving nothing
   beside the file, at once and after the close; a failed removal tried
   again each turn; a first write whose rename and removal both fail, its
   frame gone at the first turn after the permission is taken back and

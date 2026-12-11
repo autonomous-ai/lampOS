@@ -1,5 +1,10 @@
 # Handoff: the eyes publish `camera/image` (#9416)
 
+> **11 Dec: the switch is gone.** The owner: "Why is there an option for it
+> on and off? It should always be on." `LAMP_EYES_CAMERA_IMAGE` was removed;
+> the eyes publish `camera/image` whenever the bus is on (every product
+> lamp). What follows is the history of the switch as it was handed off.
+
 For the builder who owns the pull request and its upkeep from here. Branch
 `first/kit-camera`, cut from `lamp-voice` at `6ec9b1353`; pull request #9426.
 Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at

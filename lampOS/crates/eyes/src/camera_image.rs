@@ -1,6 +1,8 @@
 //! The camera stream for any program on the lamp, as a ROS image topic
-//! (`camera/image`, #9416): with `LAMP_EYES_CAMERA_IMAGE=on` and the bus on
-//! (`LAMP_BUS=on`); off unless set, and no product unit sets it.
+//! (`camera/image`, #9416): always, whenever the eyes' bus is on
+//! (`LAMP_BUS=on`, as every product lamp has it). It had a switch of its own,
+//! `LAMP_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
+//! (11 Dec: "It should always be on"), so every camera picture is a topic.
 //!
 //! The eyes own the camera, and a frame is too large for a bus message
 //! (docs/bus.md, "A camera frame stays off the bus"), so the topic names a
@@ -34,17 +36,20 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// The switch, in the eyes' environment: `on` exactly; off unless set
-/// (docs/switches.md).
-pub const ENVIRONMENT: &str = "LAMP_EYES_CAMERA_IMAGE";
 /// The file `camera/image` names: in the eyes' runtime folder, which is
 /// memory, and emptied when the eyes stop.
 pub const PATH: &str = "/run/lampos-eyes/camera.jpg";
-/// A new frame at most this often, four a second: with the camera's ten a
-/// second, one comes within the 500 ms the topic is declared to keep
+/// A new frame at most this often, about fifteen a second (11 Dec, #10152:
+/// fast enough for the app's live view and Mirror to read the topic rather
+/// than a private stream). The camera's own rate bounds it: every frame at
+/// the product's ten a second, fifteen of twenty-five while Light-ASD or a
+/// frames reader keeps the camera fast. Each is the camera's own MJPEG at
+/// the camera's own size, never decoded or encoded for this: one file write
+/// and one message a frame. With the camera's ten a second, one comes well
+/// within the 500 ms the topic is declared to keep
 /// (`ImageRef::declaration`) unless a look between two reads of the camera
-/// runs past about 250 ms (the frames are read on the look's thread).
-pub const EVERY: Duration = Duration::from_millis(250);
+/// runs long (the frames are read on the look's thread).
+pub const EVERY: Duration = Duration::from_millis(66);
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.
@@ -76,40 +81,31 @@ pub struct CameraImage {
 }
 
 impl CameraImage {
-    /// The stream, if the eyes' environment turns it on ([`Self::when`]).
+    /// The stream, whenever the eyes' bus is on ([`Self::when`]).
     pub fn from_environment() -> Option<Self> {
         Self::when(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
             std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
             Bus::from_environment,
             Path::new(PATH),
         )
     }
 
-    /// The stream when `switch` is `on` exactly and the bus switch is too,
-    /// with its file at `path` and its topic on `bus`; otherwise none, and
-    /// nothing is declared, written or said. A bus that can't be used is said
-    /// once, and the eyes go on without the stream.
+    /// The stream when the bus switch is `on` exactly, with its file at
+    /// `path` and its topic on `bus`; with the bus off, none, and nothing is
+    /// declared, written or said. A bus that can't be used is said once, and
+    /// the eyes go on without the stream.
     pub fn when(
-        switch: Option<&str>,
         bus_switch: Option<&str>,
         bus: impl FnOnce() -> io::Result<Bus>,
         path: &Path,
     ) -> Option<Self> {
-        if switch != Some("on") {
-            return None;
-        }
         if bus_switch != Some("on") {
-            eprintln!(
-                "lamp-eyes: {ENVIRONMENT} is on without the bus (LAMP_BUS=on): {} is not said, and no frame is kept for it",
-                ImageRef::TOPIC
-            );
             return None;
         }
         match bus().and_then(|bus| Self::new(&bus, path)) {
             Ok(image) => {
                 eprintln!(
-                    "lamp-eyes: {} said on the bus ({ENVIRONMENT}=on): the camera's newest frame in {} (0640), at most every {} ms while the camera is open",
+                    "lamp-eyes: {} said on the bus: the camera's newest frame in {} (0640), at most every {} ms while the camera is open",
                     ImageRef::TOPIC,
                     path.display(),
                     EVERY.as_millis()
@@ -649,7 +645,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_on_a_frame_is_put_in_place_readable_and_said_on_camera_image() {
+    fn with_the_bus_on_a_frame_is_put_in_place_readable_and_said_on_camera_image() {
         let root = root("lci-on");
         let bus = Bus::new(&root).unwrap();
         let mut follow = bus
@@ -664,8 +660,8 @@ mod tests {
         beside.push(".new");
         fs::write(&beside, b"half").unwrap();
         fs::set_permissions(&beside, fs::Permissions::from_mode(0o600)).unwrap();
-        let mut image = CameraImage::when(Some("on"), Some("on"), || Ok(bus.clone()), &path)
-            .expect("on with the bus");
+        let mut image =
+            CameraImage::when(Some("on"), || Ok(bus.clone()), &path).expect("on with the bus");
         // Declared as lamp-msgs declares it, before anything is said.
         assert_eq!(
             bus.declaration(ImageRef::TOPIC).unwrap(),
@@ -710,15 +706,15 @@ mod tests {
         // A reader that comes later finds it kept.
         let kept = bus.latest(ImageRef::TOPIC).unwrap().expect("kept");
         assert_eq!(kept.parse::<ImageRef>().unwrap(), said);
-        // Within 250 ms of it the next frame waits; the file stays.
+        // Within EVERY (66 ms) of it the next frame waits; the file stays.
         let second = jpeg(32, 24);
-        let soon = now_us + 100_000;
-        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 100_000));
+        let soon = now_us + 40_000;
+        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 40_000));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), frame);
         // Once that has passed, it replaces the file and is said.
-        let later = now_us + 260_000;
-        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 260_000));
+        let later = now_us + 70_000;
+        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 70_000));
         let next: ImageRef = follow
             .recv(Duration::from_secs(2))
             .unwrap()
@@ -755,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_off_nothing_is_declared_written_or_said() {
+    fn with_the_bus_off_nothing_is_declared_written_or_said() {
         let root = root("lci-off");
         let bus = Bus::new(&root).unwrap();
         let mut follow = bus
@@ -764,21 +760,19 @@ mod tests {
         let folder = root.join("eyes");
         fs::create_dir(&folder).unwrap();
         let path = folder.join("camera.jpg");
-        // `on` exactly, and the bus on too; anything else is off.
-        for (switch, bus_switch) in [
-            (None, Some("on")),
-            (Some(""), Some("on")),
-            (Some("off"), Some("on")),
-            (Some("ON"), Some("on")),
-            (Some("1"), Some("on")),
-            (Some("true"), Some("on")),
-            (Some(" on"), Some("on")),
-            (Some("on"), None),
-            (Some("on"), Some("off")),
+        // The bus `on` exactly; anything else is off, and so is the stream.
+        for bus_switch in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("ON"),
+            Some("1"),
+            Some("true"),
+            Some(" on"),
         ] {
             assert!(
-                CameraImage::when(switch, bus_switch, || Ok(bus.clone()), &path).is_none(),
-                "{switch:?} with the bus {bus_switch:?}"
+                CameraImage::when(bus_switch, || Ok(bus.clone()), &path).is_none(),
+                "the bus {bus_switch:?}"
             );
         }
         assert_eq!(bus.declaration(ImageRef::TOPIC).unwrap(), None);
@@ -787,15 +781,7 @@ mod tests {
         assert!(follow.recv(Duration::from_millis(200)).unwrap().is_none());
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         // On, with a bus that can't be used: none, and the eyes go on.
-        assert!(
-            CameraImage::when(
-                Some("on"),
-                Some("on"),
-                || Err(io::Error::other("no bus")),
-                &path
-            )
-            .is_none()
-        );
+        assert!(CameraImage::when(Some("on"), || Err(io::Error::other("no bus")), &path).is_none());
         // A relative file is refused before anything is declared.
         assert!(CameraImage::new(&bus, Path::new("camera.jpg")).is_err());
         assert_eq!(bus.declaration(ImageRef::TOPIC).unwrap(), None);

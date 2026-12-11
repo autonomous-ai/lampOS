@@ -106,7 +106,7 @@ impl Kept {
 
     /// The same file readable by its owner's group too (0640, whatever the
     /// umask): the camera stream any lamp program may follow
-    /// (`camera_image`, `LAMP_EYES_CAMERA_IMAGE`, #9416). Every other kept
+    /// (`camera_image`, #9416). Every other kept
     /// file stays its owner's alone.
     pub fn shared(mut self) -> Self {
         self.mode = SHARED;
