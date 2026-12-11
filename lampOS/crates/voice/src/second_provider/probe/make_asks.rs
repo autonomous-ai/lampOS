@@ -16,8 +16,8 @@
 //!   turn declares with the process's own environment (run it with the
 //!   product voice unit's `Environment=` lines: `worker::chat_tools` with the
 //!   search and the weather, `make_skill` and its siblings as the switches
-//!   shape them), the not-ready line they get, `LAMP_MAKE_SKILL_ASKED`'s
-//!   force, and DeepSeek through the relay `SECOND_CONFIG` names, thinking
+//!   shape them), the not-ready line they get, the make force (always
+//!   on), and DeepSeek through the relay `SECOND_CONFIG` names, thinking
 //!   off, with the relay key read from standard input (kept only in a 0700
 //!   folder of the run, 0600, removed at its end; never an argument, the
 //!   environment or the output).

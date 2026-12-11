@@ -10676,7 +10676,7 @@ asks, each in its own conversation after a "Hey Lamp." and its answer:
 It is run on a build host with the product voice unit's `Environment=`
 lines, so the functions are a spoken turn's as that environment shapes
 them (`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the
-search and the weather, `LAMP_MAKE_SKILL_ASKED`'s force), through the relay
+search and the weather, the make force (always on)), through the relay
 `SECOND_CONFIG` names to DeepSeek, thinking off. The relay key comes on
 standard input, kept only in a 0700 folder the run makes under a name of
 its own (refused if it is there, so no other folder is ever taken or
@@ -10731,10 +10731,10 @@ controls 15 of 15, reminders 9 of 9, remember 3 of 3, reminder and timer
 made nothing ("Got it — I'll say welcome when you come home."); off, 1 of
 6 made.
 
-**Head's run**, at 6e2427b0d1, 11 Dec (`STANDING_TOLD` says the lamp
+**The run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since**, 11 Dec (`STANDING_TOLD` says the lamp
 "names it and its undo when it is on"; that clause went back from the
 eighth pre-review's because its after-the-make leg fell from 5 of 6 to 4
-of 6; later commits change docs only): off, standing 73 of 114 (65 / 8;
+of 6): off, standing 73 of 114 (65 / 8;
 misses rule 18, words 12, asked 7, promise 4), question-shaped 5 of 9;
 on, standing 111 of 114 (110 / 1; c01 "From now on, when I come home, say
 welcome." kept as a rule 3 of 3), question-shaped 8 of 9; both arms rule
@@ -10749,7 +10749,7 @@ both totals.
 
 **After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
 on, at most two rounds after the model's make; its numbers are each run's
-"After the make", above, head's at 6e2427b0d1). The make's answer is a stand-in, not the
+"After the make", above, the one at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since). The make's answer is a stand-in, not the
 product's path: it assumes the judge always names Welcome back and no
 other skill's undo is pending, so `already_on` is always fed with its
 undo offered, never the variant without it. The undo turn ("make my own
@@ -10767,7 +10767,7 @@ turn off the light." made 2 of 3; on, all three were made 3 of 3 (the
 core offer then decides them, above). On, the one control missed is "Every
 day at nine, say good morning." made a skill once in 3 (the other two set
 `repeat_reminder`). "When I say good morning, tell me my calendar." was
-promised 2 of 3 off and made 3 of 3 on. In head's run (6e2427b0d1): off,
+promised 2 of 3 off and made 3 of 3 on. In the run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since: off,
 both greetings kept as a rule 3 of 3, "When I leave, turn off the light."
 made 1 of 3 (on the yes) and the calendar phrase made 0 of 3 (promised 2,
 a rule 1); on, "Greet me when I sit down.", the light and the calendar
@@ -10778,8 +10778,8 @@ A code guard that held a "when you say X, I'll …" reply with no make
 (`action_claim`) was tried and dropped after two pre-reviews: an English
 reply-shape matcher held true say-backs of a kept rule or a remember, let
 question-shaped asks by, and kept finding new holes. The words alone took
-the probe's promises from 4 (off) to 0 (on) in head's run (6e2427b0d1,
-above); 7 to 0 in the first (6b19d76a62).
+the probe's promises from 4 (off) to 0 (on) in the run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since
+(above); 7 to 0 in the first (6b19d76a62).
 
 ## Not done
 

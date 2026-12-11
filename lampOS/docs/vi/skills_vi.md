@@ -4028,7 +4028,7 @@ cả hai người viết.
   pre-review (bộ so khớp dạng câu tiếng Anh giữ nhầm lời nói lại đúng của
   một rule hay một remember, bỏ lọt yêu cầu dạng câu hỏi, và cứ lộ lỗ hổng
   mới); riêng phần mô tả đã đưa số lời hứa trong `probe-tools --make` từ 4
-  (tắt) về 0 (bật) trong lần chạy ở 6e2427b0d1 ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
+  (tắt) về 0 (bật) trong lần chạy ở 6e2427b0d1, trên base 29bc418948, trước khi rebase lên f4f8004a36; chưa chạy lại từ đó ([second-voice.md](../second-voice.md)), theo cách probe tự đọc câu trả lời. Hỏi lại ("Want me to set that up?") là quyền của model, và tạo
   skill sau câu "yes" được tính (Leo, 10/12). Khi tắt, như trước từng byte.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under

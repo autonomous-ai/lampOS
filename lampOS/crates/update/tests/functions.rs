@@ -594,7 +594,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
-/// link refuses `recall` too. Since #2826 Dance's is reached through
+/// link refuses `recall` too, and since `LAMP_MAKE_STANDING_TOLD` (#10046)
+/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -652,8 +653,9 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // `remember::recall_tool`, beside the span and `history`), so a Live
     // session has one fewer than its bound. Said here so a change on Live
     // is seen. #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells
-    // `make_skill` a standing ask past Live's 1,024 too, so Live refuses it
-    // as well: one fewer again (the product's route keeps it, `left_out`
+    // `make_skill` a standing ask past Live's 1,024 too, so with the product
+    // unit's whole environment, as for recall, Live refuses it as well (the
+    // provider worker never gets the switch): one fewer again (the product's route keeps it, `left_out`
     // above; [`a_standing_ask_told_make_skill_is_past_live_alone`]).
     let recall = format!("{} (1056 bytes described)", lamp_voice::remember::RECALL);
     let make = format!("{} (", lamp_voice::made_skill::MAKE);
@@ -690,9 +692,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
 }
 
 /// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
-/// a standing ask past Live's 1,024 bytes. On a Live drop-in (not the
-/// product's route) Live's link refuses it and never declares it: counted
-/// as Live-refused, not a product failure. The product's route keeps it
+/// a standing ask past Live's 1,024 bytes. With the product unit's whole
+/// environment, as for recall, Live's link refuses it and never declares
+/// it: counted as Live-refused, not a product failure (the provider worker,
+/// which declares a Live session, never gets the switch). The product's route keeps it
 /// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
 /// never left out.
 #[test]
