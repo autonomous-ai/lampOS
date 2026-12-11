@@ -6030,36 +6030,6 @@ pub fn serve(
         // Whether a voice can show another person to the carry's rules:
         // never while it only confirms (`voice_shows_another`).
         let shows_another = voice_shows_another(printing, files.same_voice_confirms);
-        // The name heard only in the room's sound opens nothing alone
-        // (`LAMP_NAME_SECOND_SIGN=on`, the first builder at 21:03 on
-        // #1722).
-        if std::env::var(crate::second_provider::NAME_SECOND_SIGN_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: the lamp's name heard only in the room's sound counts only with a second sign: a face turned to it, said close to it, or its words calling it (LAMP_NAME_SECOND_SIGN)"
-            );
-        }
-        // A second sign belongs to its hearing (`LAMP_NAME_SIGN_TIED=on`,
-        // #8092): `LAMP_NAME_NEAR`'s "not the name" wins, and closeness
-        // counts only while a sure hearing was said.
-        if std::env::var(crate::second_provider::NAME_SIGN_TIED_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a second sign must belong to the name's hearing: a line LAMP_NAME_NEAR ruled not the name counts it by none, and said close counts only while a hearing of {} or more was said (LAMP_NAME_SIGN_TIED)",
-                crate::attention::NEAR_SCORE
-            );
-        }
-        // A line said_to_me held is no reply to the lamp's news
-        // (`LAMP_NEWS_REPLY_HEEDS_HELD=on`, #8383).
-        if std::env::var(crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a line said_to_me held as not said to the lamp is not taken as the reply to the lamp's news (LAMP_NEWS_REPLY_HEEDS_HELD)"
-            );
-        }
         // Under a sure hearing, a face or the name in the words
         // (`LAMP_NAME_FACE_OR_WORDS=on`, #8136): the line's start, closeness
         // and a conversation going on no longer count alone.
@@ -6256,23 +6226,6 @@ pub fn serve(
                 "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, and LAMP_NAME_NEAR never puts the lamp's name in its place, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
             );
         }
-        // "Hey, Lynn. …", speech to text's "Hey Lamp", keeps a sure hearing in
-        // a busy room too (`LAMP_NAME_GREETED_STAND_IN=on`, the product
-        // owner's first rule, 25 Nov 2026).
-        if crate::second_provider::greeted_stand_in_on() {
-            eprintln!(
-                "lamp-voice second: in a busy room a sure hearing at a line's start is kept when its words open with a greeting and a word written for the lamp's name, set off (\"Hey, Lynn. …\"); \"Lynn, pass me that\" is still not the lamp's (LAMP_NAME_GREETED_STAND_IN)"
-            );
-        }
-        // "Hey, ma'am. …", speech to text's "Hey Lamp": a sure hearing at the
-        // line's start stays its second sign past a word said to a person
-        // (`LAMP_NAME_SURE_OVER_A_PERSON_WORD=on`, the product owner's first
-        // rule, 25 Nov 2026).
-        if crate::second_provider::sure_over_a_person_word_on() {
-            eprintln!(
-                "lamp-voice second: a sure hearing of the name at a line's start stays its second sign though the line's first word, set off, is said to a person (\"Hey, ma'am. …\"); an unsure one is held as before (LAMP_NAME_SURE_OVER_A_PERSON_WORD)"
-            );
-        }
         // A hearing at the line's start is no second sign of its own on a
         // line said to a person ("Ma'am, …"), and a conversation going on
         // gives back only that start (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945).
@@ -6281,15 +6234,6 @@ pub fn serve(
         {
             eprintln!(
                 "lamp-voice second: with a second sign of the lamp's name asked, a hearing at the line's start counts for nothing alone when the line's first word, set off, is said to a person, unless a conversation is going on (LAMP_NAME_SAID_TO_A_PERSON)"
-            );
-        }
-        // The name at a line's start is dated from its usual start, not
-        // its soft start's lead (`LAMP_NAME_START_USUAL=on`, #4226).
-        if std::env::var(crate::second_provider::NAME_START_USUAL_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: the lamp's name at a line's start is dated from the line's usual start, not its soft start's lead (LAMP_NAME_START_USUAL)"
             );
         }
         // A hearing of the name inside one line's sound counts for that line
@@ -6327,40 +6271,15 @@ pub fn serve(
                 }
             }));
         }
-        // The conversation's windows measured to when a line began
-        // (`LAMP_WINDOW_FROM_START=on`, #4594).
-        if std::env::var(crate::second_provider::WINDOW_FROM_START_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
+        // Inside a live back-and-forth the doubt goes to the person (#7332):
+        // a slow tool or the round after it makes one wait sound.
+        engine = engine.cueing_every_tool();
+        // With no face seen, only the conversation's own voice
+        // (`LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on`, 26 Nov 2026).
+        if crate::second_provider::no_face_follow_up_by_voice_on() {
             eprintln!(
-                "lamp-voice second: the conversation's windows are measured to when a line began, not to its judging (LAMP_WINDOW_FROM_START)"
+                "lamp-voice second: with no face seen speaking it, a line is the caller's own follow-up only in the conversation's own voice; else it is told it may be people's talk (LAMP_NO_FACE_FOLLOW_UP_BY_VOICE)"
             );
-        }
-        // Inside a live back-and-forth the doubt goes to the person
-        // (`LAMP_BUSY_FOLLOW_UP_RENEWS=on`, #7332).
-        if std::env::var(crate::second_provider::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: in a busy room the caller's own follow-up renews the call and is told it is theirs, the busy room's 15 s are measured to a line's start, a held question of the same speaker's is no one else's, and a slow tool or the round after it makes one wait sound (LAMP_BUSY_FOLLOW_UP_RENEWS)"
-            );
-            engine = engine.cueing_every_tool();
-            // A follow-up no face was seen speaking renews it too
-            // (`LAMP_BUSY_NO_FACE_RENEWS=on`, #7332).
-            if std::env::var(crate::second_provider::BUSY_NO_FACE_RENEWS_ENVIRONMENT)
-                .is_ok_and(|value| value == "on")
-            {
-                eprintln!(
-                    "lamp-voice second: in a busy room a follow-up no face was seen speaking renews the caller's call too, and is carried by it; another face seen speaking it renews nothing (LAMP_BUSY_NO_FACE_RENEWS)"
-                );
-                // With no face seen, only the conversation's own voice
-                // (`LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on`, 26 Nov 2026).
-                if crate::second_provider::no_face_follow_up_by_voice_on() {
-                    eprintln!(
-                        "lamp-voice second: with no face seen speaking it, a line is the caller's own follow-up only in the conversation's own voice; else it is told it may be people's talk (LAMP_NO_FACE_FOLLOW_UP_BY_VOICE)"
-                    );
-                }
-            }
         }
         // Held desk talk makes a busy room (`LAMP_ROOM_HELD_TALK=on`, #7332).
         if std::env::var(crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT)
@@ -10019,15 +9938,9 @@ fn confirming_by_voice(engine: Engine, heeding: &Arc<Mutex<Heeding>>, bar: f32) 
 pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -> Option<String>) {
     use crate::second_provider as second;
     let on = |name: &str| switch(name).as_deref() == Some("on");
-    if on(second::NAME_SECOND_SIGN_ENVIRONMENT) {
-        heeding.attention.ask_a_second_sign_of_the_name(true);
-    }
-    if on(second::NAME_SIGN_TIED_ENVIRONMENT) {
-        heeding.attention.tie_the_second_sign(true);
-    }
-    if on(second::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT) {
-        heeding.attention.heed_held_in_news_reply(true);
-    }
+    heeding.attention.ask_a_second_sign_of_the_name(true);
+    heeding.attention.tie_the_second_sign(true);
+    heeding.attention.heed_held_in_news_reply(true);
     if on(second::NAME_FACE_OR_WORDS_ENVIRONMENT) {
         heeding.attention.need_a_face_or_words(true);
     }
@@ -10049,18 +9962,12 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::NAME_NOT_ANOTHERS_ENVIRONMENT) {
         heeding.attention.hold_anothers_name(true);
     }
-    if on(second::NAME_GREETED_STAND_IN_ENVIRONMENT) {
-        heeding.attention.keep_greeted_stand_ins(true);
-    }
-    if on(second::NAME_SURE_OVER_A_PERSON_WORD_ENVIRONMENT) {
-        heeding.attention.keep_a_sure_start_past_a_person_word(true);
-    }
+    heeding.attention.keep_greeted_stand_ins(true);
+    heeding.attention.keep_a_sure_start_past_a_person_word(true);
     if on(second::NAME_SAID_TO_A_PERSON_ENVIRONMENT) {
         heeding.attention.hold_a_start_said_to_a_person(true);
     }
-    if on(second::NAME_START_USUAL_ENVIRONMENT) {
-        heeding.attention.date_the_start_from_the_usual_start(true);
-    }
+    heeding.attention.date_the_start_from_the_usual_start(true);
     if on(second::NAME_STAYS_ENVIRONMENT) {
         heeding.keeping_the_name_in_its_line();
     }
@@ -10070,17 +9977,11 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT) {
         heeding.attention.not_calling_on_a_repeat(true);
     }
-    if on(second::WINDOW_FROM_START_ENVIRONMENT) {
-        heeding.measuring_windows_from_start();
-    }
-    if on(second::BUSY_FOLLOW_UP_RENEWS_ENVIRONMENT) {
-        heeding.renewing_busy_follow_ups();
-        if on(second::BUSY_NO_FACE_RENEWS_ENVIRONMENT) {
-            heeding.renewing_no_face_follow_ups();
-            if on(second::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT) {
-                heeding.renewing_no_face_follow_ups_by_voice();
-            }
-        }
+    heeding.measuring_windows_from_start();
+    heeding.renewing_busy_follow_ups();
+    heeding.renewing_no_face_follow_ups();
+    if on(second::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT) {
+        heeding.renewing_no_face_follow_ups_by_voice();
     }
     if on(second::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT) {
         heeding.going_on_quiet_only_for_the_same_one();
