@@ -82,9 +82,8 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
     bytes trickle in), and is then made again at once. With no
     world there, lamp-sim tries the socket every second, and says once when the world answers.
   - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
-- Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
-  stack; the virtual lamp acts as a lamp with a developer's program driving it, `say` goes
-  to a TTS stand-in. Later: run the real voice against host audio.
+- v1 left the real `lamp-voice` out. Since: with a relay key it runs, a browser or the host its
+  microphone and speaker; with none, Phonon or a stand-in speaks `say`.
 
 ## 3. The 3D view
 Spike result (10 Nov 16:10, throwaway): lamp.glb loads in three.js (GLTFLoader) and the five
