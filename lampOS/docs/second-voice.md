@@ -10692,7 +10692,7 @@ and `words`.
 
 Every run below is 3 runs each, Mac Studio build host, deepseek-flash
 through the relay, each at the code of the commit it names; each run's
-`make_skill` words differ, so only the last measures head.
+`make_skill` words differ, so only the last measures the words at 6e2427b0d1 (on base 29bc418948); none was re-run at the rebased head.
 
 Run on 10 Dec at the code committed as 6b19d76a62:
 
@@ -10744,7 +10744,7 @@ After the make: on, 3 of 6 pass (c02 3 of 3: Welcome back named with
 "make my own instead", no call after; c01 made nothing 3 of 3, as in the
 standing count); off, none of the 6 made (each "I'll …"). That leg is 6
 tries and moves with c01's make rate: 5, 4 and 3 of 6 across the last
-three runs, while the eighth pre-review's clause scored above head's on
+three runs, while the eighth pre-review's clause scored above the 6e2427b0d1 run's on
 both totals.
 
 **After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
