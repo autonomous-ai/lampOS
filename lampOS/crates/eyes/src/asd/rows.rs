@@ -83,10 +83,10 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
         return Err("not a JPEG");
     }
     let mut at = 2;
-    // The frame's size and its height's place, and its components' sampling
-    // factors, from its SOF.
+    // From the SOF: the frame's size, its height's place, its components and
+    // their largest sampling factors across and down; nothing allocated.
     let mut frame: Option<(usize, usize, usize)> = None;
-    let mut sampling: Vec<(usize, usize)> = Vec::new();
+    let (mut components, mut most_across, mut most_down) = (0, 1, 1);
     let mut interval = 0;
     loop {
         // Fill bytes may come before a marker.
@@ -122,12 +122,12 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
                 if count == 0 || segment.len() < 6 + 3 * count {
                     return Err("a header cut short");
                 }
-                sampling = (0..count)
-                    .map(|k| {
-                        let factors = segment[7 + 3 * k];
-                        (usize::from(factors >> 4), usize::from(factors & 15))
-                    })
-                    .collect();
+                (components, most_across, most_down) = (count, 1, 1);
+                for k in 0..count {
+                    let factors = segment[7 + 3 * k];
+                    most_across = most_across.max(usize::from(factors >> 4));
+                    most_down = most_down.max(usize::from(factors & 15));
+                }
                 frame = Some((width, height, at + 5));
             }
             // Any other frame: progressive, lossless or arithmetic-coded.
@@ -139,7 +139,7 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
             }
             0xDA => {
                 let (width, height, height_at) = frame.ok_or("a scan before its frame")?;
-                if segment.first().map(|&n| usize::from(n)) != Some(sampling.len()) {
+                if segment.first().map(|&n| usize::from(n)) != Some(components) {
                     return Err("a scan without every component");
                 }
                 if width == 0 || height == 0 {
@@ -149,13 +149,10 @@ pub fn layout(jpeg: &[u8]) -> Result<Layout, &'static str> {
                     return Err("no restart interval");
                 }
                 // One component is coded block by block; more, by MCU.
-                let (mcu_width, mcu_height) = if sampling.len() == 1 {
+                let (mcu_width, mcu_height) = if components == 1 {
                     (8, 8)
                 } else {
-                    let most = |pick: fn(&(usize, usize)) -> usize| {
-                        sampling.iter().map(pick).max().unwrap_or(1).max(1)
-                    };
-                    (8 * most(|s| s.0), 8 * most(|s| s.1))
+                    (8 * most_across, 8 * most_down)
                 };
                 let mcus_across = width.div_ceil(mcu_width);
                 if !(interval.is_multiple_of(mcus_across) || mcus_across.is_multiple_of(interval)) {
@@ -200,7 +197,9 @@ fn next_ff(bytes: &[u8], from: usize) -> Option<usize> {
 /// The frame's rows `y0..y1` (pixels, `y1` past the last) cut out as a JPEG
 /// of their own into `out`, from the restart interval holding `y0` to the
 /// one holding row `y1 - 1`: the first frame row it holds
-/// ([`Layout::top`]), or why it can't be cut.
+/// ([`Layout::top`]), or why it can't be cut. `out` keeps its room from
+/// frame to frame; on an error it may hold part of the cut, so its holder
+/// zeroes it after every frame either way (`super::forget_cut`).
 pub fn cut(
     jpeg: &[u8],
     layout: &Layout,
@@ -218,11 +217,21 @@ pub fn cut(
     let rows = (last * unit).min(layout.height) - top;
     let each = layout.intervals_a_unit();
     let (i0, i1) = (first * each, (last * each).min(layout.intervals()));
+    // The cut is written as the scan is read: the header with its height
+    // changed, then each kept interval's bytes, each marker between two kept
+    // intervals numbered again from RST0. Room for the whole frame is taken
+    // first, so the buffer never moves (and leaves a copy behind) mid-frame.
+    let height = u16::try_from(rows).map_err(|_| "a frame too tall")?;
+    out.clear();
+    out.reserve(jpeg.len() + 2);
+    out.extend_from_slice(&jpeg[..layout.data_at]);
+    out[layout.height_at..layout.height_at + 2].copy_from_slice(&height.to_be_bytes());
     // The scan's intervals, each ended by its RST marker (numbered 0 to 7
     // over and over) or the last by the marker after the scan. Kept: from
-    // interval `i0` to `i1 - 1`, and the markers between them.
-    let mut start = (i0 == 0).then_some(layout.data_at);
-    let mut between = Vec::new();
+    // interval `i0` to `i1 - 1`; `from` is where the bytes not yet copied
+    // begin, once the first kept interval has begun.
+    let mut from = (i0 == 0).then_some(layout.data_at);
+    let mut renumbered = 0u8;
     let mut k = 0;
     let mut at = layout.data_at;
     let end = loop {
@@ -241,9 +250,12 @@ pub fn cut(
                     break ff;
                 }
                 if k + 1 == i0 {
-                    start = Some(ff + 2);
-                } else if k >= i0 {
-                    between.push(ff);
+                    from = Some(ff + 2);
+                } else if let Some(begun) = from {
+                    out.extend_from_slice(&jpeg[begun..=ff]);
+                    out.push(0xD0 + renumbered);
+                    renumbered = (renumbered + 1) % 8;
+                    from = Some(ff + 2);
                 }
                 k += 1;
                 at = ff + 2;
@@ -253,16 +265,8 @@ pub fn cut(
             _ => return Err("fewer restart intervals than the frame's rows"),
         }
     };
-    let start = start.ok_or("fewer restart intervals than the frame's rows")?;
-    out.clear();
-    out.extend_from_slice(&jpeg[..layout.data_at]);
-    let height = u16::try_from(rows).map_err(|_| "a frame too tall")?;
-    out[layout.height_at..layout.height_at + 2].copy_from_slice(&height.to_be_bytes());
-    let base = out.len();
-    out.extend_from_slice(&jpeg[start..end]);
-    for (n, marker) in between.iter().enumerate() {
-        out[base + (marker - start) + 1] = 0xD0 + (n % 8) as u8;
-    }
+    let begun = from.ok_or("fewer restart intervals than the frame's rows")?;
+    out.extend_from_slice(&jpeg[begun..end]);
     out.extend_from_slice(&[0xFF, 0xD9]);
     Ok(top)
 }
@@ -330,19 +334,27 @@ mod tests {
 
     #[test]
     fn the_rows_cut_out_decode_as_the_whole_frames_rows() {
-        for (width, height, interval) in [(640u16, 480u16, 40u16), (1280, 960, 80), (640, 480, 20)]
-        {
+        // The camera's sizes, two intervals a row, and a size of neither
+        // whole MCUs across nor down (the last row and column partial).
+        for (width, height, interval) in [
+            (640u16, 480u16, 40u16),
+            (1280, 960, 80),
+            (640, 480, 20),
+            (630, 477, 40),
+        ] {
             let jpeg = camera_jpeg(width, height, interval);
             let whole = decode_region(&jpeg, |_, _| None).expect("whole");
             let layout = layout(&jpeg).expect("a layout");
             let mut out = Vec::new();
+            let h = usize::from(height);
             for (y0, y1) in [
                 (0, 37),
                 (101, 333),
                 (8, 16),
-                (250, 480),
-                (479, 480),
-                (3, 480),
+                (250, h),
+                (h - 1, h),
+                (3, h),
+                (h - 9, h - 2),
             ] {
                 let top = cut(&jpeg, &layout, y0, y1, &mut out).expect("cut");
                 assert!(top <= y0 && top + layout.unit_height() > y0);
@@ -377,6 +389,59 @@ mod tests {
             ..part
         };
         same_pixels(&moved, &whole);
+    }
+
+    #[test]
+    fn a_grey_frame_cuts_at_its_block_rows() {
+        // One component: coded block by block, 8 x 8 an MCU.
+        let (width, height) = (200u16, 150u16);
+        let grey: Vec<u8> = (0..usize::from(width) * usize::from(height))
+            .map(|i| ((i * 37 + i / 200 * 11) % 251) as u8)
+            .collect();
+        let mut jpeg = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 90);
+        encoder.set_restart_interval(25);
+        encoder
+            .encode(&grey, width, height, jpeg_encoder::ColorType::Luma)
+            .expect("encodes");
+        let layout = layout(&jpeg).expect("a layout");
+        assert_eq!((layout.mcu_height, layout.mcus_across), (8, 25));
+        let whole = decode_region(&jpeg, |_, _| None).expect("whole");
+        let mut out = Vec::new();
+        let top = cut(&jpeg, &layout, 61, 140, &mut out).expect("cut");
+        assert_eq!(top, 56);
+        let part = decode_region(&out, |w, h| Some((0, 61 - top, w, (140 - top).min(h))))
+            .expect("decodes");
+        let moved = super::super::Decoded {
+            origin: (part.origin.0, part.origin.1 + top),
+            ..part
+        };
+        same_pixels(&moved, &whole);
+    }
+
+    #[test]
+    fn a_progressive_frame_is_not_cut() {
+        let rgb = vec![90u8; 64 * 48 * 3];
+        let mut jpeg = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut jpeg, 90);
+        encoder.set_progressive(true);
+        encoder.set_restart_interval(4);
+        encoder
+            .encode(&rgb, 64, 48, jpeg_encoder::ColorType::Rgb)
+            .expect("encodes");
+        assert_eq!(layout(&jpeg), Err("not a baseline frame"));
+    }
+
+    #[test]
+    fn the_cut_takes_a_frames_room_before_it_writes() {
+        // Room for the whole frame first, so the buffer never moves (and
+        // leaves a copy of rows behind) half-way through a frame.
+        let jpeg = camera_jpeg(640, 480, 40);
+        let layout = layout(&jpeg).expect("a layout");
+        let mut out = Vec::new();
+        cut(&jpeg, &layout, 200, 260, &mut out).expect("cut");
+        assert!(out.capacity() >= jpeg.len());
+        assert!(out.len() < jpeg.len() / 3);
     }
 
     #[test]

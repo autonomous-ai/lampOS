@@ -1827,6 +1827,105 @@ fn the_tight_region_holds_every_pixel_a_crop_near_its_box_reads() {
     assert_ne!(crop_of(&part, far), crop_of(&whole, far));
 }
 
+/// After its decode a frame's cut is zeroed in place: none of its rows stays
+/// in the buffer's room, a cut made, one that failed half-way, or a clear.
+#[test]
+fn a_frames_cut_is_zeroed_after_its_decode() {
+    let jpeg = camera_like_jpeg(640, 480, 40);
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 230.0,
+            x2: 330.0,
+            y2: 320.0,
+        },
+    )];
+    let shares = shares_of(&faces, 640.0, 480.0);
+    let mut cut = Vec::new();
+    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+    assert!(decoded.is_some() && why.is_none());
+    assert!(cut.iter().any(|&byte| byte != 0), "the cut holds the rows");
+    let (length, room) = (cut.len(), cut.capacity());
+    forget_cut(&mut cut);
+    assert_eq!((cut.len(), cut.capacity()), (length, room));
+    assert!(cut.iter().all(|&byte| byte == 0));
+    // A scan cut short: the cut fails part-way through the face's rows,
+    // after some were written, and they are zeroed the same.
+    let short = &jpeg[..jpeg.len() * 9 / 10];
+    let low = shares_of(
+        &[(
+            1u32,
+            FaceBox {
+                x1: 250.0,
+                y1: 300.0,
+                x2: 330.0,
+                y2: 390.0,
+            },
+        )],
+        640.0,
+        480.0,
+    );
+    let (_, why) = decode_rows_for_faces(short, &low, false, &mut cut);
+    assert_eq!(why, Some("a scan without its end"));
+    // More than the header (about 600 bytes): rows were written.
+    assert!(cut.len() > 2_000, "{}", cut.len());
+    forget_cut(&mut cut);
+    assert!(cut.iter().all(|&byte| byte == 0));
+}
+
+/// A cut libjpeg refuses (here a Huffman table it can't read, which the cut
+/// doesn't check) is decoded as without the switch, with why.
+#[test]
+fn a_cut_libjpeg_refuses_is_decoded_as_without_the_switch() {
+    let mut jpeg = camera_like_jpeg(640, 480, 40);
+    // The first DHT's first count, past any table's 256 symbols.
+    let dht = (2..jpeg.len() - 1)
+        .find(|&at| jpeg[at] == 0xFF && jpeg[at + 1] == 0xC4)
+        .expect("a DHT");
+    jpeg[dht + 5] = 0xFF;
+    let faces = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 230.0,
+            x2: 330.0,
+            y2: 320.0,
+        },
+    )];
+    let shares = shares_of(&faces, 640.0, 480.0);
+    let mut cut = Vec::new();
+    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+    assert_eq!(why, Some("libjpeg did not decode the cut"));
+    let before = decode_for_faces(&jpeg, &shares);
+    assert_eq!(
+        decoded.map(|d| (d.origin, d.bytes)),
+        before.map(|d| (d.origin, d.bytes))
+    );
+}
+
+/// `lamp-eyes-replay --asd`: `--rows` cuts the faces' region, so it is
+/// refused with `--region off` (whole frames, zune-jpeg) instead of ignored.
+#[test]
+fn the_replay_refuses_rows_without_the_region() {
+    let args: Vec<String> = [
+        "--asd", "dir", "--visual", "v", "--audio", "a", "--head", "h", "--region", "off",
+        "--rows", "on",
+    ]
+    .iter()
+    .map(|arg| (*arg).to_owned())
+    .collect();
+    let refused = super::replay::main(&args).expect_err("refused");
+    assert!(refused.contains("--rows"), "{refused}");
+    let mut wrong = args.clone();
+    wrong[11] = "sometimes".to_owned();
+    assert!(
+        super::replay::main(&wrong)
+            .expect_err("refused")
+            .contains("--rows takes")
+    );
+}
+
 /// A frame the cut can't be made for is decoded as without the switch,
 /// with why; a face at the top of the frame has nothing above to leave out.
 #[test]

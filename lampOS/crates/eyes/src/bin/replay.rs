@@ -65,7 +65,7 @@ scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay 
 smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
 zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does; --rows on cuts each
 frame to its faces' rows at its restart markers first, as LAMP_EYES_ASD_ROWS=on does, and
---rows tight to the rows of the pixels the crops read and a margin, as LAMP_EYES_ASD_ROWS=tight; --arrive-fps N
+--rows tight to the rows of the pixels the crops read and a margin, as LAMP_EYES_ASD_ROWS=tight (neither with --region off); --arrive-fps N
 leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
 each frame's timestamp by a fixed pseudo-random amount up to US either way, as a camera's are.";
 
