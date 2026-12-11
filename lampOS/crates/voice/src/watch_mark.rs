@@ -5,9 +5,10 @@
 //! nothing read the mark against the price.
 //!
 //! With [`ENVIRONMENT`] on, a spoken `make_skill` whose request carries one
-//! `$` mark is read against the price the search begun from the line's words
-//! already found (`second_provider::worker::Early`), only when that search
-//! has answered: no new search is made and the make never waits. When the
+//! `$` mark is read against the price a search of the same request already
+//! found (`second_provider::worker::Early::answered`): the one begun from the
+//! line's words once it has answered, or the model's own `web_search` that
+//! took it (Kai f18). No new search is made and the make never waits. When the
 //! mark is more than [`FAR`] times off that price either way and its other
 //! reading ("$2.20" as 220, "$220" as 2.20) is within it, the request is
 //! told that reading. A line that says its unit ("two dollars twenty",
@@ -22,7 +23,22 @@ pub const ENVIRONMENT: &str = "LAMP_WATCH_MARK_SCALE";
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
+        return on;
+    }
     std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+#[cfg(test)]
+thread_local! {
+    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// The switch for this test's thread alone.
+#[cfg(test)]
+pub fn set_on_here(on: Option<bool>) {
+    ON_HERE.with(|here| here.set(on));
 }
 
 /// How many times off the live price, either way, a mark is still taken as

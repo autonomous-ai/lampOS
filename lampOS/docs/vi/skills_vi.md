@@ -4336,15 +4336,18 @@ cả hai người viết.
   một `make_skill` nói ra có `request` chứa đúng một mốc `$` được đối chiếu,
   trước khi lần tạo hay hàng đợi đọc nó, với giá mà lần tìm kiếm bắt đầu từ
   lời nghe được đã tìm thấy (`second_provider::worker::Early::answered`:
-  chỉ câu trả lời đã về và chưa bị `web_search` lấy; không tìm kiếm mới,
-  lần tạo không bao giờ chờ), là số `$` ở giữa trong kết quả
+  lần tìm bắt đầu từ lời nghe được khi đã có kết quả, hoặc khi chính
+  `web_search` của mô hình đã lấy nó hay tự tìm câu hỏi riêng, một bản sao
+  chỉ đọc của kết quả đó (`Early::keep`, Kai f18); không tìm kiếm mới, lần
+  tạo không bao giờ chờ), là số `$` ở giữa trong kết quả
   (`watch_mark::price_in`). Mốc lệch hơn 10 lần so với giá đó theo bất kỳ
   chiều nào (`watch_mark::FAR`) mà cách đọc kia nằm trong khoảng ("$2.20"
   thành 220, "$220" 3 hoặc 4 chữ số thành 2.20) được thay bằng cách đọc đó.
   Không bao giờ đổi: lời nghe được có nói đơn vị ("two dollars twenty",
   "point", "hundred", có `$` trong lời nghe được), không có lời nghe được,
   không có giá, hai mốc. Tắt: request như mô hình viết. Kiểm thử:
-  `watch_mark::tests`.
+  `watch_mark::tests`, `second_provider::worker::watch_mark_tests` (qua
+  `run_call`, bật và tắt, có `web_search` trước lần tạo).
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ
