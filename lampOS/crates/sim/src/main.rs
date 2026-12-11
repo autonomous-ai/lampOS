@@ -947,7 +947,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 people = people.seeing(&bus, eyes, switches.seems, live)?;
                 if page_camera {
                     eprintln!(
-                        "lamp-sim: the page's camera stays on while the page is open, so the lamp can see you (the page's camera switch turns it off; the lamp then takes one person to be there)"
+                        "lamp-sim: the page's camera stays on while the page is open, so the lamp can see you (the page's camera switch turns it off; the lamp then goes by the stand-in again)"
                     );
                 }
                 eprintln!(
