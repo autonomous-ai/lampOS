@@ -1870,6 +1870,11 @@ to a provider. A late model result cannot repopulate the store after
 forgetting: its job has been removed, and apply fails as `stale`.
 
 Journal days older than `--keep-days` (default 30) expire as before.
+An exchange expires by its own day alone (#10186): linked to a row that
+expires (an older exchange a recall gave, a plan past its end day, a thing
+noticed whose source aged out), it stays, and only its link goes by the
+foreign key; nor does expiry pass through it to what was noticed in it. A
+forget still follows those links.
 Observations expire after more than 30 days without a successful search
 returning them, or when any required source expires. A read marks what it
 returns used at most once a day (#9390), and holds the mark in memory: a
