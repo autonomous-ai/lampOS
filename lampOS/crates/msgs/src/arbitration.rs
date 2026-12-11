@@ -36,6 +36,10 @@ pub struct Claim {
 impl Claim {
     /// The longest a single request may hold: a skill renews what it keeps.
     pub const MOST_US: u64 = 30_000_000;
+    /// How much older than the request a reader's `now` may be: a ring reads
+    /// its clock, then what has arrived, so a request for the whole
+    /// [`Claim::MOST_US`] sent between the two ends further ahead than that.
+    pub const READ_EARLY_US: u64 = 500_000;
 
     /// Shape only; whether it still holds is [`Claim::holds_at`].
     pub fn check(&self) -> Result<(), Invalid> {
@@ -51,12 +55,12 @@ impl Claim {
     }
 
     /// Whether it holds at `now_us` on `clock_id`, and has not asked for
-    /// longer than [`Claim::MOST_US`] from now: a request from another boot,
-    /// lapsed, or out of reach does not hold.
+    /// longer than [`Claim::MOST_US`] (and [`Claim::READ_EARLY_US`]) from now:
+    /// a request from another boot, lapsed, or out of reach does not hold.
     pub fn holds_at(&self, clock_id: &str, now_us: u64) -> bool {
         self.clock_id == clock_id
             && now_us < self.until_us
-            && self.until_us - now_us <= Self::MOST_US
+            && self.until_us - now_us <= Self::MOST_US + Self::READ_EARLY_US
     }
 }
 
@@ -488,8 +492,10 @@ mod tests {
         assert!(held.holds_at("boot-one", 9_999_999));
         assert!(!held.holds_at("boot-one", 10_000_000));
         assert!(!held.holds_at("boot-two", 5_000_000));
-        // Asked for longer than 30 s from now: out of reach, not held.
-        let far = claim(Priority::Skill, 40_000_001);
+        // The whole 30 s, read with a clock taken just before it was sent: held.
+        assert!(claim(Priority::Skill, 40_000_000).holds_at("boot-one", 9_998_000));
+        // Further ahead than that: out of reach, not held.
+        let far = claim(Priority::Skill, 40_500_001);
         assert!(!far.holds_at("boot-one", 10_000_000));
         assert!(far.holds_at("boot-one", 10_000_001));
         for wrong in ["", "x\u{7}", &"y".repeat(65)] {

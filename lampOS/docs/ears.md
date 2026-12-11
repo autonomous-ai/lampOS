@@ -296,8 +296,7 @@ writes nothing; any gap, mute, epoch or fence change, overflow or age past
 holds authority and the result is under 2 s old. The retention, timing and
 measurements are in [sound-events.md](sound-events.md), "The publisher
 behind LAMP_EARS_CLASSES". Guard mode's watch reads the topic
-(`skills/src/watch.rs`, arrivals by sound only with `LAMP_GUARD_SOUNDS=on`,
-which no unit sets), and so does the control door's watch
+(`skills/src/watch.rs`, arrivals by sound), and so does the control door's watch
 (`control/src/watch.rs`).
 
 ## Body sounds of the person near the lamp (#7685)

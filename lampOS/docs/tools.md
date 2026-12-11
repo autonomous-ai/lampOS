@@ -289,8 +289,7 @@ and none of the skills' own (`crate::use_skill`):
   room from the thread as it keeps the room for what it can't do right now;
   the cascade (`LAMP_VOICE_ROUTE=second`) tells it in each turn's system
   message.
-- **`when` lines** (#6218, `LAMP_USE_SKILL_SUMMARY=on` on lamp-skills, off
-  unless set). With the switch, the tools file gives a `when` beside its tools
+- **`when` lines** (#6218). The tools file gives a `when` beside its tools
   (`lamp_skills::tools_file`): by tool, a line of at most 200 bytes. It comes
   from `SKILL.md`'s `when:`, a `[stop]`'s `when`, or `stay_plugged_in`'s own
   line, and says when to call the skill and when not. It also keeps what the

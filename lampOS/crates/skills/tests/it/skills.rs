@@ -2623,7 +2623,7 @@ fn sitting(from: u64, to: u64, away: &[u64]) -> Vec<(u64, &'static str, &'static
 }
 
 /// #3709: a yawn in the sitting brings Stretch break forward, from 50
-/// minutes to 30, with `LAMP_YAWN_SOONER=on`; still once a sitting. Off,
+/// minutes to 30; still once a sitting. Unset,
 /// or with no yawn, it is as before.
 #[test]
 fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
@@ -2664,15 +2664,12 @@ fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
         )
     };
     let (none, one) = (at_desk(0), at_desk(1));
-    let runs = |sooner: bool, yawned: &str| {
+    let runs = |yawned: &str| {
         let mut messages = vec![(0, "voice/state", r#"{"state":"resting"}"#)];
         messages.extend(sitting(0, 3300, &[]));
         messages.push((600, "room/activity", yawned));
         messages.sort_by_key(|message| message.0);
         let mut engine = Engine::new(vec![load(&skill).unwrap()], true);
-        if sooner {
-            engine = engine.sooner();
-        }
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             if !engine
@@ -2684,9 +2681,8 @@ fn a_yawn_in_the_sitting_brings_the_stretch_forward_once() {
         }
         at
     };
-    assert_eq!(runs(true, &one), [1800], "brought forward, once");
-    assert_eq!(runs(true, &none), [3000], "no yawn: as before");
-    assert_eq!(runs(false, &one), [3000], "the switch off: as before");
+    assert_eq!(runs(&one), [1800], "brought forward, once");
+    assert_eq!(runs(&none), [3000], "no yawn: as before");
     // Its line and its for are checked when it loads.
     for (sooner, why) in [
         (
@@ -2770,7 +2766,7 @@ fn a_list_of_sooners_brings_the_trigger_to_the_shortest_holding() {
             format!(r#"{{"tired_seen":{}}}"#, u32::from(tired_seen)),
         ));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![load(skill).unwrap()], true).sooner();
+        let mut engine = Engine::new(vec![load(skill).unwrap()], true);
         let _yes = seen_more_yes(&mut engine, &["stretch-break"]);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
@@ -2872,9 +2868,8 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
         &with(&condition, all),
     ))
     .unwrap();
-    let runs = |on: bool, sitting_s: u32, drank_seen: u32, ate_seen: u32| {
-        let engine = Engine::new(vec![skill.clone()], true);
-        let mut engine = if on { engine.sooner() } else { engine };
+    let runs = |sitting_s: u32, drank_seen: u32, ate_seen: u32| {
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -2892,19 +2887,17 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
             .tool("break_now", &serde_json::json!({}), 3_000_000)
             .is_ok()
     };
-    assert!(!runs(true, 4000, 0, 0), "none holding: its own 7199");
-    assert!(runs(true, 7200, 0, 0), "past its own above");
-    assert!(runs(true, 4000, 2, 0), "two drinks: lowered to 3599");
-    assert!(!runs(true, 3500, 2, 0), "lowered, not gone");
-    assert!(!runs(true, 4000, 1, 0), "one drink is not above 1");
-    assert!(runs(true, 5400, 0, 1), "a meal alone: 5399");
-    assert!(!runs(true, 4000, 0, 1), "a meal alone: 5399");
-    assert!(runs(true, 4000, 2, 1), "both: the lowest");
-    assert!(!runs(false, 4000, 2, 1), "switch off: its own above");
-    assert!(runs(false, 7200, 2, 1), "switch off: its own above");
+    assert!(!runs(4000, 0, 0), "none holding: its own 7199");
+    assert!(runs(7200, 0, 0), "past its own above");
+    assert!(runs(4000, 2, 0), "two drinks: lowered to 3599");
+    assert!(!runs(3500, 2, 0), "lowered, not gone");
+    assert!(!runs(4000, 1, 0), "one drink is not above 1");
+    assert!(runs(5400, 0, 1), "a meal alone: 5399");
+    assert!(!runs(4000, 0, 1), "a meal alone: 5399");
+    assert!(runs(4000, 2, 1), "both: the lowest");
 
     // The journal: once lowered, nothing on the same, once back.
-    let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+    let mut engine = Engine::new(vec![skill.clone()], true);
     let _yes = seen_more_yes(&mut engine, &["comfort"]);
     engine.observe("room/activity", 0, br#"{"sitting_s":100}"#, None);
     assert!(engine.take_dropped().is_empty());
@@ -2938,11 +2931,6 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
         engine.take_dropped(),
         ["comfort while room/activity sitting_s above 7199 again, from 3599: no sooner holds"]
     );
-    // Off: no line.
-    let mut off = Engine::new(vec![skill.clone()], true);
-    let _off_yes = seen_more_yes(&mut off, &["comfort"]);
-    off.observe("humans/doing_more", 1_000_000, br#"{"drank_seen":2}"#, None);
-    assert!(off.take_dropped().is_empty());
 
     // One table is a list of that one table.
     let single = load(&skill_with(
@@ -2958,7 +2946,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
     ))
     .unwrap();
     let allowed = |skill: &lamp_skills::Skill, drank_seen: u32| {
-        let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
             "humans/doing_more",
@@ -3067,7 +3055,7 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
         );
         messages.push((600, "room/activity", yawned.into()));
         messages.sort_by_key(|message| message.0);
-        let mut engine = Engine::new(vec![skill.clone()], true).sooner();
+        let mut engine = Engine::new(vec![skill.clone()], true);
         let mut at = Vec::new();
         for (when, topic, payload) in &messages {
             let lasting = (*topic == "humans/doing").then_some(90_000);
@@ -12255,7 +12243,7 @@ fn the_program_forgets_a_snooze_at_a_restart() {
     );
 }
 
-/// Guard mode's words for the model (#2827): with `LAMP_GUARD_WORDS_V2`
+/// Guard mode's words for the model (#2827)
 /// on, `keep_watch` is described off first, a return said in "keep an eye"
 /// words among the offs; off, its description and choice are its
 /// `SKILL.md`'s and `skill.toml`'s byte for byte. Only guard mode's tool
@@ -12274,24 +12262,7 @@ fn guard_modes_new_words_come_only_with_their_switch() {
             .cloned()
             .unwrap()
     };
-    let old = lamp_skills::tools_file_with(&skills, false, false);
-    assert_eq!(
-        old,
-        lamp_skills::tools_file_with_requested_audio(&skills, false)
-    );
-    let tool = find(&old, "keep_watch");
-    let skill_md = fs::read_to_string(skills_root().join("guard-mode/SKILL.md")).unwrap();
-    let described = skill_md
-        .lines()
-        .find_map(|line| line.strip_prefix("description: "))
-        .unwrap();
-    assert_eq!(tool["description"], described);
-    assert_eq!(
-        tool["parameters"]["properties"]["turn"]["description"],
-        "on: the person at the lamp asked you out loud to keep an eye on things while they're out; off: they asked you to stop, or said they're back"
-    );
-
-    let new = lamp_skills::tools_file_with(&skills, false, true);
+    let new = lamp_skills::tools_file_with_requested_audio(&skills, false);
     let tool = find(&new, "keep_watch");
     assert_eq!(
         tool["description"],
@@ -12327,28 +12298,6 @@ fn guard_modes_new_words_come_only_with_their_switch() {
     );
     assert!(lamp_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
     assert!(lamp_skills::watch::WORDS_V2_TURN.len() <= 256);
-    // Every other tool is as it was.
-    let others = |file: &serde_json::Value| {
-        file["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|tool| tool["name"] != "keep_watch")
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    assert!(!others(&old).is_empty());
-    assert_eq!(others(&old), others(&new));
-    assert_eq!(
-        old["tools"].as_array().unwrap().len(),
-        new["tools"].as_array().unwrap().len()
-    );
-
-    assert!(lamp_skills::watch::words_v2(Some("on")));
-    for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-        assert!(!lamp_skills::watch::words_v2(value));
-    }
-    assert_eq!(lamp_skills::watch::WORDS_ENVIRONMENT, "LAMP_GUARD_WORDS_V2");
 }
 
 /// Guard mode is a watch (#1685): turned on only by its tool, never by a
@@ -14916,10 +14865,10 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
             .ends_with("; just_drank: they say they already had a drink (water, tea, anything), not a question or plan (\"not yet\", \"later\"): no water nudge for 30 minutes, the others as before"),
         "{how}"
     );
-    // With LAMP_USE_SKILL_SUMMARY on the model sees the shared `when`
+    // The model sees the shared `when`
     // first, so it names a drink too (the reviewer's P2 on #7753), in every
     // wellbeing skill alike, whichever is first in folder order.
-    let summary = lamp_skills::tools_file_summary(&skills, false, false, true);
+    let summary = lamp_skills::tools_file_with_requested_audio(&skills, false);
     let when = summary["when"]["wellbeing_nudges"].as_str().unwrap();
     assert!(when.contains("or told they just had a drink"), "{when}");
     for skill in &skills {
@@ -18218,13 +18167,12 @@ light = { colour = "warm" }
     }
 }
 
-/// The `when` lines (#6218, `LAMP_USE_SKILL_SUMMARY`): off, the tools file
-/// is as before, with no `when`; on, it maps exactly the tools that have
+/// The `when` lines (#6218): the tools file maps exactly the tools that have
 /// one, a skill's, the wellbeing skills' `[stop]` function's and
 /// `stay_plugged_in`'s.
 #[test]
-fn the_when_lines_come_only_with_the_summary_switch() {
-    use lamp_skills::{WHEN_MOST_BYTES, tools_file_summary, tools_file_with, unplug};
+fn the_when_lines_map_exactly_the_tools_that_have_one() {
+    use lamp_skills::{WHEN_MOST_BYTES, tools_file_with_requested_audio, unplug};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     // A comfort break ships off and `load_all` leaves it out; the water
@@ -18239,13 +18187,7 @@ fn the_when_lines_come_only_with_the_summary_switch() {
     );
     let (loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
-    let off = tools_file_summary(&loaded, false, false, false);
-    assert_eq!(off, tools_file_with(&loaded, false, false));
-    assert!(off.get("when").is_none(), "{off}");
-    let on = tools_file_summary(&loaded, false, false, true);
-    let mut without = on.clone();
-    without.as_object_mut().unwrap().remove("when");
-    assert_eq!(without, off, "on adds the when lines only");
+    let on = tools_file_with_requested_audio(&loaded, false);
     let when = on["when"].as_object().unwrap();
     let names: Vec<&str> = when.keys().map(String::as_str).collect();
     assert_eq!(
@@ -18271,7 +18213,7 @@ fn the_when_lines_come_only_with_the_summary_switch() {
     // A skill with no when loads as before, and adds no when.
     let wave = loaded.iter().find(|skill| skill.name == "a-wave").unwrap();
     assert_eq!(wave.when, None);
-    let alone = tools_file_summary(std::slice::from_ref(wave), false, false, true);
+    let alone = tools_file_with_requested_audio(std::slice::from_ref(wave), false);
     assert!(alone.get("when").is_none(), "{alone}");
 }
 

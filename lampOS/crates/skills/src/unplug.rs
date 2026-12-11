@@ -21,13 +21,12 @@ pub const READ_TOPICS: [&str; 5] = [
 /// The second reserved tool of `prepare-unplug`: "never mind". It is
 /// declared whenever the skill is loaded and refused with no latch in force.
 pub const STAY_TOOL: &str = "stay_plugged_in";
-/// `stay_plugged_in`'s when, in short, with `LAMP_USE_SKILL_SUMMARY` on
+/// `stay_plugged_in`'s when, in short
 /// (#6218): at most `WHEN_MOST_BYTES`, its say-nothing rule kept.
 pub const STAY_WHEN: &str = "Only after unplug preparation began and they say they won't unplug you after all (never mind, stay on). Say nothing yourself; the lamp says it will stay.";
 const STAY_DESCRIPTION: &str = "Call only when, after you began preparing to be unplugged, the person says they will not unplug you after all (for example: never mind, don't unplug, I'm not unplugging you, stay on). The lamp says it will stay, then stands up again by itself. Do not say anything yourself.";
 /// Unbroken minutes Ready, with Skills still up, before the lamp gets back up.
-pub const STAY_ENVIRONMENT: &str = "LAMP_UNPLUG_STAY_MIN";
-const STAY_DEFAULT_MIN: u64 = 10;
+pub const STAY_MIN: u64 = 10;
 /// Setup's change helper socket (`/run/lampos-setup-change/change.sock` in
 /// the product, #5763's P1). Set, a confirmed fold turns the lamp off through
 /// the helper, as the app's Turn off does (shutdown.md): a running lamp,
@@ -162,14 +161,6 @@ pub fn cancel(bus: &Bus, request: &str, now: u64) -> io::Result<()> {
             },
         )?;
     Ok(())
-}
-
-/// `LAMP_UNPLUG_STAY_MIN`, whole minutes over zero; 10 otherwise.
-pub fn stay_minutes(value: Option<&str>) -> u64 {
-    value
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|minutes| *minutes > 0)
-        .unwrap_or(STAY_DEFAULT_MIN)
 }
 
 pub fn read(bus: &Bus, request: &str, since: u64, now: u64) -> io::Result<Progress> {
@@ -399,14 +390,6 @@ mod tests {
         );
         state("ready", "r1", now);
         assert_eq!(may_stay(&bus, now, true).unwrap(), "r1");
-    }
-
-    #[test]
-    fn stay_minutes_default_to_ten() {
-        assert_eq!(stay_minutes(None), 10);
-        assert_eq!(stay_minutes(Some("0")), 10);
-        assert_eq!(stay_minutes(Some("ten")), 10);
-        assert_eq!(stay_minutes(Some("1")), 1);
     }
 
     #[test]
