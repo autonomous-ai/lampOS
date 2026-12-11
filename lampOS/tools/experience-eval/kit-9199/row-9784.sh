@@ -96,11 +96,12 @@ case ${AB_ARM:-9861} in
     AB_B=( "lamp-voice 721fa1556f706b6c994099b47958a2b0f75992326fdd2275a5931a5eb31e31d1 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
   # 10141s (11 Dec, the Lead 12:2x: Nova can't reach 19145): #10141's two code commits on stable 19565's source
   # (7b772caa08, which holds #10141's base), branch seventh/test-10141-on-19565; same switches as 10141. Runs on an
-  # installed 19565 with no drop. #10141's ROW: scene B's O1s; run with SCENES=B.
-  10141s) AB_PR=10141 AB_HEAD=18076c0439c41e7c315fa7bd55dcb38ff68e95e5 AB_BUILD=19565
-    AB_RUN=48719829649 AB_ART_ID=16490373073
-    ART_PIN=d9c83d30ed1d01d999f6dd7d9e103cabdc7c53d593cfaac765152bb206ece23b
-    AB_B=( "lamp-voice 8211d6b49fb108c3d56ddc59c7c2222cc0a550e9a2aaeb8f263b019f3b101c84 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  # installed 19565 with no drop. #10141's ROW: scene B's O1s; run with SCENES=B. Re-pinned 11 Dec 15:1x to #10141's
+  # 5b851f5605 (05c3a89d63): the held call's carry set at the hold (Nova 13:05: a question begun in the wait found none).
+  10141s) AB_PR=10141 AB_HEAD=05c3a89d63266ea666119a7f957bea3b956bb1ed AB_BUILD=19565
+    AB_RUN=48735887392 AB_ART_ID=16497033165
+    ART_PIN=32b1e7a9fedcf0596ba6186a064dd0f7c0a3d1c6f1c0e8d958c18dec3c5c886e
+    AB_B=( "lamp-voice efc18c3b5a12dd6fb4e5e6bab11e76b354c29f0ef3f78c045e6a9681db9e23be LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
   *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
 # Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s: 19565), so a B arm on any other
