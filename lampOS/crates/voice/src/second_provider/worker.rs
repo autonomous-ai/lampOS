@@ -3693,10 +3693,10 @@ pub fn serve(
             crate::made_skill::MAKE,
             crate::tools::make_skill_asked::ENVIRONMENT
         );
-        // A standing trigger ask is read as one too (#10046).
+        // A phrase trigger ask is read as one too (#10046).
         if crate::tools::make_skill_asked::trigger_on() {
             eprintln!(
-                "lamp-voice second: a line that opens with a standing trigger (\"when I say X, …\", \"every morning, …\") must call {} in its first round ({})",
+                "lamp-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
                 crate::made_skill::MAKE,
                 crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
             );

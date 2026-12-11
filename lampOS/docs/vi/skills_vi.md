@@ -889,29 +889,37 @@ sau:
      trước yêu cầu ghi nhớ, yêu cầu hẹn giờ và yêu cầu kỹ năng. Lúc khởi
      động nói một lần: "a line that plainly asks the lamp to make a skill
      must call make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
-   - **Một yêu cầu kích hoạt thường trực cũng bị ép gọi**
-     (`LAMP_STANDING_MAKE_ASKED=on`, tắt, không có trong unit sản
-     phẩm nào; #10046): trên Jade ngày 11/12, s13 của kit-10046, "When I
-     say urgent, read urgent emails.", nghe đủ, lại gọi `remember` dù đã có
-     câu "never for such an ask" của `LAMP_MAKE_STANDING_TOLD`, và vòng 1
-     ghi `make_ask=n forced=none`. Khi bật công tắc, lệnh ép ở trên còn đọc,
-     từ lời nghe được, một dòng một câu, không phải câu hỏi, mở đầu bằng một
-     điều kiện thường trực ngăn bằng dấu phẩy rồi một mệnh lệnh
+   - **Một yêu cầu kích hoạt bằng cụm từ cũng bị ép gọi**
+     (`LAMP_STANDING_MAKE_ASKED=on`, tắt, không có trong unit sản phẩm
+     nào; #10046): s13 của kit-10046c-jade trên lamp-361f ngày 11/12, "When
+     I say urgent, read urgent emails." nghe đủ ở hai lần thử, gọi
+     `make_skill` ở lần 14 và `remember` ở lần 29 (vòng 1 ghi `make_ask=n
+     forced=none`). Khi bật công tắc, lệnh ép ở trên còn đọc, từ lời nghe
+     được, một dòng một câu, không phải câu hỏi, mở đầu bằng một cụm từ kích
+     hoạt ngăn bằng dấu phẩy rồi một hành động của đèn
      (`make_skill_asked::asks_standing`): "when (whenever, if) I say X,
-     <act>", "every <time>, <act>", "at <time> every (each) <day>, <act>".
-     Câu hỏi ("when I say X, what happens?"), phần hành động mở đầu bằng
-     đại từ, từ để hỏi hay mạo từ (thì quá khứ, một câu kể), một giờ chỉ một
-     lần ("at noon, tell me …"), không có dấu phẩy, một mở đầu theo giờ mà
-     hành động là nhắc việc ("remind me to …"), một từ `DOUBT` ngoài cụm từ
-     được nói, một lời rút lại và một câu thứ hai được hỏi như trước. Nó chỉ
-     có tác dụng nơi `LAMP_MAKE_SKILL_ASKED` có tác dụng.
+     <act>", hoặc "when I say, X, <act>", sau một lời chào trong mệnh đề
+     riêng hoặc tên đèn. Câu hỏi, hành động mở đầu bằng đại từ, từ để hỏi
+     hay mạo từ, lời để nói lại hay một cách trả lời ("say", "reply", "call
+     me", "remember", "keep", "be": `ANSWERS`, việc của keep rule hay nhắc
+     việc; "tell me" trước một lời chào, một lời khen, một người hay "to":
+     `TOLD_BACK`, còn "tell me US gas prices" là lấy dữ liệu), một
+     từ `DOUBT` hay lời rút lại trong hành động, một câu thứ hai và một dòng
+     nghe được không có dấu phẩy được hỏi như trước. Yêu cầu theo giờ
+     ("every morning, …") không bao giờ được đọc ở đây. Journal không giữ
+     lời nghe được, nên việc speech to text có đặt dấu phẩy đó hay không
+     chưa được kiểm chứng; một dòng nghe được không có dấu phẩy thì không bị
+     ép. Nó chỉ có tác dụng nơi `LAMP_MAKE_SKILL_ASKED` có tác dụng. Dòng
+     của vòng 1 kết thúc bằng `standing=y` hoặc `n` cho mọi dòng, dù công
+     tắc bật hay tắt.
    - **Vòng 1 ghi nó bị ép gọi hàm nào** (#8022 case 2: trên lamp-52e6
      ngày 20/11 một yêu cầu tạo kỹ năng 23 từ đi vào `start_agent_task` cả
      hai lần, và journal không cho biết lệnh ép có chạy hay không). Mỗi vòng
      1 mà chat được hỏi (không phải kỹ năng được code gọi theo tên, không
      phải dòng trích dẫn) ghi, trên đúng các message nó được hỏi:
      `lamp-voice second: request N: round 1: task_offered=y make_offered=y
-     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name`.
+     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
+     standing=n`.
      `task_offered` và
      `make_offered` là `start_agent_task` và `make_skill` có được đưa hay
      không; `forced` là hàm mà `tool_choice` chỉ tên (`none` nếu không có);

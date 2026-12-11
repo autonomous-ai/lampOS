@@ -4644,28 +4644,36 @@ gone ([switches.md](switches.md)). What happens:
      before a keep ask, a schedule ask and a skill ask. The start says it
      once: "a line that plainly asks the lamp to make a skill must call
      make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
-   - **A standing trigger ask is forced too** (`LAMP_STANDING_MAKE_ASKED=on`,
-     off, in no product unit; #10046): on Jade on 11 Dec kit-10046's s13,
-     "When I say urgent, read urgent emails.", heard whole, called
-     `remember` even with `LAMP_MAKE_STANDING_TOLD`'s "never for such an
-     ask", and round 1 said `make_ask=n forced=none`. With the switch, the
-     force above also reads, from the heard words, a one-sentence line with
-     no question that opens with a standing trigger set off by a comma and
-     then a command (`make_skill_asked::asks_standing`): "when (whenever,
-     if) I say X, <act>", "every <time>, <act>", "at <time> every (each)
-     <day>, <act>". A question ("when I say X, what happens?"), an act that
-     opens with a pronoun, a question word or an article (the past, a
-     statement), a one-off time ("at noon, tell me …"), no comma, a clock
-     opening whose act is a reminder ("remind me to …"), a `DOUBT` word
-     outside the phrase said, a take-back and a second sentence are asked
-     as before. It acts only where `LAMP_MAKE_SKILL_ASKED` does.
+   - **A phrase trigger ask is forced too** (`LAMP_STANDING_MAKE_ASKED=on`,
+     off, in no product unit; #10046): kit-10046c-jade's s13 on lamp-361f
+     on 11 Dec, "When I say urgent, read urgent emails." heard whole on two
+     tries, called `make_skill` on try 14 and `remember` on try 29 (round 1
+     `make_ask=n forced=none`). With the switch, the force above also reads,
+     from the heard words, a one-sentence line with no question that opens
+     with a phrase trigger set off by a comma and then a lamp act
+     (`make_skill_asked::asks_standing`): "when (whenever, if) I say X,
+     <act>", or "when I say, X, <act>", past a greeting in its own clause
+     or the lamp's name. A question, an act that opens with a pronoun, a
+     question word or an article, words to say back or a way to answer
+     ("say", "reply", "call me", "remember", "keep", "be": `ANSWERS`, a
+     keep rule's or a reminder's; "tell me" before a greeting, a kind word,
+     a person or "to": `TOLD_BACK`, while "tell me US gas prices" is a
+     fetch), a
+     `DOUBT` word or a take-back in the act, a second sentence and a line
+     heard with no comma are asked as before. Clock asks ("every morning,
+     …") are never read here. The journal does not keep the heard words,
+     so whether speech to text sets that comma off is unverified; a line
+     heard without one is not forced. It acts only where
+     `LAMP_MAKE_SKILL_ASKED` does. Round 1's line ends `standing=y` or `n`
+     for every line, with the switch on or off.
    - **Round 1 says what it was forced to call** (#8022 case 2: on
      lamp-52e6 on 20 Nov a 23-word make ask went to `start_agent_task`
      twice of two, and nothing in the journal said whether the force had
      fired). Every round 1 the chat is asked (not a skill called in code by
      its name, not a quoted line) says, on the messages it is asked:
      `lamp-voice second: request N: round 1: task_offered=y make_offered=y
-     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name`.
+     forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name
+     standing=n`.
      `task_offered` and
      `make_offered` are whether `start_agent_task` and `make_skill` were
      given; `forced` the function its `tool_choice` named (`none` for
