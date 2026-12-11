@@ -11760,8 +11760,51 @@ pub(crate) fn set_recall_stem_for_test(on: bool) {
 /// byte as before. Read once.
 pub const LOOKUP_FOCUS_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_FOCUS";
 static LOOKUP_FOCUS_SWITCH: OnceLock<bool> = OnceLock::new();
-/// The told lines a turn may get with [`LOOKUP_FOCUS_ENVIRONMENT`].
+/// The told lines a turn may get with [`LOOKUP_FOCUS_ENVIRONMENT`], unless
+/// [`TOLD_MOST_ENVIRONMENT`] sets it ([`told_most`]).
 pub const FOCUS_JOURNAL: usize = 6;
+/// The told lines a turn may get with [`LOOKUP_FOCUS_ENVIRONMENT`] (#9674):
+/// a whole number, 1 through [`HITS_PLACES_ASKED`]; unset, not a number or
+/// out of that range, [`FOCUS_JOURNAL`]. Theirs and the room's share it, as
+/// they share [`FOCUS_JOURNAL`]; the search asks as many places as before,
+/// so a line it ranked 7th or 8th is told; the room's search, asked
+/// whenever their lines leave a place free, is asked on more turns, and its
+/// lines (with its guards) can take the extra places. On art 1208m's 16 owners
+/// (memory-builder's offline bench, 11 Dec) the asked line was told in 249
+/// of 317 owner asks at 8 against 236 at 6, none told at 6 lost. Read once.
+pub const TOLD_MOST_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MOST";
+static TOLD_MOST_SET: OnceLock<usize> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_MOST_ENVIRONMENT`]'s value for one test's own thread.
+    static TOLD_MOST_FOR_TEST: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// The told lines a turn may get with [`LOOKUP_FOCUS_ENVIRONMENT`]:
+/// [`TOLD_MOST_ENVIRONMENT`], read once, else [`FOCUS_JOURNAL`].
+pub fn told_most() -> usize {
+    #[cfg(test)]
+    if let Some(most) = TOLD_MOST_FOR_TEST.with(std::cell::Cell::get) {
+        return most;
+    }
+    *TOLD_MOST_SET
+        .get_or_init(|| told_most_from(std::env::var(TOLD_MOST_ENVIRONMENT).ok().as_deref()))
+}
+
+/// [`TOLD_MOST_ENVIRONMENT`]'s value as a cap.
+fn told_most_from(value: Option<&str>) -> usize {
+    value
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|most| (1..=HITS_PLACES_ASKED).contains(most))
+        .unwrap_or(FOCUS_JOURNAL)
+}
+
+/// [`told_most`] as [`TOLD_MOST_ENVIRONMENT`] set to `value`, for the
+/// calling test's thread alone; `None`, as unset.
+#[cfg(test)]
+pub(crate) fn set_told_most_for_test(value: Option<&str>) {
+    TOLD_MOST_FOR_TEST.with(|cell| cell.set(value.map(|value| told_most_from(Some(value)))));
+}
 /// Words a question is asked with, never what it is about: the call and
 /// recall verbs, in [`hit_words`]' form.
 const ASK_WORDS: &[&str] = &[
@@ -12452,7 +12495,7 @@ fn hits_with_journal_told(
         .as_deref()
         .filter(|words| !words.is_empty())
         .unwrap_or(heard);
-    let most = if focus { FOCUS_JOURNAL } else { HITS_JOURNAL };
+    let most = if focus { told_most() } else { HITS_JOURNAL };
     // About today: a plan for it was told the day before as "tomorrow".
     let query = if focus && about_today(heard) {
         format!("{asked} tomorrow")
@@ -35337,6 +35380,81 @@ mod tests {
             told("told-meaning-on", true),
             [6, 1, 2, 3, 4, 5],
             "all five sharing, the marked line in the sixth place"
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_MOST` (#9674): a whole number 1 through 20, else
+    /// the focus cap of 6.
+    #[test]
+    fn told_most_reads_one_through_twenty_else_six() {
+        for (value, most) in [
+            (None, FOCUS_JOURNAL),
+            (Some("8"), 8),
+            (Some("1"), 1),
+            (Some("20"), 20),
+            (Some("0"), FOCUS_JOURNAL),
+            (Some("21"), FOCUS_JOURNAL),
+            (Some("eight"), FOCUS_JOURNAL),
+            (Some(" 8"), FOCUS_JOURNAL),
+        ] {
+            assert_eq!(told_most_from(value), most, "{value:?}");
+        }
+        assert_eq!(FOCUS_JOURNAL, 6);
+    }
+
+    /// `LAMP_MEMORY_TOLD_MOST=8` with `LAMP_MEMORY_LOOKUP_FOCUS` (#9674): a
+    /// turn tells their 7th line, and the room's search fills the 8th place
+    /// they leave; unset, the cap of 6 as before, and no room's search.
+    #[test]
+    fn told_most_tells_eight_lines_theirs_then_the_rooms() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = |request: &Value| {
+            let line = |id: u64, heard: &str| json!({"id":id,"kind":"exchange","at_unix_ms":NOW,"heard":heard,"said":"Okay."});
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) => json!({"ok":true,"entries":[
+                    line(1, "The wedding is in June"),
+                    line(2, "Our wedding song is old"),
+                    line(3, "The wedding cake is lemon"),
+                    line(4, "The wedding band plays jazz"),
+                    line(5, "The wedding venue is lovely"),
+                    line(6, "The wedding dress is blue"),
+                    line(7, "The wedding guests stay two nights")
+                ]}),
+                _ => json!({"ok":true,"entries":[
+                    line(21, "Their wedding photos came"),
+                    line(22, "A wedding card for them")
+                ]}),
+            }
+        };
+        let told = |name: &str, most: Option<&str>, requests: usize| {
+            let (socket, served) = memory_within(name, requests, answer);
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_most_for_test(most);
+            let (_, journal, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "what did I say about the wedding?",
+                NOW,
+                None,
+                &[11],
+                Some(&[30]),
+            );
+            set_told_most_for_test(None);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let asked = served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            assert_eq!(asked.len(), requests, "{name}");
+            assert_eq!(journal.told, ids.journal.len(), "{name}");
+            ids.journal
+        };
+        assert_eq!(told("told-most-unset", None, 2), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(
+            told("told-most-8", Some("8"), 3),
+            [1, 2, 3, 4, 5, 6, 7, 21],
+            "their seven, then the room's first"
         );
     }
 

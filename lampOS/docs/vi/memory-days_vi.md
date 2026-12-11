@@ -2549,7 +2549,7 @@ và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu
 đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
 với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
 «last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+rồi kể tối đa 6 dòng (giới hạn kể: `LAMP_MEMORY_TOLD_MOST`, 8 trong sản phẩm, #9674), mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
 ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
 nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
@@ -2568,7 +2568,8 @@ không dòng nào của những ngày trước đó trong khoảng. Tắt thì n
 
 Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
 sản phẩm `lamp-voice.service` nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
-các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
+các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức
+(giới hạn kể: `LAMP_MEMORY_TOLD_MOST` đặt nó, 8 trong sản phẩm, #9674); một
 điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
 trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
 trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
