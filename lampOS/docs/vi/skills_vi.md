@@ -889,6 +889,22 @@ sau:
      trước yêu cầu ghi nhớ, yêu cầu hẹn giờ và yêu cầu kỹ năng. Lúc khởi
      động nói một lần: "a line that plainly asks the lamp to make a skill
      must call make_skill in its first round (LAMP_MAKE_SKILL_ASKED)".
+   - **Một yêu cầu kích hoạt thường trực cũng bị ép gọi**
+     (`LAMP_STANDING_MAKE_ASKED=on`, tắt, không có trong unit sản
+     phẩm nào; #10046): trên Jade ngày 11/12, s13 của kit-10046, "When I
+     say urgent, read urgent emails.", nghe đủ, lại gọi `remember` dù đã có
+     câu "never for such an ask" của `LAMP_MAKE_STANDING_TOLD`, và vòng 1
+     ghi `make_ask=n forced=none`. Khi bật công tắc, lệnh ép ở trên còn đọc,
+     từ lời nghe được, một dòng một câu, không phải câu hỏi, mở đầu bằng một
+     điều kiện thường trực ngăn bằng dấu phẩy rồi một mệnh lệnh
+     (`make_skill_asked::asks_standing`): "when (whenever, if) I say X,
+     <act>", "every <time>, <act>", "at <time> every (each) <day>, <act>".
+     Câu hỏi ("when I say X, what happens?"), phần hành động mở đầu bằng
+     đại từ, từ để hỏi hay mạo từ (thì quá khứ, một câu kể), một giờ chỉ một
+     lần ("at noon, tell me …"), không có dấu phẩy, một mở đầu theo giờ mà
+     hành động là nhắc việc ("remind me to …"), một từ `DOUBT` ngoài cụm từ
+     được nói, một lời rút lại và một câu thứ hai được hỏi như trước. Nó chỉ
+     có tác dụng nơi `LAMP_MAKE_SKILL_ASKED` có tác dụng.
    - **Vòng 1 ghi nó bị ép gọi hàm nào** (#8022 case 2: trên lamp-52e6
      ngày 20/11 một yêu cầu tạo kỹ năng 23 từ đi vào `start_agent_task` cả
      hai lần, và journal không cho biết lệnh ép có chạy hay không). Mỗi vòng
