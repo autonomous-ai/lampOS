@@ -268,17 +268,18 @@ impl Days {
     /// `about_me` (#9774, the voice's `LAMP_MEMORY_ABOUT_ME_TOLD`): a known
     /// person's own current summary ([`Self::summary`]'s, or null) and up to
     /// [`ABOUT_ME_LINES`] of their own kept things, preferences and profile
-    /// lines (`{"id","at_unix_ms","text"}`), newest first, in one answer.
+    /// lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
+    /// answer.
     /// Only their own scope: the room, a rules scope and an unknown speaker
     /// are `bad_person`. An app's fact is not theirs (as `kept`).
     pub fn about_me(&mut self, person: &Person) -> Result<Value> {
         let summary = self.summary(person)?;
-        let mut statement = self.db.prepare("SELECT id,at_unix_ms,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
+        let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
         let lines = statement
             .query_map(params![person.as_str(), ABOUT_ME_LINES as i64], |r| {
                 Ok(
                     json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
-                    "text":r.get::<_, String>(2)?}),
+                    "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
                 )
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1114,5 +1115,52 @@ mod tests {
         assert_eq!(lan["entries"][0]["text"], "Lan likes green tea.");
         let room = s.ask(json!({"op":"about_me"}), NOW + 50);
         assert_eq!(room["ok"], false, "{room}");
+    }
+
+    /// #9916 pre-review: `about_me`'s lines are kept things and preference
+    /// and profile observations, each with its kind; never another
+    /// category, an inactive line or an app's fact.
+    #[test]
+    fn about_me_gives_only_kept_preference_and_profile_lines_with_their_kind() {
+        let mut s = Scratch::new("about-me-kinds");
+        for n in 0..6 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai line {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        let set = |s: &mut Scratch, n: u64, sql: &str| {
+            let text = format!("Mai line {n}.");
+            s.1.db
+                .execute(&format!("UPDATE entries SET {sql} WHERE text=?1"), [&text])
+                .unwrap();
+        };
+        set(&mut s, 5, "kind='observation',category='preference'");
+        set(&mut s, 4, "kind='observation',category='profile'");
+        set(&mut s, 3, "kind='observation',category='feeling'");
+        set(&mut s, 2, "active=0");
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai line 1.'",
+                [],
+            )
+            .unwrap();
+        let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+        let lines: Vec<(&str, &str)> = got["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["text"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("Mai line 5.", "observation"),
+                ("Mai line 4.", "observation"),
+                ("Mai line 0.", "kept")
+            ],
+            "{got}"
+        );
     }
 }

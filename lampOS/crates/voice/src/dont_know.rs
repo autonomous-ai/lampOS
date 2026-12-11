@@ -70,7 +70,8 @@ pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::fr
 /// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
 /// own (`crate::remember::hits_within`). Unset, not a number or out of that
 /// range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
-/// 300 ms in 6 of 44 on the 1208f corpus rows.
+/// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
+/// `score-v2/BOUNDS-AUDIT-1208.md:27`).
 pub const WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_WITHIN_MS";
 
 /// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else

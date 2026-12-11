@@ -2956,7 +2956,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   bytes, tokens and turns need their own row before it is on.
 - **`about_me`** `{"person"}` (#9774, read by the voice's
   `LAMP_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
-  [{"id","at_unix_ms","text"}]}`: `summary`'s answer and up to 6
+  [{"id","at_unix_ms","kind","text"}]}`: `summary`'s answer and up to 6
   (`summaries::ABOUT_ME_LINES`) of the person's own active kept things and
   observations of category `preference` or `profile`, newest first, no
   app's fact. One request for an ask about the asker themself. A known

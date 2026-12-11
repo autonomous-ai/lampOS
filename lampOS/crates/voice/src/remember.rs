@@ -12344,12 +12344,16 @@ pub fn turn_hits_told(
         let asked = without_yes_no_frame(heard);
         if about_me_narrow_on() {
             if asks_about_me_whole(&asked, name.as_deref()) {
-                let about = about_me_told(socket, person, now_unix_ms, zone);
+                // Asked first, told after the search: a kept thing the
+                // search tells is not told twice (#9916 pre-review P3).
+                let answer = about_me_asked(socket, person);
                 let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
+                let about = about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
                 return about_me_and_searched(about, searched);
             }
         } else if asks_about_me(&asked, name.as_deref()) {
-            return about_me_told(socket, person, now_unix_ms, zone);
+            let answer = about_me_asked(socket, person);
+            return about_me_told(socket, person, answer, &[], now_unix_ms, zone);
         }
     }
     turn_hits_searched(socket, person, heard, now_unix_ms, zone)
@@ -12394,8 +12398,10 @@ fn turn_hits_searched(
 /// own current nightly summary and up to six of their kept things,
 /// preferences and profile lines, newest first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
-/// room's or another person's; a turn nobody placed is as before. Off, the
-/// hits as before, byte for byte. Read once.
+/// room's or another person's; a turn nobody placed is as before (the
+/// second route's worker counts the sole owner as placed with
+/// `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, off in the product). Off, the hits as
+/// before, byte for byte. Read once.
 pub const ABOUT_ME_TOLD_ENVIRONMENT: &str = "LAMP_MEMORY_ABOUT_ME_TOLD";
 static ABOUT_ME_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The about-me note's bytes at most: the told search's own budget.
@@ -12570,6 +12576,14 @@ fn about_me_and_searched(
     (note, journal, ids)
 }
 
+/// The memory's `about_me` answer for `person` within [`hits_within`], or
+/// none.
+fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
+    let request = for_person(json!({"op":"about_me"}), Some(person));
+    bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
+        .filter(|answer| answer["ok"] == json!(true))
+}
+
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
 /// summary and lines from one `about_me` request within [`HITS_WITHIN`],
 /// under [`ABOUT_ME_NOTE`] and closed with [`HITS_OWN_NOTE`], at most
@@ -12578,23 +12592,36 @@ fn about_me_and_searched(
 fn about_me_told(
     socket: &Path,
     person: &str,
+    answer: Option<Value>,
+    told: &[u64],
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
-    let request = for_person(json!({"op":"about_me"}), Some(person));
-    let answer = bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
-        .filter(|answer| answer["ok"] == json!(true));
-    let Some(answer) = answer else {
+    let Some(mut answer) = answer else {
         return (None, None, ToldIds::default());
     };
+    // Never a kept thing the turn's search already tells.
+    if let Some(entries) = answer["entries"].as_array_mut() {
+        entries.retain(|entry| entry["id"].as_u64().is_none_or(|id| !told.contains(&id)));
+    }
     let (note, count, kept) = about_me_note(&answer, now_unix_ms, zone);
-    // Shown as the turn's kept hits are, so a correction or a bare forget
-    // after it can name one of them (RL on #9916).
+    // Its kept things shown as the turn's kept hits are, so a correction or
+    // a bare forget after it can name one of them (RL on #9916). Never a
+    // preference or profile line: the memory replaces only a kept thing, so
+    // a correction naming one would be refused (#9916 pre-review P2).
     let client = DAYS
         .get()
         .and_then(Option::as_ref)
         .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
-    told_as_shown(client, Some(person), &answer, &kept);
+    let shown: Vec<u64> = answer["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["kind"] == "kept")
+        .filter_map(|entry| entry["id"].as_u64())
+        .filter(|id| kept.contains(id))
+        .collect();
+    told_as_shown(client, Some(person), &answer, &shown);
     (
         note.map(|note| (note, count)),
         None,
@@ -35191,7 +35218,9 @@ mod tests {
             match request["op"].as_str() {
                 Some("about_me") => json!({"ok":true,
                 "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
-                "entries":[{"id":9,"at_unix_ms":NOW,"text":"Likes short answers."}]}),
+                "entries":[{"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
+                    {"id":1,"at_unix_ms":NOW,"kind":"kept",
+                        "text":"Crewing for Odile on Saturday, and describe the boat."}]}),
                 _ => json!({"ok":true,"entries":[
                     {"id":1,"at_unix_ms":NOW,"text":"Crewing for Odile on Saturday, and describe the boat."}
                 ]}),
@@ -35225,7 +35254,7 @@ mod tests {
         );
         let (note, count) = whole.0.unwrap();
         assert!(note.starts_with(ABOUT_ME_NOTE), "{note}");
-        assert_eq!(count.told, 2, "{note}");
+        assert_eq!(count.told, 3, "{note}");
         // Both told, the about-me note first, the kept ids of each.
         let (note, count) = describe.0.unwrap();
         let about = note.find("Mai sails on weekends.").unwrap();
@@ -35234,6 +35263,9 @@ mod tests {
             note.starts_with(ABOUT_ME_NOTE) && about < searched,
             "{note}"
         );
+        // The kept thing both have is told once, the search's (#9916
+        // pre-review P3).
+        assert_eq!(note.matches("Odile").count(), 1, "{note}");
         assert_eq!(count.told, 3, "{note}");
         assert_eq!(describe.2.kept, [9, 1]);
         let asked = served.join().unwrap();
@@ -35276,8 +35308,9 @@ mod tests {
         }
     }
 
-    /// RL on #9916 (P3): the about-me lines are shown as the turn's kept
-    /// hits are, so a correction or a bare forget after them can name one;
+    /// RL on #9916 (P3): the about-me kept things are shown as the turn's
+    /// kept hits are, so a correction or a bare forget after them can name
+    /// one, a preference line never (#9916 pre-review P2);
     /// in a child process of its own (the Days client is once per process),
     /// with `LAMP_MEMORY_REPLACES` as in the product.
     #[test]
@@ -35306,8 +35339,9 @@ mod tests {
                 Some("about_me") => json!({"ok":true,
                 "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
                 "entries":[
-                    {"id":9,"at_unix_ms":NOW,"text":"Likes short answers."},
-                    {"id":8,"at_unix_ms":NOW,"text":"Takes her coffee black."}
+                    {"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
+                    {"id":8,"at_unix_ms":NOW,"kind":"kept","text":"Takes her coffee black."},
+                    {"id":7,"at_unix_ms":NOW,"kind":"observation","text":"Prefers tea."}
                 ]}),
                 _ => json!({"ok":true,"entries":[]}),
             }
@@ -35325,11 +35359,13 @@ mod tests {
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
         assert!(note.unwrap().0.starts_with(ABOUT_ME_NOTE));
-        assert_eq!(ids.kept, [9, 8]);
+        assert_eq!(ids.kept, [9, 8, 7]);
         let client = DAYS.get().and_then(Option::as_ref).unwrap();
         let context = client.context.lock().unwrap();
         let mut shown = context.shown(Some("p-1"));
         shown.sort_unstable();
+        // The preference line is told, never shown: a correction of it
+        // would be refused (#9916 pre-review P2).
         assert_eq!(shown, [8, 9]);
         assert_eq!(
             context.shown_texts(Some("p-1")).len(),

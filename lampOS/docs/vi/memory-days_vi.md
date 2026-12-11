@@ -3024,6 +3024,14 @@ voice).
   đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
   từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
+- **`about_me`** `{"person"}` (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD` của voice
+  đọc nó): `{"ok":true,"summary":{…}|null,"entries":[{"id","at_unix_ms",
+  "kind","text"}]}`: câu trả lời của `summary` và tối đa 6
+  (`summaries::ABOUT_ME_LINES`) điều đã giữ còn hiệu lực và quan sát loại
+  `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
+  thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
+  là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
   quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
   vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
