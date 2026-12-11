@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.93 · not released yet
+
+- The store's locale header is always `en-US`: `LAMP_STORE_LOCATION` is no longer read.
+
 ## 0.1.92 · not released yet
 
 - `lm hello` with no name moves nothing: it names the lamp it finds (`lm hello lamp-1a2b` nods it).
