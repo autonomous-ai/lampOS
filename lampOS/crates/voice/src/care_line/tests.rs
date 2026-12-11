@@ -108,13 +108,10 @@ fn ordinary_lines_are_not_caught() {
     }
 }
 
-/// The switch: `on` exactly.
+/// No switch: the care is always on, whatever the environment says.
 #[test]
-fn the_switch_is_on_exactly() {
-    assert!(on(Some("on")));
-    for value in [None, Some(""), Some("ON"), Some("1"), Some("off")] {
-        assert!(!on(value), "{value:?}");
-    }
+fn the_care_is_always_on() {
+    assert!(on_from_environment());
 }
 
 /// Each region's line from the shipped file (the safety read, #7689): a

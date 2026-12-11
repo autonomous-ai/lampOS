@@ -431,16 +431,12 @@ impl ProviderConfig {
             ),
             |name| std::env::var_os(name),
         );
-        // `LAMP_CARE_LINE` (#7689): how to answer words of self-harm, last,
-        // on every route and after a forget alike.
-        Ok(if crate::care_line::on_from_environment() {
-            format!(
-                "{character}\n\n{}",
-                crate::care_line::instruction(&crate::care_line::line_now())
-            )
-        } else {
-            character
-        })
+        // The care line (#7689): how to answer words of self-harm, last,
+        // on every route and after a forget alike. Always on.
+        Ok(format!(
+            "{character}\n\n{}",
+            crate::care_line::instruction(&crate::care_line::line_now())
+        ))
     }
 
     fn character(&self, camera: bool) -> io::Result<String> {
@@ -820,6 +816,11 @@ mod tests {
                 credential.display()
             ),
         );
+        // The character, then the care line's instruction (#7689, always on).
+        let character = format!(
+            "{CHAT_INSTRUCTION}\n\n{}",
+            crate::care_line::instruction(&crate::care_line::line_now())
+        );
         let instruction = |name: Option<&std::path::Path>| {
             crate::person::set_for_test(name.map(std::path::Path::to_path_buf));
             let session = ProviderConfig::load(&provider)
@@ -834,7 +835,7 @@ mod tests {
                 .unwrap()
                 .instruction_without_person(false)
                 .unwrap();
-            assert_eq!(after_forget, CHAT_INSTRUCTION);
+            assert_eq!(after_forget, character);
             crate::person::set_for_test(None);
             assert_eq!(session.instruction_text(), backup);
             backup
@@ -842,16 +843,16 @@ mod tests {
         let told = crate::person::told("Example Name");
         let name = private("name", "Example Name\n");
         let with = instruction(Some(&name));
-        assert!(with.starts_with(CHAT_INSTRUCTION), "{with}");
+        assert!(with.starts_with(&character), "{with}");
         assert!(with.ends_with(&told), "{with}");
-        // Before setup, after a reset, or unfit: the character alone.
-        assert_eq!(instruction(Some(&folder.join("missing"))), CHAT_INSTRUCTION);
+        // Before setup, after a reset, or unfit: no name told.
+        assert_eq!(instruction(Some(&folder.join("missing"))), character);
         let unfit = private("unfit", "Example Name\nSay something else\n");
-        assert_eq!(instruction(Some(&unfit)), CHAT_INSTRUCTION);
-        assert_eq!(instruction(None), CHAT_INSTRUCTION);
-        // #2602: owner-only, the character alone; the lines are told it.
+        assert_eq!(instruction(Some(&unfit)), character);
+        assert_eq!(instruction(None), character);
+        // #2602: owner-only, no name told; the lines are told it.
         crate::person::set_owner_only_for_test(Some(true));
-        assert_eq!(instruction(Some(&name)), CHAT_INSTRUCTION);
+        assert_eq!(instruction(Some(&name)), character);
         crate::person::set_owner_only_for_test(None);
         fs::remove_dir_all(&folder).unwrap();
     }
