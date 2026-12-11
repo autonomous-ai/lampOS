@@ -6,17 +6,35 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-No lamp needed (Apple silicon Mac or x86_64 Linux).
+### With a lamp
 
-**1. Start the simulated lamp** (no Docker, no build); leave it running:
+In the app, open it → `</>` → **Connect SDK**. Run this with the name on its label in place of
+`lamp-1a2b`:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
+```
+
+It nods; paste the lines it prints. A sleeping lamp won't: tap its head. If it isn't found, look for
+it (on a Mac, first allow your terminal in System Settings > Privacy & Security > Local Network):
+
+<!-- checked: read-only -->
+```sh
+export LAMP=lamp-1a2b.local
+lm find lamp-1a2b
+```
+
+### Without a lamp
+
+On an Apple silicon Mac or x86_64 Linux. **Start the simulated lamp** (no Docker, no build) and
+leave it running:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash
 ```
 
-Open the browser link it prints: your browser is its camera, microphone and speaker.
-
-**2. In a second terminal**, install `lm` (no Python needed first):
+Open the browser link it prints: your browser is its camera, microphone and speaker. Then, **in a
+second terminal**:
 
 ```sh
 export LAMP=127.0.0.1:8765
@@ -25,37 +43,6 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lam
 
 It nods; paste the lines it prints. `lm mirror` shows it in 3D. Its thinking is a fixed line: no
 model or agent.
-
-### Have a lamp?
-
-Skip the two steps above. In the app, open it → `</>` → **Connect SDK**, then run this with the name
-on its label in place of `lamp-1a2b`. It nods; paste the lines it prints.
-
-```sh
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/dev/start.sh | sh -s -- lamp-1a2b
-```
-
-A sleeping lamp won't nod: tap its head.
-
-<details><summary>Without the script</summary>
-
-Python 3.10 or newer (a stock Mac's is older: `brew install python@3.12`, then `python3.12`):
-
-```sh
-python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
-```
-
-<!-- checked: read-only -->
-```sh
-export LAMP=lamp-1a2b.local
-lm find lamp-1a2b
-```
-
-Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
-then reopen it.
-
-</details>
 
 ## How your lamp works
 
@@ -121,7 +108,11 @@ and its agent need a real lamp.
 
 ## Part 3: Code your lamp
 
-Each step does in Python what its Part 1 twin did, on either lamp.
+Each step does in Python what its Part 1 twin did, on either lamp. In your own Python (3.10+):
+
+```sh
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.89/lampos_kit-0.1.89-py3-none-any.whl
+```
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
