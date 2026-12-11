@@ -4,7 +4,7 @@
 
 ## What you'll see the lamp do
 
-While its agent works, the light glows warm and the head sways slowly: at the start, then every 20 s. Then the lamp says the answer and nods.
+While its agent works, it glows warm and sways at the start, then every 20 s. Then it says the answer and nods.
 
 ## Features it uses
 
@@ -18,11 +18,13 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-Or give it your own task:
+Or your own task:
 
 ```sh
 python main.py "Give me tomorrow's weather in one sentence"
 ```
+
+The virtual lamp with no relay key answers with a stand-in plan.
 
 ## The code
 
@@ -137,9 +139,9 @@ sys.exit(code)
 
 - `think_slow` gives the task to the lamp's agent. `on_step` gets each step it sends.
 - The glow is held until `release()`. One thread plays the sways, so moves never overlap.
-- The answer is cut to 900 bytes and said as written. The nod comes only once it was heard.
+- The answer, cut to 900 bytes, is said as written; the nod only once heard.
 
 ## Try changing
 
 - A morning briefing: "Today's weather and my first meeting, in two sentences."
-- Brighter at each step: `lamp.light("warm", 4, seconds=1)` in `on_step`.
+- Brighter steps: `lamp.light("warm", 4, seconds=1)` in `on_step`.
