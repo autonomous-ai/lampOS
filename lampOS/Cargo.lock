@@ -3164,6 +3164,7 @@ dependencies = [
  "gpiocdev",
  "hound",
  "hyper-util",
+ "jpeg-encoder",
  "lamp-actions",
  "lamp-audio",
  "lamp-body",
@@ -3207,6 +3208,7 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "webpki-roots 1.0.9",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -13,31 +13,44 @@
 //! rule, read from `body/joint_states` twenty times a second as they read
 //! it), and the first `camera/image` frame captured after the head settled
 //! is the look's picture: the camera's own frame (1280 by 960 MJPEG on the
-//! product), never decoded or encoded here, marked with the ask's id as the
-//! eyes mark a still ([`tagged`]) and kept in the voice's own file
-//! ([`STILL_FILE`]), which the provider worker reads as it read the eyes'.
-//! Every rule after that is the look's as before: the coordinator waits for
-//! the still with its own id at most `sight::STILL_WAIT`, a look without it
-//! says the eye was shut, and the worker takes the still only within
-//! `sight::FULL_FRESH` of its capture (the file's time is set to it) and of
-//! a full look's size.
+//! product), as it is when it fits a full look's bytes, and shrunk to fit
+//! when it does not ([`fit`]), marked with the ask's id as the eyes mark a
+//! still ([`tagged`]) and kept in the voice's own file ([`STILL_FILE`]),
+//! which the provider worker reads as it read the eyes'. Every rule after
+//! that is the look's as before: the coordinator waits for the still with
+//! its own id at most `sight::STILL_WAIT`, a look without it says the eye
+//! was shut, and the worker takes the still only within `sight::FULL_FRESH`
+//! of its capture (the file's time is set to it) and of a full look's size.
+//!
+//! The voice subscribes to `camera/image` (as
+//! [`ImageRef::LOOK_SUBSCRIBER`]) only while a look waits for its frame:
+//! the eyes then keep their camera as it is, as they did while their own
+//! still was asked for (`lamp_eyes::full_look::look_listens`). The first
+//! frame comes within about 200 ms of the ask (the eyes find a new
+//! subscriber at their next rescan, and the subscription reads the topic's
+//! kept frame meanwhile), well within the "Let me look." said meanwhile.
 //!
 //! A frame is taken only if its message is the eyes' (source `eyes`, the
 //! file [`EYES_IMAGE`]) and not expired; captured after the ask, after the
 //! head settled, and after the camera was last permitted; no older than
 //! [`FRESH`] when it is handled (a stale frame is refused); and if the file
-//! it names is a regular file, not a link, of at most the bytes a full look
-//! may be, whose JPEG header says the width and height its message says. A
-//! frame that fails any of these is passed over and the next one tried,
-//! until [`head_settle::GIVE_UP_US`] after the ask: then there is no still,
-//! and the look says the eye was shut, never "Let me look." and then
-//! silence.
+//! it names is a regular file, not a link, a whole JPEG (a start and an end
+//! of image) whose header says the width and height its message says, and
+//! still the frame its message named (written no later than the message
+//! was said). Its capture time is the message's own, on this boot's
+//! `CLOCK_MONOTONIC` ([`Said::captured_us`]), as the ask's, the head's and
+//! the permission's are, so a time server stepping the wall clock moves
+//! none of these. A frame that fails any of these is passed over and the
+//! next one tried, until [`head_settle::GIVE_UP_US`] after the ask: then
+//! there is no still, and the look says the eye was shut, never "Let me
+//! look." and then silence. A frame is never refused for its size alone.
 //!
 //! The camera's permission is the eyes' (`EyesLink::permit`): the moment the
 //! voice tells the eyes no (a mute, a privacy close, a ridden gap), any
 //! look waiting for a frame is dropped and the still is removed, as the
 //! eyes remove theirs when the camera closes. The still is removed
-//! [`KEPT`] after it was kept, and at start and at the end.
+//! [`KEPT`] after it was kept, at the keeper's start and end (and the
+//! voice's unit removes it after any stop, a kill included).
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{
     ImageRef, JointState,
@@ -49,11 +62,15 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant, SystemTime},
+};
+use zune_jpeg::{
+    JpegDecoder,
+    zune_core::{colorspace::ColorSpace, options::DecoderOptions},
 };
 
 /// `on` exactly: a look's picture from `camera/image`. Anything else, or
@@ -80,18 +97,31 @@ pub const FRESH: Duration = Duration::from_secs(1);
 /// takes it for (`sight::FULL_FRESH`), as the eyes keep theirs.
 pub const KEPT: Duration = crate::sight::FULL_FRESH;
 /// The most bytes of the still with its id: what a full look's still may be
-/// (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB). The camera's 1280 by 960
-/// frames are about 129 KB on the product (#10152).
+/// (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB).
 pub const MOST_BYTES: usize = lamp_gemini::MAX_LOOK_IMAGE_BYTES;
 /// What the id adds to a frame, at most.
 pub const TAG_BYTES: usize = 64;
+/// The most bytes of a frame read, before it is shrunk to fit: any the
+/// camera can give (`lamp_camera::MAX_FRAME_BYTES`).
+pub const MOST_READ: usize = lamp_camera::MAX_FRAME_BYTES;
+/// How much later than its message's wall time (`at_unix_ms`, whole
+/// milliseconds) a frame's file may have been written: that millisecond's
+/// rest. The eyes write the file, rename it into place and only then say
+/// it; their next frame comes a frame interval (66 ms or more) later.
+pub const WRITTEN_BY_US: u64 = 1_000;
 /// What the body says of the head is read this often while a look waits,
 /// as the eyes read it.
 const JOINTS_EVERY: Duration = Duration::from_millis(50);
 /// The longest the thread waits for a frame before it looks at the rest.
 const WAIT: Duration = Duration::from_millis(50);
-/// The voice's name as a subscriber of `camera/image`.
-const SUBSCRIBER: &str = "voice_look";
+/// The longest the thread sleeps with no look waiting: a kept still's
+/// time is looked at this often.
+const IDLE: Duration = Duration::from_millis(250);
+/// The qualities a frame too large is encoded at, best first, as the eyes
+/// make a still (`lamp_eyes::full_look`).
+const QUALITIES: [u8; 4] = [85, 75, 65, 50];
+/// The largest side a frame is decoded at.
+const MOST_SIDE: usize = 4_096;
 
 /// The frame with the id of the ask it was taken for, as a JPEG comment
 /// right after the start of the image: `lamp-look ID`, as the eyes mark a
@@ -134,6 +164,108 @@ pub fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+/// Whether `jpeg` begins with a start of image and ends with an end of
+/// image, as every frame the eyes keep does (`lamp_eyes::kept::whole_jpeg`).
+pub fn whole_jpeg(jpeg: &[u8]) -> bool {
+    jpeg.len() >= 4 && jpeg.starts_with(&[0xff, 0xd8]) && jpeg.ends_with(&[0xff, 0xd9])
+}
+
+/// The frame as it is when it fits in `most` bytes; otherwise decoded,
+/// encoded again at the best of [`QUALITIES`] that fits, and shrunk by a
+/// quarter at a time until one does, as the eyes make a still fit
+/// (`lamp_eyes::full_look::encode_within`). Its width and height with it.
+pub fn fit(frame: &[u8], most: usize) -> Result<(Vec<u8>, (u32, u32)), String> {
+    let size = jpeg_size(frame).ok_or("a frame with no size")?;
+    if frame.len() <= most {
+        return Ok((frame.to_vec(), size));
+    }
+    let options = DecoderOptions::default()
+        .set_max_width(MOST_SIDE)
+        .set_max_height(MOST_SIDE)
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut decoder = JpegDecoder::new_with_options(frame, options);
+    let rgb = decoder
+        .decode()
+        .map_err(|error| format!("it does not decode: {error:?}"))?;
+    let (width, height) = decoder.dimensions().ok_or("a frame with no size")?;
+    if rgb.len() != width * height * 3 {
+        return Err("it does not decode to its size".into());
+    }
+    let (mut rgb, mut size) = (rgb, (width, height));
+    let lowest = QUALITIES[QUALITIES.len() - 1];
+    loop {
+        // The lowest quality first: a size it does not fit at is shrunk at
+        // once, not encoded four times.
+        let least = encode(&rgb, size, lowest)?;
+        if least.len() <= most {
+            for quality in &QUALITIES[..QUALITIES.len() - 1] {
+                let out = encode(&rgb, size, *quality)?;
+                if out.len() <= most {
+                    return Ok((out, (size.0 as u32, size.1 as u32)));
+                }
+            }
+            return Ok((least, (size.0 as u32, size.1 as u32)));
+        }
+        if size.0.max(size.1) <= 160 {
+            return Err("no size fits".into());
+        }
+        (rgb, size) = shrink(&rgb, size, size.0.max(size.1) * 3 / 4);
+    }
+}
+
+/// Red, green and blue bytes as a JPEG at `quality`.
+fn encode(rgb: &[u8], (across, down): (usize, usize), quality: u8) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, quality)
+        .encode(
+            rgb,
+            across as u16,
+            down as u16,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .map(|()| out)
+        .map_err(|error| format!("encoding: {error}"))
+}
+
+/// Red, green and blue bytes shrunk so that the longer side is at most
+/// `longest`, each pixel the average of those it covers, as the eyes shrink
+/// a still (`lamp_eyes::full_look::shrink`). Never enlarged.
+fn shrink(
+    rgb: &[u8],
+    (width, height): (usize, usize),
+    longest: usize,
+) -> (Vec<u8>, (usize, usize)) {
+    let scale = (width.max(height) as f64 / longest.max(1) as f64).max(1.0);
+    let to = (
+        ((width as f64 / scale).round() as usize).clamp(1, width),
+        ((height as f64 / scale).round() as usize).clamp(1, height),
+    );
+    let span = |at: usize, of: usize, into: usize| {
+        let first = at * of / into;
+        (first, ((at + 1) * of / into).max(first + 1).min(of))
+    };
+    let mut out = Vec::with_capacity(to.0 * to.1 * 3);
+    for y in 0..to.1 {
+        let (top, bottom) = span(y, height, to.1);
+        for x in 0..to.0 {
+            let (left, right) = span(x, width, to.0);
+            let mut sum = [0u32; 3];
+            for row in top..bottom {
+                for pixel in
+                    rgb[(row * width + left) * 3..(row * width + right) * 3].chunks_exact(3)
+                {
+                    for channel in 0..3 {
+                        sum[channel] += u32::from(pixel[channel]);
+                    }
+                }
+            }
+            let count = ((bottom - top) * (right - left)) as u32;
+            out.extend(sum.map(|total| ((total + count / 2) / count) as u8));
+        }
+    }
+    (out, to)
+}
+
 /// The wall clock in microseconds since 1970.
 fn unix_us() -> u64 {
     SystemTime::now()
@@ -141,12 +273,35 @@ fn unix_us() -> u64 {
         .map_or(0, |since| since.as_micros() as u64)
 }
 
-/// A `camera/image` frame's capture time in microseconds since 1970.
-fn stamp_us(image: &ImageRef) -> u64 {
-    if image.stamp.is_finite() && image.stamp > 0.0 {
-        (image.stamp * 1e6) as u64
-    } else {
-        0
+/// A `camera/image` message as it came: its frame, who said it and when.
+#[derive(Clone, Copy, Debug)]
+pub struct Said<'a> {
+    pub image: &'a ImageRef,
+    /// The publisher's name.
+    pub source: &'a str,
+    /// When the eyes said it, by their `CLOCK_MONOTONIC`, in microseconds.
+    pub at_us: u64,
+    /// The same moment by their wall clock, in milliseconds since 1970.
+    pub at_unix_ms: u64,
+}
+
+impl Said<'_> {
+    /// The frame's capture on this boot's `CLOCK_MONOTONIC`: when the eyes
+    /// said it (`at_us`) less how long before that it was captured by their
+    /// own wall clock (`at_unix_ms` less `stamp`, read within the same
+    /// moment, so a step of the wall clock between two frames moves
+    /// nothing), within the millisecond `at_unix_ms` is cut to. The bus root
+    /// is memory, emptied at boot, so `at_us` is this boot's clock (a header
+    /// of another boot has expired, and is passed over before this).
+    pub fn captured_us(&self) -> u64 {
+        let stamp_us = if self.image.stamp.is_finite() && self.image.stamp > 0.0 {
+            (self.image.stamp * 1e6) as u64
+        } else {
+            0
+        };
+        let said_unix_us = self.at_unix_ms.saturating_mul(1_000);
+        self.at_us
+            .saturating_sub(said_unix_us.saturating_sub(stamp_us))
     }
 }
 
@@ -154,9 +309,8 @@ fn stamp_us(image: &ImageRef) -> u64 {
 #[derive(Debug)]
 struct Asked {
     id: u64,
-    /// When it was asked by the wall clock (the monotonic time is the
-    /// wait's own).
-    asked_unix_us: u64,
+    /// When it was asked, monotonic.
+    asked_us: u64,
     wanted: Wanted,
     /// Frames passed over since the head settled, and why the last was.
     passed: u32,
@@ -176,17 +330,51 @@ pub enum Offered {
     Kept,
 }
 
-/// The look's side: the ask, the head, the frame, the still. Its file work
-/// is done under the caller's lock, so a permission that ends never meets a
-/// still half kept.
+/// A frame taken for a look, not yet kept: read under the keeper's lock,
+/// shrunk to fit outside it ([`fit`]), and kept under it again only if the
+/// same look still waits under the same permission.
+#[derive(Debug)]
+pub struct Taken {
+    id: u64,
+    generation: u64,
+    frame: Vec<u8>,
+    size: (u32, u32),
+    captured_us: u64,
+    waited_us: u64,
+    asked_us: u64,
+    passed: u32,
+    /// The frame was shrunk to fit, from its bytes, in so many ms.
+    shrunk: Option<(usize, u64)>,
+}
+
+impl Taken {
+    /// [`fit`] for the still with its id: as it is when it fits, else
+    /// shrunk. A frame that can't be made to fit is refused, why with it.
+    pub fn fitted(mut self) -> Result<Self, &'static str> {
+        let most = MOST_BYTES - TAG_BYTES;
+        if self.frame.len() <= most {
+            return Ok(self);
+        }
+        let started = Instant::now();
+        let (frame, size) = fit(&self.frame, most).map_err(|_| "too large, and not shrunk")?;
+        self.shrunk = Some((self.frame.len(), started.elapsed().as_millis() as u64));
+        (self.frame, self.size) = (frame, size);
+        Ok(self)
+    }
+}
+
+/// The look's side: the ask, the head, the frame, the still.
 #[derive(Debug)]
 pub struct Keeper {
     still: PathBuf,
     image: PathBuf,
     asked: Option<Asked>,
-    /// Since when the camera has been permitted, by the wall clock; none
-    /// while it is not.
+    /// Since when the camera has been permitted, monotonic; none while it
+    /// is not.
     allowed_since_us: Option<u64>,
+    /// One more at each ask and each no: a frame taken under another is
+    /// never kept.
+    generation: u64,
     /// When the still was kept, to remove it [`KEPT`] after.
     kept_at: Option<Instant>,
 }
@@ -200,6 +388,7 @@ impl Keeper {
             image,
             asked: None,
             allowed_since_us: None,
+            generation: 0,
             kept_at: None,
         };
         keeper.remove();
@@ -211,26 +400,29 @@ impl Keeper {
         self.asked.is_some()
     }
 
-    /// The lamp said it will look: the look's still is the first frame
-    /// after the head settles, marked `id`. A look still waiting is
-    /// replaced, as the eyes replace one.
-    pub fn ask(&mut self, id: u64, now_us: u64, now_unix_us: u64) {
+    /// The lamp said it will look, at `now_us` (monotonic): the look's
+    /// still is the first frame after the head settles, marked `id`. A look
+    /// still waiting is replaced, as the eyes replace one.
+    pub fn ask(&mut self, id: u64, now_us: u64) {
+        self.generation += 1;
         self.asked = Some(Asked {
             id,
-            asked_unix_us: now_unix_us,
+            asked_us: now_us,
             wanted: Wanted::new(now_us),
             passed: 0,
             why: "",
         });
     }
 
-    /// The camera's permission, as the eyes are told it. A no drops the
-    /// look waiting and removes the still at once.
-    pub fn permit(&mut self, allowed: bool, now_unix_us: u64) {
+    /// The camera's permission, as the eyes are told it, at `now_us`
+    /// (monotonic). A no drops the look waiting and removes the still at
+    /// once.
+    pub fn permit(&mut self, allowed: bool, now_us: u64) {
         if allowed {
-            self.allowed_since_us.get_or_insert(now_unix_us);
+            self.allowed_since_us.get_or_insert(now_us);
         } else {
             self.allowed_since_us = None;
+            self.generation += 1;
             if let Some(asked) = self.asked.take() {
                 eprintln!(
                     "lamp-voice: the look asked as {} is dropped: the camera is not permitted ({ENVIRONMENT})",
@@ -248,90 +440,120 @@ impl Keeper {
         }
     }
 
-    /// A `camera/image` frame, its message from `source` and not expired,
-    /// handled at `now_unix_us` by the wall clock.
-    pub fn frame(&mut self, image: &ImageRef, source: &str, now_unix_us: u64) -> Offered {
+    /// A `camera/image` message, not expired, handled at `now_us`
+    /// (monotonic): taken, shrunk if it must be, and kept, or why not. All
+    /// three under one hold of the keeper; the thread takes and keeps under
+    /// its lock and shrinks outside it.
+    pub fn frame(&mut self, said: &Said, now_us: u64, now_unix_us: u64) -> Offered {
+        match self.take(said, now_us) {
+            Err(offered) => offered,
+            Ok(taken) => match taken.fitted() {
+                Ok(taken) => self.keep(taken, now_us, now_unix_us),
+                Err(why) => self.refuse(why),
+            },
+        }
+    }
+
+    /// The frame `said` names, read, if it is the one the look waiting
+    /// takes; or what became of it.
+    pub fn take(&mut self, said: &Said, now_us: u64) -> Result<Taken, Offered> {
         let Some(allowed_since) = self.allowed_since_us else {
-            return Offered::NotWanted;
+            return Err(Offered::NotWanted);
         };
         let Some(asked) = self.asked.as_ref() else {
-            return Offered::NotWanted;
+            return Err(Offered::NotWanted);
         };
         let Some(waited_us) = asked.wanted.waited_us() else {
-            return Offered::Early;
+            return Err(Offered::Early);
         };
-        let settled_unix_us = asked.asked_unix_us.saturating_add(waited_us);
-        let captured_us = stamp_us(image);
-        if captured_us < settled_unix_us.max(allowed_since) {
-            return Offered::Early;
+        let settled_us = asked.asked_us.saturating_add(waited_us);
+        let captured_us = said.captured_us();
+        if captured_us < settled_us.max(allowed_since) {
+            return Err(Offered::Early);
         }
-        let outcome = self.read(image, source, captured_us, now_unix_us);
-        let Some(asked) = self.asked.as_mut() else {
+        let (id, asked_us, passed) = (asked.id, asked.asked_us, asked.passed);
+        match self.read(said, captured_us, now_us) {
+            Err(why) => Err(self.refuse(why)),
+            Ok(frame) => Ok(Taken {
+                id,
+                generation: self.generation,
+                frame,
+                size: (said.image.width, said.image.height),
+                captured_us,
+                waited_us,
+                asked_us,
+                passed,
+                shrunk: None,
+            }),
+        }
+    }
+
+    /// Passed over: counted with its why, and the next frame tried.
+    fn refuse(&mut self, why: &'static str) -> Offered {
+        if let Some(asked) = self.asked.as_mut() {
+            asked.passed += 1;
+            asked.why = why;
+        }
+        Offered::Refused(why)
+    }
+
+    /// The taken frame kept as the look's still, if the same look still
+    /// waits under the same permission.
+    pub fn keep(&mut self, taken: Taken, now_us: u64, now_unix_us: u64) -> Offered {
+        if self.generation != taken.generation
+            || self.allowed_since_us.is_none()
+            || self.asked.as_ref().is_none_or(|asked| asked.id != taken.id)
+        {
             return Offered::NotWanted;
-        };
-        match outcome {
-            Err(why) => {
-                asked.passed += 1;
-                asked.why = why;
-                Offered::Refused(why)
+        }
+        let still = tagged(&taken.frame, taken.id);
+        // Its time the capture's, on the wall clock now.
+        let age_us = now_us.saturating_sub(taken.captured_us);
+        match self.write(&still, now_unix_us.saturating_sub(age_us)) {
+            Ok(()) => {
+                self.asked = None;
+                self.kept_at = Some(Instant::now());
+                eprintln!(
+                    "lamp-voice: a look's picture from {}: {} by {}, {} bytes{}, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{} ({ENVIRONMENT})",
+                    ImageRef::TOPIC,
+                    taken.size.0,
+                    taken.size.1,
+                    still.len(),
+                    match taken.shrunk {
+                        Some((from, ms)) => format!(", shrunk from {from} bytes in {ms} ms"),
+                        None => String::new(),
+                    },
+                    taken.waited_us / 1_000,
+                    taken.captured_us.saturating_sub(taken.asked_us) / 1_000,
+                    age_us / 1_000,
+                    match taken.passed {
+                        0 => String::new(),
+                        passed => format!(", {passed} passed over first"),
+                    },
+                );
+                Offered::Kept
             }
-            Ok(frame) => {
-                let still = tagged(&frame, asked.id);
-                match self.keep(&still, captured_us) {
-                    Ok(()) => {
-                        let asked = self.asked.take().expect("a look waits");
-                        self.kept_at = Some(Instant::now());
-                        eprintln!(
-                            "lamp-voice: a look's picture from {}: {} by {}, {} bytes, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{} ({ENVIRONMENT})",
-                            ImageRef::TOPIC,
-                            image.width,
-                            image.height,
-                            still.len(),
-                            waited_us / 1_000,
-                            captured_us.saturating_sub(asked.asked_unix_us) / 1_000,
-                            now_unix_us.saturating_sub(captured_us) / 1_000,
-                            match asked.passed {
-                                0 => String::new(),
-                                passed => format!(", {passed} passed over first"),
-                            },
-                        );
-                        Offered::Kept
-                    }
-                    // Passed over as any frame that fails a check: the
-                    // next one is tried until the look is given up.
-                    Err(error) => {
-                        eprintln!(
-                            "lamp-voice: a look's picture from {} is not kept: {error} ({ENVIRONMENT})",
-                            ImageRef::TOPIC
-                        );
-                        self.remove();
-                        let why = "the still could not be kept";
-                        if let Some(asked) = self.asked.as_mut() {
-                            asked.passed += 1;
-                            asked.why = why;
-                        }
-                        Offered::Refused(why)
-                    }
-                }
+            Err(error) => {
+                eprintln!(
+                    "lamp-voice: a look's picture from {} is not kept: {error} ({ENVIRONMENT})",
+                    ImageRef::TOPIC
+                );
+                self.remove();
+                self.refuse("the still could not be kept")
             }
         }
     }
 
     /// The frame's bytes, if its message and file are what a look takes.
-    fn read(
-        &self,
-        image: &ImageRef,
-        source: &str,
-        captured_us: u64,
-        now_unix_us: u64,
-    ) -> Result<Vec<u8>, &'static str> {
-        if source != EYES_SOURCE || image.check().is_err() || image.encoding != "jpeg" {
+    fn read(&self, said: &Said, captured_us: u64, now_us: u64) -> Result<Vec<u8>, &'static str> {
+        let image = said.image;
+        if said.source != EYES_SOURCE || image.check().is_err() || image.encoding != "jpeg" {
             return Err("not the eyes' frame");
         }
         if Path::new(&image.path) != self.image {
             return Err("not the eyes' file");
         }
-        if now_unix_us.saturating_sub(captured_us) > FRESH.as_micros() as u64 {
+        if now_us.saturating_sub(captured_us) > FRESH.as_micros() as u64 {
             return Err("stale");
         }
         // Never through a link, never waiting on a file that is not one.
@@ -343,19 +565,31 @@ impl Keeper {
             .open(&self.image)
             .map_err(|_| "no file")?;
         let about = file.metadata().map_err(|_| "no file")?;
-        let most = (MOST_BYTES - TAG_BYTES) as u64;
         if !about.is_file() {
             return Err("not a file");
         }
-        if about.len() > most {
-            return Err("too large");
+        if about.len() > MOST_READ as u64 {
+            return Err("larger than any frame");
+        }
+        // Still the frame its message named: one renamed over it since is
+        // the next frame, taken with its own message.
+        let written_us = about
+            .modified()
+            .ok()
+            .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_micros() as u64);
+        if written_us > said.at_unix_ms.saturating_mul(1_000) + WRITTEN_BY_US {
+            return Err("replaced");
         }
         let mut frame = Vec::with_capacity(about.len() as usize);
-        file.take(most + 1)
+        file.take(MOST_READ as u64 + 1)
             .read_to_end(&mut frame)
             .map_err(|_| "no file")?;
-        if frame.len() as u64 > most {
-            return Err("too large");
+        if frame.len() > MOST_READ {
+            return Err("larger than any frame");
+        }
+        if !whole_jpeg(&frame) {
+            return Err("not whole");
         }
         if jpeg_size(&frame) != Some((image.width, image.height)) {
             return Err("not the size its message says");
@@ -363,9 +597,9 @@ impl Keeper {
         Ok(frame)
     }
 
-    /// The still in place: written beside the file, 0600, its time the
-    /// frame's capture, and renamed over it.
-    fn keep(&self, still: &[u8], captured_us: u64) -> io::Result<()> {
+    /// The still in place: written beside the file, 0600, its time
+    /// `captured_unix_us`, and renamed over it.
+    fn write(&self, still: &[u8], captured_unix_us: u64) -> io::Result<()> {
         let beside = self.beside();
         let written = (|| {
             let mut file = fs::OpenOptions::new()
@@ -376,7 +610,7 @@ impl Keeper {
                 .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
                 .open(&beside)?;
             file.write_all(still)?;
-            file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_micros(captured_us))?;
+            file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_micros(captured_unix_us))?;
             drop(file);
             fs::rename(&beside, &self.still)
         })();
@@ -387,15 +621,12 @@ impl Keeper {
     }
 
     fn beside(&self) -> PathBuf {
-        let mut beside = self.still.clone().into_os_string();
-        beside.push(".new");
-        PathBuf::from(beside)
+        beside(&self.still)
     }
 
     /// The still and anything beside it, gone.
     fn remove(&self) {
-        let _ = fs::remove_file(&self.still);
-        let _ = fs::remove_file(self.beside());
+        remove(&self.still);
     }
 
     /// At every turn: a look whose frame has not come in time is given up,
@@ -434,11 +665,28 @@ impl Drop for Keeper {
     }
 }
 
-/// The keeper on a thread of its own, subscribed to `camera/image` for as
-/// long as the voice runs: told the asks and the camera's permission by the
-/// coordinator (`EyesLink`), it reads the head and the frames itself.
+/// The file the still is written to before it is renamed into place.
+fn beside(still: &Path) -> PathBuf {
+    let mut beside = still.to_path_buf().into_os_string();
+    beside.push(".new");
+    PathBuf::from(beside)
+}
+
+/// `still` and anything beside it, gone: a still a voice before this one
+/// left (a kill leaves it; the unit's stop removes it too).
+pub fn remove(still: &Path) {
+    let _ = fs::remove_file(still);
+    let _ = fs::remove_file(beside(still));
+}
+
+/// The keeper and the thread's wake-up: an ask, or the end.
+type Shared = (Mutex<Keeper>, Condvar);
+
+/// The keeper on a thread of its own: told the asks and the camera's
+/// permission by the coordinator (`EyesLink`), it reads the head and, while
+/// a look waits, the frames itself.
 pub struct TopicLook {
-    keeper: Arc<Mutex<Keeper>>,
+    shared: Arc<Shared>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -447,8 +695,10 @@ impl TopicLook {
     /// On the lamp's bus (`LAMP_BUS_ROOT`), keeping the still in
     /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`]. None, said once, when
     /// the bus can't be used: a look then has no still and says the eye was
-    /// shut, and the eyes are still never asked.
+    /// shut, and the eyes are still never asked. A still left by a voice
+    /// before is removed either way.
     pub fn from_environment() -> Option<Self> {
+        remove(Path::new(STILL_FILE));
         let started = Bus::from_environment()
             .and_then(|bus| Self::start(bus, STILL_FILE.into(), EYES_IMAGE.into()));
         match started {
@@ -469,35 +719,35 @@ impl TopicLook {
         }
     }
 
-    /// The keeper's thread on `bus`, subscribed now.
+    /// The keeper's thread on `bus`.
     pub fn start(bus: Bus, still: PathBuf, image: PathBuf) -> io::Result<Self> {
-        let images = bus.subscribe_typed(ImageRef::TOPIC, SUBSCRIBER, ImageRef::TYPE)?;
-        let keeper = Arc::new(Mutex::new(Keeper::new(still, image)));
+        let shared = Arc::new((Mutex::new(Keeper::new(still, image)), Condvar::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::Builder::new()
             .name("look-topic".into())
             .spawn({
-                let (keeper, stop) = (keeper.clone(), stop.clone());
-                move || run(&bus, images, &keeper, &stop)
+                let (shared, stop) = (shared.clone(), stop.clone());
+                move || run(&bus, &shared, &stop)
             })?;
         Ok(Self {
-            keeper,
+            shared,
             stop,
             thread: Some(thread),
         })
     }
 
-    /// The lamp said it will look: [`Keeper::ask`].
+    /// The lamp said it will look: [`Keeper::ask`], and the thread woken.
     pub fn ask(&self, id: u64) {
-        if let Ok(mut keeper) = self.keeper.lock() {
-            keeper.ask(id, lamp_ipc::monotonic_us(), unix_us());
+        if let Ok(mut keeper) = self.shared.0.lock() {
+            keeper.ask(id, lamp_ipc::monotonic_us());
         }
+        self.shared.1.notify_one();
     }
 
     /// The camera's permission as the eyes are told it: [`Keeper::permit`].
     pub fn permit(&self, allowed: bool) {
-        if let Ok(mut keeper) = self.keeper.lock() {
-            keeper.permit(allowed, unix_us());
+        if let Ok(mut keeper) = self.shared.0.lock() {
+            keeper.permit(allowed, lamp_ipc::monotonic_us());
         }
     }
 }
@@ -505,21 +755,56 @@ impl TopicLook {
 impl Drop for TopicLook {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.shared.1.notify_one();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-/// The thread: each frame as it comes, or every [`WAIT`] with none; the
-/// head read every [`JOINTS_EVERY`] while a look waits.
-fn run(bus: &Bus, mut images: Subscriber, keeper: &Mutex<Keeper>, stop: &AtomicBool) {
+/// The thread. With no look waiting it is not subscribed and sleeps until
+/// an ask, looking at a kept still's time every [`IDLE`]. While one waits
+/// it is subscribed (as [`ImageRef::LOOK_SUBSCRIBER`]) and takes each frame
+/// as it comes, or looks at the rest every [`WAIT`] with none; the head is
+/// read every [`JOINTS_EVERY`]. A frame too large is shrunk outside the
+/// lock, so the coordinator never waits on it.
+fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
+    let (keeper, woken) = shared;
+    let mut images: Option<Subscriber> = None;
     let mut joints_read: Option<Instant> = None;
     let mut told = false;
     while !stop.load(Ordering::Relaxed) {
-        let message = match images.recv(WAIT) {
-            Ok(message) => message,
-            Err(error) => {
+        let Ok(mut held) = keeper.lock() else {
+            return;
+        };
+        if !held.waiting() {
+            // The subscription goes with the look: the eyes may reopen
+            // their camera again.
+            images = None;
+            held.tick(lamp_ipc::monotonic_us());
+            let Ok((mut held, _)) = woken.wait_timeout(held, IDLE) else {
+                return;
+            };
+            held.tick(lamp_ipc::monotonic_us());
+            continue;
+        }
+        drop(held);
+        if images.is_none() {
+            match bus.subscribe_typed(ImageRef::TOPIC, ImageRef::LOOK_SUBSCRIBER, ImageRef::TYPE) {
+                Ok(subscriber) => images = Some(subscriber),
+                Err(error) => {
+                    if !std::mem::replace(&mut told, true) {
+                        eprintln!(
+                            "lamp-voice: {} could not be subscribed to: {error} ({ENVIRONMENT})",
+                            ImageRef::TOPIC
+                        );
+                    }
+                }
+            }
+        }
+        let message = match images.as_mut().map(|images| images.recv(WAIT)) {
+            Some(Ok(message)) => message,
+            Some(Err(error)) => {
                 if !std::mem::replace(&mut told, true) {
                     eprintln!(
                         "lamp-voice: {} could not be read: {error} ({ENVIRONMENT})",
@@ -529,21 +814,50 @@ fn run(bus: &Bus, mut images: Subscriber, keeper: &Mutex<Keeper>, stop: &AtomicB
                 std::thread::sleep(WAIT);
                 None
             }
+            None => {
+                std::thread::sleep(WAIT);
+                None
+            }
         };
-        let Ok(mut keeper) = keeper.lock() else {
+        let image = message
+            .as_ref()
+            .filter(|message| !message.expired)
+            .and_then(|message| Some((message, message.parse::<ImageRef>().ok()?)));
+        let Ok(mut held) = keeper.lock() else {
             return;
         };
         let now_us = lamp_ipc::monotonic_us();
-        if keeper.waiting() && joints_read.is_none_or(|at| at.elapsed() >= JOINTS_EVERY) {
+        if held.waiting() && joints_read.is_none_or(|at| at.elapsed() >= JOINTS_EVERY) {
             joints_read = Some(Instant::now());
-            keeper.body(head_now(bus), now_us);
+            held.body(head_now(bus), now_us);
         }
-        if let Some(message) = message.filter(|message| !message.expired)
-            && let Ok(image) = message.parse::<ImageRef>()
-        {
-            keeper.frame(&image, &message.header.source, unix_us());
+        let taken = image.as_ref().map(|(message, image)| {
+            let said = Said {
+                image,
+                source: &message.header.source,
+                at_us: message.header.at_us,
+                at_unix_ms: message.header.at_unix_ms,
+            };
+            held.take(&said, now_us)
+        });
+        if let Some(Ok(taken)) = taken {
+            drop(held);
+            let fitted = taken.fitted();
+            let Ok(mut held) = keeper.lock() else {
+                return;
+            };
+            match fitted {
+                Ok(taken) => {
+                    held.keep(taken, lamp_ipc::monotonic_us(), unix_us());
+                }
+                Err(why) => {
+                    held.refuse(why);
+                }
+            }
+            held.tick(lamp_ipc::monotonic_us());
+            continue;
         }
-        keeper.tick(now_us);
+        held.tick(now_us);
     }
 }
 
