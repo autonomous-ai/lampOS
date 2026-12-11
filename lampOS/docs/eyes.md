@@ -525,13 +525,20 @@ same rule as step 1 (`lamp_msgs::head_settle`, moved out of
 `--full-look-movement`, which the product doesn't pass), reading
 `body/joint_states` twenty times a second as the eyes do, and the still is
 the first `camera/image` frame captured after the head settled: the
-camera's own 1280 by 960 MJPEG (about 129 KB on the product), never decoded
-or encoded, at most 184 KiB with the ask's id
-(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`), marked as in step 3 and kept in the
-voice's own `/run/lampos-voice/look.jpg` (0600, its time the frame's
+camera's own 1280 by 960 MJPEG (a median of 136 KB in the eyes'
+recordings), as it is when it fits 184 KiB with the ask's id
+(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`), and shrunk to fit as in step 2 when
+it does not (1.6% of the recorded frames), marked as in step 3 and kept in
+the voice's own `/run/lampos-voice/look.jpg` (0600, its time the frame's
 capture). A side asked (`{"side":N}`, #941) is not made: the frame is the
 camera's size. The eyes publish `camera/image` always with the bus since
-#10156 (before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). The voice's
+#10156 (before it, only with `LAMP_EYES_CAMERA_IMAGE=on`). With no still
+asked of them, the eyes take a look as pending while the voice listens on
+`camera/image` by its look's name (`voice_look`,
+`ImageRef::LOOK_SUBSCRIBER`), which it does only while a look waits
+(`full_look::look_listens`, read only when a try at the full size is due):
+a stream fallen back to 320 by 240 is not closed to try the full size
+(`full_look::Upgrade`) in the middle of a look, as with an asked still. The voice's
 side, its checks on each frame and its timing are in
 [second-voice.md](second-voice.md) ("A look's picture from
 `camera/image`") and the switch's row in [switches.md](switches.md). The
@@ -3136,9 +3143,10 @@ off nothing is declared, written or said. Code:
   at most about fifteen times a second. The sight file and the looks are
   unchanged.
 - **Who reads it.** With `LAMP_LOOK_FROM_TOPIC=on` (off unless set), the
-  voice: subscribed as `voice_look` for as long as it runs, it takes a
-  look's picture from the topic, never from the eyes ("A full look",
-  above; [second-voice.md](second-voice.md)). It reads only
+  voice: subscribed as `voice_look` only while a look waits for its frame
+  (the eyes then keep their camera as it is), it takes a look's picture
+  from the topic, never from the eyes ("A full look", above;
+  [second-voice.md](second-voice.md)). It reads only
   `/run/lampos-eyes/camera.jpg` from a message whose source is `eyes`; it
   runs as root, so the file's 0640 is no bar to it.
 - **Where the sight file comes from, for comparison.** `--sight-file`

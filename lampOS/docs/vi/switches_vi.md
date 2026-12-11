@@ -1466,19 +1466,26 @@ không có `--eyes-sight`. Khi bật, cái nhìn luôn là cái nhìn đầy đ�
 
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
 (`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` ngay từ
-đầu) chờ đầu đèn đứng yên theo đúng quy tắc của mắt (`lamp_msgs::head_settle`,
+đầu, nay chỉ đăng ký trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy tắc của mắt (`lamp_msgs::head_settle`,
 đọc `body/joint_states` mỗi 50 ms; không có thân đèn trên bus thì không chờ),
 rồi giữ khung hình đầu tiên được **chụp** sau lúc đầu đứng yên: chính khung
-của camera (MJPEG 1280 x 960, khoảng 129 KB trên sản phẩm, không giải mã hay
-mã hóa lại), gắn id của lần hỏi như mắt vẫn gắn (`look_topic::tagged`), lưu ở
+của camera (MJPEG 1280 x 960, trung vị 136 KB trong các bản ghi của eyes),
+giữ nguyên khi vừa giới hạn byte, còn khi quá lớn thì được giải mã, mã hóa lại
+và thu nhỏ dần cho đến khi vừa (1,6% trong 25.739 khung đã ghi vượt giới hạn),
+không bao giờ bị từ chối chỉ vì kích thước; gắn id của lần hỏi như mắt vẫn gắn (`look_topic::tagged`), lưu ở
 `/run/lampos-voice/look.jpg` (0600, thời gian của tệp là lúc chụp). Một khung
 bị bỏ qua, và khung sau được thử, trừ khi: tin nhắn của nó do `eyes` nói, chưa
 hết hạn, `ImageRef::check` đạt, `encoding` là `jpeg` và đường dẫn đúng là
 `/run/lampos-eyes/camera.jpg`; nó được chụp sau lần hỏi, sau lúc đầu đứng yên
 và sau lần camera được cho phép gần nhất; không cũ hơn 1 s lúc xử lý (khung cũ
-bị từ chối); và tệp, mở không đi theo liên kết và không chờ, là tệp thường
-không quá 184 KiB trừ 64 byte, có header JPEG ghi đúng kích thước tin nhắn
-nói. Sau đó mọi quy tắc của cái nhìn vẫn như cũ: bộ điều phối chờ ảnh tĩnh có
+bị từ chối); và tệp, mở không đi theo liên kết và không chờ, là tệp thường,
+được ghi không muộn hơn lúc tin nhắn được nói (nếu không thì đó là khung kế
+tiếp, `replaced`), là JPEG trọn vẹn, có header JPEG ghi đúng kích thước tin
+nhắn nói. Mọi phép so sánh thời gian (lần hỏi, lúc đầu đứng yên, lúc được cho
+phép, lúc chụp) đều theo đồng hồ đơn điệu; thời điểm chụp lấy từ chính đồng hồ
+của tin nhắn, nên đồng hồ thực bị chỉnh nhảy cũng không làm lệch. Trong lúc
+một lần nhìn chờ, eyes thấy người đăng ký `voice_look` và không đóng camera để
+thử lại cỡ lớn giữa chừng. Sau đó mọi quy tắc của cái nhìn vẫn như cũ: bộ điều phối chờ ảnh tĩnh có
 đúng id tối đa 2,6 s (chỉ đọc 128 byte đầu của tệp để lấy id), không có ảnh
 thì cái nhìn đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im
 lặng), và worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa 184 KiB. Luồng bỏ
@@ -1486,7 +1493,8 @@ lần hỏi sau 2,5 s nếu không có khung (`head_settle::GIVE_UP_US`, như m�
 camera bị từ chối (tắt tiếng, đóng riêng tư, khoảng trống được bỏ qua, giọng
 nói dừng), lần nhìn đang chờ bị bỏ và ảnh tĩnh bị xóa ngay, trước khi mắt nghe
 lời từ chối; ảnh tĩnh cũng bị xóa 15 s sau khi lưu, lúc bắt đầu và lúc kết
-thúc. Kích thước cạnh được hỏi (`LAMP_LOOK_FULL_SIDE`, #941) không được làm:
+thúc, và unit của giọng nói xóa nó sau mỗi lần dừng, kể cả khi bị kill
+(`ExecStopPost=`). Kích thước cạnh được hỏi (`LAMP_LOOK_FULL_SIDE`, #941) không được làm:
 khung là kích thước của chính camera. Cần `camera/image` của mắt (luôn bật cùng
 bus từ #10156).
 
@@ -1494,7 +1502,9 @@ Thời gian (quy tắc 7 của CLAUDE.md): trước đây mắt lấy khung kế
 đầu đứng yên, thu nhỏ còn 1024 chiều ngang và mã hóa cho vừa 64 KiB; nay ảnh là
 khung kế tiếp được chụp sau lúc đứng yên (các khung cách nhau 66–100 ms, 10 khung
 mỗi giây trên camera sản phẩm), không giải mã hay mã hóa. Ảnh gửi đi là khung
-của camera, gấp khoảng hai lần số byte so với ảnh tĩnh của mắt. Mới chỉ có kiểm
+của camera, gấp khoảng hai lần số byte so với ảnh tĩnh của mắt; chi phí thêm
+cho việc tải lên của chat chưa được đo. Khung hình đầu tiên đến trong khoảng
+200 ms sau lần hỏi, trong lúc đèn đang nói "Let me look.". Mới chỉ có kiểm
 thử trên máy (`look_topic::tests::*`). Trước khi bật cần lần chạy chấm điểm bộ
 thử nhìn trên một đèn với bản build có #10156 và công tắc này: nhìn đúng khi cần
 và trả lời đúng không kém ảnh tĩnh của mắt, mỗi cái nhìn có dòng journal `a
