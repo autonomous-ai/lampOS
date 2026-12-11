@@ -2169,3 +2169,53 @@ async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a
         }
     }
 }
+
+/// Builder 4's busy-room finding on lamp-dbda (#9697, 11 Dec: of 165
+/// answers written, 55 never played, 37 of them with a wordless line next)
+/// at the bare call: a wordless room sound 1.5 s after "Hey Lamp." does not
+/// use up the call. With the look and the join, the question begun 2 s
+/// after that sound (3.5 s after the name, inside the look's 5 s hold) is
+/// still said by the name and asked once, as one line; the sound is never
+/// answered.
+#[tokio::test(start_paused = true)]
+async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question() {
+    use crate::second_provider::ROOM_NOT_KNOWN_QUIET;
+    const MISSING: &str = "no voice check, and no one face was seen speaking both";
+    async fn line(
+        engine: &mut Engine,
+        now: &Arc<Mutex<Instant>>,
+        request: u64,
+        after: Duration,
+        since_us: u64,
+        sound: bool,
+    ) -> u64 {
+        tokio::time::sleep(after).await;
+        *now.lock().unwrap() += after;
+        let at_us = since_us + after.as_micros() as u64;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, at_us));
+        engine.submit(ended(request, sound));
+        at_us
+    }
+    let played = script(&["Hey Lamp.", "", "What time is it?"]);
+    let judged = Judged::default();
+    let no_sign = Joined::Not(format!(
+        "{MISSING}; no face in view at request 1's end, no face in view at request 2's{ROOM_NOT_KNOWN_QUIET}"
+    ));
+    let (engine, now) = lamp_said(&played, true, &judged, Some(no_sign), &Kept::default());
+    let mut engine = engine
+        .taking_simple_calls()
+        .looking_at_its_name(true)
+        .joining_a_called_names_line(true)
+        .judging_kept_lines(Arc::new(|_, _, _| true));
+    say_the_name(&mut engine, true, true);
+    let at = line(&mut engine, &now, 2, Duration::from_millis(1_500), NAME_READ_US, true).await;
+    line(&mut engine, &now, 3, Duration::from_millis(2_000), at, false).await;
+    turn_within(&mut engine, Duration::from_secs(8)).await;
+    let asked = asked(&played);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(
+        last_words(&asked[0]).and_then(Message::words),
+        Some("Hey Lamp. What time is it?")
+    );
+}
