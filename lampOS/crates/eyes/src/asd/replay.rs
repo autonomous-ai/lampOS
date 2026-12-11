@@ -415,6 +415,10 @@ pub fn main(args: &[String]) -> Result<(), String> {
             other => return Err(format!("{other} is not known")),
         }
     }
+    // The cut is of the region libjpeg-turbo decodes: whole frames have none.
+    if !arrival.region && arrival.rows != super::Rows::Off {
+        return Err("--rows needs the faces' region: not with --region off".to_owned());
+    }
     let need = |value: Option<String>, flag: &str| value.ok_or_else(|| format!("{flag} is needed"));
     let dir = need(dir, "--asd")?;
     let encoders = Tract::load(

@@ -478,25 +478,28 @@ pub fn region(width: usize, height: usize, c: Centre) -> Option<(usize, usize, u
 /// for 8-bit pictures: each destination index's source index and its two
 /// weights, of 2048.
 fn taps(source: usize, destination: usize) -> Vec<(usize, i32, i32)> {
-    let scale = source as f64 / destination as f64;
     (0..destination)
-        .map(|d| {
-            let f = (d as f64 + 0.5) * scale - 0.5;
-            let mut s = f.floor() as i64;
-            let mut fraction = f - s as f64;
-            if s < 0 {
-                s = 0;
-                fraction = 0.0;
-            }
-            if s >= source as i64 - 1 {
-                s = source as i64 - 1;
-                fraction = 0.0;
-            }
-            let w0 = ((1.0 - fraction) * 2048.0).round() as i32;
-            let w1 = (fraction * 2048.0).round() as i32;
-            (s as usize, w0, w1)
-        })
+        .map(|d| tap(source, destination, d))
         .collect()
+}
+
+/// [`taps`]' one for destination index `d`.
+fn tap(source: usize, destination: usize, d: usize) -> (usize, i32, i32) {
+    let scale = source as f64 / destination as f64;
+    let f = (d as f64 + 0.5) * scale - 0.5;
+    let mut s = f.floor() as i64;
+    let mut fraction = f - s as f64;
+    if s < 0 {
+        s = 0;
+        fraction = 0.0;
+    }
+    if s >= source as i64 - 1 {
+        s = source as i64 - 1;
+        fraction = 0.0;
+    }
+    let w0 = ((1.0 - fraction) * 2048.0).round() as i32;
+    let w1 = (fraction * 2048.0).round() as i32;
+    (s as usize, w0, w1)
 }
 
 /// A face's 112 x 112 grey crop at `c`, cut as Light-ASD's Columbia_test
@@ -773,14 +776,18 @@ pub const READ_MARGIN: f64 = 0.75;
 /// 224 ([`crop`]), about the middle half of [`region`] each way.
 pub fn read_region(width: usize, height: usize, c: Centre) -> Option<(usize, usize, usize, usize)> {
     let (r0, r1, c0, c1, bsi) = slice(width, height, c)?;
-    let (down, across) = (taps((r1 - r0) as usize, 224), taps((c1 - c0) as usize, 224));
-    // A kept row or column reads its tap and the one after it.
-    let span = |taps: &[(usize, i32, i32)], first: i64, most: usize| {
-        let from = (first - bsi + taps[56].0 as i64).clamp(0, most as i64) as usize;
-        let to = (first - bsi + taps[167].0 as i64 + 2).clamp(0, most as i64) as usize;
-        (from, to)
+    // A kept row or column (the 224's 56th to 167th) reads its tap and the
+    // one after it; only those two taps are worked out, nothing allocated.
+    let span = |first: i64, last: i64, most: usize| {
+        let source = (last - first) as usize;
+        let from = first - bsi + tap(source, 224, 56).0 as i64;
+        let to = first - bsi + tap(source, 224, 167).0 as i64 + 2;
+        (
+            from.clamp(0, most as i64) as usize,
+            to.clamp(0, most as i64) as usize,
+        )
     };
-    let ((x0, x1), (y0, y1)) = (span(&across, c0, width), span(&down, r0, height));
+    let ((x0, x1), (y0, y1)) = (span(c0, c1, width), span(r0, r1, height));
     (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
 }
 
@@ -862,6 +869,15 @@ pub fn decode_rows_for_faces(
         }
         _ => whole("libjpeg did not decode the cut"),
     }
+}
+
+/// Zeroes the cut [`decode_rows_for_faces`] wrote, keeping its room (and
+/// its length) for the next frame: after a frame's decode, none of its rows
+/// stays in memory there, whether the cut was made, failed half-way or
+/// wasn't needed. [`rows::cut`] reserves a frame's room before it writes,
+/// so the buffer never moves and leaves a copy behind mid-frame.
+pub fn forget_cut(cut: &mut [u8]) {
+    cut.fill(0);
 }
 
 /// A JPEG's size from its header alone.
@@ -2668,6 +2684,10 @@ impl Asd {
                     if now_gen != seen {
                         cropper.line_over();
                         crop_sound.lock().expect("sound").clear();
+                        // Zeroed after every frame already; again here, so
+                        // a clear (the camera closed, privacy) never rests
+                        // on that.
+                        forget_cut(&mut cut);
                         seen = now_gen;
                     }
                     // Nothing older than the rings' span, by the clock and
@@ -2713,8 +2733,8 @@ impl Asd {
                     } else {
                         (decode_for_faces(&job.jpeg, &job.faces), None)
                     };
-                    // No frame's bytes are held past its decode.
-                    cut.clear();
+                    // None of the frame's rows stays in the cut's room.
+                    forget_cut(&mut cut);
                     if by_rows && let Some(why) = whole.filter(|_| !said_whole) {
                         said_whole = true;
                         eprintln!(
