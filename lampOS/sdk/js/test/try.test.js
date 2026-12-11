@@ -7,7 +7,7 @@ import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { chooseLan, lanAddresses } from '../examples/twin/guard.js';
@@ -38,6 +38,22 @@ const freePort = () => new Promise((resolve) => {
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
 });
 
+// A twin is ended before the next test: SIGTERM, then SIGKILL if it has not gone in 5 s, and which one it was is said. A twin that
+// stays holds this file open until the runner's limit, with every test passed and no word of why (CI run 48522966066).
+const ended = (child) => new Promise((resolve) => {
+  if (child.exitCode !== null || child.signalCode !== null) return resolve();
+  const late = setTimeout(() => {
+    process.stderr.write(`try.test: a twin had not ended 5 s after SIGTERM, killed: ${child.spawnargs.slice(2).join(' ')}\n`);
+    child.kill('SIGKILL');
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }, 5_000);
+  child.once('exit', () => { clearTimeout(late); resolve(); });
+  child.kill('SIGTERM');
+});
+// Anything else left open after the last test is named too. Unreferenced: it speaks only if something else keeps this file alive.
+after(() => { setTimeout(() => process.stderr.write(`try.test: still open 20 s after the last test: ${process.getActiveResourcesInfo().join(', ')}\n`), 20_000).unref(); });
+
 async function started(t, flags) {
   const folder = mkdtempSync(join(tmpdir(), 'try-test-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -51,7 +67,7 @@ async function started(t, flags) {
   // EADDRINUSE (a red Node 22 job on #6745). So the start is tried again, on a new port, when it ended with that.
   for (let attempt = 1; ; attempt += 1) {
     const child = spawn(process.execPath, [server, '--fake', '--port', String(await freePort()), '--glb', glb, ...flags(folder, stub)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    t.after(() => child.kill('SIGTERM'));
+    t.after(() => ended(child));
     let errors = '';
     child.stderr.on('data', (chunk) => { errors += chunk; process.stderr.write(chunk); });
     const url = await new Promise((resolve) => {
