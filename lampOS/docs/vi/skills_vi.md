@@ -6812,13 +6812,13 @@ Anh, "Its keys, given in the app".
 
 Bảng đầy đủ các khóa trigger ở [skills.md](../skills.md).
 
-## Trigger đến sớm hơn (`trigger.sooner`, #3709, `LAMP_YAWN_SOONER`, bật trong sản phẩm)
+## Trigger đến sớm hơn (`trigger.sooner`, #3709)
 
 | Khóa | Bắt buộc | Ý nghĩa |
 |------|----------|---------|
 | `trigger.sooner` | không | `{ topic = T, field = F, above = N, for = D }` (#3709): trong khi F của giá trị mới nhất còn hạn của T lớn hơn N, trigger chỉ cần đã giữ D, ngắn hơn `for` của chính nó (trigger phải có `for`; D bằng 0 hoặc dài hơn bị từ chối lúc nạp). Nó cũng có thể là một danh sách các bảng như vậy (#6543), `sooner = [{ … }, { … }]`: mỗi bảng được kiểm tra lúc nạp như khi đứng một mình (danh sách rỗng bị từ chối), và trong các bảng đang giữ tại một thời điểm, `for` ngắn nhất thắng; một bảng và danh sách chỉ có bảng đó hoạt động như nhau. Chủ đề của mỗi mục chỉ được đọc nếu `[permissions] topics` liệt kê nó. Với `rearm`, mỗi lần giữ nó vẫn chỉ lấy một cơ hội: được đưa lên sớm, không bao giờ hai lần. Chỉ có hiệu lực với `LAMP_YAWN_SOONER=on` trong `lamp-skills` (bật trong unit sản phẩm, #6543); tắt thì nó được đọc, kiểm tra và bỏ qua. Từ #9053 không kỹ năng nào được phát hành có nó (chủ sở hữu, 30/11, "drop it": cái ngáp bị thấy cả khi họ đang nói chuyện): `sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }` của Stretch break, một cái ngáp mà eyes thấy trong lần ngồi này đưa lời nhắc vươn vai về 30 phút như luật ngáp của V1, đã bị bỏ, nên nó đến ở mốc 50 phút của chính nó (test `a_yawn_no_longer_brings_the_stretch_forward`); tính năng của engine vẫn giữ. Test: `a_yawn_in_the_sitting_brings_the_stretch_forward_once`, `a_list_of_sooners_brings_the_trigger_to_the_shortest_holding` |
 
-`sooner` của một điều kiện `[[while]]` (#6543, cùng `LAMP_YAWN_SOONER=on`) hạ `above` của chính điều kiện đó xuống con số kỹ năng tự nêu, xem [skills.md](../skills.md).
+`sooner` của một điều kiện `[[while]]` (#6543) hạ `above` của chính điều kiện đó xuống con số kỹ năng tự nêu, xem [skills.md](../skills.md).
 
 ## Điều kiện `[[while]]` khi chủ đề đã hết hạn (`unknown = "holds_stale"`, #6543)
 
@@ -8233,8 +8233,7 @@ cho hàm chung duy nhất của nhóm wellbeing, `wellbeing_nudges`, cách thứ
 `just_drank`, mà mô hình được dặn nghĩa là "they say they already had a
 drink (water, tea, anything), not a question or plan ("not yet", "later"):
 no water nudge for 30 minutes, the others as before". `when` chung
-của các kỹ năng wellbeing, điều mô hình thấy trước tiên khi bật
-`LAMP_USE_SKILL_SUMMARY`, cũng nêu nó: "When asked to snooze, turn off or on
+của các kỹ năng wellbeing, điều mô hình thấy trước tiên, cũng nêu nó: "When asked to snooze, turn off or on
 again the lamp's wellbeing nudges (water, eyes, stand up, a break, a meal,
 sit back, wind down), or told they just had a drink. Not for reminders:
 cancel_reminder." Khi được gọi như vậy, Uống ngụm nước không tự bắt đầu gì
