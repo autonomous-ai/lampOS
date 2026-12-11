@@ -1389,10 +1389,9 @@ pub fn answer_with(
                 return refusal(NOT_READY, NOT_READY_LINE);
             }
             Ok(MakeAgent::Hermes) => hermes,
-            Ok(MakeAgent::Gateway(engine)) => {
-                // Hermes's direct make keeps the check its own make has.
-                let checked = gateway.checked || engine == crate::harness::EngineKind::Hermes;
-                return answer_on_gateway(&make, work, gateway, checked, started);
+            Ok(MakeAgent::Gateway(_)) => {
+                // A gateway's make is checked, as Hermes's own make is.
+                return answer_on_gateway(&make, work, gateway, true, started);
             }
             Err(why) => return refusal("run_failed", &why),
         },
@@ -1559,11 +1558,6 @@ pub struct MakeGateway {
     pub pick: Box<dyn Fn() -> Result<MakeAgent, String> + Send + Sync>,
     /// The make's one turn ([`MakeTurn`], the seam).
     pub turn: Arc<dyn MakeTurn + Send + Sync>,
-    /// Whether the make gets the guide's `lamp-skills pack` check (#7245):
-    /// with V1's tools on in OpenClaw's config
-    /// (`crate::openclaw_config::V1_TOOLS_SWITCH`, read from lamp-tasks'
-    /// environment), the gateway runs it as Hermes's make does.
-    pub checked: bool,
 }
 
 impl MakeGateway {
@@ -1615,11 +1609,6 @@ impl MakeGateway {
                 )),
             }),
             turn: runner,
-            checked: crate::openclaw_config::v1_tools_on(
-                std::env::var(crate::openclaw_config::V1_TOOLS_SWITCH)
-                    .ok()
-                    .as_deref(),
-            ),
         }
     }
 }
@@ -2999,7 +2988,6 @@ mod tests {
                 answer: "```skill.toml\nkind = \"installable\"\n```",
                 ended,
             }),
-            checked: false,
         };
         let cut = answer_on_gateway(
             &make,

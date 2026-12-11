@@ -5754,7 +5754,6 @@ fn the_products_one_session_has_its_make_and_tool_switches() {
         "Environment=LAMP_SKILL_TASKS=on",
         "Environment=LAMP_SKILL_DEFAULT_AGENT=on",
         "Environment=LAMP_MADE_SKILL_ASKS=on",
-        "Environment=LAMP_OPENCLAW_V1_TOOLS=on",
     ] {
         let said = service.iter().filter(|said| **said == line).count();
         assert_eq!(said, 1, "lamp-tasks says {line} {said} times");

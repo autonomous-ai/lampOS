@@ -3198,9 +3198,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      database, not `openclaw.json`): with OpenClaw's stock
      `tools.exec.mode: "ask"`, a headless turn's exec is denied otherwise,
      since nobody can answer the approval. Since #7245, lamp-tasks writes
-     V1's `tools.exec` (`security: "full"`, `ask: "off"`) unless
-     `LAMP_OPENCLAW_V1_TOOLS=off` (docs/tasks.md, "OpenClaw's settings on
-     the lamp"). The entry stays for a lamp with that switch off. The work folder
+     V1's `tools.exec` (`security: "full"`, `ask: "off"`; docs/tasks.md,
+     "OpenClaw's settings on the lamp"). The work folder
      (`/var/lib/lampos-tasks/harnesses/lamp-tasks`) stays writable to the
      gateway and every OpenClaw agent, so nothing in it is allowlisted;
      an earlier build's glob there

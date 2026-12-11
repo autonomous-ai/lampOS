@@ -3509,7 +3509,7 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   characters and no markdown: only about the first 1,200 characters reach
   the voice (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
   `hermes_config.rs`).
-- **V1's tool grants (`LAMP_OPENCLAW_V1_TOOLS`, on, #7245).** The owner's
+- **V1's tool grants (#7245).** The owner's
   decision: "follow V1, so skills get made: whatever V1 gave, we give." The
   design source is the platform's `runtimes/openclaw/service_setup.go`,
   line 136 and lines 237-250; the keys and values are V1's:
@@ -3547,18 +3547,14 @@ them) (`crates/tasks/src/openclaw_config.rs`):
     after OpenClaw's own `no_answer`. Exec needs nothing more: with
     `mode: "full"` and no `security`/`ask` in the host approvals document
     (lamp-update only adds allow-list entries there), OpenClaw resolves the
-    host side to `full`/`off` too, so no command asks. With the switch
-    `off`, these three are taken out of `tools.deny` again, and the list
-    with it when nothing else is in it.
+    host side to `full`/`off` too, so no command asks.
 
   The merge runs at every lamp-tasks start, so a lamp that has the old file
   gets these keys on its next start or update. Its model, workspace,
   `gateway` block and any other key stay. The gateway takes `tools` hot and
   reads `agents` on each turn, so it needs no restart. `openclaw-ns` and its
   binds are unchanged, so the namespace still limits what a command can
-  see. With the switch `off`, `tools.exec.mode` is `"ask"` again and V1's
-  values are taken out, so the file is byte for byte what it was before
-  #7245. With it on, V1's `security: "full"`, `ask: "off"` is written as
+  see. V1's `security: "full"`, `ask: "off"` is written as
   its exact `mode: "full"`. Either way `security` and `ask` are never
   written and are always taken out: OpenClaw refuses `mode` beside either
   (exit 78, the gateway down), and today's stable lamp-tasks, the rollback
@@ -5064,9 +5060,7 @@ path, with no second runner:
   is not called): a make has no grants. The Harness session and the folder
   are removed however the make ends: an answer, `cannot:`, past its
   deadline or an error.
-- **The `lamp-skills pack` check in the run (#7245):** with V1's tools on
-  (`LAMP_OPENCLAW_V1_TOOLS`, on in the product, "OpenClaw's settings on the
-  lamp" above), a gateway make is given the same files as Hermes's make:
+- **The `lamp-skills pack` check in the run (#7245):** a gateway make is given the same files as Hermes's make:
   the rules whole and the guide whole, the check step included. Its prompt
   is Hermes's `guided_prompt` with one difference. The check is run as `cd
   <make folder> && [LAMP_AGENT_SERVICES=on] [LAMP_SKILL_WRITES=on]

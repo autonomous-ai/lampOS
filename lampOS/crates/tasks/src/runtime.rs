@@ -4450,8 +4450,8 @@ fn lamp_folder(home: &Path) -> PathBuf {
 /// `LAMP_OPENCLAW_ON_LAMP` (#6226): OpenClaw's settings written at the
 /// part's start ([`crate::openclaw_config::write`]) under `state_dir`, for
 /// lamp-cloud's forwarder, with the lamp's work folder under `home` its
-/// workspace, the lamp's skills when `skills` and V1's tool grants when
-/// `v1` (`LAMP_OPENCLAW_V1_TOOLS`, #7245). Run as `lampos`, OpenClaw's own
+/// workspace, the lamp's skills when `skills`, and V1's tool grants
+/// (#7245). Run as `lampos`, OpenClaw's own
 /// user, at every start (on a thread of its own: it waits for OpenClaw's
 /// gateway to check the text, minutes at most, #7268), so an existing
 /// lamp's file is brought up to date on its next start or update. One
@@ -4464,7 +4464,6 @@ pub fn set_up_openclaw(
     state_dir: &Path,
     home: &Path,
     skills: bool,
-    v1: bool,
     search_token: &Path,
     searxng_dir: &Path,
 ) -> String {
@@ -4476,18 +4475,16 @@ pub fn set_up_openclaw(
         HERMES_FORWARDER_PORT,
         &workspace,
         skills,
-        v1,
         search,
     ) {
         Ok(changed) => format!(
-            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}{}",
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}",
             if changed { "written" } else { "unchanged" },
             if skills {
                 ""
             } else {
                 ", the lamp's skills off"
             },
-            if v1 { "" } else { ", V1's tools off" },
             search_off.unwrap_or_default()
         ),
         Err(error) => format!("tasks: OpenClaw's settings not written: {error}"),
@@ -6264,12 +6261,7 @@ pub fn serve<C: Clock>(
                 .ok()
                 .as_deref(),
         );
-        let v1 = crate::openclaw_config::v1_tools_on(
-            std::env::var(crate::openclaw_config::V1_TOOLS_SWITCH)
-                .ok()
-                .as_deref(),
-        );
-        (side.home.clone(), skills, v1)
+        (side.home.clone(), skills)
     });
     if hermes_on || openclaw.is_some() {
         std::thread::spawn(move || {
@@ -6287,14 +6279,13 @@ pub fn serve<C: Clock>(
                         )
                     );
                 }
-                if let Some((home, skills, v1)) = &openclaw {
+                if let Some((home, skills)) = &openclaw {
                     eprintln!(
                         "{}",
                         set_up_openclaw(
                             Path::new(OPENCLAW_STATE_DIR),
                             home,
                             *skills,
-                            *v1,
                             search,
                             Path::new(lamp_update::openclaw_install::SEARXNG_DIR)
                         )
@@ -9358,7 +9349,7 @@ mod tests {
         let plugin = dir.path().join("searxng-plugin");
         fs::create_dir_all(&plugin).unwrap();
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
         );
         let config: Value =
@@ -9395,14 +9386,14 @@ mod tests {
         assert!(!text.contains("srch-secret-123"), "{text}");
         assert!(text.contains("/v1/search/${LAMP_SEARCH_TOKEN}"), "{text}");
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config unchanged"
         );
         // The token there but no SearXNG plugin installed: no search, so
         // no load path to a missing folder, said in the one line.
         let missing = dir.path().join("no-plugin");
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &missing),
+            set_up_openclaw(&state, &home, true, &search, &missing),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no SearXNG plugin"
         );
         let config: Value =
@@ -9415,13 +9406,13 @@ mod tests {
             json!(["openai", "memory-core", "web-readability"])
         );
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
         );
         // No token (or an empty one): no search, said in the one line.
         fs::write(&search, "").unwrap();
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no search token"
         );
         let config: Value =
@@ -9430,7 +9421,7 @@ mod tests {
         assert_eq!(config["tools"].get("web"), None);
         fs::write(state.join("openclaw.json"), "{\"models\": []}").unwrap();
         assert!(
-            set_up_openclaw(&state, &home, true, true, &search, &plugin)
+            set_up_openclaw(&state, &home, true, &search, &plugin)
                 .starts_with("tasks: OpenClaw's settings not written:")
         );
     }
