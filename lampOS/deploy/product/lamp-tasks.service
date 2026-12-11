@@ -23,9 +23,6 @@ Group=lampos
 Slice=lampos-parts.slice
 Environment=HOME=/var/lib/lampos-tasks
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-# A home lamp keeps the Harness its build pinned: Harness's own self-update is held, and a newer
-# Harness comes only through a new pin in a build (#5229, #5379; docs/tasks.md).
-Environment=LAMP_HARNESS_HOLD_UPDATES=on
 # Work naming no machine goes to the lamp's own Hermes once Harness says it is installed (#5978,
 # docs/tasks.md); lamp-update installs it in a quiet window, on by default on a product lamp. It needs
 # --engines-from-machines above: that look is how the lamp's own machine is seen to have Hermes.

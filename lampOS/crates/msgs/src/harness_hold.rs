@@ -5,8 +5,7 @@
 //! writes after an install or a move
 //! (crates/update/src/harness_install/launcher.rs).
 //!
-//! The switch (`LAMP_HARNESS_HOLD_UPDATES=on`, lamp-tasks' own unit) asks
-//! for the hold. A lamp whose updater follows the lamp-voice feed
+//! Harness's updates are held on every lamp. A lamp whose updater follows the lamp-voice feed
 //! ([`CANARY_FEED`]: a dev or beta lamp, which takes each lamp-voice
 //! publish) is the canary: there the hold is lifted, so Harness's own
 //! updater runs. Every other lamp keeps it exactly as before: one on the
@@ -31,12 +30,9 @@ pub const STABLE_FEED: &str = "https://cdn.autonomous.ai/lampos/stable/";
 /// What a writer of the hold does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HarnessHold {
-    /// The switch is not on: nothing of the hold looked at or written, as
-    /// before #6300.
-    Off,
-    /// The switch is on, the lamp not the canary: the hold, as before.
+    /// The lamp is not the canary: the hold, as before.
     Held,
-    /// The switch is on, the lamp the canary: the hold taken off, so
+    /// The lamp is the canary: the hold taken off, so
     /// Harness's own updater runs (its hold file and launcher written
     /// without it).
     Lifted,
@@ -65,12 +61,9 @@ pub fn feed(exec_start: &str) -> Option<&str> {
     words.next()
 }
 
-/// The hold, from the switch's value (`on` exactly) and lamp-update's
-/// `ExecStart` (`None` when it could not be read: held).
-pub fn harness_hold(switch: Option<&str>, lamp_update_exec_start: Option<&str>) -> HarnessHold {
-    if switch != Some("on") {
-        return HarnessHold::Off;
-    }
+/// The hold, from lamp-update's `ExecStart` (`None` when it could not be
+/// read: held).
+pub fn harness_hold(lamp_update_exec_start: Option<&str>) -> HarnessHold {
     match lamp_update_exec_start.and_then(feed) {
         Some(CANARY_FEED) => HarnessHold::Lifted,
         _ => HarnessHold::Held,
@@ -159,7 +152,7 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert_eq!(feed(product), Some(STABLE_FEED));
-        assert_eq!(harness_hold(Some("on"), Some(product)), HarnessHold::Held);
+        assert_eq!(harness_hold(Some(product)), HarnessHold::Held);
         for kept in [
             STABLE_FEED,
             "https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/",
@@ -168,37 +161,21 @@ mod tests {
             "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice",
             "https://example.test/lampos-lamp-voice/",
         ] {
-            assert_eq!(
-                harness_hold(Some("on"), Some(&line(kept))),
-                HarnessHold::Held,
-                "{kept}"
-            );
+            assert_eq!(harness_hold(Some(&line(kept))), HarnessHold::Held, "{kept}");
         }
-        assert_eq!(harness_hold(Some("on"), None), HarnessHold::Held);
-        assert_eq!(harness_hold(Some("on"), Some("")), HarnessHold::Held);
+        assert_eq!(harness_hold(None), HarnessHold::Held);
+        assert_eq!(harness_hold(Some("")), HarnessHold::Held);
         assert_eq!(
-            harness_hold(Some("on"), Some("lamp-update serve --channel-url")),
+            harness_hold(Some("lamp-update serve --channel-url")),
             HarnessHold::Held
         );
-        assert_eq!(
-            harness_hold(Some("on"), Some(&line(CANARY_FEED))),
-            HarnessHold::Lifted
-        );
+        assert_eq!(harness_hold(Some(&line(CANARY_FEED))), HarnessHold::Lifted);
         // As `systemctl show --property=ExecStart --value` gives it.
         let shown = format!(
             "{{ path=/opt/lampOS/update/current/lamp-update ; argv[]={} ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }}",
             line(CANARY_FEED)
         );
-        assert_eq!(harness_hold(Some("on"), Some(&shown)), HarnessHold::Lifted);
-    }
-
-    #[test]
-    fn with_the_switch_not_on_nothing_is_held_or_lifted() {
-        for switch in [None, Some("off"), Some("ON"), Some("")] {
-            for exec in [None, Some(line(STABLE_FEED)), Some(line(CANARY_FEED))] {
-                assert_eq!(harness_hold(switch, exec.as_deref()), HarnessHold::Off);
-            }
-        }
+        assert_eq!(harness_hold(Some(&shown)), HarnessHold::Lifted);
     }
 
     /// #7906: the env file's data line put last, once, every other line kept.

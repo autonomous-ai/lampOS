@@ -1,6 +1,5 @@
 //! Harness's own updates held, and its health read with no credential
-//! (#5229; docs/tasks.md, "Harness held at its pinned version"). Off unless
-//! `LAMP_HARNESS_HOLD_UPDATES=on` in lamp-tasks' environment.
+//! (#5229; docs/tasks.md, "Harness held at its pinned version").
 //!
 //! From Harness's source (openharness main 577954332): its daemon reads
 //! `ADAPTER_UPDATE_DISABLE` from its own environment (`config/env.ts`) and
@@ -11,7 +10,7 @@
 //! list (`lib/platformDaemon.ts:42`) that has both `ADAPTER_UPDATE_DISABLE`
 //! and `HARNESS_ENV_FILE`; a start from a shell without them drops them.
 //! The one file Harness loads is `HARNESS_ENV_FILE` (dotenv, not
-//! overriding). So with the switch on, lamp-tasks writes [`FILE`] in
+//! overriding). So lamp-tasks writes [`FILE`] in
 //! Harness's home with `ADAPTER_UPDATE_DISABLE=true` and gives every Harness
 //! command both variables ([`hold`]).
 //!
@@ -23,7 +22,7 @@
 //!
 //! A Harness command run outside lamp-tasks (by hand, over ssh) has neither
 //! variable, and its `logout` or `start` restarts the daemon from that
-//! environment, self-update on (#5493, lamp-c0a4). So with the switch on,
+//! environment, self-update on (#5493, lamp-c0a4). So
 //! lamp-tasks also writes Harness's launcher (`<HOME>/.local/bin/harness`)
 //! in Harness's own pinned shape at its start ([`pin_at_start`]): the
 //! preamble Harness's installer writes with `--no-updates`, both variables
@@ -32,7 +31,7 @@
 //! after it installs (crates/update/src/harness_install/launcher.rs).
 //!
 //! On a dev or beta lamp, whose updater follows the lamp-voice feed, the
-//! switch's hold is lifted (#6300, (B)): the file is written without it,
+//! hold is lifted (#6300, (B)): the file is written without it,
 //! no Harness command is given it, and the launcher's preamble is taken out,
 //! so Harness's own updater runs and these lamps are the canary for its
 //! releases. Which lamp that is, is decided once, for lamp-update too, in
@@ -50,8 +49,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch, in lamp-tasks' own unit: `on` exactly.
-pub const SWITCH: &str = "LAMP_HARNESS_HOLD_UPDATES";
 /// The variable Harness's daemon holds its updates by.
 pub const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
 /// The file Harness loads, by this variable.
@@ -161,9 +158,7 @@ pub fn hold(environment: &mut BTreeMap<String, OsString>) -> Result<PathBuf, Str
 /// lamp's own Hermes (#5978), `OPENCLAW_STATE_DIR=<openclaw_state>` with
 /// its own OpenClaw (#6226), and `SHELL=/bin/sh` ([`LAUNCH_SHELL`]) with
 /// either; [`ENV_FILE`] and each variable the file
-/// names added to `environment`. With the hold off, Harness's launcher is
-/// not pinned ([`pin_at_start`]), so only Harness commands lamp-tasks
-/// runs, and the daemon they start, have them. An error, with
+/// names added to `environment`. An error, with
 /// `environment` unchanged, as [`hold`]'s.
 pub fn env_file(
     environment: &mut BTreeMap<String, OsString>,
@@ -178,21 +173,18 @@ pub fn env_file(
 /// held, with [`TEXT`] and [`DISABLE`] given, as before; lifted (the
 /// canary), written without them, so it is said changed on a lamp that held
 /// before and a daemon running with the hold is started again without it.
-/// `None`, nothing written, with the switch off and neither lamp engine.
 pub fn env_file_for(
     hold: HarnessHold,
     environment: &mut BTreeMap<String, OsString>,
     hermes_home: Option<&Path>,
     openclaw_state: Option<&Path>,
-) -> Option<Result<(PathBuf, bool), String>> {
-    (hold != HarnessHold::Off || hermes_home.is_some() || openclaw_state.is_some()).then(|| {
-        env_file_changed(
-            environment,
-            hold == HarnessHold::Held,
-            hermes_home,
-            openclaw_state,
-        )
-    })
+) -> Result<(PathBuf, bool), String> {
+    env_file_changed(
+        environment,
+        hold == HarnessHold::Held,
+        hermes_home,
+        openclaw_state,
+    )
 }
 
 /// As [`env_file`], and whether the file now says something else than it
@@ -464,23 +456,18 @@ fn write_launcher(next: &Path, bytes: &[u8], was: &fs::Metadata) -> io::Result<(
 /// At lamp-tasks' start, with an absolute `home`: held, `<home>/`[`LAUNCHER`]
 /// pinned to `<home>/`[`FILE`] ([`pin_launcher`]); lifted (the canary,
 /// #6300), the hold taken out of it ([`unpin_launcher`]); and the journal
-/// line returned. With the switch off, nothing looked at or written, and no
-/// line.
-pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> Option<String> {
-    if hold == HarnessHold::Off {
-        return None;
-    }
+/// line returned.
+pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> String {
     let Some(home) = home.filter(|home| home.is_absolute()) else {
-        return Some("tasks: Harness's launcher not pinned: no absolute HOME".to_owned());
+        return "tasks: Harness's launcher not pinned: no absolute HOME".to_owned();
     };
     let launcher = home.join(LAUNCHER);
     let Some(data) = data_dir(home) else {
-        return Some(
-            "tasks: Harness's launcher not pinned: HOME is not a plain absolute path".to_owned(),
-        );
+        return "tasks: Harness's launcher not pinned: HOME is not a plain absolute path"
+            .to_owned();
     };
     if hold == HarnessHold::Lifted {
-        return Some(match unpin_launcher(&launcher, &data) {
+        return match unpin_launcher(&launcher, &data) {
             Ok(Launcher::Written) => format!(
                 "tasks: Harness's launcher unpinned (the lamp-voice feed's canary, #6300): {}",
                 launcher.display()
@@ -494,9 +481,9 @@ pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> Option<String> {
                 launcher.display()
             ),
             Err(why) => format!("tasks: Harness's launcher not unpinned: {why}"),
-        });
+        };
     }
-    Some(match pin_launcher(&launcher, &home.join(FILE), &data) {
+    match pin_launcher(&launcher, &home.join(FILE), &data) {
         Ok(Launcher::Written) => format!(
             "tasks: Harness's launcher pinned ({DISABLE}=true and {ENV_FILE} exported before its exec line): {}",
             launcher.display()
@@ -510,7 +497,7 @@ pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> Option<String> {
             launcher.display()
         ),
         Err(why) => format!("tasks: Harness's launcher not pinned: {why}"),
-    })
+    }
 }
 
 /// lamp-update's `ExecStart` as systemd has it loaded (`systemctl show
@@ -875,10 +862,10 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_on_the_launcher_is_pinned_once_and_stays_executable() {
+    fn the_launcher_is_pinned_once_and_stays_executable() {
         let home = tempfile::tempdir().unwrap();
         let launcher = launcher_in(home.path(), UNPINNED, 0o755);
-        let line = pin_at_start(HarnessHold::Held, Some(home.path())).unwrap();
+        let line = pin_at_start(HarnessHold::Held, Some(home.path()));
         assert!(
             line.starts_with("tasks: Harness's launcher pinned ("),
             "{line}"
@@ -894,7 +881,7 @@ mod tests {
         );
         assert!(!launcher.with_file_name(LAUNCHER_NEXT).exists());
         // Again: kept byte for byte, no second preamble.
-        let line = pin_at_start(HarnessHold::Held, Some(home.path())).unwrap();
+        let line = pin_at_start(HarnessHold::Held, Some(home.path()));
         assert!(
             line.starts_with("tasks: Harness's launcher already pinned"),
             "{line}"
@@ -907,35 +894,16 @@ mod tests {
     }
 
     #[test]
-    fn with_the_switch_off_the_launcher_is_left_as_it_is() {
-        let home = tempfile::tempdir().unwrap();
-        let launcher = launcher_in(home.path(), UNPINNED, 0o750);
-        for switch in [None, Some("off"), Some("ON"), Some("")] {
-            for exec in [None, Some(STABLE_LINE), Some(CANARY_LINE)] {
-                assert_eq!(
-                    pin_at_start(harness_hold(switch, exec), Some(home.path())),
-                    None
-                );
-            }
-        }
-        assert_eq!(fs::read_to_string(&launcher).unwrap(), UNPINNED);
-        assert_eq!(
-            fs::metadata(&launcher).unwrap().permissions().mode() & 0o777,
-            0o750
-        );
-    }
-
-    #[test]
     fn a_missing_launcher_is_not_made() {
         let home = tempfile::tempdir().unwrap();
-        let line = pin_at_start(HarnessHold::Held, Some(home.path())).unwrap();
+        let line = pin_at_start(HarnessHold::Held, Some(home.path()));
         assert!(line.starts_with("tasks: no Harness launcher at "), "{line}");
         assert!(line.ends_with(": left alone"), "{line}");
         assert!(!home.path().join(LAUNCHER).exists());
         assert!(!home.path().join(".local").exists());
         // One with no exec line is left as it is too.
         let launcher = launcher_in(home.path(), "#!/bin/sh\necho hi\n", 0o755);
-        let line = pin_at_start(HarnessHold::Held, Some(home.path())).unwrap();
+        let line = pin_at_start(HarnessHold::Held, Some(home.path()));
         assert!(line.ends_with("no exec line"), "{line}");
         assert_eq!(
             fs::read_to_string(&launcher).unwrap(),
@@ -1174,10 +1142,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let at = launcher_in(home.path(), launcher, 0o755);
         let mut environment = BTreeMap::from([("HOME".to_owned(), OsString::from(home.path()))]);
-        env_file_for(hold, &mut environment, None, None)
-            .unwrap()
-            .unwrap();
-        pin_at_start(hold, Some(home.path())).unwrap();
+        env_file_for(hold, &mut environment, None, None).unwrap();
+        pin_at_start(hold, Some(home.path()));
         environment.remove("HOME");
         let env_at = home.path().join(FILE).to_string_lossy().into_owned();
         let data_at = data_dir(home.path()).unwrap();
@@ -1200,7 +1166,7 @@ mod tests {
     #[test]
     fn stable_and_an_unknown_feed_keep_the_hold_in_every_writer() {
         for exec in [Some(STABLE_LINE), Some(OTHER_LINE), None] {
-            let hold = harness_hold(Some("on"), exec);
+            let hold = harness_hold(exec);
             assert_eq!(hold, HarnessHold::Held, "{exec:?}");
             for launcher in [UNPINNED, PINNED] {
                 let (file, environment, launcher) = writers(hold, launcher);
@@ -1223,7 +1189,7 @@ mod tests {
     /// and the launcher's preamble taken out, its `exec` line kept.
     #[test]
     fn the_lamp_voice_feed_lifts_the_hold_in_every_writer() {
-        let hold = harness_hold(Some("on"), Some(CANARY_LINE));
+        let hold = harness_hold(Some(CANARY_LINE));
         assert_eq!(hold, HarnessHold::Lifted);
         for launcher in [UNPINNED, PINNED] {
             let (file, environment, launcher) = writers(hold, launcher);
@@ -1236,9 +1202,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let mut environment = BTreeMap::from([("HOME".to_owned(), OsString::from(home.path()))]);
         hold_file_then(&mut environment, home.path());
-        let (_, changed) = env_file_for(hold, &mut environment, None, None)
-            .unwrap()
-            .unwrap();
+        let (_, changed) = env_file_for(hold, &mut environment, None, None).unwrap();
         assert!(changed);
         assert!(!environment.contains_key(DISABLE));
         // An updated exec line is kept as Harness wrote it.
@@ -1298,9 +1262,7 @@ mod tests {
         );
 
         // Lifted: no grid line, and the variable is taken off again.
-        let (_, changed) = env_file_for(HarnessHold::Lifted, &mut environment, None, None)
-            .unwrap()
-            .unwrap();
+        let (_, changed) = env_file_for(HarnessHold::Lifted, &mut environment, None, None).unwrap();
         assert!(changed);
         assert_eq!(fs::read_to_string(&path).unwrap(), data);
         assert!(!environment.contains_key(GRID_BIN));
@@ -1330,17 +1292,6 @@ mod tests {
                 "{bad:?}"
             );
             assert!(!environment.contains_key(GRID_BIN), "{bad:?}");
-        }
-    }
-
-    /// With the switch off, no writer runs, whichever the feed.
-    #[test]
-    fn with_the_switch_off_no_writer_runs_on_any_feed() {
-        for exec in [Some(STABLE_LINE), Some(CANARY_LINE), None] {
-            let hold = harness_hold(None, exec);
-            let mut environment = BTreeMap::from([("HOME".to_owned(), OsString::from("/nowhere"))]);
-            assert!(env_file_for(hold, &mut environment, None, None).is_none());
-            assert_eq!(pin_at_start(hold, Some(Path::new("/nowhere"))), None);
         }
     }
 }
