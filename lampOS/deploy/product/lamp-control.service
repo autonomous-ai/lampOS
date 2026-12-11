@@ -79,6 +79,8 @@ Environment=LAMP_APP_TOOLS=on
 Environment=LAMP_BODY_APP_REACH=on
 # The door looks for the lamp's own map as the body does, so both keep one gate (#7513's switch-on; the same line in lamp-body).
 Environment=LAMP_BODY_REACH_MAP=on
+# LAMP_CONTROL_MUTE_REHOLD: its why and rules are its row in docs/switches.md (#9998).
+Environment=LAMP_CONTROL_MUTE_REHOLD=on
 # Its certificate and paired computers in --state-dir, the owner's side on --admin-socket (0600),
 # the body's mood and lease sockets, the voice's say socket, lamp-actions' call socket (`volume`),
 # root's skills manage helper (skill push) and the ring's light requests on the bus.
