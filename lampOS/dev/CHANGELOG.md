@@ -35,6 +35,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
   differently.
 - `lm sim`'s light starts warm white at level 1, as a lamp does before anyone sets one (it was
   orange, level 2).
+- Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
 
 ## 0.1.92 · not released yet
 
