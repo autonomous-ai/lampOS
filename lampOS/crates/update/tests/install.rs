@@ -2875,24 +2875,19 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
 /// (`LAMP_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
-    let switches: [(&str, &[&str]); 1] = [
-        (
-            lamp_voice::made_skill::ASKS_ENVIRONMENT,
-            &[
-                "lamp-voice.service",
-                "lamp-skills.service",
-                "lamp-skills-manage@.service",
-                "lamp-cloud.service",
-                "lamp-control.service",
-                // #7245: an agent make's own lamp-skills pack check.
-                "lamp-tasks.service",
-            ],
-        ),
-    ];
-    assert_eq!(
-        switches.map(|(name, _)| name),
-        ["LAMP_MADE_SKILL_ASKS"]
-    );
+    let switches: [(&str, &[&str]); 1] = [(
+        lamp_voice::made_skill::ASKS_ENVIRONMENT,
+        &[
+            "lamp-voice.service",
+            "lamp-skills.service",
+            "lamp-skills-manage@.service",
+            "lamp-cloud.service",
+            "lamp-control.service",
+            // #7245: an agent make's own lamp-skills pack check.
+            "lamp-tasks.service",
+        ],
+    )];
+    assert_eq!(switches.map(|(name, _)| name), ["LAMP_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
