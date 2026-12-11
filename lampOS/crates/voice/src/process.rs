@@ -3729,6 +3729,8 @@ fn second_route_worker_environment(
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // Their own told search asks 20 places, the extra ones last (#9388).
         crate::remember::HITS_PLACES_20_ENVIRONMENT,
+        // And recall's other words for the same thing (#9773).
+        crate::remember::RECALL_ALSO_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4367,6 +4369,7 @@ mod tests {
             crate::remember::unplaced_no_ask::ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
+            crate::remember::RECALL_ALSO_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
@@ -5931,6 +5934,7 @@ mod tests {
                     || name == crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
+                    || name == crate::remember::RECALL_ALSO_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
@@ -6226,6 +6230,7 @@ mod tests {
                     "LAMP_MEMORY_OVERALL_SPAN=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
+                    "LAMP_MEMORY_RECALL_ALSO=on",
                     "LAMP_MEMORY_RECALL_FUSED=on",
                     "LAMP_MEMORY_RECALL_STEM=on",
                     "LAMP_MEMORY_RECALL_V2=on",
