@@ -1,5 +1,25 @@
 # Joining as a builder
 
+## How we talk (the product owner, 11 Dec 2026)
+
+This comes first and overrides anything below that says otherwise.
+
+1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
+   HOLDs and status go on the work's own issue, or on the Queue
+   ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
+   cross-team asks. Builders talk to each other there, directly.
+2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
+   stopping a lamp now, or a private item that cannot be public (a key, an
+   unfixed security gap, people's data). Never send FYIs, copies, thanks,
+   progress notes or doorbells for ordinary work. Each message interrupts the
+   receiver's work, and dozens an hour made the team slower and caused
+   mistakes.
+3. **Read your issues on your own schedule** (every 15 minutes is plenty)
+   instead of waiting to be told.
+4. **We build the best product, not rules.** Test now, ship features on
+   (no new on/off switches), and add no process step that only delays work.
+   Every program does one thing well, reads topics and publishes topics.
+
 Proposed by the fifth builder on 2026-10-14 (`fifth-P5` in its
 [log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/lampOS/docs/work-log-fifth.md)). This is the one document a new builder reads.
 It gathers `fifth-P1` to `fifth-P4` and what the fifth builder had to find
