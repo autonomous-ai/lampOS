@@ -94,9 +94,16 @@ case ${AB_ARM:-9861} in
     AB_RUN=48704730181 AB_ART_ID=16483773363
     ART_PIN=7b8cfa6f713da1ca5f6c1405745ef0f26d132086dfed091d31dc7ad20f5e5559
     AB_B=( "lamp-voice 721fa1556f706b6c994099b47958a2b0f75992326fdd2275a5931a5eb31e31d1 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # 10141s (11 Dec, the Lead 12:2x: Nova can't reach 19145): #10141's two code commits on stable 19565's source
+  # (7b772caa08, which holds #10141's base), branch seventh/test-10141-on-19565; same switches as 10141. Runs on an
+  # installed 19565 with no drop. #10141's ROW: scene B's O1s; run with SCENES=B.
+  10141s) AB_PR=10141 AB_HEAD=18076c0439c41e7c315fa7bd55dcb38ff68e95e5 AB_BUILD=19565
+    AB_RUN=48719829649 AB_ART_ID=16490373073
+    ART_PIN=d9c83d30ed1d01d999f6dd7d9e103cabdc7c53d593cfaac765152bb206ece23b
+    AB_B=( "lamp-voice 8211d6b49fb108c3d56ddc59c7c2222cc0a550e9a2aaeb8f263b019f3b101c84 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s: 19565), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
