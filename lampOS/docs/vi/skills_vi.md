@@ -6912,7 +6912,7 @@ khi người hỏi hủy nó, `its asker went away` khi kết nối của ngư�
 và không cuộc trò chuyện nào giữ một lượt bắt đầu), `someone started talking`
 hoặc `the person turned away` với một ghi chú có thể kết thúc mà không nói,
 `held: the lamp is not taking lines nobody asked for just now` của care hold
-(`say::CARE_HELD`, `LAMP_CARE_LINE`), hoặc, khi nó được lấy ra, guard của nó
+(`say::CARE_HELD`, #7689), hoặc, khi nó được lấy ra, guard của nó
 đã mất (`unplug_authority_lost`, `owner_not_alone`; lamp-skills hỏi câu báo
 sẵn sàng rút điện ở độ ưu tiên 8 và câu trả lời của agent là điều người đã
 hỏi, nên hiện không câu nào bị cuộc trò chuyện giữ có guard). Một câu chưa
