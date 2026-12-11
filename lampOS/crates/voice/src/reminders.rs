@@ -88,12 +88,14 @@ pub(crate) fn clear_clips_without_speech(
     gone
 }
 pub const LEDGER_VARIABLE: &str = "LAMP_SCHEDULE_DELIVERY_DIR";
-/// `on` exactly (#5560): a delivery ledger fenced ahead of the store is
-/// re-fenced to it at the voice's start, and while one still can't be, a
-/// timer or reminder is not set and the model is told it couldn't be.
+/// The removed switch's name (#5560), kept only for `process.rs`'s code
+/// that still names it; it is read nowhere. Always on: a delivery ledger
+/// fenced ahead of the store is re-fenced to it at the voice's start, and
+/// while one still can't be, a timer or reminder is not set and the model
+/// is told it couldn't be.
 pub const REFENCE_VARIABLE: &str = "LAMP_LEDGER_REFENCE";
 /// The file, in the delivery directory, the consumer keeps while its ledger
-/// refuses every item, with [`REFENCE_VARIABLE`] on.
+/// refuses every item.
 pub const CANNOT_RING_FILE: &str = "cannot-ring";
 /// What the model is told for a set refused while the ledger can't ring.
 pub const CANNOT_RING: &str = "Nothing was set: this lamp can't ring timers or reminders right now. Say you couldn't set it, and never that it is set.";
@@ -103,13 +105,9 @@ pub const CANNOT_RING: &str = "Nothing was set: this lamp can't ring timers or r
 /// stopped blocks sets for at most this long.
 pub const CANNOT_RING_FRESH: std::time::Duration = std::time::Duration::from_secs(2);
 
-pub(crate) fn refence_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// The refusal for a call that would set a ring (`set_timer`,
 /// `set_reminder`, `repeat_reminder`) while [`CANNOT_RING_FILE`] is kept and
-/// fresh, with [`REFENCE_VARIABLE`] on; `var` reads the environment.
+/// fresh; `var` reads the environment (the delivery directory).
 pub(crate) fn cannot_ring(
     name: &str,
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
@@ -117,14 +115,13 @@ pub(crate) fn cannot_ring(
     // A move sets the one moved again (#8840).
     let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder")
         || name == lamp_actions::schedule::MOVE;
-    let on = refence_on(var(REFENCE_VARIABLE).as_deref().and_then(|v| v.to_str()));
     let dir = var(LEDGER_VARIABLE).map(PathBuf::from)?;
     let fresh = || {
         std::fs::metadata(dir.join(CANNOT_RING_FILE))
             .and_then(|meta| meta.modified())
             .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < CANNOT_RING_FRESH))
     };
-    (sets && on && fresh()).then(|| serde_json::json!({ "error": CANNOT_RING }))
+    (sets && fresh()).then(|| serde_json::json!({ "error": CANNOT_RING }))
 }
 
 #[cfg(test)]

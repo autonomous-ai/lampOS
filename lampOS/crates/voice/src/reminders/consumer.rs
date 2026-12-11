@@ -34,8 +34,8 @@ const DUE_AGE_US: u64 = 3_000_000;
 const RUNG_UNTOLD: &str = "rung with no link from the generic line, its words not told: \
                            offered again, said in its words once the link is back";
 const TICK: Duration = Duration::from_millis(200);
-/// How long the ledger may refuse every item, with `LAMP_LEDGER_REFENCE`
-/// on, before its re-fence is armed again (#5560).
+/// How long the ledger may refuse every item before its re-fence is armed
+/// again (#5560).
 const REARM_US: u64 = 60_000_000;
 const REQUEST_BUDGET: Duration = Duration::from_millis(250);
 const PACE_US: u64 = 5_000_000;
@@ -293,9 +293,9 @@ struct Consumer<P: Persistence> {
     /// A line was heard after a reminder: Schedule is told once every
     /// completed one is acknowledged ([`Self::tell_noticed`]).
     notice_owed: bool,
-    /// With `LAMP_LEDGER_REFENCE` on, the file kept while the ledger refuses
-    /// every item, so a timer is not set to never ring (#5560's fallback),
-    /// and whether it was last kept (`None`: not yet judged).
+    /// The file kept while the ledger refuses every item, so a timer is not
+    /// set to never ring (#5560's fallback), and whether it was last kept
+    /// (`None`: not yet judged).
     cannot_ring: Option<(PathBuf, Option<bool>)>,
     /// Since when the ledger has refused every item, with
     /// [`Self::cannot_ring`]: after [`REARM_US`] the re-fence is armed again,
@@ -1349,10 +1349,7 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
     let session = crate::process::boot_text(crate::process::new_boot()?);
     let clock = lamp_controls::runtime::clock_id(None)?;
     let mut ledger = DeliveryLedger::open(Store::open(ledger_dir)?, &session).map_err(invalid)?;
-    let refence = super::refence_on(std::env::var(super::REFENCE_VARIABLE).ok().as_deref());
-    if refence {
-        ledger.refence_at_start();
-    }
+    ledger.refence_at_start();
     // One left by an earlier consumer is never this one's judgement.
     let _ = std::fs::remove_file(ledger_dir.join(super::CANNOT_RING_FILE));
     let mut consumer = Consumer::new(ledger, session);
@@ -1361,9 +1358,7 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
         crate::offline_rings::on(),
         &crate::ring_clips::Clips::at_dir(),
     );
-    if refence {
-        consumer.cannot_ring = Some((ledger_dir.join(super::CANNOT_RING_FILE), None));
-    }
+    consumer.cannot_ring = Some((ledger_dir.join(super::CANNOT_RING_FILE), None));
     consumer.journal.say("started".into());
     // The claim taken above moved to the voice that started this consumer,
     // so every earlier voice has exited.

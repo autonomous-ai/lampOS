@@ -1,27 +1,30 @@
 //! A line that is only a plain question about the person's reminders calls
-//! `list_reminders` (`LAMP_REMINDERS_ASKED`). On lamp-52e6 on 9 Nov (build
+//! `list_reminders` (always on; it was `LAMP_REMINDERS_ASKED`, on in the
+//! product). On lamp-52e6 on 9 Nov (build
 //! 10972, the product unit, played lines), "Lamp, what reminders do I
 //! have?" was answered in words with no call in 2 of 8 asks, with nothing
 //! told by memory, so the lamp said what it could not know. The journal
 //! tagged those lines as about the lamp's own work
 //! (`attention::about_its_work`), but that is any line with "reminder" in
 //! it ("set a reminder at nine", "do you like reminders?"), too wide to
-//! force a call on, so the question is told apart here. With the switch,
-//! such a line's first chat round must call `list_reminders`
+//! force a call on, so the question is told apart here. Such a line's
+//! first chat round must call `list_reminders`
 //! (`tool_choice`). A line with any other word (a set, a cancel, a move, a
 //! timer, a story), a round after a call, and `list_reminders` not
 //! declared are asked as before. Its question may be one word short, one
 //! word lost or misheard, but never "reminders" and never with a word that
-//! changes the ask (#7987). Off, nothing is forced.
+//! changes the ask (#7987).
 use crate::known_faces::lower_words;
 use crate::second_provider::net::{Force, Forced, Message};
 
-/// Only the exact value `on`; off unless set.
+/// The removed switch's name, kept only as the journal's tag and for the
+/// second route's and `process.rs`'s code that still names it; it is
+/// read nowhere.
 pub const ENVIRONMENT: &str = "LAMP_REMINDERS_ASKED";
 
-/// Whether the switch is on.
+/// Always on: the switch was removed, as the product's unit had it on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The function that reads the reminders back.
