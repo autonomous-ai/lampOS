@@ -52,6 +52,7 @@ fn keys(text: &str) -> BTreeMap<String, String> {
                 "SystemKeepFree",
                 "RuntimeMaxUse",
                 "RuntimeMaxFileSize",
+                "ForwardToSyslog",
             ]
             .contains(&key),
             "{key} is not one this drop-in means to set"
@@ -72,6 +73,9 @@ fn the_journal_is_kept_well_inside_the_ram_disk() {
     }
     let keys = keys(&std::fs::read_to_string(image_file()).unwrap());
     let size = |key: &str| bytes(&keys[key]);
+    // rsyslog's copy of every line would push the disk to the 75% at which
+    // the base image cuts the journal to 5M (#7254).
+    assert_eq!(keys["ForwardToSyslog"], "no");
     // The journal and the space it leaves free fit the disk, with room for
     // the other logs beside it.
     assert!(size("SystemMaxUse") + size("SystemKeepFree") <= RAM_DISK * 4 / 5);

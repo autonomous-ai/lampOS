@@ -3872,6 +3872,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `/run`. It's the base image's own `SystemMaxUse=20M` (its `journald.conf`
     on lamp-75c9 and lamp-cb94), pinned in a drop-in so an edit of
     `journald.conf` doesn't undo it.
+  - **No second copy to rsyslog** (`ForwardToSyslog=no`): `/var/log/syslog`
+    grew on the same RAM disk until, at 75%, the base image's
+    `orangepi-truncate-logs` (every 15 minutes) cut the journal to 5M (#7254).
+    Every line stays in the journal.
   - **Why:** lamp-4ace's had been set to 1G by hand. On 17 Oct its journal
     filled the RAM disk, and the voice's lines were lost until a rotate by
     hand. Its 171M were also copied whole by `orangepi-ramlog` at 00:00, the

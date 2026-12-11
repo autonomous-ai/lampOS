@@ -28,6 +28,7 @@
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
+        "dcd214c43852a309fe2a7a59e8aa886a7a36e0d37d0ef9b681eddbb521049745",
         "f08ad965d0ab02ad038820a9db7bd493ef135c8798b2eed140e80817da8e1208"
       ],
       "/etc/udev/rules.d/91-pulseaudio-hal-ignore.rules": [
@@ -94,6 +95,7 @@
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
+        "dcd214c43852a309fe2a7a59e8aa886a7a36e0d37d0ef9b681eddbb521049745",
         "f08ad965d0ab02ad038820a9db7bd493ef135c8798b2eed140e80817da8e1208"
       ],
       "/etc/udev/rules.d/91-pulseaudio-hal-ignore.rules": [
@@ -162,6 +164,7 @@
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
+        "dcd214c43852a309fe2a7a59e8aa886a7a36e0d37d0ef9b681eddbb521049745",
         "f08ad965d0ab02ad038820a9db7bd493ef135c8798b2eed140e80817da8e1208"
       ],
       "/etc/udev/rules.d/90-respeaker-lite.rules": [
@@ -228,6 +231,7 @@
       ],
       "/etc/systemd/journald.conf.d/zz-lamp-journal.conf": [
         "82fed5e77b864fc84925cc8ea1c44e058d3a36baf1192d920a2a50de40da7f7b",
+        "dcd214c43852a309fe2a7a59e8aa886a7a36e0d37d0ef9b681eddbb521049745",
         "f08ad965d0ab02ad038820a9db7bd493ef135c8798b2eed140e80817da8e1208"
       ],
       "/etc/udev/rules.d/91-pulseaudio-hal-ignore.rules": [
