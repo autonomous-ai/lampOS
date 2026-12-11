@@ -159,12 +159,14 @@ mod tests {
                 outcome: "later".into(),
                 at: 3,
                 tries: None,
+                why: None,
             },
             lamp_msgs::OnboardingStepEnded {
                 step: "make_skill".into(),
                 outcome: "done".into(),
                 at: 4,
                 tries: None,
+                why: None,
             },
         ];
         assert_eq!(data(9), json!({"at": 9}));

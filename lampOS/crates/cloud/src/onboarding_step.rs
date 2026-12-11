@@ -63,6 +63,12 @@ pub fn data(walk_id: u64, ended: &OnboardingStepEnded, walk: &[String]) -> Value
         data["tries_ok"] = json!(tries.ok);
         data["tries_need"] = json!(tries.need);
     }
+    // Why a step failed (`how_you_sound`: its last call's refusal, as
+    // `not_heard` or `room_level_unknown`): an added field, only on
+    // `failed`.
+    if let Some(why) = ended.why.as_ref().filter(|_| ended.outcome == "failed") {
+        data["why"] = json!(why);
+    }
     if !walk.is_empty() {
         data["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
         data["onboarding_walk_steps"] = json!(walk);
@@ -85,6 +91,7 @@ pub fn with_asked(
             outcome: ASKED.into(),
             at: asked.at,
             tries: asked.tries,
+            why: None,
         });
     }
     Some((walk_id, ended))
@@ -130,7 +137,14 @@ pub fn current(
     let (walk_id, ended) = walk.ok_or(NO_WALK)?;
     let ends: Vec<Value> = ended
         .iter()
-        .map(|end| json!({"step": end.step, "outcome": end.outcome, "state": "done", "at": end.at}))
+        .map(|end| {
+            let mut value =
+                json!({"step": end.step, "outcome": end.outcome, "state": "done", "at": end.at});
+            if let Some(why) = end.why.as_ref().filter(|_| end.outcome == "failed") {
+                value["why"] = json!(why);
+            }
+            value
+        })
         .collect();
     let (_, events) = with_asked(Some((walk_id, ended)), asking).ok_or(NO_WALK)?;
     // The step asked is pushed last by [`with_asked`]; otherwise the
@@ -475,6 +489,7 @@ mod tests {
             outcome: outcome.into(),
             at,
             tries: None,
+            why: None,
         }
     }
 
@@ -561,6 +576,27 @@ mod tests {
             value,
             json!({"step": "who_you_are", "outcome": "done", "state": "done", "at": WALK + 1, "walk_id": WALK})
         );
+    }
+
+    /// A failed step says why, one short word (`how_you_sound`'s last
+    /// call's refusal); any other outcome never carries it.
+    #[test]
+    fn a_failed_step_says_why_and_only_a_failed_one() {
+        let mut event = ended("how_you_sound", "failed", WALK + 1);
+        event.why = Some("room_level_unknown".into());
+        assert_eq!(
+            data(WALK, &event, &[]),
+            json!({"step": "how_you_sound", "outcome": "failed", "state": "done", "at": WALK + 1,
+                "walk_id": WALK, "why": "room_level_unknown"})
+        );
+        let answer = current(Some((WALK, vec![event.clone()])), None, &[], None).unwrap();
+        assert_eq!(answer["why"], "room_level_unknown");
+        assert_eq!(answer["ended"][0]["why"], "room_level_unknown");
+        event.outcome = "done".into();
+        assert!(data(WALK, &event, &[]).get("why").is_none());
+        event.outcome = "failed".into();
+        event.why = None;
+        assert!(data(WALK, &event, &[]).get("why").is_none());
     }
 
     #[test]

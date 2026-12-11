@@ -350,6 +350,14 @@ pub(crate) struct NearFlow {
     pub(super) missed: u8,
     /// Why the last call try was missed.
     pub(super) miss: Option<super::walk_v2::Miss>,
+    /// The newest level not the lamp's own with the room's quiet known,
+    /// kept past the evidence's history: a try whose levels have none (the
+    /// ears reopened, lamp-0c89, 11 Dec) takes its quiet
+    /// (`lamp_near_call::FLOOR_HELD_MS`).
+    floor: Option<Level>,
+    /// The last call try refused, as one short word for the app
+    /// (`onboarding.step`'s `why` on a failed step). Memory only.
+    pub(super) why: Option<&'static str>,
 }
 
 impl NearFlow {
@@ -638,6 +646,13 @@ impl NearFlow {
                 ended_ms: None,
             });
         }
+        // The room's quiet last known, when the history kept no longer
+        // holds it: a level with none takes it (`near_try_with_said`).
+        if let Some(floor) = self.floor
+            && !levels.iter().any(|level| level.at_ms == floor.at_ms)
+        {
+            levels.insert(0, floor);
+        }
         (hearings, said, levels, spoke, self.spoiled.take())
     }
 }
@@ -759,6 +774,13 @@ impl Onboarding {
     /// led, or a prompt of its own claimed or its try open). Restart and
     /// invalid evidence spoil a try being listened for.
     pub(crate) fn near_seen(&mut self, seen: Seen) {
+        if let Seen::Level(level) = &seen
+            && !level.own_voice
+            && level.floor_db.is_some_and(f32::is_finite)
+            && self.near.floor.is_none_or(|kept| kept.at_ms <= level.at_ms)
+        {
+            self.near.floor = Some(*level);
+        }
         if !self.collecting() {
             return;
         }
@@ -1545,15 +1567,21 @@ impl Onboarding {
         // person can't help (#5563, `MOST_HEARD_ASKS`).
         let mut heard_refused = false;
         let mut miss = super::walk_v2::Miss::Other;
+        // The refusal's word for the app, and a missing level's counts.
+        let mut slug = "";
+        let mut levels_seen = None;
         let judged = if (self.unix_clock)().abs_diff(expected_ms) > CLOCK_SLACK_MS {
+            slug = "clock_jumped";
             Err("the clock jumped".to_owned())
         } else if let Some(why) = spoiled {
+            slug = "evidence_spoiled";
             Err(why.to_owned())
         } else if early && !slow {
             self.near.heard_refused = self.near.heard_refused.saturating_add(1);
             self.near.last = Some(false);
             self.near.miss = Some(super::walk_v2::Miss::Over);
             self.near.missed = self.near.missed.saturating_add(1);
+            self.near.why = Some("answered_early");
             let again = self.offer_again(false, listening.prompt);
             self.note_try(json!({"kind":"onboarding_near_try",
                 "prompt":listening.prompt,"accepted":false,"why":"answered_early",
@@ -1564,9 +1592,13 @@ impl Onboarding {
                 |why| {
                     heard_refused = matches!(
                         why,
-                        Rejected::TwoHearings | Rejected::LampSpoke | Rejected::NoLevel
+                        Rejected::TwoHearings | Rejected::LampSpoke | Rejected::NoLevel(_)
                     );
                     miss = super::walk_v2::Miss::of(&why);
+                    slug = why.slug();
+                    if let Rejected::NoLevel(seen) = why {
+                        levels_seen = Some(seen);
+                    }
                     why.to_string()
                 },
             )
@@ -1590,6 +1622,7 @@ impl Onboarding {
         if judged.is_err() {
             self.near.miss = Some(miss);
             self.near.missed = self.near.missed.saturating_add(1);
+            self.near.why = Some(slug).filter(|slug| !slug.is_empty());
         }
         match judged {
             Ok(done) => {
@@ -1606,9 +1639,21 @@ impl Onboarding {
                     "heard_by":done.heard_by.name(),"heard":heard,"said":said,"at_us":now_us}),
                 );
             }
-            Err(why) => self.note_try(json!({"kind":"onboarding_near_try",
+            Err(why) => {
+                let mut record = json!({"kind":"onboarding_near_try",
                 "prompt":listening.prompt,"accepted":false,"why":why,"heard":heard,
-                "said":said,"spoke":spoke,"at_us":now_us})),
+                "said":said,"spoke":spoke,"at_us":now_us});
+                // Which level was missing (lamp-0c89, 11 Dec): those in the
+                // rise window, the lamp's own among them, those with no
+                // quiet known, and all held.
+                if let Some(seen) = levels_seen {
+                    record["levels_in_window"] = json!(seen.in_window);
+                    record["levels_own_voice"] = json!(seen.own_voice);
+                    record["levels_no_floor"] = json!(seen.no_floor);
+                    record["levels_held"] = json!(seen.held);
+                }
+                self.note_try(record);
+            }
         }
     }
 

@@ -3425,6 +3425,7 @@ mod tests {
             outcome: outcome.into(),
             at,
             tries: None,
+            why: None,
         };
         Fake {
             onboarding_steps: Some((

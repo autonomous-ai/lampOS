@@ -1553,6 +1553,10 @@ pub struct Onboarding {
     /// Set only after the receipt-backed success line played completely.
     /// Legacy mailbox/tool reports never set this completion capability.
     required_face_complete: bool,
+    /// Why each step that failed this voice cycle failed, with its end in
+    /// Unix ms: told to the app as `onboarding.step`'s `why` while the
+    /// step's kept end is that one. Memory only.
+    failed_why: Vec<(Step, u64, &'static str)>,
     face_flow: required_face_flow::Flow,
     /// The walk step told to the app as asked (#8871), with when in Unix
     /// ms ([`lamp_msgs::OnboardingPending::asking`]), observed only when
@@ -2280,6 +2284,7 @@ impl Onboarding {
             name_answer_since_us: None,
             name_invitation: None,
             required_face_complete: false,
+            failed_why: Vec::new(),
             face_flow: required_face_flow::Flow::default(),
             asked_told: None,
             sit_photos: SitPhotos::Idle,
@@ -3379,6 +3384,16 @@ impl Onboarding {
     /// Only with a walk id, and never a `later` step, which is offered
     /// again; a step ended on a build from before this has no date and is
     /// left out.
+    /// Why `step` failed, one short word for the app (`onboarding.step`'s
+    /// `why`): "how you sound", its last call try's refusal. None for a
+    /// step with none known.
+    fn why_failed(&self, step: Step) -> Option<&'static str> {
+        match step {
+            Step::HowYouSound => self.near.why,
+            _ => None,
+        }
+    }
+
     fn steps_ended(&self) -> Vec<lamp_msgs::OnboardingStepEnded> {
         if self.committed.walk_id.is_none() {
             return Vec::new();
@@ -3409,14 +3424,24 @@ impl Onboarding {
                     .steps
                     .get(step.name())
                     .filter(|kept| walk_v2 || kept.outcome != Outcome::Later)?;
+                let at = kept.ended_at_unix_ms?;
+                let why = (kept.outcome == Outcome::Failed)
+                    .then(|| {
+                        self.failed_why
+                            .iter()
+                            .find(|(failed, ended, _)| *failed == step && *ended == at)
+                    })
+                    .flatten()
+                    .map(|(_, _, why)| (*why).to_owned());
                 Some(lamp_msgs::OnboardingStepEnded {
                     step: step.name().to_owned(),
                     outcome: serde_json::to_value(kept.outcome)
                         .ok()?
                         .as_str()?
                         .to_owned(),
-                    at: kept.ended_at_unix_ms?,
+                    at,
                     tries: None,
+                    why,
                 })
             })
             .collect();
@@ -3430,6 +3455,7 @@ impl Onboarding {
                 outcome: app_leads::STOPPED.to_owned(),
                 at,
                 tries: None,
+                why: None,
             });
         }
         ended.sort_by_key(|ended| ended.at);
@@ -5927,6 +5953,13 @@ impl Onboarding {
         if outcome == Outcome::Skipped {
             self.desired.took_back(step.name());
         }
+        let ended_at_unix_ms = unix_ms();
+        self.failed_why.retain(|(failed, ..)| *failed != step);
+        if outcome == Outcome::Failed
+            && let Some(why) = self.why_failed(step)
+        {
+            self.failed_why.push((step, ended_at_unix_ms, why));
+        }
         self.desired.steps.insert(
             step.name().to_owned(),
             Kept {
@@ -5935,7 +5968,7 @@ impl Onboarding {
                 framing,
                 offered_at_unix_s,
                 later_offers,
-                ended_at_unix_ms: Some(unix_ms()),
+                ended_at_unix_ms: Some(ended_at_unix_ms),
             },
         );
         // The owner's #841 decision: giving way is the only onboarding

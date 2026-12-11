@@ -119,6 +119,12 @@ pub struct OnboardingStepEnded {
     /// only, never on the heartbeat's ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tries: Option<OnboardingTries>,
+    /// Why a `failed` step failed, one short snake_case word (for "how you
+    /// sound", its last call's refusal: `not_heard`, `room_level_unknown`,
+    /// …). Absent otherwise, and from an older voice; an older app reads
+    /// past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 impl OnboardingPending {
@@ -361,6 +367,7 @@ mod tests {
                 outcome: "done".into(),
                 at: 1_762_675_160_000,
                 tries: None,
+                why: None,
             }],
             ..OnboardingPending::default()
         };
@@ -398,6 +405,7 @@ mod tests {
                 outcome: "done".into(),
                 at: 6,
                 tries: None,
+                why: None,
             }],
             walk_steps: Vec::new(),
             asking: None,

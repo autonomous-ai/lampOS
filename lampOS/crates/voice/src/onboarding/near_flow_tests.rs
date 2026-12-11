@@ -2413,6 +2413,120 @@ fn no_call_heard_is_reminded_once_then_fails_and_the_walk_moves_on() {
     assert_eq!(walk.pending().invitations.len(), 0);
 }
 
+/// [`room`] with the room's quiet not known (the ears reopened their
+/// capture, lamp-0c89, 11 Dec).
+fn room_no_floor(walk: &mut Onboarding, prompt: &Prompt, peak_ms: u64, rise_db: f32) {
+    for after in (0..=7_000).step_by(100) {
+        let level_db = FLOOR + if after == peak_ms { rise_db } else { 2.0 };
+        walk.near_seen(Seen::level(
+            prompt.ended_ms + after,
+            &RoomSound {
+                level_db,
+                floor_db: None,
+                own_voice: after <= 500,
+            },
+        ));
+    }
+}
+
+/// lamp-0c89, 11 Dec: the name heard at 0.95 and more, every try refused
+/// as the room's level not known. A quiet known before the try's history,
+/// kept by the step, is the quiet of a level with none.
+#[test]
+fn a_quiet_known_before_the_tries_history_measures_its_call() {
+    let store = Store::new(None);
+    let mut walk = store.teaching(S);
+    let at = 10 * S;
+    let ended_ms = 1_760_000_000_000 + at / 1_000;
+    // Ten seconds before the prompt's end: well before its history.
+    walk.near_seen(Seen::level(
+        ended_ms - 10_000,
+        &RoomSound {
+            level_db: FLOOR + 1.0,
+            floor_db: Some(FLOOR),
+            own_voice: false,
+        },
+    ));
+    let prompt = play(&mut walk, at, ended_ms, 1);
+    room_no_floor(&mut walk, &prompt, 2_400, 22.4);
+    name(&mut walk, &prompt, 2_000, 0.98);
+    let judged = judge(&mut walk, &prompt);
+    assert_eq!(judged["accepted"], true, "{judged}");
+    assert_eq!(judged["rise_db"], json!(22.4_f32), "{judged}");
+}
+
+/// With no quiet known at all the try's record says which levels it held,
+/// and the failed step tells the app why, in one word.
+#[test]
+fn no_quiet_known_is_recorded_with_its_levels_and_told_to_the_app() {
+    let store = Store::new(None);
+    let mut walk = store.teaching(S);
+    walk.desired.walk_id = Some(1);
+    let miss = |walk: &mut Onboarding, at: u64, turn: u64| {
+        let prompt = play(walk, at, 1_760_000_000_000 + at / 1_000, turn);
+        room_no_floor(walk, &prompt, 2_400, 22.0);
+        name(walk, &prompt, 2_000, 0.98);
+        let judged = judge(walk, &prompt);
+        assert_eq!(judged["accepted"], false, "{judged}");
+        judged
+    };
+    let judged = miss(&mut walk, 10 * S, 1);
+    assert_eq!(judged["why"], "the room's level wasn't known", "{judged}");
+    // 2.0..=3.0 s after the prompt: eleven, none the lamp's own, none
+    // with the quiet known.
+    assert_eq!(judged["levels_in_window"], 11, "{judged}");
+    assert_eq!(judged["levels_own_voice"], 0, "{judged}");
+    assert_eq!(judged["levels_no_floor"], 11, "{judged}");
+    assert!(judged["levels_held"].as_u64().unwrap() >= 11, "{judged}");
+    miss(&mut walk, 30 * S, 2);
+    settle(&mut walk, 50 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Failed));
+    let ended = walk.pending().steps_ended;
+    let sound = ended
+        .iter()
+        .find(|end| end.step == Step::HowYouSound.name())
+        .expect("told");
+    assert_eq!(sound.outcome, "failed");
+    assert_eq!(sound.why.as_deref(), Some("room_level_unknown"));
+}
+
+/// A call not heard fails the step as `not_heard`; a step done says no why.
+#[test]
+fn a_step_failed_unheard_says_not_heard_and_a_done_one_nothing() {
+    let store = Store::new(None);
+    let mut walk = store.teaching(S);
+    walk.desired.walk_id = Some(1);
+    for (at, turn) in [(10 * S, 1), (30 * S, 2)] {
+        let prompt = play(&mut walk, at, 1_760_000_000_000 + at / 1_000, turn);
+        room(&mut walk, &prompt, 2_400, 2.0);
+        judge(&mut walk, &prompt);
+    }
+    settle(&mut walk, 50 * S);
+    let ended = walk.pending().steps_ended;
+    let sound = ended
+        .iter()
+        .find(|end| end.step == Step::HowYouSound.name())
+        .expect("told");
+    assert_eq!(
+        (sound.outcome.as_str(), sound.why.as_deref()),
+        ("failed", Some("not_heard"))
+    );
+    let store = Store::new(None);
+    let mut walk = store.teaching(S);
+    walk.desired.walk_id = Some(1);
+    call(&mut walk, 10 * S, 22.4, 1);
+    settle(&mut walk, 20 * S);
+    let ended = walk.pending().steps_ended;
+    let sound = ended
+        .iter()
+        .find(|end| end.step == Step::HowYouSound.name())
+        .expect("told");
+    assert_eq!(
+        (sound.outcome.as_str(), sound.why.as_deref()),
+        ("done", None)
+    );
+}
+
 /// #4080: a skip asked for in the step ends it, said, and the walk moves on.
 #[test]
 fn a_skip_while_teaching_the_call_moves_the_walk_on() {

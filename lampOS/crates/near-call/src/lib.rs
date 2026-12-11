@@ -66,6 +66,11 @@ pub const LOWEST_DB: f32 = 16.0;
 pub const HIGHEST_DB: f32 = 24.0;
 /// Accepted tries further apart than this are not one way of calling.
 pub const MOST_SPREAD_DB: f32 = 10.0;
+/// A level with the room's quiet not known takes the newest quiet known at
+/// most this long before it (lamp-0c89, 11 Dec: the ears reopened their
+/// capture mid-try and knew no quiet for 2 s, so every call was refused
+/// though the name was heard at 0.95 and more).
+pub const FLOOR_HELD_MS: u64 = 30_000;
 
 /// One hearing of the name (`name/heard`, lamp-name).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -170,8 +175,33 @@ pub enum Rejected {
     /// The lamp spoke from [`ECHO_BEFORE_MS`] before the hearing to the end
     /// of the rise window: what mic1 heard may be its own voice.
     LampSpoke,
-    /// No level with the room's quiet known in the rise window.
-    NoLevel,
+    /// No level with the room's quiet known in the rise window, and what
+    /// was held, for the try's record.
+    NoLevel(LevelsSeen),
+}
+
+/// The levels a try held, for a [`Rejected::NoLevel`]'s record: those in
+/// the rise window, of them the lamp's own sound and those with no quiet
+/// known, and all held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LevelsSeen {
+    pub in_window: u32,
+    pub own_voice: u32,
+    pub no_floor: u32,
+    pub held: u32,
+}
+
+impl Rejected {
+    /// One short word for the app (`onboarding.step`'s `why`).
+    pub fn slug(&self) -> &'static str {
+        match self {
+            Self::NoHearing => "not_heard",
+            Self::TwoHearings => "two_hearings",
+            Self::Unsure { .. } => "unsure",
+            Self::LampSpoke => "lamp_spoke",
+            Self::NoLevel(_) => "room_level_unknown",
+        }
+    }
 }
 
 impl fmt::Display for Rejected {
@@ -181,7 +211,7 @@ impl fmt::Display for Rejected {
             Self::TwoHearings => f.write_str("the name was heard more than once"),
             Self::Unsure { score } => write!(f, "the name was heard at {score:.2}, under {SCORE}"),
             Self::LampSpoke => f.write_str("the lamp was speaking"),
-            Self::NoLevel => f.write_str("the room's level wasn't known"),
+            Self::NoLevel(_) => f.write_str("the room's level wasn't known"),
         }
     }
 }
@@ -274,10 +304,11 @@ pub fn near_try_with_said(
     }) {
         return Err(Rejected::LampSpoke);
     }
+    let rise_window = began_ms..=rise_end;
     levels
         .iter()
-        .filter(|level| (began_ms..=rise_end).contains(&level.at_ms) && !level.own_voice)
-        .filter_map(|level| level.floor_db.map(|floor| level.level_db - floor))
+        .filter(|level| rise_window.contains(&level.at_ms) && !level.own_voice)
+        .filter_map(|level| floor_at(level, levels).map(|floor| level.level_db - floor))
         .filter(|rise| rise.is_finite())
         .reduce(f32::max)
         .map(|rise| Try {
@@ -285,7 +316,44 @@ pub fn near_try_with_said(
             score,
             heard_by,
         })
-        .ok_or(Rejected::NoLevel)
+        .ok_or_else(|| {
+            let count = |keep: &dyn Fn(&Level) -> bool| {
+                let n = levels
+                    .iter()
+                    .filter(|level| rise_window.contains(&level.at_ms) && keep(level))
+                    .count();
+                u32::try_from(n).unwrap_or(u32::MAX)
+            };
+            Rejected::NoLevel(LevelsSeen {
+                in_window: count(&|_| true),
+                own_voice: count(&|level| level.own_voice),
+                no_floor: count(&|level| level.floor_db.is_none()),
+                held: u32::try_from(levels.len()).unwrap_or(u32::MAX),
+            })
+        })
+}
+
+/// The room's quiet for `level`: its own, else the newest known on a level
+/// not the lamp's own at or before it, within [`FLOOR_HELD_MS`].
+fn floor_at(level: &Level, levels: &[Level]) -> Option<f32> {
+    if let Some(floor) = level.floor_db {
+        return Some(floor);
+    }
+    levels
+        .iter()
+        .filter(|known| {
+            !known.own_voice
+                && known.at_ms <= level.at_ms
+                && level.at_ms - known.at_ms <= FLOOR_HELD_MS
+        })
+        .filter_map(|known| {
+            known
+                .floor_db
+                .filter(|floor| floor.is_finite())
+                .map(|floor| (known.at_ms, floor))
+        })
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, floor)| floor)
 }
 
 /// Whether setup asks once more, after `prompts` prompts of which
@@ -739,20 +807,111 @@ mod tests {
     #[test]
     fn a_try_needs_a_level_with_the_quiet_known_and_never_counts_the_lamps_own_sound() {
         let hearing = [heard(2_000, 0.98)];
-        assert_eq!(near_try(ENDED, &hearing, &[], &[]), Err(Rejected::NoLevel));
+        assert_eq!(
+            near_try(ENDED, &hearing, &[], &[]),
+            Err(Rejected::NoLevel(LevelsSeen::default()))
+        );
         let mut room = levels(0, 6_000, 2_400, 21.0);
         for level in &mut room {
             level.floor_db = None;
         }
+        room[21].own_voice = true;
         assert_eq!(
             near_try(ENDED, &hearing, &room, &[]),
-            Err(Rejected::NoLevel)
+            Err(Rejected::NoLevel(LevelsSeen {
+                in_window: 11,
+                own_voice: 1,
+                no_floor: 11,
+                held: 60,
+            }))
         );
         let mut room = levels(0, 6_000, 2_400, 21.0);
         room[24].own_voice = true;
         assert_eq!(
             near_try(ENDED, &hearing, &room, &[]).map(|done| done.rise_db),
             Ok(2.0)
+        );
+    }
+
+    /// lamp-0c89, 11 Dec: the ears reopened mid-try and knew no quiet for
+    /// 2 s; a level with none takes the newest quiet known before it, never
+    /// the lamp's own sound's, nor one after it or older than
+    /// [`FLOOR_HELD_MS`].
+    #[test]
+    fn a_level_with_the_quiet_not_known_takes_the_newest_known_before_it() {
+        let hearing = [heard(2_000, 0.98)];
+        let mut room = levels(0, 6_000, 2_400, 21.0);
+        for level in &mut room[12..] {
+            level.floor_db = None;
+        }
+        // Newest known before: 1.1 s (30 dB); an older, quieter one is not it.
+        room[0].floor_db = Some(20.0);
+        assert_eq!(
+            near_try(ENDED, &hearing, &room, &[]).map(|done| done.rise_db),
+            Ok(21.0)
+        );
+        // The lamp's own sound's quiet is not taken.
+        let mut room = levels(0, 6_000, 2_400, 21.0);
+        for level in &mut room[12..] {
+            level.floor_db = None;
+        }
+        room[11].own_voice = true;
+        room[11].floor_db = Some(45.0);
+        assert_eq!(
+            near_try(ENDED, &hearing, &room, &[]).map(|done| done.rise_db),
+            Ok(21.0)
+        );
+        // Only one after the level: none.
+        let mut room = levels(0, 6_000, 2_400, 21.0);
+        for level in &mut room[..40] {
+            level.floor_db = None;
+        }
+        assert!(matches!(
+            near_try(ENDED, &hearing, &room, &[]),
+            Err(Rejected::NoLevel(_))
+        ));
+        // A quiet kept from long before: within FLOOR_HELD_MS, taken.
+        let mut room = levels(0, 6_000, 2_400, 21.0);
+        for level in &mut room {
+            level.floor_db = None;
+        }
+        let kept = Level {
+            at_ms: ENDED + 2_400 - FLOOR_HELD_MS,
+            level_db: 31.0,
+            floor_db: Some(30.0),
+            own_voice: false,
+        };
+        room.insert(0, kept);
+        assert_eq!(
+            near_try(ENDED, &hearing, &room, &[]).map(|done| done.rise_db),
+            Ok(21.0)
+        );
+        room[0].at_ms -= 1_000;
+        assert!(matches!(
+            near_try(ENDED, &hearing, &room, &[]),
+            Err(Rejected::NoLevel(_))
+        ));
+    }
+
+    #[test]
+    fn each_refusal_has_its_own_slug_for_the_app() {
+        let slugs = [
+            Rejected::NoHearing,
+            Rejected::TwoHearings,
+            Rejected::Unsure { score: 0.5 },
+            Rejected::LampSpoke,
+            Rejected::NoLevel(LevelsSeen::default()),
+        ]
+        .map(|why| why.slug());
+        assert_eq!(
+            slugs,
+            [
+                "not_heard",
+                "two_hearings",
+                "unsure",
+                "lamp_spoke",
+                "room_level_unknown"
+            ]
         );
     }
 

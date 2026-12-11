@@ -243,7 +243,7 @@ impl Miss {
             Rejected::LampSpoke => Self::Over,
             Rejected::NoHearing => Self::Quiet,
             Rejected::Unsure { .. } => Self::Far,
-            Rejected::TwoHearings | Rejected::NoLevel => Self::Other,
+            Rejected::TwoHearings | Rejected::NoLevel(_) => Self::Other,
         }
     }
 }
