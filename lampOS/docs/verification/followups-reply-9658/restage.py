@@ -11,10 +11,18 @@ just before the play). case_stages.py runs on the lamp from stdin and prints num
 only (turn, decided_at_us, cue_ms, first_answer_audio_ms). A case's own records are
 those from its start, less those from the next case's start in the same block. OUT
 is RUN copied, with only ledger.jsonl's answer_stages replaced. Prints counts only.
+
+It refuses, writing nothing, unless the lamp's boot_id now is every played case's
+receipt `system_boot`: case_stages.py maps the start to monotonic time with the
+lamp's clock now, which a reboot since the run would make wrong without an error
+(Reviewer 1's P2). The 2 s lead stands in for friday_run's own case time (taken
+before the arm check and the recorder start, not in the ledger): a case's answer
+landing within 2 s of the next case's play would be counted to the next case.
 """
 
 import argparse
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -26,7 +34,7 @@ LEAD_S = 2
 
 
 def cases(run):
-    """(attempt, arm, invocation, since_s) for every played case, in play order."""
+    """(attempt, arm, invocation, since_s, system_boot) for every played case, in play order."""
     rows = []
     for line in (run / "ledger.jsonl").read_text().splitlines():
         case = json.loads(line)
@@ -34,7 +42,10 @@ def cases(run):
             continue
         n = case["attempt"]
         receipt = json.loads((run / "cases" / f"{n:03d}-before.json").read_text())
-        rows.append((n, case["arm"], receipt["invocation"], case["play_start_ns"] // 1_000_000_000 - LEAD_S))
+        if not re.fullmatch("[a-f0-9]{32}", receipt["invocation"]):
+            raise SystemExit("a receipt's invocation isn't 32 hex characters")
+        rows.append((n, case["arm"], receipt["invocation"], case["play_start_ns"] // 1_000_000_000 - LEAD_S,
+                     receipt["system_boot"]))
     return sorted(rows, key=lambda r: r[3])
 
 
@@ -51,14 +62,24 @@ def minus(mine, later):
     return out
 
 
-def restage(run, out, read):
-    """Write OUT with each played case's stages read again; `read(invocation, since_s)`."""
+def restage(run, out, read, boot_now):
+    """Write OUT with each played case's stages read again; `read(invocation, since_s)`,
+    `boot_now` the lamp's boot_id as it is."""
     rows = cases(run)
+    if {r[4] for r in rows} != {boot_now}:
+        raise SystemExit("the lamp has booted since the run (or the receipts disagree): nothing written")
+    cache = {}
+
+    def once(inv, since):
+        if (inv, since) not in cache:
+            cache[(inv, since)] = read(inv, since)
+        return cache[(inv, since)]
+
     stages = {}
-    for i, (n, _, inv, since) in enumerate(rows):
+    for i, (n, _, inv, since, _) in enumerate(rows):
         nxt = next((r for r in rows[i + 1:] if r[2] == inv), None)
-        mine = read(inv, since)
-        stages[n] = minus(mine, read(inv, nxt[3])) if nxt else mine
+        mine = once(inv, since)
+        stages[n] = minus(mine, once(inv, nxt[3])) if nxt else mine
     shutil.copytree(run, out)
     lines = []
     for line in (run / "ledger.jsonl").read_text().splitlines():
@@ -68,9 +89,17 @@ def restage(run, out, read):
         lines.append(json.dumps(case))
     (out / "ledger.jsonl").write_text("\n".join(lines) + "\n")
     counts = Counter()
-    for n, arm, _, _ in rows:
+    for n, arm, _, _, _ in rows:
         counts[(arm, "with_stages" if stages[n] else "empty")] += 1
     return {f"{arm} {kind}": count for (arm, kind), count in sorted(counts.items())}
+
+
+def lamp_boot(ssh):
+    done = subprocess.run([*shlex.split(ssh), "cat /proc/sys/kernel/random/boot_id"],
+                          capture_output=True, timeout=30)
+    if done.returncode:
+        raise SystemExit(f"boot_id unread ({done.returncode})")
+    return done.stdout.decode().strip()
 
 
 def lamp_reader(ssh, source):
@@ -97,7 +126,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.out.exists():
         raise SystemExit("OUT exists: give a new folder")
-    counts = restage(args.run, args.out, lamp_reader(args.ssh, args.case_stages.read_bytes()))
+    counts = restage(args.run, args.out, lamp_reader(args.ssh, args.case_stages.read_bytes()),
+                     lamp_boot(args.ssh))
     print(json.dumps(counts, sort_keys=True))
     return 0
 
