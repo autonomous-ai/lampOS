@@ -1,0 +1,72 @@
+# The eyes' speech detector, cheaper on the CPU: the figures (11 Dec 2026)
+
+`LAMP_EYES_SPEECH_GATE` and `LAMP_EYES_SPEECH_BURST` (each off unless set,
+only with `LAMP_EYES_SPEECH_OWN` in force; `crates/eyes/src/own_speech.rs`,
+`Cost`). These are the figures `eyes.md` ("Cheaper on the CPU") and the two
+`switches.md` rows give, each with its counts. Offline, on a Mac, on the
+lamp's own microphone as lamp-6baf recorded it; never played on a lamp with
+the switches on. Every number is in `results.txt` here, the sources' rows
+copied as they are.
+
+## Where from
+
+The study is lamp-vision-evals `data/npu-silero-20261211/` (the vision
+builder's, 11 Dec): its `scripts/gen_probs.py` made Silero's probabilities
+with ONNX Runtime, as lamp-eyes reads the sound (the model and its context
+started afresh after each stretch held for the lamp's own speech), and the
+gated variants; `scripts/score_probs.py` and `scripts/score_batched.py` score
+them with the attention rule in force (lamp-vision-evals
+`data/attention-own-vad-20261209/scripts/cv_tune.py`, unchanged). The gate in
+force is its variant `g50k20`: under -50 dBFS, the hold 20 windows, the state
+kept across an unread window.
+
+This branch's own detector was then run on the same four recordings by
+`npu-silero-20261211/branch-check/branch_check.py`, through
+`crates/eyes/examples/own_speech_wav.rs` (`own_speech::Feed`, tract), the
+switches off and on, and its probabilities scored by the study's own scripts
+(`branch-check/results.txt`, section 6 here).
+
+## The figures
+
+Alone talk seconds caught / alone silent seconds read speaking / TV seconds
+read speaking, the union with the voice's own parts and today's veto, as
+`switches.md`'s LAMP_EYES_SPEECH_OWN row counts them.
+
+| Figure | Counts | Section of `results.txt` |
+|---|---|---|
+| The gate leaves unread 21.7% of the windows read in the quiet room 20:45, 32.6% and 37.5% in the quiet runs of 10 Dec 22:30 and 11 Dec 05:47, 15.5% in the loud office 15:14 | 4571/21087, 7877/24141, 9080/24186, 3863/24907 (the study: 16264/24141, 15106/24186 and 21044/24907 read; the same) | 3, 6 |
+| Quiet room 20:45, the gate on: unchanged | 193/221, 26/324, 12/183, as off | 1, 6 |
+| Loud office 15:14, the gate on | 180/222, 60/323, 17/178, against 177/222, 56/323, 17/178 off | 1, 6 |
+| Bursts of 4, the gate off: quiet, loud | 192/221, 24/324, 12/183; 176/222, 55/323, 17/178 | 2, 6 |
+| Both on: quiet, loud | 192/221, 25/324, 12/183; 178/222, 59/323, 17/178 | 2, 6 |
+| This branch reproduces the study | Every score above the same; its probabilities within 2.7e-5 of ONNX Runtime's (savers off) and 5.3e-6 (gate on), no window on the other side of 0.98 or 0.05, and the gate reads exactly the windows the study's did, on all four recordings | 6 |
+| Bursts give the same probabilities | Bit for bit, the gate on, on all four recordings (94,321 windows) | 6 |
+| A span opens later in bursts of 4 | 0 to 100 ms later, mean 41 to 51 ms by recording, over 231 spans (55, 61, 57, 58); the spans themselves the same | 6 |
+| The model's own cost | About 0.68 M multiply-adds a window (Silero VAD v6's layers: the STFT 264 k, the encoder 284 k, the LSTM 131 k) | worked out from the model; not a measure |
+| A window's cost on lamp-6baf, savers off | 2.93 to 3.90 ms a window by run, 3.44 ms over all (43 minute lines, 73,906 windows, 253,893 ms) | 5 |
+| Bursts of 4 against one window each 32 ms, tract | 0.44, 0.43, 0.46 ms against 0.56, 0.63, 0.65 ms a window: 27% less (three runs of 400 windows, an arm64 Linux container on the Mac; not the lamp) | 4 |
+
+The Mac's own model time does not fall in bursts (1.032 s against 1.043 s
+for the quiet room's 849 s): its cores do not sleep between windows. What a
+lamp saves is unmeasured.
+
+## Files
+
+| Source under lamp-vision-evals `data/` | SHA-256 (first 12) |
+|---|---|
+| `npu-silero-20261211/scores-variants.txt` | `bf028ffbbda8` |
+| `npu-silero-20261211/scores-batched.txt` | `cd7e03c53adf` |
+| `npu-silero-20261211/gen-1210.log`, `gen-1211.log`, `gen-loud.log` | `23363e258459`, `5f4c9878b152`, `1928419ad91b` |
+| `npu-silero-20261211/bench/linux-arm64-container-3runs.txt` | `41140c9f161e` |
+| `npu-silero-20261211/scripts/gen_probs.py`, `score_probs.py`, `score_batched.py` | `42af60cc21fb`, `09701fe1961f`, `702904704c6b` |
+| `npu-silero-20261211/branch-check/results.txt`, `branch_check.py` | `64532809fae8`, `5f358a264a07` |
+| `attention-live-20261209/monitor-noisy/run-20261209-151413/attn-mon-1796804101952/journal-mono.txt` | `401a6004a21a` |
+| `attention-live-20261209/monitor-fastreads-off/talk10-20261210-002917/attn-mon-1796837400480/journal-mono.txt` | `3a9d5bcdadac` |
+| `attention-live-20261209/monitor-noisy/run-20261210-102755/attn-mon-1796873326767/journal-mono.txt` | `e8867da6c52f` |
+| `attention-live-20261209/product-path-smoke/run-20261211-000210/journal-main.txt` | `8e02060a7956` |
+
+The recordings (`attention-live-20261209/monitor-quiet/run-20261209-204504`,
+`run-20261210-223043`, `run-20261211-054747`,
+`monitor-noisy/run-20261209-151413`, each `attn-mon-*/mic2.wav`), the
+probabilities and the journals stay on the vision builder's Mac. Numbers
+only here.
