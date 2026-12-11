@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.95 · not released yet
+
+- Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
+
 ## 0.1.94 · not released yet
 
 - `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
