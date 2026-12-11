@@ -18,7 +18,7 @@ This comes first and overrides anything below that says otherwise.
    instead of waiting to be told.
 4. **Any agent with access to a test lamp may run tests on it, never two at
    once.** Take the lamp's lock before a run and release it after:
-   `dbda-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
+   `lamp-test-lock.sh take NAME "TEST"` / `release NAME` / `status` (the lock is
    `/run/lampos-test-lock` on the lamp itself, so agents on every Mac share
    it). If it's BUSY, wait for it, and the next test in the order on the
    goal's issue starts the moment it's free. Tests run 24/7, with people
