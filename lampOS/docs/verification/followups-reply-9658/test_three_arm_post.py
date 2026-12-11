@@ -35,6 +35,24 @@ class Post(Cases):
         with self.assertRaises(SystemExit):
             t.sealed_kit(HERE)
 
+    def test_a_fork_is_taken_only_by_its_own_named_sums(self):
+        import hashlib, shutil, tempfile
+        fork = Path(tempfile.mkdtemp()) / "kit"
+        shutil.copytree(KIT, fork)
+        sums = fork / "SHA256SUMS"
+        sums.write_bytes(sums.read_bytes() + b"0" * 64 + b"  run_day.py\n")
+        os.environ.pop("KIT_SUMS", None)
+        with self.assertRaises(SystemExit):
+            t.sealed_kit(fork)
+        os.environ["KIT_SUMS"] = hashlib.sha256(sums.read_bytes()).hexdigest()
+        try:
+            self.assertEqual(t.sealed_kit(fork)[0], fork.resolve())
+            with self.assertRaises(SystemExit):
+                t.sealed_kit(KIT)
+        finally:
+            del os.environ["KIT_SUMS"]
+            shutil.rmtree(fork.parent)
+
 
 if __name__ == "__main__":
     unittest.main(defaultTest="Post")

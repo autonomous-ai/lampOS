@@ -14,11 +14,14 @@ friday-cases.json beside the post's input for goal_row.py.
 KIT is the SEALED Friday kit folder (second/9658-friday-kit at 1b10d291e5,
 lampOS/docs/verification/friday-acoustic-pairs-9658): its SHA256SUMS must hash to
 SEALED, so the readers are the ones read and sealed, never this branch's older copy.
+For a read fork of the kit (the holder's day fork), set KIT_SUMS to that fork's
+SHA256SUMS hash; the script names the hash it accepted on stderr.
 """
 
 import hashlib
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,8 +32,10 @@ def sealed_kit(kit):
     """The sealed kit's readers, imported from KIT once its SHA256SUMS is the sealed one."""
     kit = Path(kit).resolve()
     sums = kit / "SHA256SUMS"
-    if not sums.is_file() or hashlib.sha256(sums.read_bytes()).hexdigest() != SEALED:
-        raise SystemExit("not the sealed Friday kit: SHA256SUMS differs")
+    want = os.environ.get("KIT_SUMS") or SEALED
+    if not sums.is_file() or hashlib.sha256(sums.read_bytes()).hexdigest() != want:
+        raise SystemExit("not the named Friday kit: SHA256SUMS differs from " + want)
+    print("kit SHA256SUMS " + want, file=sys.stderr)
     sys.path.insert(0, str(kit))
     return kit, importlib.import_module("friday_cases"), importlib.import_module("friday_report")
 
