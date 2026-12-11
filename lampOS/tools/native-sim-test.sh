@@ -35,10 +35,15 @@ case $url in
       echo "0000  $name.tar.gz" > "$to"
     fi
     [ -z "$code" ] || printf 200 ;;
-  *.tar.gz) cp "$FAKE/$file" "$to" ;;
+  *.tar.gz)
+    # $FAKE/drops: how many tries of this download die half way, as a reset stream does.
+    left=$(cat "$FAKE/drops" 2>/dev/null || echo 0)
+    [ "$left" -le 0 ] || { echo $((left - 1)) > "$FAKE/drops"; head -c 10 "$FAKE/$file" > "$to"; exit 92; }
+    cp "$FAKE/$file" "$to" ;;
 esac
 CURL
 chmod +x "$work/bin/curl"
+printf '#!/bin/sh\n' > "$work/bin/sleep"; chmod +x "$work/bin/sleep" # the waits between tries
 fetch() { # fetch SUM: runs the script as `curl | bash` does, with a fresh cache
   rm -rf "$work/home"; mkdir -p "$work/home"
   printf '%s' "$1" > "$work/fake/sum"
@@ -53,6 +58,14 @@ printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
 ran() { printf '%s\n' "$1" | tail -1; }
 said=$(fetch good) || fail "the highest release with a bundle" "$said"
 [ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
+# A download that dies is tried again, five times in all, and never run half.
+echo 4 > "$work/fake/drops"
+said=$(fetch good) || fail "a download that died four times" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release after retries" "$said"
+echo 5 > "$work/fake/drops"
+said=$(fetch good) && fail "a download that never finished was run" "$said"
+case $said in *"could not download"*) ;; *) fail "download never finished" "$said" ;; esac
+rm "$work/fake/drops"
 said=$(fetch bad) && fail "a wrong checksum was taken" "$said"
 case $said in *"does not match"*) ;; *) fail "wrong checksum" "$said" ;; esac
 # GitHub failing is said, never read as "no bundle here" and an older one run.
