@@ -779,9 +779,19 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // without it skill push is off, as on a lamp that has no helper.
     let skills_bin = bin.join("lamp-skills");
     let manage_on = skills_bin.is_file();
+    // `lm skill push` through the kit's door, on this computer only (the container has its own).
+    let kit_push =
+        if manage_on && kit_port.is_some() && !lamp_sim::real_voice::services_outside(args) {
+            Some(lamp_sim::kit_skills::push(&bin, dir)?)
+        } else {
+            None
+        };
     if manage_on {
         let (socket, log) = (dir.join("manage.sock"), dir.join("skills.log"));
-        let folders = lamp_sim::manage::Folders::in_dir(dir);
+        let mut folders = lamp_sim::manage::Folders::in_dir(dir);
+        folders.kit = kit_push
+            .as_ref()
+            .map(|push| (push.stage.clone(), push.flag.clone()));
         threads.push(spawn_named("skills manage socket", move || {
             if let Err(error) = lamp_sim::manage::serve(&socket, &skills_bin, folders, &log) {
                 // lamp-control is still given the socket: without a word here,
@@ -1137,6 +1147,26 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ),
             }
         }
+        if !lamp_sim::real_voice::services_outside(args) {
+            match lamp_sim::kit_skills::service(&bin, &bus_root, dir, &boot_id)? {
+                Some((program, given)) => {
+                    let log = lamp_sim::kit_skills::log(dir)?;
+                    children.push(
+                        watched_group(program)
+                            .args(given)
+                            .envs(
+                                lamp_sim::kit_skills::SWITCHES
+                                    .iter()
+                                    .filter_map(|s| s.split_once('=')),
+                            )
+                            .stdout(log.try_clone()?)
+                            .stderr(log)
+                            .spawn()?,
+                    );
+                }
+                None => eprintln!("lamp-sim: no built-in skills beside lamp-sim"),
+            }
+        }
         if !lamp_sim::tasks::outside(args) {
             // With the real agent, think slow is its lamp-tasks'; think fast
             // stays a stand-in (a Mac or laptop has no /run socket of its own).
@@ -1165,6 +1195,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                         .as_ref()
                         .map(|file| ("LAMP_BRIDGE_CAMERA_WANTED", file)),
                 )
+                .envs(kit_push.iter().flat_map(|push| push.bridge.clone()))
                 .process_group(0)
                 .spawn()?,
         );

@@ -41,7 +41,7 @@ OSMesa on Linux (`libegl1` or `libosmesa6`); without, the physics runs and there
 a real Mac (a CI runner, with no GPU, cannot).
 
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
-`lamp-bridge`, `lamp-skills`, `lamp-actions` and `lamp-phonon` and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
+`lamp-bridge`, `lamp-skills`, `lamp-actions` and `lamp-phonon`, with the skills a lamp gets, and runs the unpacked bundle. When a kit release (`lampos-kit-*`)
 is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
 attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voice's to that kit
 release. The script takes the bundle of the highest kit version that has one and checks it against

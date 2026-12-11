@@ -148,6 +148,8 @@ manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
           carried, and N is then at least 4.
 sign      writes the signed envelope (lampos-manifest.json) for a manifest, with a
           private key: an unencrypted PKCS#8 Ed25519 key in base64.
+product-skills writes into --out the skill folders a lamp gets from --skills
+          (lampOS/skills), as a round places them: for the native virtual lamp's bundle.
 public-key prints the public key of a private key, in base64: what a lamp is given.
 
 check and once end with 0 when up to date, switched, or only saying what they would
@@ -188,6 +190,7 @@ fn main() -> ExitCode {
         "writer-refresh" => writer_refresh(&options),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
+        "product-skills" => write_product_skills(&options),
         "sign" => sign(&options),
         "public-key" => public_key(&options),
         _ => return usage(),
@@ -297,6 +300,24 @@ fn settings_switches(choice: Option<&std::ffi::OsStr>, self_switch: bool) -> (bo
         lamp_update::apply::on(choice.and_then(std::ffi::OsStr::to_str)),
         choice.is_none() && self_switch,
     )
+}
+
+fn write_product_skills(options: &BTreeMap<String, String>) -> Result<(), String> {
+    known(options, &["skills", "out"])?;
+    let bundle = lamp_update::product_skills::make(
+        Path::new(wanted(options, "skills")?),
+        install::PRODUCT_SKILLS,
+    )
+    .map_err(|error| error.to_string())?;
+    let out = Path::new(wanted(options, "out")?);
+    for file in &bundle.files {
+        let at = out.join(&file.path);
+        fs::create_dir_all(at.parent().ok_or("a skill file with no folder")?)
+            .and_then(|()| fs::write(&at, &file.text))
+            .map_err(|error| format!("{}: {error}", at.display()))?;
+    }
+    println!("{} skills", bundle.skills.len());
+    Ok(())
 }
 
 fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
