@@ -574,7 +574,7 @@ Environment=LAMP_MEMORY_KEEP_HEARD=on
 # LAMP_MEMORY_DONT_KNOW_RECALLS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
 # LAMP_MEMORY_TOLD_RANKED, LAMP_MEMORY_TOLD_OWN_PRIVATE: their why and rules are their rows in docs/switches.md; each acts
-# only beside LAMP_MEMORY_HITS_TOLD, which this unit does not set yet.
+# only beside LAMP_MEMORY_HITS_TOLD, which this unit sets (#9674, below).
 Environment=LAMP_MEMORY_TOLD_RANKED=on
 Environment=LAMP_MEMORY_TOLD_OWN_PRIVATE=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
@@ -628,6 +628,22 @@ Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 Environment=LAMP_TOLD_DATES=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
+# The measured memory profile, batch 1 (#9674): settings whose code is on lamp-voice, as the corpus ON arms ran them
+# (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the prod arm of the 1211 night
+# corpus, exactly these shipped lines vs OFF, decides whether they stay on.
+# LAMP_MEMORY_NIGHTLY_SETTLE stays off until Reviewer-three's two post-merge P2s on #9772 are fixed.
+# LAMP_OWNER_AWAY_KEEP (#9374) is not here: it turns on with #9565 (owner-away fail-closed) after that PR's own row.
+Environment=LAMP_MEMORY_HITS_JOURNAL=on
+Environment=LAMP_MEMORY_HITS_TOLD=on
+Environment=LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on
+Environment=LAMP_MEMORY_NOTE_ABOUT_MOST=640
+Environment=LAMP_MEMORY_NIGHTLY_SUMMARY=on
+Environment=LAMP_NIGHTLY_ANY_QUIET=on
+# LAMP_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
+Environment=LAMP_MEMORY_HITS_WITHIN_MS=400
+# LAMP_MEMORY_RECALL_STEM: every recall's and the told lines' search stemmed, with more entries and the conversation going on left out; LAMP_MEMORY_TOLD_SAID_DAY: the note before the told lines HITS_TOLD and HITS_JOURNAL give; both on in both corpus ON arms (1208g, 1208h).
+Environment=LAMP_MEMORY_RECALL_STEM=on
+Environment=LAMP_MEMORY_TOLD_SAID_DAY=on
 # LAMP_MEMORY_RECALL_FUSED: a recall with words asks the memory to rank keyword, meaning and names together, and asks
 # meaning search no second time (#9681); the Lead's call of 9 Dec. Needs lamp-memory.service's same switch, from the same
 # build, which a product install ships. Its row in docs/switches.md.

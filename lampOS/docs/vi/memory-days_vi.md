@@ -541,13 +541,12 @@ chỉ ở đường đọc:
   còn thấy nó. Voice kể nó như bối cảnh, không bao giờ đọc ra hay liệt kê.
 - **Bản tóm tắt ban đêm trong ghi chú.** Khi mở phiên `rich:true` của một
   người đã biết có thêm `nightly_summary:true` (công tắc
-  `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` của voice, tắt mặc định, không unit nào
-  bật), bản tóm tắt ban đêm hiện có của chính người đó nằm trong trường
+  `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` của voice, tắt mặc định, bật trong sản phẩm (#9674)), bản tóm tắt ban đêm hiện có của chính người đó nằm trong trường
   `"about"`, là khoá đầu tiên, đứng trước `"summary"`. Nó lấy phần chỗ của
   bản tóm tắt trước (8.192 byte và không quá nửa giới hạn); quá thì bị bỏ;
   chương hay ghi chú cuộc trò chuyện lấy phần còn lại; quá giới hạn sau khi
   escape thì bỏ chương trước, rồi tới nó. Có thêm `about_most:N` (công tắc
-  `LAMP_MEMORY_NOTE_ABOUT_MOST` của voice, số byte, tắt mặc định) thì
+  `LAMP_MEMORY_NOTE_ABOUT_MOST` của voice, số byte, tắt mặc định, 640 trong sản phẩm, #9674) thì
   `"about"` bị cắt còn tối đa N byte, ở cuối câu cuối cùng nằm gọn trong
   đó, không có thì ở khoảng trắng cuối; không còn gì thì bị bỏ. Chỉ đọc theo id của người đó: không
   bao giờ của căn phòng, phạm vi quy tắc hay người khác. Một lệnh quên lấy đi
@@ -1564,7 +1563,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `LAMP_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa 60 ms); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1572,12 +1571,14 @@ giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../mem
 Với `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): khi
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
-300 ms (`DONT_KNOW_RECALL_WITHIN`, tách khỏi 60 ms của cách tìm nhanh, chỉ dùng
+300 ms (`DONT_KNOW_RECALL_WITHIN`, tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
 
 ## Người hỏi chưa nhận ra được, hỏi về chính mình
+
+Đèn là của riêng chủ; người là người mà khuôn mặt cho biết (phán quyết 9/11, 5/12, 9/12); rò rỉ nghĩa là một người đã nhận diện nhận được dòng riêng tư của người khác.
 
 Khi đèn không nhận ra người hỏi (không thấy mặt quen, không biết tên),
 `recall` không trả điều gì đã ghi nhớ khi câu họ nói có một từ về chính họ
@@ -1899,8 +1900,8 @@ detection is not trustable … a confirmation is enough for user to know if
 their memory is remove», và 14:11 ngày 27/11 trên #8654: «mouth moving is not
 used anymore and not affect forget or correction in memory … switch on yes
 in production, do it now»). Trong sản phẩm, đó là
-`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến khi
-corpus ký ức cho thấy cải thiện (trưởng nhóm, 5/12); khi bật, một lệnh sửa, «forget
+`LAMP_ONE_FACE_FORGETS_ON_YES` (bên dưới), tắt trong sản phẩm cho đến chặng
+ROW riêng của nó: điều kiện 5/12 của trưởng nhóm đã đạt (có cải thiện: đêm 8→9, art 1208g, kit-corpus16h, từ chỉ-chủ 166/197 so với 121/200 (corpus4) và 121/147 so với 96/152 (corpus5), NIGHT-REPORT-1209.txt; 0 rò rỉ: chặng rò rỉ hai người trên Alex, 12:52–14:01 ngày 9/12, v2 rò rỉ 0), nhưng nó không nằm trong nhánh ON của kit nào, nên sẽ bật sau chặng ROW riêng của nó (#9303); khi bật, một lệnh sửa, «forget
 that», «forget everything» và «forget my face» nói trên câu như vậy được giữ
 và hỏi lại một lần, và lời «có» rõ ràng của họ chạy chúng. Quy tắc cũ (16:49
 trên #5385: «tạm thời chưa cho xóa nếu ko detect đc mở miệng») chỉ còn khi
@@ -1936,7 +1937,7 @@ lời «có» nói trên câu như vậy không bao giờ chạy một lệnh qu
 (`ScopeLease::by_one_face`): lời «có» vẫn cần thấy mặt họ nói.
 **Với `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654, lời của
 chủ bộ nhớ lúc 14:11 ngày 27/11; trong mã mặc định tắt, và tắt trong sản phẩm
-cho đến khi corpus ký ức cho thấy cải thiện, trưởng nhóm, 5/12; #8570, phán quyết của
+cho đến chặng ROW riêng của nó, điều kiện 5/12 của trưởng nhóm đã đạt (có cải thiện, và 0 rò rỉ: chặng rò rỉ hai người trên Alex, 12:52–14:01 ngày 9/12, v2 rò rỉ 0; #9303); #8570, phán quyết của
 chủ bộ nhớ lúc 14:33 ngày 25/11: nhận diện miệng mấp máy không đáng tin, một
 lời xác nhận cho người dùng biết điều gì bị xoá, và phạm vi là một người
 dùng), miệng không còn chặn lệnh quên hay lệnh sửa trên tuyến thứ hai, và bản
@@ -2114,7 +2115,7 @@ mà riêng quy tắc ghi nhớ cho chạm tới phạm vi của họ
 (`ScopeLease::reached_by_one_face`); mô hình được báo là không quên hay đổi
 gì, và hãy nói lại khi chỉ có mình họ trước đèn. Câu ấy không giữ lệnh quên nào chờ lời «có», và
 lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`). Đó là
-khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến khi corpus ký ức cho thấy cải thiện), một lệnh
+khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm thì tắt cho đến chặng ROW riêng của nó), một lệnh
 quên bất kỳ hay một lệnh sửa trên câu như vậy được giữ chờ lời «có» của họ và
 chạy theo lời ấy, không dùng tới miệng (ở trên).
 **Trừ lệnh quên gọi tên một điều đã giữ: đèn hỏi lại một lần** (quyết định về
@@ -2416,7 +2417,7 @@ mở ra khi không có ai quen cũng không được kể điều gì căn phòn
 trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
 ở mỗi lượt và recall. Tắt cả hai thì như trước.
 
-Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, #9390 F1, mở rộng và thay
+Với `LAMP_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
 `search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
 phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
@@ -2867,7 +2868,8 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`LAMP_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
-  `HITS_WITHIN` 60 ms của chúng. Khi tắt, mọi yêu cầu như trước.
+  `HITS_WITHIN` 60 ms của chúng (mặc định trong mã; sản phẩm đặt 400 ms, và gợi ý
+  vẫn không bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
 - **Gợi ý một lượt, có giới hạn (`LAMP_MEMORY_HITS_MEANING`, #9771; unit
   lamp-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
@@ -2985,16 +2987,16 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
 - **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. lamp-memory cũ trả lời `unknown_op`.
 
-## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, một đề xuất)
+## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`)
 
-Đang chờ First đồng ý; tắt nếu không đặt, và không unit nào đặt. Mỗi người
+Tắt nếu không đặt; bật trong sản phẩm (`lamp-voice.service`, hồ sơ memory đã đo của #9674). Mỗi người
 đã biết có một bản tóm tắt ngắn "người này là ai", do luồng ban đêm viết lại
 sau khi một ngày của họ được áp dụng, từ bản tóm tắt trước và các mục ban đêm
 hiện hành của họ, không bao giờ từ một lượt trao đổi
 (`crates/memory/src/summaries.rs`, `nightly.rs` và `nightly_summary.rs` của
 voice).
 
-- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice, cùng với
+- **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice (bật trong sản phẩm (#9674)), cùng với
   `LAMP_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
   một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
   lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
