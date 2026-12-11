@@ -11999,13 +11999,37 @@ async fn spoken(
                 words
             }
             None => {
-                if let Some(words) = line_words.as_deref() {
-                    eprintln!(
-                        "lamp-voice second: request {request}: its final words came back empty; its {} words on the way are thrown away (#6840)",
-                        words.split_whitespace().count()
+                // A line lamp-name heard called at its start keeps them: the
+                // person said "Hey Lamp" to it, and words a little off are
+                // better than no answer at all (#9697, lamp-dbda on 11 Dec:
+                // 9 called lines with their final words empty were held
+                // silent in an office of people talking, against 2
+                // answered). Any other line throws them away, as before.
+                let window = said.lock().map_or((0, 0), |said| *said);
+                let clear = !marks.over_the_lamps_voice
+                    && !own_echo::in_the_tail(
+                        window.0,
+                        shared.said_until_us.load(Ordering::Relaxed),
                     );
+                let called = called_at_its_start(shared.name_in_line.as_ref(), window, clear);
+                match (called, line_words.as_deref()) {
+                    (Some(score), Some(words)) if !words.trim().is_empty() => {
+                        eprintln!(
+                            "lamp-voice second: request {request}: its final words came back empty; its {} words on the way go to it: lamp-name heard it called at its start at {score:.3} (#9697)",
+                            words.split_whitespace().count()
+                        );
+                        words.to_owned()
+                    }
+                    _ => {
+                        if let Some(words) = line_words.as_deref() {
+                            eprintln!(
+                                "lamp-voice second: request {request}: its final words came back empty; its {} words on the way are thrown away (#6840)",
+                                words.split_whitespace().count()
+                            );
+                        }
+                        text
+                    }
                 }
-                text
             }
         }
     } else {
@@ -16857,6 +16881,22 @@ fn words_on_the_way(text: &str, interim: Option<String>, over: bool) -> Option<S
 /// [`crate::services::plain_no`]). None otherwise, so nothing changes with
 /// no answer awaited (#6840), and other words anywhere in the line keep it
 /// from being an answer (Heron's P2 on #6992).
+/// The score lamp-name heard the lamp's name at, at the start of the line
+/// `window` (from [`crate::attention::NAME_BEFORE_US`] before it began to
+/// [`crate::attention::HEY_AT_THE_START_US`] after, the reach of "Hey Lamp"
+/// at a line's start), when at least [`crate::called::LEAST_SCORE`]; none
+/// for a line not begun clear of the lamp's own voice (`clear`), whose
+/// hearing may be the lamp's own words, or with no hearings to read.
+fn called_at_its_start(
+    best: Option<&wordless_call::BestHeard>,
+    window: (u64, u64),
+    clear: bool,
+) -> Option<f32> {
+    let best = best.filter(|_| clear)?;
+    best((window.0, window.0 + crate::attention::HEY_AT_THE_START_US))
+        .filter(|score| *score >= crate::called::LEAST_SCORE)
+}
+
 fn answer_on_the_way(text: &str, line: Option<String>, awaited: bool) -> Option<String> {
     line.filter(|words| {
         awaited
