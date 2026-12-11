@@ -26,19 +26,19 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.95 · not released yet
+## 0.1.95 · 11 December 2026
 
 - Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
 
-## 0.1.94 · not released yet
+## 0.1.94 · 11 December 2026
 
 - `lm ros2` is removed, with its ROS 2 package and page: the lamp's interface is its topics and services.
 
-## 0.1.93 · not released yet
+## 0.1.93 · 11 December 2026
 
 - The store's locale header is always `en-US`: `LAMP_STORE_LOCATION` is no longer read.
 
-## 0.1.92 · not released yet
+## 0.1.92 · 11 December 2026
 
 - `lm hello` with no name moves nothing: it names the lamp it finds (`lm hello lamp-1a2b` nods it).
 - `lm deploy` on an app's folder says it is an app and names `lamp app push`.
