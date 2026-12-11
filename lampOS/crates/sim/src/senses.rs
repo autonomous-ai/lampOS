@@ -14,9 +14,12 @@ use std::{
     time::Duration,
 };
 
-/// The quiet of the stand-in's room, and a clap's loudest tenth, in dBFS.
+/// The quiet of the stand-in's room, a clap's loudest tenth, and the level while `lamp-sim sound` is heard, in dBFS.
 pub const QUIET_DB: f32 = -55.0;
 pub const CLAP_DB: f32 = -20.0;
+pub const SOUND_DB: f32 = -30.0;
+/// How long a played sound is in the level: as long as its class is scored (stimuli.rs).
+const SOUND_FOR_US: u64 = 1_500_000;
 /// As the eyes: gone this long before it is said they stood up and left.
 const STOOD_GONE_US: u64 = 2_000_000;
 /// `ears/level` is said ten times a second.
@@ -128,6 +131,8 @@ pub struct Senses {
     /// Claps not yet heard, and whether the last tenth was one.
     claps: usize,
     clapped: bool,
+    /// Until when a played sound is in the level.
+    loud_until_us: u64,
     real_voice: bool,
 }
 
@@ -156,6 +161,7 @@ impl Senses {
             activity_said_us: None,
             claps: 0,
             clapped: false,
+            loud_until_us: 0,
             real_voice: false,
         })
     }
@@ -179,6 +185,9 @@ impl Senses {
             }
         }
         self.claps += claps_taken(&self.dir);
+        if taken(&self.dir.join("loud")).is_some() {
+            self.loud_until_us = now_us.saturating_add(SOUND_FOR_US);
+        }
         let due = |said: Option<u64>, every: Duration| {
             said.is_none_or(|at| now_us.saturating_sub(at) >= every.as_micros() as u64)
         };
@@ -192,7 +201,11 @@ impl Senses {
             self.clapped = clap;
             if !self.real_voice {
                 let level = RoomSound {
-                    level_db: if clap { CLAP_DB } else { QUIET_DB },
+                    level_db: match (clap, now_us < self.loud_until_us) {
+                        (true, _) => CLAP_DB,
+                        (false, true) => SOUND_DB,
+                        (false, false) => QUIET_DB,
+                    },
                     floor_db: Some(QUIET_DB),
                     own_voice,
                 };
@@ -248,6 +261,11 @@ pub fn clap(dir: &Path) -> io::Result<()> {
         .append(true)
         .open(dir.join("clap"))?;
     file.write_all(b"clap\n")
+}
+
+/// `lamp-sim sound CLASS DIR`: the room is loud for as long as the class is heard, so `ears/level` rises as with a real sound.
+pub fn loud(dir: &Path) -> io::Result<()> {
+    std::fs::write(dir.join("loud"), "")
 }
 
 /// The claps given since the last look, ten at most. Moved aside before it is read: a clap given
@@ -410,6 +428,10 @@ mod tests {
             "its tail, under half a second"
         );
         assert!(!level(&mut senses, 1_000).own_voice);
+        loud(&dir).unwrap();
+        assert_eq!(level(&mut senses, 1_100).level_db, SOUND_DB);
+        assert_eq!(level(&mut senses, 2_500).level_db, SOUND_DB);
+        assert_eq!(level(&mut senses, 2_700).level_db, QUIET_DB);
         let _ = std::fs::remove_dir_all(&root);
     }
 

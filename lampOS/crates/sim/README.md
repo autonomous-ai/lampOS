@@ -133,7 +133,7 @@ in the lamp's folder, which the running lamp takes within 200 ms:
 ```sh
 lamp-sim people 0 DIR          # nobody in view; then `people 1` for person.arrived (`people 1` gives person.arrived only after person.left, which needs 5 s of nobody; arrival wants 3 s since the last face, never less: watch.rs `ABSENT_FOR_US`, `LEFT_AFTER_US`)
 lamp-sim hear "good night lamp" DIR   # voice/heard, finished: a registered phrase fires
-lamp-sim sound door DIR        # a door is heard for 1.5 s (sound.heard; music, laughter, door or footsteps)
+lamp-sim sound door DIR        # a door is heard for 1.5 s (sound.heard; music, laughter, door or footsteps), and ears/level rises for as long
 lamp-sim touch tap DIR         # a tap on the head (touch kind tap); `touch pet` is a pet
 lamp-sim button press DIR       # the base's button pressed (the lamp's stop: a `touch` tap to a program); `button long_press` is held 2 s (a `button` event `long_press` to a program; the real voice's software mute is NOT simulated: that comes from lamp-controls' own `controls/state`, made from sensors lamp-sim does not run). The gesture is the typed `ControlGesture` (stamp, source, intent)
 lamp-sim hand DIR              # a hand waves across the picture for 1.5 s (humans/hands/tracked)
