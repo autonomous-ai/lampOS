@@ -16,7 +16,7 @@
 //! - `agents.defaults.workspace`: the lamp's own work folder
 //!   (`runtime::LAMP_PROJECT`), where OpenClaw reads its `AGENTS.md`, the
 //!   lamp's guidance, and its tools run, as Hermes works in it;
-//! - with [`V1_TOOLS_SWITCH`] on (the product's, #7245): V1's tool grants,
+//! - V1's tool grants (#7245),
 //!   mirrored from the platform's `runtimes/openclaw/service_setup.go`
 //!   (lines 136 and 237-250, the design source): `tools.profile` =
 //!   `full`; `tools.exec` = `{host: gateway, mode: full}` (V1's
@@ -242,14 +242,11 @@ pub fn write_web_policy(dir: &Path) -> io::Result<bool> {
 /// The switch for the lamp's skills in OpenClaw, as `LAMP_HERMES_SKILLS`
 /// for Hermes: on unless `off` ([`skills_on`]).
 pub const SKILLS_SWITCH: &str = "LAMP_OPENCLAW_SKILLS";
-/// The kill switch for V1's tool grants (#7245): on unless `off`
-/// ([`v1_tools_on`]), on in the product's lamp-tasks unit.
-pub const V1_TOOLS_SWITCH: &str = "LAMP_OPENCLAW_V1_TOOLS";
-/// The channel `tools.elevated.allowFrom` names with V1's tools on:
+/// The channel `tools.elevated.allowFrom` names for V1's tools:
 /// OpenClaw's own internal channel (its `INTERNAL_MESSAGE_CHANNEL`), the
 /// one a Harness turn on the gateway comes in on.
 pub const ELEVATED_CHANNEL: &str = "webchat";
-/// The tools denied with V1's tools on (#7906): each one, when the model
+/// The tools denied for V1's tools (#7906): each one, when the model
 /// calls it, shows a prompt in the OpenClaw pane and waits for a person
 /// (OpenClaw 2026.11.2 docs: `tools/ask-user.md`, up to 900 s by default;
 /// `tools/secrets.md`, "to remove it, deny it like any other tool";
@@ -260,8 +257,8 @@ pub const ELEVATED_CHANNEL: &str = "webchat";
 /// agent goes on with its best judgment, as after OpenClaw's `no_answer`.
 pub const NO_ASK_TOOLS: [&str; 3] = ["ask_user", "secrets", "suggest_task"];
 
-/// The tools denied to the lamp's OpenClaw with V1's tools on, beside
-/// [`NO_ASK_TOOLS`] (#8108; off, the file is today's again): `skill_workshop`, OpenClaw's own tool that writes and patches
+/// The tools denied to the lamp's OpenClaw with V1's tools, beside
+/// [`NO_ASK_TOOLS`] (#8108): `skill_workshop`, OpenClaw's own tool that writes and patches
 /// the agent's learned skills (`<agentDir>/workshop-skills/`, OpenClaw
 /// 2026.11.2 docs: `tools/skill-workshop.md`). On c0a4 it wrote a
 /// `lamp-skill-make` skill of its own from the make guide and patched it
@@ -272,11 +269,6 @@ pub const NO_ASK_TOOLS: [&str; 3] = ["ask_user", "secrets", "suggest_task"];
 /// opts that agent out", `tools/self-learning.md`). Skills it learned
 /// before are left where they are.
 pub const NO_SELF_EDIT_TOOLS: [&str; 1] = ["skill_workshop"];
-
-/// Whether [`V1_TOOLS_SWITCH`] is on: anything but `off` exactly.
-pub fn v1_tools_on(value: Option<&str>) -> bool {
-    value != Some("off")
-}
 
 /// Whether [`SKILLS_SWITCH`] is on: anything but `off` exactly, the
 /// product's default being on.
@@ -353,71 +345,31 @@ fn take_empty(map: &mut Map<String, Value>, key: &str) {
 }
 
 /// V1's tool grants (`runtimes/openclaw/service_setup.go`, lines 136 and
-/// 237-250) in `root`, or with `on` false taken out where they are V1's,
-/// with `tools.exec.mode` = [`EXEC_MODE`] as before #7245; `security` and
-/// `ask` never written, always taken out.
-fn v1_tools(root: &mut Map<String, Value>, on: bool) -> Result<(), Refused> {
+/// 237-250) in `root`; `security` and `ask` never written, always taken out.
+fn v1_tools(root: &mut Map<String, Value>) -> Result<(), Refused> {
     let defaults = object(
         object(root, "agents", "agents")?,
         "defaults",
         "agents.defaults",
     )?;
-    if on {
-        defaults.insert("elevatedDefault".into(), json!("full"));
-        object(defaults, "sandbox", "agents.defaults.sandbox")?.insert("mode".into(), json!("off"));
-    } else {
-        take(defaults, "elevatedDefault", &json!("full"));
-        if let Some(sandbox) = defaults.get_mut("sandbox").and_then(Value::as_object_mut) {
-            take(sandbox, "mode", &json!("off"));
-        }
-        take_empty(defaults, "sandbox");
-    }
+    defaults.insert("elevatedDefault".into(), json!("full"));
+    object(defaults, "sandbox", "agents.defaults.sandbox")?.insert("mode".into(), json!("off"));
     let tools = object(root, "tools", "tools")?;
-    if on {
-        tools.insert("profile".into(), json!("full"));
-        let exec = object(tools, "exec", "tools.exec")?;
-        // V1's `security: full, ask: off` as its one `mode`: OpenClaw
-        // refuses `mode` beside `security` or `ask`, and the stable
-        // rollback target inserts `mode` without removing them.
-        exec.remove("security");
-        exec.remove("ask");
-        exec.insert("host".into(), json!("gateway"));
-        exec.insert("mode".into(), json!(EXEC_MODE_V1));
-        let elevated = object(tools, "elevated", "tools.elevated")?;
-        elevated.insert("enabled".into(), json!(true));
-        object(elevated, "allowFrom", "tools.elevated.allowFrom")?
-            .insert(ELEVATED_CHANNEL.into(), json!(["*"]));
-        deny_each(tools, &NO_ASK_TOOLS)?;
-        deny_each(tools, &NO_SELF_EDIT_TOOLS)?;
-    } else {
-        take(tools, "profile", &json!("full"));
-        let exec = object(tools, "exec", "tools.exec")?;
-        take(exec, "host", &json!("gateway"));
-        // Left beside `mode`, they would make the file one OpenClaw refuses.
-        exec.remove("security");
-        exec.remove("ask");
-        exec.insert("mode".into(), json!(EXEC_MODE));
-        if let Some(elevated) = tools.get_mut("elevated").and_then(Value::as_object_mut) {
-            if let Some(from) = elevated.get_mut("allowFrom").and_then(Value::as_object_mut) {
-                take(from, ELEVATED_CHANNEL, &json!(["*"]));
-            }
-            take_empty(elevated, "allowFrom");
-            take(elevated, "enabled", &json!(true));
-        }
-        take_empty(tools, "elevated");
-        if tools.get("deny").is_some_and(|deny| !deny.is_null()) {
-            let deny = deny_list(tools)?;
-            deny.retain(|name| {
-                !NO_ASK_TOOLS
-                    .iter()
-                    .chain(&NO_SELF_EDIT_TOOLS)
-                    .any(|tool| name == tool)
-            });
-            if deny.is_empty() {
-                tools.remove("deny");
-            }
-        }
-    }
+    tools.insert("profile".into(), json!("full"));
+    let exec = object(tools, "exec", "tools.exec")?;
+    // V1's `security: full, ask: off` as its one `mode`: OpenClaw
+    // refuses `mode` beside `security` or `ask`, and the stable
+    // rollback target inserts `mode` without removing them.
+    exec.remove("security");
+    exec.remove("ask");
+    exec.insert("host".into(), json!("gateway"));
+    exec.insert("mode".into(), json!(EXEC_MODE_V1));
+    let elevated = object(tools, "elevated", "tools.elevated")?;
+    elevated.insert("enabled".into(), json!(true));
+    object(elevated, "allowFrom", "tools.elevated.allowFrom")?
+        .insert(ELEVATED_CHANNEL.into(), json!(["*"]));
+    deny_each(tools, &NO_ASK_TOOLS)?;
+    deny_each(tools, &NO_SELF_EDIT_TOOLS)?;
     Ok(())
 }
 
@@ -537,7 +489,7 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
 
 /// `openclaw.json`'s text with the lamp's keys merged in, on the
 /// forwarder's `port`, with `workspace` the lamp's work folder, the
-/// lamp's skills when `skills`, V1's tool grants when `v1` ([`v1_tools`])
+/// lamp's skills when `skills`, V1's tool grants ([`v1_tools`])
 /// and `web_search` through lamp-cloud when `search` ([`web`]).
 /// The text given back unchanged when nothing changes, so a second merge
 /// is idle.
@@ -546,7 +498,6 @@ pub fn merge_config(
     port: u16,
     workspace: &Path,
     skills: bool,
-    v1: bool,
     search: bool,
 ) -> Result<String, Refused> {
     let workspace = workspace
@@ -577,7 +528,7 @@ pub fn merge_config(
         .insert("primary".into(), json!(format!("{PROVIDER}/{MODEL}")));
     defaults.insert("workspace".into(), json!(workspace));
 
-    v1_tools(root, v1)?;
+    v1_tools(root)?;
     web(root, port, search)?;
 
     if skills {
@@ -628,7 +579,6 @@ pub fn write(
     port: u16,
     workspace: &Path,
     skills: bool,
-    v1: bool,
     search: bool,
 ) -> io::Result<bool> {
     write_waiting(
@@ -636,7 +586,6 @@ pub fn write(
         port,
         workspace,
         skills,
-        v1,
         search,
         &Check::lamp(),
         &GATEWAY_WAITS,
@@ -650,7 +599,6 @@ pub fn write_checked(
     port: u16,
     workspace: &Path,
     skills: bool,
-    v1: bool,
     search: bool,
     check: &Check,
 ) -> io::Result<bool> {
@@ -666,7 +614,7 @@ pub fn write_checked(
         write_web_policy(&state_dir.join(WEB_POLICY))?;
     }
     let text = read_or_empty(&path)?;
-    let merged = merge_config(&text, port, workspace, skills, v1, search).map_err(|refused| {
+    let merged = merge_config(&text, port, workspace, skills, search).map_err(|refused| {
         io::Error::other(format!(
             "OpenClaw's {CONFIG_FILE} is not merged: {}",
             refused.0
@@ -738,7 +686,6 @@ pub fn write_waiting(
     port: u16,
     workspace: &Path,
     skills: bool,
-    v1: bool,
     search: bool,
     check: &Check,
     waits: &[Duration],
@@ -746,7 +693,7 @@ pub fn write_waiting(
 ) -> io::Result<bool> {
     let mut waits = waits.iter();
     loop {
-        match write_checked(state_dir, port, workspace, skills, v1, search, check) {
+        match write_checked(state_dir, port, workspace, skills, search, check) {
             Err(error)
                 if gateway_not_there(&error.to_string())
                     || check_did_not_finish(&error.to_string()) =>
@@ -807,7 +754,7 @@ mod tests {
 
     fn merged(text: &str, skills: bool) -> Value {
         serde_json::from_str(
-            &merge_config(text, 7741, Path::new(WORKSPACE), skills, true, false).unwrap(),
+            &merge_config(text, 7741, Path::new(WORKSPACE), skills, false).unwrap(),
         )
         .unwrap()
     }
@@ -897,22 +844,13 @@ mod tests {
             assert_eq!(value["agents"], fresh["agents"]);
         }
         assert!(
-            merge_config(
-                "{\"plugins\": []}",
-                7741,
-                Path::new(WORKSPACE),
-                true,
-                true,
-                false
-            )
-            .is_err()
+            merge_config("{\"plugins\": []}", 7741, Path::new(WORKSPACE), true, false).is_err()
         );
         assert!(
             merge_config(
                 r#"{"plugins": {"allow": "x"}}"#,
                 7741,
                 Path::new(WORKSPACE),
-                true,
                 true,
                 false
             )
@@ -921,7 +859,7 @@ mod tests {
     }
 
     fn searched(text: &str, search: bool) -> String {
-        merge_config(text, 7741, Path::new(WORKSPACE), true, true, search).unwrap()
+        merge_config(text, 7741, Path::new(WORKSPACE), true, search).unwrap()
     }
 
     /// Web search: with lamp-cloud's search token there, `web_search`
@@ -984,7 +922,6 @@ mod tests {
                 state.path(),
                 7741,
                 Path::new(WORKSPACE),
-                true,
                 true,
                 search,
                 &unchecked,
@@ -1181,9 +1118,7 @@ mod tests {
     /// workspace, gateway and a person's own keys stay.
     #[test]
     fn an_existing_lamps_file_gets_v1s_tools_and_keeps_its_keys() {
-        let before =
-            merge_config(INSTALLED, 7741, Path::new(WORKSPACE), true, false, false).unwrap();
-        let mut old: Value = serde_json::from_str(&before).unwrap();
+        let mut old: Value = serde_json::from_str(TODAY_INSTALLED).unwrap();
         old["tools"]["exec"]["askFallback"] = json!("deny");
         old["tools"]["elevated"] = json!({"allowFrom": {"telegram": ["42"]}});
         old["agents"]["defaults"]["sandbox"] = json!({"mode": "all", "scope": "agent"});
@@ -1206,26 +1141,6 @@ mod tests {
         assert_eq!(
             value["agents"]["defaults"]["sandbox"],
             json!({"mode": "off", "scope": "agent"})
-        );
-        assert!(v1_tools_on(None) && v1_tools_on(Some("on")) && v1_tools_on(Some("x")));
-        assert!(!v1_tools_on(Some("off")));
-    }
-
-    /// #7245's kill switch: off writes today's file byte for byte (the
-    /// text before #7245, its `tools` only `exec.mode: ask`), and turns a
-    /// file written with V1's tools back into that one.
-    #[test]
-    fn with_the_v1_tools_switch_off_the_file_is_todays() {
-        let off = |text: &str| {
-            merge_config(text, 7741, Path::new(WORKSPACE), true, false, false).unwrap()
-        };
-        assert_eq!(off(INSTALLED), TODAY_INSTALLED);
-        let on = merge_config(INSTALLED, 7741, Path::new(WORKSPACE), true, true, false).unwrap();
-        assert_ne!(on, TODAY_INSTALLED);
-        assert_eq!(off(&on), TODAY_INSTALLED);
-        assert_eq!(
-            off(""),
-            off(&merge_config("", 7741, Path::new(WORKSPACE), true, true, false).unwrap())
         );
     }
 
@@ -1252,43 +1167,34 @@ mod tests {
         let mut old: Value = serde_json::from_str(INSTALLED).unwrap();
         old["tools"]["exec"] = json!({"host": "gateway", "security": "full", "ask": "off"});
         let old = serde_json::to_string(&old).unwrap();
-        for v1 in [true, false] {
-            for text in [INSTALLED, "", old.as_str()] {
-                let merged =
-                    merge_config(text, 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
-                let mut value: Value = serde_json::from_str(&merged).unwrap();
-                assert!(openclaw_takes(&value["tools"]["exec"]), "{v1}: {merged}");
-                let exec = value["tools"]["exec"].as_object_mut().unwrap();
-                assert!(
-                    !exec.contains_key("security") && !exec.contains_key("ask"),
-                    "{v1}"
-                );
-                stable_writer(exec);
-                assert!(openclaw_takes(&value["tools"]["exec"]), "{v1}: rolled back");
-            }
+        for text in [INSTALLED, "", old.as_str()] {
+            let merged = merge_config(text, 7741, Path::new(WORKSPACE), true, false).unwrap();
+            let mut value: Value = serde_json::from_str(&merged).unwrap();
+            assert!(openclaw_takes(&value["tools"]["exec"]), "{merged}");
+            let exec = value["tools"]["exec"].as_object_mut().unwrap();
+            assert!(!exec.contains_key("security") && !exec.contains_key("ask"));
+            stable_writer(exec);
+            assert!(openclaw_takes(&value["tools"]["exec"]), "rolled back");
         }
-        let exec = |v1| {
-            let merged = merge_config("", 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
-            serde_json::from_str::<Value>(&merged).unwrap()["tools"]["exec"].clone()
-        };
-        assert_eq!(exec(true), json!({"host": "gateway", "mode": EXEC_MODE_V1}));
-        assert_eq!(exec(false), json!({"mode": EXEC_MODE}));
+        assert_eq!(
+            exec_of(""),
+            json!({"host": "gateway", "mode": EXEC_MODE_V1})
+        );
     }
 
-    /// #7906: with V1's tools on, the tools that wait for a person in the
-    /// pane are denied, a person's own denies (any case) kept and nothing
-    /// doubled; off takes ours out and keeps theirs; a deny that is not a
-    /// list of names is refused.
+    /// #7906: the tools that wait for a person in the pane are denied, a
+    /// person's own denies (any case) kept and nothing doubled; a deny that
+    /// is not a list of names is refused.
     #[test]
     fn the_tools_that_wait_for_a_person_are_denied_with_v1s_tools() {
-        let deny = |text: &str, v1| {
-            let merged = merge_config(text, 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
+        let deny = |text: &str| {
+            let merged = merge_config(text, 7741, Path::new(WORKSPACE), true, false).unwrap();
             serde_json::from_str::<Value>(&merged).unwrap()["tools"]
                 .get("deny")
                 .cloned()
         };
         assert_eq!(
-            deny("", true),
+            deny(""),
             Some(json!([
                 "ask_user",
                 "secrets",
@@ -1296,10 +1202,9 @@ mod tests {
                 "skill_workshop"
             ]))
         );
-        assert_eq!(deny("", false), None);
         let own = r#"{"tools": {"deny": ["browser", "ASK_USER"]}}"#;
         assert_eq!(
-            deny(own, true),
+            deny(own),
             Some(json!([
                 "browser",
                 "ASK_USER",
@@ -1308,33 +1213,25 @@ mod tests {
                 "skill_workshop"
             ]))
         );
-        let on = merge_config(own, 7741, Path::new(WORKSPACE), true, true, false).unwrap();
-        assert_eq!(deny(&on, false), Some(json!(["browser", "ASK_USER"])));
-        let ours = merge_config("", 7741, Path::new(WORKSPACE), true, true, false).unwrap();
-        assert_eq!(deny(&ours, false), None, "an empty deny is taken out");
         for text in [
             r#"{"tools": {"deny": "secrets"}}"#,
             r#"{"tools": {"deny": [1]}}"#,
         ] {
-            for v1 in [true, false] {
-                assert!(
-                    merge_config(text, 7741, Path::new(WORKSPACE), true, v1, false).is_err(),
-                    "{text} {v1}"
-                );
-            }
+            assert!(
+                merge_config(text, 7741, Path::new(WORKSPACE), true, false).is_err(),
+                "{text}"
+            );
         }
     }
 
-    /// #8108: with V1's tools on (the product's default) the lamp's agent
-    /// never writes or patches skills of its own: `skill_workshop` is
-    /// denied once, a person's deny of it in any case kept as theirs, a
-    /// merge again idle; V1's tools off takes ours out with the others.
+    /// #8108: the lamp's agent never writes or patches skills of its own:
+    /// `skill_workshop` is denied once, a person's deny of it in any case
+    /// kept as theirs, a merge again idle.
     #[test]
     fn the_lamps_agent_cannot_write_or_patch_skills_of_its_own() {
-        let merged = |text: &str, skills, v1| {
-            let merged = merge_config(text, 7741, Path::new(WORKSPACE), skills, v1, false).unwrap();
-            let again =
-                merge_config(&merged, 7741, Path::new(WORKSPACE), skills, v1, false).unwrap();
+        let merged = |text: &str, skills| {
+            let merged = merge_config(text, 7741, Path::new(WORKSPACE), skills, false).unwrap();
+            let again = merge_config(&merged, 7741, Path::new(WORKSPACE), skills, false).unwrap();
             assert_eq!(again, merged, "a second merge is idle");
             merged
         };
@@ -1345,13 +1242,11 @@ mod tests {
         };
         for skills in [true, false] {
             for text in ["", INSTALLED] {
-                let on = merged(text, skills, true);
+                let on = merged(text, skills);
                 assert_eq!(denied(&on, "skill_workshop"), 1, "{skills} {on}");
-                let off = merged(&on, skills, false);
-                assert_eq!(denied(&off, "skill_workshop"), 0, "{skills} {off}");
             }
         }
-        let theirs = merged(r#"{"tools": {"deny": ["Skill_Workshop"]}}"#, true, true);
+        let theirs = merged(r#"{"tools": {"deny": ["Skill_Workshop"]}}"#, true);
         assert_eq!(denied(&theirs, "skill_workshop"), 0, "{theirs}");
         assert_eq!(denied(&theirs, "Skill_Workshop"), 1, "{theirs}");
     }
@@ -1363,19 +1258,15 @@ mod tests {
         serde_json::to_string(&old).unwrap()
     }
 
-    fn exec_of(text: &str, v1: bool) -> Value {
-        let merged = merge_config(text, 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
+    fn exec_of(text: &str) -> Value {
+        let merged = merge_config(text, 7741, Path::new(WORKSPACE), true, false).unwrap();
         serde_json::from_str::<Value>(&merged).unwrap()["tools"]["exec"].clone()
     }
 
-    /// The `tools.exec` either switch writes, with `askFallback` a key of
-    /// a person's that is kept.
-    fn ours(v1: bool) -> Value {
-        if v1 {
-            json!({"host": "gateway", "mode": EXEC_MODE_V1, "askFallback": "deny"})
-        } else {
-            json!({"mode": EXEC_MODE, "askFallback": "deny"})
-        }
+    /// The `tools.exec` written, with `askFallback` a key of a person's
+    /// that is kept.
+    fn ours() -> Value {
+        json!({"host": "gateway", "mode": EXEC_MODE_V1, "askFallback": "deny"})
     }
 
     /// #7859: an older build's `security` + `ask`, no `mode`: after the
@@ -1383,11 +1274,9 @@ mod tests {
     #[test]
     fn an_old_security_and_ask_become_mode_alone() {
         let old = with_exec(json!({"security": "full", "ask": "off", "askFallback": "deny"}));
-        for v1 in [true, false] {
-            let exec = exec_of(&old, v1);
-            assert_eq!(exec, ours(v1), "{v1}");
-            assert!(openclaw_takes(&exec), "{v1}");
-        }
+        let exec = exec_of(&old);
+        assert_eq!(exec, ours());
+        assert!(openclaw_takes(&exec));
     }
 
     /// #7859, lamp-c0a4: `mode` already beside a stale `security` + `ask`,
@@ -1398,11 +1287,9 @@ mod tests {
             let broken = with_exec(
                 json!({"security": "full", "ask": "off", "mode": mode, "askFallback": "deny"}),
             );
-            for v1 in [true, false] {
-                let exec = exec_of(&broken, v1);
-                assert_eq!(exec, ours(v1), "{mode} {v1}");
-                assert!(openclaw_takes(&exec), "{mode} {v1}");
-            }
+            let exec = exec_of(&broken);
+            assert_eq!(exec, ours(), "{mode}");
+            assert!(openclaw_takes(&exec), "{mode}");
         }
     }
 
@@ -1410,15 +1297,11 @@ mod tests {
     /// byte, so it is never written again.
     #[test]
     fn an_already_migrated_file_is_unchanged() {
-        for v1 in [true, false] {
-            let once =
-                merge_config(INSTALLED, 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
-            assert_eq!(
-                merge_config(&once, 7741, Path::new(WORKSPACE), true, v1, false).unwrap(),
-                once,
-                "{v1}"
-            );
-        }
+        let once = merge_config(INSTALLED, 7741, Path::new(WORKSPACE), true, false).unwrap();
+        assert_eq!(
+            merge_config(&once, 7741, Path::new(WORKSPACE), true, false).unwrap(),
+            once
+        );
     }
 
     /// #7859: a fresh file, empty or `{}`, gets `mode` alone.
@@ -1426,23 +1309,20 @@ mod tests {
     fn a_fresh_file_gets_mode_alone() {
         for text in ["", "{}"] {
             assert_eq!(
-                exec_of(text, true),
+                exec_of(text),
                 json!({"host": "gateway", "mode": EXEC_MODE_V1})
             );
-            assert_eq!(exec_of(text, false), json!({"mode": EXEC_MODE}));
         }
     }
 
     #[test]
     fn merging_twice_changes_nothing() {
-        for v1 in [true, false] {
-            for text in [INSTALLED, "", "{}"] {
-                let once = merge_config(text, 7741, Path::new(WORKSPACE), true, v1, false).unwrap();
-                assert_eq!(
-                    merge_config(&once, 7741, Path::new(WORKSPACE), true, v1, false).unwrap(),
-                    once
-                );
-            }
+        for text in [INSTALLED, "", "{}"] {
+            let once = merge_config(text, 7741, Path::new(WORKSPACE), true, false).unwrap();
+            assert_eq!(
+                merge_config(&once, 7741, Path::new(WORKSPACE), true, false).unwrap(),
+                once
+            );
         }
     }
 
@@ -1510,11 +1390,11 @@ mod tests {
             "{\"plugins\": true}",
         ] {
             assert!(
-                merge_config(text, 7741, Path::new(WORKSPACE), true, true, false).is_err(),
+                merge_config(text, 7741, Path::new(WORKSPACE), true, false).is_err(),
                 "{text:?}"
             );
         }
-        assert!(merge_config("{}", 7741, Path::new("relative"), true, true, false).is_err());
+        assert!(merge_config("{}", 7741, Path::new("relative"), true, false).is_err());
     }
 
     #[test]
@@ -1522,15 +1402,15 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let path = state.path().join(CONFIG_FILE);
         fs::write(&path, INSTALLED).unwrap();
-        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, true, false).unwrap());
-        assert!(!write(state.path(), 7741, Path::new(WORKSPACE), true, true, false).unwrap());
+        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, false).unwrap());
+        assert!(!write(state.path(), 7741, Path::new(WORKSPACE), true, false).unwrap());
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("kept-gateway-token"));
         assert!(!text.contains("AUTONOMOUS_API_KEY") && !text.contains("campaign-api"));
         let mode = fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         fs::write(&path, "{\"models\": []}").unwrap();
-        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, true, false).is_err());
+        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, false).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "{\"models\": []}");
     }
 
@@ -1541,7 +1421,7 @@ mod tests {
         let target = elsewhere.path().join(CONFIG_FILE);
         fs::write(&target, "{}").unwrap();
         std::os::unix::fs::symlink(&target, state.path().join(CONFIG_FILE)).unwrap();
-        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, true, false).is_err());
+        assert!(write(state.path(), 7741, Path::new(WORKSPACE), true, false).is_err());
         assert_eq!(fs::read_to_string(&target).unwrap(), "{}");
     }
 
@@ -1611,7 +1491,6 @@ mod tests {
                 &state,
                 7741,
                 Path::new(WORKSPACE),
-                true,
                 true,
                 false,
                 &joined(validator),
@@ -1716,17 +1595,7 @@ mod tests {
         fs::create_dir_all(&state).unwrap();
         let path = state.join(CONFIG_FILE);
         let check = standing_in(dir.path(), &path);
-        let write = || {
-            write_checked(
-                &state,
-                7741,
-                Path::new(WORKSPACE),
-                true,
-                true,
-                false,
-                &check,
-            )
-        };
+        let write = || write_checked(&state, 7741, Path::new(WORKSPACE), true, false, &check);
 
         fs::write(&path, INSTALLED).unwrap();
         fs::write(dir.path().join("pid"), "0\n").unwrap();
@@ -1767,17 +1636,7 @@ mod tests {
         let check = standing_in(dir.path(), &path);
         fs::write(dir.path().join("pid"), "0\n").unwrap();
         let refused = with_exec(json!({"host": "gateway", "mode": "ask", "ask": "off"}));
-        let write = || {
-            write_checked(
-                &state,
-                7741,
-                Path::new(WORKSPACE),
-                true,
-                true,
-                false,
-                &check,
-            )
-        };
+        let write = || write_checked(&state, 7741, Path::new(WORKSPACE), true, false, &check);
 
         fs::write(&path, &refused).unwrap();
         assert!(write().unwrap());
@@ -1843,7 +1702,6 @@ mod tests {
                     7741,
                     Path::new(WORKSPACE),
                     true,
-                    true,
                     false,
                     &joined(&wrapper),
                 )
@@ -1895,7 +1753,6 @@ mod tests {
                 &state,
                 7741,
                 Path::new(WORKSPACE),
-                true,
                 true,
                 false,
                 &joined(&wrapper),
@@ -1969,7 +1826,6 @@ mod tests {
             7741,
             Path::new(WORKSPACE),
             true,
-            true,
             false,
             &joined(&wrapper),
             &[Duration::from_millis(1); 3],
@@ -2015,7 +1871,6 @@ mod tests {
                 &state,
                 7741,
                 Path::new(WORKSPACE),
-                true,
                 true,
                 false,
                 &joined(&wrapper),

@@ -7681,12 +7681,9 @@ the same code for both writers.
   path), reads `answer.md` back, mints no token and opens no skill-start
   run, and removes the session and the folder however the make ends
   ([tasks.md](tasks.md), "A voice make on OpenClaw, through the one run
-  path"). With V1's tools on (`LAMP_OPENCLAW_V1_TOOLS`, on in the
-  product) OpenClaw has V1's full exec (on the gateway, security full,
+  path"). OpenClaw has V1's full exec (on the gateway, security full,
   ask off, elevated), so its run gets the guide's `lamp-skills pack` check
-  as Hermes's does (`skill_make::gateway_checked_prompt`); with that switch `off`
-  OpenClaw can run only skill-start, so its run skips the check
-  (`gateway_guide`). Either way the voice's checks and repairs are the
+  as Hermes's does (`skill_make::gateway_checked_prompt`); the voice's checks and repairs are the
   same. A
   first `cannot:` naming none of the lamp's real limits
   (`made_skill::real_limit`) is asked once more, its reason quoted back

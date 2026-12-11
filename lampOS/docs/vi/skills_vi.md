@@ -3802,8 +3802,8 @@ cả hai người viết.
   một thư mục tạo mới (đường chạy chung của #7133), đọc lại `answer.md`,
   không tạo token và không mở lần chạy skill-start nào, và xoá phiên cùng
   thư mục dù lần tạo kết thúc thế nào ([tasks_vi.md](tasks_vi.md), "Một lần
-  tạo bằng giọng nói trên OpenClaw, qua đường chạy chung"). Khi quyền
-  công cụ của V1 bật (`LAMP_OPENCLAW_V1_TOOLS`, bật trong sản phẩm), OpenClaw có
+  tạo bằng giọng nói trên OpenClaw, qua đường chạy chung"). Với quyền
+  công cụ của V1, OpenClaw có
   toàn quyền exec như V1 (trên gateway, security full, ask off, elevated),
   nên lần chạy của nó có bước kiểm tra `lamp-skills pack` của hướng dẫn như lần
   tạo của Hermes (`skill_make::gateway_checked_prompt`); khi công tắc đó
