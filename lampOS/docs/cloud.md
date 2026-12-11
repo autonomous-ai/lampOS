@@ -3522,8 +3522,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   installed. One id reads as a tap; no `added` opens the page.
 - **create.** Nothing here: lamp-voice says the made skill's own line as
   it puts it on ("I made <Name>, and it's on.", `made_skill::on_line`).
-- **done.** `{"page": "done"}`: "You're a skill master now! Keep exploring,
-  just say Hey Lamp anytime. Have fun!", once.
+- **done.** `{"page": "done"}`: "You're a skill master now!", once (the walk's own closing already taught "Hey Lamp" and then the question).
 - **The line.** Every line is in `crate::onboarding_page`, one constant
   each. Handed to the voice's say socket (`LAMP_SAY_SOCKET`, else
   `/run/lampos-say/say.sock`), skill `onboarding-app`, let go after 30 s:

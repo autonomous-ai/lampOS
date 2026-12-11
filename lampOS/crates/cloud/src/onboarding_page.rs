@@ -72,8 +72,7 @@ pub const ADDED_FIRST: &str =
 pub const ADDED_MORE: &str = "{name} is on too.";
 
 /// Said once as the app's last page opens.
-pub const DONE: &str =
-    "You're a skill master now! Keep exploring, just say Hey Lamp anytime. Have fun!";
+pub const DONE: &str = "You're a skill master now!";
 
 /// Each of `Light::COLOURS` as [`TRY_COLOUR`] says it.
 pub const COLOUR_NAMES: [(&str, &str); 10] = [
