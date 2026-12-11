@@ -3770,9 +3770,12 @@ fn about_someone(text: &str) -> bool {
 }
 
 /// The words of a text for [`names_them`]: NFC, lowercased, split at
-/// anything that is not a letter or a digit.
+/// anything that is not a letter or a digit; with `LAMP_KEEP_DATES`, never
+/// a word of a date it put in ([`dates::matched`]): "(Thu 10 Dec)" names
+/// no Thu.
 fn name_words(text: &str) -> Vec<String> {
-    text.nfc()
+    dates::matched(text)
+        .nfc()
         .collect::<String>()
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -13214,9 +13217,13 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 
 /// The words of `text` as [`root_tokens`] reads them: composed, a curly
 /// apostrophe straight, split at anything but a letter, digit or
-/// apostrophe, a possessive's `'s` off.
+/// apostrophe, a possessive's `'s` off; with `LAMP_KEEP_DATES`, never a
+/// word of a date it put in ([`dates::matched`]).
 fn root_words(text: &str) -> Vec<String> {
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    let text: String = dates::matched(text)
+        .nfc()
+        .collect::<String>()
+        .replace('\u{2019}', "'");
     text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
         .map(|word| word.strip_suffix("'s").unwrap_or(word))
@@ -14607,9 +14614,18 @@ fn hits_told(
                 .and_then(|on| day_it_is_about(on, today));
             // `LAMP_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
             let focus = hits_told_on() && lookup_focus_on();
+            // With `LAMP_KEEP_DATES`, a word only its written date has
+            // ("fri", "dec") matches by root alone, and only a whole weekday
+            // or month asked ([`dates::names_day`]): "Friday" finds "(Fri 11
+            // Dec)", "the sun", "my friend" or a "May" never do. Off, every
+            // word as before.
+            let said = hit_words(&dates::matched(text));
             let shared = hit_words(text)
                 .iter()
                 .filter(|word| {
+                    if !said.contains(word) {
+                        return focus && wanted.iter().any(|asked| dates::names_day(asked, word));
+                    }
                     wanted.contains(word)
                         || (focus && wanted.iter().any(|asked| same_root(asked, word)))
                 })
@@ -21750,6 +21766,57 @@ mod tests {
     /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
     /// the product's `lamp-voice.service` sets it on with the rest of the
     /// memory stack (#9390).
+    /// With `LAMP_KEEP_DATES`, a date the voice wrote makes no false name
+    /// or root match: no hit for "is the sun out", "my friend", a May, June
+    /// or Thu; no told-floor root for "sun"; no name for the room's hold. A
+    /// whole weekday asked still finds its dated keep by root ("Friday"
+    /// names "Fri"). Off, every matcher reads the text as before.
+    #[test]
+    fn a_written_date_makes_no_false_name_or_root_match() {
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let found = |kept: &str, asked: &str| {
+            let answer = json!({"ok":true,"entries":[{"id":4,"at_unix_ms":NOW,"text":kept}]});
+            hits_told(&answer, asked, NOW, None, false).is_some()
+        };
+        let sun = "Dentist tomorrow (Sun 13 Dec)";
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(found(sun, "is the sun out"), !on, "{on}");
+            assert_eq!(
+                found("Dentist tomorrow (Fri 11 Dec)", "how is my friend"),
+                !on,
+                "{on}"
+            );
+            assert_eq!(found("Lunch tomorrow (Fri 1 May)", "what did May say"), !on);
+            assert_eq!(
+                found("Call the bank tomorrow (Thu 10 Dec)", "what did Thu say"),
+                !on
+            );
+            assert_eq!(found("Trip tomorrow (Mon 1 Jun)", "what did June say"), !on);
+            assert_eq!(
+                found("Trip tomorrow (Mon 3 Aug)", "what did August say"),
+                !on
+            );
+            assert!(found(
+                "Dentist tomorrow (Fri 12 Dec)",
+                "what do I have on Friday"
+            ));
+            assert_eq!(
+                shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "sun").is_some(),
+                !on
+            );
+            assert_eq!(
+                names_them("Call the bank tomorrow (Thu 10 Dec)", "Thu"),
+                !on
+            );
+            assert!(names_them("Thu calls tomorrow (Fri 11 Dec)", "Thu"));
+        }
+        dates::set_on_for_test(false);
+        set_hits_told_for_test(false);
+        set_lookup_focus_for_test(false);
+    }
+
     #[test]
     fn hits_room_not_asker_unset_is_off() {
         assert!(

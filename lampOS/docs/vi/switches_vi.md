@@ -1082,3 +1082,27 @@ kit kiểm thử. Khi bật, journal ghi:
 
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
+
+## Điều được giữ mang ngày thật (#9377, #10033, `LAMP_KEEP_DATES`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm của giọng nói và của bộ nhớ
+(`lamp-voice.service`, `lamp-memory.service`, 12/12, #10033), vì các hàng ON của
+corpus đã chạy với nó và ON phải bằng cái được giao. Khi bật, mỗi từ chỉ ngày
+tương đối rõ ràng trong lời `remember` giữ nguyên chữ và có thêm ngày thật trong
+ngoặc, theo ngày địa phương của đèn: "Khám răng ngày mai" được giữ là "Khám răng
+ngày mai (thứ Sáu 11/12)", "Dentist tomorrow" là "Dentist tomorrow (Fri 11 Dec)".
+Nhờ vậy vài ngày sau đèn vẫn biết "ngày mai" là ngày nào.
+
+Văn bản lưu được đọc đúng như đã lưu: một câu hỏi về ngày tìm thấy điều đã giữ qua
+các chữ của ngày ("Fri", "Dec", "12", "thứ Sáu", "11/12") trong tìm kiếm và
+truy xuất của bộ nhớ, và qua tìm theo nghĩa; trong các điều đã giữ của lượt nói,
+chữ của ngày viết ra chỉ được tính theo gốc từ, với tên thứ hay tháng tiếng Anh
+đầy đủ ("Friday" gọi "Fri", `dates::names_day`; trừ April, May, June, August,
+vốn cũng là tên người). Giới hạn đã biết:
+tìm theo chữ của bộ nhớ không khớp "Friday" với "Fri". Ngày viết ra không bao giờ
+tạo khớp sai theo tên hay gốc từ: chữ của ngày trong điều đã giữ, `root_words`,
+`name_words` và `search::names_in` của lamp-memory đọc bỏ qua nó
+(`dates::matched`, `lamp_local_time::without_dates`), nên "the sun", "my
+friend", hay một người tên May, June, Thu không khớp vì nó. Tắt thì từng byte như
+trước.
+

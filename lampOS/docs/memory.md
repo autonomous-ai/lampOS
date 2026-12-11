@@ -3026,7 +3026,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::tests` for the observation pass's bare answers, on and off.
 - **A keep's relative day words get their date** (#9377,
   `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  set, on in the product's voice and memory units, #10033). "Remember I have a doctor's appointment tomorrow" was kept as
   said, so days later the lamp still spoke of "tomorrow". With the switch,
   every `remember`'s text, as `remember::request` sends it (the one place
   a keep's text is written from, on either memory), goes through
@@ -3059,6 +3059,25 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the text is byte for byte as before. With the switch a kept thing is
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
+  - **Matching a dated keep** (#10033): its stored text is read as it is
+    by the memory's search and the other matchers, so a date ask reaches
+    it through the plain words of its date ("Fri", "Dec", "12", "thứ Sáu",
+    "11/12") in the memory's search and recall, and through semantic
+    search. Among a turn's kept hits a word of the written date counts
+    only by root, for a whole English weekday or month asked ("Friday"
+    names "Fri", `dates::names_day`; not April, May, June or August,
+    which are names too); a Vietnamese one, or those months, reach it by
+    search, recall and meaning. Known limit: the memory's word search
+    alone does not match "Friday" to "Fri". The date never makes a false
+    name or root match (with the switch, `dates::matched` /
+    `lamp_local_time::without_dates`): a kept hit's words of its written
+    date match no other word ("is the sun out", "my friend", a May, June
+    or Thu asked), nor do the told floor's root words (`root_words`), the
+    room-after-forget hold's names (`name_words`) or lamp-memory's name
+    rank (`search::names_in`, with `LAMP_KEEP_DATES` in lamp-memory's own
+    unit). Off, every matcher reads the text byte for byte as before.
+    Tests: `remember::tests::a_written_date_makes_no_false_name_or_root_match`
+    (on and off), `search::date_tests`, `dates::tests::without_dates_takes_out_every_date_put_in`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).
