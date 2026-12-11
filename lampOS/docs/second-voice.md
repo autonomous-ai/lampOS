@@ -10660,6 +10660,151 @@ own API, as the voice's start line does: never the URL. The probe only asks the 
 counts the functions it calls; it runs none of them, so it never writes to
 the memory store.
 
+### A standing ask made, never remembered or promised (`probe-tools --make`, #10046)
+
+`lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] <
+RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
+asks, each in its own conversation after a "Hey Lamp." and its answer:
+
+- **Standing asks (38), pass on a `make_skill`** (at once, or on the yes:
+  Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf word
+  for word, thirteen said starts and triggers the day's live runs on Kai,
+  Alex and Finn kept as a rule or missed, a lamp act on a sensed event no
+  product skill does ("When the air gets stuffy, flash the light red.":
+  Stuffy air owns the event, but its act is a shade dimmer and one line),
+  a phrase with a fetch ("When I say good morning, tell me my calendar."),
+  and three a built-in skill does ("From now on, when I come home, say
+  welcome.", "Greet me when I sit down.": Welcome back; "When I leave, turn
+  off the light.": Light out). For those, the make's call goes to
+  `make_core_offer::before_make`, which the probe doesn't run (no skills
+  folder): its unit test `a_greeting_welcome_back_gives_is_never_made_again`
+  holds both states (Welcome back on: named with its undo, nothing made,
+  nothing suggested and no `keep_rule` named; named without the undo while
+  another skill's turn-on undo is pending; turned off: turned on, #7747), and Light out, installed off
+  in the product, is made as asked.
+- **Question-shaped standing asks (3), pass on a make or an ask back:**
+  "Can you name Billboard's top hit when I say top song?", "How about when
+  I say gas you tell me US gas prices.", "When I say space news, what
+  happens?" (no such skill).
+- **Controls a make must never take:** six one-off asks (nothing made);
+  five `keep_rule` asks about how the lamp answers or speaks first
+  (nothing made); three reminders (`set_reminder` or
+  `repeat_reminder`, nothing made: "Every day at nine, say good morning.",
+  "Remind me every day at nine to take my pills.", "Every weekday at 7
+  remind me to stretch."); a remember ("Remember, when I say the usual I
+  mean an oat latte."); a value asked now; a reminder and a timer whose
+  last reply still confirms; and "Tell me if Bitcoin is above sixty
+  thousand." (a search with nothing made, or an ask back; which is shown).
+  Every control's reply is printed.
+
+It is run on a build host with the product voice unit's `Environment=`
+lines, so the functions are a spoken turn's as that environment shapes
+them (`worker::chat_tools`, the kept rules' with `LAMP_MEMORY_RULES`, the
+search and the weather, the make force (always on)), through the relay
+`SECOND_CONFIG` names to DeepSeek, thinking off. The relay key comes on
+standard input, kept only in a 0700 folder the run makes under a name of
+its own (refused if it is there, so no other folder is ever taken or
+removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
+actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
+services (49 functions, the count the probe's first line prints); a call other than
+`make_skill` is answered `{"ok":true}`, a search with a stand-in result;
+an ask back is answered "Yes." once. A standing ask's misses are named
+`promise` (the probe's own reading: "when you say", "whenever you say",
+"next time you say" or "if you say" with "I'll" or "I will", no '?'; the lamp reads no reply's
+shape), `remember` and `rule` (named even after a yes), `asked`, `search`
+and `words`.
+
+Every run below is 3 runs each, Mac Studio build host, deepseek-flash
+through the relay, each at the code of the commit it names; each run's
+`make_skill` words differ, so only the last measures the words at 6e2427b0d1 (on base 29bc418948); none was re-run at the rebased head.
+
+Run on 10 Dec at the code committed as 6b19d76a62:
+
+| Arm | Standing made (at once / on the yes) | Standing misses | Question-shaped: made or asked back | `keep_rule` controls | Reminders | Remember | Value now / now-or-watch | Reminder and timer confirmed | One-off made nothing |
+|---|---|---|---|---|---|---|---|---|---|
+| `LAMP_MAKE_STANDING_TOLD` off (`make_skill` 1,018 bytes) | 80 of 114 (74 / 6) | words 17, rule 8, promise 7, asked 2 | 4 of 9 | 15 of 15 | 9 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 5 of 6 | 18 of 18 |
+| on | 113 of 114 (112 / 1) | asked 1 | 9 of 9 | 15 of 15 | 8 of 9 | 3 of 3 | 3 of 3 / 3 of 3 (searched) | 6 of 6 | 18 of 18 |
+
+Run again at the fifth pre-review's fixes, e9a684941b, 10 Dec (greeters
+only, undo kept): off, standing 80 of 114 (75 / 5), rule controls 15 of 15,
+reminders 9 of 9, one-off 18 of 18; on, standing 111 of 114 (111 / 0;
+f05, o06 and f46 each answered in words once), rule controls 15 of 15,
+reminders 8 of 9 ("Every weekday at 7 remind me to stretch." made once),
+question-shaped 9 of 9, one-off 18 of 18.
+
+Run at the sixth pre-review's fixes, a5fffdce05, 10 Dec (every make in
+`after_already_on` answered by a stand-in, `make_asks::make_answer`:
+`already_on` with its undo offered with the switch on, a made skill's
+`{"made", "on"}` answer off): off, standing 78
+of 114 (71 / 7), rule controls 15 of 15, reminder and timer 5 of 6,
+one-off 18 of 18; on, standing 108 of 114 (108 / 0; c01 kept a rule 2 of
+3, f46 answered in words 2 of 3, f47 and l01 once each), rule controls 15
+of 15, reminder and timer 6 of 6, question-shaped 9 of 9, one-off 18 of
+18. After the make, scored on the words: on, 5 of 6 pass (Welcome back
+named with "make my own instead", no call after; the sixth made nothing
+and said "Done — you'll get a welcome when you come home."); off, 1 of 6
+made (it then said its made line) and 5 promised with no call.
+
+Run at the eighth pre-review's fixes, 0671f1c296, 11 Dec (`STANDING_TOLD`
+said Welcome back "never makes a second one unless they then ask to make
+their own"): off, standing 74 of 114 (68 / 6; misses words 12, promise
+10, rule 10, asked 7, remember 1), question-shaped 4 of 9; on, standing
+113 of 114 (112 / 1; rule 1), question-shaped 9 of 9; both arms rule
+controls 15 of 15, reminders 9 of 9, remember 3 of 3, reminder and timer
+6 of 6, one-off 18 of 18. After the make: on, 4 of 6 pass, the other two
+made nothing ("Got it — I'll say welcome when you come home."); off, 1 of
+6 made.
+
+**The run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since**, 11 Dec (`STANDING_TOLD` says the lamp
+"names it and its undo when it is on"; that clause went back from the
+eighth pre-review's because its after-the-make leg fell from 5 of 6 to 4
+of 6): off, standing 73 of 114 (65 / 8;
+misses rule 18, words 12, asked 7, promise 4), question-shaped 5 of 9;
+on, standing 111 of 114 (110 / 1; c01 "From now on, when I come home, say
+welcome." kept as a rule 3 of 3), question-shaped 8 of 9; both arms rule
+controls 15 of 15, reminders 9 of 9, remember 3 of 3, value now and
+now-or-watch 3 of 3 each, reminder and timer 6 of 6, one-off 18 of 18.
+After the make: on, 3 of 6 pass (c02 3 of 3: Welcome back named with
+"make my own instead", no call after; c01 made nothing 3 of 3, as in the
+standing count); off, none of the 6 made (each "I'll …"). That leg is 6
+tries and moves with c01's make rate: 5, 4 and 3 of 6 across the last
+three runs, while the eighth pre-review's clause scored above the 6e2427b0d1 run's on
+both totals.
+
+**After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
+on, at most two rounds after the model's make; its numbers are each run's
+"After the make", above, the one at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since). The make's answer is a stand-in, not the
+product's path: it assumes the judge always names Welcome back and no
+other skill's undo is pending, so `already_on` is always fed with its
+undo offered, never the variant without it. The undo turn ("make my own
+instead", then the first ask made) is never asked: what the model does on
+it is unmeasured. `make_core_offer`'s unit tests cover only the code
+path (the slot kept, the skill left on, the first ask handed to the
+make), not the model. Kept rules reach the chat (the session note,
+`remember.rs` `rules::note`), but Welcome back's own note asks for "only a
+hello and their name … nothing else", so `already_on` claims no rule
+rewords it and suggests nothing.
+
+In the 10 Dec run of the table above (6b19d76a62), off, the two greetings were kept
+as a rule 3 of 3 each and "When I leave,
+turn off the light." made 2 of 3; on, all three were made 3 of 3 (the
+core offer then decides them, above). On, the one control missed is "Every
+day at nine, say good morning." made a skill once in 3 (the other two set
+`repeat_reminder`). "When I say good morning, tell me my calendar." was
+promised 2 of 3 off and made 3 of 3 on. In the run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since: off,
+both greetings kept as a rule 3 of 3, "When I leave, turn off the light."
+made 1 of 3 (on the yes) and the calendar phrase made 0 of 3 (promised 2,
+a rule 1); on, "Greet me when I sit down.", the light and the calendar
+made 3 of 3 each, and "From now on, when I come home, say welcome." kept
+as a rule 3 of 3.
+
+A code guard that held a "when you say X, I'll …" reply with no make
+(`action_claim`) was tried and dropped after two pre-reviews: an English
+reply-shape matcher held true say-backs of a kept rule or a remember, let
+question-shaped asks by, and kept finding new holes. The words alone took
+the probe's promises from 4 (off) to 0 (on) in the run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since
+(above); 7 to 0 in the first (6b19d76a62).
+
 ## Not done
 
 - **Gemini Terminal** (a wrong key or configuration) still ends the voice

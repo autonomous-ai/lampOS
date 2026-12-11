@@ -1787,6 +1787,16 @@ pub fn chat_tools(
     );
     let mut told = time_elsewhere(lamp, places);
     told.extend(search.iter().cloned());
+    // A standing ask is make_skill's, never a search alone
+    // (`LAMP_MAKE_STANDING_TOLD`, #10046), while make_skill is declared.
+    if tools.make_skill && crate::skill_recurring::standing_on() {
+        crate::skill_recurring::tell(
+            &mut told,
+            super::net::search::NAME,
+            crate::skill_recurring::SEARCH_TOLD,
+            crate::second_provider::MOST_DESCRIPTION_BYTES,
+        );
+    }
     if look {
         told.push(look_beside(&told));
         core.insert(crate::second_provider::LOOK_CALL.to_owned());
@@ -39259,6 +39269,44 @@ mod tests {
         let bound = crate::second_provider::MAX_TOOLS;
         assert!(bound > lamp_gemini::MAX_TOOLS, "{bound}");
         assert!(bound <= DEEPSEEK_MOST_FUNCTIONS, "{bound}");
+    }
+
+    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// a spoken turn's `web_search` is told a standing ask is
+    /// `make_skill`'s; with no make, or off, it is as the search declares it.
+    #[test]
+    fn a_standing_ask_is_told_make_skills_beside_the_search_with_its_switch() {
+        let search = crate::second_provider::net::search::Search::deepseek("k")
+            .unwrap()
+            .declarations();
+        let searched = |make_skill: bool| {
+            let settings = crate::tools::Settings {
+                make_skill,
+                ..crate::tools::Settings::default()
+            };
+            chat_tools(&settings, &search, false)
+                .into_iter()
+                .find(|tool| tool.name == crate::second_provider::net::search::NAME)
+                .unwrap()
+                .description
+        };
+        let declared = search
+            .iter()
+            .find(|tool| tool.name == crate::second_provider::net::search::NAME)
+            .unwrap()
+            .description
+            .clone();
+        crate::skill_recurring::set_standing_here(Some(false));
+        assert_eq!(searched(true), declared);
+        crate::skill_recurring::set_standing_here(Some(true));
+        let told = searched(true);
+        let unmade = searched(false);
+        crate::skill_recurring::set_standing_here(None);
+        assert_eq!(
+            told,
+            format!("{declared}{}", crate::skill_recurring::SEARCH_TOLD)
+        );
+        assert_eq!(unmade, declared);
     }
 
     #[test]
