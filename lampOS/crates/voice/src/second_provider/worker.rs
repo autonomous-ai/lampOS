@@ -28694,7 +28694,7 @@ mod tests {
                 None,
             )
             .into_iter()
-            .flat_map(|exchange| messages_told(exchange))
+            .flat_map(messages_told)
             .collect();
         let told = history_text(&history);
         assert!(told.contains(crate::agent_tasks::CONFIRM), "{told}");
@@ -29232,10 +29232,7 @@ mod tests {
             HISTORY_WITHIN,
             HISTORY_EXCHANGES,
         );
-        let told: Vec<Message> = recent
-            .into_iter()
-            .flat_map(|exchange| messages_told(exchange))
-            .collect();
+        let told: Vec<Message> = recent.into_iter().flat_map(messages_told).collect();
         crate::thread::THREAD.lock().unwrap().forget();
         assert_eq!(
             told,
@@ -29311,10 +29308,7 @@ mod tests {
             HISTORY_WITHIN,
             HISTORY_EXCHANGES,
         );
-        let told: Vec<Message> = recent
-            .into_iter()
-            .flat_map(|exchange| messages_told(exchange))
-            .collect();
+        let told: Vec<Message> = recent.into_iter().flat_map(messages_told).collect();
         crate::thread::THREAD.lock().unwrap().forget();
         let call = |id: &str, args: serde_json::Value| crate::second_provider::net::ToolCall {
             id: id.into(),
