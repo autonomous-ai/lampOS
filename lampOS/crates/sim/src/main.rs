@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (lamp-sim starts that world itself)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -292,12 +292,12 @@ fn found_bus(counts: &lamp_sim::servo::Counts) -> std::io::Result<Bus> {
     Ok(Bus::new(counts.found, ranges))
 }
 
-/// The body's counts: `LAMP_SIM_ARM`'s, else lamp-fc4b's, or lamp-75c9's with `--mujoco` (README).
+/// The body's counts: `LAMP_SIM_ARM`'s, else lamp-fc4b's, or lamp-75c9's with a MuJoCo world (README).
 fn body_counts() -> std::io::Result<lamp_sim::servo::Counts> {
     let args: Vec<String> = std::env::args().collect();
     lamp_sim::servo::counts_for(
         std::env::var("LAMP_SIM_ARM").ok().as_deref(),
-        lamp_sim::mujoco::wanted(&args).is_some(),
+        lamp_sim::mujoco::asked(&args),
     )
     .map_err(std::io::Error::other)
 }
@@ -684,7 +684,47 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut servo_bus = found_bus(&counts)?;
     // A MuJoCo world the servos follow (`--mujoco SOCKET`, tools/mujoco): its
     // head camera is the eyes' sight then, in place of the host's camera.
-    let world = lamp_sim::mujoco::wanted(args).map(lamp_sim::mujoco::Link::start);
+    // lamp-sim's own world (`--mujoco-world`), started and waited for, so that the servos begin where its joints are. If it cannot be had or
+    // ends, the lamp runs on with its own model.
+    let mut world_part: Option<Child> = None;
+    let own = lamp_sim::mujoco::own_world(args, dir).map_err(std::io::Error::other)?;
+    let socket = match own {
+        None => lamp_sim::mujoco::wanted(args),
+        Some((python, given)) => {
+            let socket = dir.join("world.sock");
+            let _ = std::fs::remove_file(&socket);
+            match watched_group(python).args(given).spawn() {
+                Ok(mut child) => {
+                    let until = std::time::Instant::now() + Duration::from_secs(60);
+                    while !socket.exists()
+                        && std::time::Instant::now() < until
+                        && matches!(child.try_wait(), Ok(None))
+                    {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                    world_part = Some(child);
+                }
+                Err(error) => eprintln!("lamp-sim: the MuJoCo world did not start: {error}"),
+            }
+            // No socket, no world: the plain lamp, with its stand-in picture for the kit.
+            if !socket.exists() {
+                eprintln!(
+                    "lamp-sim: the MuJoCo world did not come up: the lamp runs with its own model"
+                );
+                if let Some(mut child) = world_part.take() {
+                    if let Some(group) = rustix::process::Pid::from_raw(child.id() as i32) {
+                        let _ = rustix::process::kill_process_group(
+                            group,
+                            rustix::process::Signal::TERM,
+                        );
+                    }
+                    let _ = child.wait();
+                }
+            }
+            socket.exists().then_some(socket)
+        }
+    };
+    let world = socket.map(lamp_sim::mujoco::Link::start);
     if let Some(world) = &world {
         servo_bus = servo_bus.following(world.clone());
     }
@@ -910,8 +950,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::bus_speaker::run(&bus);
         }));
     }
-    // With `--page` a kit program that reads the camera counts as looking: the kit's bridge writes this file while one does.
-    let kit_wanted_here = (page_camera && kit_port.is_some()).then(|| dir.join("camera.wanted"));
+    // A kit program that reads the camera counts as looking, with `--page` (the browser's camera) and with a MuJoCo world (the
+    // simulated head's): the kit's bridge writes this file while one does.
+    let head_camera = world.is_some();
+    let kit_wanted_here =
+        ((page_camera || head_camera) && kit_port.is_some()).then(|| dir.join("camera.wanted"));
     if let Some(file) = &kit_wanted_here {
         let _ = std::fs::remove_file(file);
     }
@@ -939,7 +982,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             );
             lamp_sim::eyes::note_host(host_open);
             match &world {
-                Some(world) => world.camera(head_open),
+                // The simulated head also draws for a kit program that listens, with no `--camera`: it is nobody's webcam.
+                Some(world) => world.camera(head_open || kit_looking),
                 None if page_camera => lamp_sim::page::camera_step(host_open || kit_looking),
                 None => camera.step(host_open),
             }
@@ -1104,7 +1148,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if page_camera || (!camera_on_mark && !camera_always) {
+        if !head_camera && (page_camera || (!camera_on_mark && !camera_always)) {
             _kit_picture = Some(lamp_sim::kit_stand_ins::picture(&run)?);
         }
         kit = Some(
@@ -1268,6 +1312,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-controls ended");
             ended = true;
         }
+        if let Some(child) = world_part.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)))
+        {
+            eprintln!("lamp-sim: the MuJoCo world ended: the lamp runs on with its own model");
+            world_part = None;
+        }
         if let Some(child) = kit.as_mut()
             && matches!(child.try_wait(), Ok(Some(_)))
         {
@@ -1281,6 +1331,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             children.extend(controls);
             children.extend(kit);
             lamp_sim::agent::stop(&mut agent_parts);
+            children.extend(world_part.take());
             children.extend(
                 voice
                     .as_mut()

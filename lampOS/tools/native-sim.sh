@@ -53,6 +53,47 @@ agent_parts() {
   fi
 }
 
+# `--mujoco`: the world and its model (lamp-sim-mujoco.tar.gz, beside the bundle on its release) and a Python of its own with the pinned,
+# hashed packages. Sets mujoco_world and mujoco_python; says why and returns 1 if it cannot be had.
+mujoco_ready() {
+  local bundle=$1 cache=$2 asset want from=
+  asset=$(dirname "$bundle")/lamp-sim-mujoco.tar.gz
+  case $bundle in
+    "$cache"/*) from=https://github.com/$repo/releases/download/lampos-kit-$(basename "$(dirname "$bundle")") ;;
+  esac
+  if [ -n "$from" ]; then
+    curl -fsSL -o "$asset.sha256" "$from/lamp-sim-mujoco.tar.gz.sha256" \
+      || { echo "native-sim: could not fetch the MuJoCo world's checksum from $from" >&2; return 1; }
+  fi
+  [ -f "$asset.sha256" ] || { echo "native-sim: no lamp-sim-mujoco.tar.gz.sha256 beside $bundle" >&2; return 1; }
+  want=$(cut -d' ' -f1 < "$asset.sha256")
+  if [ -n "$from" ] && { [ ! -f "$asset" ] || [ "$(sum_of "$asset")" != "$want" ]; }; then
+    echo "native-sim: downloading the MuJoCo world (about 11 MB)" >&2
+    curl -fsSL -o "$asset" "$from/lamp-sim-mujoco.tar.gz" || { echo "native-sim: could not download the MuJoCo world" >&2; return 1; }
+  fi
+  [ -f "$asset" ] && [ "$(sum_of "$asset")" = "$want" ] || { rm -f "$asset"; echo "native-sim: the MuJoCo world does not match its .sha256" >&2; return 1; }
+  rm -rf "${cache:?}/mujoco/world"
+  mkdir -p "$cache/mujoco/world"
+  tar -C "$cache/mujoco/world" -xzf "$asset" || return 1
+  mujoco_world=$cache/mujoco/world
+  local uv venv
+  uv=$(command -v uv) || uv=$cache/uv/uv
+  if [ ! -x "$uv" ]; then
+    echo "native-sim: installing uv (https://docs.astral.sh/uv/) into $cache/uv, for the world's Python" >&2
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_UNMANAGED_INSTALL="$cache/uv" sh >&2 || { echo "native-sim: uv did not install" >&2; return 1; }
+    uv=$cache/uv/uv
+  fi
+  venv=$cache/mujoco/venv-$(sum_of "$mujoco_world/requirements.lock" | cut -c1-12)
+  mujoco_python=$venv/bin/python
+  if [ ! -f "$venv/ready" ]; then
+    echo "native-sim: setting up the world's Python and packages, once (about 40 MB, more if a Python must be fetched)" >&2
+    rm -rf "${venv:?}"
+    "$uv" venv --quiet --python 3.12 "$venv" >&2 \
+      && VIRTUAL_ENV=$venv "$uv" pip install --quiet --require-hashes -r "$mujoco_world/requirements.lock" >&2 \
+      && : > "$venv/ready" || { echo "native-sim: the world's Python packages did not install" >&2; return 1; }
+  fi
+}
+
 main() { # all of it in a function: a download cut short through `curl | bash` runs nothing
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
@@ -61,6 +102,15 @@ case "$(uname -s)-$(uname -m)" in
 esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
+
+# A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
+mujoco=
+options=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = --mujoco ] && { [ $# -eq 1 ] || [ "${2#--}" != "$2" ]; }; then mujoco=yes; else options+=("$1"); fi
+  shift
+done
+set -- ${options[@]+"${options[@]}"}
 
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift
@@ -98,6 +148,13 @@ mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
 tar -C "$cache/bin" -xzf "$bundle"
 mkdir -p -m 700 "$HOME/.lampsim"
+if [ -n "$mujoco" ]; then
+  if mujoco_ready "$bundle" "$cache"; then
+    set -- "$@" --mujoco-world "$mujoco_world" --mujoco-python "$mujoco_python"
+  else
+    echo "native-sim: --mujoco is OFF for this run (above): the lamp starts with its plain body" >&2
+  fi
+fi
 kit=--kit
 page=--page # the browser as the lamp's camera, microphone and speaker; lamp-sim prints its link
 for _ in "$@"; do
