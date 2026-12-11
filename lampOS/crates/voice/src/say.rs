@@ -527,7 +527,7 @@ enum Taking {
     Refused,
     /// Near the end of the lamp's day: all but [`unasked_worded`].
     NearDayEnd,
-    /// During the care hold (`LAMP_CARE_LINE`): only what a person asked
+    /// During the care hold (#7689): only what a person asked
     /// for ([`asked_for`]).
     Asked,
 }
@@ -1864,7 +1864,7 @@ pub struct Ticket {
     pieces: Option<Arc<tts_cache::Pieces>>,
     /// A skill's say, exact line, sound or stream nobody asked for
     /// ([`asked_for`] false when it was taken): the care hold
-    /// (`LAMP_CARE_LINE`, #7689) cuts it if it is under way.
+    /// (#7689) cuts it if it is under way.
     unasked: bool,
 }
 
@@ -2808,7 +2808,7 @@ impl Says {
         self.next_of(|request| taken_as_a_turn(request) && asked_for(request, now))
     }
 
-    /// While the care hold holds (`LAMP_CARE_LINE`, #7689): every waiting
+    /// While the care hold holds (#7689): every waiting
     /// exact line, sound and stream nobody asked for ([`asked_for`]) is
     /// answered refused with [`CARE_HELD`] now, as their takers would play
     /// them at once; what a person asked for (the shutdown's last words, a
@@ -2839,7 +2839,7 @@ impl Says {
 }
 
 /// What a say nobody asked for is told when the care hold
-/// (`LAMP_CARE_LINE`, #7689) refuses or cuts it. It says nothing of why: a
+/// (#7689) refuses or cuts it. It says nothing of why: a
 /// skill or a computer is never told that words of self-harm were heard.
 pub const CARE_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
 
@@ -2848,7 +2848,7 @@ pub const CARE_HELD: &str = "held: the lamp is not taking lines nobody asked for
 pub const CARE_CUT: &str = "held";
 
 /// Whether `request` is one a person asked for, which the care hold
-/// (`LAMP_CARE_LINE`, #7689) lets through: the shutdown's last words, the
+/// (#7689) lets through: the shutdown's last words, the
 /// lamp's agent's answer to the owner's ask, a made skill's run the owner
 /// asked for now, or a line marked as answering the owner.
 pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
@@ -3260,7 +3260,7 @@ impl Says {
         self.take_of(now_us, Taking::NearDayEnd)
     }
 
-    /// [`Self::take`] during the care hold (`LAMP_CARE_LINE`, #7689): only
+    /// [`Self::take`] during the care hold (#7689): only
     /// a say a person asked for ([`asked_for`]); what nobody asked for
     /// waits, or expires.
     pub fn take_asked(&mut self, now_us: u64) -> Option<(String, u8, Ticket, bool)> {
@@ -6887,7 +6887,7 @@ mod tests {
     }
 
     /// Dusty air's fixed line asked `quiet` (#5999), which a talk holds as a
-    /// note, refused by the care hold (`LAMP_CARE_LINE`, #7689).
+    /// note, refused by the care hold (#7689).
     fn refused_by_the_care_hold() -> LetGo {
         let (mut line, answered) = skills_ask("dusty-air", 600_000, 105 * S);
         line.request.words = Words::ExactSound {
@@ -9418,7 +9418,7 @@ mod tests {
         assert_eq!(mutes.count(), 0);
     }
 
-    /// The care hold (`LAMP_CARE_LINE`, #7689) over waiting asks: one of
+    /// The care hold (#7689) over waiting asks: one of
     /// each kind, from a skill and from the shutdown, in one queue.
     fn care_queue() -> (Says, Vec<(&'static str, mpsc::Receiver<Answer>)>) {
         let (mut says, ask) = Says::by_hand();

@@ -64,7 +64,7 @@ pub(crate) const ASKER_STOPPED: &str = crate::say::ASKER_STOPPED;
 /// cancelled tail and ended the voice).
 pub(crate) const STREAM_REPLACED: &str = "stream_replaced";
 pub(crate) const STREAM_REMINDER_DUE: &str = "stream_reminder_due";
-/// A say nobody asked for cut by the care hold (`LAMP_CARE_LINE`, #7689,
+/// A say nobody asked for cut by the care hold (#7689,
 /// `cut_for_care`): the cut revokes the speaker as a hand's Stop does, so
 /// the queued sound it drops is expected, never a cancelled tail that ends
 /// the voice. Its asker is told only `held` (`say::CARE_CUT`).
