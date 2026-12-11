@@ -11330,8 +11330,10 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// `LAMP_MEMORY_CORRECTION_PULL` (on in the product) its scan for later
 /// corrections, which starts at the answer's oldest line and reads at most
 /// 200 exchanges, still reaches the changes the narrower scan reached, and
-/// puts no pulled change (up to 2 a line, unmarked) inside the first
-/// places that the narrower answer's bytes left out; and the wider search
+/// puts no pulled change in the first places that the narrower answer did
+/// not hold there: a change of a line its bytes left out, or of a later
+/// found line moved up among them (up to 2 a line, unmarked); and the wider
+/// search
 /// answers within its bound (one cut there loses all their own lines,
 /// counted in `journal_cut` as any cut search is). The memory marks every
 /// observation it answers as used, so observations at the extra places,
@@ -11372,9 +11374,9 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// answer (an entry's heard, said and text bytes; the first that does not
 /// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut
 /// short has the same first places here (#10087 pre-review P2), unless
-/// `LAMP_MEMORY_CORRECTION_PULL` put a short pulled change after one of
-/// them: pulled lines are not marked, so one can be counted here as a
-/// first place (see [`HITS_PLACES_20_ENVIRONMENT`]).
+/// `LAMP_MEMORY_CORRECTION_PULL` put a short pulled change among them (before
+/// or after the line it changes): pulled lines are not marked, so one can
+/// be counted here as a first place (see [`HITS_PLACES_20_ENVIRONMENT`]).
 fn hits_first_places(entries: &[Value]) -> usize {
     let places = if recall_stem_on() {
         HITS_JOURNAL_ASKED.max(RECALL_STEM_ENTRIES as usize)
@@ -37178,8 +37180,8 @@ mod tests {
     /// `LAMP_MEMORY_HITS_PLACES_20` with `LAMP_MEMORY_TOLD_MEANING` (#9388
     /// pre-review P1): the extra places' lines sharing a word never take a
     /// free place from a line only meaning found in the first places. The
-    /// meant line at place 1 is told as without the switch; four sharing
-    /// lines at places 10 to 13 fill only the three places left.
+    /// meant line at index 1 (indices from 0) is told as without the switch;
+    /// four sharing lines at indices 10 to 13 fill only the three places left.
     #[test]
     fn the_places_20_switch_keeps_a_meant_first_place_line_told() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37228,7 +37230,8 @@ mod tests {
     /// `LAMP_MEMORY_HITS_PLACES_20` on the product's path, with
     /// `LAMP_MEMORY_NOTICED_IN_RANK` and `LAMP_MEMORY_TOLD_MEANING` and
     /// without `LAMP_MEMORY_RECALL_STEM` (first places 8): four noticed
-    /// lines at places 8 to 11 never push out the meant line at place 1.
+    /// lines at indices 8 to 11 (from 0) never push out the meant line at
+    /// index 1.
     #[test]
     fn the_places_20_switch_keeps_a_meant_line_with_noticed_in_rank() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37286,8 +37289,8 @@ mod tests {
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P2): their extra
     /// places fill only what the room's lines leave, so a room's line told
-    /// without the switch is still told. Their own line at place 0 and three
-    /// at places 8 to 10 share a word; the room's one line does too.
+    /// without the switch is still told. Their own line at index 0 (from 0)
+    /// and three at indices 8 to 10 share a word; the room's one line does too.
     #[test]
     fn the_places_20_switch_keeps_the_rooms_line_told() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37341,7 +37344,7 @@ mod tests {
 
     /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
     /// recall (`every`, up to [`OVERALL_ASKED`] places) is told as without
-    /// the switch: a noticed line at place 11 still comes first.
+    /// the switch: a noticed line at index 11 (from 0) still comes first.
     #[test]
     fn the_places_20_switch_leaves_an_overall_ask_as_it_is() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37417,9 +37420,8 @@ mod tests {
     fn the_places_20_switch_never_widens_an_overall_asks_recall() {
         const NOW: u64 = 1_792_000_000_000;
         let heard = "Hey Lamp, how has my week been?";
-        let (socket, served) = memory_within("overall-places-20", 2, |_| {
-            json!({"ok":true,"entries":[]})
-        });
+        let (socket, served) =
+            memory_within("overall-places-20", 2, |_| json!({"ok":true,"entries":[]}));
         set_hits_told_for_test(true);
         set_lookup_focus_for_test(true);
         set_overall_span_for_test(true);
