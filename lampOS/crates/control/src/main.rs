@@ -190,17 +190,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             None
         }
     };
-    // This lamp's own window (`--quiet-hours`, else LAMP_CONTROL_QUIET),
-    // off unless set (the owner's "no limits for developers", 30 Oct). A
-    // bad value stops it here, before anything is served.
-    let window = session::quiet_window_of(
-        option(arguments, "--quiet-hours").as_deref(),
-        std::env::var("LAMP_CONTROL_QUIET").ok().as_deref(),
-    )?;
-    match window {
-        Some(window) => eprintln!("lamp-control: quiet hours {window} local"),
-        None => eprintln!("lamp-control: quiet hours off, this lamp's setting"),
-    }
     match lamp_local_time::quiet_window() {
         Some(window) => eprintln!(
             "lamp-control: a skill run's say, sound and turn are held in the lamp's quiet hours, {window} local now (the owner's setting, read at each run)"
@@ -226,7 +215,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         clients,
         Some(clients_path),
     )
-    .with_quiet_hours(session::Quiet::new(local_time).with_window(window))
+    .with_quiet_hours(session::Quiet::new(local_time))
     .with_language_file(std::env::var_os("LAMP_LANGUAGE_FILE").map_or_else(
         || PathBuf::from(lamp_control::language::PATH),
         PathBuf::from,

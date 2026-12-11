@@ -2107,7 +2107,7 @@
           "const": "off"
         },
         "quiet_hours": {
-          "description": "This lamp's quiet hours (lamp-control's --quiet-hours or LAMP_CONTROL_QUIET; \"off\" unless set): when set, `say` and `sound` are refused inside them, local times from `from` up to `to`, across midnight when `to` comes first; or \"off\".",
+          "description": "The quiet hours this connection is held to: a skill run's, the owner's (`say`, `sound` and `turn.start` refused from `from` up to `to`, local, across midnight when `to` comes first), or \"off\", always so for a paired computer.",
           "anyOf": [
             {
               "const": "off"
