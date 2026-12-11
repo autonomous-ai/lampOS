@@ -5669,17 +5669,8 @@ pub fn serve(
     engine = engine.saying_checking(checking_line);
     // A spoken turn whose round 1 only recalls, reads the desk time or lists
     // reminders says a short line if nothing is said 1.5 s after the person's
-    // words (`LAMP_RECALL_CHECKING_LINE=on`, #9784).
-    let recall_line = std::env::var(crate::second_provider::RECALL_LINE_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if recall_line {
-        eprintln!(
-            "lamp-voice second: a turn whose first round only recalls, reads the desk time or lists reminders says a short line if nothing is said soon (LAMP_RECALL_CHECKING_LINE)"
-        );
-    }
-    engine = engine.saying_while_recalling(recall_line);
+    // words (#9784).
+    engine = engine.saying_while_recalling(true);
     // A light, volume or timer turn answered at once by the part that acted,
     // with the next round no longer waited for (#2135).
     let language = crate::language::at_start();
@@ -6365,15 +6356,6 @@ pub fn serve(
         if crate::second_provider::not_anothers_on() {
             eprintln!(
                 "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, and LAMP_NAME_NEAR never puts the lamp's name in its place, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
-            );
-        }
-        // A hearing of the name inside one line's sound counts for that line
-        // only (`LAMP_NAME_STAYS_IN_ITS_LINE=on`).
-        if std::env::var(crate::second_provider::NAME_STAYS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a hearing of the lamp's name inside one line's sound counts for that line only, never for the line begun after it (LAMP_NAME_STAYS_IN_ITS_LINE)"
             );
         }
         // "One," at a line's start is the lamp's name, "Wang," and "Lung,"
@@ -10157,9 +10139,7 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.attention.keep_a_sure_start_past_a_person_word(true);
     heeding.attention.hold_a_start_said_to_a_person(true);
     heeding.attention.date_the_start_from_the_usual_start(true);
-    if on(second::NAME_STAYS_ENVIRONMENT) {
-        heeding.keeping_the_name_in_its_line();
-    }
+    heeding.keeping_the_name_in_its_line();
     if on(crate::attention::ONE_AS_LAMP_ENVIRONMENT) {
         heeding.attention.count_one_as_the_lamp(true);
     }
