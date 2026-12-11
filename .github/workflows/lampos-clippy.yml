@@ -54,6 +54,9 @@ on:
       - '.github/scripts/lampos-pr-crates-test.py'
       - '.github/scripts/lampos-source-times.py'
       - '.github/tools/lampos-promote/**'
+  # lamp-voice's merge queue (#9674): each group's commit, for lampos-required.yml.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 concurrency:
