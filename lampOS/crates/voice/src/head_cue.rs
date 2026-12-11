@@ -33,11 +33,8 @@ pub const FADE_MS: u32 = 25;
 /// -30 audible only at the lamp, -25 faint and -20 clear at the product
 /// speaker level; the 23 October decision selects -20 (#849). The same
 /// default feeds the sleep breath and other hums; that trial heard taps.
+/// Fixed: the setting that replaced it for tuning by ear is gone.
 pub const DBFS: f64 = -20.0;
-/// `LAMP_HEAD_TAP_CUE_DBFS` replaces [`DBFS`] for tuning by ear, within
-/// these bounds; anything else is refused at start.
-pub const DBFS_ENVIRONMENT: &str = "LAMP_HEAD_TAP_CUE_DBFS";
-pub const DBFS_RANGE: (f64, f64) = (-60.0, -20.0);
 /// At most one hum in this long (creature.md: the non-word sounds are kept
 /// rare). A tap in between gets no hum.
 pub const RARE_US: u64 = 30_000_000;
@@ -55,22 +52,10 @@ pub fn unclear(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// The level `LAMP_HEAD_TAP_CUE_DBFS` asks for, or [`DBFS`] when unset.
+/// The hums' level: always [`DBFS`]. Kept as the coordinator's call, which
+/// read a tuning setting here until it was fixed at the product's value.
 pub fn level_from_environment() -> Result<f64, String> {
-    match std::env::var(DBFS_ENVIRONMENT) {
-        Err(_) => Ok(DBFS),
-        Ok(text) => level(&text),
-    }
-}
-
-fn level(text: &str) -> Result<f64, String> {
-    let (low, high) = DBFS_RANGE;
-    match text.trim().parse::<f64>() {
-        Ok(dbfs) if (low..=high).contains(&dbfs) => Ok(dbfs),
-        _ => Err(format!(
-            "{DBFS_ENVIRONMENT} must be a number of dBFS from {low} to {high}, not {text:?}"
-        )),
-    }
+    Ok(DBFS)
 }
 
 /// The hum at `dbfs` RMS while it sounds: a whole number of chunks, zero
@@ -324,12 +309,8 @@ mod tests {
     }
 
     #[test]
-    fn the_level_from_the_environment_is_bounded() {
-        assert_eq!(level("-40"), Ok(-40.0));
-        assert_eq!(level(" -20 "), Ok(-20.0));
-        for wrong in ["-19.5", "-61", "loud", "", "NaN"] {
-            assert!(level(wrong).is_err(), "{wrong}");
-        }
+    fn the_level_is_the_fixed_default() {
+        assert_eq!(level_from_environment(), Ok(DBFS));
     }
 
     fn ready() -> Now {

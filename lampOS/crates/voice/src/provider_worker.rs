@@ -566,11 +566,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (said_as_heard, flags) = crate::said_as_heard::take(flags);
     let (scoped_session, flags) = crate::scoped_session::take(flags);
     let (name_or_follow_up, flags) = crate::name_or_follow_up::take(flags);
-    // The follow-up window, when `LAMP_FOLLOW_UP_FOR_MS` gives one.
-    let (follow_up_for, flags) = crate::name_or_follow_up::take_for(flags);
-    if let Some(window) = follow_up_for {
-        crate::name_or_follow_up::set_follow_up_for(window);
-    }
     // The faint floor, for each line's end in the journal (#8776).
     let flags = crate::second_provider::net::take_sent_floor(flags);
     // `start_agent_task` says what the staff's note asks, when it is sent.

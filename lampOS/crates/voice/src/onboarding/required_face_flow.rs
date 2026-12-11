@@ -83,18 +83,6 @@ const CLOSER: &str = "Could you scoot a little closer? I'd love a good look at y
 const TURN: &str = "Now turn your head a little to the left… and to the right. Perfect!";
 const PATIENCE: &str = "Take your time. Just look my way, like we're chatting.";
 pub(crate) const FAULT: &str = "I couldn't finish learning your face just now. Let's try again.";
-/// Wording only, read when the v2 walk is constructed. It cannot enable v2,
-/// change an outcome or make a healthy collection fault (#8971, 07:50 ruling).
-pub(crate) const FAULT_WORDS_ENVIRONMENT: &str = "LAMP_ONBOARDING_FACE_FAULT_WORDS";
-
-fn configured_fault_words(value: Option<&str>) -> Option<String> {
-    let words = value?.trim();
-    (!words.is_empty()
-        && words.len() <= 240
-        && !words.chars().any(char::is_control)
-        && super::said_as_is(words).is_some())
-    .then(|| words.to_owned())
-}
 
 /// Construct once before input starts, retained by SessionState across cycles.
 /// The journal has a separate private directory and never replaces setup data.
@@ -313,7 +301,6 @@ struct FaultBudget {
 
 #[derive(Default)]
 pub(super) struct Flow {
-    fault_words: Option<String>,
     shared: Option<Shared>,
     boot: Option<BootId>,
     eligible: bool,
@@ -371,15 +358,6 @@ impl Flow {
             })
         })
     }
-    pub(super) fn configure_words(&mut self) {
-        self.fault_words =
-            configured_fault_words(std::env::var(FAULT_WORDS_ENVIRONMENT).ok().as_deref());
-    }
-
-    fn fault_words(&self) -> &str {
-        self.fault_words.as_deref().unwrap_or(FAULT)
-    }
-
     fn require_retry(&mut self) {
         if !self.retryable {
             self.fault_said = false;
@@ -858,7 +836,7 @@ impl Onboarding {
                 self.face_flow.fault_said = true;
                 self.face_flow.bindable = true;
                 self.face_flow.recovery = Recovery::Offered;
-                return super::said_as_is(self.face_flow.fault_words());
+                return super::said_as_is(FAULT);
             }
             return None;
         };
@@ -1204,50 +1182,6 @@ pub(super) mod tests {
 
     fn boot(n: u8) -> BootId {
         BootId::new([n; 16]).unwrap()
-    }
-
-    #[test]
-    fn fault_wording_accepts_only_a_bounded_literal_line() {
-        for value in [
-            None,
-            Some(""),
-            Some("   "),
-            Some("two\nlines"),
-            Some("a\0b"),
-            Some("a \"quote\""),
-        ] {
-            assert!(configured_fault_words(value).is_none());
-        }
-        assert_eq!(
-            configured_fault_words(Some("  Generated fault wording.  ")).as_deref(),
-            Some("Generated fault wording.")
-        );
-        assert!(configured_fault_words(Some(&"é".repeat(120))).is_some());
-        assert!(configured_fault_words(Some(&"é".repeat(121))).is_none());
-        assert_eq!(Flow::default().fault_words(), FAULT);
-    }
-
-    #[test]
-    fn changed_fault_wording_never_creates_a_fault_or_completes_the_face() {
-        let mut f = Fixture::new();
-        let walk = f.walk.as_mut().unwrap();
-        walk.face_flow.fault_words = configured_fault_words(Some("Generated fault wording."));
-        walk.face_flow.eligible = true;
-        walk.face_flow.face_present = true;
-        assert!(walk.required_face_line(true, f.now).is_none());
-        walk.face_flow.failed = true;
-        assert!(walk.required_face_line(false, f.now).is_none());
-        assert!(walk.required_face_line(true, f.now).is_none());
-        walk.drain_storage_for_test(f.now);
-        assert_eq!(
-            walk.required_face_line(true, f.now),
-            super::super::said_as_is("Generated fault wording.")
-        );
-        assert!(walk.required_face_line(true, f.now).is_none());
-        assert!(!walk.desired.steps.contains_key(Step::WhoYouAre.name()));
-        assert!(walk.desired.walk_v2_face_receipt.is_none());
-        walk.face_flow.clear_presentation();
-        assert_eq!(walk.face_flow.fault_words(), "Generated fault wording.");
     }
 
     #[derive(Default)]
