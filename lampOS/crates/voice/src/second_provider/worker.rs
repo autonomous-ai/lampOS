@@ -1902,12 +1902,11 @@ pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remem
 pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Use what it finds only to answer what they asked.";
 
 /// Whether a light, volume or timer turn is answered at once with the
-/// acting part's own words (`LAMP_SECOND_SAY_WITH_CALL`, #2135): with the
-/// switch `on` and no owner's language chosen. Those words are English
+/// acting part's own words (#2135): with no owner's language chosen. Those words are English
 /// ("Warmer.", "Timer set. It rings at 7:52 pm."), and a turn in the
 /// owner's language must not begin in English (Thirteen's P2 on #4700).
-pub(crate) fn says_at_once(on: bool, language: Option<crate::language::Language>) -> bool {
-    on && language.is_none()
+pub(crate) fn says_at_once(language: Option<crate::language::Language>) -> bool {
+    language.is_none()
 }
 
 /// Told after the character's notes when such turns are answered at once
@@ -3843,16 +3842,7 @@ pub fn serve(
         let character = spoken_character(&character, look_by_call, tools.memory.is_some());
         // Nothing said beside a call the acting part answers at once
         // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
-        let character = quiet_with_calls(
-            character,
-            says_at_once(
-                std::env::var(crate::second_provider::SAY_WITH_CALL_ENVIRONMENT)
-                    .ok()
-                    .as_deref()
-                    == Some("on"),
-                crate::language::at_start(),
-            ),
-        );
+        let character = quiet_with_calls(character, says_at_once(crate::language::at_start()));
         if speech_tags {
             format!("{character}{}", crate::second_provider::speech_tags::NOTE)
         } else {
@@ -4426,11 +4416,8 @@ pub fn serve(
     // (`LAMP_REMINDER_SAID_FIXED=on`, #9784).
     .saying_reminders_fixed(reminders_fixed)
     // Words cut short in talk between people are never answered in a held
-    // line's place (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945).
-    .letting_go_cut_words_said_to_a_person(
-        std::env::var(crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT)
-            .is_ok_and(|value| value == "on"),
-    );
+    // line's place (#3945).
+    .letting_go_cut_words_said_to_a_person(true);
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
     }
@@ -5551,21 +5538,16 @@ pub fn serve(
     }
     engine = engine.saying_while_recalling(recall_line);
     // A light, volume or timer turn answered at once by the part that acted,
-    // with the next round no longer waited for (`LAMP_SECOND_SAY_WITH_CALL=on`,
-    // #2135).
-    let say_with_call = std::env::var(crate::second_provider::SAY_WITH_CALL_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
+    // with the next round no longer waited for (#2135).
     let language = crate::language::at_start();
-    let say_at_once = says_at_once(say_with_call, language);
+    let say_at_once = says_at_once(language);
     if say_at_once {
         eprintln!(
-            "lamp-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words (LAMP_SECOND_SAY_WITH_CALL)"
+            "lamp-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words"
         );
-    } else if say_with_call {
+    } else {
         eprintln!(
-            "lamp-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words as without LAMP_SECOND_SAY_WITH_CALL"
+            "lamp-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
         );
     }
     engine = engine.saying_at_once(say_at_once);
@@ -6046,15 +6028,6 @@ pub fn serve(
                 crate::attention::SURE_SCORE
             );
         }
-        // A call is "Hey Lamp" at a line's start (`LAMP_NAME_HEY_ONLY=on`, the
-        // product owner on 26 Nov 2026).
-        if std::env::var(crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: out of a conversation a call is \"Hey Lamp\" at a line's start: a hearing there with a greeting before it is the call, whatever else rules its word; a bare \"Lamp\" or the name inside a sentence is none (LAMP_NAME_HEY_ONLY)"
-            );
-        }
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
         if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
@@ -6214,31 +6187,11 @@ pub fn serve(
                 ),
             }
         }
-        // One reply window (`LAMP_ONE_REPLY_WINDOW=on`, the product owner on
-        // 26 Nov 2026): the lamp's own news gets the conversation's 20 s.
-        if std::env::var(crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a reply to the lamp's own news counts within {} s, as any answer's does; a line about its work opens no window of its own (LAMP_ONE_REPLY_WINDOW)",
-                crate::attention::ONE_REPLY_WINDOW_US / 1_000_000
-            );
-        }
         // Another person's name in the call's place is theirs
         // (`LAMP_NAME_NOT_ANOTHERS=on`, #8114).
         if crate::second_provider::not_anothers_on() {
             eprintln!(
                 "lamp-voice second: a line whose call word is another person's name (\"Hey, Lance.\", \"Dan, are you done?\") is never the lamp's call by its sound, and LAMP_NAME_NEAR never puts the lamp's name in its place, unless a face is turned to the lamp (LAMP_NAME_NOT_ANOTHERS)"
-            );
-        }
-        // A hearing at the line's start is no second sign of its own on a
-        // line said to a person ("Ma'am, …"), and a conversation going on
-        // gives back only that start (`LAMP_NAME_SAID_TO_A_PERSON=on`, #3945).
-        if std::env::var(crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: with a second sign of the lamp's name asked, a hearing at the line's start counts for nothing alone when the line's first word, set off, is said to a person, unless a conversation is going on (LAMP_NAME_SAID_TO_A_PERSON)"
             );
         }
         // A hearing of the name inside one line's sound counts for that line
@@ -6479,8 +6432,6 @@ pub fn serve(
         engine = heeding_switches(
             engine,
             &heeding,
-            std::env::var(crate::second_provider::NAMED_ALWAYS_ENVIRONMENT)
-                .is_ok_and(|value| value == "on"),
             std::env::var(crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT)
                 .is_ok_and(|value| value == "on"),
         );
@@ -9974,9 +9925,7 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::NAME_FACE_OR_WORDS_ENVIRONMENT) {
         heeding.attention.need_a_face_or_words(true);
     }
-    if on(second::NAME_HEY_ONLY_ENVIRONMENT) {
-        heeding.attention.only_hey_lamp(true);
-    }
+    heeding.attention.only_hey_lamp(true);
     if on(second::SIMPLE_CALL_ENVIRONMENT) {
         heeding.taking_simple_calls();
     }
@@ -9986,17 +9935,13 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     // In a conversation a reply of a word or two carries as any line does
     // (#8772, the product owner's rule of 26 Nov 2026).
     heeding.carrying_short_replies();
-    if on(second::ONE_REPLY_WINDOW_ENVIRONMENT) {
-        heeding.attention.one_reply_window(true);
-    }
+    heeding.attention.one_reply_window(true);
     if on(second::NAME_NOT_ANOTHERS_ENVIRONMENT) {
         heeding.attention.hold_anothers_name(true);
     }
     heeding.attention.keep_greeted_stand_ins(true);
     heeding.attention.keep_a_sure_start_past_a_person_word(true);
-    if on(second::NAME_SAID_TO_A_PERSON_ENVIRONMENT) {
-        heeding.attention.hold_a_start_said_to_a_person(true);
-    }
+    heeding.attention.hold_a_start_said_to_a_person(true);
     heeding.attention.date_the_start_from_the_usual_start(true);
     if on(second::NAME_STAYS_ENVIRONMENT) {
         heeding.keeping_the_name_in_its_line();
@@ -10031,9 +9976,7 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT) {
         heeding.attention.leave_mom_out_of_the_name(true);
     }
-    if on(second::NAMED_ALWAYS_ENVIRONMENT) {
-        heeding.always_answering_named();
-    }
+    heeding.always_answering_named();
     if on(second::BUSY_CALLED_STRICT_ENVIRONMENT) {
         heeding.narrowing_busy_calls();
     }
@@ -10162,7 +10105,7 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
 }
 
 /// The rule's two switches on `engine` and `heeding`, each on its own.
-/// `named_always` (`LAMP_NAMED_ALWAYS=on`, #2191): a line that begins with
+/// `named_always` (#2191): a line that begins with
 /// the lamp's name, said to a face turned to the lamp, is answered in a busy
 /// room, the model asked once more on its `not_for_me`. `busy_called_strict`
 /// (`LAMP_BUSY_CALLED_STRICT=on`, #1712): in a busy room, a stand-in or the
@@ -10171,13 +10114,11 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
 fn heeding_switches(
     mut engine: Engine,
     heeding: &Arc<Mutex<Heeding>>,
-    named_always: bool,
     busy_called_strict: bool,
 ) -> Engine {
-    if named_always {
-        eprintln!(
-            "lamp-voice second: a line that begins with the lamp's name, said to a face turned to the lamp, is answered in a busy room (LAMP_NAMED_ALWAYS)"
-        );
+    // A line that begins with the lamp's name, said to a face turned to the
+    // lamp, is answered in a busy room (#2191).
+    {
         let heeding = heeding.clone();
         engine = engine.answering_named_to_a_face(Arc::new(move |request| {
             heeding
@@ -10198,7 +10139,7 @@ fn heeding_switches(
 pub(crate) const NAME_STARTS_WITHIN_US: u64 = 1_000_000;
 
 /// Held in a busy room, then let out: the line began with the lamp's name,
-/// said to a face turned to the lamp (`LAMP_NAMED_ALWAYS=on`, #2191).
+/// said to a face turned to the lamp (#2191).
 pub(crate) const NAMED_TO_A_FACE: &str =
     "it began with the lamp's name, said to a face turned to the lamp";
 
@@ -33011,19 +32952,16 @@ mod tests {
         );
     }
 
-    /// Each switch the worker reads turns on its own part of the rule, and
-    /// only that: `LAMP_NAMED_ALWAYS` alone still has the model asked once
-    /// more (#2210), and `LAMP_BUSY_CALLED_STRICT` alone only narrows the
-    /// call (#2257's review).
+    /// The rule always answers a line named to a face (#2191), and
+    /// `LAMP_BUSY_CALLED_STRICT` only narrows the call (#2257's review).
     #[test]
-    fn the_rule_s_switches_each_turn_on_only_their_own_part() {
-        for (named_always, strict) in [(false, false), (true, false), (false, true), (true, true)] {
+    fn the_strict_switch_turns_on_only_its_own_part() {
+        for strict in [false, true] {
             // The rule's part by the switches, as the worker's start sets it
             // (`heeding_by_switches`, #9963), the engine's by `heeding_switches`.
             let mut rule = super::Heeding::new(true, false, None, None);
             let on = |yes: bool| yes.then(|| "on".to_owned());
             super::heeding_by_switches(&mut rule, &|name| match name {
-                crate::second_provider::NAMED_ALWAYS_ENVIRONMENT => on(named_always),
                 crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT => on(strict),
                 _ => None,
             });
@@ -33035,18 +32973,12 @@ mod tests {
                     Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
                 ),
                 &heeding,
-                named_always,
                 strict,
             );
-            let case =
-                format!("LAMP_NAMED_ALWAYS {named_always}, LAMP_BUSY_CALLED_STRICT {strict}");
-            assert_eq!(
-                engine.shared.named_to_a_face.is_some(),
-                named_always,
-                "{case}"
-            );
+            let case = format!("LAMP_BUSY_CALLED_STRICT {strict}");
+            assert!(engine.shared.named_to_a_face.is_some(), "{case}");
             let heeding = heeding.lock().unwrap();
-            assert_eq!(heeding.named_always, named_always, "{case}");
+            assert!(heeding.named_always, "{case}");
             assert_eq!(heeding.busy_called_strict, strict, "{case}");
         }
     }
@@ -38660,12 +38592,11 @@ mod tests {
     /// reply; off, it is as it was, byte for byte.
     /// The acting part's own words at once only in English (Thirteen's P2
     /// on #4700): with an owner's language, the turn waits for the model's
-    /// words, as without the switch.
+    /// words.
     #[test]
     fn the_parts_own_words_are_said_at_once_only_in_english() {
         use crate::language::Language;
-        assert!(super::says_at_once(true, None));
-        assert!(!super::says_at_once(false, None));
+        assert!(super::says_at_once(None));
         for language in [
             Language::Vietnamese,
             Language::Japanese,
@@ -38674,7 +38605,7 @@ mod tests {
             Language::French,
             Language::Danish,
         ] {
-            assert!(!super::says_at_once(true, Some(language)), "{language:?}");
+            assert!(!super::says_at_once(Some(language)), "{language:?}");
         }
     }
 

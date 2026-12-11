@@ -3616,11 +3616,9 @@ fn second_route_worker_environment(
         crate::language::FILE_ENVIRONMENT,
         // The region file (#6414): a lamp in China waits longer for a first round.
         crate::second_provider::REGION_FILE_ENVIRONMENT,
-        crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
         // A line said_to_me held is no reply to the lamp's news (#8383).
         crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
         // A call is "Hey Lamp" at a line's start (the product owner, 26 Nov).
-        crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
@@ -3643,7 +3641,6 @@ fn second_route_worker_environment(
         crate::name_bright::QUIET_ENVIRONMENT,
         crate::second_provider::name_words::ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
-        crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
         crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
         // "Hey, Lynn. …" keeps a sure hearing in a busy room (the owner's
@@ -3745,7 +3742,6 @@ fn second_route_worker_environment(
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
-        crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
         // A plain keep answered at once, with no second round (C59).
@@ -3787,7 +3783,6 @@ fn second_route_worker_environment(
         crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         // An ask left on its holding line is not told to later turns.
         crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT,
-        crate::second_provider::NAMED_ALWAYS_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
         // A don't-know about the person recalls their kept things first (C57).
         crate::dont_know::ENVIRONMENT,
@@ -4219,9 +4214,7 @@ mod tests {
     #[test]
     fn the_known_names_switch_reaches_only_the_second_route() {
         for name in [
-            crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT,
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
-            crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
@@ -4233,7 +4226,6 @@ mod tests {
             crate::second_provider::name_rule::LATE_ENVIRONMENT,
             crate::name_bright::QUIET_ENVIRONMENT,
             crate::second_provider::name_words::ENVIRONMENT,
-            crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
             crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT,
             crate::second_provider::NAME_STAYS_ENVIRONMENT,
@@ -4247,7 +4239,6 @@ mod tests {
             crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
-            crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::keep_at_once::ENVIRONMENT,
             crate::action_claim::ENVIRONMENT,
@@ -4269,7 +4260,6 @@ mod tests {
             crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
             crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT,
-            crate::second_provider::NAMED_ALWAYS_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
@@ -5756,9 +5746,7 @@ mod tests {
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
-                    || name == crate::second_provider::NAME_SAID_TO_A_PERSON_ENVIRONMENT
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
-                    || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
@@ -5770,7 +5758,6 @@ mod tests {
                     || name == crate::second_provider::name_rule::LATE_ENVIRONMENT
                     || name == crate::name_bright::QUIET_ENVIRONMENT
                     || name == crate::second_provider::name_words::ENVIRONMENT
-                    || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
                     || name == crate::attention::MOM_NOT_THE_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_STAYS_ENVIRONMENT
@@ -5794,7 +5781,6 @@ mod tests {
                     || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
-                    || name == crate::second_provider::SAY_WITH_CALL_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::keep_at_once::ENVIRONMENT
                     || name == crate::action_claim::ENVIRONMENT
@@ -5816,7 +5802,6 @@ mod tests {
                     || name == crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT
-                    || name == crate::second_provider::NAMED_ALWAYS_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::dont_know::ENVIRONMENT
                     || name == crate::dont_know::RECALL_TOOL_ENVIRONMENT
@@ -6180,20 +6165,17 @@ mod tests {
                     "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
                     "LAMP_MOM_NOT_THE_NAME=on",
                     "LAMP_NAMED_AGENT_TAKES_LINE=on",
-                    "LAMP_NAMED_ALWAYS=on",
                     "LAMP_NAMES_RECORD_TOLD=on",
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_ALONE_GREETED=on",
                     "LAMP_NAME_ALONE_LOOKS=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
-                    "LAMP_NAME_HEY_ONLY=on",
                     "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_NEAR=on",
                     "LAMP_NAME_NOT_ANOTHERS=on",
                     "LAMP_NAME_QUIET=on",
                     "LAMP_NAME_REPEAT_NOT_A_CALL=on",
-                    "LAMP_NAME_SAID_TO_A_PERSON=on",
                     "LAMP_NAME_STAYS_IN_ITS_LINE=on",
                     "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
@@ -6209,7 +6191,6 @@ mod tests {
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_FORGETS_ON_YES=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
-                    "LAMP_ONE_REPLY_WINDOW=on",
                     "LAMP_OPENS_FURTHER=on",
                     "LAMP_OWNER_AWAY_KEEP=on",
                     "LAMP_OWNER_LINK=on",
@@ -6266,7 +6247,6 @@ mod tests {
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
-                    "LAMP_SECOND_SAY_WITH_CALL=on",
                     "LAMP_SECOND_SCOPED_CONTEXT=on",
                     "LAMP_SECOND_SKILL_LOOK=on",
                     "LAMP_SECOND_SPEAKING_FACE=on",

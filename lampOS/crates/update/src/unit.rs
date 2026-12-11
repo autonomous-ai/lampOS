@@ -348,14 +348,11 @@ mod tests {
         // whom the voice answers reads it but `LAMP_FOLLOW_UPS`'s window, inert without
         // `LAMP_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
         // "For the services only").
-        // A "Ma'am,"/"Sir," start said to a person needs the name's second sign, which a moved
-        // lamp's voice does not carry either (#5233).
         // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 11] = [
+        const NOT_THE_GROUP: [&str; 10] = [
             "LAMP_FIRST_OUTPUT",
             "LAMP_HEAD_TOUCH",
-            "LAMP_NAME_SAID_TO_A_PERSON",
             "LAMP_PROVIDER_PATIENCE",
             "LAMP_REPORTS",
             "LAMP_SAME_VOICE_FOR",
