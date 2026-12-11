@@ -1331,6 +1331,49 @@ mod tests {
         }
     }
 
+    /// #9773 (pre-review of #9923, P3-1): a query of only common words,
+    /// searched for its `also` words, asks no meaning search (fusion reads
+    /// the query alone and needs its own words); a query with a word of its
+    /// own still does.
+    #[test]
+    fn a_common_words_query_with_also_asks_no_meaning_search() {
+        const COMMON: &str = "what is it";
+        assert!(crate::search::query_with(COMMON, true).is_none());
+        let (mut store, dir) = open("also-common");
+        let (embed, asked) = counting();
+        store
+            .enable_semantic(Box::new(Local::new("fake", embed)))
+            .unwrap();
+        store.enable_recall_fused();
+        store
+            .remember(&olivia(), NOW, "the green sponge is by the tap")
+            .unwrap();
+        ready(&mut store);
+        let also = vec!["sponge".to_owned()];
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            ..Default::default()
+        };
+        for (query, embeds) in [(COMMON, 0), ("green sponge", 1)] {
+            *asked.lock().unwrap() = 0;
+            let ask = crate::store::Ask {
+                query: Some(query),
+                day: None,
+                limit: 5,
+                max_bytes: 2400,
+            };
+            let found = store
+                .search_wider_more(&olivia(), &ask, &also, false, wider)
+                .unwrap()
+                .0;
+            assert_eq!(found.len(), 1, "{query}");
+            assert_eq!(*asked.lock().unwrap(), embeds, "{query}");
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The product's pairing (pre-review of #9924, P2-3): with
     /// `LAMP_MEMORY_CORRECTION_PULL` on too, the pull runs after the
     /// interleave. The change goes just before its line, the lines after it

@@ -1488,9 +1488,19 @@ impl Days {
             return Ok((Vec::new(), false, Vec::new()));
         }
         // #9681: a known person's own lines, by meaning too. Meaning search
-        // off or failing gives none: keyword and names still rank.
-        let fused =
-            wider.fused && self.recall_fused && lamp_msgs::known::is_person_id(person.as_str());
+        // off or failing gives none: keyword and names still rank. It reads
+        // the query alone, and fusion needs the query's own expression
+        // (`find_more_fused`), so a query of only common words searched for
+        // its `also` words asks no meaning search whose lines would be
+        // dropped (#9773, pre-review P3-1 on #9923). Without `also`, as
+        // before.
+        let fused = wider.fused
+            && self.recall_fused
+            && lamp_msgs::known::is_person_id(person.as_str())
+            && (also.is_empty()
+                || ask
+                    .query
+                    .is_some_and(|query| search::query_with(query, wider.second).is_some()));
         let meant = if !fused {
             None
         } else if self.semantic.is_none() {
