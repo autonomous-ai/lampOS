@@ -1260,6 +1260,47 @@ impl Ruled {
         }
     }
 
+    /// The first late hearing of `request`'s line, begun at `began_us`,
+    /// that is a call by what is in hand: sure by its score, or its own
+    /// second read back as the call. A line with one waits for no other
+    /// late read: in a busy room the next line begins about a second after
+    /// this one's words, and a line still waiting then is dropped unruled
+    /// (#9697: qt1's request 252, a 36 s line with a sure late hearing
+    /// that waited on a later one's read).
+    fn late_call_in_hand(&self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        self.late_segments(request, began_us)
+            .into_iter()
+            .find_map(|segment| {
+                let (from, to) = Self::window(segment);
+                let score = self.steps.best(from, to)?;
+                let late = Self::late(segment, score, bars, || self.read_in_hand(segment));
+                late.ruling.is_ok().then_some(late)
+            })
+    }
+
+    /// A late call in hand on `request`'s line, begun at `began_us`, while
+    /// other late reads are still out: its path and how many reads it ends
+    /// the wait for. None with no call in hand or no read out. Said in the
+    /// journal, so a leg counts the calls the line makes without waiting
+    /// (#9697, Quiet's read of `hear/late-no-wait`).
+    pub fn late_call_ends_the_wait(
+        &self,
+        request: u64,
+        began_us: u64,
+        bars: &Bars,
+    ) -> Option<(Path, usize)> {
+        let path = self
+            .late_call_in_hand(request, began_us, bars)?
+            .ruling
+            .ok()?;
+        let out = self
+            .late_segments(request, began_us)
+            .into_iter()
+            .filter(|segment| self.read_in_hand(*segment) == Read::Late)
+            .count();
+        (out > 0).then_some((path, out))
+    }
+
     /// Until when `request`'s line, begun at `began_us`, waits for a late
     /// hearing's second read: the latest of those still out whose hearing
     /// only the read can make a call. None when none is out.
@@ -1269,6 +1310,9 @@ impl Ruled {
         began_us: u64,
         bars: &Bars,
     ) -> Option<std::time::Instant> {
+        if self.late_call_in_hand(request, began_us, bars).is_some() {
+            return None;
+        }
         self.late_segments(request, began_us)
             .into_iter()
             .filter_map(|segment| {
@@ -1295,6 +1339,15 @@ impl Ruled {
     /// something else). The first that is a call; else the one of the
     /// highest score, no call. None when the line has no late hearing.
     pub fn rule_late(&mut self, request: u64, began_us: u64, bars: &Bars) -> Option<Late> {
+        // A call in hand is the line's, whatever reads are still out: they
+        // were not waited for, so none is given up or counted late.
+        if let Some(call) = self.late_call_in_hand(request, began_us, bars) {
+            for segment in self.late_segments(request, began_us) {
+                let (from, to) = Self::window(segment);
+                self.sure.retain(|(at, _)| !(from..=to).contains(at));
+            }
+            return Some(call);
+        }
         let mut highest: Option<Late> = None;
         for segment in self.late_segments(request, began_us) {
             let (from, to) = Self::window(segment);
@@ -1380,6 +1433,16 @@ pub struct Late {
     pub ruling: Result<Path, Refused>,
     /// Its own segment's second read.
     pub read: Read,
+}
+
+/// The journal's line for a line that waits for no other late read, a late
+/// call being in hand ([`Ruled::late_call_ends_the_wait`]): its path and
+/// the count of reads still out, numbers and classes only.
+pub fn waits_for_no_late_read(request: u64, path: Path, out: usize) -> String {
+    format!(
+        "lamp-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out} ({LATE_ENVIRONMENT})",
+        path.as_str()
+    )
 }
 
 /// The journal's line for a late hearing ([`LATE_ENVIRONMENT`]): `path=late`

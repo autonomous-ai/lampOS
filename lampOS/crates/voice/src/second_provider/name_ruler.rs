@@ -18,7 +18,7 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, decide_more,
-    more_shadowed, opening, read_timed, ruled, ruled_late,
+    more_shadowed, opening, read_timed, ruled, ruled_late, waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -335,9 +335,15 @@ impl Ruler {
                 .late_waits_until(request, began_us, &self.kept.bars);
             match until {
                 Some(until) if Instant::now() < until => {}
-                _ => return,
+                _ => break,
             }
             tokio::time::sleep(SETTLE_EVERY).await;
+        }
+        let ends = self
+            .ruled()
+            .late_call_ends_the_wait(request, began_us, &self.kept.bars);
+        if let Some((path, out)) = ends {
+            eprintln!("{}", waits_for_no_late_read(request, path, out));
         }
     }
 
@@ -1068,6 +1074,46 @@ mod tests {
             assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), 16 * 1_850);
             assert_eq!(ruler.missed(), (0, 0));
         }
+    }
+
+    /// qt1's request 252 (11 Dec, #9697): a long room line with a late
+    /// hearing whose segment needs its second read, and a later one sure by
+    /// its score. The sure one is the line's call at once: the line waits
+    /// for no read still out, as in a busy room the next line begins about
+    /// a second after this one's words and drops a line still waiting. The
+    /// read not waited for is not counted late.
+    #[tokio::test(start_paused = true)]
+    async fn a_sure_late_call_waits_for_no_other_late_read() {
+        let steps = [&PLAY_128[..], &[(16_200_000, 1.0)][..]].concat();
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = late_line(
+            LateRule::On,
+            fake(Some("Hey Lamp."), 2_000, &taken),
+            &steps,
+            OTHER_WORDS,
+        );
+        let began = tokio::time::Instant::now();
+        ruler.settle(7, 10_000_000).await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert_eq!(ruler.rule(7, 10_000_000), Some((1.0, Ok(Path::Sure))));
+        assert_eq!(ruler.missed(), (0, 0));
+        assert_eq!(
+            waits_for_no_late_read(7, Path::Sure, 1),
+            "lamp-voice second: request 7: name words: a late call in hand: path=sure reads_not_waited=1 (LAMP_NAME_WORDS_LATE)"
+        );
+
+        // With no sure one, the line still waits for the read it needs.
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = late_line(
+            LateRule::On,
+            fake(Some("Hey Lamp."), 2_000, &taken),
+            &PLAY_128,
+            OTHER_WORDS,
+        );
+        let began = tokio::time::Instant::now();
+        ruler.settle(7, 10_000_000).await;
+        assert!(began.elapsed() >= Duration::from_millis(2_000));
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.914, Ok(Path::Segment))));
     }
 
     /// The Reviewer-lead's P2 on #10018: with `LAMP_NAME_WORDS_MORE=on` the
