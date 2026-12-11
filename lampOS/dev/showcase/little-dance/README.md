@@ -18,22 +18,8 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `lm sim` the room is quiet, so the program prints nothing until you send it music. From another terminal
-(venv on, same `LAMP`), this sends 15 seconds of a beat:
-
-```sh
-python - <<'END'
-import time, lamp
-lamp.connect()
-for i in range(150):                    # ten a second, as the lamp's ears do
-    lamp.publish("ears/level", {"level_db": -48 if i % 5 else -36, "floor_db": -60})
-    if i % 5 == 0:
-        lamp.publish("ears/classes", {"scores": {"music": 0.9}})
-    time.sleep(0.1)
-END
-```
-
-The program prints `dancing: a beat of …` and then `danced`; `lm sim`'s terminal shows the move.
+On the virtual lamp, press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
+and then `danced`.
 
 ## The code
 

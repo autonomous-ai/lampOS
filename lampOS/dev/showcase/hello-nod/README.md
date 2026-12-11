@@ -18,14 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `lm sim`, send these from another terminal (venv on, same `LAMP`) while the program runs:
-
-```sh
-lm pub room/presence '{"someone": false, "nobody_s": 90}'
-lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}'
-```
-
-The return needs `"by": "face"` to trigger a nod.
+On the virtual lamp, press **They leave**, wait a minute, then press **Someone comes**.
 
 ## The code
 

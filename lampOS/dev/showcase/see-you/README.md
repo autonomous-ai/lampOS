@@ -24,11 +24,7 @@ To see it at once:
 python main.py --now
 ```
 
-On `lm sim`, leave from another terminal (venv on, same `LAMP`):
-
-```sh
-lm pub room/stood_up '{"sitting_s": 3000, "side": "right"}'
-```
+On the virtual lamp, press **Sat 45 min**, then **They leave**.
 
 ## The code
 
