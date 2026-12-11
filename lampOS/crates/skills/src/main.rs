@@ -3176,7 +3176,7 @@ fn start(
     if let [Call::ServiceWrite(write)] = calls.as_slice() {
         let write = (**write).clone();
         let (sockets, finished) = (runner.sockets_for(&skill), runner.finished.clone());
-        // Through the lamp's agent (LAMP_SKILL_WRITE_AGENT): its folder and
+        // Through the lamp's agent (#6824): its folder and
         // lamp-tasks' socket, as a do.task's.
         let agent = lamp_skills::service_write::agent().then(|| {
             let tasks = runner.tasks.borrow();
@@ -6550,23 +6550,20 @@ fn hand_task(
             // carries, as `hand` hashed it; the skill may be replaced at
             // the same path before it returns.
             let ran_sha256 = lamp_skills::task::handed_sha256(line);
-            // With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342), the relay's day
+            // The relay's day (#7342)
             // used and the agent's chat tokens around the run, for
             // measuring a run's share of the day on a lamp. Numbers only.
-            let metered = lamp_skills::relay_share::on();
-            let before = metered.then(lamp_skills::relay_share::read_here).flatten();
+            let before = lamp_skills::relay_share::read_here();
             // Asked by voice just now: told once if its agent is still
             // starting (#7354), on a thread of its own, so the answer is
             // read as it comes.
             let line = lamp_skills::task::asking_getting_ready(line, asked_at.is_some());
             let sent = hand_over_saying_getting_ready(socket, &line, &say_socket, &skill);
-            if metered {
-                let after = lamp_skills::relay_share::read_here();
-                eprintln!(
-                    "lamp-skills: skill:{skill}: do.task: {}",
-                    lamp_skills::relay_share::run_line(before.as_ref(), after.as_ref())
-                );
-            }
+            let after = lamp_skills::relay_share::read_here();
+            eprintln!(
+                "lamp-skills: skill:{skill}: do.task: {}",
+                lamp_skills::relay_share::run_line(before.as_ref(), after.as_ref())
+            );
             // Stopped by the person (#8475 part 2): a quiet stop, no failed
             // line kept and nothing of the run told.
             if quiet_stop(&skill, &sent) {
@@ -7403,7 +7400,7 @@ fn hand_over_telling(
 /// sends it only as the owner said yes to it. The journal's words: the
 /// outcome only, never a recipient or a text. A refusal that says its link
 /// is gone or another's stops the skill's writes until this program starts
-/// again. With `agent` (`LAMP_SKILL_WRITE_AGENT`, its folder and
+/// again. With `agent` (`#6824`, its folder and
 /// lamp-tasks' socket), it is handed to the lamp's agent instead, and sent
 /// straight only when the agent couldn't take it
 /// ([`lamp_skills::service_write::hand`], #6823).
@@ -11144,7 +11141,7 @@ mod tests {
             .unwrap();
         let checked = task[sent..].find(check).expect("do.task checks") + sent;
         let metered = task
-            .find("let metered = lamp_skills::relay_share::on();")
+            .find("let before = lamp_skills::relay_share::read_here();")
             .unwrap();
         assert!(checked < metered, "checked first in do.task's send");
         assert!(task[checked..metered].contains("stopped.set(true);"));

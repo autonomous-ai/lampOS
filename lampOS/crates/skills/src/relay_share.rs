@@ -1,6 +1,5 @@
 //! Skills' runs never take the voice's share of the lamp's day (#7342, the
-//! follow-up to #7151's 20 runs a skill and 100 in all). Off unless
-//! [`SWITCH`] is set.
+//! follow-up to #7151's 20 runs a skill and 100 in all). Always on.
 //!
 //! Each `do.task` run is an agent session whose chats go through
 //! lamp-cloud's model forwarder (`lamp_cloud::hermes_llm`, `127.0.0.1:7741`)
@@ -18,8 +17,7 @@
 //!   `usage` gives them. Numbers only: no word of a chat.
 //! - **The bound** ([`refuses`]): a skill's run is refused before it is
 //!   handed over (`task::would_refuse`, `task::begin`) once what is left of
-//!   the day, `1 - used`, is at or below the voice's share: [`DEFAULT_SHARE`]
-//!   with the switch `on`, or the share it gives (`0.3`). The share is of the
+//!   the day, `1 - used`, is at or below the voice's share, [`DEFAULT_SHARE`]. The share is of the
 //!   relay's own count, never of a token number guessed here. The words are
 //!   plain, for the voice to say when the owner asked for the run.
 //! - **What it never does:** refuse the voice. The voice talks to the relay
@@ -42,12 +40,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `on` (the voice keeps [`DEFAULT_SHARE`] of the day) or a share of its
-/// own, a decimal between 0 and 1 (`0.3`); anything else, or unset, off.
-/// Read by lamp-skills (the bound) and lamp-cloud (the reading): set it
-/// alike in both.
-pub const SWITCH: &str = "LAMP_SKILL_RUNS_VOICE_SHARE";
-/// The voice's share with the switch `on`: half the day. The lead's plan
+/// The voice's share: half the day. The lead's plan
 /// covers about two hours of one-to-one talk a day (#7347, 21:54), and the
 /// first builder's mark for a busy desk is under half the allowance.
 pub const DEFAULT_SHARE: f64 = 0.5;
@@ -63,44 +56,15 @@ const DAY_MS: u64 = 86_400_000;
 
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
-    /// The share as a test of this thread sets it (`Some(None)`: off).
-    static SHARE_HERE: std::cell::Cell<Option<Option<f64>>> = const { std::cell::Cell::new(None) };
     /// The folder [`FILE`] is read from in a test of this thread.
     static DIRECTORY_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The voice's share from the switch's value, or `None` (off).
-pub fn share_from(value: Option<&str>) -> Option<f64> {
-    let value = value?.trim();
-    if value == "on" {
-        return Some(DEFAULT_SHARE);
-    }
-    value
-        .parse::<f64>()
-        .ok()
-        .filter(|share| share.is_finite() && *share > 0.0 && *share < 1.0)
-}
-
-/// The voice's share in this process, or `None` with the switch off.
-pub fn share() -> Option<f64> {
-    #[cfg(any(test, feature = "share-fixture"))]
-    if let Some(share) = SHARE_HERE.with(std::cell::Cell::get) {
-        return share;
-    }
-    share_from(std::env::var(SWITCH).ok().as_deref())
-}
-
-/// Whether the switch is on in this process.
-pub fn on() -> bool {
-    share().is_some()
-}
-
-/// The share and the reading's folder for this test's thread alone: in
+/// The reading's folder for this test's thread alone: in
 /// this crate's tests, and in another's with the `share-fixture` feature
 /// (lamp-cloud's forwarder test, a dev-dependency only).
 #[cfg(any(test, feature = "share-fixture"))]
-pub fn set_here(share: Option<f64>, directory: Option<&Path>) {
-    SHARE_HERE.with(|here| here.set(Some(share)));
+pub fn set_here(directory: Option<&Path>) {
     DIRECTORY_HERE.with(|here| *here.borrow_mut() = directory.map(Path::to_path_buf));
 }
 
@@ -271,11 +235,10 @@ fn percent(share: f64) -> u64 {
     (share * 100.0).round().clamp(0.0, 100.0) as u64
 }
 
-/// [`refuses`] in this process: the switch's share and the reading in
+/// [`refuses`] in this process: [`DEFAULT_SHARE`] and the reading in
 /// [`DIRECTORY`]; `None` with the switch off, whatever the reading.
 pub fn would_refuse(now_ms: u64) -> Option<String> {
-    let share = share()?;
-    refuses(read_here().as_ref(), share, now_ms)
+    refuses(read_here().as_ref(), DEFAULT_SHARE, now_ms)
 }
 
 /// One run's line for the journal, from the reading `before` it was handed
@@ -333,16 +296,6 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_or_a_share_between_nothing_and_all() {
-        assert_eq!(share_from(None), None);
-        assert_eq!(share_from(Some("on")), Some(DEFAULT_SHARE));
-        assert_eq!(share_from(Some("0.3")), Some(0.3));
-        for off in ["", "off", "yes", "0", "1", "1.5", "-0.2", "NaN", "inf"] {
-            assert_eq!(share_from(Some(off)), None, "{off}");
-        }
-    }
-
-    #[test]
     fn a_run_is_refused_once_the_rest_is_the_voices_share() {
         assert_eq!(refuses(Some(&reading(Some(0.499))), 0.5, NOW), None);
         let refused = refuses(Some(&reading(Some(0.5))), 0.5, NOW).expect("at the share");
@@ -356,7 +309,7 @@ mod tests {
         );
         assert!(refuses(Some(&reading(Some(0.7))), 0.5, NOW).is_some());
         assert!(refuses(Some(&reading(Some(1.0))), 0.5, NOW).is_some());
-        // The share is the switch's: 0.3 keeps the last 30%.
+        // Another share: 0.3 keeps the last 30%.
         assert_eq!(refuses(Some(&reading(Some(0.69))), 0.3, NOW), None);
         assert!(refuses(Some(&reading(Some(0.7))), 0.3, NOW).is_some());
     }
@@ -432,20 +385,6 @@ mod tests {
         );
         fs::write(dir.join(FILE), b"not a reading").unwrap();
         assert_eq!(read(&dir), None);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn with_the_switch_off_nothing_is_refused() {
-        let dir = std::env::temp_dir().join(format!("relay-share-off-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        keep(&dir, &reading(Some(0.99))).unwrap();
-        set_here(None, Some(&dir));
-        assert_eq!(would_refuse(NOW), None);
-        set_here(Some(0.5), Some(&dir));
-        assert!(would_refuse(NOW).is_some());
-        set_here(None, None);
         fs::remove_dir_all(&dir).unwrap();
     }
 

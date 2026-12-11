@@ -159,15 +159,6 @@ fn main() -> ExitCode {
     if linked_tools {
         say("linked tools on: the voice is offered only the linked services");
     }
-    // A made skill's fixed write sent by its run on the lamp's agent (13 Nov).
-    let skill_write_agent = on(std::env::var(skill_writes::AGENT_ENVIRONMENT)
-        .ok()
-        .as_deref());
-    if skill_write_agent {
-        say(
-            "a skill's fixed write through the lamp's agent on: its run sends it once, as the owner said yes to it",
-        );
-    }
     // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
     // kept here, and asked for by lamp-tasks for a run.
     let skill_secrets =
@@ -193,7 +184,6 @@ fn main() -> ExitCode {
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
         .with_skill_tasks(skill_tasks)
-        .with_skill_write_agent(skill_write_agent)
         .with_calendar_edits(calendar_edits)
         .with_calendar_event_search(event_search)
         .with_draft_edits(draft_edits)

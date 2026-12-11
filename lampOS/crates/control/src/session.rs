@@ -1337,7 +1337,7 @@ impl Door {
             // Its grant is held (above); and it is a skill run's, by the run
             // socket, whose run is still going: sent on to lamp-services,
             // which answers off the door's lock.
-            // A fixed write's run (LAMP_SKILL_WRITE_AGENT) names its run,
+            // A fixed write's run (#6824) names its run,
             // so lamp-services holds it to the owner's kept yes, once; its
             // write naming no content of its own is given the skill's
             // (`FixedWrite::covers`), so the run's words never carry it.
@@ -4675,7 +4675,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// LAMP_SKILL_WRITE_AGENT: a run minted for a skill's fixed write names
+    /// #6824: a run minted for a skill's fixed write names
     /// its run beside its write, so lamp-services holds it to the owner's
     /// kept yes, once; any other run's write goes as before.
     #[test]
