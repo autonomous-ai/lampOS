@@ -1,0 +1,50 @@
+name: lampOS required checks
+
+# One result the merge queue's ruleset requires for lamp-voice (the owner, 11
+# Dec; Pipeline, #9674), beside the review gate's status. The ARM64 and clippy
+# workflows skip pull requests their path filters leave out, and a required
+# check that never reports holds a pull request forever; this one always
+# reports (.github/scripts/lampos-required.py):
+# - a pull request: for each of the two, if its filter takes the changed
+#   files, waits for its run on the head and passes only if it succeeded;
+#   otherwise passes without it;
+# - a merge group: waits for both runs on the group's commit.
+# It polls the API every 30 s on a small runner; it builds nothing.
+on:
+  pull_request:
+    branches: ['lamp-voice']
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: lampos-required-${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  required:
+    name: lampOS required checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lamp-voice
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: the ARM64 and clippy runs this needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GROUP_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            python3 -B -I .github/scripts/lampos-required.py --merge-group --sha "$GROUP_SHA"
+          else
+            python3 -B -I .github/scripts/lampos-required.py --pr "$PR" --sha "$HEAD"
+          fi

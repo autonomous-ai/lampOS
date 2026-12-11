@@ -4431,7 +4431,7 @@ pub fn serve(
         == Some("on");
     if reminders_fixed {
         eprintln!(
-            "lamp-voice second: a due reminder on time, alone and not again is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
+            "lamp-voice second: a due reminder or timer on time, alone and not again is said as the lamp's own line, no chat asked (LAMP_REMINDER_SAID_FIXED)"
         );
     }
     let mut engine = Engine::new(

@@ -6593,6 +6593,57 @@ async fn a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "the chat phrased it");
 }
 
+/// `LAMP_REMINDER_SAID_FIXED` (#9784): a timer on time and alone is said as
+/// the lamp's own line too, with the ring's timer words; the experience
+/// eval's room-talk water item is a timer, so a reminder-only line never
+/// fired there (Nova, 10 Dec: 0 in the 2 of 2 blocks with the switch on).
+/// A timer with others joined is still phrased by the chat.
+#[tokio::test]
+async fn a_plain_due_timer_is_said_as_a_fixed_line_with_the_switch() {
+    let timer = |request, also: Vec<String>| ProviderInput::Reminder {
+        request,
+        session: 1,
+        privacy_generation: 1,
+        text: "drink some water".into(),
+        late: false,
+        late_by_ms: Some(0),
+        also,
+        again: false,
+        ids: Vec::new(),
+        timer: true,
+    };
+    let line = format!(
+        "{} drink some water",
+        crate::language::ring_words(None, true)
+    );
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Time to drink some water."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .saying_reminders(true)
+        .saying_reminders_fixed(true);
+    engine.submit(timer(1, Vec::new()));
+    assert_eq!(
+        turn(&mut engine).await,
+        [
+            "started:1".to_owned(),
+            format!("said:{line}"),
+            format!("audio:{}", line.len()),
+            "generated".into(),
+            "complete".into(),
+        ]
+    );
+    assert_eq!(line, "Your timer is done. drink some water");
+    assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
+    // Joined with another: the chat says them together.
+    engine.submit(timer(2, vec!["stretch".into()]));
+    assert_eq!(turn(&mut engine).await[1], "said:Time to drink some water.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn the_chat_is_given_the_exchanges_it_is_told_between_the_system_and_the_question() {
     let script = Arc::new(Script {

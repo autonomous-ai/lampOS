@@ -127,6 +127,11 @@ on:
       - '.github/workflows/lampos-cdn-probe.yml'
       - '.github/scripts/lampos-stable-notes*.py'
       - '.github/tools/lampos-promote/**'
+  # lamp-voice's merge queue (#9674, 11 Dec): each group's commit runs as
+  # lamp-voice's push does, every crate on three shards, and
+  # lampos-required.yml waits for it.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       full:
@@ -605,11 +610,11 @@ jobs:
       fail-fast: false
       matrix:
         # Four for a full run (every test, one at a time); three for lamp-voice's
-        # push, a train's pull request (first/train-*, #6512) or a run by hand that
+        # push, a merge group, a train's pull request (first/train-*, #6512) or a run by hand that
         # asks for three, except on the Studio's one slot; otherwise one.
         shard: >-
           ${{ fromJSON(inputs.full && '[1, 2, 3, 4]'
-          || ((github.event_name == 'push' || startsWith(github.head_ref, 'first/train-') || inputs.shards == '3') && needs.route.outputs.studio != 'true') && '[1, 2, 3]'
+          || ((github.event_name == 'push' || github.event_name == 'merge_group' || startsWith(github.head_ref, 'first/train-') || inputs.shards == '3') && needs.route.outputs.studio != 'true') && '[1, 2, 3]'
           || '[1]') }}
     steps:
       - name: system packages
