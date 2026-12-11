@@ -307,7 +307,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             yielded = cut is not None
             yield_ms = round((cut - began) * 1000) if yielded else None
         row = {"scene": p["scene"], "i": p["i"], "utterance_id": p.get("utterance_id", index),
-               "role": slot["role"], "expect": p.get("expect", "hold" if p["scene"] in ("D", "G") else "answer"),
+               "role": slot["role"], "named": bool(p.get("named")), "expect": p.get("expect", "hold" if p["scene"] in ("D", "G") else "answer"),
                "outcome": outcome, "direct": direct, "why": first["verdicts"][0][2] if first and first["verdicts"] else None,
                "request_id": first["id"] if first else None, "request_count": len(mine),
                "request_epoch": epochs[first["key"][0]] if first else None,

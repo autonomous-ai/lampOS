@@ -131,12 +131,17 @@ def recall_times(result, events):
 
 
 def arm_summary(items):
-    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "implicit": dict.fromkeys(IMPLICIT, 0),
+    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "implicit": dict.fromkeys(IMPLICIT, 0),
            "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
            "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
         out["blocks"].append(label)
         out["exposure_s"] += result["bad_moments"].get("exposure_s") or 0
+        # C's follow-ups said as fresh calls after a miss (#10173): each arm's mix is its own misses' doing.
+        for l in result.get("lines", []):
+            if l.get("scene") == "C" and l.get("named"):
+                out["c_named"]["n"] += 1
+                out["c_named"]["ok"] += l.get("outcome") == "answered"
         for name, row in result["bad_moments"]["rows"].items():
             r = out["rows"].setdefault(name, {"known": 0, "unknown": 0})
             r["known"] += row["known_count"]
@@ -227,6 +232,9 @@ def text(r):
             lines.append("  per scene-hour: no exposure")
         lines += [f"  scene {s}: answered {v['ok']}/{v['n']}, late {v['late']}, held {v['held']}, not heard {v['not_heard']},"
                   f" unknown {v['unknown']}" for s, v in a["scenes"].items() if s not in ("F", "G") or v["n"]]
+        if a["c_named"]["n"]:
+            lines.append(f"  scene C named after a miss: answered {a['c_named']['ok']}/{a['c_named']['n']}"
+                         " (within scene C above)")
         lines.append("  implicit: " + ", ".join(f"{k} {v}" for k, v in a["implicit"].items()))
         f, l, p = a["first_audio_ms"], a["ace_latency_s"], a["perk_up_s"]
         lines.append(f"  first answer audio p50 {f['p50']} ms, p90 {f['p90']} ms (n={f['n']});"

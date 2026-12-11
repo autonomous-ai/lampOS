@@ -235,12 +235,14 @@ def say(text, voice=None):
     return t0, t1
 
 
-def record_play(plays, scene, i, text, t0, t1, *, role="line", scored=True):
+def record_play(plays, scene, i, text, t0, t1, *, role="line", scored=True, named=False):
     """Append counts and measured Mac times; IDs are unique within this run's append-only list."""
     record = {"scene": scene, "i": i, "role": role, "scored": scored,
               "utterance_id": f"utterance-{len(plays)}", "t0": t0, "t1": t1,
               "word_count": len(text.split()),
               "expect": "hold" if scene in ("D", "G") else "answer"}
+    if named:
+        record["named"] = True   # C: a follow-up said as a fresh call after a miss (#10173)
     plays.append(record)
     if (ACOUSTIC_ENABLED and LAST_SYNTHETIC_PLAY is not None and
             (text, t0, t1) == (LAST_SYNTHETIC_PLAY[0], *LAST_SYNTHETIC_PLAY[2:])):
@@ -379,16 +381,17 @@ def play(args, offset, plays):
                     # Answered: 6 s after the lamp's answer ends, inside the 20 s window, as before.
                     d = (last_end - offset + 6.0) - now()
                 else:
-                    # After a miss there is no answer to follow on, so the follow-up is a fresh call with the
-                    # lamp's name, 9 s after the last line ended: "Hey Lamp, and what is six plus two?". Its truth is
-                    # the same answer (ANSWER_TRUTHS by index), so the miss is counted once, where it happened.
-                    f = "Hey Lamp, " + f[0].lower() + f[1:]
+                    # After a miss there is no answer to follow on, so the follow-up is a fresh call, a whole question
+                    # with the name (FOLLOW_NAMED: "Hey Lamp, what is the capital of Portugal?"), at least 9 s after the
+                    # last line ended (later when the outcome wait ran its 14 s). Same truth (ANSWER_TRUTHS by index),
+                    # so the miss is counted once, where it happened.
+                    f = scenes.FOLLOW_NAMED[ci][fi]
                     d = (said_end + 9.0) - now()
                 if d > 0:
                     time.sleep(d)
                 m = mark()
                 t0, t1 = say(f, v)
-                record_play(plays, "C", ci * 5 + fi, f, t0, t1)
+                record_play(plays, "C", ci * 5 + fi, f, t0, t1, named=last_end is None)
                 said_end = now()
                 ev = outcome_after(m)
                 log(f"C{ci}.{fi}: {('ANSWERED' if ev and 'played' in ev[2] else 'HELD' if ev else 'NOT HEARD')}"

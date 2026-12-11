@@ -60,6 +60,7 @@ class RecordingTests(unittest.TestCase):
             stack.enter_context(patch.object(runner, "now", return_value=1000))
             stack.enter_context(patch.object(runner.scenes, "VOICES", ["voice-canary"]))
             stack.enter_context(patch.object(runner.scenes, "FOLLOW_CHAINS", [("seed", ["Follow"]), ("seed", ["Follow"])]))
+            stack.enter_context(patch.object(runner.scenes, "FOLLOW_NAMED", [["Hey Lamp, whole follow?"], ["Hey Lamp, other?"]]))
             said = stack.enter_context(patch.object(runner, "say", side_effect=[(100, 101), (110, 111), (120, 121), (130, 131)]))
             stack.enter_context(patch.object(runner, "outcome_after", side_effect=[
                 None, (112, "lamp-voice", "played"), (122, "lamp-voice", "played"), (132, "lamp-voice", "played")]))
@@ -68,9 +69,18 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual([r["role"] for r in records], ["seed", "line", "seed", "line"])
         self.assertEqual([r["i"] for r in records], [0, 0, 1, 5])
         self.assertTrue(all(r["scored"] for r in records))
-        # Chain 0's seed was missed: its follow-up is said with the name. Chain 1's was answered: as written.
-        self.assertEqual([c.args[0] for c in said.call_args_list], ["seed", "Hey Lamp, follow", "seed", "Follow"])
+        # Chain 0's seed was missed: its follow-up is its whole named question (FOLLOW_NAMED). Chain 1's was answered:
+        # as written. Only the named one is marked.
+        self.assertEqual([c.args[0] for c in said.call_args_list], ["seed", "Hey Lamp, whole follow?", "seed", "Follow"])
+        self.assertEqual([r.get("named", False) for r in records], [False, True, False, False])
         self.assertEqual(len(score.score_played([], records, 0)["lines"]), 4)
+
+    def test_every_named_follow_up_is_a_whole_question_with_the_name(self):
+        # Reviewer 3's P2 on #9784 (c7622409008): "And of Portugal?" alone asks nothing after a miss.
+        self.assertEqual([len(n) for n in runner.scenes.FOLLOW_NAMED], [len(f) for _, f in runner.scenes.FOLLOW_CHAINS])
+        for named in runner.scenes.FOLLOW_NAMED:
+            for line in named:
+                self.assertTrue(line.startswith("Hey Lamp, what is ") and line.endswith("?"), line)
 
     def test_checkpoint_is_written_before_later_failure(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -25,9 +25,11 @@ restoration failure therefore does not erase already recorded times.
 
 Scene C (Core Loop, 11 Dec, #10173) is 12 scored lines a block in every arm: the
 2 seeds are scored, and every follow-up is played. One answered is followed 6 s
-after the lamp's answer ends, as before; one after a miss is said as a fresh call
-with the name ("Hey Lamp, and what is six plus two?"), 9 s after the line before
-it ended, with the same truth. Before, a seed not answered skipped its chain and
+after the lamp's answer ends, as before; one after a miss is said as a fresh call,
+its whole question with the name (`scenes.FOLLOW_NAMED`: "Hey Lamp, what is the
+capital of Portugal?"), at least 9 s after the line before it ended (later when
+the outcome wait ran its 14 s), with the same truth, and is marked `named` in the
+plays and lines; `ab_report.py` prints each arm's named lines answered. Before, a seed not answered skipped its chain and
 a miss ended it, so an arm's own misses set C's count and `compare` refused the
 pair as `unmatched_opportunities` (coreb on lamp-dbda: C 4 against 0). `compare`
 is unchanged. `ab_report.py` also prints each arm's known bad moments per

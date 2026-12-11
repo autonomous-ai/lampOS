@@ -31,6 +31,14 @@ FOLLOW_CHAINS = [  # C: 10 follow-ups in 2 chains, each said 6 s after the lamp'
     ("Hey Lamp, what is the capital of Spain?", ["And of Portugal?", "And of Germany?",
                                                  "What about Japan?", "And Canada?", "And Australia?"]),
 ]
+FOLLOW_NAMED = [  # C after a miss (Core Loop, #10173; Reviewer 3's P2): each follow-up said as a whole question with the
+    # name, since "And of Portugal?" alone asks nothing once the line before it went unanswered. Same truth, same index.
+    ["Hey Lamp, what is six plus two?", "Hey Lamp, what is six plus three?", "Hey Lamp, what is six plus four?",
+     "Hey Lamp, what is six plus five?", "Hey Lamp, what is six plus six?"],
+    ["Hey Lamp, what is the capital of Portugal?", "Hey Lamp, what is the capital of Germany?",
+     "Hey Lamp, what is the capital of Japan?", "Hey Lamp, what is the capital of Canada?",
+     "Hey Lamp, what is the capital of Australia?"],
+]
 
 # D: 15 minutes of room talk with no call. Two people alternate, then one talks like a podcast. The main topic is a
 # weekend hiking trip, so "what were we just talking about?" has a checkable answer. No line names the lamp, and no
