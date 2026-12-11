@@ -11,6 +11,8 @@ if (location.hash.length > 1) sessionStorage.setItem('lamp-token', location.hash
 history.replaceState(null, '', location.pathname);
 const token = sessionStorage.getItem('lamp-token') ?? '';
 
+if (element('mirror')) element('happen').open = false;
+
 let socket;
 let speaking = false;
 let playing = null; // the clip being played
@@ -28,14 +30,17 @@ const closeCamera = () => {
   clearInterval(camera.timer);
   camera.stream.getTracks().forEach((track) => track.stop());
   camera = null;
+  seen.hidden = true;
+  seen.srcObject = null;
 };
+const seen = element('seen'); // what the lamp sees, shown only while it looks
 const openCamera = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
-  const video = document.createElement('video');
-  video.muted = true;
+  const video = seen;
   video.srcObject = stream;
   await video.play();
   if (camera || !allowed || !wanted) { stream.getTracks().forEach((track) => track.stop()); return; }
+  video.hidden = false;
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = Math.round((320 * video.videoHeight) / video.videoWidth) || 180;
@@ -69,7 +74,7 @@ const off = (what) => localStorage.getItem(`lamp-off-${what}`) === '1';
 const keep = (what, on) => { if (on) localStorage.removeItem(`lamp-off-${what}`); else localStorage.setItem(`lamp-off-${what}`, '1'); };
 // A browser plays nothing before a click or a key in the page, so until then the lamp's voice stays where it was.
 const clicked = () => navigator.userActivation?.hasBeenActive ?? true;
-const hint = () => { element('hint').textContent = !speaking && !off('speaker') && !clicked() ? 'Click anywhere to hear the lamp.' : ''; };
+const hint = () => { element('hint').textContent = !speaking && !off('speaker') && !clicked() ? 'Click here to hear the lamp.' : ''; };
 
 const speakerOn = async () => {
   const answer = await audio.speaker();
@@ -130,6 +135,22 @@ const turnOn = async () => {
 };
 audio.events.addEventListener('denied', (event) => { log(event.detail?.why ?? 'No microphone.'); labels(); });
 
+// The room: each button is one of `lamp-sim`'s own commands.
+for (const button of document.querySelectorAll('[data-sim]')) {
+  button.addEventListener('click', () => {
+    tell({ sim: button.dataset.sim.split(' ') });
+    log(button.textContent);
+  });
+}
+element('hear').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const words = element('words').value.trim();
+  if (!words) return;
+  tell({ sim: ['hear', words] });
+  log(`You said: ${words}`);
+  element('words').value = '';
+});
+
 const line = (message) => {
   log(`The lamp says: ${message.text}`);
   const done = () => tell({ done: message.id });
@@ -171,6 +192,7 @@ socket.onmessage = (event) => {
     element('speaker').disabled = false;
     element('mic').disabled = false;
     element('camera').disabled = false;
+    element('room').disabled = false;
     turnOn();
   } else if (message.type === 'say') line(message);
   else if (message.type === 'stop') hush();
@@ -182,6 +204,7 @@ socket.onclose = () => {
   stopEyes();
   labels();
   element('camera').disabled = true;
+  element('room').disabled = true;
   element('speaker').disabled = true;
   element('mic').disabled = true;
   element('hint').textContent = '';

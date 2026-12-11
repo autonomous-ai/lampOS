@@ -15,6 +15,7 @@
 use crate::{
     camera::{self, Warp},
     page_audio::{self, frame},
+    stimuli,
 };
 use serde_json::{Value, json};
 use std::{
@@ -24,7 +25,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -82,6 +83,39 @@ pub fn serving_this_lamp() {
 
 pub fn is_this_lamps() -> bool {
     OWN.load(Ordering::SeqCst)
+}
+
+/// The developer kit's port, when it runs: Mirror, the kit's own page on that port, is then shown on this one. 0 without it.
+static MIRROR: AtomicU16 = AtomicU16::new(0);
+
+pub fn shows_mirror(port: u16) {
+    MIRROR.store(port, Ordering::SeqCst);
+}
+
+/// The page and what it may frame: Mirror on this computer's `kit` port, or nothing.
+fn index(kit: u16) -> (String, String) {
+    match kit {
+        0 => (INDEX.to_owned(), String::new()),
+        kit => {
+            let mirror = format!("http://127.0.0.1:{kit}");
+            (
+                INDEX.replace(
+                    "<!--mirror-->",
+                    &format!(r#"<iframe id="mirror" src="{mirror}/" title="Mirror"></iframe>"#),
+                ),
+                format!("; frame-src {mirror}"),
+            )
+        }
+    }
+}
+
+/// Waits until something answers on `port`, at most `most`: the page can be asked for before the kit's door is open, and a frame that
+/// found nothing there stays an error page.
+fn open_by(port: u16, most: Duration) {
+    let until = Instant::now() + most;
+    while TcpStream::connect(("127.0.0.1", port)).is_err() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Whether a page is the lamp's speaker now.
@@ -422,10 +456,16 @@ fn ours(name: &str, port: u16) -> bool {
     name == format!("127.0.0.1:{port}") || name == format!("localhost:{port}")
 }
 
-fn answer(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> io::Result<()> {
+fn answer(
+    stream: &mut TcpStream,
+    status: &str,
+    kind: &str,
+    body: &str,
+    frames: &str,
+) -> io::Result<()> {
     write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'none'{frames}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
@@ -448,18 +488,25 @@ fn handle(mut stream: TcpStream, port: u16, token: &str, audio: &Path) -> io::Re
     }
     // The head was only looked at: it is read before the answer, so closing does not reset the connection under it.
     stream.read_exact(&mut vec![0u8; head.len()])?;
+    let kit = MIRROR.load(Ordering::SeqCst);
+    if kit != 0 && target == "/" && host_ours {
+        open_by(kit, Duration::from_secs(10));
+    }
+    let (page, frames) = index(kit);
     let file = match target {
-        "/" => Some(("text/html; charset=utf-8", INDEX)),
+        "/" => Some(("text/html; charset=utf-8", page.as_str())),
         "/page.js" => Some(("text/javascript; charset=utf-8", SCRIPT)),
         "/audio.js" => Some(("text/javascript; charset=utf-8", AUDIO)),
         _ => None,
     };
     match file {
-        _ if !host_ours => answer(&mut stream, "403 Forbidden", "text/plain", "no"),
-        Some((kind, body)) if method == "GET" => answer(&mut stream, "200 OK", kind, body),
+        _ if !host_ours => answer(&mut stream, "403 Forbidden", "text/plain", "no", ""),
+        Some((kind, body)) if method == "GET" => answer(&mut stream, "200 OK", kind, body, &frames),
         // The browser asks for one by itself: there is none.
-        _ if target == "/favicon.ico" => answer(&mut stream, "204 No Content", "text/plain", ""),
-        _ => answer(&mut stream, "404 Not Found", "text/plain", "no"),
+        _ if target == "/favicon.ico" => {
+            answer(&mut stream, "204 No Content", "text/plain", "", "")
+        }
+        _ => answer(&mut stream, "404 Not Found", "text/plain", "no", ""),
     }
 }
 
@@ -581,6 +628,15 @@ fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
                             *speaker = None;
                         }
                     }
+                    // A button of the page: the words of `lamp-sim`'s own command (`["people","1"]`).
+                    if let Some(words) = said["sim"].as_array()
+                        && let Some(dir) = audio.parent()
+                    {
+                        let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+                        if let Some(Err(error)) = stimuli::do_word(dir, &words) {
+                            eprintln!("lamp-sim: the page's {}: {error}", words.join(" "));
+                        }
+                    }
                     if let Some(done) = said["done"].as_u64() {
                         DONE.fetch_max(done, Ordering::SeqCst);
                     }
@@ -667,6 +723,15 @@ mod tests {
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         tungstenite::client(request, stream).ok().map(|(ws, _)| ws)
+    }
+
+    #[test]
+    fn mirror_is_on_the_page_only_with_the_kit_and_only_its_port_may_be_framed() {
+        let (page, frames) = index(0);
+        assert!(!page.contains("<iframe") && frames.is_empty());
+        let (page, frames) = index(9001);
+        assert!(page.contains(r#"<iframe id="mirror" src="http://127.0.0.1:9001/""#));
+        assert_eq!(frames, "; frame-src http://127.0.0.1:9001");
     }
 
     #[test]
@@ -757,6 +822,20 @@ mod tests {
         page.send(Message::Binary(vec![7u8; 3200].into())).unwrap();
         let (kind, samples) = page_audio::read_frame(&mut lamps_end).unwrap().unwrap();
         assert_eq!((kind, samples), (page_audio::MIC, vec![7u8; 3200]));
+
+        // A button does what the command does.
+        page.send(Message::text(json!({"sim": ["people", "1"]}).to_string()))
+            .unwrap();
+        page.send(Message::text(json!({"sim": ["rm", "-rf"]}).to_string()))
+            .unwrap();
+        let people = lamp.dir.join("people");
+        for _ in 0..400 {
+            if people.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(std::fs::read_to_string(&people).unwrap(), "1");
 
         // The real voice's sound comes back to the page.
         lamps_end
