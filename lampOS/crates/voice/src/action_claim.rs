@@ -205,14 +205,16 @@ pub fn worded_on() -> bool {
     std::env::var(WORDED_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Where the second worker reads the switch for a light act told as under
-/// way ([`doing_claim`], #7285). `on` only, off by default, and it does
-/// nothing without [`ENVIRONMENT`].
+/// The removed switch for a light act told as under way ([`doing_claim`],
+/// #7285), always on since 11 Dec 2026 (the owner: features ship on). Kept
+/// only as the name `process`'s pass list still gives the second worker;
+/// nothing reads it.
 pub const DOING_ENVIRONMENT: &str = "LAMP_ACTION_CLAIM_DOING";
 
-/// Whether [`DOING_ENVIRONMENT`] is on in this process's environment.
+/// Whether a light act told as under way is checked: always, beside
+/// [`ENVIRONMENT`] (the second worker's reader, kept returning true).
 pub fn doing_on() -> bool {
-    std::env::var(DOING_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// Where the second worker reads the switch for a made skill said removed,
@@ -225,15 +227,16 @@ pub fn skill_on() -> bool {
     std::env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Where the second worker reads the switch for a wellbeing nudge said
-/// stopped, snoozed or turned off with no call that did it ([`nudge_claim`],
-/// #7878). `on` only, off by default, and it does nothing without
-/// [`ENVIRONMENT`].
+/// The removed switch for a wellbeing nudge said stopped, snoozed or turned
+/// off with no call that did it ([`nudge_claim`], #7878), always on since
+/// 11 Dec 2026. Kept only as the name `process`'s pass list still gives the
+/// second worker; nothing reads it.
 pub const NUDGE_ENVIRONMENT: &str = "LAMP_NUDGE_CLAIM_CHECKED";
 
-/// Whether [`NUDGE_ENVIRONMENT`] is on in this process's environment.
+/// Whether a wellbeing nudge said stopped with no call is checked: always,
+/// beside [`ENVIRONMENT`] (the second worker's reader, kept returning true).
 pub fn nudge_on() -> bool {
-    std::env::var(NUDGE_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The one function the core wellbeing skills stop by, as their `[stop]`
@@ -1108,7 +1111,7 @@ pub fn claim_as(reply: &str, ended: bool, worded: bool) -> Option<Option<Claim>>
 
 /// [`claim_as`], with `forget` (the line asks to forget) a forget said
 /// done ([`forget_claim`], [`Claim::Forgot`]) too, and with `doing`
-/// ([`DOING_ENVIRONMENT`]) a light act told as under way ([`doing_claim`],
+/// ([`doing_on`]) a light act told as under way ([`doing_claim`],
 /// [`Claim::LightOrVolume`]). Only the reply is read. Without either this
 /// is [`claim_as`] exactly.
 pub fn claim_on(
@@ -1168,7 +1171,7 @@ pub fn claim_made_on(
     }
 }
 
-/// [`claim_made_on`], and with `nudge` ([`NUDGE_ENVIRONMENT`]) a wellbeing
+/// [`claim_made_on`], and with `nudge` ([`nudge_on`]) a wellbeing
 /// nudge said stopped, snoozed or turned off ([`nudge_claim`], #7878). A
 /// nudge named is judged as one first, so the nudges' own snooze is never
 /// read as a reminder's. Without `nudge` this is [`claim_made_on`] exactly.

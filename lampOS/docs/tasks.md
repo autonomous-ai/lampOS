@@ -2606,8 +2606,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     now, right, away) is a new ask. "Yes, go ahead and start it now.",
     "Yeah sure, go ahead and do it.", "Yes, sounds good, start it.",
     "Okay, yes, please start that." and "Yes please, hand it over." are
-    none: each starts the task waiting, with `LAMP_TASKS_ONE_YES` on or off
-    (Heron's P2 on #6572). A new ask's note says a `start_agent_task` with
+    none: each starts the task waiting, with one yes (`--tasks-one-yes`) or
+    without (Heron's P2 on #6572). A new ask's note says a `start_agent_task` with
     it replaces the task waiting, which will not start. Nothing is marked
     while the note is built, before the model reads the line: only a
     `start_agent_task` in the new ask's own request replaces the task
@@ -8744,7 +8744,7 @@ Tests: `service_records::task_rows`'s
 `a_hand_over_on_the_owners_yes_is_their_task_row` and the yes taken in
 code. Not yet played on a lamp: its ROW is owed on lamp-06c1.
 
-### One yes for a read-back said in words (#5169; on in the product for a yes to a words-only read-back, #6547 A)
+### One yes for a read-back said in words (#5169, always on since 11 Dec 2026; #6547 A)
 
 Since #6547 A, with no switch and no off switch, a yes to the lamp's
 words-only read-back in the same exchange, within `CONFIRM_WITHIN`,
@@ -8755,7 +8755,7 @@ yes heard right after a question the lamp asked within 120 s, not cut
 (`yes_in_the_same_turn`) applies with the switch or without it. It holds
 every bound below: only a yes to the lamp's line just before it, which
 reads this task back whole. A yes to an older line, past 120 s, or after
-a cut starts nothing new. `LAMP_TASKS_ONE_YES` itself now changes only
+a cut starts nothing new. One yes (`--tasks-one-yes`) itself changes only
 `start_agent_task`'s description (the call first) and its `task` words.
 Tests: `one_yes_to_a_words_only_read_back_prepares_and_starts_it`,
 `one_yes_counts_only_inside_the_exchange_and_the_window`.
@@ -8765,15 +8765,16 @@ words ("Claude Code will write … Shall I start it?") without calling
 `start_agent_task`. Then the person's yes either prepared the task and
 confirmed it in the same turn, which `may_confirm` refuses (the request that
 prepares can't confirm), or confirmed with nothing prepared. Both times the
-lamp asked again, so the hand-over needed two yeses. With
-`LAMP_TASKS_ONE_YES=on` (the provider worker's `--tasks-one-yes`, last of the
-tasks flags; it needs only the tasks part):
+lamp asked again, so the hand-over needed two yeses. Now, with the tasks part,
+the voice always gives the provider worker `--tasks-one-yes` (its switch,
+`LAMP_TASKS_ONE_YES`, was removed on 11 Dec 2026: the owner, features ship
+on):
 
 - `start_agent_task`'s description, with the lead-in or without it, asks for
   the call first: "Call it first: say the task back only from its answer, in
   one short sentence, and ask whether to start it." With the staff, it says
   ", with who will do it," as before. Every description still fits in 1,024
-  bytes, with the switch on too (`every_description_fits_the_service_whatever_the_switches`).
+  bytes, with it too (`every_description_fits_the_service_whatever_the_switches`).
 - `start_agent_task`'s `task` parameter reads "Every part of what the
   person asked, in their own words: what to do, and any count, list, topic,
   file name or place they said. Never shorten it; the agent works out the
@@ -8786,12 +8787,13 @@ tasks flags; it needs only the tasks part):
   same ask with its sections named was called at once. The 4 November count
   (`docs/verification/p2-handover-wording-lamp-c0a4-20261104/`) found the
   words alone changed little (0 of 9 before, 1 of 9 after), so they sit
-  under this switch beside the call-first read-back. The read-back still
+  under `--tasks-one-yes` beside the call-first read-back. The read-back still
   guards a short ask: nothing starts before the yes
   (`a_short_ask_is_enough_only_with_the_one_yes_switch`).
 - `confirm_agent_task` with nothing prepared answers "Nothing is prepared
   yet: call start_agent_task now with the task you said back, then call
-  confirm_agent_task again." Without the switch it answers so after a
+  confirm_agent_task again." Without `--tasks-one-yes` (a worker started
+  without it) it answers so after a
   plain yes to a question just asked (#6547 A), else "There is no task
   waiting to be started." as before.
 - A yes in the request that prepared the task may start it

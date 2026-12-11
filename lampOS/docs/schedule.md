@@ -1807,12 +1807,13 @@ outlives the cut-off for one too late to mean anything: Schedule drops it
 (10 min for a timer, 2 h or an earlier day for a reminder), and the attempt
 then finds the item gone.
 
-**A ring the person stopped is held (`LAMP_RING_STOP_ENDS_IT`, off).** "Stop"
+**A ring the person stopped is held (always on; its switch,
+`LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
 said over a timer's ring, the head or the button cuts the reply as talk does
 (`hand::cancel`), so its receipt drops as an abandon with audio and, under the
 rule above, it rang once more 5 s later (Seventh's P3 on #5258). The person
-heard it; a lamp told to stop that rings again isn't listening. With the
-switch on, two paths hold it, each with its own line (`held: stopped by the
+heard it; a lamp told to stop that rings again isn't listening. Two paths
+hold it, each with its own line (`held: stopped by the
 person over its ring`), never offered again in that voice:
 - **The button, the head, or a stop-words route** (`hand::cancel`): the
   coordinator marks the receipt (`Receipt::stopped_by_the_person`) with the
