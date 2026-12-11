@@ -107,8 +107,6 @@ struct Runs {
     installer: Result<String, String>,
     manifest: Result<String, String>,
     id: Result<String, String>,
-    /// lamp-tasks' unit's `Environment`, as `systemctl show` says it.
-    tasks_environment: String,
     /// lamp-update's own `ExecStart`, as `systemctl show` says it: the
     /// feed it follows (#6300). Empty unless set: not read, the hold kept.
     update_exec_start: String,
@@ -121,7 +119,6 @@ impl Runs {
             installer: Ok(String::new()),
             manifest: Ok(String::new()),
             id: Ok("990\n".into()),
-            tasks_environment: String::new(),
             update_exec_start: String::new(),
         }
     }
@@ -135,8 +132,6 @@ impl Runs {
                 self.manifest.clone()
             } else if install::runs_installer(argv) {
                 self.installer.clone()
-            } else if line.starts_with("systemctl show lamp-tasks.service") {
-                Ok(self.tasks_environment.clone())
             } else if line.starts_with("systemctl show lamp-update.service") {
                 Ok(self.update_exec_start.clone())
             } else if line.ends_with("harness version") {
@@ -1171,8 +1166,6 @@ fn lifted() -> String {
         &format!("\nexport ADAPTER_DATA_DIR={DATA_AT}\nexec "),
     )
 }
-const HOLD_ON: &str =
-    "HOME=/var/lib/lampos-tasks PATH=/usr/local/bin:/usr/bin:/bin LAMP_HARNESS_HOLD_UPDATES=on";
 
 /// The launcher the (fake) installer left, with no link at Harness's
 /// place yet, so the one-shot installs.
@@ -1207,8 +1200,7 @@ fn with_the_hold_on_the_install_pins_harnesss_launcher_once() {
     let lamp = Lamp::new();
     let launcher = launcher_left(&lamp, UNPINNED);
     asked_for_install(&lamp);
-    let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
+    let runs = Runs::new();
     let mut lines = Vec::new();
     let said = {
         let mut run = runs.runner();
@@ -1236,7 +1228,7 @@ fn with_the_hold_on_the_install_pins_harnesss_launcher_once() {
     let log = runs.log.borrow().clone();
     let shown = log
         .iter()
-        .position(|line| line.starts_with("systemctl show lamp-tasks.service"))
+        .position(|line| line.starts_with("systemctl show lamp-update.service"))
         .unwrap();
     assert!(shown < log.len() - 1, "before lamp-tasks starts: {log:?}");
     assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
@@ -1286,7 +1278,6 @@ fn install_on_feed(exec_start: &str, text: &str) -> (String, Vec<String>) {
     let launcher = launcher_left(&lamp, text);
     asked_for_install(&lamp);
     let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
     runs.update_exec_start = exec_start.into();
     let mut lines = Vec::new();
     {
@@ -1362,58 +1353,12 @@ fn the_lamp_voice_feed_takes_the_hold_out_of_the_launcher() {
     );
 }
 
-/// With the hold off (unset, or anything but `on`), the install leaves the
-/// launcher as it is.
-#[test]
-fn with_the_hold_off_the_install_leaves_the_launcher_alone() {
-    for environment in [
-        "",
-        "HOME=/var/lib/lampos-tasks",
-        "LAMP_HARNESS_HOLD_UPDATES=off",
-        "LAMP_HARNESS_HOLD_UPDATES=ON",
-    ] {
-        let lamp = Lamp::new();
-        let launcher = launcher_left(&lamp, UNPINNED);
-        asked_for_install(&lamp);
-        let mut runs = Runs::new();
-        runs.tasks_environment = environment.into();
-        runs.update_exec_start = exec_start(lamp_msgs::harness_hold::CANARY_FEED);
-        let mut lines = Vec::new();
-        let mut run = runs.runner();
-        install_now(
-            lamp.root(),
-            &lamp.records(),
-            &mut run,
-            &mut || 3,
-            &mut |line: &str| lines.push(line.to_owned()),
-        )
-        .unwrap();
-        assert_eq!(
-            fs::read_to_string(&launcher).unwrap(),
-            UNPINNED,
-            "{environment}"
-        );
-        let said: Vec<_> = lines
-            .iter()
-            .filter(|line| line.contains("launcher"))
-            .collect();
-        assert_eq!(
-            said,
-            [
-                "LAMP_HARNESS_HOLD_UPDATES is not on in lamp-tasks.service: Harness's launcher left as it is"
-            ],
-            "{environment}"
-        );
-    }
-}
-
 /// With the hold on and no launcher, none is made, and that is said.
 #[test]
 fn a_missing_launcher_is_not_made() {
     let lamp = Lamp::new();
     asked_for_install(&lamp);
-    let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
+    let runs = Runs::new();
     let mut lines = Vec::new();
     {
         let mut run = runs.runner();
@@ -1432,29 +1377,6 @@ fn a_missing_launcher_is_not_made() {
         "{lines:?}"
     );
     assert!(!lamp.root().join("var/lib/lampos-tasks/.local").exists());
-}
-
-/// lamp-tasks' unit not read (systemctl failed): taken as off, the launcher
-/// left as it is, one line said.
-#[test]
-fn an_unread_tasks_unit_is_taken_as_off() {
-    let lamp = Lamp::new();
-    let launcher = launcher_left(&lamp, UNPINNED);
-    let mut lines = Vec::new();
-    let mut run = |argv: &[String]| -> Result<String, String> {
-        assert_eq!(argv[0], "systemctl");
-        Err("Failed to connect to bus".to_owned())
-    };
-    launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
-        lines.push(line.to_owned())
-    });
-    assert_eq!(
-        lines,
-        [
-            "lamp-tasks.service's environment not read (Failed to connect to bus): LAMP_HARNESS_HOLD_UPDATES taken as off, Harness's launcher left as it is"
-        ]
-    );
-    assert_eq!(fs::read_to_string(&launcher).unwrap(), UNPINNED);
 }
 
 /// A link planted at the temporary name (the tasks user owns the bin
@@ -1513,8 +1435,7 @@ fn a_launcher_that_is_a_link_is_left_alone() {
     fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
     let launcher = bin.join("harness");
     symlink(&target, &launcher).unwrap();
-    let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
+    let runs = Runs::new();
     let mut lines = Vec::new();
     let mut run = runs.runner();
     launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
@@ -1565,8 +1486,7 @@ fn a_hard_linked_launcher_is_left_alone() {
     let launcher = launcher_left(&lamp, UNPINNED);
     let other = lamp.root().join("elsewhere");
     fs::hard_link(&launcher, &other).unwrap();
-    let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
+    let runs = Runs::new();
     let mut lines = Vec::new();
     let mut run = runs.runner();
     launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
@@ -1592,8 +1512,7 @@ fn a_launcher_over_the_size_cap_is_left_alone() {
     let lamp = Lamp::new();
     let big = format!("#!/bin/sh\n{}{}", "#\n".repeat(64 * 1024), &UNPINNED[10..]);
     let launcher = launcher_left(&lamp, &big);
-    let mut runs = Runs::new();
-    runs.tasks_environment = HOLD_ON.into();
+    let runs = Runs::new();
     let mut lines = Vec::new();
     let mut run = runs.runner();
     launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
@@ -3123,8 +3042,7 @@ fn a_home_moved_to_xdg_is_said_after_an_install() {
     let home = lamp.root().join("var/lib/lampos-tasks");
     fs::create_dir_all(home.join(".harness/runtime")).unwrap();
     let said = |lamp: &Lamp| {
-        let mut runs = Runs::new();
-        runs.tasks_environment = HOLD_ON.into();
+        let runs = Runs::new();
         let mut run = runs.runner();
         let mut lines = Vec::new();
         launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
@@ -3145,17 +3063,16 @@ fn a_home_moved_to_xdg_is_said_after_an_install() {
 /// puts Harness's data folder in the `harness-hold.env` an older lamp-tasks
 /// wrote, every other line kept, with lamp-tasks' own line, so a daemon
 /// started from it after a reboot, before the new lamp-tasks writes it,
-/// still keeps Harness's home in `~/.harness`. Held or not; once only; a
-/// missing file is not made.
+/// still keeps Harness's home in `~/.harness`. Once only; a missing file is
+/// not made.
 #[test]
 fn an_install_puts_the_data_folder_in_the_hold_file_lamp_tasks_wrote() {
     let lamp = Lamp::new();
     launcher_left(&lamp, UNPINNED);
     let home = lamp.root().join("var/lib/lampos-tasks");
     let file = home.join(launcher::HOLD_FILE);
-    let after = |lamp: &Lamp, environment: &str| {
-        let mut runs = Runs::new();
-        runs.tasks_environment = environment.into();
+    let after = |lamp: &Lamp| {
+        let runs = Runs::new();
         let mut run = runs.runner();
         let mut lines = Vec::new();
         launcher::after_install(lamp.root(), &mut run, &mut |line: &str| {
@@ -3163,30 +3080,28 @@ fn an_install_puts_the_data_folder_in_the_hold_file_lamp_tasks_wrote() {
         });
         lines
     };
-    after(&lamp, HOLD_ON);
+    after(&lamp);
     assert!(!file.exists());
     let older =
         "ADAPTER_UPDATE_DISABLE=true\nHERMES_HOME=/var/lib/lampos-hermes/.hermes\nSHELL=/bin/sh\n";
-    for environment in [HOLD_ON, "HOME=/var/lib/lampos-tasks"] {
-        write_whole(&file, older.as_bytes(), 0o600).unwrap();
-        let said = after(&lamp, environment);
-        assert_eq!(
-            fs::read_to_string(&file).unwrap(),
-            format!("{older}{}", lamp_msgs::harness_hold::data_line(DATA_AT))
-        );
-        assert_eq!(
-            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        assert!(
-            said.iter()
-                .any(|line| line.starts_with("ADAPTER_DATA_DIR set in")),
-            "{said:?}"
-        );
-        let said = after(&lamp, environment);
-        assert!(
-            !said.iter().any(|line| line.contains("ADAPTER_DATA_DIR")),
-            "{said:?}"
-        );
-    }
+    write_whole(&file, older.as_bytes(), 0o600).unwrap();
+    let said = after(&lamp);
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        format!("{older}{}", lamp_msgs::harness_hold::data_line(DATA_AT))
+    );
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("ADAPTER_DATA_DIR set in")),
+        "{said:?}"
+    );
+    let said = after(&lamp);
+    assert!(
+        !said.iter().any(|line| line.contains("ADAPTER_DATA_DIR")),
+        "{said:?}"
+    );
 }

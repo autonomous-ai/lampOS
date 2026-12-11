@@ -5658,22 +5658,6 @@ fn the_product_signs_harness_in_from_the_app() {
     );
 }
 
-/// #5379: a home lamp keeps the Harness its build pinned. The product's
-/// lamp-tasks holds Harness's own self-update (`LAMP_HARNESS_HOLD_UPDATES`,
-/// #5229), so a newer Harness comes only through a new pin in a build.
-#[test]
-fn the_product_holds_harness_at_its_pinned_version() {
-    let tasks = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-tasks.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(tasks, "Service").contains(&"Environment=LAMP_HARNESS_HOLD_UPDATES=on"),
-        "the product's lamp-tasks does not hold Harness's updates"
-    );
-}
-
 /// openharness#4393 and #7245: beside the one session, the agent make's own
 /// pack check takes a skill its words start, and V1's tool grants for the
 /// lamp's OpenClaw are live in the product (the owner's call: the lamp is
