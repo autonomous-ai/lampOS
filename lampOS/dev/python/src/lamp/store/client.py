@@ -53,7 +53,7 @@ PATHS = {
     "app": "/apps/{id}",
     "request_public": "/apps/{id}/request-public",
 }
-# The Autonomous API's locale header; LAMP_STORE_LOCATION changes it.
+# The Autonomous API's locale header.
 LOCATION = "en-US"
 TOKEN_FILE = "store.json"
 ENV_TOKEN = "LAMP_STORE_TOKEN"
@@ -245,7 +245,7 @@ class Store:
         return cls(token, where=where, timeout=timeout)
 
     def _call(self, method: str, url: str, *, body: bytes | None = None, kind: str | None = None, auth: bool = True) -> Any:
-        headers = {"Accept": "application/json", "Location": os.environ.get("LAMP_STORE_LOCATION", LOCATION), "User-Agent": "lampos-kit"}
+        headers = {"Accept": "application/json", "Location": LOCATION, "User-Agent": "lampos-kit"}
         if kind:
             headers["Content-Type"] = kind
         if auth:
