@@ -367,26 +367,68 @@ impl Held {
         }
     }
 
+    /// The socket `name` in this folder, opened as itself and never through a
+    /// link (`O_PATH | O_NOFOLLOW`), with its identity from that open: what is
+    /// done through [`Self::at_socket`] reaches that inode and no other,
+    /// whatever the name holds a moment later. A name that is no socket (a
+    /// link included) is `NotFound`.
+    #[cfg(target_os = "linux")]
+    #[allow(clippy::unnecessary_cast)]
+    fn socket_itself(&self, name: &str) -> io::Result<(OwnedFd, (u64, u64))> {
+        let fd = rustix::fs::openat(
+            &self.fd,
+            name,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(errno)?;
+        let stat = rustix::fs::fstat(&fd).map_err(errno)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::Socket {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{name} is not a socket"),
+            ));
+        }
+        Ok((fd, (stat.st_dev as u64, stat.st_ino as u64)))
+    }
+
+    /// The path that reaches the inode `fd` was opened on, and only it.
+    #[cfg(target_os = "linux")]
+    fn at_socket(fd: &OwnedFd) -> std::path::PathBuf {
+        use std::os::fd::AsRawFd;
+        std::path::PathBuf::from(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+    }
+
     /// Connects `socket` to the socket `name` in this folder, through the
-    /// handle: only a socket, never a link, and the same socket before and
-    /// after the connect. Its identity is returned; a name that is no socket
-    /// is `NotFound`, one that changed while it was connected `InvalidData`.
+    /// handle: only a socket, never a link. On Linux the connect goes to the
+    /// inode that was checked ([`Self::socket_itself`]); elsewhere (no
+    /// `O_PATH`: development machines only) it is checked before and after.
+    /// Its identity is returned; a name that is no socket is `NotFound`.
     pub(crate) fn connect(
         &self,
         socket: &std::os::unix::net::UnixDatagram,
         name: &str,
     ) -> io::Result<(u64, u64)> {
-        let Some(id) = self.socket_id(name)? else {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("{name} is not a socket"),
-            ));
-        };
-        socket.connect(self.join(name))?;
-        if self.socket_id(name)? != Some(id) {
-            return Err(invalid(format!("{name} changed while it was connected")));
+        #[cfg(target_os = "linux")]
+        {
+            let (fd, id) = self.socket_itself(name)?;
+            socket.connect(Self::at_socket(&fd))?;
+            Ok(id)
         }
-        Ok(id)
+        #[cfg(not(target_os = "linux"))]
+        {
+            let Some(id) = self.socket_id(name)? else {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("{name} is not a socket"),
+                ));
+            };
+            socket.connect(self.join(name))?;
+            if self.socket_id(name)? != Some(id) {
+                return Err(invalid(format!("{name} changed while it was connected")));
+            }
+            Ok(id)
+        }
     }
 
     /// Removes `name` only while it is still the socket `id` (a name a new
@@ -415,17 +457,22 @@ impl Held {
     }
 
     /// The socket `name`'s mode set, by the handle; `name` must be a socket.
+    /// On Linux the mode is set on the inode that was checked
+    /// ([`Self::socket_itself`]), never through a link put in its name since.
     pub(crate) fn chmod_socket(&self, name: &str, mode: u32) -> io::Result<()> {
-        if self.socket_id(name)?.is_none() {
-            return Err(invalid(format!("{name} is not a socket")));
+        let mode = Mode::from_bits_truncate(mode as _);
+        #[cfg(target_os = "linux")]
+        {
+            let (fd, _) = self.socket_itself(name)?;
+            rustix::fs::chmod(Self::at_socket(&fd), mode).map_err(errno)
         }
-        rustix::fs::chmodat(
-            &self.fd,
-            name,
-            Mode::from_bits_truncate(mode as _),
-            AtFlags::empty(),
-        )
-        .map_err(errno)
+        #[cfg(not(target_os = "linux"))]
+        {
+            if self.socket_id(name)?.is_none() {
+                return Err(invalid(format!("{name} is not a socket")));
+            }
+            rustix::fs::chmodat(&self.fd, name, mode, AtFlags::empty()).map_err(errno)
+        }
     }
 }
 
