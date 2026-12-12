@@ -50,11 +50,41 @@ impl DeviceClaim {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn acquire(config: &mpr121::Config) -> io::Result<Self> {
-        Self::at(Path::new(&format!(
-            "/run/lock/lamp-controls-mpr121-{}-{:02x}.lock",
+        let folder = claim_root(std::env::var_os("RUNTIME_DIRECTORY"));
+        folder_is_ours(&folder, rustix::process::geteuid().as_raw())?;
+        Self::at(&folder.join(format!(
+            "lamp-controls-mpr121-{}-{:02x}.lock",
             config.bus, config.address
         )))
     }
+}
+
+/// The folder the device claim is kept in: lamp-controls' own runtime folder
+/// (`RuntimeDirectory=lampos-controls`, lampos's, 0700, kept across a stop so
+/// `calibrate-touch` finds it), which systemd names in `RUNTIME_DIRECTORY`;
+/// else `/run/lampos-controls`. Never the world-writable `/run/lock`, where any
+/// local user could make the name first and keep the strip from starting.
+pub fn claim_root(set: Option<std::ffi::OsString>) -> std::path::PathBuf {
+    set.and_then(|set| {
+        std::env::split_paths(&set)
+            .next()
+            .filter(|first| first.is_absolute())
+    })
+    .unwrap_or_else(|| std::path::PathBuf::from("/run/lampos-controls"))
+}
+
+/// Whether `folder` is fit to keep the claim for the user `euid`: a folder
+/// (never a link), writable by no group or other, and that user's (or any
+/// such folder for root, which `calibrate-touch` may run as). Anything else
+/// is refused before a name in it is opened.
+pub fn folder_is_ours(folder: &Path, euid: u32) -> io::Result<()> {
+    let meta = fs::symlink_metadata(folder)?;
+    if !meta.file_type().is_dir() || meta.mode() & 0o022 != 0 || (meta.uid() != euid && euid != 0) {
+        return Err(io::Error::other(
+            "MPR121 claim folder is not lamp-controls' alone",
+        ));
+    }
+    Ok(())
 }
 
 /// Same nonblocking contract as [`crate::input::PinReader`], for an independently acquired
