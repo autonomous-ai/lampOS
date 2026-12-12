@@ -193,6 +193,7 @@ YESF=$KIT_HOME/KIT9784-YES-$HEX POSTS=$KIT_HOME/posts.txt
 RENEW_S=${RENEW_S:-240} RUN_CAP_MIN=${RUN_CAP_MIN:-90}
 PLAYAT=${PLAYAT_CMD:-$HOME/lamp-rows/v2/play-at.sh}
 AB=${AB:-} PAIRS=${PAIRS:-2} RUNPY=$HERE/run.py AB_POLL_S=2
+[[ -n ${AB_DRILL:-} && -z $AB ]] && { echo "REFUSED: AB_DRILL=1 drills an A/B arm's dead-man: it needs AB=1 and AB_ARM"; exit 64; }
 [[ -z $AB || $AB == 1 ]] || { echo "REFUSED: AB=$AB: only 1 or unset"; exit 64; }
 if [[ -n $AB ]]; then
   [[ $PAIRS =~ ^[1-4]$ ]] || { echo "REFUSED: PAIRS=$PAIRS: 1..4"; exit 64; }
@@ -209,6 +210,11 @@ if [[ -n $AB ]]; then
   [[ $AB_HEAD =~ ^[0-9a-f]{40}$ && $ART_PIN =~ ^[0-9a-f]{64}$ && $AB_RUN =~ ^[0-9]+$ && $AB_ART_ID =~ ^[0-9]+$ ]] || { echo "REFUSED: AB_HEAD/ART_PIN/AB_RUN/AB_ART_ID not pinned"; exit 64; }
   RUN_CAP_MIN=${RUN_CAP_MIN_AB:-$((PAIRS * 2 * 42 + 15))}   # a block took 35 min on Jade (8 Dec 15:14-15:49)
   DM_MIN=$((RUN_CAP_MIN + 15))   # the dead-man: 15 min after the renewer's cap stops the run
+  # AB_DRILL=1 (the PM's c7640046044: a safety timer counts only after its exact line has fired once on the lamp): stage
+  # as a run would, with the dead-man's own line set DRILL_MIN (2) min ahead, run no block, and wait for it to put the
+  # lamp back by itself. finish's put-back then runs as always (safe twice) and checks everything is as found.
+  [[ -n ${AB_DRILL:-} ]] && { DM_MIN=${DRILL_MIN:-2}; [[ $DM_MIN =~ ^[1-5]$ ]] || { echo "REFUSED: DRILL_MIN is 1 to 5, not '$DM_MIN'"; exit 64; }
+    DRILL_POLL_S=${DRILL_POLL_S:-10}; [[ $DRILL_POLL_S =~ ^[0-9]{1,2}$ ]] || { echo "REFUSED: DRILL_POLL_S is 0 to 99, not '$DRILL_POLL_S'"; exit 64; }; }
 fi
 volcmd() { if [[ $1 == set ]]; then echo "set volume output volume $2 without output muted"; else echo 'output volume of (get volume settings)'; fi; }
 if [[ $LSPEAKER == - ]]; then SPK="this Mac"
@@ -299,6 +305,10 @@ read_sh() { local l u k; echo '# ee9784-ab read'
     for k in "$@"; do k=${k%%=*}; echo "v=\$(tr '\\0' '\\n' </proc/\$p/environ 2>/dev/null | grep '^$k=' | tail -n 1); l=\"\$l \${v:-$k=unset}\""; done
     echo 'echo "$l"'; done
   echo 'echo AB-READ'; }
+# drill (read only): whether the dead-man has fired: $SD there or not, its timer's state, and the dead-man's put-back
+# lines in loans.txt (counted before and after, so an older line is not taken for this one).
+drill_sh() { echo '# ee9784-ab drill'; echo "test -e $SD && echo DRILL-SD-THERE"; echo "echo \"DRILL-TIMER \$(systemctl is-active $DMU.timer)\""
+  echo "echo \"DRILL-LINES \$(grep -c 'put back (dead-man)' /home/$LAMP_USER/loans.txt 2>/dev/null)\""; echo 'echo DRILL-READ'; }
 abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == AB-READ ]] && sed '$d' <<<"$x"; }
 # stage: the dead-man first, then lamp-update held (--apply off: the build stays for every block), then each unit's
 # arm-B drop-in made in $SD/dropins (not yet in /run): a staged binary as cp -as of its current + the artifact's file
@@ -447,7 +457,7 @@ finish() { local pb= x
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
-post START "$WHAT, about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50) min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
+post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fires at $DM_MIN min, no block), about $((DM_MIN + 3))" || echo "about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50)") min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
@@ -455,6 +465,24 @@ post START "$WHAT, about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50) 
 RENEWER=$!
 rc_res() { case $1 in 2) echo "VOID: run.py rc 2 (EARSHOT-FAIL: the lamp did not hear this Mac)";; 3) echo "VOID: run.py rc 3 (a reminder or timer due within 60 min)";;
   5) echo "VOID: run.py rc 5 (PLAY-FAIL: a line did not play on the lamp's Mac)";; 4) echo "VOID: run.py rc 4 (not quiet for 40 min)";; *) echo "${RES:-VOID: run.py rc $1}";; esac; }
+if [[ -n $AB && -n ${AB_DRILL:-} ]]; then   # ---- AB_DRILL=1: the dead-man fires for real, no block runs
+  n0=$(drill_sh | q 'sudo -n bash -s' 2>&1 | sed -n 's/^DRILL-LINES \([0-9]*\)$/\1/p'); n0=${n0:-0}
+  ab_stage || exit 1; t0=$(date +%T); log "drill: staged at $t0, the dead-man set $DM_MIN min ahead; no block runs"
+  # (an if, not ?: : bash evaluates both arms, and an arithmetic error would leave this branch for the run below)
+  dp=$DRILL_POLL_S; tries=3; if [[ $dp != 0 ]]; then tries=$(( (DM_MIN * 60 + 120) / dp )); fi
+  x=; for ((i = 0; i < tries; i++)); do
+    [[ -n $STOPREQ ]] && exit 1
+    x=$(drill_sh | q 'sudo -n bash -s' 2>&1)
+    [[ $x == *DRILL-READ* && $x != *DRILL-SD-THERE* && $x != *"DRILL-TIMER active"* && $x == *"DRILL-LINES $((n0 + 1))"* ]] && break
+    x=; sleep "$dp"; done
+  log "drill: $(tr '\n' ';' <<<"${x:-$(drill_sh | q 'sudo -n bash -s' 2>&1)}")"
+  if [[ -n $x ]]; then ab_wait A drill && RES="DONE: DRILL the dead-man fired by itself (staged $t0, $DM_MIN min) and put the lamp back: $AB_UNITS as found" \
+      || RES="VOID: DRILL the dead-man fired, but the units are not as found: $AB_MISS"
+  else RES="VOID: DRILL the dead-man did not put the lamp back within $DM_MIN min + 2 min (staged $t0)"; fi
+  exit 0
+fi
+# A drill never reaches a run, whatever went wrong above (an error inside the branch leaves it): finish puts back.
+[[ -n ${AB_DRILL:-} ]] && { RES="${RES:-VOID: DRILL left its branch with no verdict}"; exit 1; }
 if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.py block; the put-back is finish's
   ab_stage || exit 1
   B_SW="+ #$AB_PR ${AB_HEAD:0:10}: $(printf '%s; ' "${AB_B[@]}" | sed 's/ [0-9a-f]\{64\}/ artifact binary/g; s/; $//')"

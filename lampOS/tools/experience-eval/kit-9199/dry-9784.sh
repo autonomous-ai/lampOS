@@ -276,6 +276,15 @@ check ab-core10285-all-scenes-no-switch 'has "GUARD ab-base: installed build 198
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
 WBUILD=19326 world abc85r lamp-b028; ARM=core10285 abart abc85r lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-core10285-on-19326-refused 'has "GUARD ab-base: installed build 19326, arm B (#10285) is built on build 19817.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# AB_DRILL=1 (the PM's c7640046044): the dead-man's own line at 2 min, no block; it fires (the stub) and the put-back checks.
+WBUILD=19817 world abdr lamp-b028; ARM=core10285 abart abdr lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
+check ab-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"' 'grep -q -- "--on-active=2min" "$W/stage-body.txt"' \
+  '! grep -q "run.py --label" "$O/log.txt"' 'has "DRILL only (the dead-man fires at 2 min, no block)"'
+WBUILD=19817 world abdn lamp-b028; touch "$W/drill-nofire"; ARM=core10285 abart abdn lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028
+check ab-drill-no-fire-void 'has "RESULT: VOID: DRILL the dead-man did not put the lamp back"' 'has "put-back OK"' \
+  '[[ $(grep -c "^# ee9784-ab drill" "$W"/ab-drill.sh 2>/dev/null) -ge 1 ]]' '! has "division by"'
+WBUILD=19817 world abdp lamp-b028; ARM=core10285 abart abdp lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=x kab lamp-b028
+check ab-drill-bad-poll-refused 'has "REFUSED: DRILL_POLL_S is 0 to 99"' '[[ ! -e $W/stage-body.txt ]]'
 # goal2b (10 Dec): goal2 + #10049 on 18765, the scene-D timer row; same switches, SCENES=D only.
 WBUILD=18765 world abg2t lamp-b028; ARM=goal2b abart abg2t lamp-voice; ARM=goal2b ABB= DRY_HOUR=23 kab lamp-b028 SCENES=D; O=$(outd)
 check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765, arm B (#9784) is built on build 18765.s source: the two must match -> pass"' \
