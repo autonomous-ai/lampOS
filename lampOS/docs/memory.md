@@ -5965,7 +5965,8 @@ second route's worker alone, whose face cache feeds the desk.
 
 - **Picked in code, not by the model** (`remember::reopen::pick`). When a
   session note is opened, the voice asks the person's own kept list
-  (`{"op":"kept","person":"p-…","max_bytes":2048}`: their `p-` scope, never
+  (`{"op":"kept","person":"p-…","max_bytes":1024}`, its answer read up to
+  `reopen::ANSWER_MOST`, as the memory counts only the texts' bytes: their `p-` scope, never
   the room's, never a rule, which lives in its `r-` scope) and takes the
   newest thing kept within 14 days, but not in the last 30 min (kept in this
   talk: "remember X", then anything, never hears X offered), that was not
@@ -5975,7 +5976,8 @@ second route's worker alone, whose face cache feeds the desk.
   Monday" or "Owe Sam $40" is never offered), holds no secret, a code or
   PIN (`remember::secret_line`; "Garage door code is 4471" is never
   offered), nor a health word those lists leave out (blood, scan, MRI,
-  biopsy, X-ray, ultrasound, vaccine, checkup, physio, pharmacy, dental,
+  biopsy, X-ray (written apart or hyphenated too), ultrasound, vaccine,
+  checkup or check-up, physio, pharmacy, dental, "X-quang", "vắc xin",
   "xét nghiệm", "siêu âm", "tái khám", "tiêm": "My blood test is Thursday"
   is never offered; the memory's own lists are unchanged, as they decide
   what its nightly pass keeps and what a turn is told), and shares no word with a
@@ -6015,7 +6017,10 @@ second route's worker alone, whose face cache feeds the desk.
   from a copy taken under its lock (`Ledger::snapshot`): the write holds no
   lock a note waits on, and a copy older than the one last written is never
   written over it. A restart keeps them. Rows older than a day are dropped on the next
-  write. The
+  write. An offer is recorded as the note holding it is told: when the
+  worker replaces that note on a retry, the new note offers nothing for
+  30 min and that thing not for 24 h, though the model may never have
+  seen it. The
   journal says `one kept thing offered to bring back (LAMP_MEMORY_REOPEN)`,
   with no id or words.
 - **A boundary.** "Don't mention my work anymore" is a rule, `keep_rule` with
@@ -6039,8 +6044,12 @@ second route's worker alone, whose face cache feeds the desk.
   anymore", "Stop mentioning my sister" or "Avoid bringing up my sister",
   fences its other words (here "sister") as a boundary's subject. A
   boundary or such a rule whose subject has no word to match ("my ex",
-  "her": under three letters or a small word) closes every offer while it
-  stands, failing closed. The match is by shared words only: a pronoun
+  "her": under three letters or a small word), or that holds a word of one
+  or two letters that is not a small word ("Do not bring up my ex at
+  dinner", "my ex Tom", "my ex-husband": "ex", which the match cannot
+  see), or a plain rule naming its subject by "her", "him", "them" or "it"
+  ("Don't bring her up at dinner"), closes every offer while it stands,
+  failing closed. The match is by shared words only: a pronoun
   ("She is coming over" under "my sister"), another form of a word
   ("moving" for "move") or another word ("my job" for "work") is not fenced
   in code; the note's `BOUNDARY_RULE` is the only guard there. English only; a rule in other words is held by the note's words to the model

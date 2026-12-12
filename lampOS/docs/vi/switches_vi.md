@@ -881,12 +881,15 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
   Chỉ so theo từ chung: đại từ ("she" thay cho "my sister"), dạng khác của từ
   hay từ khác nghĩa gần thì mã không chặn, chỉ còn `BOUNDARY_RULE` trong ghi
   chú. Giới hạn mà chủ đề không có từ nào so được ("my ex", "her") thì
-  chặn mọi lần đưa khi nó còn đó. Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
+  chặn mọi lần đưa khi nó còn đó; cũng vậy khi chủ đề có một từ một hay hai
+  chữ không phải từ nhỏ ("Do not bring up my ex at dinner": "ex"), hay luật
+  thường gọi chủ đề bằng đại từ "her", "him", "them", "it" ("Don't bring her
+  up at dinner"). Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
 
 Tắt thì ghi chú, các yêu cầu và khai báo của `keep_rule` giữ y như trước.
 Chưa đo trên đèn: hàng ROW trong #9508 (đếm lần đưa, 0 lặp trong 24 giờ, 0 lần
-đưa điều dưới giới hạn, 0 lần đưa khi có mặt thứ hai hay cho khách) phải có
-trước khi train. Chi tiết: [danh mục tiếng Anh](../switches.md),
+đưa điều dưới giới hạn, 0 lần đưa khi có mặt thứ hai hay cho khách) cùng ngưỡng
+độ trễ của ROW bộ nhớ (HEARD p90 ON-OFF ≤ +700 ms) phải có trước khi train. Chi tiết: [danh mục tiếng Anh](../switches.md),
 [memory.md](../memory.md).
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)

@@ -8870,7 +8870,12 @@ impl DaysClient {
             return None;
         }
         let left = until.checked_duration_since(Instant::now())?;
-        let answer = bounded_exchange(&self.socket, &reopen::request(person), left)?;
+        let answer = bounded_exchange_up_to(
+            &self.socket,
+            &reopen::request(person),
+            left,
+            reopen::ANSWER_MOST,
+        )?;
         reopen::pick(&answer, person, boundaries, &reopen::ledger(), unix_ms())
     }
 
@@ -9047,6 +9052,12 @@ fn reopen_boundaries(
                 let no = !says_no(&rule.text).is_empty()
                     || words.iter().any(|word| STOP_DOING.contains(&word.as_str()));
                 (no && words.iter().any(|word| BRING_UP.contains(&word.as_str()))).then(|| {
+                    // A short word content_words drops may be its subject
+                    // ("Do not bring up my ex at dinner"): no subject, so
+                    // `reopen::pick` fails closed (pre-review P2-2, #9627).
+                    if short_subject_word(&rule.text, true) {
+                        return String::new();
+                    }
                     words
                         .into_iter()
                         .filter(|word| {
@@ -9088,9 +9099,42 @@ const STOP_DOING: &[&str] = &["stop", "avoid", "quit"];
 // ponytail: English words only, as `says_no`; a rule in other words is
 // fenced by the note's words to the model alone, as before.
 const NOT_A_SUBJECT: &[&str] = &[
-    "bring", "mention", "raise", "talk", "talking", "discus", "unless", "ask", "anymore", "again",
-    "ever", "yourself",
+    "bring", "mention", "raise", "talk", "talking", "discus", "unless", "unles", "ask", "anymore",
+    "again", "ever", "yourself",
 ];
+
+/// Whether `text` holds a word of one or two letters or digits that is not
+/// a [`SMALL_WORDS`] word ("ex", "Jo", "TV"): [`content_words`] drops it, so
+/// a boundary naming it fences nothing by it (#9508, `reopen::pick` fails
+/// closed then). With `pronouns`, for a plain rule's own words, an object
+/// pronoun too ("Don't bring her up at dinner"): a subject named so is
+/// matched by nothing.
+fn short_subject_word(text: &str, pronouns: bool) -> bool {
+    text.to_lowercase()
+        .replace('\u{2019}', "'")
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|word| word.trim_matches('\''))
+        .map(|word| word.strip_suffix("'s").unwrap_or(word))
+        .any(|word| {
+            ((1..=2).contains(&word.chars().count())
+                && !SMALL_WORDS.contains(&word)
+                && !SHORT_FUNCTION_WORDS.contains(&word))
+                || (pronouns && SUBJECT_PRONOUNS.contains(&word))
+        })
+}
+
+/// Short words a rule says that name no subject and [`SMALL_WORDS`] lacks
+/// ("Do not bring up work, as I said", "by", "if"): never a short subject
+/// ([`short_subject_word`]). Kept apart, as [`SMALL_WORDS`] serves every
+/// [`content_words`] reader.
+const SHORT_FUNCTION_WORDS: &[&str] = &["as", "by", "if", "oh", "vs"];
+
+/// The object pronouns a plain "do not bring up" rule may name its subject
+/// by ([`short_subject_word`]). "they" and "their" are not among them: "Do
+/// not bring up their work unless they ask" still fences "work".
+// ponytail: a possessive "her" ("Don't bring up her job") closes offers
+// too, the safe side.
+const SUBJECT_PRONOUNS: &[&str] = &["her", "him", "them", "it"];
 
 /// `candidate` offered to `person` as a note is told (#9508): recorded so
 /// it is not offered again within a day, and its words for the note; none
@@ -13884,15 +13928,14 @@ fn secret_number(text: &str) -> (bool, usize) {
     (digits_in_all >= 8, outside_clock)
 }
 
-/// Whether `text` names health, medicine or money, as the memory's
-/// `nightly::private` reads it: a currency sign, or a word of
-/// [`PRIVATE_WORDS`], [`PRIVATE_PREFIXES`] or [`PRIVATE_VI`].
 /// Health words [`private_line`] leaves out ("my blood test is Thursday",
 /// "the MRI scan"), held only by what is said unasked
-/// ([`unasked_private_line`]). Folded and split as [`private_line`] does;
-/// prefixes, as [`PRIVATE_PREFIXES`].
+/// ([`unasked_private_line`]): word prefixes, folded and split as
+/// [`private_line`] does, as [`PRIVATE_PREFIXES`] are.
 // ponytail: a few English and Vietnamese words, not an understanding; a
-// health thing said any other way still passes. Widen if rows show one.
+// health thing said any other way still passes, and a prefix holds back
+// a few unrelated words too ("Scandinavia", "Bloodhound", "Mrinal"), the
+// safe side for an offer nobody asked for. Widen if rows show one.
 const UNASKED_HEALTH_PREFIXES: &[&str] = &[
     "blood",
     "scan",
@@ -13906,13 +13949,27 @@ const UNASKED_HEALTH_PREFIXES: &[&str] = &[
     "pharmac",
     "dental",
 ];
-const UNASKED_HEALTH_VI: &[&str] = &["xét nghiệm", "siêu âm", "tái khám", "tiêm"];
+
+/// Health phrases [`private_line`] leaves out, matched as whole words in
+/// the folded line, as [`PRIVATE_VI`] is: a word written apart or with a
+/// hyphen ("X-ray", "check-up", "X-quang") splits into two.
+const UNASKED_HEALTH_PHRASES: &[&str] = &[
+    "x ray",
+    "check up",
+    "x quang",
+    "vắc xin",
+    "xét nghiệm",
+    "siêu âm",
+    "tái khám",
+    "tiêm",
+];
 
 /// Whether a line must never be said unasked (`LAMP_MEMORY_REOPEN`'s offer,
 /// #9508): health, medicine or money ([`private_line`], the memory's own
 /// lists), a secret ([`secret_line`]), or a health word those lists leave
-/// out ([`UNASKED_HEALTH_PREFIXES`]). The memory's lists stay as they are:
-/// they decide what its nightly pass keeps and what a turn is told.
+/// out ([`UNASKED_HEALTH_PREFIXES`], [`UNASKED_HEALTH_PHRASES`]). The
+/// memory's lists stay as they are: they decide what its nightly pass keeps
+/// and what a turn is told.
 pub(crate) fn unasked_private_line(text: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if private_line(text) || secret_line(text) {
@@ -13927,12 +13984,15 @@ pub(crate) fn unasked_private_line(text: &str) -> bool {
     words
         .iter()
         .any(|word| UNASKED_HEALTH_PREFIXES.iter().any(|p| word.starts_with(p)))
-        || UNASKED_HEALTH_VI.iter().any(|phrase| {
+        || UNASKED_HEALTH_PHRASES.iter().any(|phrase| {
             let phrase: String = phrase.nfc().collect();
             joined.contains(&format!(" {phrase} "))
         })
 }
 
+/// Whether `text` names health, medicine or money, as the memory's
+/// `nightly::private` reads it: a currency sign, or a word of
+/// [`PRIVATE_WORDS`], [`PRIVATE_PREFIXES`] or [`PRIVATE_VI`].
 fn private_line(text: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if text
@@ -30349,6 +30409,37 @@ mod tests {
                 "{rule}"
             );
         }
+        // Short function words, "they" and "their" name no subject: the rule
+        // fences its word, and a thing not under it is still offered.
+        for rule in [
+            "Do not bring up their work unless they ask.",
+            "Do not bring up work at all.",
+            "Do not bring up work, as I said.",
+            "Do not bring up work if I ask.",
+        ] {
+            let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+                {"id":9,"at_unix_ms":6,"text":rule}
+            ]}))
+            .unwrap();
+            let fenced = reopen_boundaries(&[], Some(theirs.as_slice()));
+            assert_eq!(fenced, vec!["work".to_owned()], "{rule}");
+            let cello = json!({"ok":true,"entries":[
+                {"id":27,"at_unix_ms":unix_ms() - 2 * 3_600_000,"text":"Learning the cello"},
+                {"id":28,"at_unix_ms":unix_ms() - 3_600_000,"text":"Big presentation at work on Friday"}
+            ]});
+            assert_eq!(
+                reopen::pick(
+                    &cello,
+                    REOPEN_OWNER,
+                    &fenced,
+                    &reopen::Ledger::default(),
+                    unix_ms()
+                )
+                .map(|offer| offer.id),
+                Some(27),
+                "{rule}"
+            );
+        }
         // "Stop" with nothing about bringing up fences nothing.
         let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
             {"id":7,"at_unix_ms":4,"text":"Stop the music at ten."}
@@ -30359,10 +30450,27 @@ mod tests {
         // to match, and the offer then closes (`reopen::pick` fails closed,
         // P2-B on #9627).
         let kept_lately = json!({"ok":true,"entries":[
-            {"id":23,"at_unix_ms":unix_ms() - 3_600_000,"text":"Ran into my ex at the market"},
-            {"id":24,"at_unix_ms":unix_ms() - 1_800_000,"text":"Lunch with Jo on Friday"}
+            {"id":23,"at_unix_ms":unix_ms() - 4 * 3_600_000,"text":"Ran into my ex at the market"},
+            {"id":24,"at_unix_ms":unix_ms() - 3 * 3_600_000,"text":"Lunch with Jo on Friday"},
+            {"id":25,"at_unix_ms":unix_ms() - 2 * 3_600_000,"text":"Her birthday is Friday"},
+            {"id":26,"at_unix_ms":unix_ms() - 3_600_000,"text":"My ex texted"}
         ]});
-        for rule in ["Don't bring up my ex.", "Don't mention Jo."] {
+        for rule in [
+            "Don't bring up my ex.",
+            "Don't mention Jo.",
+            "Do not bring up my ex at dinner.",
+            "Don't bring up my ex in conversation.",
+            // The Reviewer-lead's HOLD at 78526f5446: a short or pronoun
+            // subject beside a longer word.
+            "Don't bring up my ex or the divorce.",
+            "Don't bring up my ex, it hurts.",
+            "Don't mention Jo, seriously.",
+            "Don't bring her up at dinner.",
+            "Stop mentioning my ex to guests.",
+            "Don't mention my ex at dinner.",
+            "Never talk about Jo.",
+            "Don't mention my ex's family.",
+        ] {
             let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
                 {"id":8,"at_unix_ms":5,"text":rule}
             ]}))
@@ -30505,7 +30613,7 @@ mod tests {
                 &format!("kept {REOPEN_OWNER}"),
             ]
         );
-        assert_eq!(requests[4]["max_bytes"], 2_048);
+        assert_eq!(requests[4]["max_bytes"], 1_024);
         reopen::set_on_for_test(false);
         reopen::set_alone_for_test(None);
         drop(client);

@@ -48,9 +48,19 @@ pub const RECENT_MS: u64 = 14 * 24 * HOUR_MS;
 // ponytail: a fixed window, not the conversation's own end; a talk past
 // 30 min may get a second offer. Tie it to the thread's end if rows show it.
 pub const CONVERSATION_MS: u64 = HOUR_MS / 2;
-/// The kept list's newest bytes of text asked: enough for the recent ones,
-/// and its answer within the voice's 8 KB answer bound.
-const READ_BYTES: u64 = 2_048;
+/// The kept list's newest bytes of text asked: enough for the recent ones.
+/// The memory counts only the texts' bytes, so the answer is read up to
+/// [`ANSWER_MOST`], never the voice's 8 KB answer bound (short entries,
+/// each with its `on` and the rest, pass that well before these bytes).
+const READ_BYTES: u64 = 1_024;
+/// One kept entry's most bytes in the memory's answer, its text left out:
+/// the largest id and times, `on`, `last_said_unix_ms`, `said_by` and a
+/// comma (`tests::the_worst_kept_answer_fits_its_bound`).
+const ENTRY_MOST: usize = 160;
+/// The kept answer's bound: as many entries as text bytes (a kept text is
+/// never empty), each at [`ENTRY_MOST`], every text byte escaped twice
+/// over, and the answer's own few bytes.
+pub const ANSWER_MOST: usize = READ_BYTES as usize * (ENTRY_MOST + 2) + 64;
 
 #[cfg(test)]
 thread_local! {
@@ -282,7 +292,14 @@ pub fn pick(
     // nothing rather than fail open (the Reviewer-lead's P2-B on #9627).
     // ponytail: closes every offer while such a rule stands; match short
     // words too if rows show it costs real offers.
-    if subjects.iter().any(Vec::is_empty) {
+    // So too a subject with a short word content_words drops but that may
+    // be all it names ("my ex at dinner", "my ex Tom": "ex"; the
+    // pre-review's P2-2 on #9627).
+    if subjects.iter().any(Vec::is_empty)
+        || boundaries
+            .iter()
+            .any(|subject| super::short_subject_word(subject, false))
+    {
         return None;
     }
     let fenced: Vec<String> = subjects.into_iter().flatten().collect();
@@ -449,7 +466,18 @@ mod tests {
             (15, NOW - 2 * HOUR_MS, "Learning the cello"),
             (16, NOW - HOUR_MS, "Ran into my ex at the market"),
         ]);
-        for subject in ["my ex", "ex", "her", "Jo", ""] {
+        for subject in [
+            "my ex",
+            "ex",
+            "her",
+            "Jo",
+            "",
+            "my ex Tom",
+            "my ex at dinner",
+            "my ex-husband",
+            "my ex Sam",
+            "my ex and the divorce",
+        ] {
             let fenced = [subject.to_owned()];
             assert_eq!(
                 pick(&answer, OWNER, &fenced, &Ledger::default(), NOW),
@@ -488,7 +516,18 @@ mod tests {
         ]);
         let picked = pick(&answer, OWNER, &[], &Ledger::default(), NOW).unwrap();
         assert_eq!(picked.id, 17);
-        for health in ["The MRI scan is on Monday", "Lịch xét nghiệm máu thứ năm"] {
+        for health in [
+            "The MRI scan is on Monday",
+            "Lịch xét nghiệm máu thứ năm",
+            "X-ray on Monday",
+            "Get an x-ray Friday",
+            "Check-up next week",
+            "My X-ray is on Tuesday",
+            "Check-up on Friday",
+            "Annual check up Tuesday",
+            "Đi chụp X-quang thứ hai",
+            "Vắc xin cho bé",
+        ] {
             let only = kept(&[(19, NOW - HOUR_MS, health)]);
             assert_eq!(
                 pick(&only, OWNER, &[], &Ledger::default(), NOW),
@@ -510,6 +549,34 @@ mod tests {
             pick(&answer, OWNER, &[], &Ledger::default(), NOW).map(|c| c.id),
             Some(20)
         );
+    }
+
+    /// #9508, the pre-review of #9627 at 78526f5446: the memory counts only
+    /// the texts' bytes, so the kept answer is read up to [`ANSWER_MOST`]:
+    /// as many one-byte entries as [`READ_BYTES`], each with every field,
+    /// fit.
+    #[test]
+    fn the_worst_kept_answer_fits_its_bound() {
+        let entry = json!({
+            "id": i64::MAX,
+            "at_unix_ms": i64::MAX,
+            "text": "",
+            "on": "2026-12-13",
+            "last_said_unix_ms": i64::MAX,
+            "said_by": lamp_msgs::known::GUEST_SPEAKER,
+        });
+        // With its comma.
+        assert!(entry.to_string().len() < ENTRY_MOST, "{entry}");
+        let mut worst = entry.clone();
+        worst["text"] = json!("\"");
+        let entries = vec![worst; READ_BYTES as usize];
+        let answer = json!({"ok":true,"entries":entries}).to_string();
+        assert!(
+            answer.len() <= ANSWER_MOST,
+            "{} > {ANSWER_MOST}",
+            answer.len()
+        );
+        assert!(answer.len() > 8_192);
     }
 
     /// #9508, the pre-review of #9627: a kept secret, a code or PIN, is
