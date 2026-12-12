@@ -79,7 +79,7 @@
 /run/lampos-setup-keys	own	a folder
 /run/lampos-setup-keys/keys.sock	keep	a root helper's socket (keys setup)
 /run/lampos-setup-keys/restart-owed	own	one program's own (the keys helper's mark; the PM, Queue c7643304063)
-/run/lampos-setup-recover/on	move	setup (setup writes it, cloud reads it; the PM, Queue c7643304063)
+/run/lampos-setup-recover/on	keep	a root helper's mark (setup recovery; the PM's ruling on the Queue)
 /run/lampos-setup-recover/told	own	one program's own
 /run/lampos-setup-wifi	own	a folder
 /run/lampos-setup-wifi/wifi.sock	keep	a root helper's socket (Wi-Fi setup)
