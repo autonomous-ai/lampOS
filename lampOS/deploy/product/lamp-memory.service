@@ -56,6 +56,8 @@ Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
 # LAMP_MEMORY_CORRECTION_PULL: a found line's later change ("Saturday instead") joins a known person's search and
 # recall, just before it (#9813). Its why and rules are its row in docs/switches.md; the voice passes nothing.
 Environment=LAMP_MEMORY_CORRECTION_PULL=on
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s

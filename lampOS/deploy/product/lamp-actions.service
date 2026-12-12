@@ -52,6 +52,8 @@ Environment=LAMP_VOLUME_KEPT=on
 # The same line in lamp-voice, lamp-skills and lamp-actions; played on lamp-4ace on 6963 (#2793). Installing
 # the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.
 Environment=LAMP_REQUESTED_AUDIO=on
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/actions/current/lamp-actions --dir /run/lampos-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=2s
