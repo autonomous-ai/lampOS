@@ -35,8 +35,10 @@ not a fresh hash computed from whatever happens to be at that path. The
 reader checks the regular executable file and hash, then invokes the
 collector under a six-second KILL timeout. It accepts the fixed numeric
 success object and exit 0 together, with age below 500000 microseconds and
-observation span at most 2000000 microseconds. Every other outcome is exit 3
-and `VOICE-INPUT-INCOMPLETE`; collector stderr is not exposed.
+observation span at most 2000000 microseconds. A handled refusal is exit 3
+and `VOICE-INPUT-INCOMPLETE`; collector stderr is not exposed. Missing output
+or any nonzero exit, including an outer timeout or missing utility, is
+incomplete evidence.
 
 The complete wrapper, including hashing and parsing, needs an outer bound:
 
