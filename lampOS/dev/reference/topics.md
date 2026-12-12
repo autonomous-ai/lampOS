@@ -2000,7 +2000,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/privacy`](#topic-voice-privacy) | `lamp_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
 | [`voice/progress`](#topic-voice-progress) | `lamp_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold |
 | [`voice/remarked`](#topic-voice-remarked) | `lamp_msgs/VoiceRemarked` | event | as it happens | not seen on the lamp read | A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). |
-| [`voice/reply_stopped`](#topic-voice-reply_stopped) | `lamp_msgs/VoiceReplyStopped` | event | as it happens | not seen on the lamp read | A reply the person stopped within 3 s of its first sound, by reason (`touch`, `button`, `talk_over`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted") |
+| [`voice/reply_stopped`](#topic-voice-reply_stopped) | `lamp_msgs/VoiceReplyStopped` | event | as it happens | not seen on the lamp read | A reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted") |
 | [`voice/said`](#topic-voice-said) | `lamp_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/sound`](#topic-voice-sound) | `lamp_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `lamp_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
@@ -2654,13 +2654,13 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceReplyStopped` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A reply the person stopped within 3 s of its first sound, by reason (`touch`, `button`, `talk_over`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted")
+A reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted")
 
 Fields of `VoiceReplyStopped` (`crates/msgs/src/reports.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `reason` | one of `touch`, `button`, `talk_over`, `stop_word`, `mute` | — | — |
+| `reason` | one of `touch`, `button`, `stop_word`, `mute` | — | — |
 
 Example values (made up from the type, not from a lamp):
 

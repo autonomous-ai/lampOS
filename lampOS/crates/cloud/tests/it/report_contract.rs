@@ -330,12 +330,12 @@ fn the_skills_field_is_added_under_schema_one_and_left_out_when_unread() {
 
 /// Stops, counted (#9697): an added field under `lamp-report/1`, on every
 /// health report with the person's yes; its day only once one is over,
-/// with all five reasons, 0 or not.
+/// with every reason, 0 or not.
 #[test]
 fn the_stops_field_is_added_under_schema_one_with_every_reason() {
     use lamp_msgs::StopReason;
     let mut reports = Reports::open(places("stops"));
-    reports.reply_stopped(1_792_382_400, 0, true, StopReason::TalkOver);
+    reports.reply_stopped(1_792_382_400, 0, true, StopReason::StopWord);
     reports
         .health(1_792_382_400, None, &Seen::default())
         .unwrap();
@@ -352,7 +352,7 @@ fn the_stops_field_is_added_under_schema_one_with_every_reason() {
     assert_eq!(
         health["stops"]["day"],
         json!({"date": "2026-10-19", "stopped": {
-            "touch": 0, "button": 0, "talk_over": 1, "stop_word": 0, "mute": 0}})
+            "touch": 0, "button": 0, "stop_word": 1, "mute": 0}})
     );
     // A clock not set counts nothing.
     let mut unset = Reports::open(places("stops-clock"));

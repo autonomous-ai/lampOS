@@ -279,7 +279,7 @@ export declare const topics: {
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). */
   readonly voice_remarked: Topic<"voice/remarked", VoiceRemarked>;
-  /** A reply the person stopped within 3 s of its first sound, by reason (`touch`, `button`, `talk_over`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted") */
+  /** A reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted") */
   readonly voice_reply_stopped: Topic<"voice/reply_stopped", VoiceReplyStopped>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
@@ -968,8 +968,8 @@ export type StoodUp = { sitting_s: number; side?: Side | null };
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `lamp-name`'s fourth model, `stop.onnx`, on the numbers it already makes for the name. */
 export type StopHeard = { score: number; ago_ms: number };
 
-/** Why a person stopped the lamp's reply (`voice/reply_stopped`): the stop counts' five reasons, nothing else. */
-export type StopReason = "touch" | "button" | "talk_over" | "stop_word" | "mute";
+/** Why a person stopped the lamp's reply (`voice/reply_stopped`): the stop counts' reasons, nothing else. */
+export type StopReason = "touch" | "button" | "stop_word" | "mute";
 
 /** A sound that rose suddenly out of the room's quiet (`ears/sudden`): a knock, a clap, something dropped, a door, or a voice beginning close by. */
 export type SuddenSound = { peak_db: number; floor_db: number; loud_ms: number; short: boolean; ago_ms: number };
@@ -1065,7 +1065,7 @@ export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceT
 /** A line the voice held as a remark about the lamp in a busy room (`voice/remarked`, #4175, `LAMP_REMARK_ABOUT_IT`): "That lamp is cute." said between two people. */
 export type VoiceRemarked = { request: number };
 
-/** A reply the person stopped within 3 s of its first sound (`voice/reply_stopped`, #9697): the sign of a reply nobody wanted that carries no words. */
+/** A reply the person stopped within 3 s of its answer's first sound (`voice/reply_stopped`, #9697): the sign of a reply nobody wanted that carries no words. */
 export type VoiceReplyStopped = { reason: StopReason };
 
 /** An actual committed playout interval belonging to exactly one generation of a resumable Voice turn. */

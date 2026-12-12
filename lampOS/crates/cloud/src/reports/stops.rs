@@ -1,7 +1,7 @@
 //! Stops, counted, in the health report (`docs/cloud.md`, "Stops,
 //! counted"; #9697, the PM, 12 Dec 08:05): by the lamp's local day, how
-//! many of the lamp's replies a person stopped within 3 s of their first
-//! sound, by [`StopReason`]: the one sign of a reply nobody wanted that
+//! many of the lamp's replies a person stopped within 3 s of their
+//! answer's first sound, by [`StopReason`]: the one sign of a reply nobody wanted that
 //! carries no words. An added field under `lamp-report/1`, `stops`:
 //! counts and reasons only, one row a day, nothing per reply and no time
 //! finer than the day.
@@ -35,7 +35,6 @@ fn key(reason: StopReason) -> &'static str {
     match reason {
         StopReason::Touch => "touch",
         StopReason::Button => "button",
-        StopReason::TalkOver => "talk_over",
         StopReason::StopWord => "stop_word",
         StopReason::Mute => "mute",
     }
@@ -142,8 +141,8 @@ mod tests {
     #[test]
     fn a_day_goes_once_over_with_every_reason_until_its_ack() {
         let mut days = Days::default();
-        days.add(NOW, 0, StopReason::TalkOver);
-        days.add(NOW + 60, 0, StopReason::TalkOver);
+        days.add(NOW, 0, StopReason::StopWord);
+        days.add(NOW + 60, 0, StopReason::StopWord);
         days.add(NOW + 120, 0, StopReason::Touch);
         // Still today: nothing goes.
         assert_eq!(days.oldest(NOW + 3_600), None);
@@ -152,7 +151,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&day).unwrap(),
             serde_json::json!({"date": "2026-10-18", "stopped": {
-                "touch": 1, "button": 0, "talk_over": 2, "stop_word": 0, "mute": 0}})
+                "touch": 1, "button": 0, "stop_word": 2, "mute": 0}})
         );
         days.acked(number);
         assert_eq!(days.oldest(NOW + 86_400), None);
@@ -169,7 +168,7 @@ mod tests {
         days.counting(NOW, 0);
         let (day, _) = days.oldest(NOW + 86_400).unwrap();
         assert!(day.stopped.values().all(|count| *count == 0));
-        assert_eq!(day.stopped.len(), 5);
+        assert_eq!(day.stopped.len(), 4);
     }
 
     #[test]
@@ -203,6 +202,6 @@ mod tests {
         .unwrap();
         let (day, _) = days.oldest(NOW + 86_400).unwrap();
         assert_eq!(day.stopped[&StopReason::Touch], 1);
-        assert_eq!(day.stopped.len(), 5);
+        assert_eq!(day.stopped.len(), 4);
     }
 }

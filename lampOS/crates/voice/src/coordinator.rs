@@ -1491,8 +1491,9 @@ struct Reply {
     /// The speaker has accepted some of it (its playback started), now or
     /// before a pause: it has sounded. Never reset.
     sounded: bool,
-    /// When the speaker first accepted it (`monotonic_us`): a stop within
-    /// 3 s of it is counted ([`crate::reply_stops`]). Never reset.
+    /// When its answer's first samples went to the speaker (`monotonic_us`),
+    /// past any wait sound or holding line ([`Self::answer_played`]): a stop
+    /// within 3 s of it is counted ([`crate::reply_stops`]). Never reset.
     first_sound_us: Option<u64>,
     /// The samples of audio that is not its answer (`spoken: false`: a wait
     /// sound, or a look's holding line, `LAMP_LOOK_WAITS_LONGER`) it was
@@ -1995,6 +1996,9 @@ impl Reply {
             }
         }
         self.handed += samples.len() as u64;
+        if self.first_sound_us.is_none() && self.answer_played() {
+            self.first_sound_us = Some(monotonic_us());
+        }
         samples.resize(240, 0);
         self.voice_level = crate::ring_face::level_of(&samples);
         Some((samples, final_chunk))
@@ -4484,7 +4488,6 @@ fn service_speaker_control_inner(
                         let token = owner.playback_started(now(), pending.permit)?;
                         current.playback = Some(token);
                         current.sounded = true;
-                        current.first_sound_us.get_or_insert(observed_at_us);
                         // The news this turn tells has begun: its finished
                         // task's harness is closed now, not once the turn is
                         // heard whole (#6530).
@@ -23125,6 +23128,25 @@ mod tests {
         plain.sounded = false;
         plain.handed = 1;
         assert!(plain.answer_played(), "no unspoken lead: handed is played");
+    }
+
+    /// The stop counts' clock (Builder 4's question on #10310): it starts at
+    /// the answer's first samples handed to the speaker, never at a wait
+    /// sound's or a holding line's.
+    #[test]
+    fn the_stop_counts_clock_starts_at_the_answer_not_its_wait_sound() {
+        let (_owner, mut reply, _permit) = active_reply();
+        reply.pcm.clear();
+        reply.append_provider_packet(vec![5; 480], monotonic_us(), false);
+        reply.append_provider_packet(vec![6; 1_200], monotonic_us(), true);
+        assert!(reply.next_speaker_chunk().is_some());
+        assert!(reply.next_speaker_chunk().is_some());
+        assert_eq!(reply.first_sound_us, None, "the wait sound alone");
+        assert!(reply.next_speaker_chunk().is_some());
+        assert!(reply.first_sound_us.is_some(), "the answer's first samples");
+        let first = reply.first_sound_us;
+        assert!(reply.next_speaker_chunk().is_some());
+        assert_eq!(reply.first_sound_us, first, "set once");
     }
 
     /// A reminder's reply with `handed` samples handed to the speaker and

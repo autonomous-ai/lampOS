@@ -1,4 +1,5 @@
-//! A reply the person stopped within [`WITHIN_US`] of its first sound,
+//! A reply the person stopped within [`WITHIN_US`] of its answer's first
+//! sound (a wait sound's is not counted: a stop of "hmm…" is another sign),
 //! told on the bus (`voice/reply_stopped`, #9697): the stop counts. The
 //! sign of a reply nobody wanted that carries no words; `lamp-cloud` counts
 //! it by the lamp's local day into the health report's `stops`, only with
@@ -10,7 +11,7 @@
 use lamp_msgs::{StopReason, VoiceReplyStopped};
 use std::sync::{Mutex, OnceLock};
 
-/// From the reply's first sound to the stop, at most.
+/// From the answer's first sound to the stop, at most.
 pub const WITHIN_US: u64 = 3_000_000;
 
 static OUT: OnceLock<Mutex<Option<lamp_bus::Publisher>>> = OnceLock::new();
@@ -39,13 +40,15 @@ fn publisher(bus: &lamp_bus::Bus) -> Option<lamp_bus::Publisher> {
 /// The stop counts' reason for a cancelled reply's reason, as
 /// `record_cancelled_reply` is told it; none for a cut that is not the
 /// person's (a capture gap, the service stopping, a push, a new turn of the
-/// lamp's own).
+/// lamp's own). A line admitted over the reply (`user_interrupted`) is not
+/// one yet: it may be a cough or another person, so talk over the reply
+/// waits for a confirm that the line was the person's words (Builder 4's
+/// P2 on #10310).
 pub fn reason_of(cancelled: &str) -> Option<StopReason> {
     use crate::receipt_history::{HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED, SPOKEN_STOP};
     Some(match cancelled {
         HEAD_STOP => StopReason::Touch,
         HAND_STOP => StopReason::Button,
-        "user_interrupted" | "barge_in" => StopReason::TalkOver,
         SPOKEN_STOP => StopReason::StopWord,
         SOFTWARE_MUTED | HEAD_SLEEP | "privacy_muted" => StopReason::Mute,
         _ => return None,
@@ -97,10 +100,6 @@ mod tests {
         );
         assert_eq!(stopped("hand_stop", Some(0), 10), Some(StopReason::Button));
         assert_eq!(
-            stopped("user_interrupted", Some(0), 10),
-            Some(StopReason::TalkOver)
-        );
-        assert_eq!(
             stopped("spoken_stop", Some(0), 10),
             Some(StopReason::StopWord)
         );
@@ -117,6 +116,7 @@ mod tests {
             "service_stopped",
             "body_pushed",
             "privacy_gap",
+            "user_interrupted",
         ] {
             assert_eq!(stopped(other, Some(0), 10), None, "{other}");
         }

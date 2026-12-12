@@ -105,7 +105,9 @@ impl VoiceTurnTime {
 }
 
 /// Why a person stopped the lamp's reply (`voice/reply_stopped`): the
-/// stop counts' five reasons, nothing else.
+/// stop counts' reasons, nothing else. Talk over the reply is not one
+/// yet: a line admitted over it may be a cough or another person, so it
+/// waits for a confirm that the line was the person's words (#10310).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
@@ -113,8 +115,6 @@ pub enum StopReason {
     Touch,
     /// The button's stop.
     Button,
-    /// The person spoke over it, and the voice took that line.
-    TalkOver,
     /// A stop word heard over it.
     StopWord,
     /// The microphones muted, by the privacy slide or the app, or the lamp
@@ -123,16 +123,10 @@ pub enum StopReason {
 }
 
 impl StopReason {
-    pub const ALL: [Self; 5] = [
-        Self::Touch,
-        Self::Button,
-        Self::TalkOver,
-        Self::StopWord,
-        Self::Mute,
-    ];
+    pub const ALL: [Self; 4] = [Self::Touch, Self::Button, Self::StopWord, Self::Mute];
 }
 
-/// A reply the person stopped within 3 s of its first sound
+/// A reply the person stopped within 3 s of its answer's first sound
 /// (`voice/reply_stopped`, #9697): the sign of a reply nobody wanted that
 /// carries no words. The voice publishes it, always; `lamp-cloud` counts it
 /// by the lamp's local day into the health report's `stops`, and only with
@@ -207,10 +201,10 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&VoiceReplyStopped {
-                reason: StopReason::TalkOver
+                reason: StopReason::StopWord
             })
             .unwrap(),
-            r#"{"reason":"talk_over"}"#
+            r#"{"reason":"stop_word"}"#
         );
         assert_eq!(reports_topics().len(), 4);
         for (topic, declaration) in reports_topics() {
