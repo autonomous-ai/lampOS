@@ -76,6 +76,7 @@ mod give_way;
 mod hand;
 mod holding;
 mod key_refusals;
+mod line_speech;
 mod look_note;
 mod model_refusing;
 mod notices;
@@ -7366,6 +7367,9 @@ fn conversation_with_gate_inner(
     // How loud the person's last captured block was, for the ring's face.
     let mut heard_level = 0u8;
     let mut speech_levels: VecDeque<(u64, u8)> = VecDeque::new();
+    // The line's speech for the anchored check's shadow (#9697): told once
+    // at its confirming moment, record-only.
+    let mut line_speech = line_speech::LineSpeech::default();
     // When loud blocks the detector did not call speech came, for an
     // utterance said close to the lamp (`not_speech::scrap`).
     let mut loud_blocks: VecDeque<u64> = VecDeque::new();
@@ -11508,6 +11512,7 @@ fn conversation_with_gate_inner(
                     );
                 }
                 speech_levels.push_back((frame.read_completed_at_us, heard_level));
+                line_speech.speech(frame.read_completed_at_us);
                 last_speech_us = frame.read_completed_at_us;
                 // For the asker-first rule: the asker's own speech while
                 // they say their request, away from the lamp's sound; and
@@ -13108,6 +13113,7 @@ fn conversation_with_gate_inner(
                         record(trace, endpoint_record)?;
                     }
                     speech_levels.clear();
+                    line_speech.clear();
                     loud_blocks.clear();
                     if let Some(meter) = tone_meter.as_mut() {
                         meter.clear();
@@ -13182,6 +13188,25 @@ fn conversation_with_gate_inner(
                     let sent = early
                         .as_mut()
                         .and_then(|early| early.confirm(current.owner.turn()));
+                    // The anchored check's coordinator side (#9697),
+                    // record-only: the line's speech before this moment.
+                    {
+                        let confirmed_us = monotonic_us();
+                        if let Some(told) =
+                            line_speech.told(current.owner.turn(), confirmed_us, sent.is_some())
+                        {
+                            eprintln!("{told}");
+                            record(
+                                trace,
+                                line_speech.record(
+                                    current.owner.turn(),
+                                    confirmed_us,
+                                    sent.is_some(),
+                                ),
+                            )?;
+                        }
+                        line_speech.clear();
+                    }
                     current.local_input_ended = true;
                     if rig.cut_keeps_name {
                         ended_turn = Some(EndedTurn {
