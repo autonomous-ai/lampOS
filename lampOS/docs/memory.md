@@ -4394,8 +4394,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **Also at each fold** (#9399, `LAMP_MEMORY_OBSERVE_FOLDS=on`, off unless
     set, on in the product with the memory stack, #9390; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
     time the running summary folds a scope's exchanges
-    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary)),
-    those of the Days writer's conversation going on, of the same scope and
+    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary);
+    a batch the summary's thread took, so one given back with its queue
+    full, #10062, goes once it is taken), those of the Days writer's conversation going on, of the same scope and
     not observed before, are ended as a job of their own (`conversation_end`
     for those ids alone) and handed to the same observation thread, on the
     writer's thread, never a turn's (`remember::observe_fold`). The same

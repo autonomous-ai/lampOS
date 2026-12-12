@@ -49,7 +49,7 @@ use std::{
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
-        mpsc::{Receiver, SyncSender, sync_channel},
+        mpsc::{Receiver, SyncSender, TrySendError, sync_channel},
     },
     time::{Duration, Instant},
 };
@@ -324,20 +324,40 @@ impl Queue {
     /// in `thread` go to the model; never waits for it. The thread's lock
     /// is held only to pick and mark them.
     pub fn after_turn(&self, thread: &Mutex<crate::thread::Thread>, now: Instant) {
+        self.after_turn_with(thread, now, |whose, requests| {
+            crate::remember::folded(whose, requests);
+        });
+    }
+
+    /// [`Self::after_turn`], each job the summary's thread took handed to
+    /// `fold` (its scope, its requests); a test's own `fold` counts them.
+    fn after_turn_with(
+        &self,
+        thread: &Mutex<crate::thread::Thread>,
+        now: Instant,
+        fold: impl Fn(Option<&str>, Vec<u64>),
+    ) {
         for job in jobs_due(self.summaries, thread, now, || {}) {
             // With `LAMP_MEMORY_OBSERVE_FOLDS`, the same exchanges go once
             // to the observation pass, on the memory writer's thread
-            // (#9399); a held one is never in a job.
-            crate::remember::folded(job.whose.as_deref(), fold_requests(&job));
-            let (whose, given) = (job.whose.clone(), job.exchanges.clone());
-            if self.jobs.try_send(Work::Fold(job)).is_err() {
-                DROPPED.fetch_add(1, Ordering::AcqRel);
-                // Given back (#10062): the next batch or the conversation's
-                // end gives them, never lost from the note and the talk note.
-                if let Ok(mut thread) = thread.lock() {
-                    thread.not_given(whose.as_deref(), &given);
+            // (#9399), only once the summary's thread took them: a batch
+            // given back is handed on when it is taken (#10111). A held one
+            // is never in a job.
+            let (whose, requests) = (job.whose.clone(), fold_requests(&job));
+            match self.jobs.try_send(Work::Fold(job)) {
+                Ok(()) => fold(whose.as_deref(), requests),
+                Err(TrySendError::Full(work) | TrySendError::Disconnected(work)) => {
+                    DROPPED.fetch_add(1, Ordering::AcqRel);
+                    // Given back (#10062): the next batch or the
+                    // conversation's end gives them, unless the scope drops
+                    // them first (12 a scope).
+                    if let (Work::Fold(job), Ok(mut thread)) = (work, thread.lock()) {
+                        thread.not_given(job.whose.as_deref(), &job.exchanges);
+                    }
+                    eprintln!(
+                        "lamp-voice second: conversation summary busy; a note was not updated"
+                    );
                 }
-                eprintln!("lamp-voice second: conversation summary busy; a note was not updated");
             }
         }
     }

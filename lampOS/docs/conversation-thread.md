@@ -432,11 +432,15 @@ note of each scope's conversation:
   dropped, counted (`DROPPED`) and journalled as `conversation summary
   busy; a note was not updated`, and its exchanges are given back
   (`Thread::not_given`, #10062): the next batch or the conversation's end
-  gives them, so they still reach the note and the talk note
+  gives them, so they still reach the note and the talk note (once the
+  scope has a note)
   (`conversation_summary::tests::a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note`).
   A scope still busy at its next batch gives them back again; an exchange
   the thread drops meanwhile (its oldest, once a scope holds 12) is lost
-  from the note as before.
+  from the note as before. With `LAMP_MEMORY_OBSERVE_FOLDS`, a batch goes
+  to the observation pass only once the summary's thread took it, so a
+  batch given back uses up no fold
+  (`conversation_summary::tests::a_batch_given_back_is_handed_to_the_observation_pass_only_once_taken`).
 
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.
