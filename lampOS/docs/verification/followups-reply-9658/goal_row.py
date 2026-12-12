@@ -22,6 +22,7 @@ from pathlib import Path
 
 # Isolated mode omits the script directory from the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from onehop_rule import TIMED  # noqa: E402
 from three_arm_post import sealed_kit  # noqa: E402
 
 ONE_HOP = "met with #9942's one hop (default off, not in stable)"
@@ -40,7 +41,8 @@ def row(ledger, cases, onehop, kit):
     p50, n = stats["nearest_rank_p50_ms"], stats["timed"]
     product_met = p50 is not None and p50 <= TARGET_MS and n >= 30
     on = onehop["arms"]["on"]
-    coverage = on.get("route_coverage")
+    has_answer_measure = onehop.get("timing_measure") == TIMED
+    coverage = on.get("route_coverage") if has_answer_measure else None
     refused_fifth = onehop.get("fifth_block") not in (None, "counted")
     if refused_fifth and coverage is not None and "all_played" not in coverage:
         coverage = None  # Previous scorer included the refused block in its goal median.
@@ -72,11 +74,12 @@ def row(ledger, cases, onehop, kit):
         "",
         f"- **The product** (three-arm run, the rule's arm **{chosen}**) took {ms(p50)} ms on {n} replies, "
         + ("met" if product_met else "missed") + ".",
-        f"- **Paired verdict** for #9422 was {onehop['verdict']} ({onehop['counted_pairs']} counted pairs).",
     ]
+    if has_answer_measure:
+        lines.append(f"- **Paired verdict** for #9422 was {onehop['verdict']} ({onehop['counted_pairs']} counted pairs).")
     if confirmed is None:
         lines.append(f"- Archived on-arm median was {ms(assigned['p50_ms'])} ms on {assigned['timed']} timed replies. "
-                     "Rescore the block manifest to verify matched receipts and route coverage.")
+                     "Rescore the block manifest to verify answer timing, matched receipts and route coverage.")
     else:
         routes = coverage["routes"]
         full = routes.get("all_relay", 0)

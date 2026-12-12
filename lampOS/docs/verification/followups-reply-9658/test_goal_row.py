@@ -21,7 +21,7 @@ if KIT:
 def onehop(p50, timed, verdict="one hop better", pairs=36):
     stats = dict(timed=timed, p50_ms=p50, p90_ms=p50)
     coverage = dict(assigned=stats.copy(), played=timed, routes={"all_relay": timed}, receipt_exclusions={})
-    return dict(verdict=verdict, counted_pairs=pairs,
+    return dict(timing_measure="last_voiced_to_answer_start_ms", verdict=verdict, counted_pairs=pairs,
                 arms={"on": dict(stats, route_confirmed=stats.copy(), route_coverage=coverage)})
 
 
@@ -60,6 +60,16 @@ class GoalRow(unittest.TestCase):
         status, text = g.row(ledger, cases, trial, KIT)
         self.assertIn("disagree (confirmed route meets the bar, assigned arm misses it)", status)
         self.assertNotIn(g.ONE_HOP, text)
+
+    def test_archived_route_counts_without_verified_answer_timing_cannot_claim(self):
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        trial = onehop(2000, 40)
+        del trial["timing_measure"]
+        status, text = g.row(ledger, cases, trial, KIT)
+        self.assertEqual(status, "one-hop goal unverified")
+        self.assertNotIn(g.ONE_HOP, text)
+        self.assertNotIn("one hop better", text)
+        self.assertIn("answer timing", text)
 
     def test_archives_without_matched_receipt_counts_require_rescoring(self):
         _, ledger, cases, _ = inputs(pause_requests=4)

@@ -10,6 +10,10 @@ journal holds (blocks 2 and 3 share one invocation, so one count):
     {"b1": {"reply": "reply-b1.json", "routes": "routes-b1.json", "release": "...",
             "speech_config": "...", "near_reads": 0}, ... "b4": {...}}
 
+Each block's reply_time.py output must identify the answer's own first sound.
+On the booked recorder without voice/exchange, supply the answer_stages rows
+to reply_time.py so a wait cue cannot stand in for the answer.
+
 A clip played more than once in a block (a replay after an interruption) is
 taken at its first play by play number; the replays are reported, not used.
 
@@ -88,8 +92,12 @@ def route_of(row, routes):
     return min(near, key=lambda r: abs(r["first_us"] - row["verdict_at_us"]))["basis"] if near else None
 
 
-def plays(block):
+def plays(block, name):
     reply = json.loads(Path(block["reply"]).read_text())
+    if reply.get("measure") not in ("first answer playout",
+                                    "the answer's first sound, a wait sound skipped (from answer_stages)"):
+        raise ValueError(f"{name} lacks verified answer timing. Rerun reply_time.py "
+                         "with the block's answer_stages when voice/exchange is absent.")
     routes = json.loads(Path(block["routes"]).read_text())
     by_clip, replays = {}, 0
     for row in sorted(reply["rows"], key=lambda row: int(row["play"])):
@@ -174,7 +182,7 @@ def decide(manifest):
         fifth = ("release" if not b5.get("release") or b5.get("release") != b3.get("release") else
                  "speech_config" if not b5.get("speech_config") or b5.get("speech_config") != b3.get("speech_config") else
                  "near_route" if b5.get("near_reads") != 0 else "counted")
-    read = {b: plays(manifest[b]) for b in every}
+    read = {b: plays(manifest[b], b) for b in every}
     blocks = {b: read[b][0] for b in every}
     replays = {b: read[b][1] for b in every}
     pairs = []
@@ -238,7 +246,7 @@ def decide(manifest):
     for p in pairs:
         if not p["counted"]:
             reasons[p["why"]] = reasons.get(p["why"], 0) + 1
-    return dict(verdict=verdict, cycles=cycles, counted_pairs=len(counted), not_counted=reasons, replays=replays,
+    return dict(timing_measure=TIMED, verdict=verdict, cycles=cycles, counted_pairs=len(counted), not_counted=reasons, replays=replays,
                 fifth_block=fifth,
                 median_saving_ms=median_s, p90_slowdown_ms=p90_d, arms=arms, pairs=pairs)
 
