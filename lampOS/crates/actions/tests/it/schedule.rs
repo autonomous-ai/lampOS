@@ -2001,3 +2001,6 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
     let list = actions.call_as("list_reminders", json!({}), ann);
     assert!(texts(&list).is_empty(), "{list}");
 }
+
+#[path = "schedule_fixture.rs"]
+mod fixture;

@@ -419,6 +419,48 @@ silence or malformed input cannot remove an admitted restriction. Its startup
 stays dark until a valid snapshot arrives. See [Bedtime and Morning](bedtime-morning.md)
 for the skill, switches and the unperformed physical check.
 
+## Evaluation timer fixture comparison
+
+The scene-D comparison in `crates/actions/tests/it/schedule_fixture.rs`
+uses real Actions and Schedule services, isolated SQLite stores and the same
+injected clock. It compares `set_timer` with a direct guarded Schedule `Set`
+using `When::After { seconds: 450 }`, the same synthetic label and no setter.
+Both the evaluation caller (`everyone: true`) and a spoken-call envelope
+without a known setter are covered. This is a service-contract test; speech
+recognition, tool selection and acoustic output are outside its boundary.
+
+| Field or behavior | Comparison |
+| --- | --- |
+| Stored setter / room ownership | No person stored; room and known-person reads see the room item |
+| Label | Same complete synthetic label |
+| Kind and repeat | Timer, one occurrence |
+| Deadline | Same wall time, elapsed-clock deadline and stored creation time |
+| Delivery | Same initial delivery, pending at 450 seconds, same published oldest-due notice |
+| Completion | Acknowledging that occurrence removes the active item on both paths |
+| Request key | Intentionally different: Actions chooses its key; the direct fixture chooses one before sending |
+
+The comparison checks the whole stored item and whole public item view,
+excluding only the request key. Separate fresh stores give each item ID 1;
+store identities and publication stamps are independent and are not compared.
+A known person's timer retains that setter and is **not** equivalent to this
+room fixture. The future fixture worker must keep the room scope explicit.
+
+Two additional real-service controls establish the proposed recovery
+primitives: after a caller sends once and closes without reading, the item
+retains its request key even after another mutation replaces `last_receipt`,
+and paged reads can still find it. An empty store at the recorded revision
+does not prove a queued Set absent: that request can still commit. A later
+mutation advances the revision, and the old guarded Set is then refused
+without changing the other item.
+
+These tests do not implement the fixture worker, durable intent, recovery
+enumeration or cancellation. The current evaluation kit still uses Actions.
+The replacement needs a new seal, and scene-D measurements from before and
+after that change must remain separate (#9697, comment 7659692379). Re-run
+this comparison against the Schedule/Actions source selected for the seal;
+host evidence alone does not validate a particular installed build or a
+15-minute recovery deadline.
+
 ## Not shown
 
 The 2026-10-14 Mac x86_64 checks passed 33 Actions tests, including 14 new
