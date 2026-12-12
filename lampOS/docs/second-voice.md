@@ -611,7 +611,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   "Mm." or "Hm.", the next never the last one played), and is then given up
   only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
   from the words with the default cue time: a "hmm" followed by silence
-  is the worst of both.
+  is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
+  off unless set) it waits 7 s after the sound
+  (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
+  round still coming is answered rather than dropped (journal at start,
+  with the wait sound on: `a spoken turn's first round may begin as late
+  as 7000 ms after the wait's sound`). 7 s is a chosen bound, to be checked
+  by a kit run with the switch on and off. What rides on that bound
+  stretches too: the deadline from a later `LAMP_SECOND_CUE_AFTER_MS`
+  sound, the second try's race, and the own-keys relay's rescue after
+  `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
   lamp-cloud keeps from the ping's reply; see `cloud.md`) waits 5 s for a
@@ -5750,9 +5759,14 @@ after a take-over, but now for every turn:
   (`request M: request N's round, kept past its cut, is offered for its
   words (#9697)`), kept where it fits as an early-words round is
   (`Prepared::misfit`: the same words and conversation, and no note beside
-  them it wasn't asked with), else asked again. A round is kept only in the
-  room's scope (no person in its memory scope and nothing read as carried),
-  so no person's memory reaches a line it wasn't asked for. Never a round
+  them it wasn't asked with), else asked again. A round keeps the memory
+  scope it was asked in (the person its lease is for, none for the room's, and
+  whether read as carried: `kept_round::Scope`), and stands only for a line
+  answering its words in that same scope, so no person's memory reaches a line
+  it wasn't asked for. A known face at the desk, the main case, is kept too
+  (the PM's c7627661409 point 3): the line answering a person's cut words in
+  their place answers in their scope. Test: `a round asked in a person's scope
+  is answered in their place from itself`. Never a round
   that asked a function, one begun more than 20 s before
   (`kept_round::KEPT_FOR`), or one a second try races; a forget or the words let go drop it, one is kept
   at a time, and a round whose own answer lets it go before any cut stops

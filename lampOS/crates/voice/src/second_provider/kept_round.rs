@@ -37,10 +37,38 @@ use tokio::{
 pub(super) const KEPT_FOR: Duration = Duration::from_secs(20);
 
 /// What round 1 is asked with, known before it is asked: the words and the
-/// notes beside them, as a [`Prepared`] round keeps them.
+/// notes beside them, as a [`Prepared`] round keeps them, and the memory
+/// scope it is asked in.
 pub(super) struct Begun {
     pub(super) words: String,
     pub(super) notes: Vec<String>,
+    pub(super) scope: Scope,
+}
+
+/// Whose memory scope a round is asked in: the person its lease is for (none:
+/// the room's) and whether it is read as carried. A kept round stands only
+/// for a line answering its words in the same scope (#9697, the PM's
+/// c7627661409 point 3: a known face at the desk, the main case), so no
+/// person's memory ever reaches another person's or the room's line. Only
+/// the person and the carried read are compared here: a held, sticky or
+/// eyes-held scope differs in its context, and [`Prepared::misfit`]'s
+/// "conversation changed" (the same base messages) is the second guard for
+/// those (Reviewer-lead's P3 on #10315).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Scope {
+    person: Option<String>,
+    carried: bool,
+}
+
+impl Scope {
+    pub(super) fn of(lease: Option<&crate::memory_scope::ScopeLease>) -> Self {
+        Self {
+            person: lease
+                .and_then(crate::memory_scope::ScopeLease::scope)
+                .and_then(|snapshot| snapshot.person().map(str::to_owned)),
+            carried: lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried),
+        }
+    }
 }
 
 /// A round's events as they came, and how many with whether it has ended.
@@ -76,6 +104,7 @@ pub(super) struct KeptRound {
     request: u64,
     words: String,
     notes: Vec<String>,
+    scope: Scope,
     messages: Vec<Message>,
     at: Instant,
     reach: Option<Arc<net::Reach>>,
@@ -134,26 +163,17 @@ pub(super) fn start(
     wire: Option<&super::stage_clocks::Wire>,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
-    let mut chat = super::stage_clocks::Wire::observing(wire, chat);
+    let chat = super::stage_clocks::Wire::observing(wire, chat);
     let log = Arc::new(RoundLog::new());
     let writer = Arc::clone(&log);
-    let task = tokio::spawn(async move {
-        while let Some(event) = chat.next().await {
-            let count = {
-                let mut events = writer.events.lock().unwrap_or_else(|e| e.into_inner());
-                events.push(event);
-                events.len()
-            };
-            writer.state.send_replace((count, false));
-        }
-        writer.end();
-    });
+    let task = tokio::spawn(drain(chat, writer));
     let abort = task.abort_handle();
     let cut = Arc::new(AtomicBool::new(false));
     let kept = KeptRound {
         request,
         words: begun.words,
         notes: begun.notes,
+        scope: begun.scope,
         messages,
         at: Instant::now(),
         reach,
@@ -170,6 +190,27 @@ pub(super) fn start(
         // Not kept: the line's own answer holds it, as before a cut could.
         Err(_) => replay(log, Some(Guard::Round { _round: kept })),
     }
+}
+
+/// The round's events into its log, as they come, until its Done or an error:
+/// the round is over there, as the answer reading it stops there. Read on, the
+/// stream (and its connection) would be held until the next round replaced it,
+/// and a worker's stop waited on it (#9697, the host repro on 12 Dec: "second
+/// worker did not stop within 300 ms").
+async fn drain(mut chat: BoxStream<'static, net::Result<ChatEvent>>, writer: Arc<RoundLog>) {
+    while let Some(event) = chat.next().await {
+        let last = matches!(event, Ok(ChatEvent::Done) | Err(_));
+        let count = {
+            let mut events = writer.events.lock().unwrap_or_else(|e| e.into_inner());
+            events.push(event);
+            events.len()
+        };
+        writer.state.send_replace((count, false));
+        if last {
+            break;
+        }
+    }
+    writer.end();
 }
 
 /// `request`'s line was cut: its kept round goes on past its own answer.
@@ -214,15 +255,23 @@ fn calls(event: &net::Result<ChatEvent>) -> bool {
 }
 
 /// The kept round of `request`, taken as a [`Prepared`] round for the line
-/// that answers its words in their place: `Err` with why when there is none
-/// for it, it asked a function, or it was begun past [`KEPT_FOR`] ago.
-pub(super) fn take_for(shared: &Shared, request: u64) -> Result<Prepared, &'static str> {
+/// that answers its words in their place, in `scope`: `Err` with why when
+/// there is none for it, it was asked in another scope, it asked a function,
+/// or it was begun past [`KEPT_FOR`] ago.
+pub(super) fn take_for(
+    shared: &Shared,
+    request: u64,
+    scope: &Scope,
+) -> Result<Prepared, &'static str> {
     let kept = shared
         .kept_round
         .lock()
         .ok()
         .and_then(|mut slot| slot.take_if(|kept| kept.request == request))
         .ok_or("none was kept for them")?;
+    if kept.scope != *scope {
+        return Err("it was asked in another memory scope");
+    }
     if kept.at.elapsed() > KEPT_FOR {
         return Err("it was begun too long ago");
     }
@@ -374,6 +423,27 @@ mod tests {
             ),
             Some("the conversation changed")
         );
+    }
+
+    /// A round is over at its Done, as the answer reading it stops there:
+    /// its task ends and lets the stream go even when the stream itself would
+    /// never end (a connection held open), so a reader ends too.
+    #[tokio::test]
+    async fn a_round_ends_at_its_done_though_its_stream_goes_on() {
+        let chat = futures_util::stream::iter([text("Ten."), Ok(ChatEvent::Done)])
+            .chain(futures_util::stream::pending())
+            .boxed();
+        let log = Arc::new(RoundLog::new());
+        let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+        let round = replay(Arc::clone(&log), None).collect::<Vec<_>>();
+        let read = tokio::time::timeout(Duration::from_secs(2), round)
+            .await
+            .expect("the round ends at its Done");
+        assert_eq!(read, vec![text("Ten."), Ok(ChatEvent::Done)]);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("its task ends")
+            .unwrap();
     }
 
     #[test]

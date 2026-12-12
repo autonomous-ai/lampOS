@@ -5987,6 +5987,20 @@ pub fn serve(
         );
     }
     engine = engine.in_china(in_china);
+    // A slow first round still coming after the wait's sound is answered,
+    // not dropped at 4.5 s (`LAMP_SECOND_CHAT_WAIT_LONGER=on`; #10046).
+    let chat_wait_longer = std::env::var(crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    // It acts only with the wait's sound, so it is said only with it.
+    if chat_wait_longer && route.wait_cue {
+        eprintln!(
+            "lamp-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound (LAMP_SECOND_CHAT_WAIT_LONGER)",
+            crate::second_provider::BEGIN_WITHIN_AFTER_CUE_LONGER.as_millis()
+        );
+    }
+    engine = engine.waiting_longer_after_cue(chat_wait_longer);
     // A first round with no response head goes once more on a new connection
     // (`LAMP_SECOND_CHAT_SECOND_TRY=on`; #4710).
     let second_try = crate::second_provider::second_try_on(

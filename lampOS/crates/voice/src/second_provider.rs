@@ -195,6 +195,22 @@ pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// clip is ready. The deadline from the words is the configured cue delay
 /// plus this interval: 4.5 s with [`CUE_AFTER`], 7 s with [`CUE_AFTER_MOST`].
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
+/// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
+/// #10046): the time allowed for the first chat event after the wait's
+/// sound in place of [`BEGIN_WITHIN_AFTER_CUE`], 8.5 s from the words with
+/// [`CUE_AFTER`], so a slow first round that is still coming is answered,
+/// not dropped. On lamp-361f on 11 Dec spoken turns ended unanswered at the
+/// 4.5 s bound, in a kit run and in its base run
+/// (`~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-361f-live-1211-150925/`,
+/// `…/out-10046-361f-live-1211-141826/`). 7 s is a chosen bound, not one
+/// those runs measured: a kit run with the switch on and off checks it.
+/// Everything else that rides on the bound after the sound stretches with
+/// it: the `LAMP_SECOND_CHAT_SECOND_TRY` race's end, and the deadline from
+/// `LAMP_SECOND_CUE_AFTER_MS`'s sound time.
+pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
+/// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
+/// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
+pub const CHAT_WAIT_LONGER_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WAIT_LONGER";
 /// In mainland China (#6414) a chat's first event crosses a slower border:
 /// [`BEGIN_WITHIN`] is 5 s there and [`BEGIN_WITHIN_AFTER_CUE`] 4 s.
 pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
@@ -9037,10 +9053,28 @@ impl Engine {
 
     /// In mainland China (#6414): a first round may begin as late as
     /// [`CN_BEGIN_WITHIN`], or [`CN_BEGIN_WITHIN_AFTER_CUE`] after the wait's
-    /// sound. Before any turn only.
+    /// sound. Before any turn only, and before
+    /// [`Engine::waiting_longer_after_cue`], which it would reset to 4 s
+    /// (the worker calls them in that order, `worker.rs`'s `serve`).
     pub fn in_china(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            debug_assert!(
+                shared.begin.1 < BEGIN_WITHIN_AFTER_CUE_LONGER,
+                "in_china after waiting_longer_after_cue"
+            );
             shared.begin = begin_limits(on);
+        }
+        self
+    }
+
+    /// `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046): a spoken turn's first
+    /// round may begin as late as [`BEGIN_WITHIN_AFTER_CUE_LONGER`] after the
+    /// wait's sound, or the China bound if that is longer. A turn with no
+    /// wait sound is bounded as before. After [`Engine::in_china`], before
+    /// any turn only.
+    pub fn waiting_longer_after_cue(mut self, on: bool) -> Self {
+        if on && let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.begin.1 = shared.begin.1.max(BEGIN_WITHIN_AFTER_CUE_LONGER);
         }
         self
     }
@@ -15209,31 +15243,6 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
-            // Their round 1, kept past the cut (#9697): it stands for this
-            // answer's where it fits, so a sound that cut it costs no round.
-            // Only a line with no words of its own: one with words has
-            // something of its own to tell beside them, and asks again.
-            let offered = if empty {
-                kept_round::take_for(&shared, carried.request)
-            } else {
-                Err("this line has words of its own")
-            };
-            let in_place = match offered {
-                Ok(prepared) => {
-                    eprintln!(
-                        "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
-                        carried.request
-                    );
-                    Some(prepared)
-                }
-                Err(why) => {
-                    eprintln!(
-                        "lamp-voice second: request {request}: request {}'s round is not offered for its words: {why} (#9697)",
-                        carried.request
-                    );
-                    None
-                }
-            };
             let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
@@ -15276,6 +15285,39 @@ async fn spoken(
                     "lamp-voice second: request {request}: no words of its own, it answers words their own face was seen saying: told and kept as theirs (LAMP_HELD_WORDS_SEEN)"
                 );
             }
+            // Their round 1, kept past the cut (#9697): it stands for this
+            // answer's where it fits, so a sound that cut it costs no round.
+            // Only a line with no words of its own: one with words has
+            // something of its own to tell beside them, and asks again.
+            // Taken only here, once the lease is settled (a 0-word line
+            // answering words A's own face was seen saying is moved into A's
+            // scope just above): its scope is compared as the answer will be
+            // asked in it (Reviewer-lead's P2 on #10315).
+            let offered = if empty {
+                kept_round::take_for(
+                    &shared,
+                    carried.request,
+                    &kept_round::Scope::of(lease.as_ref()),
+                )
+            } else {
+                Err("this line has words of its own")
+            };
+            let in_place = match offered {
+                Ok(prepared) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
+                        carried.request
+                    );
+                    Some(prepared)
+                }
+                Err(why) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round is not offered for its words: {why} (#9697)",
+                        carried.request
+                    );
+                    None
+                }
+            };
             // Another person's words the carried ones kept, cut short in
             // their pause's grace (`LAMP_ENDPOINT_PAUSE_JOIN`): told first,
             // and the line's keep is the room's (Seventh on #4916).
@@ -24789,17 +24831,11 @@ async fn answer(
         });
         // A spoken line's round 1 asked here is kept past a cut (#9697): what
         // it is begun with, as a prepared round keeps it.
-        // Only in the room's scope: a round told a person's memory is never
-        // another line's.
-        let room_scope = scope.as_ref().is_none_or(|lease| {
-            !lease.reads_carried()
-                && lease
-                    .scope()
-                    .is_none_or(|snapshot| snapshot.person().is_none())
-        });
-        let mut kept_for = (heard && prepared.is_none() && room_scope).then(|| kept_round::Begun {
+        // In its own memory scope, which a line taking it must share (#9697).
+        let mut kept_for = (heard && prepared.is_none()).then(|| kept_round::Begun {
             words: round_words.clone(),
             notes: notes.clone(),
+            scope: kept_round::Scope::of(scope.as_ref()),
         });
         // A note beside the request, never anyone's words (as on the Live
         // route, where a note goes beside what the model hears).
