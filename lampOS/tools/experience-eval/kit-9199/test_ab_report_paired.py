@@ -21,8 +21,8 @@ class PairedTests(unittest.TestCase):
         b1 = {"lines": [line("A", 0, "answered"), line("A", 1, "answered"), line("A", 2, "held"), line("A", 3, "answered"),
                         line("D", 0, "held", "hold"), line("B", 0, "answered", role="question"), line("C", 0, "answered")]}
         r = ab_report.paired([(a1, b1)])
-        self.assertEqual(r["answer"], {"both": 1, "neither": 1, "a_only": 0, "b_only": 2, "unknown": 2, "p": 0.5})
-        self.assertEqual(r["hold"], {"both": 0, "neither": 0, "a_only": 1, "b_only": 0, "unknown": 0, "p": 1.0})
+        self.assertEqual(r["answer"], {"both": 1, "neither": 1, "a_only": 0, "b_only": 2, "unknown": 1, "unpaired": 1, "p": 0.5})
+        self.assertEqual(r["hold"], {"both": 0, "neither": 0, "a_only": 1, "b_only": 0, "unknown": 0, "unpaired": 0, "p": 1.0})
 
     def test_the_same_line_in_another_pair_is_its_own(self):
         a = {"lines": [line("A", 0, "held")]}

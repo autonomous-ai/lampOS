@@ -215,7 +215,7 @@ def paired(pair_results):
     answered. Lines with an unknown outcome in either arm, or in one arm only, are counted apart, never guessed."""
     out = {}
     for kind in ("answer", "hold", "bad"):
-        out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0}
+        out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0, "unpaired": 0}
     for a_result, b_result in pair_results:
         def by_line(result):
             return {(l["scene"], l.get("i"), l.get("role")): l for l in result.get("lines", [])}
@@ -224,7 +224,13 @@ def paired(pair_results):
             la, lb = a.get(key), b.get(key)
             kind = (la or lb).get("expect", "answer")
             row = out["hold" if kind == "hold" else "answer"]
-            if la is None or lb is None or "unknown" in (la.get("outcome"), lb.get("outcome")):
+            # A line played in one arm only (D's room talk plays as many lines as its time allows, the PM's point 2)
+            # has no partner: unpaired, not unknown.
+            if la is None or lb is None:
+                row["unpaired"] += 1
+                out["bad"]["unpaired"] += 1
+                continue
+            if "unknown" in (la.get("outcome"), lb.get("outcome")):
                 row["unknown"] += 1
                 out["bad"]["unknown"] += 1
                 continue
@@ -334,12 +340,12 @@ def text(r):
         pr = (r.get("paired") or {}).get(kind)
         if pr:
             lines.append(f"paired per line, {what}: both {pr['both']}, neither {pr['neither']}, A only {pr['a_only']},"
-                         f" B only {pr['b_only']}, unknown {pr['unknown']}; sign test p {pr['p']}")
+                         f" B only {pr['b_only']}, unknown {pr['unknown']}, unpaired {pr.get('unpaired', 0)}; sign test p {pr['p']}")
     g = (r.get("paired") or {}).get("bad")
     if g:
         lines.append(f"goal #10173, bad moments per 100 paired lines: A {g['per100_a']}, B {g['per100_b']}, B/A {g['ratio']}"
                      f" (target <= {GOAL_RATIO}); bad in A only {g['a_only']}, B only {g['b_only']}, sign test p {g['p']};"
-                     f" {'MET' if g['met'] else 'not met'} (n {g['n']}, unknown {g['unknown']})")
+                     f" {'MET' if g['met'] else 'not met'} (n {g['n']}, unknown {g['unknown']}, unpaired {g['unpaired']})")
     return "\n".join(lines)
 
 
