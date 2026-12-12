@@ -612,7 +612,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   only 3 s after that scheduled sound (`BEGIN_WITHIN_AFTER_CUE`), at 4.5 s
   from the words with the default cue time: a "hmm" followed by silence
   is the worst of both. With `LAMP_SECOND_CHAT_WAIT_LONGER=on` (#10046,
-  off unless set) it waits 7 s after the sound
+  on in the product) it waits 7 s after the sound
   (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
   round still coming is answered rather than dropped (journal at start,
   with the wait sound on: `a spoken turn's first round may begin as late
