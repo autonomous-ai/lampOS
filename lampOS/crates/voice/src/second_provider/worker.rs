@@ -10720,6 +10720,9 @@ pub(crate) struct HeardCalls {
     /// The end of the newest line let go from `judged`: a hearing begun by
     /// then may have been that line's, or spent by it, so it is no call.
     forgotten_us: Option<u64>,
+    /// The call waiting, when it is a refused bare call's
+    /// ([`Self::keep_a_refused_bare_call`]), so its question is said as one.
+    bare: Option<u64>,
 }
 
 impl HeardCalls {
@@ -10849,7 +10852,24 @@ impl HeardCalls {
     fn keep_a_refused_bare_call(&mut self, at: u64) {
         if self.cleared_us.is_none_or(|cleared| at > cleared) {
             self.pending = Some(self.pending.map_or(at, |before| before.max(at)));
+            self.bare = Some(at);
         }
+    }
+
+    /// Whether the call begun at `at` was kept as a refused bare call's.
+    fn was_a_bare_call(&self, at: u64) -> bool {
+        self.bare == Some(at)
+    }
+
+    /// How long before the line begun at `began_us` the last line with words
+    /// judged before it ended, if one is kept: the gap
+    /// [`Self::quiet_before`] judges, for the journal.
+    fn since_last_words(&self, began_us: u64) -> Option<u64> {
+        self.judged
+            .iter()
+            .filter(|line| line.words && line.began_us < began_us)
+            .map(|line| began_us.saturating_sub(line.ended_us))
+            .min()
     }
 
     /// Whether no line with words judged before the one begun at `began_us`
@@ -15027,6 +15047,14 @@ impl Heeding {
                 .heard_calls
                 .question_of((began_us, ended_us), heard, names)
                 .map(|call_us| (request, call_us));
+            if let Some((_, call_us)) = self.heard_call_for
+                && self.heard_calls.was_a_bare_call(call_us)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: the question of a refused bare call, begun {} ms after it (#9697)",
+                    began_us.saturating_sub(call_us) / 1_000
+                );
+            }
         }
         for (at_us, score) in signs.names {
             attention.name_heard_scored(at_us, score);
@@ -15910,8 +15938,17 @@ impl Heeding {
                                 .quiet_before(seen.began_us, BARE_CALL_QUIET_BEFORE_US)
                         {
                             self.heard_calls.keep_a_refused_bare_call(seen.began_us);
+                            let gap = self
+                                .heard_calls
+                                .since_last_words(seen.began_us)
+                                .map_or_else(
+                                    || "no line with words before it kept".to_owned(),
+                                    |gap| {
+                                        format!("{} ms since the last line with words", gap / 1_000)
+                                    },
+                                );
                             eprintln!(
-                                "lamp-voice second: request {request}: name words: a bare call refused on its {} word(s) at {score:.3}: not answered, kept as a call no line took; the next line with words within 15 s is its question (#9697)",
+                                "lamp-voice second: request {request}: name words: a bare call refused on its {} word(s) at {score:.3}, {gap}: not answered, kept as a call no line took; the next line with words within 15 s is its question (#9697)",
                                 opening.words
                             );
                         }
