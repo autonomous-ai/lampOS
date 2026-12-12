@@ -195,3 +195,35 @@ fn a_subscribers_name_swapped_for_a_link_later_is_not_sent_through() {
     assert!(target.exists(), "removed through the link");
     fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
+
+/// A link where a subscriber's socket is about to be named (`{stem}.new`,
+/// a predictable name in a folder its group may write): its mode is never
+/// set through the link, nor is anything connected through it, and the file
+/// it points to keeps its mode.
+#[test]
+fn a_link_at_a_sockets_name_is_never_chmodded_or_connected_through() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, away) = place("chmodlink");
+    let subs = root.join("people/subs");
+    fs::create_dir_all(&subs).unwrap();
+    let file = away.join("kept");
+    fs::write(&file, b"kept").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let target = away.join("target.sock");
+    let listening = UnixDatagram::bind(&target).unwrap();
+    listening.set_nonblocking(true).unwrap();
+    symlink(&file, subs.join("planted.9.9.new")).unwrap();
+    symlink(&target, subs.join("planted.9.9.sock")).unwrap();
+    let held = crate::files::Held::open(&root, &subs).unwrap();
+    assert!(held.chmod_socket("planted.9.9.new", 0o660).is_err());
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let probe = UnixDatagram::unbound().unwrap();
+    assert!(held.connect(&probe, "planted.9.9.sock").is_err());
+    let _ = probe.send(b"x");
+    let mut buffer = [0u8; 16];
+    assert!(listening.recv(&mut buffer).is_err());
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
