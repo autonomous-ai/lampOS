@@ -116,8 +116,24 @@ chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không 
 vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
 mà chữ của chính nó mở đầu bằng lời gọi. Một
 lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
-thì không còn là lời gọi. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
-3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Mỗi lần đọc lại
+thì không còn là lời gọi, trừ khi lần đọc thứ hai của nó trễ hoặc lỗi: một lần
+đọc không về không phải là bằng chứng chống lại lần nghe, nên từ ngưỡng 0.9 của
+chính lamp-name (`name_rule::UNREAD_KEEPS_FROM`) lần nghe đó vẫn là lời gọi
+(đường `unread`); chỉ một lần đọc đã về và nói điều khác, hoặc "OK Lamp", mới
+bác bỏ nó (P2 của Reviewer 3 trên #10175). Trong các lần nghe muộn của một
+dòng, lần gọi theo những gì lần đọc nói được ưu tiên trước lần được giữ vì
+không đọc được. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
+3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Một dòng mà cửa
+sổ của cuộc trò chuyện đã cho qua (có chữ, bắt đầu trong vòng 20 s sau lời cuối
+của đèn, hoặc trong 15 s sau một lời gọi) không chờ lần đọc thứ hai: luật duy
+nhất cho nó qua dù lần đọc nói gì, nên chờ chỉ làm câu trả lời chậm lại
+(`Engine::telling_the_window`, `Heeding::window_lets_out`; đọc trước của
+Builder 4 trên #10175); nhật ký ghi `name words: in the conversation's window
+already: no wait for its second read`. Một dòng không có bước nào của
+lamp-name trong cửa sổ của nó thì luật không có gì để quyết: lần nghe mà
+lamp-name đã báo ở đầu dòng vẫn giữ nguyên như của chính lamp-name (ngưỡng
+0.9), ghi là `name words: kept path=no_steps`, để một nguồn bước bị dừng không
+bao giờ làm đèn điếc với tên của nó (P1 của Reviewer 3 trên #10175). Mỗi lần đọc lại
 thuộc về lượt của nó: lượt kết thúc, lệnh dừng, tắt tiếng, thay đổi quyền
 riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi thêm âm nào và
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
