@@ -286,6 +286,8 @@ class topics:
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold"""
     voice_remarked = Topic("voice/remarked")
     """A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175)."""
+    voice_reply_stopped = Topic("voice/reply_stopped")
+    """A reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, 'Stops, counted')"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_sound = Topic("voice/sound")

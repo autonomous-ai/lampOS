@@ -238,6 +238,7 @@ pub(super) fn commit_sound_turn(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;

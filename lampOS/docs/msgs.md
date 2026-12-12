@@ -712,6 +712,7 @@ and are re-exported at the crate root; `reports_topics()` and
 | `Energy` | `character/energy` | latest | 5 s / none | How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `lamp-cloud` from `/etc/lampOS/setup/energy` whatever switch is set, for the body ([chosen-voice.md](chosen-voice.md), "Energy", #6893). A setting, not a reading: no lifespan, a reader keeps the last it heard; none heard is level 1 |
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
+| `VoiceReplyStopped` | `voice/reply_stopped` | event | none / none | A reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`), for the health report's `stops` ([cloud.md](cloud.md), "Stops, counted") |
 
 Published by the voice's `reports_stop` (`reports/request`) and
 `lamp-cloud` (`reports/state`), only with `LAMP_REPORTS=on`; the voice's
@@ -719,6 +720,9 @@ Published by the voice's `reports_stop` (`reports/request`) and
 `voice/turn_time` is the voice's (`turn_time_out`), only with
 `LAMP_REPORT_COUNTERS=on`; `lamp-cloud` takes it under `cloud_turn_times`
 and counts it only with the person's yes (#6256 F8).
+`voice/reply_stopped` is the voice's (`reply_stops`), always, with no
+switch; `lamp-cloud` takes it under `cloud_reply_stops` and counts it by
+the lamp's local day only with the person's yes (#9697).
 
 ## The owner's place (not a topic)
 

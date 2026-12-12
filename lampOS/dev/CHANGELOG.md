@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 ## 0.1.96 · not released yet
 
 - `peek/monitor` is a public topic: whether lamp-peek runs in monitor mode, on or off (#10152).
+- `voice/reply_stopped` is in the catalog and `lamp.api`: a reply the person stopped within 3 s of its answer's first sound, by reason (`touch`, `button`, `stop_word`, `mute`).
 
 ## 0.1.95 · 11 December 2026
 

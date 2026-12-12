@@ -327,3 +327,65 @@ fn the_skills_field_is_added_under_schema_one_and_left_out_when_unread() {
     assert_eq!(day["on"], json!({"core": 12, "made_voice": 1}));
     assert_eq!(day["kept_off"], json!({"store": 2}));
 }
+
+/// Stops, counted (#9697): an added field under `lamp-report/1`, on every
+/// health report with the person's yes; its day only once one is over,
+/// with every reason, 0 or not.
+#[test]
+fn the_stops_field_is_added_under_schema_one_with_every_reason() {
+    use lamp_msgs::StopReason;
+    let mut reports = Reports::open(places("stops"));
+    reports.reply_stopped(1_792_382_400, 0, true, StopReason::StopWord);
+    reports
+        .health(1_792_382_400, None, &Seen::default())
+        .unwrap();
+    let sent = reports.due("dev-42");
+    let health: Value = serde_json::from_str(&sent[0].1).unwrap();
+    assert_eq!(health["schema"], "lamp-report/1");
+    // Today is never sent.
+    assert_eq!(health["stops"], json!({}));
+    reports.acked(sent[0].0);
+    reports
+        .health(1_792_382_400 + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = serde_json::from_str(&reports.due("dev-42")[0].1).unwrap();
+    assert_eq!(
+        health["stops"]["day"],
+        json!({"date": "2026-10-19", "stopped": {
+            "touch": 0, "button": 0, "stop_word": 1, "mute": 0}})
+    );
+    // A clock not set counts nothing.
+    let mut unset = Reports::open(places("stops-clock"));
+    unset.reply_stopped(1_792_382_400, 0, false, StopReason::Touch);
+    unset
+        .health(1_792_382_400 + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = serde_json::from_str(&unset.due("dev-42")[0].1).unwrap();
+    assert_eq!(health["stops"], json!({}));
+}
+
+/// The Reviewer-lead's P2 on #10310: under the person's no nothing is
+/// counted, and a no deletes the days already counted, so a yes after it
+/// never sends one of them.
+#[test]
+fn a_no_counts_no_stops_and_deletes_the_days_counted() {
+    use lamp_msgs::StopReason;
+    let day = 1_792_382_400;
+    // Counted, then a no, then a yes: the day before the no is gone.
+    let mut reports = Reports::open(places("stops-no"));
+    reports.reply_stopped(day, 0, true, StopReason::Touch);
+    reports.set(false, day + 60).unwrap();
+    // A stop under the no is not counted.
+    reports.reply_stopped(day + 120, 0, true, StopReason::Button);
+    reports.set(true, day + 180).unwrap();
+    reports
+        .health(day + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = reports
+        .due("dev-42")
+        .iter()
+        .map(|(_, body)| serde_json::from_str::<Value>(body).unwrap())
+        .find(|body| body.get("stops").is_some())
+        .expect("a health report");
+    assert_eq!(health["stops"], json!({}));
+}

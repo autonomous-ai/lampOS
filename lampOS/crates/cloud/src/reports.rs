@@ -33,6 +33,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub mod counters;
 mod query;
 pub mod skills;
+pub mod stops;
 
 /// `on` sends reports, with `LAMP_CLOUD=on` and the person's yes. Anything
 /// else: nothing of this runs.
@@ -406,6 +407,10 @@ pub struct HealthBody {
     /// wasn't read, so a report without it is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skills: Option<skills::SkillsBody>,
+    /// Stops, counted ([`stops`]): with the person's yes, every health
+    /// report carries it, its day left out until one is over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stops: Option<stops::StopsBody>,
     /// Report counters ([`counters`]): only with their switch, left out
     /// otherwise, so a report without it is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -652,6 +657,8 @@ pub struct Seen {
     /// The skills and their running totals, read at a health report
     /// ([`skills::read`]).
     pub skills: Option<skills::Reading>,
+    /// The lamp's zone now, minutes east of UTC ([`stops`]'s days).
+    pub offset_minutes: i32,
 }
 
 /// The health part of a report, from what was seen: names by the lists only.
@@ -739,6 +746,7 @@ pub fn health_body(seen: &Seen) -> HealthBody {
         failed_units,
         waits: seen.waits.clone(),
         skills: None,
+        stops: None,
         metrics: None,
     }
 }
@@ -1066,6 +1074,8 @@ struct Entry {
     acks: u8,
     /// The skills' day a health carries whole: let go on its ack.
     skill_day: Option<u64>,
+    /// The stops' day a health carries whole: let go on its ack.
+    stop_day: Option<u64>,
     /// The report counters a health carries: taken away on its ack.
     carried: counters::Counts,
 }
@@ -1086,6 +1096,8 @@ struct Kept {
     crashes: VecDeque<u64>,
     /// Skills, counted: each day's counts until acknowledged.
     skills: skills::Days,
+    /// Stops, counted: each day's counts until acknowledged.
+    stops: stops::Days,
     /// A no was given and the parts' own skill counts (`lamp-skills`' runs,
     /// the voice's made-skill asks) are not yet deleted: asked of the
     /// manage helper until it says done ([`step`]).
@@ -1226,6 +1238,7 @@ impl Reports {
                         once_more: false,
                         acks: 0,
                         skill_day: None,
+                        stop_day: None,
                         carried: counters::Counts::default(),
                     }),
                     Queued::Later(what) => {
@@ -1484,6 +1497,7 @@ impl Reports {
         // The days' counts are deleted too, and begun again on a yes; the
         // parts' running totals are asked to be deleted ([`step`]).
         self.kept.skills = skills::Days::default();
+        self.kept.stops = stops::Days::default();
         self.kept.forget_skill_counts = true;
         // The report counters too; setup's Wi-Fi joins so far are never sent.
         self.kept.counts = counters::Counts::default();
@@ -1551,6 +1565,7 @@ impl Reports {
             once_more: false,
             acks: 0,
             skill_day: None,
+            stop_day: None,
             carried: counters::Counts::default(),
         });
         self.bound(at_s);
@@ -1593,6 +1608,21 @@ impl Reports {
         }
     }
 
+    /// A reply the person stopped within 3 s ([`stops`]): counted on
+    /// `now_s`'s local day while the person's yes stands and the clock is
+    /// set; otherwise nothing is kept.
+    pub fn reply_stopped(
+        &mut self,
+        now_s: u64,
+        offset_minutes: i32,
+        clock_set: bool,
+        reason: lamp_msgs::StopReason,
+    ) {
+        if self.consent().share && clock_set {
+            self.kept.stops.add(now_s, offset_minutes, reason);
+        }
+    }
+
     /// A health report, when the person's yes stands.
     pub fn health(&mut self, now_s: u64, build: Option<&Build>, seen: &Seen) -> Option<u64> {
         if !self.consent().share {
@@ -1613,26 +1643,46 @@ impl Reports {
                 day: day.map(|(day, _)| day),
             });
         }
+        // Every day a health goes on is counted on, so a day with no stop
+        // is sent as 0s, told apart from a day not counted.
+        if seen.board.as_ref().and_then(|board| board.clock_synced) != Some(false) {
+            self.kept.stops.counting(now_s, seen.offset_minutes);
+        }
+        let stop_day = self.kept.stops.oldest(now_s);
+        body.stops = Some(stops::StopsBody {
+            day: stop_day.as_ref().map(|(day, _)| day.clone()),
+        });
+        let mut stop_day = stop_day.map(|(_, number)| number);
         let carried = self.counters_for(&mut body);
         let mut report = self.report(now_s, build, seen, Body::Health(Box::new(body)));
-        // Within [`MOST_BYTES`]: the Store list cut first, then the day.
+        // Within [`MOST_BYTES`]: the Store list cut first, then the skills'
+        // day, then the stops' day, then `stops` itself. A day cut stays
+        // kept, and goes with a later report.
         while !fits(&report) {
             let Body::Health(body) = &mut report.body else {
                 break;
             };
-            let Some(skills) = &mut body.skills else {
-                break;
-            };
-            if !skills.cut() {
-                break;
+            if let Some(skills) = &mut body.skills
+                && skills.cut()
+            {
+                if skills.day.is_none() {
+                    skill_day = None;
+                }
+                continue;
             }
-            if skills.day.is_none() {
-                skill_day = None;
+            match &mut body.stops {
+                Some(stops) if stops.day.is_some() => {
+                    stops.day = None;
+                    stop_day = None;
+                }
+                Some(_) => body.stops = None,
+                None => break,
             }
         }
         let seq = self.put(report)?;
         if let Some(entry) = self.queue.iter_mut().find(|entry| entry.seq == seq) {
             entry.skill_day = skill_day;
+            entry.stop_day = stop_day;
             entry.carried = carried;
         }
         Some(seq)
@@ -1870,6 +1920,7 @@ impl Reports {
         };
         entry.acks += 1;
         let day = entry.skill_day.take();
+        let stop_day = entry.stop_day.take();
         let carried = std::mem::take(&mut entry.carried);
         let once_more = entry.kind == Kind::Stopped && entry.acks < 2;
         if once_more {
@@ -1878,6 +1929,10 @@ impl Reports {
         }
         if let Some(day) = day {
             self.kept.skills.acked(day);
+            self.keep();
+        }
+        if let Some(day) = stop_day {
+            self.kept.stops.acked(day);
             self.keep();
         }
         if carried != counters::Counts::default() {
@@ -2039,6 +2094,15 @@ pub trait Sources {
     fn voice_turns(&mut self) -> Vec<u64> {
         Vec::new()
     }
+    /// The replies stopped taken from `voice/reply_stopped` since the last
+    /// look ([`stops`]); none by default.
+    fn reply_stops(&mut self) -> Vec<lamp_msgs::StopReason> {
+        Vec::new()
+    }
+    /// The lamp's zone at `now_s`, minutes east of UTC; UTC by default.
+    fn offset_minutes(&mut self, _now_s: u64) -> i32 {
+        0
+    }
     /// `update/status` now, if it is fresh (report counters); none by
     /// default.
     fn update_status(&mut self) -> Option<lamp_msgs::UpdateStatus> {
@@ -2159,11 +2223,25 @@ pub fn step(
             }
         });
     }
+    // Taken every second, the person's yes or not, so none waits to be
+    // counted after a no.
+    let stopped = sources.reply_stops();
     let mut seen = if share {
         sources.seen()
     } else {
         Seen::default()
     };
+    if share && !stopped.is_empty() {
+        // The zone is read only when there is a stop to put on a day, or a
+        // health to send (below): never a file read a second for nothing.
+        let offset = sources.offset_minutes(now_s);
+        let clock_set = seen.board.as_ref().and_then(|board| board.clock_synced) != Some(false);
+        shared.with(|reports| {
+            for reason in stopped {
+                reports.reply_stopped(now_s, offset, clock_set, reason);
+            }
+        });
+    }
     let urgent = share && shared.with(|reports| reports.look(now_s, &seen));
     if !share && now >= timing.next_health {
         timing.next_health = now + HEALTH_EVERY;
@@ -2179,6 +2257,7 @@ pub fn step(
             (seen.restarts, seen.failed_units) = sources.unit_health();
             seen.waits = sources.waits();
             seen.skills = sources.skills(now_s);
+            seen.offset_minutes = sources.offset_minutes(now_s);
             put |= shared
                 .with(|reports| reports.health(now_s, build, &seen))
                 .is_some();
@@ -2221,6 +2300,8 @@ pub async fn run(shared: Arc<Shared>, mut sources: impl Sources) {
 const REQUESTS_NAME: &str = "cloud_reports";
 /// The name `lamp-cloud` takes `voice/turn_time` under.
 const TURN_TIMES_NAME: &str = "cloud_turn_times";
+/// The name `lamp-cloud` takes `voice/reply_stopped` under.
+const REPLY_STOPS_NAME: &str = "cloud_reply_stops";
 
 pub struct Lamp {
     pub bus: Option<lamp_bus::Bus>,
@@ -2239,6 +2320,8 @@ pub struct Lamp {
     pub skills: Option<skills::Places>,
     /// `voice/turn_time`, taken for the report counters.
     turn_times: Option<lamp_bus::Subscriber>,
+    /// `voice/reply_stopped`, taken for the stops' days.
+    reply_stops: Option<lamp_bus::Subscriber>,
     /// The build the lamp runs now ([`Sources::build`]); none says none.
     pub running: Option<crate::lamp::Running>,
 }
@@ -2256,6 +2339,7 @@ impl Lamp {
             units_read: None,
             skills: Some(skills::Places::product()),
             turn_times: None,
+            reply_stops: None,
             running: None,
         }
     }
@@ -2306,6 +2390,7 @@ impl Sources for Lamp {
             failed_units: Vec::new(),
             waits: BTreeMap::new(),
             skills: None,
+            offset_minutes: 0,
         }
     }
 
@@ -2384,6 +2469,41 @@ impl Sources for Lamp {
             }
         }
         turns
+    }
+
+    fn reply_stops(&mut self) -> Vec<lamp_msgs::StopReason> {
+        if self.reply_stops.is_none()
+            && let Some(bus) = &self.bus
+        {
+            self.reply_stops = bus
+                .subscribe_typed(
+                    lamp_msgs::VoiceReplyStopped::TOPIC,
+                    REPLY_STOPS_NAME,
+                    lamp_msgs::VoiceReplyStopped::TYPE,
+                )
+                .ok();
+        }
+        let mut stopped = Vec::new();
+        if let Some(taking) = self.reply_stops.as_mut() {
+            // Bounded by the socket's own buffer; a second's worth at most.
+            while let Ok(Some(message)) = taking.recv(Duration::ZERO) {
+                if let Ok(stop) = message.parse::<lamp_msgs::VoiceReplyStopped>() {
+                    stopped.push(stop.reason);
+                }
+            }
+        }
+        stopped
+    }
+
+    fn offset_minutes(&mut self, now_s: u64) -> i32 {
+        lamp_local_time::SystemZone::open(
+            lamp_local_time::SYSTEM_LOCALTIME,
+            lamp_local_time::SYSTEM_TIMEZONE,
+        )
+        .map(|zone| {
+            lamp_local_time::LocalTime::System(zone).offset_minutes_at(now_s.saturating_mul(1_000))
+        })
+        .unwrap_or_default()
     }
 
     fn update_status(&mut self) -> Option<lamp_msgs::UpdateStatus> {
@@ -3417,6 +3537,7 @@ pub(crate) mod tests {
             ],
             waits: BTreeMap::new(),
             skills: None,
+            offset_minutes: 0,
         }
     }
 
@@ -3468,7 +3589,8 @@ pub(crate) mod tests {
                 "selftest": {"verdict": "fail", "failed": ["ring"], "other_failed": 1,
                              "not_checked": 1, "build": null},
                 "restarts": {"lamp-eyes.service": 1, "lamp-voice.service": 0},
-                "failed_units": ["lamp-update.service"]
+                "failed_units": ["lamp-update.service"],
+                "stops": {}
             })
         );
     }

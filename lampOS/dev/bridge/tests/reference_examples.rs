@@ -76,6 +76,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<lamp_msgs::MicrophonePrivacy>(&mut failed, "topics.md voice/privacy", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "controller_boot": "example", "microphone_generation": 1, "observed_us": 1, "expires_at_us": 1, "permitted": true, "physical_muted": true, "no_slide": true}"#);
     check::<lamp_msgs::VoiceProgress>(&mut failed, "topics.md voice/progress", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1, "audio_generation": 1, "held": true}"#);
     check::<lamp_msgs::VoiceRemarked>(&mut failed, "topics.md voice/remarked", r#"{"request": 1}"#);
+    check::<lamp_msgs::VoiceReplyStopped>(&mut failed, "topics.md voice/reply_stopped", r#"{"reason": "touch"}"#);
     check::<lamp_msgs::Speech>(&mut failed, "topics.md voice/said", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
     check::<lamp_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
     check::<lamp_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting"}"#);

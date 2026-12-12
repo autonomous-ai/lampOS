@@ -2419,6 +2419,72 @@ words or files, nor a made skill's SHA-256.
   while the counts are there. A pushed skill lives in the developer
   folder, which the report never reads; its runs count by source alone.
 
+### Stops, counted
+
+Vietnamese: [vi/stop-counts_vi.md](vi/stop-counts_vi.md).
+
+#9697, the PM's decision on 12 Dec: per day, how many of the lamp's
+replies a person stopped within 3 s of their answer's first sound, by
+reason. It's
+the one sign of a reply nobody wanted that carries no words. An added
+field under `lamp-report/1`, `stops`, on every health report. It has no
+switch: it goes through the reports' three gates, and nothing is counted
+after the person's no.
+
+```json
+"stops": {
+  "day": {
+    "date": "2026-12-12",
+    "stopped": {"touch": 0, "button": 1, "stop_word": 2, "mute": 0}
+  }
+}
+```
+
+- **What counts:** a reply the voice cancels, for one of the person's
+  reasons, at most 3 s (`reply_stops::WITHIN_US`) after its answer's first
+  samples were handed to the speaker. The clock starts at the answer, not
+  at a wait sound or a look's holding line before it; a reply whose answer
+  was never handed isn't counted.
+- **Only the model's answers to the person.** A reminder (online or
+  offline) and a `say` the lamp speaks for an app or a computer aren't
+  counted: a person tapping a reminder off once heard is no sign of a
+  reply nobody wanted (Reviewer 1's P2 on #10310). Speech from the lamp's
+  own store (an app's exact line, a failure notice, requested audio)
+  doesn't go through the answer's speaker path, so it isn't counted either.
+- **On the bus, each stop carries the moment it was told** (as every bus
+  message does), so a local reader sees it as it happens. The report
+  carries the day only.
+
+  | key | the voice's cancel reason |
+  |---|---|
+  | `touch` | `head_stop` |
+  | `button` | `hand_stop` |
+  | `stop_word` | `spoken_stop` |
+  | `mute` | `software_muted`, `privacy_muted`, `head_sleep` |
+
+  A capture gap, a push, a privacy gap or the service stopping isn't the
+  person's, and isn't counted.
+- **Talk over the reply isn't counted yet.** A line admitted over a reply
+  (`user_interrupted`) may be a cough, a knock or another person, which
+  the cut-in path resumes from or the simple call later holds. So
+  `talk_over` waits for a confirm that the cut line was the person's
+  words, taken as the lamp's (Builder 4's P2 on #10310). It will be a new
+  key under the same schema.
+- **How it travels:** the voice publishes `voice/reply_stopped`
+  (`lamp_msgs::VoiceReplyStopped {reason}`), always (`reply_stops.rs`).
+  `lamp-cloud` takes it every second. It counts a stop only while the
+  person's yes stands and the clock isn't known to be unset, on the
+  lamp's local day (its own zone, as the skills' days are).
+- **The day:**
+  - Every local day a health report goes out on is counted on, so a day
+    with no stop is sent as all 0s, told apart from a day not counted.
+  - A day goes only once it's over, until the report carrying it is
+    acknowledged, then the next.
+  - At most a week waits.
+  - A no deletes them all.
+- **Nothing finer:** no time but the date, no turn, no words, no count
+  per reply.
+
 ### Report counters (#6256 F8, `LAMP_REPORT_COUNTERS`)
 
 Vietnamese: [vi/report-counters_vi.md](vi/report-counters_vi.md).

@@ -1491,6 +1491,10 @@ struct Reply {
     /// The speaker has accepted some of it (its playback started), now or
     /// before a pause: it has sounded. Never reset.
     sounded: bool,
+    /// When its answer's first samples went to the speaker (`monotonic_us`),
+    /// past any wait sound or holding line ([`Self::answer_played`]): a stop
+    /// within 3 s of it is counted ([`crate::reply_stops`]). Never reset.
+    first_sound_us: Option<u64>,
     /// The samples of audio that is not its answer (`spoken: false`: a wait
     /// sound, or a look's holding line, `LAMP_LOOK_WAITS_LONGER`) it was
     /// given before any of its answer's ([`Self::answer_played`]).
@@ -1992,6 +1996,9 @@ impl Reply {
             }
         }
         self.handed += samples.len() as u64;
+        if self.first_sound_us.is_none() && self.answer_played() {
+            self.first_sound_us = Some(monotonic_us());
+        }
         samples.resize(240, 0);
         self.voice_level = crate::ring_face::level_of(&samples);
         Some((samples, final_chunk))
@@ -7655,6 +7662,8 @@ fn conversation_with_gate_inner(
     let mut answer_audio = AnswerAudio::default();
     // Each answer's wait, for the opt-in report counters (#6256 F8).
     let mut turn_time_out = crate::turn_time_out::TurnTimeOut::from_environment();
+    // The stop counts' publisher, declared at start, not at the first stop.
+    crate::reply_stops::open();
     leases.keep(rig, owner, &mut stalls)?;
     // A face added from a photo, asked about once at the lamp
     // (`LAMP_PHOTO_FACES=on`, #1968): the eyes' socket, and when they were
@@ -19532,6 +19541,7 @@ fn commit_written_turn(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -19784,6 +19794,7 @@ fn commit_admitted_input(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     // One candidate's audio, already bounded by the admission's hold. The
     // standard hold's prefix fits the standing bound as it always has, and
@@ -19900,6 +19911,7 @@ fn commit_offline_input(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     current.input_sequence = accepted.audio.len() as u64;
     if accepted.ended {
@@ -20081,6 +20093,7 @@ fn commit_own_line(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -20201,6 +20214,7 @@ fn continue_after_early_end(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     // At most a pre-roll, as a new candidate's opening is.
     let bound = PROVIDER_QUEUE_BOUND.max(opening.len() + 2) + marked;
@@ -21349,6 +21363,13 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
+    // A stop by the person within 3 s of its answer's first sound is counted
+    // (`voice/reply_stopped`, #9697): a reply to the person only, never a
+    // reminder or a `say` spoken for an app or a computer, whose stop is
+    // no sign of a reply nobody wanted (Reviewer 1's P2 on #10310).
+    if current.reminder.is_none() && current.say.is_none() {
+        crate::reply_stops::told(reason, current.first_sound_us, cancelled_at_us);
+    }
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.
         let why = if reason == crate::say::ASKER_STOPPED {
@@ -23077,6 +23098,7 @@ mod tests {
                 need: StartNeed::default(),
                 handed: 0,
                 sounded: false,
+                first_sound_us: None,
             },
             permit,
         )
@@ -23112,6 +23134,63 @@ mod tests {
         plain.sounded = false;
         plain.handed = 1;
         assert!(plain.answer_played(), "no unspoken lead: handed is played");
+    }
+
+    /// The stop counts' clock (Builder 4's question on #10310): it starts at
+    /// the answer's first samples handed to the speaker, never at a wait
+    /// sound's or a holding line's.
+    #[test]
+    fn the_stop_counts_clock_starts_at_the_answer_not_its_wait_sound() {
+        let (_owner, mut reply, _permit) = active_reply();
+        reply.pcm.clear();
+        reply.append_provider_packet(vec![5; 480], monotonic_us(), false);
+        reply.append_provider_packet(vec![6; 1_200], monotonic_us(), true);
+        assert!(reply.next_speaker_chunk().is_some());
+        assert!(reply.next_speaker_chunk().is_some());
+        assert_eq!(reply.first_sound_us, None, "the wait sound alone");
+        assert!(reply.next_speaker_chunk().is_some());
+        assert!(reply.first_sound_us.is_some(), "the answer's first samples");
+        let first = reply.first_sound_us;
+        assert!(reply.next_speaker_chunk().is_some());
+        assert_eq!(reply.first_sound_us, first, "set once");
+    }
+
+    /// The Reviewer-lead's P2 on #10310: a cancelled reply reaches the stop
+    /// counts through `record_cancelled_reply`, only when it is the
+    /// person's stop within 3 s of the answer's first sound.
+    #[test]
+    fn a_cancelled_reply_is_told_to_the_stop_counts_only_when_the_persons_and_soon() {
+        use crate::receipt_history::{CAPTURE_GAP, HAND_STOP, HEAD_STOP};
+        use lamp_msgs::StopReason;
+        let _ = crate::reply_stops::told_here();
+        let cut = |reason: &str, first: Option<u64>, at: u64| {
+            let (_owner, mut reply, _permit) = active_reply();
+            reply.first_sound_us = first;
+            let mut trace = SessionState::default();
+            let _ = record_cancelled_reply(reply, &mut trace, reason, at);
+            crate::reply_stops::told_here()
+        };
+        assert_eq!(
+            cut(HEAD_STOP, Some(1_000), 1_000 + 2_000_000),
+            vec![StopReason::Touch]
+        );
+        assert_eq!(
+            cut(HAND_STOP, Some(1_000), 1_000 + 3_000_000),
+            vec![StopReason::Button]
+        );
+        assert!(cut(HAND_STOP, Some(1_000), 1_000 + 3_000_001).is_empty());
+        assert!(cut(HAND_STOP, None, 1_000).is_empty(), "no answer sounded");
+        assert!(cut(CAPTURE_GAP, Some(1_000), 2_000).is_empty());
+        assert!(cut("user_interrupted", Some(1_000), 2_000).is_empty());
+
+        // A reminder the person taps off once heard is not counted.
+        let (_owner, mut reminder, _permit) = active_reply();
+        let (receipt, _probe) = crate::reminders::receipt_for_test(reminder.owner, 1, 1);
+        reminder.reminder = Some(receipt);
+        reminder.first_sound_us = Some(1_000);
+        let mut trace = SessionState::default();
+        let _ = record_cancelled_reply(reminder, &mut trace, HEAD_STOP, 2_000);
+        assert!(crate::reply_stops::told_here().is_empty(), "a reminder");
     }
 
     /// A reminder's reply with `handed` samples handed to the speaker and
@@ -24905,6 +24984,7 @@ mod tests {
             need: StartNeed::default(),
             handed: 0,
             sounded: false,
+            first_sound_us: None,
         });
         let started = monotonic_us();
         let observed = started + 20_000;
@@ -25259,6 +25339,7 @@ mod tests {
             need: StartNeed::default(),
             handed: 0,
             sounded: false,
+            first_sound_us: None,
         });
         handle_playback_discard(
             &mut owner,
