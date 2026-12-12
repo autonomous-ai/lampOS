@@ -21,5 +21,11 @@ case ${1:-} in
   preflight) LAMP=lamp-dbda AB=1 AB_ARM=core10141 PAIRS=2 DAYTIME_OK=1 PREFLIGHT_ONLY=1 lampOS/tools/experience-eval/kit-9199/row-9784.sh ;;
   drill) LAMP=lamp-dbda AB=1 AB_ARM=core10141 AB_DRILL=1 DAYTIME_OK=1 lampOS/tools/experience-eval/kit-9199/row-9784.sh ;;
   live) LAMP=lamp-dbda AB=1 AB_ARM=core10141 PAIRS=2 DAYTIME_OK=1 lampOS/tools/experience-eval/kit-9199/row-9784.sh ;;
-  *) print "usage: core10141.zsh status|preflight|drill|live"; exit 2 ;;
+  # A lamp run never runs as a child of an agent session (#9697 c7652336014): `detach` starts `live` in a session of its
+  # own (setsid, by python, as macOS has no setsid command), under nohup, its output in the kit home; an agent only
+  # watches the log. `drill` runs the same way with `detach-drill`.
+  detach|detach-drill) m=live; [[ $1 == detach-drill ]] && m=drill; L=$KH/runner-$m-$(date +%m%d-%H%M%S).log
+    nohup python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' zsh $0 $m >$L 2>&1 </dev/null &
+    print "detached $m: pid $! (its own session), log $L" ;;
+  *) print "usage: core10141.zsh status|preflight|drill|live|detach|detach-drill"; exit 2 ;;
 esac
