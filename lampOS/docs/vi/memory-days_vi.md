@@ -2310,9 +2310,11 @@ sát (`remember::forget_called`), dù kết quả ra sao: chạy, giữ chờ l�
 hỏi lại một lần, hay bị từ chối trước khi tới bộ nhớ. Quyết định theo lời gọi,
 không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Với
 `LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, bật trong sản phẩm), một lệnh quên
-do chính lời người đó yêu cầu nhưng bị luật một khuôn mặt từ chối trước khi
-tới bộ nhớ sẽ bỏ mạch hội thoại và các ghi chú đang chạy sau khi mọi lời gọi
-của vòng đó đã được trả lời, như lệnh quên được bộ nhớ trả lời vẫn làm, nên
+do chính lời người đó yêu cầu nhưng bị luật một khuôn mặt hay ghi chú «chưa
+từng được giữ» (`LAMP_MEMORY_FORGET_NEVER_KEPT`) từ chối trước khi tới bộ nhớ
+sẽ bỏ mạch hội thoại và các ghi chú đang chạy (không bao giờ bỏ lệnh gửi dịch
+vụ đang chờ), với luật một khuôn mặt thì sau khi mọi lời gọi của vòng đó đã
+được trả lời, như lệnh quên được bộ nhớ trả lời vẫn làm, nên
 điều đã nói trước đó không bao giờ được kể lại cho lượt sau (lamp-9adf, 11/12:
 hai lệnh quên không tới được bộ nhớ đã để lại trong mạch một mã vừa nói một
 phút trước, và đèn nói lại mã ấy). Lệnh quên đang giữ chờ lời «có», đang hỏi

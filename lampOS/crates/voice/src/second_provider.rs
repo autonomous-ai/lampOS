@@ -1528,6 +1528,22 @@ pub(crate) fn set_forget_drops_talk_for_test(on: Option<bool>) {
 /// ([`FORGET_DROPS_TALK_ENVIRONMENT`]), for the journal's count and tests.
 pub static REFUSED_FORGET_TALK_DROPS: AtomicU64 = AtomicU64::new(0);
 
+/// A forget they asked for, refused before the memory, with
+/// [`FORGET_DROPS_TALK_ENVIRONMENT`]: the conversation's thread and running
+/// notes go (`thread::Thread::forget_talk`, never the waiting service write),
+/// so what was said before it is never told to a later turn. `why`: the
+/// refusal, for the journal.
+pub(crate) fn drop_refused_forget_talk(why: &str) {
+    crate::thread::THREAD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .forget_talk();
+    REFUSED_FORGET_TALK_DROPS.fetch_add(1, Ordering::AcqRel);
+    eprintln!(
+        "lamp-voice second: a forget they asked for was refused ({why}); the conversation's thread is dropped (LAMP_MEMORY_FORGET_DROPS_TALK)"
+    );
+}
+
 /// What each call of a round is answered when the person's words named an
 /// agent for the work and the round called the lamp's own tools instead of
 /// handing it over (#6547, V2's P1 on 12587): none was run.
@@ -28972,8 +28988,10 @@ async fn answer(
                         "lamp-voice second: request {request} chat round {round}: {} not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)",
                         call.name
                     );
-                    refused_forget_drops_talk |= crate::remember::is_forget(&call.name)
-                        && forget_may_run
+                    refused_forget_drops_talk |= matches!(
+                        call.name.as_str(),
+                        crate::remember::FORGET | crate::remember::FORGET_EVERYTHING
+                    ) && forget_may_run
                         && forget_drops_talk();
                     messages.push(Message::tool(
                         call.id.clone(),
@@ -29928,14 +29946,7 @@ async fn answer(
             // never told to a later turn (#10166). The reply this turn still
             // gives is recorded after, so the thread keeps it.
             if refused_forget_drops_talk {
-                crate::thread::THREAD
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .forget();
-                REFUSED_FORGET_TALK_DROPS.fetch_add(1, Ordering::AcqRel);
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: a forget they asked for was refused; the conversation's thread is dropped (LAMP_MEMORY_FORGET_DROPS_TALK)"
-                );
+                drop_refused_forget_talk("nothing saw the mouth say it");
             }
             if forgot_this_round {
                 drop_carried_rounds(shared, request);

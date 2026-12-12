@@ -4034,6 +4034,12 @@ async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
             "drops-talk-off"
         };
         let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        const EARLIER: &str = "My locker number is 4512, zq10166.";
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.person(EARLIER, true, Instant::now());
+            thread.lamp(9_310_166, "Kept.", Instant::now());
+        }
         let got = one_face_reading(
             what,
             FORGET_COFFEE,
@@ -4050,6 +4056,17 @@ async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
             u64::from(on),
             "{what}"
         );
+        if on {
+            let told = crate::thread::THREAD
+                .lock()
+                .unwrap()
+                .recall(Instant::now(), 8_000)
+                .unwrap_or_default();
+            assert!(
+                !told.contains("zq10166"),
+                "{what}: the earlier line is gone"
+            );
+        }
         let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
         let got = one_face_reading(
             "drops-talk-seen",
