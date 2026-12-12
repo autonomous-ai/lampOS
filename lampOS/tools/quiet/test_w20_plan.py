@@ -33,5 +33,21 @@ class W20Plan(unittest.TestCase):
         self.assertEqual([r[0] for r in w20_plan.plan()], list(range(1, 37)))
 
 
+class FPlan(unittest.TestCase):
+    def test_the_f_set_is_48_same_voice_follow_ups_over_four_gaps(self):
+        rows = w20_plan.f_plan()
+        self.assertEqual(len(rows), 48)
+        self.assertEqual({r[1] for r in rows}, {"F"})
+        self.assertEqual(sorted({r[2] for r in rows}), [2, 6, 12, 18])
+        for _, _, _, v, call, room in rows:
+            self.assertEqual(call, f"call_V{v}.wav")
+            self.assertTrue(room.startswith(f"F_V{v}_"))
+        self.assertEqual(len({r[5] for r in rows}), 12)
+
+    def test_the_w20_plan_is_unchanged_by_the_f_set(self):
+        self.assertEqual(w20_plan.plan()[0][0], 1)
+        self.assertEqual(len(w20_plan.plan()), 36)
+
+
 if __name__ == "__main__":
     unittest.main()
