@@ -130,7 +130,8 @@ impl StopReason {
 /// (`voice/reply_stopped`, #9697): the sign of a reply nobody wanted that
 /// carries no words. The voice publishes it, always; `lamp-cloud` counts it
 /// by the lamp's local day into the health report's `stops`, and only with
-/// the person's yes to reports. A reason only: no time, words or turn.
+/// the person's yes to reports. A reason, stamped on the bus with the
+/// moment it was told; no words or turn. The report carries the day only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceReplyStopped {
     pub reason: StopReason,

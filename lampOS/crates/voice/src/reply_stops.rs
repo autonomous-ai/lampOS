@@ -6,7 +6,9 @@
 //! the person's yes to reports (`docs/cloud.md`, "Stops, counted").
 //!
 //! On always, with no switch (the PM on #9697, 12 Dec 08:05): a reason
-//! only, no time, words or turn. A publish never waits for a reader
+//! and, on the bus, the moment it was told; no words or turn. The report
+//! carries the day only. A reminder or a `say` spoken for an app or a
+//! computer is never told (`record_cancelled_reply`). A publish never waits for a reader
 //! (`lamp_bus`), and a bus that can't be had tells nothing.
 use lamp_msgs::{StopReason, VoiceReplyStopped};
 use std::sync::{Mutex, OnceLock};
@@ -82,6 +84,12 @@ pub fn stopped(
         return None;
     }
     reason_of(cancelled)
+}
+
+/// Declare the publisher now (at the coordinator's start), so the first
+/// stop never opens the bus on the coordinator's thread.
+pub fn open() {
+    let _ = out();
 }
 
 /// Tell the bus, when the cut is a stop ([`stopped`]).

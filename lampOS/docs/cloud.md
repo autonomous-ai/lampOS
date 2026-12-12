@@ -2445,10 +2445,15 @@ after the person's no.
   samples were handed to the speaker. The clock starts at the answer, not
   at a wait sound or a look's holding line before it; a reply whose answer
   was never handed isn't counted.
-- **Only the model's answers.** Speech the lamp makes from its own store
-  (an app's exact line, an offline reminder's ring, a failure notice,
-  requested audio) doesn't go through the answer's speaker path, so a stop
-  of it isn't counted.
+- **Only the model's answers to the person.** A reminder (online or
+  offline) and a `say` the lamp speaks for an app or a computer aren't
+  counted: a person tapping a reminder off once heard is no sign of a
+  reply nobody wanted (Reviewer 1's P2 on #10310). Speech from the lamp's
+  own store (an app's exact line, a failure notice, requested audio)
+  doesn't go through the answer's speaker path, so it isn't counted either.
+- **On the bus, each stop carries the moment it was told** (as every bus
+  message does), so a local reader sees it as it happens. The report
+  carries the day only.
 
   | key | the voice's cancel reason |
   |---|---|

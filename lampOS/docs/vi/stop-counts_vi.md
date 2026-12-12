@@ -24,10 +24,16 @@ báo cáo, và không đếm gì sau khi người dùng nói không.
   đầu tiên của câu trả lời được đưa tới loa. Đồng hồ bắt đầu từ câu trả lời,
   không từ âm thanh chờ hay câu giữ chỗ trước nó; câu trả lời chưa được đưa
   tới loa thì không được đếm.
-- **Chỉ câu trả lời của mô hình.** Lời đèn nói từ kho của chính nó (câu nói
-  chính xác của một ứng dụng, tiếng chuông nhắc khi ngoại tuyến, thông báo
-  lỗi, âm thanh được yêu cầu) không đi qua đường loa của câu trả lời, nên
-  việc dừng nó không được đếm.
+- **Chỉ câu trả lời của mô hình cho người dùng.** Lời nhắc (trực tuyến hay
+  ngoại tuyến) và một `say` đèn nói thay cho một ứng dụng hay máy tính không
+  được đếm: người dùng chạm để tắt lời nhắc sau khi đã nghe không phải dấu
+  hiệu của một câu trả lời không ai muốn (P2 của Reviewer 1 trên #10310).
+  Lời đèn nói từ kho của chính nó (câu nói chính xác của một ứng dụng,
+  thông báo lỗi, âm thanh được yêu cầu) không đi qua đường loa của câu trả
+  lời, nên cũng không được đếm.
+- **Trên bus, mỗi lần dừng mang thời điểm nó được báo** (như mọi tin trên
+  bus), nên một chương trình đọc cục bộ thấy nó ngay khi xảy ra. Báo cáo
+  chỉ mang ngày.
 
   | khoá | lý do huỷ của giọng |
   |---|---|

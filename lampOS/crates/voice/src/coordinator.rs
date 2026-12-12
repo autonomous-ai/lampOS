@@ -7662,6 +7662,8 @@ fn conversation_with_gate_inner(
     let mut answer_audio = AnswerAudio::default();
     // Each answer's wait, for the opt-in report counters (#6256 F8).
     let mut turn_time_out = crate::turn_time_out::TurnTimeOut::from_environment();
+    // The stop counts' publisher, declared at start, not at the first stop.
+    crate::reply_stops::open();
     leases.keep(rig, owner, &mut stalls)?;
     // A face added from a photo, asked about once at the lamp
     // (`LAMP_PHOTO_FACES=on`, #1968): the eyes' socket, and when they were
@@ -21361,9 +21363,13 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
-    // A stop by the person within 3 s of its first sound is counted
-    // (`voice/reply_stopped`, #9697).
-    crate::reply_stops::told(reason, current.first_sound_us, cancelled_at_us);
+    // A stop by the person within 3 s of its answer's first sound is counted
+    // (`voice/reply_stopped`, #9697): a reply to the person only, never a
+    // reminder or a `say` spoken for an app or a computer, whose stop is
+    // no sign of a reply nobody wanted (Reviewer 1's P2 on #10310).
+    if current.reminder.is_none() && current.say.is_none() {
+        crate::reply_stops::told(reason, current.first_sound_us, cancelled_at_us);
+    }
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.
         let why = if reason == crate::say::ASKER_STOPPED {
@@ -23176,6 +23182,15 @@ mod tests {
         assert!(cut(HAND_STOP, None, 1_000).is_empty(), "no answer sounded");
         assert!(cut(CAPTURE_GAP, Some(1_000), 2_000).is_empty());
         assert!(cut("user_interrupted", Some(1_000), 2_000).is_empty());
+
+        // A reminder the person taps off once heard is not counted.
+        let (_owner, mut reminder, _permit) = active_reply();
+        let (receipt, _probe) = crate::reminders::receipt_for_test(reminder.owner, 1, 1);
+        reminder.reminder = Some(receipt);
+        reminder.first_sound_us = Some(1_000);
+        let mut trace = SessionState::default();
+        let _ = record_cancelled_reply(reminder, &mut trace, HEAD_STOP, 2_000);
+        assert!(crate::reply_stops::told_here().is_empty(), "a reminder");
     }
 
     /// A reminder's reply with `handed` samples handed to the speaker and
