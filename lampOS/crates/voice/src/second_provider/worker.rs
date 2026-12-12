@@ -9539,6 +9539,11 @@ pub(crate) struct Heeding {
     /// `LAMP_ANSWER_ASK_AGAIN=on`: only then is [`Self::asked_one`] judged,
     /// so with it off nothing more runs per line.
     answer_again: bool,
+    /// `LAMP_HARD_ASKS_TO_AGENT=on` (`ask_agent` offered, #9961), as
+    /// [`heeding_by_switches`] set it: [`Self::after_news_note_for`] tells
+    /// [`AFTER_NEWS_ASK_NOTE`] by it, never reading the process while
+    /// judging (#9963).
+    asks_to_agent: bool,
     /// How the eyes' looks are read for who spoke a line
     /// (`LAMP_SPEAKING_READ_LOOKS`; `LAMP_VOICE_SHORT_LINE_SPEAKER` off, as
     /// this worker is never passed it), as [`heeding_by_switches`] set them:
@@ -10150,6 +10155,9 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(second::ANSWER_ASK_AGAIN_ENVIRONMENT) {
         heeding.answer_again = true;
+    }
+    if on(crate::agent_asks::HARD_ENVIRONMENT) {
+        heeding.asks_to_agent = true;
     }
     // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
     // (process.rs), so the second route reads short lines with it off.
@@ -11355,6 +11363,7 @@ impl Heeding {
             named_faced: None,
             asked_one: None,
             answer_again: false,
+            asks_to_agent: false,
             looks_read: crate::speaking_faces::Reading::default(),
             not_own: false,
             chain: Vec::new(),
@@ -16410,7 +16419,7 @@ impl Heeding {
     /// thing said after the lamp's own news and is still played (#8701);
     /// [`AFTER_NEWS_ASK_NOTE`] while `ask_agent` is offered (#9961).
     pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
-        (self.after_news == Some(request)).then_some(if crate::agent_asks::hard_on() {
+        (self.after_news == Some(request)).then_some(if self.asks_to_agent {
             AFTER_NEWS_ASK_NOTE
         } else {
             AFTER_NEWS_NOTE
@@ -38317,18 +38326,24 @@ mod tests {
                 "{first}"
             );
             // With `ask_agent` offered, First's tie-break (#9961).
-            crate::agent_asks::set_on_here(Some((false, true)));
+            heeding.asks_to_agent = true;
             assert_eq!(
                 heeding.after_news_note_for(9),
                 Some(super::AFTER_NEWS_ASK_NOTE),
                 "{first}"
             );
-            crate::agent_asks::set_on_here(None);
+            heeding.asks_to_agent = false;
             assert_eq!(heeding.after_news_note_for(8), None, "{first}");
             let next = (at(20), at(20) + 1_500_000);
             heeding.judge(10, next, ask, signs(true));
             assert_eq!(heeding.after_news_note_for(10), None, "{first}");
         }
+        // `ask_agent` offered is held on the rule from the switch (#9963).
+        let mut switched = Heeding::new(false, false, None, None);
+        super::heeding_by_switches(&mut switched, &|name| {
+            (name == crate::agent_asks::HARD_ENVIRONMENT).then(|| "on".to_owned())
+        });
+        assert!(switched.asks_to_agent);
         // No news before it: held as not spoken to, and no note.
         let mut heeding = Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(false, true, false);
