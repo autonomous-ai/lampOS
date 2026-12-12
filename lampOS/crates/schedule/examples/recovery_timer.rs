@@ -236,7 +236,10 @@ fn main() {
             return creation::run(&args[1..]);
         }
         if args.first().map(String::as_str) == Some("restore") {
-            return creation::restoration::run(&args[1..]);
+            return creation::restoration::run(&args[1..], false);
+        }
+        if args.first().map(String::as_str) == Some("restore-shared") {
+            return creation::restoration::run(&args[1..], true);
         }
         arguments(&args).and_then(|intent| {
             if !cfg!(target_os = "linux") {

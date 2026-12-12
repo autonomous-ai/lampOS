@@ -18,6 +18,17 @@ concurrent changes, partial completion and retained revision bounds. Manager
 dispatch and the watchdog still require integration. No Python runtime or
 product protocol is added.
 
+The shared restoration mode uses the caller's standard-input descriptor as
+the existing recovery lock. Rust's safe duplication API retains the open
+file description; file ownership/type and device/inode are checked against
+the fixed lock path before reasserting its exclusive flock. This reuses the
+watchdog's serialization across restoration without a second lock, an unlock
+window or a new runtime dependency. The same closure/ledger code handles
+both invocation modes. Host tests include a killed subprocess inheriting the
+lock and verify that the parent still excludes other open descriptions.
+The actual watchdog invocation and its bounded process ownership remain
+integration work.
+
 Reuse Schedule's typed requests, bounded IPC client, retained request IDs,
 store identity and monotonic revision. The V1 schedule behavior remains the
 user-facing baseline described in `schedule.md`; this helper observes the

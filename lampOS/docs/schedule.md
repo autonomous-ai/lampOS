@@ -155,9 +155,42 @@ The caller must also apply an outer 40-second process bound, including
 filesystem work, and treat timeout or missing output as incomplete. State 2
 and exit 0 mean every retained record is durably done; state 0/exit 3 uses the
 same numeric error codes as creation. A busy lock returns immediately. The
-future watchdog must invoke this outside its own held flock, or explicitly
-share ownership through a reviewed integration; independently acquiring the
-same lock twice does not work.
+watchdog may retain its existing flock through the shared mode below;
+independently acquiring the same lock twice does not work.
+
+### Restoration under the caller's lock
+
+`recovery_timer restore-shared GENERATION` uses standard input as the lock
+descriptor, not as a stream of data. A watchdog that already holds the
+recovery flock on descriptor 9 can invoke it as follows, while retaining
+descriptor 9 throughout the command and its result check:
+
+```sh
+/usr/bin/timeout --signal=KILL 40s /absolute/staged/recovery-timer \
+  restore-shared "$generation" <&9
+```
+
+The helper duplicates standard input with the safe descriptor API. It checks
+that descriptor as an owned regular single-link file, opens the fixed lock
+path through verified parents without following links or creating a missing
+file, and requires the same device/inode. It then takes/reasserts the exclusive
+nonblocking flock on the duplicated descriptor. This shares the caller's
+open file description, so the caller's existing lock remains held on normal
+return, any error or helper death. It does not unlock that description. A
+different file, missing/replaced lock path, pipe, null device or separate
+open description blocked by another holder is incomplete before closure or
+Schedule access. An unlocked matching description becomes exclusively locked
+and stays so until the caller explicitly unlocks it or all its copies close.
+
+The caller must supply its intended lock descriptor and keep the lock file
+in place; the same cooperating-root contract as creation applies. It must
+also retain its process bound and inspect both exit status and numeric
+output. Standard `restore` continues to acquire and release its own flock.
+Both forms run the same generation closure and ledger transaction. The kit
+does not yet invoke either form. Host controls exercise normal/error return,
+a different/replaced/missing path, an independently opened competing
+descriptor, and a subprocess killed after inheriting standard input: an
+independent lock remains busy until the parent closes its final descriptor.
 
 Host controls cover closure, lock serialization, exact cancellation, unrelated
 items, lost Set/Cancel replies, partial completion, equal/advanced revision
