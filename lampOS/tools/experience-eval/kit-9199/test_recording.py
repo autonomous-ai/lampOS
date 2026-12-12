@@ -29,6 +29,18 @@ class RecordingTests(unittest.TestCase):
         self.assertNotIn("private-canary", json.dumps(records))
         score.score_played([], records, 0)
 
+    def test_a_play_names_the_kits_voice_that_said_it_and_never_its_words(self):
+        records = []
+        with patch.object(runner, "PLAY_AT", None), patch.object(runner.subprocess, "run"), \
+                patch.object(runner, "now", side_effect=[100.0, 102.0, 103.0, 105.0]):
+            t0, t1 = runner.say("private-canary", "Samantha")
+            runner.record_play(records, "A", 0, "private-canary", t0, t1)
+            t0, t1 = runner.say("other words", "Fred")
+            runner.record_play(records, "A", 1, "a different line", t0, t1)   # not the line said last: no voice
+        self.assertEqual(records[0]["voice"], "Samantha")
+        self.assertNotIn("voice", records[1])
+        self.assertNotIn("private-canary", json.dumps(records))
+
     def test_b_keeps_both_component_boundaries(self):
         records = []
         with ExitStack() as stack:

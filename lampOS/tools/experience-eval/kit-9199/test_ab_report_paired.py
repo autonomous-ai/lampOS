@@ -70,6 +70,14 @@ class PairedTests(unittest.TestCase):
             with open(os.path.join(d, rereads[0])) as f:
                 self.assertEqual(json.load(f)["n"], 2)
 
+    def test_lines_meant_for_an_answer_are_counted_by_voice(self):
+        result = {"bad_moments": {"rows": {}, "exposure_s": 60}, "rows": {}, "implicit": {}, "lines": [
+            dict(line("A", 0, "held"), voice="Fred"), dict(line("A", 1, "answered"), voice="Fred"),
+            dict(line("A", 2, "held"), voice="Samantha"), dict(line("D", 0, "answered", "hold"), voice="Fred"),
+            line("A", 3, "held")]}
+        self.assertEqual(ab_report.arm_summary([(None, "B1", result, [])])["by_voice"],
+                         {"Fred": {"held": 1, "answered": 1}, "Samantha": {"held": 1}})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -348,7 +348,8 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
                "unknown_reason": "missing_B_components" if legacy_b else ("ambiguous_ownership" if ambiguous else None),
                "latency_s": latency, "latency_exclusion": exclusion, "lamp_spoke_over_it": overlap,
                "lamp_yielded": yielded, "lamp_yield_ms": yield_ms,
-               "observed_answer_verdicts": sum(q["answered"] is not None for q in mine), "in_the_calls_request": in_call}
+               "observed_answer_verdicts": sum(q["answered"] is not None for q in mine), "in_the_calls_request": in_call,
+               "voice": p.get("voice")}
         (lines if slot["scored"] else unscored).append(row)
     # #10173 (the PM's c7627503646 point 6): whether the body moved for each bare call (B, G) by 1 s after its end:
     # the body's own "gesture called", not the voice's line, is what a person sees answer the name.

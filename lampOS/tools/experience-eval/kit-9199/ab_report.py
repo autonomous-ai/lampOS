@@ -133,7 +133,7 @@ def recall_times(result, events):
 
 
 def arm_summary(items):
-    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "held_by": {}, "call_moved": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
+    out = {"blocks": [], "rows": {}, "scenes": {}, "exposure_s": 0, "c_named": {"n": 0, "ok": 0}, "held_by": {}, "call_moved": {}, "by_voice": {}, "implicit": dict.fromkeys(IMPLICIT, 0),
            "first_audio_ms": [], "ace_latency_s": [], "perk_up_s": [], "held_ms": [], "wakes": 0, "skills": {},
            "recall_first_s": [], "recall_real_s": [], "recall_asks": 0, "recall_said": 0}
     for _, label, result, events in items:
@@ -145,6 +145,11 @@ def arm_summary(items):
             if l.get("outcome") == "held" and l.get("expect") == "answer":
                 by = out["held_by"].setdefault(l["scene"], {})
                 by[l.get("held_by") or "other"] = by.get(l.get("held_by") or "other", 0) + 1
+            # #10173: lines meant for an answer by the kit's voice that said them: the wake's ground (weak voices) apart
+            # from a rule's (every voice).
+            if l.get("expect", "answer") == "answer" and l.get("voice"):
+                v = out["by_voice"].setdefault(l["voice"], {})
+                v[l.get("outcome", "unknown")] = v.get(l.get("outcome", "unknown"), 0) + 1
             # #10173 (point 6): each bare call (B, G): did the body move by 1 s after its end?
             if l.get("scene") in ("B", "G") and l.get("call_moved_within_1s") is not None:
                 cm = out["call_moved"].setdefault(l["scene"], {"n": 0, "moved": 0})
@@ -312,6 +317,9 @@ def text(r):
         if a["c_named"]["n"]:
             lines.append(f"  scene C named after a miss: answered {a['c_named']['ok']}/{a['c_named']['n']}"
                          " (within scene C above)")
+        if a["by_voice"]:
+            lines.append("  lines meant for an answer, by voice: " + "; ".join(
+                f"{v} " + ", ".join(f"{k} {n}" for k, n in sorted(o.items())) for v, o in sorted(a["by_voice"].items())))
         if a["call_moved"]:
             lines.append("  bare call, body moved by 1 s after it: " + ", ".join(
                 f"scene {s} {v['moved']}/{v['n']} (no move {v['n'] - v['moved']})" for s, v in sorted(a["call_moved"].items())))

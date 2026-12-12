@@ -35,6 +35,7 @@ CLOCK_ERROR_S = None
 ACOUSTIC_ENABLED = False
 ACOUSTIC_SOURCES = {}
 LAST_SYNTHETIC_PLAY = None
+LAST_SAID = None   # (text, voice, t0, t1) of the last line said, so its play record names the kit's voice (#10173)
 FOLLOW_PROCESS = None
 FOLLOW_THREAD = None
 FOLLOW_DROPPED = 0
@@ -223,7 +224,7 @@ def say_remote(text, voice):
 
 
 def say(text, voice=None):
-    global LAST_SYNTHETIC_PLAY
+    global LAST_SYNTHETIC_PLAY, LAST_SAID
     if PLAY_AT:
         t0, t1 = say_remote(text, voice)
     else:
@@ -232,6 +233,7 @@ def say(text, voice=None):
         t1 = now()
     if ACOUSTIC_ENABLED:
         LAST_SYNTHETIC_PLAY = (text, voice, t0, t1)
+    LAST_SAID = (text, voice, t0, t1)
     return t0, t1
 
 
@@ -243,6 +245,9 @@ def record_play(plays, scene, i, text, t0, t1, *, role="line", scored=True, name
               "expect": "hold" if scene in ("D", "G") else "answer"}
     if named:
         record["named"] = True   # C: a follow-up said as a fresh call after a miss (#10173)
+    # The kit's synthetic voice that said it (a macOS voice name, never a person), for the split by voice (#10173).
+    if LAST_SAID is not None and LAST_SAID[1] and (text, t0, t1) == (LAST_SAID[0], *LAST_SAID[2:]):
+        record["voice"] = LAST_SAID[1]
     plays.append(record)
     if (ACOUSTIC_ENABLED and LAST_SYNTHETIC_PLAY is not None and
             (text, t0, t1) == (LAST_SYNTHETIC_PLAY[0], *LAST_SYNTHETIC_PLAY[2:])):
