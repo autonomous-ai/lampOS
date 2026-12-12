@@ -79,7 +79,12 @@ pub fn known() -> Vec<String> {
 /// names the lamp knows ([`known`]), then the installed apps' titles with
 /// `LAMP_APP_KNOWN` on ([`app_terms`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
-    listening_with(fixed, skill_terms_on(), &crate::app_known::titles())
+    // Not with `LAMP_SECOND_LINE_KEY_TERMS=plain` (#9658/#9695).
+    listening_with(
+        fixed,
+        skill_terms_on() && !crate::stop_words::lines_plain(),
+        &crate::app_known::titles(),
+    )
 }
 
 /// [`listening`], with the words of a skill's make (`skill`) or without,
