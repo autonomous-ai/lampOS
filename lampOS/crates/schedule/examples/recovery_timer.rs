@@ -1,4 +1,4 @@
-//! Numeric observation of one recorded fixture request. Sends only read requests.
+//! Numeric fixture observation and separately invoked manager-owned creation.
 use lamp_schedule::{client, engine::MAX_ITEMS, protocol::Request};
 use serde_json::{Value, json};
 use std::{
@@ -17,6 +17,9 @@ enum Incomplete {
     Item = 4,
     Uncertain = 5,
     Platform = 6,
+    Storage = 7,
+    Generation = 8,
+    Busy = 9,
 }
 
 struct Intent {
@@ -228,25 +231,33 @@ fn main() {
         .skip(1)
         .map(|arg| arg.into_string().map_err(|_| Incomplete::Input))
         .collect();
-    let result = args.and_then(|args| arguments(&args)).and_then(|intent| {
-        if !cfg!(target_os = "linux") {
-            return Err(Incomplete::Platform);
+    let result = args.and_then(|args| {
+        if args.first().map(String::as_str) == Some("create") {
+            return creation::run(&args[1..]);
         }
-        let deadline = Instant::now() + BUDGET;
-        observe(&intent, |request| {
-            let value = serde_json::to_value(request).map_err(|_| Incomplete::Input)?;
-            client::exchange(
-                Path::new(SOCKET),
-                &value,
-                deadline.min(Instant::now() + Duration::from_secs(1)),
-            )
-            .map_err(|_| Incomplete::Transport)
+        arguments(&args).and_then(|intent| {
+            if !cfg!(target_os = "linux") {
+                return Err(Incomplete::Platform);
+            }
+            let deadline = Instant::now() + BUDGET;
+            observe(&intent, |request| {
+                let value = serde_json::to_value(request).map_err(|_| Incomplete::Input)?;
+                client::exchange(
+                    Path::new(SOCKET),
+                    &value,
+                    deadline.min(Instant::now() + Duration::from_secs(1)),
+                )
+                .map_err(|_| Incomplete::Transport)
+            })
         })
     });
     let (value, code) = output(result);
     println!("{value}");
     std::process::exit(code);
 }
+
+#[path = "recovery_timer/creation.rs"]
+mod creation;
 
 #[cfg(test)]
 #[path = "recovery_timer/tests.rs"]

@@ -2,6 +2,15 @@
 
 ## Evaluation timer request observation (#10173, 2026-12-13)
 
+The follow-on creation mode reuses Schedule's private SQLite `Store` for its
+bounded intent ledger, including exclusive ownership, commit and directory
+sync. It uses the existing kit generation and recovery flock, fixes scene D's
+duration/label and sends one guarded Set after saving its exact guard. This
+replaces neither the live store nor Schedule policy. Commit uncertainty ends
+the invocation; it does not trigger another mutation. Keep the existing
+manager's process bound and generation closure, then integrate ledger
+reconciliation separately. No Python runtime or product protocol is added.
+
 Reuse Schedule's typed requests, bounded IPC client, retained request IDs,
 store identity and monotonic revision. The V1 schedule behavior remains the
 user-facing baseline described in `schedule.md`; this helper observes the

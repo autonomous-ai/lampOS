@@ -46,8 +46,9 @@ recovery lock and establish that the single creator ended or is fenced by
 the closed generation. It must never resend Set during recovery. Before
 cancelling a candidate it must re-read the same store, request key, ID,
 delivery and due time, and use that read's revision guard. A concurrent
-change keeps recovery incomplete. The saved receipt, generation closure,
-mutation worker and cancellation integration are not implemented here.
+change keeps recovery incomplete. Observation alone does not provide saved
+intent, generation closure or cancellation. The separate creation mode below
+records intent; recovery/kit integration remains unimplemented.
 Existing kit/runner pins are unchanged. No device timing or full recovery
 claim follows from this component.
 
@@ -57,6 +58,62 @@ natural acknowledgement, snooze, room/person ownership, duplicate keys and
 the revision boundary. Altered replies exercise missing fields, cursor
 errors and changed snapshots. Every request made by the observer is checked
 to be one of its two read operations; synthetic labels never enter output.
+
+## Evaluation fixture creation
+
+The separate `recovery_timer create GENERATION KEY` mode records and creates
+one scene-D room timer. It is Linux/root-only and requires the existing
+private `/var/lib/ee9784-ab/receipts` stage and its exact generation file.
+It takes the same `/run/ee9784-ab-putback.lock` as recovery, then checks the
+generation and absence of `closed` while holding that lock through completion.
+An occupied lock returns incomplete immediately. Generation mismatch, a
+closed stage, symlink components or unsuitable ownership/modes make no
+Schedule call. This is a cooperating-root contract, not protection against
+another root process deliberately replacing the lock or stage.
+
+The timer's duration is fixed at 450 seconds and its label matches the sealed
+scene-D source. The helper sets no person. Generation and operation key are
+32 lowercase hex characters chosen by the stage owner and dispatcher; there
+is no caller-supplied timer text, duration or socket in this mode. The source
+comparison in #10421 must still be repeated on the selected sealed source.
+
+The ledger lives under `receipts/intents`, using Schedule's existing private
+SQLite `Store` as an opaque snapshot store. This is separate from the live
+Schedule database. Its schema holds generation, store ID, exact revision,
+operation key, duration and pending/owned numeric outcome, never the label.
+There are at most 64 records and 65536 snapshot bytes. Malformed records,
+another generation/store, a regressed revision, a pending operation, a
+repeated key or a full ledger stop creation. Records are retained; archival
+belongs to explicit staging.
+
+Creation reads Status, commits and syncs the pending guard through `Store`,
+and only then sends one guarded Set. It verifies the committed reply and the
+observation reader's exact candidate before committing the owned receipt.
+No Set is retried. Every failed commit ends the invocation, including a
+commit that may already be durable. Lost replies or failed readback retain
+the pending record. A repeated key is refused even after an owned commit.
+
+Creation has one 15-second IPC budget, at most five seconds per exchange.
+Its manager-owned service must retain the existing 60-second RuntimeMaxSec,
+five-second TimeoutStopSec and control-group termination boundary; filesystem
+sync is outside the IPC budget. The dispatcher must retain the same key for
+that one operation and never launch a second operation after an uncertain
+reply. The helper itself does not launch the manager service.
+
+Output uses the observation schema: state 1 is verified and durably recorded
+ownership; exit 3/state 0 is incomplete. Additional codes are 7 ledger/path
+storage, 8 generation/closure, and 9 busy recovery lock. Code 6 also covers a
+non-root creation invocation. No label or raw error is printed.
+
+The existing kit still dispatches its previous worker. This mode is not
+installed, launched or reconciled by it. The next integration must read this
+ledger after creator closure, reconcile each pending intent, and perform
+fresh guarded cancellation before removing the stage. Do not treat the
+creation component alone as a complete restoration path. Host controls
+include SQLite intent visibility before Set, lost replies, commit errors
+before/after durability, a replaced store, repeated keys, path modes/links,
+and a killed child whose pending intent survives and whose lock is released.
+That child uses a synthetic Set boundary, not a device or a real systemd unit.
 
 ## What exists and what we take
 
