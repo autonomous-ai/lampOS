@@ -9643,7 +9643,11 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
             Did::Worked(_) => "worked",
             Did::Spoke(_) => "spoke",
             // The words' end, told with each packet: tested on its own.
-            Did::Said(..) | Did::Declined(_) | Did::Stopped | Did::WentQuiet(_) => return,
+            Did::Said(..)
+            | Did::Declined(_)
+            | Did::Stopped
+            | Did::WentQuiet(_)
+            | Did::Unheard(_) => return,
         })
     }));
     for request in 1..=2 {
@@ -17651,6 +17655,77 @@ async fn told_at_a_spoken_stop(
     );
     let told = told.lock().unwrap().clone();
     (told, out, before, after)
+}
+
+/// #9697, 494 in GOAL-RUN 1's meeting leg (gd, 12 Dec; Quiet's c 13:4x):
+/// an answer let out and sent, then cut while the lamp was still listening,
+/// before any of it reached the speaker, kept the 20 s window open to the
+/// end of words nobody heard, and the room's next line, 21.5 s after the
+/// lamp's last heard words, was let in. Only words heard move the window:
+/// a cut whose `heard_of_cut` says none of the cut answer was handed to the
+/// speaker takes the window back to where it stood before that answer.
+#[tokio::test]
+async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
+    const S: u64 = 1_000_000;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Thanks.".to_owned())].into()),
+        chats: Mutex::new([vec![text("You're welcome."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script);
+    let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
+        true, false, None, None,
+    )));
+    rule.lock().unwrap().taking_simple_calls();
+    let forward = rule.clone();
+    let mut engine = built
+        .taking_simple_calls()
+        .telling_what_it_did(Arc::new(move |did| forward.lock().unwrap().lamp_did(did)));
+    let before = lamp_ipc::monotonic_us();
+    // The lamp's last words heard ended a second ago.
+    rule.lock()
+        .unwrap()
+        .lamp_did(Did::Said(1, before.saturating_sub(S)));
+    // Request 2's answer, sent as the route sends it: its words would end
+    // 8 s from now, had they played.
+    let sent_until = before + 8 * S;
+    engine
+        .shared
+        .said_until_us
+        .store(sent_until, Ordering::Relaxed);
+    rule.lock().unwrap().lamp_did(Did::Said(2, sent_until));
+    // Request 3 begins with the lamp still listening: it cuts request 2's
+    // answer, none of which was handed to the speaker.
+    engine.submit(ProviderInput::Start {
+        request: 3,
+        session: 1,
+        privacy_generation: 1,
+        continues: false,
+        continues_cut_off: false,
+        over_the_lamp: false,
+        after_stop: false,
+        follows_on: true,
+        over_the_lamps_voice: false,
+        heard_of_cut: Some(crate::said_as_heard::HeardOfCut {
+            request: 2,
+            samples: 0,
+        }),
+        soft_lead_us: 0,
+        language: None,
+    });
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    let _ = turn(&mut engine).await;
+    let after = lamp_ipc::monotonic_us();
+    // Whatever request 3's own answer told since, the lamp's words end by
+    // now and that answer's few samples: never at request 2's unplayed end.
+    let ended = rule.lock().unwrap().said_ended_ago(after + S);
+    assert!(
+        ended.is_some_and(|ago| ago > std::time::Duration::ZERO),
+        "the window runs from words heard, not from request 2's unplayed end {} s on: ended {ended:?} before {} s from now",
+        (sent_until - before) / S,
+        (after + S - before) / S
+    );
 }
 
 /// How long the stop's own line plays: the scripted voice says every line
