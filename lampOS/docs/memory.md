@@ -1424,9 +1424,10 @@ pass (`remember::forget_called`), whatever becomes of it: run, held for
 their yes, asked about once, or refused before the memory. Decided by the
 call, never by the words, as the Live route's dispatch already does. With
 `LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, on in the product), a forget their
-own words asked for that the one-face rule refuses before the memory drops
-the conversation's thread and running notes once the round's calls are
-answered, as a forget the memory answers does, so what was said before it
+own words asked for that the one-face rule or the never-kept note
+(`LAMP_MEMORY_FORGET_NEVER_KEPT`) refuses before the memory drops the
+conversation's thread and running notes (never the waiting service write),
+the one-face case once the round's calls are answered, as a forget the memory answers does, so what was said before it
 is never told to a later turn's chat (lamp-9adf, 11 Dec: two forgets that
 never reached the memory left a code said a minute before in the thread,
 and it was told back). A held, asked-about or unasked forget drops nothing.
