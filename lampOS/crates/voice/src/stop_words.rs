@@ -1754,7 +1754,7 @@ impl RelayEars {
         Self::with(always, record, counts_path(), move || {
             let config = config.clone();
             async move {
-                SttStream::connect(&config)
+                SttStream::connect_for_stops(&config)
                     .await
                     .map_err(|error| error.to_string())
             }

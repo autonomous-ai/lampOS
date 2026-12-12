@@ -932,11 +932,33 @@ impl SttStream {
     /// ending on one waits ([`crate::unfinished_words`]). Flux takes no such
     /// option and hears none either way.
     pub async fn connect_hearing_fillers(config: &SecondConfig, fillers: bool) -> Result<Self> {
+        Self::connect_with_terms(
+            config,
+            fillers,
+            super::key_terms::listening(&config.stt_key_terms),
+        )
+        .await
+    }
+
+    pub(crate) async fn connect_for_stops(config: &SecondConfig) -> Result<Self> {
+        Self::connect_with_terms(
+            config,
+            false,
+            super::key_terms::for_stops(&config.stt_key_terms),
+        )
+        .await
+    }
+
+    async fn connect_with_terms(
+        config: &SecondConfig,
+        fillers: bool,
+        terms: Vec<String>,
+    ) -> Result<Self> {
         let (proxy, key) = match &config.stt {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
-        let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
+        let key_terms = super::key_terms::with_current_catalog(terms).await;
         // `LAMP_SECOND_FLUX=on`, in English.
         if flux::chosen(config) {
             return Ok(Self::start_flux(
@@ -1259,7 +1281,9 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
     };
     let asked = Instant::now();
-    let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
+    let key_terms =
+        super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
+            .await;
     let on_flux = flux::chosen(config);
     let (address, (asking, ask)) = if on_flux {
         (
@@ -2118,6 +2142,84 @@ mod tests {
     /// Flux; unset asks Nova-3 in English.
     // The large error is tungstenite's own handshake callback signature.
     #[allow(clippy::result_large_err)]
+    async fn capture_handshake(listener: tokio::net::TcpListener) -> String {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut asked = String::new();
+        let _socket = tokio_tungstenite::accept_hdr_async(
+            stream,
+            |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+                asked = request.uri().to_string();
+                Ok(response)
+            },
+        )
+        .await
+        .unwrap();
+        asked
+    }
+
+    #[tokio::test]
+    async fn plain_lines_omit_skill_terms_while_the_stop_stream_keeps_them() {
+        use super::super::key_terms::{SKILL_ENVIRONMENT, SKILL_TERMS};
+        use crate::stop_words::LINE_TERMS_ENVIRONMENT;
+        const CASE: &str = "LAMP_TEST_PLAIN_CUT_IN";
+        if std::env::var_os(CASE).is_none() {
+            // Give each arm its own process so the actual environment switches
+            // can be tested alongside the rest of the parallel test suite.
+            let test = "second_provider::net::stt::tests::plain_lines_omit_skill_terms_while_the_stop_stream_keeps_them";
+            for (line, skills) in [(Some("plain"), "on"), (Some("plain"), "off"), (None, "on")] {
+                let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+                command
+                    .args(["--exact", test])
+                    .env(CASE, "1")
+                    .env(SKILL_ENVIRONMENT, skills)
+                    .env_remove(LINE_TERMS_ENVIRONMENT);
+                if let Some(value) = line {
+                    command.env(LINE_TERMS_ENVIRONMENT, value);
+                }
+                let run = command.output().unwrap();
+                assert!(
+                    run.status.success()
+                        && String::from_utf8_lossy(&run.stdout).contains("1 passed"),
+                    "line={line:?} skills={skills}: {}",
+                    String::from_utf8_lossy(&run.stdout)
+                );
+            }
+            return;
+        }
+
+        let directory =
+            std::env::temp_dir().join(format!("lamp-cut-in-terms-{}", std::process::id()));
+        let mut route =
+            crate::second_config::load_from_path(&proxy_second_json(&directory)).unwrap();
+        for cut_in in [false, true] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let Stt::Autonomous { base_url, .. } = &mut route.stt else {
+                unreachable!()
+            };
+            *base_url = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(capture_handshake(listener));
+            let _stream = if cut_in {
+                SttStream::connect_for_stops(&route).await
+            } else {
+                SttStream::connect(&route).await
+            }
+            .unwrap();
+            let url =
+                reqwest::Url::parse(&format!("ws://example.invalid{}", server.await.unwrap()))
+                    .unwrap();
+            let enabled = std::env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
+            let plain = std::env::var(LINE_TERMS_ENVIRONMENT).as_deref() == Ok("plain");
+            for term in SKILL_TERMS {
+                let count = url
+                    .query_pairs()
+                    .filter(|(key, value)| key == "keyterm" && value == term)
+                    .count();
+                assert_eq!(count, usize::from(enabled && (cut_in || !plain)));
+            }
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[tokio::test]
     async fn vietnamese_keeps_off_flux_and_reaches_the_stream_with_its_key_terms() {
         let directory =
@@ -2136,21 +2238,7 @@ mod tests {
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
-            let server = tokio::spawn(async move {
-                let (stream, _) = listener.accept().await.unwrap();
-                let mut asked = String::new();
-                let _socket = tokio_tungstenite::accept_hdr_async(
-                    stream,
-                    |request: &tokio_tungstenite::tungstenite::handshake::server::Request,
-                     response| {
-                        asked = request.uri().to_string();
-                        Ok(response)
-                    },
-                )
-                .await
-                .unwrap();
-                asked
-            });
+            let server = tokio::spawn(capture_handshake(listener));
             let config = directory.join("second.json");
             std::fs::write(
                 &config,

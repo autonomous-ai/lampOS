@@ -34,9 +34,9 @@ pub const READ_EVERY: Duration = Duration::from_secs(60);
 // own hints. Read the effective catalogs at connection time, including after a kit push/remove.
 static SKILLS: OnceLock<crate::tools::Settings> = OnceLock::new();
 
-pub(super) async fn for_stream(fixed: &[String]) -> Vec<String> {
+pub(super) async fn with_current_catalog(terms: Vec<String>) -> Vec<String> {
     let settings = SKILLS.get().filter(|_| crate::skill_named::speech_on());
-    with_catalog(listening(fixed), settings.cloned()).await
+    with_catalog(terms, settings.cloned()).await
 }
 
 async fn with_catalog(
@@ -85,6 +85,12 @@ pub fn listening(fixed: &[String]) -> Vec<String> {
         skill_terms_on() && !crate::stop_words::lines_plain(),
         &crate::app_known::titles(),
     )
+}
+
+/// The interruption listener keeps the enabled skill terms even when ordinary
+/// request lines omit them in the paired plain-key-terms trial.
+pub(super) fn for_stops(fixed: &[String]) -> Vec<String> {
+    listening_with(fixed, skill_terms_on(), &crate::app_known::titles())
 }
 
 /// [`listening`], with the words of a skill's make (`skill`) or without,
