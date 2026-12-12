@@ -12332,7 +12332,8 @@ pub fn turn_hits_told(
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary,
-    // kept things and preference and profile lines, in place of the search,
+    // kept things and preference and profile lines (thread lines after them
+    // with lamp-memory's LAMP_MEMORY_ABOUT_ME_THREADS), in place of the search,
     // in one request. With
     // `LAMP_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.

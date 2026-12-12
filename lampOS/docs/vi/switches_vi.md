@@ -684,7 +684,9 @@ I", "sum me up", "what do you know about me", "describe me", "bạn biết gì v
 tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
 họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
-`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, trong 4.096
+`LAMP_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 12
+dòng thread với `LAMP_MEMORY_ABOUT_ME_THREADS` của lamp-memory, bật trong sản phẩm
+(mới nhất trước, bị cắt trước), trong 4.096
 byte, từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
 byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
 khác; lượt không ai được nhận ra thì như trước (với

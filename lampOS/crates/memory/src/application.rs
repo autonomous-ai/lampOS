@@ -316,7 +316,8 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_about_me_more();
             log("about_me_more=on");
         }
-        // #9774: about_me answers thread lines too, off unless exactly `on`.
+        // #9774: about_me answers thread lines too, off unless exactly `on`
+        // (`about_me_more_set` is the shared exactly-`on` check, not MORE's).
         if lamp_memory::summaries::about_me_more_set(
             std::env::var(lamp_memory::summaries::ABOUT_ME_THREADS_SWITCH)
                 .ok()

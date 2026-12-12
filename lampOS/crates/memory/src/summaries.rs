@@ -1282,6 +1282,8 @@ mod tests {
             (MAI, "Mai old thread.".to_owned(), NOW + 1),
             (MAI, "Mai gone thread.".to_owned(), NOW + 32),
             (MAI, "Mai app thread.".to_owned(), NOW + 33),
+            // Newer than the kept thing: still told after it, never by time.
+            (MAI, "Mai new thread.".to_owned(), NOW + 35),
         ]
         .into_iter()
         .chain((0..14).map(|n| (MAI, format!("Mai thread {n}."), NOW + 10 + n)))
@@ -1324,7 +1326,8 @@ mod tests {
         let on = texts(&mut s);
         assert_eq!(on.len(), 1 + ABOUT_ME_THREAD_LINES, "{on:?}");
         assert_eq!(on[0], "Mai kept thing.");
-        assert_eq!(on[1], "Mai thread 13.");
-        assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 2.");
+        assert_eq!(on[1], "Mai new thread.");
+        assert_eq!(on[2], "Mai thread 13.");
+        assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 3.");
     }
 }
