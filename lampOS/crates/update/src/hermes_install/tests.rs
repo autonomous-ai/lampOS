@@ -2540,6 +2540,7 @@ fn a_hermes_stage_gets_the_installers_bound() {
 fn the_one_shot_may_write_only_where_the_entry_points_go() {
     let lines: Vec<&str> = harness_install::TEXT.lines().collect();
     assert!(lines.contains(&"ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos"));
+    assert!(lines.contains(&"Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin"));
     assert!(lines.contains(&"ProtectSystem=full"));
     assert!(lines.contains(&"TimeoutStartSec=3600"));
     assert!(!harness_install::TEXT.contains(" /etc\n"));
