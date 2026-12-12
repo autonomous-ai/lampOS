@@ -2290,3 +2290,72 @@ mod same_caller {
         assert!(!read(&[]));
     }
 }
+
+/// #9697, the fresh 100 (c7648706993): a bare call ("Hey Lamp", a pause,
+/// then the question) whose own line the speech to text wrote as one or two
+/// other words is refused by the words rule even heard at 0.9 or more, so no
+/// call is let out and the question after the pause is held. With
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, the refused bare call is kept as a
+/// call no line took: the line itself is still not answered, but the next
+/// line with words within 15 s is its question. Under lamp-name's 0.9, on a
+/// line of another name, on one of three words or more, and for a question
+/// begun past 15 s, nothing carries.
+#[test]
+fn simple_call_a_bare_call_refused_on_its_words_still_carries_its_question() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    use crate::second_provider::name_ruler::Ruler;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let none = || signs(None, Room::Quiet, vec![]);
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (score, bare, question_at, carries) in [
+        (0.92, "Hey.", 3_800, true),
+        (0.963, "Okay then.", 3_800, true),
+        (0.85, "Hey.", 3_800, false),
+        (0.943, "Hey Robert.", 3_800, false),
+        (0.95, "So what time is", 3_800, false),
+        (0.92, "Hey.", 17_000, false),
+    ] {
+        let rule = Arc::new(Ruler::unread(
+            Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap(),
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        heeding.taking_the_line_after_a_heard_call();
+        rule.step(at(500), score);
+        // Its second read came back as the line's own few words, as on the
+        // fresh 100: no read missing, so nothing is kept `unread`.
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], at(2_700));
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1, "one segment to read");
+            ruled.back(
+                due[0].0,
+                crate::second_provider::name_rule::Read::Back(
+                    crate::second_provider::name_rule::opening(bare),
+                ),
+            );
+        });
+        rule.words(9, bare);
+        let call = judged_over(
+            &mut heeding,
+            9,
+            (at(0), at(800)),
+            bare,
+            signs(None, Room::Quiet, vec![(at(500), score)]),
+        );
+        rule.words(10, "What time is it?");
+        let question = judged_over(
+            &mut heeding,
+            10,
+            (at(question_at), at(question_at + 1_200)),
+            "What time is it?",
+            none(),
+        );
+        let case = format!("{score} {bare:?} question at {question_at} ms");
+        assert_eq!(call, held, "the bare call itself is not answered: {case}");
+        assert_eq!(question, if carries { None } else { held }, "{case}");
+    }
+}
