@@ -51,7 +51,9 @@ all_relay route and matching release and speech configuration on its paired
 blocks, with zero near-route reads. Its control need not be timed. An extra
 fifth block also needs its existing match to b3. Route counts cover each
 played scheduled clip once, including untimed clips. Missing evidence is
-reported separately from observed fallback routes.
+reported separately from observed fallback routes. If the optional fifth
+block is refused, its plays remain in the route share and descriptive timing.
+Only admitted blocks supply the assigned median used for the goal.
 
     python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
 """
@@ -116,6 +118,7 @@ def on_arm_coverage(manifest, blocks, block_arms, fifth):
     # b5 is on only in the optional fifth-block design, where it extends b3.
     controls = {"b2": "b1", "b3": "b4", "b6": "b5", "b7": "b8"}
     assigned, confirmed = [], []
+    refused_times = []
     routes, rejected = Counter(), Counter()
     for block, arm in block_arms.items():
         if arm != "on":
@@ -124,6 +127,7 @@ def on_arm_coverage(manifest, blocks, block_arms, fifth):
             issue = fifth if fifth != "counted" else receipt_issue(manifest["b3"], manifest["b4"])
         else:
             issue = receipt_issue(manifest[block], manifest[controls[block]])
+        assigned_times = refused_times if block == "b5" and fifth != "counted" else assigned
         for index in range(20):
             row = blocks[block].get(f"A{index}")
             if row is None:
@@ -136,14 +140,17 @@ def on_arm_coverage(manifest, blocks, block_arms, fifth):
             routes[route] += 1
             elapsed = row.get(TIMED)
             if elapsed is not None:
-                assigned.append(elapsed)
+                assigned_times.append(elapsed)
             if route == "all_relay":
                 if issue:
                     rejected[issue] += 1
                 elif elapsed is not None:
                     confirmed.append(elapsed)
-    return timing_stats(confirmed), dict(assigned=timing_stats(assigned), played=sum(routes.values()),
-                                        routes=dict(routes), receipt_exclusions=dict(rejected))
+    coverage = dict(assigned=timing_stats(assigned), played=sum(routes.values()),
+                    routes=dict(routes), receipt_exclusions=dict(rejected))
+    if fifth not in (None, "counted"):
+        coverage["all_played"] = timing_stats(assigned + refused_times)
+    return timing_stats(confirmed), coverage
 
 
 def decide(manifest):

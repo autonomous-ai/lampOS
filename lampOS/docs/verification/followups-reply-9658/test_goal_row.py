@@ -102,6 +102,31 @@ class Chain(unittest.TestCase):
         self.assertIn("mixed_speech=20", text)
         self.assertIn("p50 2,600 ms, p90 2,600 ms", text)
 
+    def test_refused_fifth_block_stays_visible_but_cannot_move_goal(self):
+        import onehop_rule
+        from test_onehop_rule import manifest
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        # b2 has 20 fast replies. b3 has one fast and 19 slow. Adding b3
+        # again on another build would switch the assigned median to slow.
+        with tempfile.TemporaryDirectory() as tmp:
+            m = manifest(tmp, [2100] * 21 + [2500] * 19)
+            m["b5"] = dict(m["b3"], release="other")
+            out = onehop_rule.decide(m)
+        coverage = out["arms"]["on"]["route_coverage"]
+        self.assertEqual(coverage["assigned"]["timed"], 40)
+        self.assertEqual(coverage["assigned"]["p50_ms"], 2100)
+        self.assertEqual(coverage["routes"], {"all_relay": 60})
+        status, text = g.row(ledger, cases, out, KIT)
+        self.assertTrue(status.startswith(g.ONE_HOP))
+        self.assertIn("2,500 ms on 60 timed replies", text)
+        self.assertIn("2,100 ms on 40 timed replies", text)
+        self.assertIn("release=20", text)
+        # Outputs from the previous scorer pooled the refused block.
+        del coverage["all_played"]
+        status, text = g.row(ledger, cases, out, KIT)
+        self.assertEqual(status, "one-hop goal unverified")
+        self.assertIn("Rescore", text)
+
     def test_onehop_rules_own_output_renders_a_goal_row(self):
         import onehop_rule
         from test_onehop_rule import manifest

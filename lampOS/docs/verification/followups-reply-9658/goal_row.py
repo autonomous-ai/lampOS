@@ -41,6 +41,9 @@ def row(ledger, cases, onehop, kit):
     product_met = p50 is not None and p50 <= TARGET_MS and n >= 30
     on = onehop["arms"]["on"]
     coverage = on.get("route_coverage")
+    refused_fifth = onehop.get("fifth_block") not in (None, "counted")
+    if refused_fifth and coverage is not None and "all_played" not in coverage:
+        coverage = None  # Previous scorer included the refused block in its goal median.
     confirmed = on.get("route_confirmed") if coverage is not None else None
     assigned = coverage["assigned"] if coverage is not None else on
 
@@ -79,16 +82,20 @@ def row(ledger, cases, onehop, kit):
         full = routes.get("all_relay", 0)
         exclusions = coverage["receipt_exclusions"]
         untimed = full - sum(exclusions.values()) - confirmed["timed"]
+        all_played = coverage.get("all_played", assigned)
         lines.extend([
             f"- **Confirmed one-hop route** (default off) had {confirmed['timed']} timed replies "
             f"(p50 {ms(confirmed['p50_ms'])} ms, p90 {ms(confirmed['p90_ms'])} ms).",
-            f"- **All assigned on-arm plays** had a median of {ms(assigned['p50_ms'])} ms on {assigned['timed']} "
+            f"- **All assigned on-arm plays** had a median of {ms(all_played['p50_ms'])} ms on {all_played['timed']} "
             f"timed replies from {coverage['played']} plays.",
             f"- The complete route was observed on {full} of {coverage['played']} plays.",
         ])
         other = [f"{reason}={n}" for reason, n in sorted(routes.items()) if reason != "all_relay"]
         if other:
             lines[-1] += " Other route outcomes were " + ", ".join(other) + "."
+        if refused_fifth:
+            lines.append(f"- The assigned median used for the goal was {ms(assigned['p50_ms'])} ms "
+                         f"on {assigned['timed']} timed replies after excluding block 5 ({onehop['fifth_block']}).")
         if exclusions:
             reasons = ", ".join(f"{reason}={n}" for reason, n in sorted(exclusions.items()))
             lines.append(f"- Full-route plays excluded by block receipts ({reasons}).")
