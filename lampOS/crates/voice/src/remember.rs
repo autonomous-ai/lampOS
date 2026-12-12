@@ -2351,26 +2351,43 @@ pub(crate) fn records_forgotten(told: (Value, bool), records: Option<u64>) -> (V
     }
 }
 
-/// A forget about's answer `told` with the person's exchanges about it
-/// that went too (`exchanges_forget`): none, as it was; some, how many.
-/// Never their words.
-pub(crate) fn exchanges_forgotten(told: (Value, bool), exchanges: Option<u64>) -> (Value, bool) {
-    let Some(exchanges) = exchanges.filter(|exchanges| *exchanges > 0) else {
+/// A forget about's answer `told` with what of the person's went too
+/// (`exchanges_forget`, [`Forgot`]): none, as it was; exchanges, how many;
+/// an item no longer current (an older note a newer one replaced, #9682),
+/// said as that, never as a line of conversation. Never their words.
+pub(crate) fn exchanges_forgotten(told: (Value, bool), forgot: Option<Forgot>) -> (Value, bool) {
+    let (exchanges, retired) = forgot.unwrap_or((0, 0));
+    if exchanges == 0 && retired == 0 {
         return told;
-    };
-    let (mut answer, answered) = told;
-    let note =
-        format!("{exchanges} line(s) of what was said about it in conversation are forgotten too.");
-    if answer["forgotten"] == true {
-        answer["exchanges"] = json!(exchanges);
-        answer["exchanges_note"] = json!(note);
-        (answer, answered)
-    } else {
-        (
-            json!({"forgotten": true, "exchanges": exchanges, "note": note}),
-            true,
-        )
     }
+    let (mut answer, answered) = told;
+    let mut note = String::new();
+    if exchanges > 0 {
+        note = format!(
+            "{exchanges} line(s) of what was said about it in conversation are forgotten too."
+        );
+    }
+    if retired > 0 {
+        let older =
+            "An older note about it, already replaced or no longer current, is forgotten too.";
+        note = if note.is_empty() {
+            older.to_owned()
+        } else {
+            format!("{note} {older}")
+        };
+    }
+    if answer["forgotten"] != true {
+        answer = json!({"forgotten": true, "note": note});
+        if exchanges > 0 {
+            answer["exchanges"] = json!(exchanges);
+        }
+        return (answer, true);
+    }
+    if exchanges > 0 {
+        answer["exchanges"] = json!(exchanges);
+    }
+    answer["exchanges_note"] = json!(note);
+    (answer, answered)
 }
 
 /// A forget about's `history` when the person's exchanges about it were
@@ -6020,8 +6037,13 @@ enum ExchangesForget {
     Unanswered,
     /// Answered: how many went, `None` for a refusal (an older memory's
     /// `unknown_op`), which removed none.
-    Answered(Option<u64>),
+    Answered(Option<Forgot>),
 }
+
+/// What a forget about took besides the kept things (`exchanges_forget`):
+/// the person's exchanges, and their nightly items no longer current
+/// (`retired`, #9682; an older memory sends none, read as 0).
+pub(crate) type Forgot = (u64, u64);
 
 /// `exchanges_forget` in the memory at `socket`: a known person's own
 /// exchanges with every key word of a subject of `about` (what was said,
@@ -6053,10 +6075,13 @@ fn exchanges_forget_heard(
         return ExchangesForget::Unanswered;
     };
     let removed = answer["removed"].as_u64().filter(|_| answer["ok"] == true);
+    let retired = answer["retired"].as_u64().unwrap_or(0);
     if let Some(removed) = removed {
-        eprintln!("lamp-voice provider: a forget about removed {removed} exchanges");
+        eprintln!(
+            "lamp-voice provider: a forget about removed {removed} exchanges and {retired} items no longer current"
+        );
     }
-    ExchangesForget::Answered(removed)
+    ExchangesForget::Answered(removed.map(|removed| (removed, retired)))
 }
 
 /// The one-face forget their yes agreed to (#5627), held with the words it
@@ -6087,7 +6112,7 @@ pub fn agreed_forget_exchanges(
         ExchangesForget::Unanswered => return exchanges_not_reached(told),
         ExchangesForget::Answered(removed) => removed,
     };
-    if removed.is_some_and(|removed| removed > 0)
+    if removed.is_some_and(|(removed, _)| removed > 0)
         && let Some(client) = DAYS
             .get()
             .and_then(Option::as_ref)
@@ -16798,13 +16823,13 @@ impl DaysClient {
         person: Option<&str>,
         until: Instant,
         lease: Option<&crate::memory_scope::ScopeLease>,
-    ) -> (Option<u64>, bool) {
+    ) -> (Option<Forgot>, bool) {
         let removed = match exchanges_forget_heard(&self.socket, about, person, until, lease) {
             ExchangesForget::NotAsked => return (None, false),
             ExchangesForget::Unanswered => return (None, true),
             ExchangesForget::Answered(removed) => removed,
         };
-        if removed.is_some_and(|removed| removed > 0) {
+        if removed.is_some_and(|(removed, _)| removed > 0) {
             // Waited for, as it is never held across I/O: talk the memory
             // removed is never followed by more journalling (#10064).
             let said = match self.context.lock() {
@@ -28774,6 +28799,52 @@ mod tests {
             .iter()
             .any(|request| request["op"] == "exchanges_forget");
         assert!(asked, "{served:?}");
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #9682: a forget about that matched no kept thing and no exchange,
+    /// but took an older note a newer one replaced (`retired`), is told as
+    /// forgotten, that note as an older one, never as a line of
+    /// conversation; no talk went, so journalling goes on.
+    #[test]
+    fn a_forget_about_taking_only_an_older_note_is_told_as_forgotten() {
+        const MINH: &str = "p-be9688998f085098";
+        fn answer(request: &Value) -> Value {
+            match request["op"].as_str() {
+                Some("kept") => json!({"ok":true,"entries":[
+                    {"id":1,"at_unix_ms":NOW-DAY,"text":"My bicycle is red"}
+                ]}),
+                Some("exchanges_forget") => json!({"ok":true,"removed":0,"retired":1}),
+                _ => json!({"ok":true}),
+            }
+        }
+        let (socket, served) = memory_within("forget-older-note", 5, answer);
+        let client = resumes_test_client(socket.clone(), true);
+        client.forget_about.store(true, Ordering::Release);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about":"library"})),
+            Duration::from_secs(3),
+            NOW,
+            Some(&EAST),
+            Some(MINH),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        assert!(told.get("exchanges").is_none(), "{told}");
+        let note = told["note"]
+            .as_str()
+            .or(told["exchanges_note"].as_str())
+            .unwrap_or("");
+        assert!(note.starts_with("An older note about it"), "{told}");
+        assert!(!note.contains("conversation"), "{told}");
+        assert!(!client.context.lock().unwrap().journal_inhibited, "{told}");
+        let served = served.join().unwrap();
+        assert!(
+            served
+                .iter()
+                .any(|request| request["op"] == "exchanges_forget"),
+            "{served:?}"
+        );
         drop(client);
         std::fs::remove_file(&socket).unwrap();
     }
