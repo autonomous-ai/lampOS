@@ -155,7 +155,9 @@ StateDirectoryMode=0700
 # copied there once, as root, before the program starts (`lamp-skills consent-move`, lamp_skills::consent), which
 # also makes the folder (0755, root's): no tmpfiles line, since an update's tmpfiles step runs under the apply unit
 # already on the lamp, which can't write a new /var/lib folder.
-ExecStartPre=+/opt/lampOS/skills/current/lamp-skills consent-move --state-dir /var/lib/lampos-skills-state
+# "-": a move that fails (an old file that is not text, a folder not root's alone) still starts the program, with no yes
+# kept: closed, as a record that can't be read already is (Reviewer 1's P2 on #10354).
+ExecStartPre=-+/opt/lampOS/skills/current/lamp-skills consent-move --state-dir /var/lib/lampos-skills-state
 ProtectSystem=strict
 # The bus.
 ReadWritePaths=/run/lampos-bus

@@ -62,18 +62,24 @@ pub fn read(state: &Path, which: &str) -> io::Result<BTreeSet<String>> {
     if !folder_ok(&folder)? {
         return Ok(BTreeSet::new());
     }
-    let path = folder.join(which);
+    read_file(&folder.join(which), true)
+}
+
+/// The names in the file at `path`, opened once without following a link or waiting on a FIFO
+/// (`O_NOFOLLOW | O_NONBLOCK`) and judged by its own `fstat`: a regular file of at most [`MOST_BYTES`], read to at
+/// most that, and with `own`, [`kept_alone`]. No file is none.
+fn read_file(path: &Path, own: bool) -> io::Result<BTreeSet<String>> {
     let file = match fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)
+        .open(path)
     {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
         Err(error) => return Err(error),
     };
     let meta = file.metadata()?;
-    if !meta.is_file() || !kept_alone(&meta) || meta.len() > MOST_BYTES {
+    if !meta.is_file() || (own && !kept_alone(&meta)) || meta.len() > MOST_BYTES {
         return Err(io::Error::other(format!(
             "{} is not a file only root writes, of at most {MOST_BYTES} bytes",
             path.display()
@@ -118,7 +124,9 @@ pub fn move_once(state: &Path) -> io::Result<String> {
             said.push(format!("{which}: already kept"));
             continue;
         }
-        let old = crate::read_names(&state.join(which))?;
+        // The old file is `lampos`'s by design, so no owner rule; but root reads it as the new ones are read:
+        // never a FIFO it would wait on, never more than the bound (Reviewer 1's point on #10354).
+        let old = read_file(&state.join(which), false)?;
         keep(state, which, &old)?;
         said.push(format!("{which}: {} name(s) kept", old.len()));
     }
@@ -204,6 +212,29 @@ mod tests {
         fs::rename(dir.join(FOLDER_NAME), dir.join("moved")).unwrap();
         std::os::unix::fs::symlink(dir.join("moved"), dir.join(FOLDER_NAME)).unwrap();
         assert!(read(&state, crate::CAMERA_FILE).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_old_file_that_is_a_fifo_or_too_long_is_refused_at_once_and_nothing_is_kept() {
+        let dir = scratch("old-refused");
+        let state = dir.join("lampos-skills-state");
+        let old = state.join(crate::CAMERA_FILE);
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&old)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let began = std::time::Instant::now();
+        assert!(move_once(&state).is_err());
+        assert!(began.elapsed() < std::time::Duration::from_secs(1));
+        assert!(!file(&state, crate::CAMERA_FILE).exists());
+        fs::remove_file(&old).unwrap();
+        fs::write(&old, "a\n".repeat((MOST_BYTES as usize) / 2 + 1)).unwrap();
+        assert!(move_once(&state).is_err());
+        assert!(!file(&state, crate::CAMERA_FILE).exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 
