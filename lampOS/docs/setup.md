@@ -476,8 +476,9 @@ lamp-setup reset-now`). That unit, in this order:
    `/run/lampos-apps` (the apps' socket folder), `/run/lampos-photos`,
    `/run/lampos-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/lampos-eyes-frames` (the frame
-   link's socket for lamp-seen), and the voice's, the records' and
+   across a restart, eyes.md), `/run/lampos-eyes-frames` (the frame
+   link's socket for lamp-seen) and `/run/lampos-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records' and
    lamp-seen's own folders (`RuntimeDirectoryPreserve=yes`: the thread's
    set-aside words, the room, the frame link's boots).
    Every other part's `RuntimeDirectory=` goes as its unit stops. If they

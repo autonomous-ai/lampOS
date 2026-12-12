@@ -557,7 +557,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   across a short restart (eyes.md, "A sitting kept across a restart"), and
   `/run/lampos-eyes-frames` (`lampos`'s, 0700), the frame link's folder,
   where the eyes bind lamp-seen's socket only with its switch on (seen.md,
-  "The product unit"). And it keeps
+  "The product unit"), and `/run/lampos-eyes-image` (`lampos`'s, 0700), the
+  folder of `camera/image`'s newest frame, seen only by the units that read
+  the camera (eyes.md, "The camera stream"). And it keeps
   PulseAudio out of the board user's session (#4332): it masks
   `pulseaudio.socket` and `pulseaudio.service` for every user session
   (`/etc/systemd/user/`, links to `/dev/null`) and turns libpulse's
