@@ -2557,13 +2557,6 @@ struct Shared {
     /// played (`Start`'s `heard_of_cut`, `LAMP_SAID_AS_HEARD`).
     /// With when that line began, by the engine's clock: a tail of the
     /// sound that cut is told from a new cut by it ([`WordlessSaid`]).
-    /// With `LAMP_SIMPLE_CALL`, the newest spoken requests a verdict let
-    /// out: the rule judged the line and let it out, or it answers words the
-    /// rule let out in a held line's place, or a care line. Only their
-    /// answers move the conversation's window ([`Did::Said`]); a spoken
-    /// answer nothing let out opens and extends none (#9697, 483 on gd).
-    /// The newest [`LET_OUT_KEPT`].
-    opens_window: Mutex<VecDeque<u64>>,
     heard_of_cut: Mutex<Option<(u64, crate::said_as_heard::HeardOfCut, Instant)>>,
     /// The fixed line the newest wordless cut was answered with
     /// (`LAMP_CUT_IN_WORDLESS_RESUMES`, [`WordlessSaid`]).
@@ -6535,7 +6528,6 @@ impl Engine {
                 setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
                 heard_of_cut: Mutex::new(None),
-                opens_window: Mutex::new(VecDeque::new()),
                 wordless_said: Mutex::new(None),
                 said_whole: Mutex::new(None),
                 written: Mutex::new(Written::default()),
@@ -12758,31 +12750,6 @@ impl Shared {
         }
     }
 
-    /// With `LAMP_SIMPLE_CALL`, `request` was let out by a verdict, so its
-    /// answer's words move the conversation's window ([`Self::opens_window`]).
-    fn opens_the_window(&self, request: u64) {
-        if !self.simple_call {
-            return;
-        }
-        if let Ok(mut opens) = self.opens_window.lock()
-            && !opens.contains(&request)
-        {
-            if opens.len() == LET_OUT_KEPT {
-                opens.pop_front();
-            }
-            opens.push_back(request);
-        }
-    }
-    /// Whether `request`'s answer, a spoken one, moves the conversation's
-    /// window: always without `LAMP_SIMPLE_CALL`; with it, only when a
-    /// verdict let it out ([`Self::opens_the_window`]).
-    fn window_opened_by(&self, request: u64) -> bool {
-        !self.simple_call
-            || self
-                .opens_window
-                .lock()
-                .is_ok_and(|opens| opens.contains(&request))
-    }
     /// With `LAMP_SIMPLE_CALL`, `request`'s answer cut before any of it was
     /// handed to the speaker: the route's end of the lamp's words comes back
     /// to now ([`Self::words_end_at_the_cut`]), so what is said next counts
@@ -15294,11 +15261,6 @@ async fn spoken(
         // that said them, are answered in a held line's place.
         let carried = carried.filter(|carried| {
             let let_out = shared.words_let_out(carried);
-            if let_out {
-                // It answers words the rule let out: its answer is theirs, and
-                // opens the window as theirs would.
-                shared.opens_the_window(request);
-            }
             if !let_out {
                 eprintln!(
                     "lamp-voice second: request {}'s words, cut short, are not answered in request {request}'s place: the line that said them was not let out (LAMP_SIMPLE_CALL)",
@@ -15665,12 +15627,6 @@ async fn spoken(
     // `LAMP_SIMPLE_CALL`: let out by the rule, so its words may be answered
     // in a held line's place should one cut them short.
     shared.let_out_by_the_rule(request);
-    // Its answer opens the conversation's window only when a verdict let it
-    // out: the rule judged it (here it was not held), or a care line. A line
-    // no rule judged opens none (#9697, 483 on gd).
-    if heed_ran || care_caught {
-        shared.opens_the_window(request);
-    }
     // The lamp's own words at its start or end are not sent to the model
     // (`LAMP_SECOND_OWN_ECHO`); the line was told as heard above.
     let text = stripped.unwrap_or(text);
@@ -16462,10 +16418,6 @@ async fn answered_if_declined(
         .is_some()
         // `LAMP_SIMPLE_CALL`: only words the one rule let out.
         && shared.words_let_out(&carried);
-    if declined {
-        // It answers them in the declined line's place: its answer is theirs.
-        shared.opens_the_window(request);
-    }
     if !declined {
         drop_sent_write(shared, None);
         eprintln!(
@@ -30629,12 +30581,7 @@ async fn answer(
                 if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
                 {
                     let until = shared.said_through(samples.len(), monotonic_us());
-                    // A spoken answer moves the conversation's window only when
-                    // a verdict let it out; the lamp's own turns and reminders
-                    // keep theirs (the owner, 27 Nov; the PM, 12 Dec 13:37).
-                    if let Some(did) = &shared.did
-                        && (asked != Asker::Spoken || shared.window_opened_by(request))
-                    {
+                    if let Some(did) = &shared.did {
                         did(Did::Said(request, until));
                     }
                     // Where a skill's yes is carried from (#7148).
