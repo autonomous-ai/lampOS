@@ -21,6 +21,8 @@ Nice=5
 # `--online on`: lamp/online from the voice's link, so the voice says "no internet" once and keeps
 # going (lampOS/docs/offline.md; #830). No `--reach-probe`: it belongs only beside
 # the voice's second route, which the product has not, or a relay outage drops speech without a word.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/health/current/lamp-health serve --bus-root /run/lampos-bus --expect board --expect voice --expect eyes --expect body --expect policy --expect name --expect controls --expect expression --expect actions --expect ears --expect memory --expect schedule --expect air --expect tasks --needs tasks=/usr/local/bin/harness --judge-zone skin --online on
 Restart=on-failure
 RestartSec=5s

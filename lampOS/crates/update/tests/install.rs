@@ -4431,6 +4431,52 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
     );
 }
 
+/// `camera/image`'s file (`lamp_eyes::camera_image::PATH`, #10152) is in a
+/// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
+/// product unit but the eyes, which write it, has that folder inaccessible:
+/// only a unit that reads the camera is given it, by its own change. The
+/// eyes' unit empties it after every stop and before a start.
+#[test]
+fn only_the_eyes_see_camera_images_folder() {
+    assert!(
+        install::TMPFILES
+            .lines()
+            .any(|line| line.split_whitespace().collect::<Vec<_>>()
+                == [
+                    "d",
+                    "/run/lampos-eyes-image",
+                    "0700",
+                    "lampos",
+                    "lampos",
+                    "-"
+                ]),
+        "lampos.conf does not make /run/lampos-eyes-image"
+    );
+    let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
+    let mut seen = Vec::new();
+    for (unit, text) in install::PRODUCT.iter() {
+        let user = text
+            .lines()
+            .find_map(|line| line.strip_prefix("User="))
+            .unwrap_or("root");
+        let runs_as_a_part =
+            user == "lampos" || user == "lampos-memory" || *unit == "lamp-voice.service";
+        if *unit == "lamp-eyes.service" {
+            assert!(!text.contains(hidden), "the eyes write camera/image's file");
+            // No frame outlives the eyes: the folder is tmpfiles', so the unit empties it after every stop (a crash
+            // or a kill included) and before a start.
+            let remove = "-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new";
+            for step in ["ExecStopPost=", "ExecStartPre="] {
+                assert!(text.contains(&format!("\n{step}{remove}\n")), "lamp-eyes.service has no {step} removal");
+            }
+        } else if runs_as_a_part && unit.ends_with(".service") {
+            assert!(text.contains(hidden), "{unit} sees camera/image's folder");
+            seen.push(*unit);
+        }
+    }
+    assert!(seen.len() >= 20, "{seen:?}");
+}
+
 /// The eyes keep a sitting across a short restart of lamp-eyes
 /// (`lamp_eyes::sitting::PATH`, docs/eyes.md, "A sitting kept across a
 /// restart") in a folder the product's tmpfiles make: `lampos`'s, 0700, on
