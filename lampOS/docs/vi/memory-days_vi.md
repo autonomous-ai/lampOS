@@ -2602,8 +2602,12 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
 nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
 "lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12;
-bench offline không mất ref nào trên 593 câu hỏi, U 204/276 và V 236/317,
-nhưng không đo được phần được thêm vì bench dùng chữ của corpus, không qua STT).
+bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các dòng trên cả
+652 câu hỏi đã phát: 0 dòng mất; ref vẫn được kể như cũ trên 593 câu có dòng ref
+(652 câu đã phát), U 204/276 và V 236/317; chạy lại base cũng khớp cả 652, nhiễu 0;
+runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
+~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
+nên không đo được phần được thêm).
 Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
 cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
