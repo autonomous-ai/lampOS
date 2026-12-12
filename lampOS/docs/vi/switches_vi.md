@@ -98,7 +98,7 @@ bị tách là của hai người (hai giọng, hai mặt) thì các từ không
 do (theo code): bộ chuyển giọng nói thành chữ có thể kéo từ đầu của câu hỏi vào câu gọi, và
 `call_stands` khi đó xét theo chữ rồi trả lời đè lên câu hỏi. Trên Nova (11/12, cảnh B,
 ~/lamp-rows/seventh-9784/out-74ff-1211-154047-live, lượt VOID với 2 cặp đủ)
-`overlap_causes.py` đếm 3 O1 ở A và 3 ở B, nhưng journal B có 0 dòng "judged by its words",
+`overlap_causes.py` đếm 5 O1 ở A (3 block, A3 bị cắt vì VOID) và 1 ở B (2 block), nhưng journal B có 0 dòng "judged by its words",
 nên lượt đó không cho thấy nguyên nhân này; lượt đo trên Jade ngày 12/12 đo nó. Dưới ngưỡng,
 tắt, hoặc ban đêm: như trước. Kiểm thử
 `name_carries::a_sure_calls_words_past_the_name_begin_the_line_after_it`,

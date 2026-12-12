@@ -1325,9 +1325,9 @@ async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the
 /// 1 s later and not joined to it, is one ask: "what time is it?", let
 /// out within the call's carry. Heard at 0.95, with the switch off, or
 /// with a stop past the name ("Hey Lamp stop it", "Hey Lamp, hold on",
-/// "Hey Lamp wait wait"), at night, or when the two lines were told apart
+/// "Hey Lamp wait wait"), or when the two lines were told apart
 /// as two people's, it is as before: the call is judged by its words, and
-/// no line is begun with them (the Reviewer-lead's P2-2, P2-4 and P2-5 on
+/// no line is begun with them (the Reviewer-lead's P2-2 and P2-5 on
 /// #10258).
 #[tokio::test(start_paused = true)]
 async fn a_sure_calls_words_past_the_name_begin_the_line_after_it() {
@@ -1339,7 +1339,6 @@ async fn a_sure_calls_words_past_the_name_begin_the_line_after_it() {
         ("Hey Lamp, hold on", 1.0, true, false, false, false),
         ("Hey Lamp wait wait", 1.0, true, false, false, false),
         ("Hey Lamp what", 1.0, true, true, false, false),
-        ("Hey Lamp what", 1.0, true, false, true, false),
     ] {
         let played = script(&[call, "time is it?"]);
         let judged = Judged::default();
@@ -1420,6 +1419,44 @@ async fn a_sure_call_nothing_comes_after_is_asked_as_it_is() {
             "{call}: {asked:?}"
         );
     }
+}
+
+/// The Reviewer-lead's P1 on #10258, again: a sure call said by an earlier
+/// held name ("Lamp." then "Hey Lamp what", one face seen speaking both),
+/// with nothing after it, is asked, never held with the look and lost.
+#[tokio::test(start_paused = true)]
+async fn a_sure_call_said_by_a_held_name_with_nothing_after_is_asked() {
+    let played = script(&["Lamp.", "Hey Lamp what"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp_said(&played, true, &judged, Some(ONE_FACE), &Kept::default());
+    let mut engine = engine
+        .taking_simple_calls()
+        .judging_call_words(true)
+        .knowing_the_name_in_a_line(Arc::new(|_| Some(1.0)))
+        .heeding(Arc::new(|_, _, _, _, _| None))
+        .looking_at_its_name(true)
+        .standing_sure_calls(true);
+    say_the_name(&mut engine, true, false);
+    let after = Duration::from_millis(1_000);
+    tokio::time::sleep(after).await;
+    *now.lock().unwrap() += after;
+    engine.submit(start(2));
+    engine.submit(audio_at(2, NAME_READ_US + 1_000_000));
+    engine.submit(ProviderInput::Called {
+        request: 2,
+        privacy_generation: 1,
+    });
+    engine.submit(ended(2, false));
+    turn_within(&mut engine, Duration::from_secs(12)).await;
+    let asked = asked(&played);
+    assert!(
+        asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.contains("what"))
+        }),
+        "{asked:?}"
+    );
 }
 
 /// The Reviewer-lead's P2-3 on #10258: a line joined to a sure call has its

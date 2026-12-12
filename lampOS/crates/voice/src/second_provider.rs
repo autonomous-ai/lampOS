@@ -14470,10 +14470,7 @@ async fn spoken(
     // A sure call nothing came after: its words were no question's first,
     // so it is judged by them as without the switch, never held with the
     // look and lost (the Reviewer-lead's P1 on #10258: "Lamp, yes.").
-    let called = match sure_call_words
-        .as_ref()
-        .filter(|_| name_waits && name_of.is_none())
-    {
+    let called = match sure_call_words.as_ref().filter(|_| name_waits) {
         Some(_) => {
             eprintln!(
                 "lamp-voice second: request {request}: a sure call nothing came after: judged by its words (LAMP_SURE_CALL_STANDS)"
