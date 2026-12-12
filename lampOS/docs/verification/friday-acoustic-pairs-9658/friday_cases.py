@@ -95,10 +95,13 @@ def run_measure(run, order):
     return FIRST_ANSWER if any((b / "voice_exchange.jsonl").is_file() for b in buses) or not buses else FROM_STAGES
 
 
+STAGE_BEFORE_US = 5_000_000
+
+
 def from_stages(play, group, totals, eligible, stages):
     """The answer's own first playout without voice/exchange: the case's
-    answer_stages record (its request's, its decision within 2 ms of the bus
-    verdict) gives cue_ms and first_answer_audio_ms to the reviewed
+    answer_stages record (its request's, its line-end decision at most 5 s before
+    the bus verdict) gives cue_ms and first_answer_audio_ms to the reviewed
     `pick_output`, which skips a wait sound as for c. Also the first reply
     sound, the cue included (`first_sound`)."""
     sound = first_sound(play, group, totals, eligible)
@@ -107,8 +110,13 @@ def from_stages(play, group, totals, eligible, stages):
     if sound["basis"] in ("no_answer", "multiple_verdicts"):
         return row
     header, verdict = next((h, b) for h, b in group["voice/turn"] if b["verdict"] == "answered")
+    # The stage's decided_at_us is the line-end decision; the bus verdict comes after
+    # the final words, 0.27-1.72 s later on lamp-dbda on 11 Dec (only the fake lamp put
+    # them within 2 ms). So: the verdict's turn, decided at most STAGE_BEFORE_US before
+    # it and no later than 2 ms after, and exactly one such record.
     mine = [s for s in (stages or []) if s.get("turn") == verdict["request"]
-            and s.get("decided_at_us") is not None and abs(s["decided_at_us"] - header["at_us"]) <= 2000]
+            and s.get("decided_at_us") is not None
+            and -STAGE_BEFORE_US <= s["decided_at_us"] - header["at_us"] <= 2000]
     if len(mine) != 1 or mine[0].get("first_answer_audio_ms") is None:
         return dict(row, basis="no_answer_stages")
     stage = mine[0]

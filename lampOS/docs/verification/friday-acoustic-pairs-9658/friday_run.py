@@ -252,7 +252,7 @@ class Lamp:
         session files are written (12 Dec: read seconds after a case, 158 of 159 came
         back empty). `reads`: (attempt, invocation, since_s) per played case. A case
         gets its block's records from the block's first case on; the case reader
-        keeps only its own (its request, decided within 2 ms of the bus verdict)."""
+        keeps only its own (its request, its line-end decision at most 5 s before the bus verdict)."""
         first = {}
         for _, invocation, since in reads:
             first.setdefault(invocation, since)
