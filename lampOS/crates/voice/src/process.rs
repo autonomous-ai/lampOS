@@ -3711,8 +3711,6 @@ fn second_route_worker_environment(
         crate::second_provider::CARRY_LONG_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         crate::unfinished_words::ENVIRONMENT,
-        // "When I say X," held for the rest (#10046).
-        crate::unfinished_words::SAY_TRIGGER_ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
         crate::same_voice::CALLER_ONLY_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
@@ -4130,7 +4128,6 @@ mod tests {
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::CARRY_LONG_ENVIRONMENT,
             crate::unfinished_words::ENVIRONMENT,
-            crate::unfinished_words::SAY_TRIGGER_ENVIRONMENT,
             crate::same_voice::CALLER_ONLY_ENVIRONMENT,
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
@@ -5557,7 +5554,6 @@ mod tests {
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::CARRY_LONG_ENVIRONMENT
                     || name == crate::unfinished_words::ENVIRONMENT
-                    || name == crate::unfinished_words::SAY_TRIGGER_ENVIRONMENT
                     || name == crate::same_voice::CALLER_ONLY_ENVIRONMENT
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT
@@ -5954,7 +5950,6 @@ mod tests {
                     "LAMP_SECOND_PAUSE_OFFER_SOON=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
-                    "LAMP_SECOND_SAY_TRIGGER_WAIT=on",
                     "LAMP_SECOND_SKILL_LOOK=on",
                     "LAMP_SECOND_SPEAKING_FACE=on",
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
