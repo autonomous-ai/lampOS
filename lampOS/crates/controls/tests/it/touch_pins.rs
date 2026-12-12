@@ -269,26 +269,79 @@ fn the_probe_at_start_says_which_head_lines_a_pad_drives() {
     assert_eq!(value(&report, "left_out"), "97");
 }
 
+/// The factory's file is the lamp's wiring (#9865): any chip under /dev,
+/// any lines and polarity for the button, reset and head pads, taken as
+/// written. Only an unsound file is refused: a chip not under /dev, or a line
+/// two inputs share.
 #[test]
-fn privacy_chip_and_wrong_primary_reset_or_head_lines_are_rejected() {
+fn the_factorys_chip_lines_and_polarity_are_taken_and_unsound_wiring_refused() {
     let original = serde_json::to_value(wiring()).unwrap();
     for (pointer, replacement) in [
         ("/chip", json!("/dev/gpiochip1")),
         ("/chip", json!("/dev/gpiochip2")),
-        ("/chip", json!("/tmp/gpiochip0")),
-        ("/buttons/0/line", json!(100)),
         ("/buttons/0/line", json!(98)),
-        ("/reset/line", json!(99)),
+        ("/buttons/0/active_low", json!(false)),
+        ("/reset/line", json!(12)),
         ("/reset/active_low", json!(false)),
+        ("/reset/pull", json!("down")),
+        ("/head_pads/0/line", json!(0)),
+        ("/head_pads/0/line", json!(200)),
+    ] {
+        let mut value = original.clone();
+        *value.pointer_mut(pointer).unwrap() = replacement.clone();
+        let wiring: TouchPinsConfig = serde_json::from_value(value).unwrap();
+        wiring
+            .check(&config())
+            .unwrap_or_else(|error| panic!("{pointer} = {replacement}: {error}"));
+    }
+    for (pointer, replacement) in [
+        ("/chip", json!("/tmp/gpiochip0")),
+        ("/chip", json!("gpiochip0")),
+        ("/buttons/0/line", json!(100)),
+        ("/reset/line", json!(99)),
         ("/head_pads/0/line", json!(99)),
         ("/head_pads/0/line", json!(100)),
-        ("/head_pads/0/line", json!(0)),
     ] {
         let mut value = original.clone();
         *value.pointer_mut(pointer).unwrap() = replacement;
         let wiring: TouchPinsConfig = serde_json::from_value(value).unwrap();
         assert!(wiring.check(&config()).is_err(), "{pointer}");
     }
+}
+
+/// HAT v2's factory file (#9865): Touch 2 on line 98, no buttons, no reset,
+/// the slide on chip 1 line 9 not active-low; and a button on chip 1 too. v1's
+/// own wiring is checked as before (`wiring()`).
+#[test]
+fn hat_v2s_factory_file_and_a_button_on_chip_one_are_taken() {
+    let v2: TouchPinsConfig = serde_json::from_value(json!({
+        "chip": "/dev/gpiochip0",
+        "buttons": [],
+        "head_pads": [{"name": "head-two", "line": 98, "active_low": true, "pull": "up"}],
+        "every_ms": 10,
+        "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"}
+    }))
+    .unwrap();
+    let mut v2_config = config();
+    v2_config.buttons.clear();
+    v2_config.head_pads = vec!["head-two".into()];
+    v2_config.base_selected_mask = None;
+    v2.check(&v2_config).unwrap();
+    wiring().check(&config()).unwrap();
+    let mut chip_one = wiring();
+    chip_one.chip = "/dev/gpiochip1".into();
+    chip_one.check(&config()).unwrap();
+    // The slide's line is never also a hand input on its chip.
+    chip_one.privacy = Some(lamp_controls::privacy::Pins {
+        chip: "/dev/gpiochip1".into(),
+        line: 99,
+        active_low: false,
+        pull: lamp_controls::pins::Pull::Up,
+    });
+    assert_eq!(
+        chip_one.check(&config()).unwrap_err(),
+        "the privacy line cannot also be a hand input"
+    );
 }
 
 #[test]
