@@ -34,7 +34,7 @@ def manifest(tmp, on_ms, off_ms=2600.0, on_route="all_relay", off_routes=False, 
             # A0 played again last (an interruption's replay), slower.
             rows.append(dict(play=21, clip="A0", basis="cue_free", request=21, verdict_at_us=at + 60_000_000,
                              **{r.TIMED: 9999.0}))
-        (Path(tmp) / f"reply-{b}.json").write_text(json.dumps(dict(rows=rows)))
+        (Path(tmp) / f"reply-{b}.json").write_text(json.dumps(dict(measure="first answer playout", rows=rows)))
         (Path(tmp) / f"routes-{b}.json").write_text(json.dumps(dict(rows=routes)))
         out[b] = dict(reply=str(Path(tmp) / f"reply-{b}.json"), routes=str(Path(tmp) / f"routes-{b}.json"),
                       release=release[i], speech_config=config[i], near_reads=near[i])
@@ -53,6 +53,24 @@ def two_cycles(tmp, first, second):
 
 
 class OneHopRule(unittest.TestCase):
+    def test_input_measure_must_time_the_answer_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blocks = manifest(tmp, [2000] * 40, off_ms=3000)
+            path = Path(blocks["b2"]["reply"])
+            reply = json.loads(path.read_text())
+            reply["measure"] = "the answer's first sound, a wait sound skipped (from answer_stages)"
+            path.write_text(json.dumps(reply))
+            self.assertEqual(r.decide(blocks)["timing_measure"], r.TIMED)
+            for measure in ("first reply sound, a cue included (no voice/exchange)", "unknown", None):
+                with self.subTest(measure=measure):
+                    if measure is None:
+                        del reply["measure"]
+                    else:
+                        reply["measure"] = measure
+                    path.write_text(json.dumps(reply))
+                    with self.assertRaisesRegex(ValueError, "b2.*answer"):
+                        r.decide(blocks)
+
     def test_the_median_is_read_on_the_saving(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Reviewer 1's example: 10 savings of 90 ms and 10 of 110 ms per half.
@@ -104,7 +122,7 @@ class OneHopRule(unittest.TestCase):
     def test_route_coverage_needs_on_arm_receipts_but_not_a_timed_control(self):
         with tempfile.TemporaryDirectory() as tmp:
             m = manifest(tmp, [2100.0] * 40)
-            Path(m["b1"]["reply"]).write_text(json.dumps(dict(rows=[])))
+            Path(m["b1"]["reply"]).write_text(json.dumps(dict(measure="first answer playout", rows=[])))
             complete = r.decide(m)
             self.assertEqual(complete["counted_pairs"], 20)
             self.assertEqual(complete["arms"]["on"]["route_confirmed"]["timed"], 40)
@@ -143,7 +161,7 @@ class OneHopRule(unittest.TestCase):
             base = r.decide(m)
             rows = [dict(play=k + 1, clip=f"A{k}", basis="cue_free", request=k + 1, verdict_at_us=9_000_000_000 + k,
                          **{r.TIMED: 1800.0}) for k in range(20)]
-            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(rows=rows)))
+            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(measure="first answer playout", rows=rows)))
             (Path(tmp) / "routes-b5.json").write_text(json.dumps(dict(rows=[])))
             m["b5"] = dict(reply=str(Path(tmp) / "reply-b5.json"), routes=str(Path(tmp) / "routes-b5.json"),
                            release="x", speech_config="v", near_reads=0)
@@ -164,7 +182,7 @@ class OneHopRule(unittest.TestCase):
                 rows.append(dict(play=k + 1, clip=f"A{k}", basis="cue_free", request=k + 1, verdict_at_us=at, **{r.TIMED: 1800.0}))
                 routes.append(dict(pid=10, request=k + 1, first_us=at + 1_000_000, last_us=at + 5_000_000,
                                    basis="all_relay" if k < 15 else "mixed_speech"))
-            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(rows=rows)))
+            (Path(tmp) / "reply-b5.json").write_text(json.dumps(dict(measure="first answer playout", rows=rows)))
             (Path(tmp) / "routes-b5.json").write_text(json.dumps(dict(rows=routes)))
             b5 = dict(reply=str(Path(tmp) / "reply-b5.json"), routes=str(Path(tmp) / "routes-b5.json"),
                       release="x", speech_config="v", near_reads=0)
@@ -242,7 +260,7 @@ class OneHopRule(unittest.TestCase):
                                dict(on_ms=[on_ms] * 40))
                 path = Path(m[block]["reply"])
                 rows = json.loads(path.read_text())["rows"]
-                path.write_text(json.dumps(dict(rows=rows[:-1])))
+                path.write_text(json.dumps(dict(measure="first answer playout", rows=rows[:-1])))
                 got = r.decide(m)
                 self.assertEqual(got["verdict"], expected)
                 self.assertEqual(got["not_counted"]["not_played"], 1)
