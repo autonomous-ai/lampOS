@@ -605,12 +605,25 @@ pub struct Replies {
     confidence: std::sync::Mutex<Option<crate::second_provider::same_caller::Confidence>>,
     /// Its words' confidences and search hits, for the journal ([`Shadow`]).
     shadow: std::sync::Mutex<Shadow>,
+    /// Search parameters actually sent on this socket. Non-English Nova
+    /// requests can omit them even with the process-wide switch set.
+    searches: usize,
     /// A Nova stream's, which feeds the [`Shadow`]; Flux's doesn't, so its
     /// line's end says nothing of it (the Reviewer-lead's P2 on #10390).
     nova: AtomicBool,
 }
 
 impl Replies {
+    fn for_url(url: &reqwest::Url) -> Self {
+        Self {
+            searches: url
+                .query_pairs()
+                .filter(|(name, _)| name == "search")
+                .count(),
+            ..Self::default()
+        }
+    }
+
     fn count(&self, kind: &AtomicUsize) {
         kind.fetch_add(1, Ordering::Relaxed);
     }
@@ -625,16 +638,15 @@ impl Replies {
     /// A result's words' confidences and search hits ([`Shadow`]).
     fn shadow(&self, text: &str) {
         if let Ok(mut shadow) = self.shadow.lock() {
-            shadow.take(text, search_phrases().len());
+            shadow.take(text, self.searches);
         }
     }
 
     /// The line's [`Shadow`], as the journal says it.
     fn shadow_told(&self) -> String {
-        self.shadow.lock().map_or_else(
-            |_| String::new(),
-            |shadow| shadow.told(search_phrases().len()),
-        )
+        self.shadow
+            .lock()
+            .map_or_else(|_| String::new(), |shadow| shadow.told(self.searches))
     }
 
     /// The level sent so far, as the line's end says it (#8776).
@@ -927,7 +939,8 @@ impl SttStream {
     }
 
     async fn open(url: reqwest::Url, key: &str) -> Result<Self> {
-        Ok(Self::start(socket(url, key).await?))
+        let replies = Replies::for_url(&url);
+        Ok(Self::start(socket(url, key).await?, replies))
     }
 }
 
@@ -973,7 +986,7 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start(socket)
+        Self::start(socket, Replies::default())
     }
 
     /// A stream on Flux's `socket`, for tests of its results (#2939).
@@ -985,7 +998,7 @@ impl SttStream {
         Self::start_flux(socket)
     }
 
-    fn start<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
+    fn start<S>(socket: tokio_tungstenite::WebSocketStream<S>, replies: Replies) -> Self
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
@@ -994,6 +1007,7 @@ impl SttStream {
             Some(NovaChat::setting(
                 std::env::var(PAUSE_CHAT_ENVIRONMENT).ok().as_deref(),
             )),
+            replies,
         )
     }
 
@@ -1002,12 +1016,13 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start_on(socket, None)
+        Self::start_on(socket, None, Replies::default())
     }
 
     fn start_on<S>(
         socket: tokio_tungstenite::WebSocketStream<S>,
         nova_chat: Option<NovaChat>,
+        replies: Replies,
     ) -> Self
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
@@ -1020,7 +1035,7 @@ impl SttStream {
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
             nova: AtomicBool::new(nova_chat.is_some()),
-            ..Replies::default()
+            ..replies
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
         let task = if let Some(timing) = nova_chat {
@@ -1245,6 +1260,7 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
             ("Finalize", r#"{"type":"Finalize"}"#),
         )
     };
+    let counts = Replies::for_url(&address);
     let (mut write, mut read) = socket(address, key.expose()).await?.split();
     println!(
         "connected in {} ms; sending {:.2} s of audio",
@@ -1282,7 +1298,6 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         std::future::pending::<()>().await;
         Ok::<(), Error>(())
     };
-    let counts = Replies::default();
     let reader = async {
         while let Some(message) = read.next().await {
             match message {
@@ -1843,6 +1858,32 @@ mod tests {
         assert!(english(Some("en-US")));
         assert!(!english(Some("vi")));
         assert!(!english(Some("multi")));
+    }
+
+    #[tokio::test]
+    async fn the_search_summary_counts_only_phrases_on_this_socket() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        for (query, expected) in [
+            (
+                "language=en&search=a&search=b",
+                "; search 1: no hit; search 2: no hit",
+            ),
+            ("language=vi", ""),
+            ("language=multi", ""),
+        ] {
+            let url = reqwest::Url::parse(&format!("ws://{address}/listen?{query}")).unwrap();
+            let (stream, server) = tokio::join!(SttStream::open(url, "fixture"), async {
+                let (socket, _) = listener.accept().await.unwrap();
+                tokio_tungstenite::accept_async(socket).await.unwrap()
+            });
+            let stream = stream.unwrap();
+            assert_eq!(
+                stream.replies.shadow_told(),
+                format!("words 0, under 0.65: 0{expected}")
+            );
+            drop(server);
+        }
     }
 
     #[test]
@@ -2470,7 +2511,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         // One second of audio, then its results have time to arrive.
         for _ in 0..50 {
             stream.send(&[SOUND; 320]).unwrap();
@@ -2535,7 +2576,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         for &(blocks, sample) in runs {
             for _ in 0..blocks {
                 stream.send(&[sample; 320]).unwrap();
@@ -2630,6 +2671,7 @@ mod tests {
         let mut stream = SttStream::start_on(
             WebSocketStream::from_raw_socket(near, Role::Client, None).await,
             Some(timing),
+            Replies::default(),
         );
         let mut early = stream.early.take().unwrap();
         for (run, &(blocks, sample)) in runs.iter().enumerate() {
@@ -2669,6 +2711,7 @@ mod tests {
             let mut stream = SttStream::start_on(
                 WebSocketStream::from_raw_socket(near, Role::Client, None).await,
                 Some(timing),
+                Replies::default(),
             );
             let mut early = stream.take_early().unwrap();
             let mut observed = stream.take_words().unwrap();
@@ -2817,7 +2860,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let mut early = stream.early.take().unwrap();
         for _ in 0..30 {
             stream.send(&[SOUND; 320]).unwrap();
@@ -3175,7 +3218,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         assert!(stream.still_open());
         let _ = close.send(());
         for _ in 0..200 {
@@ -3237,7 +3280,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         for _ in 0..50 {
             stream.send(&[0; 320]).unwrap();
         }
@@ -3350,7 +3393,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let first_words = stream.first_words();
         let began = Instant::now();
         stream.send(&[SOUND; 320]).unwrap();
@@ -3398,7 +3441,7 @@ mod tests {
             std::future::pending::<()>().await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let replies = stream.replies();
         assert_eq!(
             replies.told(),
@@ -3441,7 +3484,7 @@ mod tests {
             seen
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let mut words = stream.take_words().unwrap();
         stream.send(&[0; 160]).unwrap();
         stream.flush().unwrap();
@@ -3498,7 +3541,7 @@ mod tests {
             seen
         });
         let mut stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         stream.holds_quiet = holds_quiet;
         for run in runs {
             match run {
@@ -3655,7 +3698,7 @@ mod tests {
             }
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         let replies = stream.replies();
         assert_eq!(replies.ended(), None);
         stream.flush().unwrap();
@@ -3786,6 +3829,7 @@ mod tests {
             let mut stream = SttStream::start_on(
                 WebSocketStream::from_raw_socket(near, Role::Client, None).await,
                 Some(NovaChat::setting(setting)),
+                Replies::default(),
             );
             let mut early = stream.take_early().unwrap();
             assert!(stream.take_early().is_none(), "one taker");
@@ -3869,7 +3913,7 @@ mod tests {
             let _ = socket.close(None).await;
         });
         let stream =
-            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         // -28 dBFS on the face's scale, as `--faint-floor-db -28` gives it.
         *stream.replies.sent.lock().unwrap() = SentLevel::new(Some(150));
         for _ in 0..25 {
