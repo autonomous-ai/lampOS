@@ -3986,7 +3986,8 @@ phải wrapper có namespace của lamp-update (dưới đây;
 ngoài namespace; và mặc định của đèn không bao giờ là engine chưa cài, nên
 công tắc không đổi gì trên đèn không có agent. Khi công tắc bật, agent là một
 engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
-của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, và
+của lamp-update có ở đó, dù lần xem cuối của Harness có báo nó hay không, cả
+khi Harness chưa báo gì (đã đăng xuất hoặc CLI của nó không trả lời), và
 không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
 #9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
 đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
@@ -5011,16 +5012,17 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   wrapper chạy engine trong namespace riêng, tách khỏi các dịch vụ của đèn và
   đồ của người dùng. Chương trình đặt ở đó theo cách khác (một `claude` cài
   tay) thì không được đưa ra và app không đặt nó làm mặc định được
-  (`engine_not_installed`), dù Harness báo gì. Khi một lần xem đã báo về,
-  Codex và Claude Code có công tắc trực tiếp đang bật
+  (`engine_not_installed`), dù Harness báo gì. Trước khi một lần xem báo về
+  (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
+  như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
   (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
   `LampSide::direct`, #9646, #9647) nằm trong số đó khi wrapper của chúng có
-  ở đó, kể cả khi Harness chưa báo, sau các engine của Harness: lamp-tasks tự
+  ở đó, kể cả khi Harness chưa báo, sau các engine kia: lamp-tasks tự
   chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
   mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,
-  7/12: `engine_not_installed` 41 s sau `installed`). Trước khi một lần xem báo về (hoặc khi
-  đăng xuất, #6407), các engine của đèn là những engine đang bật, như
-  trước. Engine mặc định đứng đầu, rồi mọi engine khác theo thứ tự của
+  7/12: `engine_not_installed` 41 s sau `installed`), và cả khi Harness chưa
+  báo gì (đã đăng xuất, hoặc CLI của nó không trả lời; Kai, 13/12: mọi lệnh
+  `harness` đều `executable_changed`). Engine mặc định đứng đầu, rồi mọi engine khác theo thứ tự của
   Harness (`lamp_order`): lựa chọn của chủ trong app khi nó nằm trong số
   đó, nếu không thì của `LAMP_LAMP_ENGINE` (tên bất kỳ engine nào), nếu
   không thì của bản build (engine đầu tiên đang bật của `lamp_engines`),
