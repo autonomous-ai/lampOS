@@ -219,6 +219,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     let (mut device, mut lock_directory, mut usb) = (None, None, None);
     let (mut model, mut permit_socket, mut body_socket) = (None, None, None);
     let mut sight_file = None;
+    // `--presence-file`, which units from before #10152 still pass: taken once and ignored.
+    let mut presence_given = false;
     let (mut recogniser, mut people, mut who_socket, mut known_file) = (None, None, None, None);
     let (mut leave_still, mut full_look, mut full_look_file) = (None, None, None);
     let (mut steady_rate, mut full_look_movement, mut look_on_change) = (None, None, None);
@@ -285,6 +287,13 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
             }
             Some("--body-socket") if body_socket.is_none() => {
                 body_socket = Some(PathBuf::from(value));
+            }
+            Some("--presence-file") if !presence_given => {
+                // Units from before #10152 still pass it: the eyes must start under them.
+                presence_given = true;
+                eprintln!(
+                    "lamp-eyes: --presence-file is no longer used: the near face's size is said on eyes/near (#10152)"
+                );
             }
             Some("--sight-file") if sight_file.is_none() => {
                 sight_file = Some(PathBuf::from(value));
@@ -5472,8 +5481,19 @@ mod tests {
             ))
             .is_err()
         );
-        // The near face's size is said on eyes/near now (#10152): no such file is taken.
-        assert!(parse(args(&[&FULL[..], &["--presence-file", "/run/x"]].concat())).is_err());
+        // The near face's size is said on eyes/near now (#10152): a unit from before it still passes
+        // --presence-file, so it is taken once and ignored; twice is refused, as any option is.
+        assert!(parse(args(&[&FULL[..], &["--presence-file", "/run/x"]].concat())).is_ok());
+        assert!(
+            parse(args(
+                &[
+                    &FULL[..],
+                    &["--presence-file", "/run/x", "--presence-file", "/run/y"]
+                ]
+                .concat()
+            ))
+            .is_err()
+        );
         // Each but `--device`, which a named port may go without (#3504).
         for missing in 1..6 {
             let mut some = FULL.to_vec();

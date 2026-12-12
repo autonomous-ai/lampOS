@@ -171,10 +171,15 @@ fn first_stand_options(
                 | "--say-socket"
                 | "--lamp-env"
                 | "--record"
+                | "--presence-file"
         ) || values.insert(key, value).is_some()
         {
             return Err("unknown or duplicate option");
         }
+    }
+    // A first-stand line from before #10152 may still pass it: taken and ignored (eyes/near now).
+    if values.remove("--presence-file").is_some() {
+        eprintln!("lamp-body-measure: --presence-file is no longer used: eyes/near (#10152)");
     }
     let mut take = |key: &str, default: Option<&str>| {
         values
