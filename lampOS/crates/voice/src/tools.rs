@@ -2406,7 +2406,7 @@ fn run_call_with_scope(
 
 /// [`run_call_with_scope`], with `skills`: the route is a skills folder
 /// ([`is_skills`]), so a call of the owner's newest make carries the
-/// voice's word as named ([`spoken_ask_for`], #10046); any other
+/// voice's word on it ([`just_made_for`], #10046); any other
 /// executive's call (a light) reads nothing for it.
 fn run_call_routed(
     route: &Route,
@@ -3496,26 +3496,34 @@ pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
     lamp_services::task_no_yes::on().then(|| spoken_ask(call))
 }
 
-/// [`spoken_ask_here`] for a call line to `lamp-skills`, with the line's
-/// request, whether it was heard and its memory scope (`asker`): `use_skill` or the skill's own
-/// function of the owner's newest make here is named as a run now of it
-/// is ([`crate::just_made::run_named_here`], #10046).
-/// With no asker (a bare [`ask`]), as before.
-fn spoken_ask_for(
+/// The key the voice adds, `true`, to a call line to `lamp-skills` for a
+/// model's run of the owner's newest make here, taken as named though the
+/// heard words named it in no full call (#10046,
+/// [`crate::just_made::run_named_here`]); its [`SPOKEN_ASK`] stays false.
+/// lamp-skills runs it, but never hands it over as asked aloud, so each
+/// of its sends keeps its own spoken yes. Read from the voice's peer
+/// alone, never from the call's `args`.
+pub const JUST_MADE: &str = "just_made";
+
+/// Whether `call`, with the voice's word `spoken_ask` on it, is a run of
+/// the owner's newest make here ([`JUST_MADE`]), for the line's request,
+/// whether it was heard and its memory scope (`asker`): `use_skill` or the
+/// skill's own function, as a run now of it is. With no asker (a bare
+/// [`ask`]), never.
+fn just_made_for(
     call: &ToolCall,
+    spoken_ask: Option<bool>,
     asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
-) -> Option<bool> {
-    let spoken_ask = spoken_ask_here(call);
-    match asker {
-        Some((request, heard, lease)) => crate::just_made::run_named_here(
+) -> bool {
+    asker.is_some_and(|(request, heard, lease)| {
+        crate::just_made::run_named_here(
             spoken_ask,
             crate::skill_named::function_of(&call.name, &call.args),
             request,
             heard,
             lease,
-        ),
-        None => spoken_ask,
-    }
+        )
+    })
 }
 
 fn ask_with_context(
@@ -3532,8 +3540,12 @@ fn ask_with_context(
     // With `LAMP_TASK_NO_YES` on (#8475): whether the owner named this
     // skill, for `lamp-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
-    if let Some(spoken_ask) = spoken_ask_for(call, asker) {
+    let spoken_ask = spoken_ask_here(call);
+    if let Some(spoken_ask) = spoken_ask {
         line[SPOKEN_ASK] = json!(spoken_ask);
+    }
+    if just_made_for(call, spoken_ask, asker) {
+        line[JUST_MADE] = json!(true);
     }
     let told = exchange(&directory.join(CALL_SOCKET), &line, deadline).and_then(|answer| {
         match answer.get("ok").and_then(Value::as_bool)? {
@@ -5375,12 +5387,14 @@ mod tests {
     }
 
     /// #10046 (gap U2): a model's call of the skill the owner just made,
-    /// by its own function or by `use_skill`, goes to lamp-skills named,
-    /// through the real call line; before any make, as before. A line with
+    /// by its own function or by `use_skill`, goes to lamp-skills with
+    /// `just_made`, its `spoken_ask` still false, through the real call
+    /// line; before any make, as before. A line with
     /// no owner (a guest, the private room off) is not
     /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
     /// it is; a line not heard never is. Fails with `ask_with_context`'s
-    /// `spoken_ask_for` taken out, or with its `heard` dropped.
+    /// `just_made_for` taken out, its `heard` dropped, or its word sent as
+    /// `spoken_ask`.
     #[test]
     fn a_call_of_the_skill_just_made_is_named_only_on_an_owners_heard_line() {
         let heard_line_of = |call: &ToolCall, heard: bool| {
@@ -5400,7 +5414,10 @@ mod tests {
             assert!(answered);
             let line = served.join().unwrap();
             std::fs::remove_dir_all(dir).unwrap();
-            line[SPOKEN_ASK].as_bool()
+            // Never the named ask's own word (the pre-review's P1 on
+            // 7d286cf7dc): only `just_made` says it.
+            assert_eq!(line[SPOKEN_ASK], false, "{line}");
+            line[JUST_MADE] == true
         };
         let line_of = |call: &ToolCall| heard_line_of(call, true);
         let own = ToolCall {
@@ -5417,22 +5434,22 @@ mod tests {
         // The private room on: the make is kept for whoever speaks.
         crate::person::set_private_room_for_test(Some(true));
         // Nothing made yet: as before.
-        assert_eq!(line_of(&own), Some(false));
+        assert_eq!(line_of(&own), false);
         crate::just_made::made_for_test("fixture-task-skill");
-        assert_eq!(line_of(&own), Some(true));
-        assert_eq!(line_of(&by_use_skill), Some(true));
+        assert_eq!(line_of(&own), true);
+        assert_eq!(line_of(&by_use_skill), true);
         // Another skill is never named by it.
         let other = ToolCall {
             name: "fixture_other_skill".into(),
             ..own.clone()
         };
-        assert_eq!(line_of(&other), Some(false));
+        assert_eq!(line_of(&other), false);
         // A line not heard in the room (an app's text, the lamp's own
         // turn): never named by it.
-        assert_eq!(heard_line_of(&own, false), Some(false));
+        assert_eq!(heard_line_of(&own, false), false);
         // The private room off: a line with no owner (a guest's) is not.
         crate::person::set_private_room_for_test(Some(false));
-        assert_eq!(line_of(&own), Some(false));
+        assert_eq!(line_of(&own), false);
         crate::person::set_private_room_for_test(None);
         lamp_services::task_no_yes::set_here(None);
     }
@@ -5484,7 +5501,9 @@ mod tests {
                 serde_json::from_str::<Value>(&line).unwrap()
             });
             run();
-            served.join().unwrap()[SPOKEN_ASK].as_bool()
+            let line = served.join().unwrap();
+            assert_eq!(line[SPOKEN_ASK], false, "{line}");
+            line[JUST_MADE] == true
         };
         let call = |name: &str, args: Value| ToolCall {
             id: "model-1".into(),
@@ -5501,14 +5520,14 @@ mod tests {
             let (_, _, answered) = run_spoken_call(&settings, &route, &own, 1, true, None);
             assert!(answered);
         };
-        assert_eq!(word(&skills, &spoken), Some(true));
+        assert_eq!(word(&skills, &spoken), true);
         // The same call on a line not heard in the room: never named.
         let unheard = || {
             let route = route(&settings, &own.name);
             let (_, _, answered) = run_spoken_call(&settings, &route, &own, 5, false, None);
             assert!(answered);
         };
-        assert_eq!(word(&skills, &unheard), Some(false));
+        assert_eq!(word(&skills, &unheard), false);
         let by_use_skill = call(
             crate::use_skill::NAME,
             json!({"skill": "fixture_task_skill"}),
@@ -5518,7 +5537,7 @@ mod tests {
             let (_, (_, answered)) = run_call_with_scope(&route, &by_use_skill, 2, true, None);
             assert!(answered);
         };
-        assert_eq!(word(&skills, &generic), Some(true));
+        assert_eq!(word(&skills, &generic), true);
         // The executive's own light, named like a make: never named.
         crate::just_made::made_for_test("light-0");
         let light = call("light_0", json!({}));
@@ -5528,7 +5547,7 @@ mod tests {
             let (_, (_, answered)) = run_call_with_scope(&route, &light, 3, true, None);
             assert!(answered);
         };
-        assert_eq!(word(&dir, &lit), Some(false));
+        assert_eq!(word(&dir, &lit), false);
         // A tool named only in the newest make's installed skill.toml.
         let installed = dir.join("installed");
         std::fs::create_dir_all(installed.join("desk-mail-check")).unwrap();
@@ -5540,17 +5559,17 @@ mod tests {
             let (_, _, answered) = run_spoken_call(&settings, &route, &written, 4, true, None);
             assert!(answered);
         };
-        assert_eq!(word(&skills, &asked), Some(false));
+        assert_eq!(word(&skills, &asked), false);
         std::fs::write(
             installed.join("desk-mail-check").join("skill.toml"),
             "tool = \"written_desk_mail\"\n",
         )
         .unwrap();
-        assert_eq!(word(&skills, &asked), Some(true));
+        assert_eq!(word(&skills, &asked), true);
         // Over 64 KiB, never read as its tool.
         let padded = format!("tool = \"written_desk_mail\"\n#{}\n", "x".repeat(64 * 1024));
         std::fs::write(installed.join("desk-mail-check").join("skill.toml"), padded).unwrap();
-        assert_eq!(word(&skills, &asked), Some(false));
+        assert_eq!(word(&skills, &asked), false);
         crate::just_made::set_installed_here(None);
         crate::person::set_private_room_for_test(None);
         lamp_services::task_no_yes::set_here(None);

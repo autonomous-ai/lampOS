@@ -3592,7 +3592,8 @@ fn give_up_late(waiting: &mut HashMap<u64, (lamp_skills::Run, Instant)>, out: &m
 /// A call of a skill's tool from the voice, its arguments, where its
 /// answer goes, whether the peer that asked it is the voice, and whether
 /// the voice says the owner named the skill (#8475,
-/// `lamp_voice::tools::SPOKEN_ASK`: only ever true from the voice's peer).
+/// `lamp_voice::tools::SPOKEN_ASK`, or #10046's
+/// `lamp_voice::tools::JUST_MADE`: only ever from the voice's peer).
 type ToolAsk = (
     String,
     serde_json::Value,
@@ -3600,7 +3601,7 @@ type ToolAsk = (
     mpsc::Sender<serde_json::Value>,
     Admission,
     bool,
-    bool,
+    lamp_skills::Named,
 );
 
 /// The name a made skill's run now is asked by on the main loop, from the
@@ -3701,7 +3702,7 @@ fn run_now_refused(
 /// never what it found. Refused, the voice is told why and nothing is
 /// made, counted or said.
 fn run_now_call(
-    (_, args, _, reply, admission, _, spoken_ask): ToolAsk,
+    (_, args, _, reply, admission, _, named): ToolAsk,
     engine: &mut Engine,
     runs: &mut Runs,
     out: &mut Publisher,
@@ -3732,14 +3733,14 @@ fn run_now_call(
     // so on the `run` op itself, as on a tool's call.
     let no_yes = lamp_skills::task_no_yes_on();
     let has_task = run.calls.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, true, has_task, spoken_ask) {
+    if let Some(why) = lamp_skills::task_call_refused(no_yes, true, has_task, named.runs()) {
         eprintln!(
             "lamp-skills: skill:{skill}: not run now: the owner didn't name it ({})",
             lamp_services::task_no_yes::ENVIRONMENT
         );
         return refuse(why);
     }
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, true, has_task, spoken_ask);
+    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, true, has_task, named.aloud());
     let now_ms = unix_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
@@ -3791,7 +3792,7 @@ fn run_now_call(
 /// the light are made (#1146). The say is the model's and the look the
 /// voice's, asked in the answer; the body and the light are made here.
 fn tool_call(
-    (name, args, context, reply, admission, voice, spoken_ask): ToolAsk,
+    (name, args, context, reply, admission, voice, named): ToolAsk,
     engine: &mut Engine,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -3800,7 +3801,7 @@ fn tool_call(
 ) {
     if name == lamp_skills::unplug::STAY_TOOL {
         return stay_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
+            (name, args, None, reply, admission, voice, named),
             engine,
             runner,
         );
@@ -3809,7 +3810,7 @@ fn tool_call(
     // call socket's `guard` op, which no tool's call can name.
     if name == watch::APP_ON || name == watch::APP_OFF {
         return app_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
+            (name, args, None, reply, admission, voice, named),
             out,
             runner,
         );
@@ -3818,7 +3819,7 @@ fn tool_call(
     let watched_tool = runner.watching.borrow().watches.owner(&name).is_some();
     if watched_tool {
         return watch_call(
-            (name, args, None, reply, admission, voice, spoken_ask),
+            (name, args, None, reply, admission, voice, named),
             out,
             runner,
         );
@@ -4053,7 +4054,7 @@ fn tool_call(
     // grants, unmarked, so each of its sends keeps its yes.
     let no_yes = lamp_skills::task_no_yes_on();
     let has_task = made.iter().any(|call| matches!(call, Call::Task(_)));
-    if let Some(why) = lamp_skills::task_call_refused(no_yes, voice, has_task, spoken_ask) {
+    if let Some(why) = lamp_skills::task_call_refused(no_yes, voice, has_task, named.runs()) {
         eprintln!(
             "lamp-skills: {name} not run: the owner didn't name {} ({})",
             run.skill,
@@ -4069,7 +4070,7 @@ fn tool_call(
     }
     // The run started for the voice's named call (#8475): its task's
     // hand-over is marked, so lamp-control names it to lamp-services.
-    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, voice, has_task, spoken_ask);
+    let asked_aloud = lamp_skills::task_call_asked_aloud(no_yes, voice, has_task, named.aloud());
     // A run that is only tasks the lamp would not hand over now: the model
     // is told nothing runs, and why, never "Done." (lamp-9adf, 15 Nov).
     if let Some(why) = tasks_refused(&run.skill, &made, &runner.tasks.borrow()) {
@@ -4480,8 +4481,12 @@ fn listen(
                 // The owner named the skill (#8475, `LAMP_TASK_NO_YES`):
                 // the voice's word alone, which reads its own record of the
                 // owner's spoken asks; never another peer's, never `args`.
-                let spoken_ask =
-                    voice && call[lamp_voice::tools::SPOKEN_ASK].as_bool() == Some(true);
+                // Or it is the owner's newest make (#10046): it runs, never
+                // as asked aloud.
+                let named = lamp_skills::Named::of(
+                    voice && call[lamp_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
+                    voice && call[lamp_voice::tools::JUST_MADE].as_bool() == Some(true),
+                );
                 // A tool's call never names the app's kinds: those come by
                 // the `guard` op alone, held to its checks.
                 let mut args = call["args"].clone();
@@ -4532,7 +4537,7 @@ fn listen(
                             reply,
                             admission.clone(),
                             voice,
-                            spoken_ask,
+                            named,
                         ))
                         .is_ok()
                     })

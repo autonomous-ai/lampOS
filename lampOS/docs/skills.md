@@ -2192,29 +2192,36 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   `LAMP_TASK_NO_YES` on (the voice's word is sent only then) and
   `LAMP_MADE_SKILL_OFF_SAID` on (the make is kept only then), both on in
   the product, a model's run of a made skill on any route, on a line
-  heard in the room (never an app's text or the lamp's own turn), is
-  taken as named also when the skill is the owner's newest make in this
-  conversation, within `just_made::KEPT_FOR` (10 minutes), as the
-  conversation's memory keeps it (`just_made::run_named_here`), one rule for every line that carries the
-  voice's word: a run now (`make_skill`'s `run`, every caller of
-  `made_run::asked_here`, through `made_run::ran_named`) and a call of the
-  skill's own function or `use_skill` (`tools::ask_with_context`'s
-  `spoken_ask_for`; a tool name is matched to the make by its name, `_`
-  for `-`, or the `tool` its installed `skill.toml` names, at most 64 KiB
-  read; only a call to a skills folder is read for it, never the
-  executive's own, such as a light). The window is per worker: the
-  conversation's memory is this process's alone (`just_made`, the same
-  limit as #7660), so a make on one route or before a restart of
-  `lamp-voice` names nothing on another. A make older
-  than the window, or an older make once another skill was made after it,
-  is refused as before. Another person's line is refused only with
-  `LAMP_PRIVATE_ROOM` off (none is kept for them, `services::owner_of`);
-  with it on, as in the product, whoever speaks in the room is the owner,
-  so a guest's "run that new skill" runs it too (the private-room stance).
-  Only lamp-skills' word changes: the voice's record of
-  spoken asks is not written, so a send of that run still waits for its own
-  spoken yes. Journal: `lamp-voice: request N: a run of the skill the
-  owner just made, taken as named (#10046)`.
+  heard in the room (never an app's text or the lamp's own turn), goes
+  also when the skill is the owner's newest make in this conversation,
+  within `just_made::KEPT_FOR` (10 minutes), as the conversation's memory
+  keeps it (`just_made::run_named_here`, `just_made::named_make`), one
+  rule for every line that carries the voice's word: a run now
+  (`make_skill`'s `run`, every caller of `made_run::asked_here`, through
+  `made_run::ran_named`) and a call of the skill's own function or
+  `use_skill` (`tools::ask_with_context`'s `just_made_for`; a tool name is
+  matched to the make by its name, `_` for `-`, or the `tool` its
+  installed `skill.toml` names, at most 64 KiB read; only a call to a
+  skills folder is read for it, never the executive's own, such as a
+  light). Such a line says `just_made: true` (`tools::JUST_MADE`) and
+  keeps `spoken_ask: false`: lamp-skills runs it (`lamp_skills::Named::JustMade`)
+  but never hands it over as asked aloud, so each send of that run waits
+  for its own spoken yes, even when the voice's record of spoken asks
+  names the skill from a named ask a minute before (lamp-services frees a
+  send only for a run marked asked aloud). It is not named: in the make's
+  own request (the turn that asked for the make, `Event::request`), once
+  the skill is turned off (lamp-skills' off list, by voice or in the app:
+  a stray call never turns it back on), once it is gone from the made
+  skills' index, past the window, or once another skill was made after
+  it. The window is per worker: the conversation's memory is this
+  process's alone (`just_made`, the same limit as #7660), so a make on
+  one route or before a restart of `lamp-voice` names nothing on another.
+  Another person's line is refused only with `LAMP_PRIVATE_ROOM` off (none
+  is kept for them, `services::owner_of`); with it on, as in the product,
+  whoever speaks in the room is the owner, so a guest's "run that new
+  skill" runs it too (the private-room stance). Journal: `lamp-voice:
+  request N: a run of the skill the owner just made, taken as named,
+  never as asked aloud (#10046)`.
 - **Asked aloud when it comes up** (#6071's V2; Seventh's row on build 832:
   a Store or pushed skill used before anyone asked what it uses got nothing
   and was never told why). A run refused for want of the yes (either line
