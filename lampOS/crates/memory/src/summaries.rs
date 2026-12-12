@@ -27,6 +27,7 @@ use crate::{
     days::{Days, Error, Result, ensure_person},
     nightly::{DAY_MS, bad, known},
     store::{Day, Person},
+    strength::Strength,
 };
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
@@ -62,7 +63,8 @@ pub const ABOUT_ME_THREAD_LINES: usize = 12;
 pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
 /// answers up to [`ABOUT_ME_FACT_LINES`] of the person's own nightly `fact`
-/// observations they said, with no end day (never a `plan` or `maybe`; kind
+/// observations they said, with no end day (never a `plan` or `maybe`, by
+/// the night's label or by the claim's own words, [`Strength::of`]; kind
 /// `fact`), then up to [`ABOUT_ME_THREAD_LINES`] of their
 /// `thread` observations, each newest first, after its other lines, so the
 /// voice's byte cut takes the threads first, then the facts. The night files
@@ -316,7 +318,7 @@ impl Days {
     /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
     /// answer; with [`ABOUT_ME_THREADS_SWITCH`], then up to
     /// [`ABOUT_ME_FACT_LINES`] of their said fact observations with no end
-    /// day (kind `fact`), then
+    /// day whose words read as said ([`Strength::of`]; kind `fact`), then
     /// up to [`ABOUT_ME_THREAD_LINES`] of their thread observations, each
     /// newest first.
     /// Only their own scope: the room, a rules scope and an unknown speaker
@@ -341,7 +343,10 @@ impl Days {
             // A fact is told without when it was said and without a strength
             // label (the voice reads the kind), so it carries its own kind and
             // is only one the person said, with no end day: never a `plan`
-            // (it ends in 14 days), a `maybe` or a fact valid until a day.
+            // (it ends in 14 days), a `maybe` or a fact valid until a day,
+            // nor one whose own words read as a plan or a maybe
+            // (`Strength::of`, as every read path labels a line), dropped
+            // before the cap.
             for (kind, category, only, most) in [
                 (
                     "'fact'",
@@ -351,14 +356,22 @@ impl Days {
                 ),
                 ("kind", "thread", "", ABOUT_ME_THREAD_LINES),
             ] {
-                let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?3{only} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2"))?;
+                let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?2{only} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC"))?;
                 let more = statement
-                    .query_map(params![person.as_str(), most as i64, category], |r| {
+                    .query_map(params![person.as_str(), category], |r| {
                         Ok(
                             json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
                             "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
                         )
                     })?
+                    .filter(|line| {
+                        category != "fact"
+                            || line.as_ref().ok().is_none_or(|line| {
+                                Strength::of(line["text"].as_str().unwrap_or_default())
+                                    == Strength::Said
+                            })
+                    })
+                    .take(most)
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 lines.extend(more);
             }
@@ -1367,8 +1380,9 @@ mod tests {
     /// line; on, the person's own fact lines, kind `fact`, after the others
     /// and before the thread lines, newest first, at most
     /// [`ABOUT_ME_FACT_LINES`], never another person's, an inactive one, an
-    /// app's fact, a `maybe`, a `plan` or a fact with an end day (told
-    /// without a label or a when-said, it would read as settled).
+    /// app's fact, a `maybe`, a `plan`, a fact with an end day or one filed
+    /// `said` whose own words are a maybe (`Strength::of`), dropped before the
+    /// cap (told without a label or a when-said, it would read as settled).
     #[test]
     fn about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads() {
         let mut s = Scratch::new("about-me-facts");
@@ -1382,6 +1396,8 @@ mod tests {
             (MAI, "Mai maybe fact.".to_owned(), NOW + 45),
             (MAI, "Mai plan fact.".to_owned(), NOW + 46),
             (MAI, "Mai until fact.".to_owned(), NOW + 47),
+            // Filed `said` by the night, but its words are a maybe.
+            (MAI, "Mai might move fact.".to_owned(), NOW + 48),
         ]
         .into_iter()
         .chain((0..26).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
@@ -1442,7 +1458,12 @@ mod tests {
         let on = lines(&mut s);
         assert_eq!(on.len(), 1 + ABOUT_ME_FACT_LINES + 1, "{on:?}");
         assert_eq!(on[0], off[0]);
-        for unsaid in ["Mai maybe fact.", "Mai plan fact.", "Mai until fact."] {
+        for unsaid in [
+            "Mai maybe fact.",
+            "Mai plan fact.",
+            "Mai until fact.",
+            "Mai might move fact.",
+        ] {
             assert!(
                 on.iter().all(|(text, _)| text != unsaid),
                 "{unsaid}: {on:?}"
