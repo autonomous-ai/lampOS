@@ -1318,6 +1318,188 @@ async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the
     }
 }
 
+/// The voice team on #9697: speech to text can take the question's first
+/// word into the call's line, which is then judged by its words and
+/// answered over the question. With `LAMP_SURE_CALL_STANDS` and the
+/// look, "Hey Lamp what" that lamp-name heard at 1.000, then "time is it?"
+/// 1 s later and not joined to it, is one ask: "what time is it?", let
+/// out within the call's carry. Heard at 0.95, with the switch off, or
+/// with a stop past the name ("Hey Lamp stop it", "Hey Lamp, hold on",
+/// "Hey Lamp wait wait"), or when the two lines were told apart
+/// as two people's, it is as before: the call is judged by its words, and
+/// no line is begun with them (the Reviewer-lead's P2-2 and P2-5 on
+/// #10258).
+#[tokio::test(start_paused = true)]
+async fn a_sure_calls_words_past_the_name_begin_the_line_after_it() {
+    for (call, score, on, apart, night, joined_ask) in [
+        ("Hey Lamp what", 1.0_f32, true, false, false, true),
+        ("Hey Lamp what", 0.95, true, false, false, false),
+        ("Hey Lamp what", 1.0, false, false, false, false),
+        ("Hey Lamp stop it", 1.0, true, false, false, false),
+        ("Hey Lamp, hold on", 1.0, true, false, false, false),
+        ("Hey Lamp wait wait", 1.0, true, false, false, false),
+        ("Hey Lamp what", 1.0, true, true, false, false),
+    ] {
+        let played = script(&[call, "time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &judged,
+            Some(Joined::Not(if apart {
+                format!("{} 0.12)", crate::second_provider::TWO_VOICES)
+            } else {
+                "no voice check, and no one face was seen speaking both".to_owned()
+            })),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .knowing_the_name_in_a_line(Arc::new(move |_| Some(score)))
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .resting_through_sounds(Arc::new(move || night))
+            .standing_sure_calls(on);
+        say_the_name(&mut engine, true, false);
+        say_after(&mut engine, &now, Duration::from_millis(1_000)).await;
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
+        let past = call
+            .split_whitespace()
+            .skip(2)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let whole = format!("{past} time is it?");
+        let joined = asked
+            .iter()
+            .filter(|ask| {
+                last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| words == whole)
+            })
+            .count();
+        assert_eq!(
+            joined,
+            usize::from(joined_ask),
+            "{call} at {score}, switch {on}, apart {apart}, night {night}: {asked:?}"
+        );
+    }
+}
+
+/// The Reviewer-lead's P1 on #10258: a sure call nothing comes after is no
+/// question's first words, so it is judged by them as without the switch,
+/// never held with the look and lost: "Lamp, yes." (a one-word reply ended
+/// as said, never a sure call) and "Hey Lamp what" are both asked as they
+/// are.
+#[tokio::test(start_paused = true)]
+async fn a_sure_call_nothing_comes_after_is_asked_as_it_is() {
+    for call in ["Lamp, yes.", "Hey Lamp what"] {
+        let played = script(&[call]);
+        let judged = Judged::default();
+        let (engine, _now) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .knowing_the_name_in_a_line(Arc::new(|_| Some(1.0)))
+            .heeding(Arc::new(|_, _, _, _, _| None))
+            .looking_at_its_name(true)
+            .standing_sure_calls(true);
+        say_the_name(&mut engine, true, false);
+        turn_within(&mut engine, Duration::from_secs(12)).await;
+        let asked = asked(&played);
+        assert!(
+            asked.iter().any(|ask| {
+                last_words(ask)
+                    .and_then(Message::words)
+                    .is_some_and(|words| words == call)
+            }),
+            "{call}: {asked:?}"
+        );
+    }
+}
+
+/// The Reviewer-lead's P1 on #10258, again: a sure call said by an earlier
+/// held name ("Lamp." then "Hey Lamp what", one face seen speaking both),
+/// with nothing after it, is asked, never held with the look and lost.
+#[tokio::test(start_paused = true)]
+async fn a_sure_call_said_by_a_held_name_with_nothing_after_is_asked() {
+    let played = script(&["Lamp.", "Hey Lamp what"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp_said(&played, true, &judged, Some(ONE_FACE), &Kept::default());
+    let mut engine = engine
+        .taking_simple_calls()
+        .judging_call_words(true)
+        .knowing_the_name_in_a_line(Arc::new(|_| Some(1.0)))
+        .heeding(Arc::new(|_, _, _, _, _| None))
+        .looking_at_its_name(true)
+        .standing_sure_calls(true);
+    say_the_name(&mut engine, true, false);
+    let after = Duration::from_millis(1_000);
+    tokio::time::sleep(after).await;
+    *now.lock().unwrap() += after;
+    engine.submit(start(2));
+    engine.submit(audio_at(2, NAME_READ_US + 1_000_000));
+    engine.submit(ProviderInput::Called {
+        request: 2,
+        privacy_generation: 1,
+    });
+    engine.submit(ended(2, false));
+    turn_within(&mut engine, Duration::from_secs(12)).await;
+    let asked = asked(&played);
+    assert!(
+        asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.contains("what"))
+        }),
+        "{asked:?}"
+    );
+}
+
+/// The Reviewer-lead's P2-3 on #10258: a line joined to a sure call has its
+/// words already ("Hey Lamp what time is it?"), so the follow-up after it,
+/// within the call's carry, is asked without them.
+#[tokio::test(start_paused = true)]
+async fn a_sure_calls_words_go_once_with_a_joined_line() {
+    let played = script(&["Hey Lamp what", "time is it?", "And the date?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp_said(&played, true, &judged, Some(ONE_FACE), &Kept::default());
+    let mut engine = engine
+        .taking_simple_calls()
+        .judging_call_words(true)
+        .knowing_the_name_in_a_line(Arc::new(|_| Some(1.0)))
+        .heeding(Arc::new(|_, _, _, _, _| {
+            Some(crate::second_provider::SIMPLE_HELD)
+        }))
+        .looking_at_its_name(true)
+        .standing_sure_calls(true);
+    say_the_name(&mut engine, true, false);
+    say_after(&mut engine, &now, Duration::from_millis(1_000)).await;
+    turn_within(&mut engine, Duration::from_secs(6)).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    *now.lock().unwrap() += Duration::from_secs(4);
+    engine.submit(start(3));
+    engine.submit(audio_at(3, NAME_READ_US + 5_000_000));
+    engine.submit(ended(3, false));
+    turn_within(&mut engine, Duration::from_secs(6)).await;
+    let asked = asked(&played);
+    let words: Vec<String> = asked
+        .iter()
+        .filter_map(|ask| last_words(ask).and_then(Message::words).map(str::to_owned))
+        .collect();
+    assert!(
+        words.iter().any(|w| w.ends_with("And the date?")),
+        "{words:?}"
+    );
+    assert!(
+        !words.iter().any(|w| w.starts_with("what And")),
+        "{words:?}"
+    );
+}
+
 /// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
 /// after the lamp's answer) ends a held call's carry as a hand's does. The
 /// question 3 s after it, still inside the call's 15 s, stays held under

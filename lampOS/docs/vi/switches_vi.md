@@ -83,6 +83,28 @@ Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà k
 hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
 26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
 
+Với `LAMP_SURE_CALL_STANDS` (chỉ `on`, tắt nếu không đặt, chỉ có tác dụng dưới
+`LAMP_SIMPLE_CALL` cùng `LAMP_SECOND_NAME_CARRIES`, nơi cái nhìn luôn bật (#10173); chỉ ban ngày): một câu bộ điều
+phối kết thúc như chỉ là tên đèn mà lamp-name nghe chắc (0,999 trở lên,
+`attention::SURE_SCORE`), gồm lời chào, tên (hoặc "Lamb") và 1 đến 3 từ nữa ("Hey Lamp
+what", "Hi Lamp. How"), vẫn là lời gọi thay vì bị xét theo chữ: đèn chỉ nhìn như với tên
+trơn, và mấy từ sau tên được ghép vào đầu câu được cho qua trong 15 s của lời gọi
+("what" + "time is it?" thành "what time is it?", chỉ một lần). Không áp dụng cho lệnh
+dừng ("Hey Lamp stop it", "Hey Lamp, hold on", "Hey Lamp wait wait"), câu đã trọn, hay
+câu trả lời ("Lamp, yes.", "Hey Lamp, thanks.": một từ đã kết câu, hoặc yes/no trơn).
+Không có câu nào theo sau thì lời gọi được xét theo chữ như khi tắt, không bị giữ mất. Câu
+được ghép với tên đã có sẵn các từ đó, nên câu sau không được ghép thêm lần nữa; hai câu
+bị tách là của hai người (hai giọng, hai mặt) thì các từ không đi sang câu người kia. Lý
+do (theo code): bộ chuyển giọng nói thành chữ có thể kéo từ đầu của câu hỏi vào câu gọi, và
+`call_stands` khi đó xét theo chữ rồi trả lời đè lên câu hỏi. Trên Nova (11/12, cảnh B,
+~/lamp-rows/seventh-9784/out-74ff-1211-154047-live, lượt VOID với 2 cặp đủ)
+`overlap_causes.py` đếm 5 O1 ở A (3 block, A3 bị cắt vì VOID) và 1 ở B (2 block), nhưng journal B có 0 dòng "judged by its words",
+nên lượt đó không cho thấy nguyên nhân này; lượt đo trên Jade ngày 12/12 đo nó. Dưới ngưỡng,
+tắt, hoặc ban đêm: như trước. Kiểm thử
+`name_carries::a_sure_calls_words_past_the_name_begin_the_line_after_it`,
+`a_sure_call_nothing_comes_after_is_asked_as_it_is`,
+`a_sure_calls_words_go_once_with_a_joined_line`.
+
 ## Recall tìm cả từ khác (#9773, `LAMP_MEMORY_RECALL_ALSO`)
 
 Tắt trừ khi đặt đúng `on`; chỉ đặt cho `lamp-voice`; bật trong sản phẩm
