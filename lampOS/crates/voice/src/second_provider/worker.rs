@@ -1659,14 +1659,20 @@ pub(crate) fn services_on_the_lamp(
     }
     // The stop words as key terms on the cut-in's own stream too (#5076).
     let stop_terms = crate::stop_words::key_terms_from_environment();
-    if stop_terms {
+    if crate::stop_words::lines_plain() {
+        eprintln!(
+            "lamp-voice second: listening asks each line with the lamp's name and the unit's own terms only; the stop words stay with the stop stream, in lower case ({}=plain)",
+            crate::stop_words::LINE_TERMS_ENVIRONMENT
+        );
+    } else if stop_terms {
         eprintln!(
             "lamp-voice second: listening asks for the stop words as key terms ({})",
             crate::stop_words::KEYTERM_ENVIRONMENT
         );
     }
     // The words of a skill's make listened for (lamp-9adf, 17 Nov).
-    if crate::second_provider::net::key_terms::skill_terms_on() {
+    if crate::second_provider::net::key_terms::skill_terms_on() && !crate::stop_words::lines_plain()
+    {
         eprintln!(
             "lamp-voice second: listening asks for a skill's make as key terms ({})",
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
