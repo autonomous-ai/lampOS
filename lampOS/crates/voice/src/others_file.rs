@@ -8,6 +8,8 @@ use std::path::Path;
 use std::time::SystemTime;
 
 /// The folder's handle and the file's name in it; `None` when the folder isn't there (so neither is the file).
+/// The file's own folder is opened from the one above it without following a link (`dir_at`): that folder is
+/// the other service's, and it could put a link in its place; the folders above it are opened by path, as named.
 fn place(path: &Path) -> io::Result<Option<(std::os::fd::OwnedFd, &OsStr)>> {
     let name = path
         .file_name()
@@ -16,7 +18,13 @@ fn place(path: &Path) -> io::Result<Option<(std::os::fd::OwnedFd, &OsStr)>> {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
     };
-    match lamp_bus::files::dir(folder) {
+    let opened = match (folder.parent(), folder.file_name()) {
+        (Some(above), Some(last)) if !above.as_os_str().is_empty() => {
+            lamp_bus::files::dir(above).and_then(|above| lamp_bus::files::dir_at(&above, last))
+        }
+        _ => lamp_bus::files::dir(folder),
+    };
+    match opened {
         Ok(handle) => Ok(Some((handle, name))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -135,6 +143,18 @@ mod tests {
         assert!(read(&file, 64).is_err());
         fs::write(&file, "x".repeat(64)).unwrap();
         assert_eq!(read(&file, 64).unwrap().map(|bytes| bytes.len()), Some(64));
+        // The file's own folder swapped for a link to a folder holding a file of that name: refused.
+        let real = dir.join("real");
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join("known"), "Ann\n").unwrap();
+        let swapped = dir.join("swapped");
+        std::os::unix::fs::symlink(&real, &swapped).unwrap();
+        assert!(read_text(&swapped.join("known"), 64).is_err());
+        assert!(read_text_with_time(&swapped.join("known"), 64).is_err());
+        assert_eq!(
+            read_text(&real.join("known"), 64).unwrap().as_deref(),
+            Some("Ann\n")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }
