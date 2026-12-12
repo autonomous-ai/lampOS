@@ -15,6 +15,9 @@ on:
       - 'lampOS/sdk/**'
       - 'lampOS/tools/virtual-lamp/**'
       - 'lampOS/tools/virtual-lamp-docker.sh'
+      # The virtual lamp itself (lamp-sim): #10272 changed it, this check never ran, and every train after it failed
+      # here (12 Dec, trains 1481 and 1482). The lamp's own crates stay with the nightly.
+      - 'lampOS/crates/sim/**'
       - 'lampOS/tools/guide-parity/**'
       - '.github/workflows/lampos-guide-parity-container.yml'
   workflow_run:  # the nightly, for what the paths miss (the lamp's own crates)
