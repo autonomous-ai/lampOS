@@ -10885,7 +10885,20 @@ Each second read belongs to its turn. The turn's end, a stop, a mute, a
 privacy change and the voice's own end each end it: from then on not one
 more block of the turn's sound is sent, whether the read's stream was still
 opening or its queue was full, and a result that comes afterwards counts
-for nothing. While the microphone or the camera is not allowed, no sound is
+for nothing. One turn is not ended that way: a line whose rule waits on its
+read when a newer line takes over (its start, or its authority) keeps the
+read, and if its turn is dropped then, its rule finishes on its own, within
+the same 3.0 s (`Ruler::turn_dropped`, #9697). In a busy room the next line
+began about a second into the wait and the line was never ruled (lamp-dbda,
+11 Dec, the busy-room replay's requests 103 and 158, calls at 0.942 and
+0.993). A call it makes, by the sure path or its read, goes to the next
+line's judgement as a call no line took, so with
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE` the first line with words begun within
+15 s is its question. A stop, a mute or a privacy change still ends it, and
+then no call is kept. Each says
+`lamp-voice second: request 103: name words: given up for a newer line while its rule waited: a call path=segment score=0.942, kept for the line after it (LAMP_NAME_WORDS)`,
+or `no call`, or `retired meanwhile, no call kept`: codes and a score
+only. While the microphone or the camera is not allowed, no sound is
 kept for a second read at all. The three openings "Hey Lamp",
 "Hi Lamp" and "Hello Lamp" are added to the speech to text's key terms.
 
@@ -10963,6 +10976,26 @@ words: `), but the scorers count only `path=WORD score=` lines, so neither
 goal changes:
 
 `lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment (LAMP_NAME_WORDS_LATE)`
+
+**The anchored check's shadow** (#9697; no switch of its own, only with
+`LAMP_NAME_WORDS=on`; it changes nothing). In a busy room a line is
+whatever the speech detector hears without a pause, from anyone, so a call
+inside it is ruled only when the room pauses. For each hearing of a line
+(its start's, and each late one's as above), when the line is ruled, the
+journal says what a check anchored on the hearing itself would have ruled
+(`Ruled::anchored`): on its own window's best and its own segment's second
+read, never the line's words, by the same paths and bars, at its window's
+end (2.5 s after its segment began) or its read's return, whichever is
+later. `ruled_ms` is that time after the hearing, `saved_ms` how much sooner
+it is than the line's own ruling, and `ran_on_ms` how long the line's sound
+went on after it: speech the lamp would have answered over. A read the line
+gave up before it came back has no time (`none`). `window=open` marks a
+hearing whose window was not over when the line was ruled (a late one near
+the line's end): its best is of a cut-off window, so its ruling may still
+change; `window=whole` is every other. The line has no
+`path=`, so neither goal's scorers count it; numbers and codes only:
+
+`lamp-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms=5100 ran_on_ms=2100 (shadow, #9697)`
 
 **A shadow measure for quiet calls** (`name_bright`, in the coordinator; no
 switch of its own, only with `LAMP_NAME_WORDS=on`; it opens nothing). A
