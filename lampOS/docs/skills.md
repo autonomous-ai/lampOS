@@ -4020,7 +4020,26 @@ gone ([switches.md](switches.md)). What happens:
      a person asks for by its function, so it refuses them in a made one;
      `[ask]`'s
      hello, reminder, news and warning; and the triggers on a pat
-     (`controls/pet`), stuffy air (`air/state` `co2_ppm` above a level)
+     (`controls/pet`), a tap on the head (#10046: `controls/touch` with
+     `when_speaking = "attend"`, `made_skill::TAP_TEST`, the one touch
+     lamp-controls says so; the button's Stop tap and a strip touch say
+     "stop"; said "When someone taps its head", told to the making model
+     beside the pat and named in its topic list as `controls/touch
+     (when_speaking)` (`READABLE`; that list's topics are joined by `;` and
+     a topic's fields by commas, with no space, for the bytes), and any other test of `controls/touch`, or none,
+     repaired to it and refused once the repairs are used up, never kept in
+     general words ("When its moment comes") with `LAMP_MADE_SKILL_LOOSE` on
+     (`made_skill::on_touch`; the Stop tap, a stroke and a strip slide are
+     touches too); a `when` lamp-skills doesn't know on it tidied out, as on
+     a pat; a head tap also opens the lamp's call window
+     (`attention.head_tapped`), so a tap skill runs while the lamp attends,
+     the head tap's own behaviour; tests
+     `a_tap_is_a_touch_trigger_never_a_pat`,
+     `a_touch_but_the_head_tap_is_never_kept_in_general_words`; before, a
+     trigger on `controls/touch` was "can't yet: starting on a touch" and
+     "when I tap you" was made on a pat, the one hand trigger the model was
+     told),
+     stuffy air (`air/state` `co2_ppm` above a level)
      and what someone at the desk is doing (`room/activity`: head down,
      at the desk, leaning in). The said-back line may be 240 characters
      (200 before), and with a say step that and the say's own words, 540
@@ -4073,8 +4092,9 @@ gone ([switches.md](switches.md)). What happens:
      `{ note }`, a list or `{ from = ... }` is refused ("what it would say
      isn't its exact words; try saying the words themselves, like 'Welcome
      back!'"), as are two say steps ("it would say more than one line"), a
-     say step without `speak = true` ("it would say something without
-     asking for its voice") and `speak = true` with no say step and no
+     say step without `speak = true` ("it would say something or hum
+     without asking for its voice", `made_skill::VOICE_NOT_ASKED`) and
+     `speak = true` with no say step and no
      read ("it asks for its voice but never says anything"). Each is
      repaired as the cap's refusal is.
      - **A say in `pack`'s form is made plain first** (#8514: on lamp-ee17,
@@ -4156,7 +4176,13 @@ gone ([switches.md](switches.md)). What happens:
      the extra hum out and keep the line (`made_skill::HUM_DROPPED`, "the
      lamp plays one line or hum a run, so leave out the extra cue = "hum"
      step, keeping its say or one hum"). A cue without `speak = true` is
-     refused as a say is, and it is paced as a say is (`made_skill::paced`:
+     refused as a say is (`made_skill::VOICE_NOT_ASKED`, "it would say
+     something or hum without asking for its voice: speak = true in
+     [permissions], for the hum too (no permission is named sound)":
+     #10046, every hum on a clock was written with `sound = true`, a key
+     `lamp-skills` doesn't have, and its repairs, told only "say
+     something", kept it; `tidied` (h) below takes `sound` out), and it
+     is paced as a say is (`made_skill::paced`:
      a cooldown of an hour or more, and on the lamp's resting only between
      07:00 and 22:00). Any
      other cue, a path or file name, or a `sound` step at all is what the
@@ -4234,8 +4260,8 @@ gone ([switches.md](switches.md)). What happens:
      minutes for that: it runs each time someone gets up." (App Only's P2
      on #6249: "nod when I've been up 10 minutes" was otherwise told as a
      plain nod); (c) a `when` `lamp-skills` doesn't know (only `appears`,
-     `present` and `changes`) on a `room/stood_up` or `controls/pet`
-     trigger, one message each, which none reads the same (lamp-0c89, 11
+     `present` and `changes`) on a `room/stood_up`, `controls/pet` or
+     `controls/touch` (#10046) trigger, one message each, which none reads the same (lamp-0c89, 11
      Nov 10:35: "nod when I stand up" refused on "room/stood_up, its
      when"); on any other topic it stays, and the repair is told `its
      when, which is "appears", "present" or left out`; (d) `speak = true`
@@ -4259,7 +4285,17 @@ gone ([switches.md](switches.md)). What happens:
      line or hum a run): the say kept, or with no say the first hum (a
      product lamp, 11 Nov, typed in the app: three repairs on "leave out
      the extra cue = "hum" step", the model writing the hum back each
-     time). Each only removes: a line, or one entry of a one-line table
+     time); (h) `sound` in `[permissions]`, a key `lamp-skills` has none
+     of (`sound` is a code grant, the kinds of sound heard), which the
+     lamp's model wrote for every hum, beside `speak` or in its place
+     (#10046): taken out, a hum then left with no `speak` refused for its
+     voice (`VOICE_NOT_ASKED`), so the repair adds it; (i) a `level` or a
+     `for` beside a light's `dim`, which `lamp-skills`' dim takes neither
+     of ("dim takes no level and no for"; #10046: "dim the light low" was
+     written `{ level = 1, dim = 4 }` and `{ dim = 4, for = "5m" }`, and
+     the loosening after the refusal took the dim out, leaving no light
+     step): taken out, the dim kept. Each only removes: a line, or one
+     entry of a one-line table
      with its comma, or for (e) and (f) one step's `[[do]]` block
      (`made_skill::step_taken_out`), taken only when the text then reads as
      the same skill without that one field or step; the skill keeps every
@@ -4280,8 +4316,22 @@ gone ([switches.md](switches.md)). What happens:
      and a repair is told the part that failed.** `plainly` says a mood's
      `for` only above 0 and at most 2m, a `for` only with a mood, a colour
      only from the light's own list (`lamp_msgs::Light::COLOURS`, the one
-     `lamp_skills::light_call` holds it to) and a level 1 to 5. A step it
-     can't say is told how to write it, each kind in it judged on its own
+     `lamp_skills::light_call` holds it to) and a level 1 to 5. Before
+     that, a `[[do]]` light's colour written under another name of one the
+     light has is written as that one, in the text, before a said start is
+     read (#10046, `made_skill::colour_named`, called by `keep_asked`: any
+     case, spaces, `_` and `-` aside, "warm white" as `white` (the light's
+     own warm white, 1, 0.88, 0.72, never `warm`'s amber) and "magenta" as
+     `purple`, the nearer by hue; "turn the light warm" and "fade the
+     light up slowly" were written "warm white", "warmwhite" and
+     "warm_white" in 41 drafts of two eval runs, and "flash the light in
+     colors" with "magenta", refused by `lamp-skills` and their colour
+     loosened out; a light show's frames alike, `show_colour_named` on
+     each `shows/NAME.toml`; journaled `a made skill tidied: its light's
+     colour "<name>" taken as <colour>`; a colour no name of the list,
+     such as "teal", stays for the check; test
+     `a_lights_colour_under_another_name_is_written_as_the_lights_own`).
+     A step it can't say is told how to write it, each kind in it judged on its own
      (`made_skill::step_hint`), never the form of a kind that was fine
      (lamp-9adf, 11 Nov 10:01: a gesture, a light of a colour the light
      hasn't and a fine say in one step was told only the say's form, and
@@ -9073,7 +9123,7 @@ today's checks.
    (`LEAST_LOOSE_SAY_COOLDOWN_SECS`): `paced` sets `"1m"` only when it is
    missing or shorter, and the cap (`capped`, also the manage helper's)
    refuses one under a minute. Stuffy air keeps its hour. The brief says
-   "a cooldown of \"1m\" or longer, as often as the request asks" (off:
+   `cooldown = "1m" or longer, as often as asked` (off:
    `cooldown = "1h"` or longer).
 4. **The say-back never refuses** (`made_skill::plainly_as`). A step it
    can't say plainly is said in general words ("changes the light", "moves
@@ -9776,7 +9826,19 @@ made skill is refused at install.
    system prompt names it too), so the longest brief stays within 2,960
    bytes. Anything else beside `[said]` is refused with lines for a repair
    (`made_skill::said_asked`), and the person hears "I couldn't make that
-   one." if the repairs are used up.
+   one." if the repairs are used up. With `LAMP_MADE_SKILL_ASKS` on too
+   (#10046), a `[said]` beside the `asks` that start it, its `told` words
+   among those asks (case and punctuation aside), is taken out
+   first, its table or its one line, only when the text then reads as the
+   same skill without it (`made_skill::said_beside_asks_taken`, in
+   `keep_asked`; journaled `a made skill tidied: [said] beside its asks,
+   which start it`): "when I say lights out, turn the light off" was
+   written with both, refused ("asks beside [said]"), and the said
+   start's repair held it to one colour, which an off or a hum isn't. A
+   said start refused otherwise is told, after its form, that the words
+   the person names to start it are asks with any step
+   (`SAID_OR_ASKS`). Test
+   `a_said_start_beside_the_asks_that_start_it_is_taken_out`.
 2. **The package, written by the lamp** (`made_skill::Said::toml`): a
    written skill's function (`tool = "written_<name with _ for ->"`, the
    name at most 40 bytes), with no trigger and no `[ask]`, so nothing the
@@ -9949,7 +10011,35 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    with one, so "whenever I say pebble hello" keeps "pebble hello" on the
    first answer, with no repair. A run of their line anywhere else needs
    two (Thirteen's P3 on #8469): "jazz please" from "make a skill that
-   plays jazz please when I get home" is refused, as before. A skill's ask
+   plays jazz please when I get home" is refused, as before. **A one-word
+   phrase is kept as the lamp's two-word one** (Leo's ruling, 10 Dec,
+   #10046; `made_skill::one_word_ask`, `one_word_asks_kept`, in
+   `keep_asked` before the checks, the asks lifted first): when the
+   person's whole phrase right after their own "I say" or "I said" is one
+   word ("when I say party, flash the light"; never after "hear" or
+   "heard": "when you hear thunder" names a sound; never after "you say"
+   or "you said", what the lamp says: "when I say good night, you say bye"
+   names "good night", never "bye", and an ask written of the lamp's line
+   is not kept as theirs; `said_by_them`) and the skill has no
+   `[trigger]` (its asks start it), that word in its `asks` becomes the
+   word and "time" ("party time"), or "now" when "time" would not be
+   kept or would start another skill on the lamp, a built-in one among
+   them (`ask_taken`: "sunset now" when another skill's ask is "sunset
+   time"), and nothing changes when neither is, as for "time" itself. An
+   ask the model wrote that is no whole phrase of the person's ("sunrise
+   light fade", "say ocean") becomes the same phrase, once; every other
+   phrase the person named stays ("party", "dance mode" → "party time",
+   "dance mode"). Its one `asks = [...]` line is rewritten only when the
+   text then reads as the same skill with those asks alone changed. Two to eight words stays every skill's rule
+   (`MADE_ASK_WORDS`, lamp-skills'); before, the one word was refused,
+   repaired and handed to the agent, which dropped or changed it. The
+   skill is kept, `asks_heard` passes the phrase, and the say-back names
+   it: "When you say “party time”, ...". Journaled `a made skill tidied:
+   its asks [...] kept as ["party time"], the person's one word and one
+   more`; test
+   `a_one_word_phrase_is_kept_as_the_lamps_two_word_one_and_said_back`,
+   `a_one_word_phrase_taken_by_another_skill_falls_back_to_now`.
+   A skill's ask
    is matched only as the whole phrase (`skill_named`'s `named_among`), so
    "pebble" alone never starts it. The cap, the put-on's check
    (`put_on_cap`), the say-back and the clash check (`asks_taken`) read a
