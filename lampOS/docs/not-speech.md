@@ -658,7 +658,11 @@ one is chosen) and kept in the thread as the lamp's:
   journal says "a stop said to the lamp while it is quiet, the run of
   SKILL under way: it ends the run (#8475)", then "a stop said to the lamp
   while a run is under way: answered …, the model not asked (#8475)". With
-  no run under way, nothing changes.
+  no run under way, nothing changes. **Under `LAMP_SIMPLE_CALL` too, held or not:**
+  this is the one exception to "a held line gets no reply" (#9697, the
+  PM's ruling c7651887640). Stopping something the lamp is doing must never
+  need a call, and the stop line confirms an action, it answers no talk
+  (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
 - **A wordless cut-in** (`LAMP_CUT_IN_WORDLESS_ASKS=on`,
   `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
   answer that made it yield and then commit, ending the answer
