@@ -8,7 +8,13 @@
 //! that same folder ([`rename`], [`link`]). A reader opens a file only as the
 //! regular file it names, never through a link, and never waits on it
 //! ([`read_regular`]).
-use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags};
+//!
+//! Its handle-level helpers are public, for any lamp program that works in
+//! a folder through its handle ([`dir`], [`dir_at`],
+//! [`names_at`], [`kind_at`], [`rename_at`], [`unlink_at`],
+//! [`remove_tree_at`], [`create_new_at`], [`read_regular_at`]).
+pub use rustix::fs::FileType;
+use rustix::fs::{AtFlags, CWD, Mode, OFlags};
 use std::{
     fs::File,
     io::{self, Read, Write},
@@ -336,6 +342,114 @@ impl Held {
             done => done.map_err(errno),
         }
     }
+}
+
+/// A folder opened by its path, as the caller names it (its own, or one
+/// only root may change): the handle the names below it are reached from.
+pub fn dir(path: &Path) -> io::Result<OwnedFd> {
+    folder(path, Path::new(""))
+}
+
+/// The folder `name` in `dir`, never followed if it is a link.
+pub fn dir_at(dir: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<OwnedFd> {
+    rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(errno)
+}
+
+/// The names in `dir`, without `.` and `..`.
+pub fn names_at(dir: &OwnedFd) -> io::Result<Vec<std::ffi::OsString>> {
+    let mut read = rustix::fs::Dir::read_from(dir).map_err(errno)?;
+    let mut found = Vec::new();
+    while let Some(entry) = read.read() {
+        let entry = entry.map_err(errno)?;
+        let name = entry.file_name().to_bytes();
+        if name != b"." && name != b".." {
+            use std::os::unix::ffi::OsStrExt;
+            found.push(std::ffi::OsStr::from_bytes(name).to_os_string());
+        }
+    }
+    Ok(found)
+}
+
+/// What `name` in `dir` is, never through a link (a link is a link), or
+/// `None` when it isn't there.
+pub fn kind_at(dir: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<Option<FileType>> {
+    match rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => Ok(Some(FileType::from_raw_mode(stat.st_mode))),
+        Err(rustix::io::Errno::NOENT) => Ok(None),
+        Err(error) => Err(errno(error)),
+    }
+}
+
+/// Renames `from` in `from_dir` to `to` in `to_dir`, through the handles.
+pub fn rename_at(
+    from_dir: &OwnedFd,
+    from: &std::ffi::OsStr,
+    to_dir: &OwnedFd,
+    to: &std::ffi::OsStr,
+) -> io::Result<()> {
+    rustix::fs::renameat(from_dir, from, to_dir, to).map_err(errno)
+}
+
+/// Removes the file (or link, as a link) `name` from `dir`.
+pub fn unlink_at(dir: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<()> {
+    rustix::fs::unlinkat(dir, name, AtFlags::empty()).map_err(errno)
+}
+
+/// Removes `name` from `dir` whatever it is: a folder with all it holds,
+/// each folder below opened through its parent's handle and never
+/// followed, so nothing outside it is touched; a link as a link.
+pub fn remove_tree_at(dir: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<()> {
+    match kind_at(dir, name)? {
+        None => Ok(()),
+        Some(FileType::Directory) => {
+            let inner = dir_at(dir, name)?;
+            for entry in names_at(&inner)? {
+                remove_tree_at(&inner, &entry)?;
+            }
+            drop(inner);
+            rustix::fs::unlinkat(dir, name, AtFlags::REMOVEDIR).map_err(errno)
+        }
+        Some(_) => unlink_at(dir, name),
+    }
+}
+
+/// Makes `name` new in `dir`, mode `mode`: never a file that was there, and
+/// never through a link; one there already is removed and the file made
+/// once more.
+pub fn create_new_at(dir: &OwnedFd, name: &std::ffi::OsStr, mode: u32) -> io::Result<File> {
+    create_new(dir, name, mode)
+}
+
+/// The bytes of the regular file `name` in `dir`, at most `most` + 1 of
+/// them, or `None` when it isn't there: never through a link, never waiting
+/// on what is there, nothing but a regular file (`InvalidData` otherwise).
+pub fn read_regular_at(
+    dir: &OwnedFd,
+    name: &std::ffi::OsStr,
+    most: u64,
+) -> io::Result<Option<Vec<u8>>> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = match rustix::fs::openat(dir, name, flags, Mode::empty()) {
+        Ok(found) => File::from(found),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(rustix::io::Errno::LOOP) => {
+            return Err(invalid(format!(
+                "{}: a link, not read",
+                name.to_string_lossy()
+            )));
+        }
+        Err(error) => return Err(errno(error)),
+    };
+    regular(&file, Path::new(name))?;
+    let mut bytes = Vec::new();
+    file.take(most + 1).read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 /// Whether `file` is a regular file, as an error naming `path` if not.
