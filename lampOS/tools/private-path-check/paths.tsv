@@ -61,7 +61,7 @@
 /run/lampos-npu/npu.sock	move	calls
 /run/lampos-peek	own	a folder
 /run/lampos-peek/admin.sock	move	voice
-/run/lampos-peek/monitor	move	voice
+/run/lampos-peek/monitor	moved	voice: peek/monitor (#10330)
 /run/lampos-peek/words.sock	move	voice
 /run/lampos-phonon	own	a folder
 /run/lampos-phonon/phonon.sock	move	voice
