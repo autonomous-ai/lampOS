@@ -3079,13 +3079,16 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (`root_words`), the room-after-forget hold's names (`name_words`), a
     forget about a thing (`kept_words`: `about_hits`, `names_about`,
     `text_has_about`, so `one_kept_of` and the store's `forget_about`
-    listing), a correction's old words (`correction_candidates`) and, in
-    lamp-memory (with `LAMP_KEEP_DATES` in its own unit), the name rank
+    listing), a correction's old words (`correction_candidates`), a
+    follow-up's words for "asked" (`take_follow_up`), the journal's "already
+    told as a kept thing" check (`journal_told_up_to`) and, in lamp-memory
+    (with `LAMP_KEEP_DATES` in its own unit), the name rank
     (`search::names_in`), a forget of exchanges about a thing
-    (`exchanges_forget`), the forget walk's linked words
-    (`selective_rows`, `walk_words`), forget everything's room walk
-    (`room_from_citing`) and a follow-up's words for "asked"
-    (`take_follow_up`) read past it: "(Thu 10 Dec)" folds to
+    (`exchanges_forget`), the forget walk's words and copies
+    (`selective_rows`, `walk_words`, `forget_in`), forget everything's room
+    walk (`room_from_citing`), the correction pull and `newer_first`
+    (`person_lines`) and the nightly settle's similar items (`similar`)
+    read past it: "(Thu 10 Dec)" folds to
     "thu" and "(thứ Ba …)" to "ba", and a forget about Thu, May or Ba
     never takes a dated keep by them. A forget's copies are found from the
     forgotten text without its date, as with the switch off, so an
@@ -3098,8 +3101,12 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     source too. Off, every matcher reads the text byte for byte as before.
     Tests: `remember::tests::a_written_date_makes_no_false_name_or_root_match`
     and `a_forget_about_a_name_takes_no_keep_by_its_written_date` (on and
-    off), `search::date_tests`, `days::origin_walk::a_forget_about_thu_takes_no_line_by_its_written_date`,
-    `dates::tests::without_dates_takes_out_every_date_put_in`.
+    off), `search::date_tests`,
+    `days::origin_walk::a_forget_about_thu_takes_no_line_by_its_written_date`,
+    `days::origin_walk::the_forget_walks_read_past_a_written_date`,
+    `days::origin_walk::a_written_date_links_no_correction`,
+    `dates::tests::without_dates_takes_out_every_date_put_in`,
+    `lamp_local_time` `without_dates_takes_out_only_a_written_day`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).

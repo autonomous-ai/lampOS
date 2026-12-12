@@ -1185,7 +1185,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             }
             // `newer_first`: one a later one of these corrects says so.
             if newer_first && let Some(entries) = entries.as_array_mut() {
-                for (entry, earlier) in entries.iter_mut().zip(Days::earlier(&records)) {
+                for (entry, earlier) in entries.iter_mut().zip(store.earlier(&records)) {
                     if earlier {
                         entry["earlier"] = json!(true);
                     }
@@ -1257,7 +1257,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // `newer_first`: as search. A recall's entries stay in time
             // order, so only the flag says it.
             if newer_first && let Some(told) = recalled["entries"].as_array_mut() {
-                for (told, earlier) in told.iter_mut().zip(Days::earlier_entries(&entries)) {
+                for (told, earlier) in told.iter_mut().zip(store.earlier_entries(&entries)) {
                     if earlier {
                         told["earlier"] = json!(true);
                     }

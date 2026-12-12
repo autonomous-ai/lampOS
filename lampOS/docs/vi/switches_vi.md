@@ -1102,14 +1102,18 @@ vốn cũng là tên người). Giới hạn đã biết:
 tìm theo chữ của bộ nhớ không khớp "Friday" với "Fri". Ngày viết ra không bao giờ
 tạo khớp sai theo tên hay gốc từ, và không bao giờ làm quên hay sửa một điều đã
 giữ vì nó: chữ của ngày trong điều đã giữ, `root_words`, `name_words`, lần quên
-theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candidates`), và
-`search::names_in`, `exchanges_forget`, lần đi quên (`walk_words`) của lamp-memory
-đọc bỏ qua nó (`dates::matched`, `lamp_local_time::without_dates`), nên "the
+theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candidates`), chữ
+"đã hỏi" của một việc theo dõi (`take_follow_up`), kiểm tra "đã kể" của journal, và
+`search::names_in`, `exchanges_forget`, lần đi quên và bản sao (`selective_rows`,
+`walk_words`), lần quên tất cả trong phòng (`room_from_citing`), kéo lời sửa và
+`newer_first` (`person_lines`), các mục tương tự của lần dọn đêm (`similar`) của
+lamp-memory đọc bỏ qua nó (`dates::matched`, `lamp_local_time::without_dates`), nên "the
 sun", "my friend", hay Thu, May, Ba được hỏi hoặc được quên không khớp vì nó.
 `names_day` chỉ đọc ngày viết theo tiếng Anh. Giới hạn đã biết: không có quy tắc
 tương ứng cho tiếng Việt (câu hỏi "thứ sáu" dựa vào tìm kiếm và tìm theo nghĩa);
 "march" dùng như động từ khớp gốc với ngày "(… Mar)"; kiểm tra nói lại của
 lần dọn hằng đêm (`tidy::restates`) so cả ngày, nên một quan sát nói lại điều đã
 giữ có ngày có thể được giữ bên cạnh nó. Lần quên tìm bản sao từ văn bản đã bỏ
-ngày, như khi tắt. Tắt thì từng byte như trước.
+ngày, như khi tắt; liên kết nguồn của lần truy xuất đọc chữ đã lưu. Tắt thì
+từng byte như trước.
 

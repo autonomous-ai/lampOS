@@ -12926,7 +12926,9 @@ fn journal_told_up_to(
     });
     let kept: Vec<(Vec<String>, Vec<String>)> = kept
         .iter()
-        .map(|text| (hit_words(text), says_no(text)))
+        // Its said words only, with `LAMP_KEEP_DATES`: the exchange it was
+        // kept from has no written date ([`dates::matched`]).
+        .map(|text| (hit_words(&dates::matched(text)), says_no(text)))
         .filter(|(words, _)| !words.is_empty())
         .collect();
     let meant_on = person.is_some() && meant > 0;
