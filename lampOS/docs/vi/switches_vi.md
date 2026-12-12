@@ -856,9 +856,11 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
   đầu phiên, giọng nói hỏi danh sách điều đã nhớ của chính người đó (ngăn
   `p-`, không bao giờ của căn phòng, không bao giờ một luật), lấy điều mới
   nhất trong 14 ngày, chưa đưa ra trong 24 giờ, không nói về sức khoẻ, thuốc
-  hay tiền (`remember::private_line`), không chung từ nào với một giới hạn.
+  hay tiền (`remember::private_line`), không chứa bí mật như mã hay PIN
+  (`remember::secret_line`), không chung từ nào với một giới hạn.
   Không có điều mới trong 30 phút sau lần đưa trước, và không đưa khi ghi chú
-  đã có một việc hẹn hỏi lại: nhiều nhất một điều mỗi cuộc nói.
+  đã có một việc hẹn hỏi lại (ghi chú đọc trước đọc việc hẹn trước, có việc
+  hẹn thì không đọc điều đã nhớ): nhiều nhất một điều mỗi cuộc nói.
 - **Chỉ khi owner ngồi một mình** (`at_desk::owner_alone`): phiên gắn với
   owner, lần nhìn mới nhất (không quá 30 giây) gọi đúng tên owner và đếm đúng
   một khuôn mặt. Có mặt thứ hai, người quen khác, lần nhìn không đếm được, tên
@@ -868,7 +870,7 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
   điểm, cả hai khoảng (30 phút, 24 giờ) được kiểm lại lúc ghi, nên hai ghi chú
   đọc trước chỉ đưa một lần. Tệp `/var/lib/lampOS/voice/reopened.json` (0600,
   chỉ id và thời điểm, không có chữ) được ghi trên luồng riêng, ngoài đường
-  trả lời; khởi động lại vẫn giữ.
+  trả lời, từ bản chép lấy trong khoá, bản cũ không bao giờ ghi đè bản mới; khởi động lại vẫn giữ.
 - **Giới hạn (Boundary)**: "đừng nhắc chuyện công việc nữa" thành `keep_rule`
   có `boundary`, được ghim trong luật của mọi ghi chú cùng
   `rules::BOUNDARY_RULE` (không tự nhắc, nhưng hỏi thì trả lời bình thường).

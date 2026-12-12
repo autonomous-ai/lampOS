@@ -9098,12 +9098,17 @@ const NOT_A_SUBJECT: &[&str] = &[
 /// The file is written on its own thread, off the reply's path. The journal
 /// has a count line, never its words or id.
 fn reopen_offered(person: &str, candidate: &reopen::Candidate) -> Option<String> {
-    if !reopen::ledger().offer(person, candidate.id, unix_ms()) {
-        return None;
-    }
-    if let Err(error) = std::thread::Builder::new()
-        .name("reopen-ledger".into())
-        .spawn(|| reopen::ledger().flush())
+    let snapshot = {
+        let mut ledger = reopen::ledger();
+        if !ledger.offer(person, candidate.id, unix_ms()) {
+            return None;
+        }
+        ledger.snapshot()
+    };
+    if let Some(snapshot) = snapshot
+        && let Err(error) = std::thread::Builder::new()
+            .name("reopen-ledger".into())
+            .spawn(move || snapshot.write())
     {
         eprintln!("lamp-voice: the reopen ledger could not be written ({error})");
     }
@@ -15380,11 +15385,6 @@ impl DaysClient {
             ) {
                 Some(read) => {
                     text.push_str(&crate::rules::note(&read.0, read.1.as_deref()));
-                    // One kept thing to bring back (#9508), read now.
-                    if let Some(person) = person {
-                        let boundaries = reopen_boundaries(&read.0, read.1.as_deref());
-                        held.reopen = self.reopen_read(person, &boundaries, until);
-                    }
                     held.rules = Some(read);
                 }
                 None => follows = false,
@@ -15406,6 +15406,15 @@ impl DaysClient {
             } else {
                 held.follow_wanted = true;
             }
+        }
+        // One kept thing to bring back (#9508), after the follow-up as in
+        // [`Self::session_note_within`]: none beside one read now. One read
+        // later ([`NoteRead::follow_up`]) drops it in [`NoteRead::adopt`].
+        if let (Some(person), Some((room, theirs))) = (person, &held.rules)
+            && held.follow_up.is_none()
+        {
+            let boundaries = reopen_boundaries(room, theirs.as_deref());
+            held.reopen = self.reopen_read(person, &boundaries, until);
         }
         NoteRead {
             held: Some(held),
@@ -30232,6 +30241,9 @@ mod tests {
     const REOPEN_FENCED: &str = "p-00000000000095a4";
     const REOPEN_ADOPT: &str = "p-00000000000095a5";
     const REOPEN_JOINED: &str = "p-00000000000095a6";
+    const REOPEN_FOLLOWED: &str = "p-00000000000095a7";
+    const REOPEN_FOLLOWED_AHEAD: &str = "p-00000000000095a8";
+    const REOPEN_FOLLOWED_LATER: &str = "p-00000000000095a9";
 
     /// A memory for the reopen tests: [`dylan`]'s notes, two kept things
     /// of the person's (the newest about work), no room rules, and for
@@ -30249,6 +30261,9 @@ mod tests {
             (Some("kept"), Some("r-00000000000095a4")) => json!({"ok":true,"entries":[
                 {"id":3,"at_unix_ms":1,"text":"[boundary their work] Do not bring up their work unless they ask."}
             ]}),
+            (Some("follow_up"), _) => {
+                json!({"ok":true,"follow_up":{"id":12,"category":"thread","text":"Sister's wedding is on Saturday"}})
+            }
             _ => json!({"ok":true,"entries":[]}),
         }
     }
@@ -30495,6 +30510,87 @@ mod tests {
         );
         assert!(reopen::ledger().within_for_test(REOPEN_ADOPT, 22, unix_ms()));
         drop(served);
+        reopen::set_on_for_test(false);
+        reopen::set_alone_for_test(None);
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9508, the pre-review of #9627: none beside a follow-up, on every
+    /// path. The session note asks no kept list of theirs once a follow-up
+    /// is told; a note read ahead with its follow-up asks none either; one
+    /// whose follow-up is read later drops its offer as it is taken.
+    #[test]
+    fn with_the_reopen_switch_a_follow_up_gets_no_offer() {
+        reopen::set_on_for_test(true);
+        reopen::set_alone_for_test(Some(true));
+        let followed = |text: &str| text.contains("ask them about, once");
+        // The memory serves one request more than the note should make, and
+        // the test makes it: a kept list asked for them would take its place.
+        let probed = |socket: &PathBuf, served: std::thread::JoinHandle<Vec<Value>>| {
+            let _ = bounded_exchange(socket, &json!({"op":"probe"}), FIRST_READ);
+            reopen_ops(&served.join().unwrap())
+        };
+        // The reopen's own line; the follow-up's also opens "One thing from
+        // before".
+        let offered = |text: &str| text.contains("remembers one real thing");
+        // The session note.
+        let (socket, served) = memory("reopen-followed", 6, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        client.threads.store(true, Ordering::Release);
+        let note = client.session_note_within(1, Some(REOPEN_FOLLOWED), true, FIRST_READ, true);
+        assert!(followed(&note.text), "{}", note.text);
+        assert!(!offered(&note.text), "{}", note.text);
+        let ops = probed(&socket, served);
+        assert_eq!(
+            ops.last().map(String::as_str),
+            Some("probe room"),
+            "{ops:?}"
+        );
+        assert!(!ops.contains(&format!("kept {REOPEN_FOLLOWED}")));
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+        // Read ahead with its follow-up: no kept list of theirs is asked.
+        let (socket, served) = memory("reopen-followed-ahead", 6, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        client.threads.store(true, Ordering::Release);
+        let read = client.read_note_within(
+            1,
+            Some(REOPEN_FOLLOWED_AHEAD),
+            true,
+            FIRST_READ,
+            (true, true),
+        );
+        let taken = read.adopt().unwrap();
+        assert!(followed(&taken.text), "{}", taken.text);
+        assert!(!offered(&taken.text), "{}", taken.text);
+        let ops = probed(&socket, served);
+        assert_eq!(
+            ops.last().map(String::as_str),
+            Some("probe room"),
+            "{ops:?}"
+        );
+        assert!(!ops.contains(&format!("kept {REOPEN_FOLLOWED_AHEAD}")));
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+        // Its follow-up read later, for the turn that takes it: the offer
+        // read ahead is dropped, recorded nowhere.
+        let (socket, served) = memory("reopen-followed-later", 6, reopen_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        client.threads.store(true, Ordering::Release);
+        let mut read = client.read_note_within(
+            1,
+            Some(REOPEN_FOLLOWED_LATER),
+            true,
+            FIRST_READ,
+            (true, false),
+        );
+        read.follow_up(FIRST_READ);
+        let taken = read.adopt().unwrap();
+        assert!(followed(&taken.text), "{}", taken.text);
+        assert!(!offered(&taken.text), "{}", taken.text);
+        assert!(!reopen::ledger().within_for_test(REOPEN_FOLLOWED_LATER, 22, unix_ms()));
+        served.join().unwrap();
         reopen::set_on_for_test(false);
         reopen::set_alone_for_test(None);
         drop(client);

@@ -5970,12 +5970,16 @@ second route's worker alone, whose face cache feeds the desk.
   newest thing kept within 14 days that was not offered to them in the last
   24 h, names no health, medicine or money (`remember::private_line`, the
   memory's private words, as the told journal lines are fenced; "Doctor on
-  Monday" or "Owe Sam $40" is never offered) and shares no word with a
+  Monday" or "Owe Sam $40" is never offered), holds no secret, a code or
+  PIN (`remember::secret_line`; "Garage door code is 4471" is never
+  offered), and shares no word with a
   boundary or a plain "do not bring up" rule (below). None at all within
   30 min of their last offer, so a note asked again in the same conversation (after a keep,
   or a quiet spell) offers nothing new, and none beside a follow-up the note
   already asks about (`LAMP_MEMORY_THREADS`): at most one thing a
-  conversation.
+  conversation. A note read ahead on the second route reads its follow-up
+  first and its kept list only when it has none; one whose follow-up is read
+  later, for the turn that takes it, drops its offer then.
 - **What is told** (`reopen::told`): after the rules, under "One thing from
   before", the one thing, quoted as untrusted, with the day it was kept, and
   2am's rule in the lamp's words: bring it up at most once, gently, in your
@@ -6002,7 +6006,9 @@ second route's worker alone, whose face cache feeds the desk.
   either is taken offer once. The ledger is written to
   `/var/lib/lampOS/voice/reopened.json` (0600, written whole and renamed;
   ids and times only, never words) on its own thread, off the reply's path,
-  so a restart keeps them. Rows older than a day are dropped on the next
+  from a copy taken under its lock (`Ledger::snapshot`): the write holds no
+  lock a note waits on, and a copy older than the one last written is never
+  written over it. A restart keeps them. Rows older than a day are dropped on the next
   write. The
   journal says `one kept thing offered to bring back (LAMP_MEMORY_REOPEN)`,
   with no id or words.
@@ -6045,6 +6051,7 @@ kept. Tested in `remember::reopen::tests`,
 `with_the_reopen_switch_a_boundary_is_pinned_and_never_offered`,
 `with_the_reopen_switch_a_read_ahead_offers_only_when_taken`,
 `with_the_reopen_switch_a_second_face_before_the_turn_drops_the_offer`,
+`with_the_reopen_switch_a_follow_up_gets_no_offer`,
 `a_thing_under_a_plain_do_not_bring_up_rule_is_never_offered`,
 `rules::tests::a_boundary_is_kept_as_a_marked_rule_only_with_the_switch` and
 `at_desk::tests::the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look`

@@ -8,7 +8,8 @@
 //!   never a rule, which lives in its own `r-` scope), the newest kept
 //!   within [`RECENT_MS`], not offered in the last [`AGAIN_AFTER_MS`],
 //!   naming no health, medicine or money (`remember::private_line`, as the
-//!   told journal lines are fenced), and sharing no word with a boundary
+//!   told journal lines are fenced) and holding no secret, a code or PIN
+//!   (`remember::secret_line`), and sharing no word with a boundary
 //!   ([`crate::rules::Rule::boundary`], or a plain "do not bring up" rule's
 //!   subject: `remember::reopen_boundaries`).
 //!   Only that one is told, with its day ([`told`]).
@@ -24,7 +25,7 @@
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
 /// Only the exact value `on`, with the Days memory and the rules
@@ -108,6 +109,41 @@ pub struct Candidate {
 pub struct Ledger {
     path: Option<PathBuf>,
     offered: Vec<(String, u64, u64)>,
+    /// Counts each change, so a [`Snapshot`] older than the one last
+    /// written is never written over it.
+    changes: u64,
+    /// The `changes` of the snapshot last written to `path`.
+    written: Arc<Mutex<u64>>,
+}
+
+/// The ledger as it was at one change, to be written to its file away
+/// from the ledger's lock ([`Ledger::snapshot`]).
+#[derive(Debug)]
+pub struct Snapshot {
+    path: PathBuf,
+    offered: Vec<(String, u64, u64)>,
+    changes: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+impl Snapshot {
+    /// Written whole to its file, unless a snapshot of a later change was
+    /// written first: two writes racing never leave the older one.
+    pub fn write(self) {
+        let mut written = self
+            .written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *written >= self.changes {
+            return;
+        }
+        match save(&self.path, &self.offered) {
+            Ok(()) => *written = self.changes,
+            Err(error) => {
+                eprintln!("lamp-voice: the reopen ledger could not be written ({error})");
+            }
+        }
+    }
 }
 
 impl Ledger {
@@ -129,6 +165,7 @@ impl Ledger {
         Self {
             path: Some(path.to_owned()),
             offered,
+            ..Self::default()
         }
     }
 
@@ -145,11 +182,12 @@ impl Ledger {
     }
 
     /// `id` offered to `person` now: kept in memory, the older than a day
-    /// let go. Written to the file only by [`Self::flush`].
+    /// let go. Written to the file only from a [`Self::snapshot`].
     pub fn record(&mut self, person: &str, id: u64, now: u64) {
         self.offered
             .retain(|(_, _, at)| now.saturating_sub(*at) < AGAIN_AFTER_MS);
         self.offered.push((person.to_owned(), id, now));
+        self.changes += 1;
     }
 
     /// [`Self::record`] `id` for `person` now, only if neither window
@@ -166,14 +204,16 @@ impl Ledger {
         !held
     }
 
-    /// Written whole to its file, when it has one; off the reply's path
-    /// (`remember::reopen_offered` runs it on its own thread).
-    pub fn flush(&self) {
-        if let Some(path) = &self.path
-            && let Err(error) = save(path, &self.offered)
-        {
-            eprintln!("lamp-voice: the reopen ledger could not be written ({error})");
-        }
+    /// What to write to its file, when it has one: taken under the
+    /// ledger's lock, written after it is let go (`remember::reopen_offered`
+    /// writes it on its own thread, off the reply's path).
+    pub fn snapshot(&self) -> Option<Snapshot> {
+        Some(Snapshot {
+            path: self.path.clone()?,
+            offered: self.offered.clone(),
+            changes: self.changes,
+            written: Arc::clone(&self.written),
+        })
     }
 }
 
@@ -215,7 +255,8 @@ pub fn ledger() -> MutexGuard<'static, Ledger> {
 /// The one kept thing to offer `person` now from the memory's `kept`
 /// answer (oldest first), or none: the newest within [`RECENT_MS`], not
 /// offered within [`AGAIN_AFTER_MS`], naming no health, medicine or money
-/// ([`super::private_line`]), sharing no word with a boundary;
+/// ([`super::private_line`]), holding no secret ([`super::secret_line`]),
+/// sharing no word with a boundary;
 /// none at all within [`CONVERSATION_MS`] of their last offer.
 pub fn pick(
     answer: &Value,
@@ -244,6 +285,7 @@ pub fn pick(
             let fits = now.saturating_sub(at_unix_ms) <= RECENT_MS
                 && !ledger.within(person, now, AGAIN_AFTER_MS, Some(id))
                 && !super::private_line(text)
+                && !super::secret_line(text)
                 && !super::content_words(text)
                     .iter()
                     .any(|word| fenced.contains(word));
@@ -351,9 +393,15 @@ mod tests {
         let mut ledger = Ledger::load(&path);
         ledger.record(OWNER, 1, NOW - AGAIN_AFTER_MS);
         ledger.record(OWNER, 2, NOW);
-        ledger.flush();
+        ledger.snapshot().unwrap().write();
         let again = Ledger::load(&path);
         assert_eq!(again.offered, vec![(OWNER.to_owned(), 2, NOW)]);
+        // Two writes racing: the older snapshot, written last, is not kept.
+        let older = ledger.snapshot().unwrap();
+        ledger.record(OWNER, 3, NOW + 1);
+        ledger.snapshot().unwrap().write();
+        older.write();
+        assert_eq!(Ledger::load(&path).offered.len(), 2);
         let written = std::fs::read_to_string(&path).unwrap();
         assert!(!written.contains("cello"));
         std::fs::remove_file(&path).unwrap();
@@ -392,6 +440,20 @@ mod tests {
             (11, NOW - 2 * HOUR_MS, "Doctor appointment about my back"),
             (12, NOW - HOUR_MS, "Owe Sam $40 for the tickets"),
         ]);
+        assert_eq!(pick(&only, OWNER, &[], &Ledger::default(), NOW), None);
+    }
+
+    /// #9508, the pre-review of #9627: a kept secret, a code or PIN, is
+    /// never offered aloud unasked (`remember::secret_line`).
+    #[test]
+    fn a_secret_kept_thing_is_never_picked() {
+        let answer = kept(&[
+            (13, NOW - 2 * HOUR_MS, "Learning the cello"),
+            (14, NOW - HOUR_MS, "Garage door code is 4471"),
+        ]);
+        let picked = pick(&answer, OWNER, &[], &Ledger::default(), NOW).unwrap();
+        assert_eq!(picked.id, 13);
+        let only = kept(&[(14, NOW - HOUR_MS, "Garage door code is 4471")]);
         assert_eq!(pick(&only, OWNER, &[], &Ledger::default(), NOW), None);
     }
 
