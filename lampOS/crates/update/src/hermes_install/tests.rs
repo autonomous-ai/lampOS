@@ -5373,3 +5373,58 @@ fn hermes_put_back_with_the_gateway_on_writes_the_gateway_script_in_the_same_one
         assert!(!lamp.records().join(ASK).exists(), "the ask is spent");
     }
 }
+
+/// The cutover reaches each Hermes folder and its home by handle (#10152's
+/// follow-up): a mark already at the carry's name is made new, and what it
+/// pointed to is left as it was.
+#[test]
+fn the_carry_mark_is_made_new_and_nothing_it_pointed_to_is_touched() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    let outside = lamp.at("/etc/kept");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "as it was").unwrap();
+    std::os::unix::fs::symlink(&outside, lamp.at(&format!("{PLACE}/{}", cutover::CARRYING)))
+        .unwrap();
+    let mut said = Vec::new();
+    let swapped = cutover::swap_in(lamp.root(), &mut |line| said.push(line.to_owned()));
+    assert!(swapped.is_ok(), "{swapped:?} {said:?}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "as it was");
+    let mark = lamp.at(&format!("{ASIDE}/{}", cutover::CARRYING));
+    assert!(fs::symlink_metadata(&mark).unwrap().file_type().is_file());
+}
+
+/// A staged home put in its place by a link is refused: nothing is carried
+/// into what it points to, nothing there is removed, and the Hermes that ran
+/// keeps its state.
+#[test]
+fn a_staged_home_put_in_its_place_is_refused_and_nothing_outside_is_touched() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("memories")).unwrap();
+    fs::write(away.join("state.db"), "not Hermes's").unwrap();
+    fs::write(away.join("memories/one"), "kept").unwrap();
+    let home = lamp.at(&format!("{STAGED}/.hermes"));
+    fs::remove_dir_all(&home).unwrap();
+    std::os::unix::fs::symlink(&away, &home).unwrap();
+    let swapped = cutover::swap_in(lamp.root(), &mut |_| {});
+    assert!(swapped.is_err());
+    assert_eq!(
+        fs::read_to_string(away.join("state.db")).unwrap(),
+        "not Hermes's"
+    );
+    assert_eq!(
+        fs::read_to_string(away.join("memories/one")).unwrap(),
+        "kept"
+    );
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert!(!lamp.at(&format!("{PLACE}/{}", cutover::CARRYING)).exists());
+}
