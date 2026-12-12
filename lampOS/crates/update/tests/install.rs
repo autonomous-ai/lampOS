@@ -4467,7 +4467,10 @@ fn only_the_eyes_see_camera_images_folder() {
             // or a kill included) and before a start.
             let remove = "-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new";
             for step in ["ExecStopPost=", "ExecStartPre="] {
-                assert!(text.contains(&format!("\n{step}{remove}\n")), "lamp-eyes.service has no {step} removal");
+                assert!(
+                    text.contains(&format!("\n{step}{remove}\n")),
+                    "lamp-eyes.service has no {step} removal"
+                );
             }
         } else if runs_as_a_part && unit.ends_with(".service") {
             assert!(text.contains(hidden), "{unit} sees camera/image's folder");
