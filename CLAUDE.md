@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session".
+A session that opens with "you are <name>" is a lampOS builder's: read `lampOS/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## Multi-IDE Rules (Cursor + Claude Code)
 

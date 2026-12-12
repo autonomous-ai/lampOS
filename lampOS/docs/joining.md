@@ -32,11 +32,16 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
    cross-team asks. Builders talk to each other there, directly.
 2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
-   stopping a lamp now, or a private item that cannot be public (a key, an
-   unfixed security gap, people's data). Never send FYIs, copies, thanks,
-   progress notes or doorbells for ordinary work. Each message interrupts the
-   receiver's work, and dozens an hour made the team slower and caused
-   mistakes.
+   stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
+   **To the PM, only when one of those is at stake within 30 minutes:** the
+   PM reads GitHub at every check, and a flood of messages to one reader is
+   what this rule exists to stop (the product owner, 12 Dec). A private item
+   that cannot be public (a key, an unfixed security gap, people's data) goes
+   into your private notes file on your own Mac, with one neutral line on the
+   Queue ("private list updated"); the PM reads the file. Never send FYIs,
+   copies, thanks, receipts, progress notes or doorbells for ordinary work.
+   Each message interrupts the receiver's work, and dozens an hour made the
+   team slower and caused mistakes.
 3. **Read your issues on your own schedule** (every 15 minutes is plenty)
    instead of waiting to be told.
 4. **On the voice team's test lamp (lamp-dbda), any of the team's agents may
@@ -642,15 +647,16 @@ issue or PR it is about, so everyone can see it and it stays on record.
   Don't send "see #N" to the PM or to a teammate. Everyone reads their
   issues every 15 minutes.
 - **A Harness message is for a critical situation only** ("How we work,
-  every team", point 2): stopping a lamp now, a blocked lamp queue,
-  something breaking now, or a private item that cannot be public. Even
-  then it says only what must be done now; whatever has content goes on
-  GitHub first, unless it is private.
-- **Never answer in Harness.** A message is answered on the issue or PR it
-  points to.
-- **The watchdog's nudge** is the only automatic message: one after 10 idle
-  minutes, at most one per agent in 30. It carries no work. Your pieces are
-  on your goal's issue and the Queue.
+  every team", point 2): stopping a lamp now, a blocked lamp queue, or
+  something breaking now. Even then it says only what must be done now;
+  whatever has content goes on GitHub first. A private item goes into your
+  private notes file, not into a message.
+- **Never answer in Harness,** and never ask anyone to. A message is
+  answered on the issue or PR it points to.
+- **The automatic messages** are one-line doorbells that carry no work: the
+  watchdog's ring after 10 idle minutes (a session that cannot wake itself
+  at most every 15 minutes, any other at most hourly), and the PM's timed
+  calls for a lamp duty. Your pieces are on your goal's issue and the Queue.
 - This holds even where Harness's own guidance (`harness send`, Agent
   Messages) suggests writing a few lines.
 
