@@ -221,7 +221,7 @@ trên các chặng trò chuyện mà lẽ ra sẽ mở thì đến sau 1,7 đế
 bản thân dòng đó không được trả lời, nhưng được giữ như một lời
 gọi chưa dòng nào nhận (`HeardCalls::keep_a_refused_bare_call`), nên với
 `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ tiếp theo trong 15 giây là câu
-hỏi của nó. Nhật ký ghi `name words: a bare call refused on its K word(s) at S: …`.
+hỏi của nó. Nhật ký ghi `name words: a bare call refused on its K word(s) at S, G ms since the last line with words: …`, và khi câu hỏi của nó được nhận, `the question of a refused bare call, begun D ms after it`.
 
 `LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
 `LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
