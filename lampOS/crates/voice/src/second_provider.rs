@@ -5894,8 +5894,9 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
                 // The rest is the answer's own words, played on: it moves the
                 // end of the lamp's words on as the answer's packets do, so
                 // the 20 s window runs from where the lamp really stops, not
-                // from its bridge line (#9697: follow-ups held at 11 to 15 s
-                // after a busy room's resumed answer, lamp-dbda, 11 Dec).
+                // from its bridge line: a candidate cause of #9697's
+                // follow-ups held at 11 to 15 s (lamp-dbda, 11 Dec);
+                // unconfirmed.
                 shared.answer_words_sent(request, part.len());
             }
         }

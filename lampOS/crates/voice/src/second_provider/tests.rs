@@ -18431,12 +18431,13 @@ async fn wordless_cuts_resume_the_answer_then_pause() {
     assert!(script.asked.lock().unwrap().is_empty());
 }
 
-/// #9697 (f, the follow-ups held at 11 to 15 s on lamp-dbda, 11 Dec): with
-/// `LAMP_SIMPLE_CALL`, the rest of an answer a wordless cut resumes is the
-/// lamp's words as much as the answer's own were, so it moves the end of
-/// the lamp's words on as it plays (`Did::Said`). Told only up to its
+/// With `LAMP_SIMPLE_CALL`, the rest of an answer a wordless cut resumes is
+/// the lamp's words as much as the answer's own were, so it moves the end
+/// of the lamp's words on as it plays (`Did::Said`). Told only up to its
 /// bridge line, the 20 s window ended at the bridge while the rest played
-/// on, and a follow-up said seconds after the lamp went quiet was held.
+/// on, so a follow-up said soon after a long rest ended could fall past it
+/// and be held: a candidate cause of #9697's follow-ups held at 11 to 15 s
+/// (lamp-dbda, 11 Dec), unconfirmed.
 #[tokio::test]
 async fn a_resumed_rest_moves_the_end_of_the_lamps_words_on() {
     use crate::cut_in_wordless::BRIDGE;
