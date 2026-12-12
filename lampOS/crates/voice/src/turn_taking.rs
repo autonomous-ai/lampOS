@@ -201,8 +201,8 @@ pub const HARDWARE_PROFILE: &str = "/etc/autonomous/hardware-profile";
 /// The HAT v2 board's profile, with the ReSpeaker Lite.
 pub const RESPEAKER_PROFILE: &str = "pro-respeaker-lite";
 
-/// Whether stale onsets count ([`CUT_IN_STALE_ONSET_ENVIRONMENT`]), by the
-/// switch (`switched`) and the board (`profile`, [`HARDWARE_PROFILE`]'s
+/// Whether stale onsets count ([`cut_in_stale_onset`]), by the
+/// rule (`switched`, always on) and the board (`profile`, [`HARDWARE_PROFILE`]'s
 /// text): never on the ReSpeaker's board (#9865, the PM's decision of 12 Dec):
 /// there the lamp heard its own voice as a person starting and stopped inside
 /// its own answers, on lamp-c08a 5 times in a run and on lamp-9e5f at least 12
