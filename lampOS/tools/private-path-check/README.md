@@ -16,7 +16,7 @@ crate's `tests/`, `benches/`, `examples/` and `tests.rs` left out) for every
 
 - `move`: between two programs, to go onto the bus;
 - `moved`: one that did, now gone from the code;
-- `keep`: one that stays, with its reason (a root helper's socket or mark, the
+- `keep`: one that stays, with its reason (a root helper's socket, the
   file a topic message points to);
 - `own`: one program's own (a folder, a file only it reads, an example name).
 
