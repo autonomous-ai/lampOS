@@ -2614,7 +2614,9 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
 nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
-"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12).
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12;
+bench offline không mất ref nào trên 593 câu hỏi, U 204/276 và V 236/317,
+nhưng không đo được phần được thêm vì bench dùng chữ của corpus, không qua STT).
 Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
 cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
