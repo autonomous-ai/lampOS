@@ -3196,7 +3196,9 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   tạo, "Run that new skill now" không gọi tên kỹ năng nào nên bị từ chối
   `NOT_NAMED` (#8475). Khi bật, lần chạy kỹ năng tự tạo trên mọi đường (chạy
   ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng hoặc
-  `use_skill`, `tools::ask_with_context`) được coi là đã gọi tên khi kỹ
+  `use_skill`, `tools::ask_with_context`), trên câu nghe được trong phòng
+  (không bao giờ là tin nhắn từ app hay lượt tự nói của đèn), được coi là đã
+  gọi tên khi kỹ
   năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này, trong 10
   phút (`just_made::run_named_here`, một quy tắc chung; chỉ khi
   `LAMP_MADE_SKILL_OFF_SAID` cũng bật, vì chỉ khi đó lần tạo mới được giữ

@@ -2237,7 +2237,7 @@ fn run_spoken_call_inner(
             &call,
             ASK_DEADLINE,
             context,
-            Some((request, lease)),
+            Some((request, heard, lease)),
         );
         if spoken_scope_current(lease, request, context) {
             walk_runtime::finish(
@@ -3024,7 +3024,7 @@ fn run_call_routed(
                 &stop_as_heard(directory, call, request, heard),
                 deadline,
                 None,
-                skills.then_some((request, lease)),
+                skills.then_some((request, heard, lease)),
             );
             ("the executive", (answer.told, answered))
         }
@@ -3497,20 +3497,21 @@ pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
 }
 
 /// [`spoken_ask_here`] for a call line to `lamp-skills`, with the line's
-/// request and memory scope (`asker`): `use_skill` or the skill's own
+/// request, whether it was heard and its memory scope (`asker`): `use_skill` or the skill's own
 /// function of the owner's newest make here is named as a run now of it
 /// is ([`crate::just_made::run_named_here`], #10046, `LAMP_RUN_JUST_MADE`).
 /// With no asker (a bare [`ask`]), as before.
 fn spoken_ask_for(
     call: &ToolCall,
-    asker: Option<(u64, Option<&crate::memory_scope::ScopeLease>)>,
+    asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
 ) -> Option<bool> {
     let spoken_ask = spoken_ask_here(call);
     match asker {
-        Some((request, lease)) => crate::just_made::run_named_here(
+        Some((request, heard, lease)) => crate::just_made::run_named_here(
             spoken_ask,
             crate::skill_named::function_of(&call.name, &call.args),
             request,
+            heard,
             lease,
         ),
         None => spoken_ask,
@@ -3522,7 +3523,7 @@ fn ask_with_context(
     call: &ToolCall,
     deadline: Duration,
     context: Option<&lamp_msgs::RequestedAudioContext>,
-    asker: Option<(u64, Option<&crate::memory_scope::ScopeLease>)>,
+    asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
 ) -> (ToolAnswer, bool) {
     let mut line = json!({"op":"call","name":call.name,"args":call.args});
     if let Some(context) = context {
@@ -5378,10 +5379,11 @@ mod tests {
     /// with `LAMP_RUN_JUST_MADE` on, through the real call line; off, as
     /// before. A line with no owner (a guest, the private room off) is not
     /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
-    /// it is. Fails with `ask_with_context`'s `spoken_ask_for` taken out.
+    /// it is; a line not heard never is. Fails with `ask_with_context`'s
+    /// `spoken_ask_for` taken out, or with its `heard` dropped.
     #[test]
     fn a_call_of_the_skill_just_made_is_named_only_with_the_switch_and_an_owners_line() {
-        let line_of = |call: &ToolCall| {
+        let heard_line_of = |call: &ToolCall, heard: bool| {
             let dir = schedule_directory("run-just-made-line");
             let listener = UnixListener::bind(dir.join(CALL_SOCKET)).unwrap();
             let served = std::thread::spawn(move || {
@@ -5393,12 +5395,14 @@ mod tests {
                 writeln!(stream, "{}", json!({"ok":true,"result":{}})).unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            let (_, answered) = ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, None)));
+            let (_, answered) =
+                ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, heard, None)));
             assert!(answered);
             let line = served.join().unwrap();
             std::fs::remove_dir_all(dir).unwrap();
             line[SPOKEN_ASK].as_bool()
         };
+        let line_of = |call: &ToolCall| heard_line_of(call, true);
         let own = ToolCall {
             id: "model-1".into(),
             name: "fixture_task_skill".into(),
@@ -5425,6 +5429,9 @@ mod tests {
             ..own.clone()
         };
         assert_eq!(line_of(&other), Some(false));
+        // A line not heard in the room (an app's text, the lamp's own
+        // turn): never named by it.
+        assert_eq!(heard_line_of(&own, false), Some(false));
         // The private room off: a line with no owner (a guest's) is not.
         crate::person::set_private_room_for_test(Some(false));
         assert_eq!(line_of(&own), Some(false));
@@ -5439,8 +5446,9 @@ mod tests {
     /// each say the owner's newest make is named; a light on the
     /// executive's own folder is never read for it, even one named like
     /// the make; and a tool named only in the make's installed
-    /// `skill.toml` is matched by it. Fails if either site passes no asker
-    /// or the Executive arm goes back to a bare `ask`.
+    /// `skill.toml` is matched by it; a line not heard is not. Fails if
+    /// either site passes no asker, the spoken site not its `heard`, or the
+    /// Executive arm goes back to a bare `ask`.
     #[test]
     fn both_call_sites_name_the_skill_just_made_and_a_light_reads_nothing() {
         let dir = schedule_directory("rjm");
@@ -5498,6 +5506,13 @@ mod tests {
             assert!(answered);
         };
         assert_eq!(word(&skills, &spoken), Some(true));
+        // The same call on a line not heard in the room: never named.
+        let unheard = || {
+            let route = route(&settings, &own.name);
+            let (_, _, answered) = run_spoken_call(&settings, &route, &own, 5, false, None);
+            assert!(answered);
+        };
+        assert_eq!(word(&skills, &unheard), Some(false));
         let by_use_skill = call(
             crate::use_skill::NAME,
             json!({"skill": "fixture_task_skill"}),

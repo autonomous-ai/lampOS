@@ -6,12 +6,14 @@ Tắt trừ khi đặt đúng `on`; bật trong `lamp-voice.service` của sản
 cho cả hai route (`process::run_just_made_worker_environment`). Chỉ có tác dụng
 cùng `LAMP_TASK_NO_YES` và `LAMP_MADE_SKILL_OFF_SAID` bật. Lý do (gap U2): ngay
 sau khi tạo một kỹ năng có task, câu "Run that new skill now" bị từ chối
-`lamp_skills::NOT_NAMED` (19428 OpenClaw trên Kai: s01, s03, s04, 3 trên 3), vì
+`lamp_skills::NOT_NAMED` (chủ sản phẩm đồng ý đổi, #9961 c7607426481), vì
 #8475 chỉ chạy ngay task của kỹ năng tự tạo khi chủ đèn gọi đúng tên. Khi bật,
 mọi dòng mang lời của giọng nói cho lần chạy kỹ năng tự tạo (chạy ngay qua
 `run` của `make_skill`, mọi nơi gọi `made_run::asked_here`; gọi hàm riêng của
 kỹ năng hoặc `use_skill`, `tools::ask_with_context`) cũng báo `spoken_ask`
-true cho kỹ năng là lần tạo mới nhất của chủ đèn trong cuộc trò chuyện này,
+true, chỉ với câu nghe được trong phòng (không bao giờ là tin nhắn từ app hay
+lượt tự nói của đèn), cho kỹ năng là lần tạo mới nhất của chủ đèn trong cuộc
+trò chuyện này,
 trong `just_made::KEPT_FOR` (10 phút, tính theo từng worker vì bộ nhớ cuộc trò
 chuyện chỉ nằm trong tiến trình đó, cùng giới hạn như #7660)
 (`just_made::run_named_here`; tên hàm khớp khi trùng tên, coi `_` như `-`,

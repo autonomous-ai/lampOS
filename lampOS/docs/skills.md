@@ -2189,8 +2189,9 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   **The skill just made, with `LAMP_RUN_JUST_MADE=on`** (#10046, gap U2;
   off in code, on in the product's `lamp-voice.service`): right after a
   make, "Run that new skill now" named no skill, so its run now was refused
-  `NOT_NAMED`. A model's run of a made skill on any route is taken as
-  named also when the skill is the owner's newest make in this
+  `NOT_NAMED`. A model's run of a made skill on any route, on a line
+  heard in the room (never an app's text or the lamp's own turn), is
+  taken as named also when the skill is the owner's newest make in this
   conversation, within `just_made::KEPT_FOR` (10 minutes), as the
   conversation's memory keeps it (`just_made::run_named_here`, read with
   `LAMP_MADE_SKILL_OFF_SAID` on), one rule for every line that carries the
