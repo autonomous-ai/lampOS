@@ -1928,8 +1928,9 @@ fn the_product_writes_a_weekly_chapter() {
 /// setting whose code is on lamp-voice, as the corpus ON arms ran it (its ROW
 /// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
 /// `[Service]` and named by no other product unit.
-/// `LAMP_MEMORY_NIGHTLY_SETTLE` stays in no unit until Reviewer-three's two
-/// post-merge P2s on #9772 are fixed. `LAMP_OWNER_AWAY_KEEP` turns on with
+/// `LAMP_MEMORY_NIGHTLY_SETTLE` is checked here too but is not one of the 9:
+/// it was off in the 1211 ON arm and turns on with #10078 (Reviewer-three's
+/// two post-merge P2s on #9772 fixed), its own ROW owed. `LAMP_OWNER_AWAY_KEEP` turns on with
 /// #9565 (owner-away fail-closed) after that PR's own row, not here.
 #[test]
 fn the_product_runs_the_measured_memory_profile() {
@@ -1939,6 +1940,7 @@ fn the_product_runs_the_measured_memory_profile() {
         ("lamp-voice.service", "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
         ("lamp-voice.service", "LAMP_MEMORY_NOTE_ABOUT_MOST=640"),
         ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SUMMARY=on"),
+        ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SETTLE=on"),
         ("lamp-voice.service", "LAMP_NIGHTLY_ANY_QUIET=on"),
         ("lamp-voice.service", "LAMP_MEMORY_HITS_WITHIN_MS=400"),
         ("lamp-voice.service", "LAMP_MEMORY_RECALL_STEM=on"),
@@ -1959,14 +1961,6 @@ fn the_product_runs_the_measured_memory_profile() {
             assert_eq!(on, expected, "{unit}: {set}");
             assert_eq!(named, expected, "{unit}: {switch}");
         }
-    }
-    for (unit, text) in install::PRODUCT {
-        assert!(
-            !text
-                .lines()
-                .any(|have| !have.starts_with('#') && have.contains("LAMP_MEMORY_NIGHTLY_SETTLE")),
-            "{unit} sets LAMP_MEMORY_NIGHTLY_SETTLE (#9772's P2s first)"
-        );
     }
 }
 

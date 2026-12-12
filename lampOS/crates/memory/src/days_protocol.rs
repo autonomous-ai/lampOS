@@ -1713,7 +1713,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             json!({"ok":true,"removed":store.forget_app_facts(&source)?})
         }
         Extra::ExchangesForget { person, about } => {
-            json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
+            let (removed, retired) = store.exchanges_forget(&one(person)?, &about)?;
+            json!({"ok":true,"removed":removed,"retired":retired})
         }
         Extra::ServiceRecordsForget { person, about, all } => {
             let person = one(person)?;

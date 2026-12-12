@@ -2761,7 +2761,21 @@ từng được giữ vẫn còn, và `recall` tìm thấy nó: "quên bữa ti�
 lời nghe và lời đáp có mọi từ khóa của một chủ đề (chữ thường, bỏ dấu, dạng
 số ít) bị quên như `forget {id}` của một lượt nói, cùng những gì dẫn từ nó
 (ghi chú trò chuyện), không bao giờ một điều đã giữ (#3113):
-`{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
+`{ok:true,removed,retired}`: `removed` chỉ là số lượt nói; `retired` đếm
+các item hằng đêm không còn hiệu lực của người đó, và các điều đã giữ đã bị
+một hàng mới hơn thay thế, có những từ ấy trong văn bản hay chủ đề (retire
+và update của đối chiếu hằng đêm, phiên bản cũ mà một chỉnh sửa hằng đêm
+thay thế, một điều đã giữ mà đối chiếu đã update), bị xóa trong cùng giao dịch, mỗi item
+như một lệnh quên chọn lọc theo id, liên kết tới phiên bản mới hơn bị bỏ
+trước, cùng liên kết nguồn từ mọi hàng hiện tại tới nó, nên không gì hiện
+tại còn dựa vào nó: hàng hiện tại không có những từ ấy được giữ, dù bị chạm
+tới qua đường nào, còn hàng hiện tại có những từ ấy mà phép duyệt chạm tới
+thì bị xóa và được đếm trong `retired`. Lời nói mà một item cũ được tạo ra
+từ đó bị xóa theo nó, kể cả khi không có những từ ấy, vì item có thể được
+tạo lại từ lời nói đó, và được đếm trong `removed`. Trong 30 ngày
+của các lượt nói, nếu lượt nói tạo ra phiên bản mới có những từ ấy thì lượt
+nói đó bị quên và phiên bản mới đi theo: thứ tạo từ lời nói đã quên thì bị
+xóa (#3113). Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
 mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Ghi chú trò
@@ -2777,6 +2791,10 @@ khi các điều đã giữ chưa xong: bộ nhớ không trả lời hay từ c
 quá nhiều để xem hết, hoặc hơn tám điều khớp (mô hình hỏi điều nào). Khi có lượt
 bị xóa, câu trả lời nói bao nhiêu (`exchanges`, không bao giờ lời của chúng)
 và cuộc trò chuyện ngừng được ghi nhật ký, như sau khi quên một điều đã giữ.
+Chỉ có item không còn hiệu lực bị xóa (`retired`, không lượt nói nào), câu
+trả lời là `forgotten: true` với dòng nói các ghi chú cũ hơn về nó, đã bị
+thay thế hay không còn hiệu lực, cũng đã bị quên, không bao giờ là một lượt
+nói, và việc ghi nhật ký vẫn tiếp tục.
 Đã gửi mà không được trả lời (hết giờ hay mất câu trả lời; bị từ chối thì
 không xóa gì), thì lời đã nói về nó không được biết là đã mất: mô hình được
 báo `history:
