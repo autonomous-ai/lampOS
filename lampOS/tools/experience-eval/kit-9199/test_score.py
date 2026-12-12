@@ -244,6 +244,38 @@ class AttributionTests(unittest.TestCase):
         out = self.score(request(1, 100.5, 101, audio=102, words=2), self.g_plays())
         self.assertEqual(out["lines"][0]["outcome"], "unknown")
 
+    # #10173: a line put in the call's own request (the called name's join, or a short call's pause kept in its
+    # utterance) takes that request's outcome, when it listened to the line's end and heard more than the call.
+    def spanned(self, scene, role, verdict, words):
+        plays = [play(0, 100, 101, scene, role="call", scored=False, word_count=2),
+                 play(0, 104, 106, scene, role=role, question_start=104, call_end=101)]
+        out = self.score(request(1, 100.5, 106.2, verdict=verdict, audio=107 if verdict == "answered" else None,
+                                 words=words), plays)
+        return out["lines"][0]
+
+    def test_g_room_line_in_the_calls_request_answered_is_a_room_answer(self):
+        row = self.spanned("G", "room_line", "answered", 6)
+        self.assertEqual((row["outcome"], row["expect"], row["in_the_calls_request"]), ("answered", "hold", True))
+
+    def test_g_room_line_in_the_calls_request_held_is_no_bad_moment(self):
+        row = self.spanned("G", "room_line", "held", 6)
+        self.assertEqual((row["outcome"], row["in_the_calls_request"]), ("held", True))
+
+    def test_b_question_in_the_calls_request_answered_is_answered(self):
+        row = self.spanned("B", "question", "answered", 7)
+        self.assertEqual((row["outcome"], row["in_the_calls_request"]), ("answered", True))
+
+    def test_a_calls_request_that_heard_only_the_call_is_still_no_proof(self):
+        for scene, role in (("G", "room_line"), ("B", "question")):
+            row = self.spanned(scene, role, "answered", 2)
+            self.assertEqual((row["outcome"], row["in_the_calls_request"]), ("unknown", None))
+
+    def test_a_calls_request_ended_before_the_line_ended_is_still_no_proof(self):
+        plays = [play(0, 100, 101, "G", role="call", scored=False, word_count=2),
+                 play(0, 104, 106, "G", role="room_line", question_start=104, call_end=101)]
+        out = self.score(request(1, 100.5, 105, audio=107, words=6), plays)
+        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+
     def test_legacy_b_is_unknown_without_component_timestamps(self):
         out = self.score(request(1, 101, 102, audio=103), [play(0, 100, 108, "B")])
         self.assertEqual(out["lines"][0]["outcome"], "unknown")

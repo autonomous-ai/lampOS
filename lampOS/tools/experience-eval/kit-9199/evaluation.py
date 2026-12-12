@@ -276,6 +276,7 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
     owners = ownership(reqs, slots, uncertainty)
     intervals = speech_intervals(events, reqs)
     lines, unscored = [], []
+    call_slots = {(s["play"]["scene"], s["play"]["i"]): s for s in slots if s["role"] == "call"}
     for slot in slots:
         p, index, a, b = slot["play"], slot["index"], slot["a"], slot["b"]
         mine = [q for key, q in reqs.items() if owners[key]["owner"] == index]
@@ -290,9 +291,21 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
         legacy_b = slot["role"] == "legacy_b"
         if legacy_b:
             outcome, first = "unknown", None
-        # A request spanning the call and question is not proof that both were heard.
+        # A request spanning the call and question is not proof that both were heard, unless it listened to the line's
+        # end and heard more words than the call has (#10173: the called name's join, and the coordinator keeping a
+        # short call's pause in its utterance, put the line in the call's request; G's room line taken so is the case
+        # Reviewer 1's P3 on #10285 asks measured). Then the line's outcome is that request's.
+        in_call = None
         if (p["scene"], slot["role"]) in (("B", "question"), ("G", "room_line")) and not mine:
-            outcome = "unknown"
+            call = call_slots.get((p["scene"], p["i"]))
+            spanning = [q for key, q in reqs.items() if call is not None and owners[key]["owner"] == call["index"]
+                        and q["input_end"] is not None and q["input_end"] >= b - uncertainty
+                        and q["words"] is not None and q["words"] > call["play"].get("word_count", 99)]
+            if spanning and not ambiguous:
+                outcome, first = _verdict(spanning)
+                in_call = True
+            else:
+                outcome = "unknown"
         question_timed = (slot["role"] == "question" and p.get("question_start") == p["t0"]
                           and isinstance(p.get("call_end"), (float, int))
                           and p["call_end"] <= p["question_start"])
@@ -323,12 +336,11 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
                "unknown_reason": "missing_B_components" if legacy_b else ("ambiguous_ownership" if ambiguous else None),
                "latency_s": latency, "latency_exclusion": exclusion, "lamp_spoke_over_it": overlap,
                "lamp_yielded": yielded, "lamp_yield_ms": yield_ms,
-               "observed_answer_verdicts": sum(q["answered"] is not None for q in mine)}
+               "observed_answer_verdicts": sum(q["answered"] is not None for q in mine), "in_the_calls_request": in_call}
         (lines if slot["scored"] else unscored).append(row)
     # #10173 (the PM's c7627503646 point 6): whether the body moved for each bare call (B, G) by 1 s after its end:
     # the body's own "gesture called", not the voice's line, is what a person sees answer the name.
     body_moves = sorted(e[0] for e in events if BODY_CALLED.search(e[2]))
-    call_slots = {(s["play"]["scene"], s["play"]["i"]): s for s in slots if s["role"] == "call"}
     for row in lines:
         if row["scene"] == "B":
             calls = [c for c in unscored if c["scene"] == "B" and c["i"] == row["i"] and c["role"] == "call"]
