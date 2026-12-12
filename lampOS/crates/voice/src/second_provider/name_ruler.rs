@@ -18,8 +18,8 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, anchored_line,
-    decide_more, more_shadowed, opening, read_ended, read_timed, ruled, ruled_late, unread_keeps,
-    waits_for_no_late_read,
+    decide_more, line_high_on_its_window, more_shadowed, opening, read_ended, read_timed, ruled,
+    ruled_late, unread_keeps, waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -628,6 +628,12 @@ impl Ruler {
                         read.opening(),
                         &self.kept.bars,
                         more.another(),
+                    );
+                    let theirs = line_high_on_its_window(
+                        theirs,
+                        first.map(|(score, _, _)| score),
+                        line.as_ref(),
+                        &self.kept.bars,
                     );
                     let theirs = match first {
                         Some((score, _, read)) => {
@@ -1534,6 +1540,40 @@ mod tests {
         ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 5], 16_500_000);
         ruler.words(7, line);
         ruler
+    }
+
+    /// Quiet's c7647930440, through the rule itself: under MORE `whole` with
+    /// `line_high` at 0.95, a talk line whose window's best is 0.4 and whose
+    /// 0.96 step falls 3.5 s in is no call (it was `line_high` on the whole
+    /// line's best); the same 0.96 in the window still is.
+    #[tokio::test(start_paused = true)]
+    async fn under_whole_a_late_high_step_in_a_long_line_is_no_line_high_call() {
+        let bars = Bars::from(Some("0.999,0.2,0.5,0.1,off,off,0.9,0.95")).unwrap();
+        for (steps, call) in [
+            (vec![(10_500_000, 0.4), (13_500_000, 0.96)], false),
+            (vec![(10_500_000, 0.96)], true),
+        ] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = Ruler::unread_more(bars, More::Whole);
+            for (at, score) in &steps {
+                ruler.step(*at, *score);
+            }
+            ruler.sound_heard_by(
+                fake(Some("So then we moved"), 0, &taken),
+                7,
+                &vec![3; 16_000 * 5],
+                16_500_000,
+            );
+            ruler.words(7, "So then we moved the whole budget to next week");
+            ruler.settle(7, 10_000_000).await;
+            assert_eq!(
+                ruler
+                    .rule(7, 10_000_000)
+                    .is_some_and(|(_, ruling)| ruling.is_ok()),
+                call,
+                "{steps:?}"
+            );
+        }
     }
 
     /// #10175's `unread` on #10280's path: a line whose words came back

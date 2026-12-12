@@ -652,6 +652,29 @@ pub fn decide(
 /// [`ANOTHER_BAR`], unless the second read opens with "OK Lamp". Every
 /// other ruling is [`decide`]'s own, in its own order: a sure score or the
 /// line's own words still rule before the second read is looked at.
+/// `ruling` from [`decide_more`] on the whole line's `whole` score, but a
+/// [`Path::LineHigh`] call stands only if the hearing in the line's own
+/// window (`start`) holds it: the whole line's best is any step anywhere in
+/// it, and on a meeting's long lines a 0.95 step somewhere opened talk
+/// (Quiet's c7647930440: gd 2 and gm 1 at 0.95 under `whole`). Otherwise
+/// no path, as with MORE unset.
+pub fn line_high_on_its_window(
+    ruling: Result<Path, Refused>,
+    start: Option<f32>,
+    line: Option<&Opening>,
+    bars: &Bars,
+) -> Result<Path, Refused> {
+    match ruling {
+        Ok(Path::LineHigh)
+            if !start
+                .is_some_and(|start| line.is_some_and(|line| high_words(start, line, bars))) =>
+        {
+            Err(Refused::NoPath)
+        }
+        ruling => ruling,
+    }
+}
+
 pub fn decide_more(
     score: f32,
     line: Option<&Opening>,
@@ -1389,7 +1412,13 @@ impl Ruled {
         let read = first
             .filter(|first| decided_by_the_line(*first, line, bars).is_none())
             .and_then(|_| self.window_read_back(from, to));
-        decide_more(whole, line, read.as_ref(), bars, more.another()).is_ok()
+        line_high_on_its_window(
+            decide_more(whole, line, read.as_ref(), bars, more.another()),
+            first,
+            line,
+            bars,
+        )
+        .is_ok()
     }
 
     /// The second read of the window `from..=to`'s segment, if it is back.
@@ -2461,6 +2490,36 @@ mod tests {
         );
         // Another line, with no step in its window: no hearing to rule on.
         assert_eq!(ruled.rule(20_000_000, Some(&line), &B), None);
+    }
+
+    /// Quiet's c7647930440: under MORE `whole`, `line_high` stands only on
+    /// the hearing in the line's own window. A 0.95 step late in a long
+    /// line opens nothing by it; the same step in the window still does.
+    #[test]
+    fn under_whole_line_high_reads_only_the_lines_own_window() {
+        let bars = Bars::from(Some("0.999,0.2,0.5,0.1,off,off,0.9,0.95")).unwrap();
+        let talk = opening("So then we moved the whole budget to next week");
+        let ruled = decide_more(0.962, Some(&talk), None, &bars, false);
+        assert_eq!(ruled, Ok(Path::LineHigh));
+        // The step was late in the line; the window's own best was 0.4.
+        assert_eq!(
+            line_high_on_its_window(ruled, Some(0.4), Some(&talk), &bars),
+            Err(Refused::NoPath)
+        );
+        assert_eq!(
+            line_high_on_its_window(ruled, None, Some(&talk), &bars),
+            Err(Refused::NoPath)
+        );
+        // In the window: it stands.
+        assert_eq!(
+            line_high_on_its_window(ruled, Some(0.962), Some(&talk), &bars),
+            Ok(Path::LineHigh)
+        );
+        // Other paths are untouched.
+        assert_eq!(
+            line_high_on_its_window(Ok(Path::Sure), Some(0.1), Some(&talk), &bars),
+            Ok(Path::Sure)
+        );
     }
 
     /// Reviewer 3's second P2 on #10175: a read the rule wanted and never
