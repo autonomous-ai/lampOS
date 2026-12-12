@@ -6654,6 +6654,13 @@ thread_local! {
     /// A loop test's `LAMP_WAIT_KEEPS_ANSWER=on` (#1123), as
     /// `TEST_CAMERA_FOLLOWS_EYES`.
     static TEST_WAIT_KEEPS_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_SIMPLE_CALL=on` (#9697), as
+    /// `TEST_CAMERA_FOLLOWS_EYES`: the process's environment is shared.
+    static TEST_SIMPLE_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's lamp's name heard at the start of this many of the
+    /// next lines begun offline, as `name/rising` would tell it (#9697
+    /// c7650733667): the loop reads hearings only from the bus.
+    static TEST_NAMED_LINES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// A loop test's room busy with other people's talk, for the busy-room
     /// hold, as `TEST_CAMERA_FOLLOWS_EYES`: the fixture plays no three
     /// unanswered lines.
@@ -7377,6 +7384,8 @@ fn conversation_with_gate_inner(
     // for it to judge (a line with no words is never answered there), and no
     // busy room holds the floor.
     let simple_call = crate::second_provider::simple_call_on();
+    #[cfg(test)]
+    let simple_call = simple_call || TEST_SIMPLE_CALL.with(std::cell::Cell::get);
     // The same caller (#9697 goal 2): with the one simple rule, each line's
     // speech goes to the second route before its End ([`voiced_note`]).
     let same_caller = simple_call;
@@ -7485,6 +7494,11 @@ fn conversation_with_gate_inner(
     // When the lamp was last speaking, and the turn that took the place of
     // another: neither a word after its own nor one that cut in is a sound.
     let mut last_spoke_us: Option<u64> = None;
+    // `LAMP_SIMPLE_CALL` (#9697 c7650733667): when the lamp last spoke in a
+    // turn that was no local-only one. The outage's own line (and "back
+    // online", "signed out") is no answer, so it opens no 20 s window for
+    // the room's next remark, or one remark's line would carry the next.
+    let mut last_answer_spoke_us: Option<u64> = None;
     // When a hand or the head last stopped the lamp's speech: a short sound
     // just after is the tap's own, not an answer (#829, 16:33).
     let mut stopped_at_us: Option<u64> = None;
@@ -12520,6 +12534,21 @@ fn conversation_with_gate_inner(
                                 |state| rig.publish(state),
                             )?;
                             last_publish = monotonic_us();
+                            // Its line is watched for the one rule's signs as
+                            // any other is, so that offline it is told the
+                            // outage only if the rule could take it as the
+                            // lamp's (#9697 c7650733667).
+                            if let Some(current) = reply.as_ref() {
+                                quiet_line.began(current.owner.turn(), monotonic_us(), false);
+                            }
+                            #[cfg(test)]
+                            if TEST_NAMED_LINES.with(|named| {
+                                let left = named.get();
+                                named.set(left.saturating_sub(1));
+                                left > 0
+                            }) {
+                                name_began_us = name_began_us.max(Some(monotonic_us()));
+                            }
                             turn_blocks.extend(loose_blocks.drain(..).map(|(_, level)| level));
                             continue;
                         }
@@ -13237,6 +13266,24 @@ fn conversation_with_gate_inner(
                     // through, nor a scrap too short to be a request.
                     if let Some(local) = current.local_only.as_mut() {
                         local.speech = !as_sound && said_turn == Some(current.owner.turn());
+                        // `LAMP_SIMPLE_CALL` (#9697 c7650733667, the PM's
+                        // rule: a held line gets no reply of any kind): with
+                        // no link, only a line the one rule could let out
+                        // with no words is told the outage, a tap, the
+                        // lamp's name heard at its start, or the lamp's own
+                        // answer within 20 s before it. Room talk with no
+                        // call gets nothing, as it would online.
+                        if local.speech && simple_call && !quiet_line.shown(current.owner.turn()) {
+                            local.speech = false;
+                            eprintln!(
+                                "lamp-voice: request {}: offline, a line with no call gets no outage line (LAMP_SIMPLE_CALL)",
+                                current.owner.turn()
+                            );
+                            record(
+                                trace,
+                                json!({"kind":"offline_no_call_no_line","turn":current.owner.turn(),"at_us":monotonic_us()}),
+                            )?;
+                        }
                         // Signed out, the line is bounded: the breath between.
                         if local.signed_out && !signed_out.may_say_heard(monotonic_us()) {
                             local.speech = false;
@@ -14030,9 +14077,9 @@ fn conversation_with_gate_inner(
                 name_began_us,
                 last_spoke_us: reply
                     .as_ref()
-                    .filter(|current| current.playback.is_some())
+                    .filter(|current| current.playback.is_some() && current.local_only.is_none())
                     .map(|_| clock)
-                    .or(last_spoke_us),
+                    .or(last_answer_spoke_us),
                 tapped_us,
             },
             clock,
@@ -14086,6 +14133,9 @@ fn conversation_with_gate_inner(
                 )?;
             }
             last_spoke_us = Some(monotonic_us());
+            if current.local_only.is_none() {
+                last_answer_spoke_us = last_spoke_us;
+            }
             spoke_in_turn = Some(turn);
         }
         // A turn that ended by itself with the lamp saying nothing was the
