@@ -493,6 +493,23 @@ impl Chat {
         )
     }
 
+    /// The temperature a reply to a person is asked at ([`Self::replying`]).
+    pub(crate) const REPLY_TEMPERATURE: f64 = 0.3;
+
+    /// A chat that answers a person: asked at [`Self::REPLY_TEMPERATURE`]
+    /// rather than DeepSeek's default 1.0 (#9695 temp03, 12 Dec: on 68 v9
+    /// questions whose replies had flipped between good and not, three
+    /// samples each, 37 were good in all three at 0.3 against 30 at the
+    /// default, paired 12 to 5; no kind did worse by more than one sample).
+    /// Only the reply chats call it (`services.rs`); memory's observer,
+    /// summary and nightly passes, a person's own model and the probes keep
+    /// their default, which temp03 didn't measure.
+    pub(crate) fn replying(mut self) -> Self {
+        self.extra
+            .insert("temperature".into(), json!(Self::REPLY_TEMPERATURE));
+        self
+    }
+
     pub(crate) fn deepseek_at(
         base_url: &str,
         model: &str,
@@ -505,14 +522,6 @@ impl Chat {
             "thinking".into(),
             json!({"type": if thinking { "enabled" } else { "disabled" }}),
         );
-        // #9695 temp03 (12 Dec): the lamp's replies, thinking off, at 0.3
-        // rather than DeepSeek's default 1.0. On 68 questions whose replies
-        // had flipped between good and not, three samples each, 37 were good
-        // in all three at 0.3 against 30 at the default (paired 12 to 5), and
-        // no kind did worse. Thinking (the probe) keeps its own default.
-        if !thinking {
-            chat.extra.insert("temperature".into(), json!(0.3));
-        }
         chat.sees = !crate::second_config::DEEPSEEK_TEXT_ONLY.contains(&model);
         // The answer's last chunk says how much of the prompt its cache held
         // (`prompt_cache_hit_tokens`, #1712, the first builder at 18:56).
@@ -2283,7 +2292,16 @@ data: [DONE]
         assert_eq!(body["model"], "deepseek-flash");
         assert_eq!(body["thinking"], json!({"type": "disabled"}));
         assert_eq!(body["stream_options"], json!({"include_usage": true}));
-        assert_eq!(body["temperature"], json!(0.3));
+        assert_eq!(
+            body.get("temperature"),
+            None,
+            "only a reply chat is asked at 0.3"
+        );
+        assert_eq!(
+            off.replying().body(&[Message::user("Hi.")])["temperature"],
+            json!(0.3)
+        );
+        let off = Chat::deepseek("deepseek-flash", "ds-key", Arc::new(Vec::new), false).unwrap();
         assert!(off.sees());
         let on = Chat::deepseek("deepseek-v4-pro", "ds-key", Arc::new(Vec::new), true).unwrap();
         assert_eq!(on.body(&[])["thinking"], json!({"type": "enabled"}));
