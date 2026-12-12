@@ -1996,13 +1996,21 @@ forget of what the new item rests on takes it and restores nothing. A
 profile line that updates a kept thing is a new line: it counts against the
 night's adds and the 60-line cap, and the kept text is not taken off the
 profile's bytes. A forget about a thing (`exchanges_forget`) also takes the
-person's retired items with its words, which the voice's listing of current
-ones never shows, even once their exchanges are gone. Each goes as the
-voice's forget of a current item by id does, selective (#3613, the first
-builder's #3504 condition): what carries its words goes, not every row it
-was shown, so a retired fact never takes unrelated talk with it. They are
-counted as `retired`, never in `removed` (the exchanges), so the voice
-never tells one as a line of conversation. Off, the night runs as before.
+person's nightly items no longer current that have its words (in the text,
+or an episode's topic): retired ones, and the older version settle's update
+or any nightly correction replaced, settle on or off. The voice's listing of
+current ones never shows them and a `history` search still finds them, even
+once their exchanges are gone. Each goes as the voice's forget of a current
+item by id does, selective (#3613, the first builder's #3504 condition):
+what carries its words goes, not every row it was shown, so an old fact
+never takes unrelated talk with it. Its link to the newer version goes
+first, so the current one ("Works at the bakery.") stays unless it has the
+words too. Inside the exchanges' 30 days, when the talk the newer one was
+made from has the words ("I left the library for the bakery"), that talk
+goes as a forget about takes any, and the newer one with it: what was made
+from forgotten talk goes (#3113). They are counted as `retired`, never in
+`removed` (the exchanges); the voice tells them as an older note, never as a
+line of conversation. Off, the night runs as before.
 
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 

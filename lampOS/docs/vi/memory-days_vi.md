@@ -2762,9 +2762,14 @@ lời nghe và lời đáp có mọi từ khóa của một chủ đề (chữ t
 số ít) bị quên như `forget {id}` của một lượt nói, cùng những gì dẫn từ nó
 (ghi chú trò chuyện), không bao giờ một điều đã giữ (#3113):
 `{ok:true,removed,retired}`: `removed` chỉ là số lượt nói; `retired` đếm
-các item hằng đêm không còn hiệu lực của người đó có những từ ấy mà không
-item mới nào thay thế (retire của đối chiếu hằng đêm), bị xóa trong cùng
-giao dịch, mỗi item như một lệnh quên chọn lọc theo id. Tất cả bị xóa trong một giao dịch, lần
+các item hằng đêm không còn hiệu lực của người đó có những từ ấy trong văn
+bản hay chủ đề (retire và update của đối chiếu hằng đêm, phiên bản cũ mà
+một chỉnh sửa hằng đêm thay thế), bị xóa trong cùng giao dịch, mỗi item
+như một lệnh quên chọn lọc theo id, liên kết tới phiên bản mới hơn bị bỏ
+trước, nên phiên bản hiện tại không có những từ ấy được giữ. Trong 30 ngày
+của các lượt nói, nếu lượt nói tạo ra phiên bản mới có những từ ấy thì lượt
+nói đó bị quên và phiên bản mới đi theo: thứ tạo từ lời nói đã quên thì bị
+xóa (#3113). Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
 mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Ghi chú trò

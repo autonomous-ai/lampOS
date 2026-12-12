@@ -2689,10 +2689,12 @@ heard and said words have every key word of a subject (lower case, without
 accents, as singulars) is forgotten as a `forget {id}` of an exchange is,
 with what derives from it (its talk notes), never a kept thing (#3113):
 `{ok:true,removed,retired}`: `removed` is the count of exchanges only;
-`retired` counts the person's inactive nightly items with those words
-that no newer item replaces (settle's retire, [memory.md](memory.md),
-"Nightly settle"), which go in the same transaction, each as a selective
-forget of it by id. All of them go in one
+`retired` counts the person's nightly items no longer current with those
+words in their text or topic (settle's retire and update, a nightly
+correction's older version, [memory.md](memory.md), "Nightly settle"),
+which go in the same transaction, each as a selective forget of it by id
+with its link to a newer version dropped first, so a current version
+without the words stays. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
 took ~15 s at one commit each), and a failure part way removes none. A

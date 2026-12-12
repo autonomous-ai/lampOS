@@ -1928,8 +1928,9 @@ fn the_product_writes_a_weekly_chapter() {
 /// setting whose code is on lamp-voice, as the corpus ON arms ran it (its ROW
 /// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
 /// `[Service]` and named by no other product unit.
-/// `LAMP_MEMORY_NIGHTLY_SETTLE` joins them with #10078, which fixed
-/// Reviewer-three's two post-merge P2s on #9772. `LAMP_OWNER_AWAY_KEEP` turns on with
+/// `LAMP_MEMORY_NIGHTLY_SETTLE` is checked here too but is not one of the 9:
+/// it was off in the 1211 ON arm and turns on with #10078 (Reviewer-three's
+/// two post-merge P2s on #9772 fixed), its own ROW owed. `LAMP_OWNER_AWAY_KEEP` turns on with
 /// #9565 (owner-away fail-closed) after that PR's own row, not here.
 #[test]
 fn the_product_runs_the_measured_memory_profile() {

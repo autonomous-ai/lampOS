@@ -2256,12 +2256,16 @@ impl Days {
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). Their
-    /// inactive nightly items no newer one replaced (settle's retire,
-    /// #9682) with the same words go too ([`Self::retired_about`]): the
-    /// voice's listing has only current ones, and a retired one's exchanges
-    /// may be gone. Each goes as the voice's forget of a current item by id
-    /// does, `selective` (#3613/#3504): what carries its words, not all it
-    /// was shown. How many exchanges went, and how many retired items.
+    /// nightly items no longer current (settle's retire or update, #9682,
+    /// or any nightly correction) with the same words go too
+    /// ([`Self::retired_about`]): the voice's listing has only current
+    /// ones, `history` search still finds these, and their exchanges may be
+    /// gone. Each goes as the voice's forget of a current item by id does,
+    /// `selective` (#3613/#3504): what carries its words, not all it was
+    /// shown. Its link to the item that replaced it goes first, so that
+    /// newer one stays unless it has the words too (inside the exchanges'
+    /// 30 days the evidence walk takes it with them anyway). How many
+    /// exchanges went, and how many items no longer current.
     pub fn exchanges_forget(
         &mut self,
         person: &Person,
@@ -2286,6 +2290,12 @@ impl Days {
         let (mut counts, mut gone, mut unsent) = ([0u64; 2], Vec::new(), None);
         let turns = exchanges.into_iter().map(|id| (id, false));
         for (id, selective) in turns.chain(retired.into_iter().map(|id| (id, true))) {
+            if selective {
+                tx.execute(
+                    "DELETE FROM replacements WHERE older=(SELECT rid FROM entries WHERE person=?1 AND id=?2)",
+                    params![person.as_str(), id],
+                )?;
+            }
             if let Some((count, took, kept)) = forget_in(
                 &tx,
                 person,
@@ -2334,15 +2344,15 @@ impl Days {
             .collect())
     }
 
-    /// `person`'s own nightly items that are no longer current and that no
-    /// newer item replaced, with every key word of any of `subjects`
-    /// ([`Self::exchanges_forget`]). Settle's `retire` (#9682) leaves one,
-    /// and so can an item whose newer one was erased at a cap
-    /// (`nightly::give_way`); an item a newer one still replaces goes with
-    /// that one ([`versions`]).
+    /// `person`'s own nightly items that are no longer current, with every
+    /// key word of any of `subjects` in their text or in what the index
+    /// holds with it (an episode's topic, `nightly::write`)
+    /// ([`Self::exchanges_forget`]): settle's `retire` and `update`
+    /// (#9682), a nightly correction's older version, and an item whose
+    /// newer one was erased at a cap (`nightly::give_way`).
     fn retired_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
-            "SELECT e.id,e.text FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.person=?1 AND e.active=0 AND e.rid NOT IN (SELECT older FROM replacements) ORDER BY e.id",
+            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.person=?1 AND e.active=0 ORDER BY e.id",
         )?;
         Ok(statement
             .query_map([person.as_str()], |r| {
