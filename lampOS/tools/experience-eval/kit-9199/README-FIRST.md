@@ -247,6 +247,19 @@ assumptions. `systemctl` returning is insufficient: each AB unit must be active 
 its found exe hash/environment before success. This is service/process evidence,
 not proof that the lamp can accept a spoken turn.
 
+**Voice observation component (not yet invoked by the row).** `lamp/voice-ready.sh`
+reads an absolute, staged executable with a caller-supplied sealed SHA-256. It
+checks a regular executable file and its hash, invokes the reviewed #10417
+`recovery_voice` collector with a six-second KILL bound, and requires exit 0 plus
+its numeric success object: age below 500000 us and span at most 2000000 us.
+The complete wrapper, including hashing/parsing, must itself run under an
+eight-second KILL bound. Its parent paths and files must be owned by the stage
+owner with no untrusted writer. It changes no units/settings and releases no
+lock. Nonzero exit, malformed output, or failed verification reports
+`VOICE-INPUT-INCOMPLETE`. Future staging must require a baseline observation and
+fresh recovery observation before moving the stage aside; this component alone
+does not establish full recovery, acoustic readiness, or the 15-minute result.
+
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
 inactive. Put-back restarts an originally active updater, explicitly stops an
