@@ -554,12 +554,15 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `/run/lampos-attachments` (`lampos`'s, 0700), a photo or a text from the
   app for the voice when `LAMP_ATTACHMENTS` is on (cloud.md), and
   `/run/lampos-eyes-kept` (`lampos`'s, 0700), where the eyes keep a sitting
-  across a short restart (eyes.md, "A sitting kept across a restart"), and
+  across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/lampos-eyes-frames` (`lampos`'s, 0700), the frame link's folder,
   where the eyes bind lamp-seen's socket only with its switch on (seen.md,
-  "The product unit"), and `/run/lampos-eyes-image` (`lampos`'s, 0700), the
+  "The product unit"), `/run/lampos-eyes-image` (`lampos`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
-  the camera (eyes.md, "The camera stream"). And it keeps
+  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  `/run/lampos-eyes` (`lampos`'s, 0755), so lamp-seen and lamp-npu, which
+  hide it, find it at their start, and the eyes keep it across a stop,
+  emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
   PulseAudio out of the board user's session (#4332): it masks
   `pulseaudio.socket` and `pulseaudio.service` for every user session
   (`/etc/systemd/user/`, links to `/dev/null`) and turns libpulse's
