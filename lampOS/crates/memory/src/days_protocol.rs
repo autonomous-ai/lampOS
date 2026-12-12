@@ -404,8 +404,8 @@ enum Extra {
         person: Who,
     },
     /// #9774: a known person's own summary and newest kept things and
-    /// preference and profile lines, then thread lines with
-    /// `LAMP_MEMORY_ABOUT_ME_THREADS` (`Days::about_me`).
+    /// preference and profile lines, then said fact lines with no end day and
+    /// thread lines with `LAMP_MEMORY_ABOUT_ME_THREADS` (`Days::about_me`).
     AboutMe {
         #[serde(default)]
         person: Who,

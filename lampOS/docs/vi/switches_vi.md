@@ -749,7 +749,9 @@ Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-memory.
 lamp-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_threads=on`
 trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 24
 (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu lực
-của chính người đó (kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
+mà chính người đó đã nói và không có ngày hết hạn (strength `said`, không có
+`expires`; không bao giờ là `plan`, `maybe` hay fact chỉ đúng tới một ngày;
+kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
 (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
 họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
 giọng nói cắt các dòng thread trước, rồi tới các dòng fact; không bao giờ là đích của một lời sửa (chỉ điều đã
@@ -773,4 +775,11 @@ Chạy lại trên hai bản dump đó với số byte của từng dòng (khôn
 lại cho đúng id và số byte đèn đã kể), ghi chú có fact kể đủ các dòng fact đó và
 thread mới nhất (tên con mèo) trong 46 và 47 dòng, 3.587 và 3.503 trên 3.594
 byte (memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt`,
-`rafael.txt`, hàng `A0/24`). Tắt thì như trước, từng byte.
+`rafael.txt`, hàng `A0/24`). Lần chạy lại tính mọi fact: bản dump không có
+strength hay ngày hết hạn nên không loại được `plan` hay `maybe`. Bớt fact đi
+không làm mất dòng cần kể nào còn lại: khi tính mọi fact và không giới hạn 24
+(hàng `A0`) chúng vẫn vừa hết, và các dòng kể khi ít fact hơn là một dãy con
+của các dòng đó, nên mỗi dòng không kết thúc muộn hơn. Các fact cần kể là lời chính
+người đó nói về mình ("I'm an accountant", "I teach chemistry"), mà ban đêm
+xếp là `said` ("a plan or maybe is not done or booked",
+`voice::nightly_prompt`); chưa đo. Tắt thì như trước, từng byte.
