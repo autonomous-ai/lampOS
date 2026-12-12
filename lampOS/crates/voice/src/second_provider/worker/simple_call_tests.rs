@@ -1763,9 +1763,8 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
     let held = Some(crate::second_provider::SIMPLE_HELD);
     let rise = |top: f32| vec![(500_000, 0.35_f32.min(top)), (580_000, top)];
     for (top, said, heard, segment) in [
-        // 0.9 to under 0.999 with other words, another name, or a read
-        // that opens nothing.
-        (0.95, Some(0.95), "What time is the meeting?", None),
+        // 0.9 to under 0.999 with another name, or a read that came back
+        // and opens nothing.
         (0.998, Some(0.998), "Hey Lynn, are you coming?", None),
         (
             0.95,
@@ -1799,15 +1798,25 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
             "{top} {heard:?} {segment:?}"
         );
     }
-    // No step of lamp-name's at all: the words open nothing, and a hearing
-    // lamp-name said with no step read (run without --steps) is no call.
+    // 0.9 or more with other words and no read sent (no sound given for
+    // it): a read wanted and never sent is no evidence, so lamp-name's own
+    // hearing stands (`path=unread`, Reviewer 3's second P2 on #10175).
+    assert_eq!(
+        ruled_by_the_words(&rise(0.95), Some(0.95), "What time is the meeting?", None),
+        None
+    );
+    // No step of lamp-name's at all: the words open nothing.
     assert_eq!(
         ruled_by_the_words(&[], None, "Hey Lamp, what time is it?", None),
         held
     );
+    // A hearing lamp-name said with no step read (run without --steps, or
+    // a step feed that stopped): lamp-name's own hearing stands, as with
+    // the rule off, so a stopped feed never makes the lamp deaf to its
+    // name (Reviewer 3's P1 on #10175). Journalled `kept path=no_steps`.
     assert_eq!(
-        ruled_by_the_words(&[], Some(0.97), "Hey Lamp, what time is it?", None),
-        held
+        ruled_by_the_words(&[], Some(0.97), "What time is the meeting?", None),
+        None
     );
     // A step outside the line's window (0.3 s before it to 2.5 s after its
     // start) is not its hearing.
@@ -2279,5 +2288,96 @@ mod same_caller {
         };
         assert!(read(&[("LAMP_SIMPLE_CALL", "on")]));
         assert!(!read(&[]));
+    }
+}
+
+/// #9697, the fresh 100 (c7648706993): a bare call ("Hey Lamp", a pause,
+/// then the question) whose own line the speech to text wrote as one or two
+/// other words is refused by the words rule even heard at 0.9 or more, so no
+/// call is let out and the question after the pause is held. With
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, the refused bare call is kept as a
+/// call no line took: the line itself is still not answered, but the next
+/// line with words within 15 s is its question. Under lamp-name's 0.9, on a
+/// line of another name, on one of three words or more, for a question begun
+/// past 15 s, and for a bare call said within 20 s of the end of a line of
+/// words (a room's remark follows its talk), nothing carries.
+#[test]
+fn simple_call_a_bare_call_refused_on_its_words_still_carries_its_question() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    use crate::second_provider::name_rule::Bars;
+    use crate::second_provider::name_ruler::Ruler;
+    let base = monotonic_us().saturating_sub(120 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let none = || signs(None, Room::Quiet, vec![]);
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (score, bare, question_at, talk_before, carries) in [
+        (0.92, "Hey.", 3_800, None, true),
+        (0.963, "Okay then.", 3_800, None, true),
+        (0.92, "Hey.", 3_800, Some(25_000), true),
+        (0.85, "Hey.", 3_800, None, false),
+        (0.943, "Hey Robert.", 3_800, None, false),
+        (0.95, "So what time is", 3_800, None, false),
+        (0.92, "Hey.", 17_000, None, false),
+        // Within 20 s of a line of words: a room's remark.
+        (0.92, "Hey.", 3_800, Some(13_800), false),
+        (0.951, "Okay then.", 3_800, Some(1_700), false),
+    ] {
+        let rule = Arc::new(Ruler::unread(
+            Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap(),
+        ));
+        let mut heeding = heeding(true, None);
+        heeding.ruling_by_name_words(Arc::clone(&rule));
+        heeding.taking_the_line_after_a_heard_call();
+        // The room's line before it, ended `talk_before` ms before the bare
+        // call began, held as talk.
+        if let Some(ago) = talk_before {
+            let ended = 60_000 - ago;
+            rule.words(8, "We should move the review");
+            assert_eq!(
+                judged_over(
+                    &mut heeding,
+                    8,
+                    (at(ended - 2_000), at(ended)),
+                    "We should move the review",
+                    none(),
+                ),
+                held
+            );
+        }
+        rule.step(at(60_500), score);
+        // Its second read came back as the line's own few words, as on the
+        // fresh 100: no read missing, so nothing is kept `unread`.
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(9, &vec![1; 16_000 * 3], at(62_700));
+            let due = ruled.due(bars, std::time::Instant::now());
+            assert_eq!(due.len(), 1, "one segment to read");
+            ruled.back(
+                due[0].0,
+                crate::second_provider::name_rule::Read::Back(
+                    crate::second_provider::name_rule::opening(bare),
+                ),
+            );
+        });
+        rule.words(9, bare);
+        let call = judged_over(
+            &mut heeding,
+            9,
+            (at(60_000), at(60_800)),
+            bare,
+            signs(None, Room::Quiet, vec![(at(60_500), score)]),
+        );
+        rule.words(10, "What time is it?");
+        let question = judged_over(
+            &mut heeding,
+            10,
+            (at(60_000 + question_at), at(60_000 + question_at + 1_200)),
+            "What time is it?",
+            none(),
+        );
+        let case =
+            format!("{score} {bare:?} question at {question_at} ms, talk before {talk_before:?}");
+        assert_eq!(call, held, "the bare call itself is not answered: {case}");
+        assert_eq!(question, if carries { None } else { held }, "{case}");
     }
 }

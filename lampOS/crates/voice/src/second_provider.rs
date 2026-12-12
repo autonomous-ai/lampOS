@@ -2253,6 +2253,11 @@ pub type NameSounded = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// judged as the line in hand, by its request, window (first sound to end,
 /// by this process's clock) and words ([`Engine::judging_kept_lines`]).
 pub type KeptLine = Arc<dyn Fn(u64, (u64, u64), &str) -> bool + Send + Sync>;
+/// `LAMP_SIMPLE_CALL`: whether the one rule lets a line out by the
+/// conversation's window alone (begun within 20 s of the lamp's last words,
+/// or within a call's carry), by when it began and its words
+/// ([`Engine::telling_the_window`]).
+pub type InWindow = Arc<dyn Fn(u64, &str) -> bool + Send + Sync>;
 /// Whether lamp-name heard the name in a request's line, by its request
 /// ([`Engine::knowing_the_name_fired`]).
 pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
@@ -2697,6 +2702,10 @@ struct Shared {
     /// `LAMP_SIMPLE_CALL`: whether the one rule lets out a kept line never
     /// judged as the line in hand ([`Engine::judging_kept_lines`]).
     kept_line: Option<KeptLine>,
+    /// `LAMP_SIMPLE_CALL`: whether the window alone lets a line out
+    /// ([`Engine::telling_the_window`]): such a line's words rule waits for
+    /// no second read.
+    in_window: Option<InWindow>,
     /// Whether no judge of kept lines was journaled
     /// ([`Shared::kept_line_let_out`]): once.
     kept_line_missing: AtomicBool,
@@ -6574,6 +6583,7 @@ impl Engine {
                 call_note: None,
                 name_sounded: None,
                 kept_line: None,
+                in_window: None,
                 kept_line_missing: AtomicBool::new(false),
                 name_fired: None,
                 name_led: None,
@@ -9528,6 +9538,20 @@ impl Engine {
             "judging_kept_lines is set before any turn, while the engine alone holds its shared state",
         );
         shared.kept_line = Some(judge);
+        self
+    }
+
+    /// `LAMP_SIMPLE_CALL`: `window` says whether the one rule lets a line
+    /// out by the conversation's window alone, by when it began and its
+    /// words, changing nothing (`worker::Heeding::window_lets_out`). Such a
+    /// line waits for no second read of the words rule: its verdict is the
+    /// window's, whatever the read says (Builder 4's pre-read on #10175).
+    /// Before any turn only.
+    pub fn telling_the_window(mut self, window: InWindow) -> Self {
+        let shared = Arc::get_mut(&mut self.shared).expect(
+            "telling_the_window is set before any turn, while the engine alone holds its shared state",
+        );
+        shared.in_window = Some(window);
         self
     }
 
@@ -14684,14 +14708,31 @@ async fn spoken(
     // `LAMP_NAME_WORDS`: a line only the second read of its wake segment
     // decides waits for one that is out, at most `name_rule::SEGMENT_WAIT`
     // from when it was sent. Sure by its score, or its own words opening
-    // with the call or with "OK Lamp", it waits for nothing.
+    // with the call or with "OK Lamp", it waits for nothing. Nor does a
+    // line the conversation's window lets out already (a follow-up within
+    // 20 s of the lamp's words, or within a call's carry): the one rule
+    // plays it whatever the read says, so a wait would only delay its
+    // answer (Builder 4's pre-read on #10175; the PM's condition for
+    // shipping the rule). Its read is not waited for, and the rule's call
+    // on it, if any, is given up: the answer's own words renew the window.
     if heed_ran && let Some(rule) = &shared.name_rule {
         let own = said.lock().map_or(0, |said| said.0);
         let began = match &name_of {
             Some(name) if name.said_from != 0 && own != 0 => own.min(name.said_from),
             _ => own,
         };
-        rule.settle(request, began).await;
+        if shared
+            .in_window
+            .as_ref()
+            .is_some_and(|window| window(own, &text))
+        {
+            eprintln!(
+                "lamp-voice second: request {request}: name words: in the conversation's window already: no wait for its second read ({})",
+                name_rule::ENVIRONMENT
+            );
+        } else {
+            rule.settle(request, began).await;
+        }
     }
     let mut heeded = match &shared.heed {
         _ if echoed => Some(OWN_ECHO_HELD),

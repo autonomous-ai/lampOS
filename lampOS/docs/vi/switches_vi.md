@@ -139,8 +139,27 @@ chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không 
 vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
 mà chữ của chính nó mở đầu bằng lời gọi. Một
 lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
-thì không còn là lời gọi. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
-3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Mỗi lần đọc lại
+thì không còn là lời gọi, trừ khi lần đọc thứ hai của nó không về: trễ, lỗi,
+hoặc cần mà không được gửi (âm của đoạn chưa đủ khi dòng được quyết, hoặc quá
+ngắn để đọc). Một lần đọc không về không phải là bằng chứng chống lại lần nghe,
+nên từ ngưỡng 0.9 của chính lamp-name (`name_rule::UNREAD_KEEPS_FROM`) lần nghe
+đó vẫn là lời gọi (đường `unread`); chỉ một lần đọc đã về và nói điều khác,
+"OK Lamp", hoặc một dòng mà chữ của chính nó mở đầu bằng lời chào và một tên
+khác (một lời gọi người khác, mà `line_high` cũng không bao giờ nhận) mới bác bỏ
+nó (hai P2 của Reviewer 3 trên #10175). Trong các lần nghe muộn của một
+dòng, lần gọi theo những gì lần đọc nói được ưu tiên trước lần được giữ vì
+không đọc được. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
+3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Một dòng mà cửa
+sổ của cuộc trò chuyện đã cho qua (có chữ, bắt đầu trong vòng 20 s sau lời cuối
+của đèn, hoặc trong 15 s sau một lời gọi) không chờ lần đọc thứ hai: luật duy
+nhất cho nó qua dù lần đọc nói gì, nên chờ chỉ làm câu trả lời chậm lại
+(`Engine::telling_the_window`, `Heeding::window_lets_out`; đọc trước của
+Builder 4 trên #10175); nhật ký ghi `name words: in the conversation's window
+already: no wait for its second read`. Một dòng không có bước nào của
+lamp-name trong cửa sổ của nó thì luật không có gì để quyết: lần nghe mà
+lamp-name đã báo ở đầu dòng vẫn giữ nguyên như của chính lamp-name (ngưỡng
+0.9), ghi là `name words: kept path=no_steps`, để một nguồn bước bị dừng không
+bao giờ làm đèn điếc với tên của nó (P1 của Reviewer 3 trên #10175). Mỗi lần đọc lại
 thuộc về lượt của nó: lượt kết thúc, lệnh dừng, tắt tiếng, thay đổi quyền
 riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi thêm âm nào và
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
@@ -211,6 +230,21 @@ nào nhận, nên với `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ đầ
 kết thúc nó, và khi đó không giữ lời gọi nào. Nhật ký ghi
 `name words: given up for a newer line while its rule waited: …`, chỉ mã và
 điểm.
+
+Một lời gọi trần mà luật chữ đã bác bỏ cũng là một lời gọi chưa dòng nào nhận
+(#9697, lượt 100 mới ngày 12/12: 16 trong 40 lời gọi trần bị lỡ, 8 lời gọi nghe
+ở 0.912 đến 0.963 trên một dòng mà speech to text ghi thành một hoặc hai chữ
+khác): một lần nghe từ ngưỡng 0.9 của chính lamp-name
+(`worker::BARE_CALL_CARRIES_FROM`) trên một dòng một hoặc hai chữ, không mở đầu
+bằng "OK Lamp" cũng không bằng lời chào và một tên khác, bị luật bác bỏ
+(`no_path`), và được nói sau một khoảng lặng (không có dòng có chữ nào kết thúc
+trong 20 giây trước nó, `worker::BARE_CALL_QUIET_BEFORE_US`: mọi lời gọi trần
+lượt 100 mới bị lỡ đều đến sau 24,4 giây trở lên, còn ba lời nói trong phòng
+trên các chặng trò chuyện mà lẽ ra sẽ mở thì đến sau 1,7 đến 13,8 giây), thì
+bản thân dòng đó không được trả lời, nhưng được giữ như một lời
+gọi chưa dòng nào nhận (`HeardCalls::keep_a_refused_bare_call`), nên với
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ tiếp theo trong 15 giây là câu
+hỏi của nó. Nhật ký ghi `name words: a bare call refused on its K word(s) at S, G ms since the last line with words: …`, và khi câu hỏi của nó được nhận, `the question of a refused bare call, begun D ms after it`.
 
 `LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
 `LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
@@ -296,9 +330,15 @@ Mục đích: để lần chạy trên đèn thử tầng "sáng" từ 0.8 (bả
 tuyến trên một đèn, chưa phải kết quả trên đèn: thêm 3 lời gọi trên 400,
 không mở thêm câu nào không phải lời gọi, không gì trong 0.99 giờ cuộc họp).
 
-`LAMP_NAME_WORDS` và `LAMP_NAME_QUIET` tắt cho đến khi có số liệu trên chính
-chiếc đèn của người xây đầu tiên (#9697); sau đó được bật theo quy trình thông
-thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồi promote.
+`LAMP_NAME_WORDS`, `LAMP_NAME_QUIET` và `LAMP_HEARD_CALL_TAKES_NEXT_LINE` bật
+trong unit sản phẩm theo cấu hình (4a) của #9697, với
+`LAMP_NAME_WORDS_BARS=0.999,0.3,0.5,0.1,off,off,0.9`,
+`LAMP_NAME_QUIET_BARS=0.999,0.9,-5` và `lamp-name --steps 0.1`. Lý do: bản
+sản phẩm khi tắt quy tắc chỉ nhận lời gọi từ ngưỡng 0.9 của lamp-name; trên
+lamp-dbda ngày 10/12, lời gọi thật tại bàn cho 7 lần nghe từ 0.9 trở lên và
+khoảng 20 lần ở 0.51 đến 0.86, dưới ngưỡng đó. Với (4a), lamp-dbda (9/12, đoạn
+c, giọng tổng hợp phát tại bàn) nghe 53 trên 60 lời gọi chính (57 trên 60 theo
+quy tắc "said"), với 1 lần mở theo quy tắc trong 58.5 phút cuộc gọi tại bàn.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
