@@ -6417,7 +6417,14 @@ async fn carried_ask_cut_by(
 async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     let a = crate::remember::person_id("A");
     let got = carried_ask_cut_by("cm-cut-empty", "", false, None).await;
-    assert_eq!(got.calls, [Some(a.clone())], "the recall is A's");
+    // Line 1's round, asked in A's scope, answers in the 0-word line's place
+    // (#9697, `kept_round`): no second round, so no recall need run; any that
+    // runs is A's.
+    assert!(
+        got.calls.iter().all(|call| call.as_ref() == Some(&a)),
+        "every recall is A's: {:?}",
+        got.calls
+    );
     assert!(
         got.noted
             .iter()
@@ -6440,6 +6447,28 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
     );
 }
 
+/// #9697 (the PM's c7627661409 point 3): with a known face at the desk, the
+/// main case, a carried ask read as A's has its round 1 asked in A's scope.
+/// Cut before its answer played by a 0-word line, that line answers it in
+/// its place in A's scope too, so it is answered from that round, not from a
+/// round of its own: one round asked in all, in A's context.
+#[tokio::test]
+async fn a_round_asked_in_a_persons_scope_is_answered_in_their_place_from_itself() {
+    let a = crate::remember::person_id("A");
+    let got = carried_ask_cut_by("ps-kept-round", "", false, None).await;
+    assert_eq!(
+        got.rounds.len(),
+        1,
+        "line 1's round answers in the 0-word line's place: {} rounds asked",
+        got.rounds.len()
+    );
+    assert_eq!(
+        got.asked.last(),
+        Some(&Message::system(format!("for {:?}", Some(a.as_str())))),
+        "A's context"
+    );
+}
+
 /// The same cut with `LAMP_CONVERSATION_CARRIES_PAST_SILENT` on: its "the
 /// rule never heard its voice" on the 0-word line leaks no narrow into the
 /// cut words' answer either.
@@ -6456,7 +6485,14 @@ async fn past_silent_cut_words_answered_by_a_0_word_line_stay_theirs() {
         )),
     )
     .await;
-    assert_eq!(got.calls, [Some(a.clone())], "the recall is A's");
+    // Line 1's round, asked in A's scope, answers in the 0-word line's place
+    // (#9697, `kept_round`): no second round, so no recall need run; any that
+    // runs is A's.
+    assert!(
+        got.calls.iter().all(|call| call.as_ref() == Some(&a)),
+        "every recall is A's: {:?}",
+        got.calls
+    );
     assert!(
         got.noted
             .iter()

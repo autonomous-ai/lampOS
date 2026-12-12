@@ -15208,7 +15208,11 @@ async fn spoken(
             // Only a line with no words of its own: one with words has
             // something of its own to tell beside them, and asks again.
             let offered = if empty {
-                kept_round::take_for(&shared, carried.request)
+                kept_round::take_for(
+                    &shared,
+                    carried.request,
+                    &kept_round::Scope::of(scope.as_ref()),
+                )
             } else {
                 Err("this line has words of its own")
             };
@@ -24767,17 +24771,11 @@ async fn answer(
         });
         // A spoken line's round 1 asked here is kept past a cut (#9697): what
         // it is begun with, as a prepared round keeps it.
-        // Only in the room's scope: a round told a person's memory is never
-        // another line's.
-        let room_scope = scope.as_ref().is_none_or(|lease| {
-            !lease.reads_carried()
-                && lease
-                    .scope()
-                    .is_none_or(|snapshot| snapshot.person().is_none())
-        });
-        let mut kept_for = (heard && prepared.is_none() && room_scope).then(|| kept_round::Begun {
+        // In its own memory scope, which a line taking it must share (#9697).
+        let mut kept_for = (heard && prepared.is_none()).then(|| kept_round::Begun {
             words: round_words.clone(),
             notes: notes.clone(),
+            scope: kept_round::Scope::of(scope.as_ref()),
         });
         // A note beside the request, never anyone's words (as on the Live
         // route, where a note goes beside what the model hears).

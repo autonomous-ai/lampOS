@@ -37,10 +37,34 @@ use tokio::{
 pub(super) const KEPT_FOR: Duration = Duration::from_secs(20);
 
 /// What round 1 is asked with, known before it is asked: the words and the
-/// notes beside them, as a [`Prepared`] round keeps them.
+/// notes beside them, as a [`Prepared`] round keeps them, and the memory
+/// scope it is asked in.
 pub(super) struct Begun {
     pub(super) words: String,
     pub(super) notes: Vec<String>,
+    pub(super) scope: Scope,
+}
+
+/// Whose memory scope a round is asked in: the person its lease is for (none:
+/// the room's) and whether it is read as carried. A kept round stands only
+/// for a line answering its words in the same scope (#9697, the PM's
+/// c7627661409 point 3: a known face at the desk, the main case), so no
+/// person's memory ever reaches another person's or the room's line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Scope {
+    person: Option<String>,
+    carried: bool,
+}
+
+impl Scope {
+    pub(super) fn of(lease: Option<&crate::memory_scope::ScopeLease>) -> Self {
+        Self {
+            person: lease
+                .and_then(crate::memory_scope::ScopeLease::scope)
+                .and_then(|snapshot| snapshot.person().map(str::to_owned)),
+            carried: lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried),
+        }
+    }
 }
 
 /// A round's events as they came, and how many with whether it has ended.
@@ -76,6 +100,7 @@ pub(super) struct KeptRound {
     request: u64,
     words: String,
     notes: Vec<String>,
+    scope: Scope,
     messages: Vec<Message>,
     at: Instant,
     reach: Option<Arc<net::Reach>>,
@@ -154,6 +179,7 @@ pub(super) fn start(
         request,
         words: begun.words,
         notes: begun.notes,
+        scope: begun.scope,
         messages,
         at: Instant::now(),
         reach,
@@ -214,15 +240,23 @@ fn calls(event: &net::Result<ChatEvent>) -> bool {
 }
 
 /// The kept round of `request`, taken as a [`Prepared`] round for the line
-/// that answers its words in their place: `Err` with why when there is none
-/// for it, it asked a function, or it was begun past [`KEPT_FOR`] ago.
-pub(super) fn take_for(shared: &Shared, request: u64) -> Result<Prepared, &'static str> {
+/// that answers its words in their place, in `scope`: `Err` with why when
+/// there is none for it, it was asked in another scope, it asked a function,
+/// or it was begun past [`KEPT_FOR`] ago.
+pub(super) fn take_for(
+    shared: &Shared,
+    request: u64,
+    scope: &Scope,
+) -> Result<Prepared, &'static str> {
     let kept = shared
         .kept_round
         .lock()
         .ok()
         .and_then(|mut slot| slot.take_if(|kept| kept.request == request))
         .ok_or("none was kept for them")?;
+    if kept.scope != *scope {
+        return Err("it was asked in another memory scope");
+    }
     if kept.at.elapsed() > KEPT_FOR {
         return Err("it was begun too long ago");
     }
