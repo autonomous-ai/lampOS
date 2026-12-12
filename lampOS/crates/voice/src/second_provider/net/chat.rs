@@ -792,13 +792,17 @@ impl Chat {
             let ended = tokio::time::timeout(AFTER_DONE_HANDOFF, self.reading.acquire())
                 .await
                 .is_ok_and(|permit| permit.is_ok());
+            // The read's own outcome, stored before it lets the permit go: a read that failed, passed its bound
+            // or met `connection: close` ended without giving the connection back (the Reviewer-lead's P3-1 on
+            // #10339).
+            let back = ended && self.kept.load(std::sync::atomic::Ordering::Acquire);
             eprintln!(
                 "lamp-voice second: chat: waited {} ms for the last answer's end: {}",
                 waited.elapsed().as_millis(),
-                if ended {
-                    "ended, its connection back"
-                } else {
-                    "not yet, the chat goes on without it"
+                match (ended, back) {
+                    (true, true) => "ended, its connection back",
+                    (true, false) => "ended, its connection not kept",
+                    (false, _) => "not yet, the chat goes on without it",
                 }
             );
         }
