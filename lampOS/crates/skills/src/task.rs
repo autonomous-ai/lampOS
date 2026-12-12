@@ -1350,6 +1350,31 @@ pub fn answered(answer: &str) -> Result<String, String> {
 /// such as OpenClaw, or a wrapper whose round hasn't run.
 pub const NO_NET: &str = "no_net";
 
+/// lamp-tasks' code for a run it refused before it began because the
+/// lamp's default agent isn't set up for a skill's run
+/// (`lamp_tasks::skill_task::NOT_SET_UP`, #10223): said as it couldn't run,
+/// naming the agent ([`NOT_SET_UP_AGENT`], `crate::task_sure::failed_line`).
+pub const NOT_SET_UP: &str = "not_set_up";
+/// The field of a [`NOT_SET_UP`] answer: the agent as the person calls it
+/// ("Claude Code"; `lamp_tasks::skill_task::NOT_SET_UP_AGENT`).
+pub const NOT_SET_UP_AGENT: &str = "agent";
+
+/// What the lamp says of `skill`'s run lamp-tasks refused as [`NOT_SET_UP`]
+/// (`answer`): it couldn't run, naming the agent, never lamp-tasks'
+/// message. None for any other answer.
+pub fn not_set_up_said(skill: &str, answer: &serde_json::Value) -> Option<String> {
+    if answer.get("ok").and_then(serde_json::Value::as_bool) == Some(true)
+        || answer["error"] != NOT_SET_UP
+    {
+        return None;
+    }
+    let name = crate::task_sure::spoken_name(skill);
+    Some(match answer[NOT_SET_UP_AGENT].as_str() {
+        Some(agent) => format!("{name} couldn't run: {agent} isn't set up on the lamp yet."),
+        None => format!("{name} couldn't run: the lamp's agent isn't set up yet."),
+    })
+}
+
 /// What the lamp says aloud when lamp-tasks refused a run as [`NO_NET`]:
 /// the person asked for something that needs the internet, and hearing
 /// nothing would leave them waiting.
@@ -1370,7 +1395,9 @@ pub fn refusal_said(answer: &str) -> Option<&'static str> {
 /// run nobody asked by voice ([`refusal_said_today`], #8089).
 pub const REFUSALS_SAID_FILE: &str = "task-refusals-said.json";
 
-/// [`refusal_said`] at most once per skill in any [`DAY_MS`] for a run
+/// [`refusal_said`], or [`not_set_up_said`] (#10223, held the same way:
+/// a watch every 15 minutes would tell it all day), at most once per skill
+/// in any [`DAY_MS`] for a run
 /// nobody asked by voice (`asked` false: a trigger's or a clock watch's,
 /// #8089, Twelve's P2 on the HOLD: on a lamp whose agent can't reach the
 /// internet, a watch every 90 minutes would say "I can't run that one…"
@@ -1389,8 +1416,11 @@ pub fn refusal_said_today(
     answer: &str,
     asked: bool,
     now_ms: u64,
-) -> Option<Option<&'static str>> {
-    let line = refusal_said(answer)?;
+) -> Option<Option<String>> {
+    let line = refusal_said(answer).map(str::to_owned).or_else(|| {
+        let answer = serde_json::from_str(answer.trim()).ok()?;
+        not_set_up_said(skill, &answer)
+    })?;
     let Some(state) = state else {
         return Some(Some(line));
     };
@@ -2607,18 +2637,27 @@ mod tests {
         let said = |skill: &str, asked: bool, at: u64| {
             refusal_said_today(state, skill, &no_net, asked, at)
         };
-        assert_eq!(said("bitcoin-watch", false, 1_000), Some(Some(NO_NET_SAID)));
+        assert_eq!(
+            said("bitcoin-watch", false, 1_000),
+            Some(Some(NO_NET_SAID.to_owned()))
+        );
         for at in [1_000 + 90 * 60_000, 1_000 + 180 * 60_000, DAY_MS] {
             // Held back, still a refusal (Seventh's P2 on #8706).
             assert_eq!(said("bitcoin-watch", false, at), Some(None), "{at}");
         }
-        assert_eq!(said("bitcoin-watch", true, DAY_MS), Some(Some(NO_NET_SAID)));
-        assert_eq!(said("rain-watch", false, DAY_MS), Some(Some(NO_NET_SAID)));
+        assert_eq!(
+            said("bitcoin-watch", true, DAY_MS),
+            Some(Some(NO_NET_SAID.to_owned()))
+        );
+        assert_eq!(
+            said("rain-watch", false, DAY_MS),
+            Some(Some(NO_NET_SAID.to_owned()))
+        );
         // The voice's answer counts as today's: a day after it, again.
         assert_eq!(said("bitcoin-watch", false, 2 * DAY_MS - 1), Some(None));
         assert_eq!(
             said("bitcoin-watch", false, 2 * DAY_MS),
-            Some(Some(NO_NET_SAID))
+            Some(Some(NO_NET_SAID.to_owned()))
         );
         assert_eq!(said("bitcoin-watch", false, 3 * DAY_MS - 1), Some(None));
         assert_eq!(
@@ -2627,8 +2666,37 @@ mod tests {
         );
         assert_eq!(
             refusal_said_today(None, "bitcoin-watch", &no_net, false, 0),
-            Some(Some(NO_NET_SAID))
+            Some(Some(NO_NET_SAID.to_owned()))
         );
+    }
+
+    /// #10223, as #8089 for [`NO_NET`]: a run refused as the lamp's agent
+    /// isn't set up says why once a day for a run nobody asked by voice; a
+    /// second that day says nothing, still a refusal (its failed line held
+    /// back); a run asked by voice is always answered; a day on, again.
+    #[test]
+    fn a_not_set_up_refusal_is_said_once_a_day_unless_asked_by_voice() {
+        let refused = json!({
+            "ok": false,
+            "error": NOT_SET_UP,
+            "message": "the lamp's default agent (codex) isn't set up for a skill's run yet (x), so nothing was started",
+            NOT_SET_UP_AGENT: "Codex",
+        })
+        .to_string();
+        let line = "Price watch couldn't run: Codex isn't set up on the lamp yet.";
+        let dir = tempfile::tempdir().unwrap();
+        let said = |asked: bool, at: u64| {
+            refusal_said_today(Some(dir.path()), "price-watch", &refused, asked, at)
+        };
+        assert_eq!(said(false, 1_000), Some(Some(line.to_owned())));
+        assert_eq!(said(false, 1_000 + 15 * 60_000), Some(None));
+        assert_eq!(said(true, 1_000 + 30 * 60_000), Some(Some(line.to_owned())));
+        assert_eq!(said(false, 1_000 + 45 * 60_000), Some(None));
+        assert_eq!(
+            said(false, 1_000 + 30 * 60_000 + DAY_MS),
+            Some(Some(line.to_owned()))
+        );
+        assert_eq!(refusal_said(&refused), None, "NO_NET's line alone");
     }
 
     /// `count` told marks of ten-character names (`watch-0000`, …), each
@@ -2705,7 +2773,7 @@ mod tests {
         fs::write(state.join(REFUSALS_SAID_FILE), &over).unwrap();
         let no_net = json!({"ok": false, "error": NO_NET, "message": "no way out"}).to_string();
         let said = |at: u64| refusal_said_today(Some(state), "bitcoin-watch", &no_net, false, at);
-        assert_eq!(said(2_000), Some(Some(NO_NET_SAID)));
+        assert_eq!(said(2_000), Some(Some(NO_NET_SAID.to_owned())));
         assert_eq!(said(3_000), Some(None), "healed: said once a day again");
     }
 

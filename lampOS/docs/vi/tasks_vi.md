@@ -774,7 +774,11 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     qua được kiểm tra bị từ chối bằng lời, có ghi nhật ký: "the lamp's
     default agent (<engine>) isn't set up for a skill's run yet (<lý do>),
     so nothing was started", không tạo hay hỏi gì, và không agent nào khác
-    chạy thay. Một ngoại lệ, để công tắc an toàn dù unit của đèn và bộ cập
+    chạy thay. Lần chạy kỹ năng bị từ chối như vậy trước khi bắt đầu được
+    trả `not_set_up` (`skill_task::NOT_SET_UP`, #10223; lần ghi cố định vẫn
+    là `not_started`) kèm `agent`, tên agent như người dùng gọi ("Claude
+    Code"), nên lamp-skills nói "<Skill> couldn't run: <Agent> isn't set up
+    on the lamp yet." Một ngoại lệ, để công tắc an toàn dù unit của đèn và bộ cập
     nhật đổi theo thứ tự nào (#6914, #6898): khi mặc định là Hermes của đèn
     và wrapper của nó là của lamp-update nhưng chưa phải của đường chạy
     chung (vòng của một bộ cập nhật cũ hơn), lần chạy đi theo đường khi tắt

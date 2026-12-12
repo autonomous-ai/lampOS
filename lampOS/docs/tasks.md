@@ -3994,7 +3994,11 @@ for each run, and is answered once the run ends
     fails the check is refused in words, journaled: "the lamp's default
     agent (<engine>) isn't set up for a skill's run yet (<why>), so nothing
     was started", with nothing made or asked, and no other agent runs it
-    instead. One exception, so the switch is safe whatever order a lamp's
+    instead. A skill's run refused so before it began is answered
+    `not_set_up` (`skill_task::NOT_SET_UP`, #10223; a fixed write's stays
+    `not_started`) with `agent`, the agent as the person calls it
+    ("Claude Code"), so lamp-skills says "<Skill> couldn't run: <Agent>
+    isn't set up on the lamp yet." One exception, so the switch is safe whatever order a lamp's
     units and its updater change in (#6914, #6898): when the default is the
     lamp's Hermes and its wrapper is lamp-update's but not yet its one run
     path's (an older updater's round), the run goes the switch-off way,

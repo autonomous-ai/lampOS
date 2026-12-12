@@ -2354,7 +2354,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   full). A run is counted as it is handed over, and taken back off the
   ledger when lamp-tasks refused it before its agent began (the fixed
   write's `NOT_TAKEN`: `busy` with another skill's run, `not_started`, off,
-  a bad line or no token, or lamp-tasks not reached): the journal adds
+  a bad line or no token, `no_net`, `not_set_up`, or lamp-tasks not
+  reached): the journal adds
   "; not counted". A run that may have begun (`run_failed`, no answer)
   stays counted. On lamp-9adf on 15 Nov, a presence skill refused `busy`
   spent the day's last run, and the skill that came due 4 s later found
@@ -2427,7 +2428,12 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   (`harness_not_running`; past the 180 s start window, or any run nobody
   asked by voice; a run asked by voice within it hears `NOT_READY_LINE`
   instead) "<Skill> couldn't run this time: the lamp
-  couldn't get it started." (#6577); `run_failed`,
+  couldn't get it started." (#6577); the lamp's default agent not set up
+  for a skill's run (`not_set_up`, its `agent` the agent as said, #10223;
+  not counted, as nothing began) "<Skill> couldn't run: <Agent> isn't set
+  up on the lamp yet.", said as `no_net`'s refusal is (with or without
+  this switch, once a day a skill for a run nobody asked by voice, its
+  failed line held back, `task::refusal_said_today`); `run_failed`,
   no answer or anything else "<Skill> didn't finish this time.". As news,
   the journal says `do.task: what became of its run: told 1` (or the
   gate's outcome). Before the switch, only the journal had it, even after the voice said
