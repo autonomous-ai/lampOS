@@ -316,7 +316,7 @@ not calculate an epoch timestamp from a conversation's opening time.
 | `{"kind":"at","time":"09:00","day":"2028-02-29","zone":"Asia/Ho_Chi_Minh"}` | An exact valid calendar date and explicit IANA zone. |
 | `{"kind":"daily","time":"09:00"}` | Every local date at 09:00, initially strictly after now. |
 | `{"kind":"weekly","weekday":"monday","time":"09:00"}` | Every Monday at 09:00, initially strictly after now. Weekdays are full lowercase English names. |
-| `{"kind":"every","hours":1}` | With `LAMP_SCHEDULE_EVERY=on` only: every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
+| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
 | `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step while still inside it; after its end, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
 
 Times are exact ASCII `HH:MM` on a 24-hour clock. `9:00`, `09:0`, AM/PM strings,
@@ -1007,8 +1007,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   out, and the person heard memory forget it. `list_set` with an `asker`
   also has `hidden`: for a line with no `person`, how many items it may not
   see (with `pending_only`, of those due); 0 on a person's line. A count
-  only, never their text, time or whose. With `LAMP_REMINDERS_HIDDEN_COUNT=on`
-  (the product's `lamp-actions.service`), `list_reminders` passes a count
+  only, never their text, time or whose. `list_reminders` passes a count
   above 0 on as `hidden`, with `hidden_note` (`lamp_actions::schedule::HIDDEN`):
   never call the list all that is set, or say none are, never guess what
   they are, and say that many more belong to someone, to ask again where
@@ -1807,12 +1806,13 @@ outlives the cut-off for one too late to mean anything: Schedule drops it
 (10 min for a timer, 2 h or an earlier day for a reminder), and the attempt
 then finds the item gone.
 
-**A ring the person stopped is held (`LAMP_RING_STOP_ENDS_IT`, off).** "Stop"
+**A ring the person stopped is held (always on; its switch,
+`LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026).** "Stop"
 said over a timer's ring, the head or the button cuts the reply as talk does
 (`hand::cancel`), so its receipt drops as an abandon with audio and, under the
 rule above, it rang once more 5 s later (Seventh's P3 on #5258). The person
-heard it; a lamp told to stop that rings again isn't listening. With the
-switch on, two paths hold it, each with its own line (`held: stopped by the
+heard it; a lamp told to stop that rings again isn't listening. Two paths
+hold it, each with its own line (`held: stopped by the
 person over its ring`), never offered again in that voice:
 - **The button, the head, or a stop-words route** (`hand::cancel`): the
   coordinator marks the receipt (`Receipt::stopped_by_the_person`) with the

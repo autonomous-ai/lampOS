@@ -68,7 +68,7 @@ I can't yet keep the light on until a set time.
 
 ## reminders
 Ask out loud: "set a timer for ten minutes", "remind me to call Mom at six", or "remind me every hour to stretch". A reminder can repeat every day, every week on a day you name, or every so often, from every 15 minutes up to once a day.
-<!-- LAMP_SCHEDULE_TOOLS, LAMP_SCHEDULE_EVERY: on in the product -->
+<!-- LAMP_SCHEDULE_TOOLS: on in the product -->
 Ask "what reminders do I have?" to hear them, and ask me to cancel or snooze one.
 When one is due I look at you and say it once (`reminders`); if I couldn't say it on time, I say it's late.
 Reminders aren't in the app yet: you set them by voice.

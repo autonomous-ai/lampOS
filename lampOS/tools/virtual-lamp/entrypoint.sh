@@ -158,7 +158,7 @@ SCHEDPID=""
 if [ -x /usr/local/bin/lamp-schedule ]; then
   mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_SCHEDULE_EVERY=on exec /usr/local/bin/lamp-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
+  ( exec /usr/local/bin/lamp-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
   SCHEDPID=$!
 fi
 # Expression as lamp-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
@@ -175,7 +175,7 @@ fi
 if [ -x /usr/local/bin/lamp-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" LAMP_SCHEDULE_EVERY=on LAMP_SCHEDULE_MOVE=on LAMP_REMINDERS_HIDDEN_COUNT=on \
+  ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" LAMP_SCHEDULE_MOVE=on \
     LAMP_SHORT_DONE=on LAMP_VOLUME_KEPT=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!
@@ -197,7 +197,7 @@ if [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/lampOS/skills
   fi
   ( [ "$runsteps" != yes ] || export LAMP_SKILLS_TASKS_SOCKET=/run/lampos-tasks/skill-task.sock LAMP_SKILLS_DEV_DIR=/var/lib/lampOS/skills-dev
-    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_GUARD_WORDS_V2=on LAMP_REQUESTED_AUDIO=on \
+    LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
   SKILLSPID=$!
@@ -281,8 +281,8 @@ EOF
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
     mkdir -p -m 700 "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
     ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
-    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
-      LAMP_TASKS_KEPT_SESSION=on LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
+    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on \
+      LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
       /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
     AGENTPIDS+=($!)

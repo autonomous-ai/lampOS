@@ -3,7 +3,7 @@
 //! answer given back. The grant (`camera`), the local-only rule and the
 //! lamp's privacy are the door's, checked before anything is sent; the
 //! service's own rules (its rate, the board's heat, its model) answer in
-//! its words. Off unless `LAMP_NPU=on` in lamp-control's environment.
+//! its words.
 use crate::protocol::{Error, ErrorCode};
 use serde_json::{Map, Value, json};
 use std::{
@@ -13,8 +13,6 @@ use std::{
     time::Duration,
 };
 
-/// The switch, read by lamp-control and lamp-npu: off unless `on`.
-pub const ENVIRONMENT: &str = "LAMP_NPU";
 /// lamp-npu's socket (`lamp_npu::SOCKET`).
 pub const SOCKET: &str = "/run/lampos-npu/npu.sock";
 /// How long one pose may take: a run is tens of ms, a first load under a
@@ -22,13 +20,8 @@ pub const SOCKET: &str = "/run/lampos-npu/npu.sock";
 pub const WAIT: Duration = Duration::from_secs(5);
 /// The longest answer read: 17 keypoints and the times, under 2 KiB.
 pub const ANSWER_MOST: u64 = 8 * 1024;
-/// What a `pose` is told with the switch off.
-pub const OFF: &str = "the lamp's NPU is off on this lamp (LAMP_NPU)";
-
-/// Whether the switch is on, as `var` gives it.
-pub fn on(var: Option<&str>) -> bool {
-    var == Some("on")
-}
+/// What a `pose` is told on a lamp given no NPU socket.
+pub const OFF: &str = "this lamp has no NPU";
 
 /// Where poses are asked.
 #[derive(Clone, Debug)]

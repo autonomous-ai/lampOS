@@ -1145,3 +1145,40 @@ kit kiểm thử. Khi bật, journal ghi:
 
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
+
+## Bật hẳn: đợt 5a (11/12/2026)
+
+Quy tắc của chủ sản phẩm ngày 11/12: tính năng ra mắt ở trạng thái bật, không
+còn công tắc. Sáu công tắc sau của lamp-voice trước đây tắt trong sản phẩm, nay
+luôn bật; biến môi trường của chúng không còn được đọc, nên dòng của chúng
+trong [danh mục tiếng Anh](../switches.md) đã được xoá. Bộ kiểm tra phát hành đo
+thay đổi này (Queue #9075). Chỗ nào mã của phần khác vẫn gọi tên (danh sách
+truyền của `process`, worker thứ hai), tên được giữ cùng một hàm đọc luôn trả
+về true, và không gì đọc biến đó nữa.
+
+- **Câu nói đèn đang làm một việc với ánh sáng được kiểm tra** (trước là
+  `LAMP_ACTION_CLAIM_DOING`, #7285): cùng `LAMP_ACTION_CLAIM_CHECKED` (bật
+  trong sản phẩm), câu trả lời mà câu đầu nói đang làm một việc với ánh sáng
+  ("Warming that up.") mà không có lời gọi thì bị giữ, hỏi lại một lần rồi nói
+  là chưa làm.
+- **Câu nói đã tắt lời nhắc sức khoẻ được kiểm tra** (trước là
+  `LAMP_NUDGE_CLAIM_CHECKED`, #7878): câu nói lời nhắc đã dừng, hoãn hoặc tắt
+  chỉ đứng được khi có `wellbeing_nudges` đã chạy trong lượt; nếu không, hỏi
+  lại một lần rồi nói là chưa làm.
+- **Tiếng chuông người dùng đã dừng thì dừng hẳn** (trước là
+  `LAMP_RING_STOP_ENDS_IT`, #5258): chuông nhắc việc bị dừng bằng lời "stop",
+  chạm đầu hoặc nút, sau khi đã phát một phần, được giữ lại, không reo lại
+  sau 5 s; chuông bị cắt vì người nói chen vẫn reo lại một lần.
+- **Một lần "yes" cho việc giao** (trước là `LAMP_TASKS_ONE_YES`, #5169): khi
+  có phần tasks, giọng nói luôn truyền `--tasks-one-yes` cho worker:
+  `start_agent_task` được gọi trước khi đọc lại việc.
+- **Kỹ năng tạo ra phải khớp lời đã nghe** (trước là
+  `LAMP_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng tạo
+  bằng giọng nói không có từ nội dung nào chung với câu của người dùng và yêu
+  cầu thì được xét bằng một lời gọi ngắn; câu trả lời "không" rõ ràng sẽ từ
+  chối nó và hỏi lại người dùng.
+- **Sổ đếm trong ngày** (trước là `LAMP_VOICE_DAY_TALLY`, #7347): giọng nói và
+  worker thứ hai đếm, chỉ bằng con số, chi phí suy nghĩ, nghe và nói trong
+  ngày, ở `/var/lib/lampOS/voice/day-tally/tally.json`. Bản build để chạy
+  kiểm thử không bao giờ ghi tệp này.
+

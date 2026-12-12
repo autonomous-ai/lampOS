@@ -1,5 +1,5 @@
 //! What lamp-control tells the voice of the running apps' tools (#8386,
-//! `docs/app-tools.md`, `LAMP_APP_TOOLS`, on in the product): each running app's tools
+//! `docs/app-tools.md`): each running app's tools
 //! file, the one its manifest names in `tools`, read from the app's
 //! installed folder once a session, held to the Store's checks as
 //! `lamp_msgs::app_tools` writes them (the one source of their bounds), and
@@ -21,14 +21,6 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-/// The switch: `on` only, off unless set (lamp-voice reads the same name).
-pub const ENVIRONMENT: &str = lamp_skills::app_package::TOOLS_ENVIRONMENT;
-
-/// Whether [`ENVIRONMENT`] is `on` in this process.
-pub fn on() -> bool {
-    lamp_skills::app_package::tools_on()
-}
 
 /// The most a tools file may be, in bytes (the Store's 8 KiB).
 pub const FILE_MOST_BYTES: u64 = 8 * 1024;
@@ -173,17 +165,13 @@ impl Lister {
     /// The tools of `running` apps (name and session start), from the
     /// manifests under `apps`; `tools` is the switch. Apps with none, or
     /// with a bad file, are left out.
-    pub fn list(&mut self, apps: &Path, running: &[(String, u64)], tools: bool) -> AppTools {
+    pub fn list(&mut self, apps: &Path, running: &[(String, u64)]) -> AppTools {
         self.read.retain(|name, (since, _)| {
             running
                 .iter()
                 .any(|(running, at)| running == name && at == since)
         });
         let mut list = AppTools { apps: Vec::new() };
-        if !tools {
-            self.capped.clear();
-            return list;
-        }
         let mut capped = std::collections::BTreeSet::new();
         for (name, since) in running {
             let (_, kept) = self
@@ -213,7 +201,7 @@ impl Lister {
 
 /// An installed app's tools, or none; a bad file is said once, here.
 fn read_installed(apps: &Path, name: &str) -> Option<AppsTools> {
-    let manifest = crate::app_yes::installed_switched(apps, name, true)?;
+    let manifest = crate::app_yes::installed(apps, name)?;
     let path = manifest.tools.as_deref()?;
     match read(
         &apps.join(name).join("current"),
@@ -255,7 +243,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
             loop {
                 let now = Instant::now();
                 let (running, apps_dir) = shared.running_since();
-                let mut list = lister.list(&apps_dir, &running, true);
+                let mut list = lister.list(&apps_dir, &running);
                 // Each app's listened phrases, so the voice offers none of
                 // its tools in a line told to it as a phrase (#8386).
                 for app in &mut list.apps {
@@ -423,13 +411,13 @@ mod tests {
             running.push((name, n as u64 + 1));
         }
         let mut lister = Lister::default();
-        let list = lister.list(&base, &running, true);
+        let list = lister.list(&base, &running);
         assert_eq!(list.apps.len(), AppTools::MAX_APPS);
         assert!(lister.capped.contains("app-8"));
         assert_eq!(list.check(), Ok(()));
         // One fewer running: none is left out, and the mark goes.
         running.pop();
-        assert_eq!(lister.list(&base, &running, true).apps.len(), 8);
+        assert_eq!(lister.list(&base, &running).apps.len(), 8);
         assert!(lister.capped.is_empty());
     }
 
@@ -534,42 +522,21 @@ mod tests {
         );
         let mut lister = Lister::default();
         let running = vec![("gym-coach".to_owned(), 7)];
-        let list = lister.list(&apps, &running, true);
+        let list = lister.list(&apps, &running);
         assert_eq!(list.apps.len(), 1);
         assert_eq!(list.apps[0].since_ms, 7);
         // Broken mid-session: the session's read stands.
         let file = apps.join("gym-coach/current/tools.json");
         std::fs::write(&file, b"{}").unwrap();
-        assert_eq!(lister.list(&apps, &running, true), list);
+        assert_eq!(lister.list(&apps, &running), list);
         // A new session reads again: bad, so the app has none and still runs.
         let again = vec![("gym-coach".to_owned(), 8)];
-        assert!(lister.list(&apps, &again, true).apps.is_empty());
+        assert!(lister.list(&apps, &again).apps.is_empty());
         // An app not running is never told.
-        assert!(lister.list(&apps, &[], true).apps.is_empty());
+        assert!(lister.list(&apps, &[]).apps.is_empty());
         // No `tools` in the manifest: none.
         let plain = installed("plain", None, None);
-        assert!(lister.list(&plain, &running, true).apps.is_empty());
-    }
-
-    #[test]
-    fn with_the_switch_off_nothing_is_listed_and_a_tools_manifest_is_no_apps() {
-        let apps = installed(
-            "off",
-            Some("tools.json"),
-            Some(coach_file().to_string().as_bytes()),
-        );
-        let running = vec![("gym-coach".to_owned(), 7)];
-        assert!(
-            Lister::default()
-                .list(&apps, &running, false)
-                .apps
-                .is_empty()
-        );
-        assert!(crate::app_yes::installed_switched(&apps, "gym-coach", false).is_none());
-        assert!(crate::app_yes::installed_switched(&apps, "gym-coach", true).is_some());
-        // A manifest without `tools` reads the same either way.
-        let plain = installed("off-plain", None, None);
-        assert!(crate::app_yes::installed_switched(&plain, "gym-coach", false).is_some());
+        assert!(lister.list(&plain, &running).apps.is_empty());
     }
 
     #[test]

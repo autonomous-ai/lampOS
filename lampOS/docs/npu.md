@@ -676,7 +676,7 @@ and `pose.refused`. None of them holds anything of a person.
 adds `SupplementaryGroups=video`, so `lampos` opens it. An update reloads
 udev's rules but triggers nothing, so the rule applies from the next boot.
 **Not yet run as the product unit**: the lamp-0c89 runs were as the normal
-user, from a temporary folder. It sets `LAMP_NPU=on`, as `lamp-control.service` does (the first
+user, from a temporary folder. It sets `LAMP_NPU=on`, as `lamp-npu.service` does (the first
 builder's DEFAULT-ON of 20 Nov, on the coach set's ROW), and the Store's
 host, `--models-url https://cdn.autonomous.ai/production/skills-store/npu-models`
 on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is

@@ -2871,34 +2871,23 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
 /// four that load it (lamp-skills, its manage helper, lamp-cloud's skills
 /// page and lamp-control's token), and lamp-tasks for an agent make's own
 /// `lamp-skills pack` check (#7245), so such a skill is never refused at
-/// install, not loaded or listed as not loaded; and a skill's task made
-/// sure of (`LAMP_SKILL_TASK_SURE`, #7239) in lamp-skills
-/// alone. A `cannot:` made a task for the lamp's agent
+/// install, not loaded or listed as not loaded. A `cannot:` made a task for the lamp's agent
 /// (`LAMP_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
 #[test]
-fn the_product_turns_the_skill_flows_two_switches_on_where_they_are_read() {
-    let switches: [(&str, &[&str]); 2] = [
-        (
-            lamp_voice::made_skill::ASKS_ENVIRONMENT,
-            &[
-                "lamp-voice.service",
-                "lamp-skills.service",
-                "lamp-skills-manage@.service",
-                "lamp-cloud.service",
-                "lamp-control.service",
-                // #7245: an agent make's own lamp-skills pack check.
-                "lamp-tasks.service",
-            ],
-        ),
-        (
-            lamp_skills::task_sure::ENVIRONMENT,
-            &["lamp-skills.service"],
-        ),
-    ];
-    assert_eq!(
-        switches.map(|(name, _)| name),
-        ["LAMP_MADE_SKILL_ASKS", "LAMP_SKILL_TASK_SURE"]
-    );
+fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
+    let switches: [(&str, &[&str]); 1] = [(
+        lamp_voice::made_skill::ASKS_ENVIRONMENT,
+        &[
+            "lamp-voice.service",
+            "lamp-skills.service",
+            "lamp-skills-manage@.service",
+            "lamp-cloud.service",
+            "lamp-control.service",
+            // #7245: an agent make's own lamp-skills pack check.
+            "lamp-tasks.service",
+        ],
+    )];
+    assert_eq!(switches.map(|(name, _)| name), ["LAMP_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
@@ -3351,8 +3340,7 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
 /// loader reads these switches from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
-/// lamp-written limits left out (`shed_made_manners`) and a skill's
-/// `[present]` values. Each is set `on` once in both units, and so is the
+/// lamp-written limits left out (`shed_made_manners`). Each is set `on` once in both units, and so is the
 /// network grant (`LAMP_TASK_NET`, read by `grants_of` too, #7200).
 #[test]
 fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
@@ -3362,7 +3350,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
         lamp_skills::service_write::ENVIRONMENT,
         lamp_voice::made_skill::LOOSE_ENVIRONMENT,
         lamp_voice::upload_agent::ENVIRONMENT,
-        lamp_skills::PRESENT_ENVIRONMENT,
         lamp_voice::made_skill::ASKS_ENVIRONMENT,
     ];
     assert_eq!(
@@ -3373,7 +3360,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
             "LAMP_SKILL_WRITES",
             "LAMP_MADE_SKILL_LOOSE",
             "LAMP_UPLOAD_TO_AGENT",
-            "LAMP_NUDGES_PRESENT",
             "LAMP_MADE_SKILL_ASKS",
         ]
     );
@@ -3478,12 +3464,12 @@ fn the_product_lets_a_skills_task_reach_the_public_web() {
 
 /// A skill the owner asks for by voice at night is told within its run
 /// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
-/// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in the two units whose part
-/// reads it (lamp-skills' told answer, lamp-voice's second route and say
-/// service), each beside the skill task switch it rides on, and in no other.
+/// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in lamp-voice (its second
+/// route and say service; lamp-skills' told answer is always on), beside the
+/// skill task switch it rides on, and in no other.
 #[test]
 fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
-    let readers = ["lamp-skills.service", "lamp-voice.service"];
+    let readers = ["lamp-voice.service"];
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
         let wanted = usize::from(readers.contains(unit));
@@ -3668,30 +3654,6 @@ fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
         service.contains(&"Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on"),
         "the voice lacks LAMP_CUT_IN_WORDLESS_RESUMES"
     );
-}
-
-/// The wellbeing nudges at a present spacing and Comfort break
-/// (`LAMP_NUDGES_PRESENT`, #5207): water after 30 minutes and each 30 after,
-/// Comfort break on, after 60 (the owner, 27 Nov). Each process that loads the
-/// skills folder reads it, so all three units set it together; set only in
-/// `lamp-skills`, Comfort break would speak while the app lists it off.
-#[test]
-fn the_product_loads_the_skills_present_values_in_all_three_units() {
-    for name in [
-        "lamp-skills.service",
-        "lamp-skills-manage@.service",
-        "lamp-cloud.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=LAMP_NUDGES_PRESENT=on"),
-            "{name} lacks LAMP_NUDGES_PRESENT"
-        );
-    }
 }
 
 /// A skill asked about by voice is answered from the lamp's own records
@@ -5293,7 +5255,8 @@ fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     let folder = lamp.on("/var/lib/lampOS/skills/comfort-break");
     let toml = folder.join("skill.toml");
     let shipped = fs::read_to_string(&toml).unwrap();
-    assert!(!lamp_skills::load(&folder).unwrap().enabled);
+    // Off by its own file; on a lamp its `[present]` turns it on (#5207).
+    assert!(!lamp_skills::load_with(&folder, false).unwrap().enabled);
     fs::write(&toml, shipped.replace("enabled = false", "enabled = true")).unwrap();
 
     lamp.install().unwrap();
@@ -5367,8 +5330,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Inventory includes the disabled core and its grants; only live skills
-    // contribute functions. The thirty-two live skills (with Bedtime and
+    // Only live skills contribute functions. The thirty-three live skills
+    // (Comfort break among them, by its [present], #5207; with Bedtime and
     // Morning, which declares none, since #5753) (with music sway since
     // #5770 and watch you leave since #2834, Head pat and its wiggle, which declare
     // none, and Sit back and Posture, which share wellbeing_nudges) offer Dance,
@@ -5403,7 +5366,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = lamp_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 32);
+    assert_eq!(live.len(), 33);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 9 above are all a session is told.
@@ -5477,13 +5440,12 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         );
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
-    // Night sleep is a skill (#940): Skills' routines and Expression's rest
-    // requests are on, each in its own unit only; Bedtime and Morning's
+    // Night sleep is a skill (#940): Expression's rest requests are on, in
+    // its own unit only; Bedtime and Morning's
     // night caps are on in Actions, Skills and the voice (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             for (switch, owner) in [
-                ("LAMP_SKILL_ROUTINES", "lamp-skills.service"),
                 ("LAMP_REST_REQUESTS", "lamp-expression.service"),
                 ("LAMP_OUTPUT_CAPS", "lamp-actions.service"),
             ] {
@@ -5500,19 +5462,15 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             }
         }
     }
-    for (owner, switch) in [
-        ("lamp-skills.service", "LAMP_SKILL_ROUTINES"),
-        ("lamp-expression.service", "LAMP_REST_REQUESTS"),
-    ] {
-        let (_, text) = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == owner)
-            .unwrap();
-        assert!(
-            section(text, "Service").contains(&format!("Environment={switch}=on").as_str()),
-            "{owner}"
-        );
-    }
+    let (owner, switch) = ("lamp-expression.service", "LAMP_REST_REQUESTS");
+    let (_, text) = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == owner)
+        .unwrap();
+    assert!(
+        section(text, "Service").contains(&format!("Environment={switch}=on").as_str()),
+        "{owner}"
+    );
     // Health and crash reports are on in Cloud, which sends them only after
     // the person's yes, and in the voice, which can only stop them (#2862).
     // No other product unit sets the switch.
@@ -10649,14 +10607,13 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
 }
 
 /// An installed app's tools are on in the product (#8386's switch-on,
-/// #8406): `LAMP_APP_TOOLS=on` once in each of the two units that still
-/// read it, `lamp-control` (says each running app's tools on `apps/tools`
-/// and sends `app.call` to its socket) and the apps helper's
-/// `lamp-apps-manage@` (its package reader takes a manifest's `tools`), and
-/// in no other product unit: the voice offers the tools to the model and
-/// sends their calls always (its switch removed, 11 Dec). In lamp-control
-/// alone, an app naming `tools` would be refused at install. lamp-control
-/// and the helper read it only beside `LAMP_STORE_APPS`.
+/// #8406): `LAMP_APP_TOOLS=on` once in each of the two units whose package
+/// reader takes a manifest's `tools`, the apps helper's `lamp-apps-manage@`
+/// and `lamp-control` (a pushed app), and in no other product unit: the
+/// voice and lamp-control offer and send an app's tools always (their
+/// switches removed, 11 Dec). In lamp-control alone, an app naming `tools`
+/// would be refused at install. The helper reads it only beside
+/// `LAMP_STORE_APPS`.
 #[test]
 fn the_product_offers_an_apps_tools_in_its_two_units() {
     let name = lamp_voice::app_tools::ENVIRONMENT;
@@ -10672,7 +10629,7 @@ fn the_product_offers_an_apps_tools_in_its_two_units() {
             .count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
         assert_eq!(mentioned, on, "{unit}: {name}");
-        if on == 1 {
+        if *unit == "lamp-apps-manage@.service" {
             assert!(
                 service.contains(&"Environment=LAMP_STORE_APPS=on"),
                 "{unit} lacks LAMP_STORE_APPS"

@@ -2023,9 +2023,8 @@ fn told_ran(settings: &Settings, skills: &[Tool], call: &ToolCall, told: &mut Va
 }
 
 /// Each skill's `when` line, by its tool, from the first skills folder
-/// whose tools file gives one (`when`, `lamp_skills::tools_file` with
-/// `LAMP_USE_SKILL_SUMMARY=on` on lamp-skills, #6218): empty from an older
-/// file, or with the switch off.
+/// whose tools file gives one (`when`, `lamp_skills::tools_file`,
+/// #6218): empty from an older file.
 pub fn skill_whens(settings: &Settings) -> std::collections::BTreeMap<String, String> {
     let mut whens = std::collections::BTreeMap::new();
     for file in tools_files(settings) {
@@ -7294,7 +7293,7 @@ mod tests {
     }
 
     /// #6218: a skill whose tools file gives it a `when` line
-    /// (`LAMP_USE_SKILL_SUMMARY` on lamp-skills) is told that line in the
+    /// is told that line in the
     /// instruction, its choice and yes-or-no still named, and its whole
     /// words come with its call's answer, after the note that it ran. A
     /// skill with none is told and answered as before; no `when` at all

@@ -45,7 +45,7 @@
 //!   knows came in at 18:10". The file is read as the text goes, never as
 //!   the face is seen, so a yes taken back before then names nobody. Only
 //!   the eyes' known file gives a name, so a voice alone never does.
-//! - **Arrivals by sound** (#2562, with [`SOUNDS_ENVIRONMENT`] on and
+//! - **Arrivals by sound** (#2562, with
 //!   [`SOUNDS`] in the skill's permissions). A door or footsteps on the
 //!   ears' room sound classes is someone come in only when a face or speech
 //!   follows within [`FOLLOWED_WITHIN_US`]: the visit then begins at the
@@ -93,8 +93,7 @@ pub const ON: &str = "on";
 pub const OFF: &str = "off";
 
 /// The ears' room sound classes (#2562): a door, footsteps and speech, read
-/// by a watch whose `[permissions]` topics name it, and only with
-/// [`SOUNDS_ENVIRONMENT`] on.
+/// by a watch whose `[permissions]` topics name it.
 pub const SOUNDS: &str = "ears/classes";
 /// The voice's state, read by a watch whose `[permissions]` topics name it
 /// beside [`SOUNDS`] (#2562): the ears score a window the lamp didn't speak
@@ -1204,8 +1203,7 @@ pub struct Watches {
     each: BTreeMap<String, Entry>,
     /// When the newest thing was heard at the lamp, and what.
     heard: Option<(u64, String)>,
-    /// Arrivals by sound are taken ([`SOUNDS_ENVIRONMENT`], #2562): off
-    /// unless the program says so.
+    /// Arrivals by sound are taken (#2562): off unless the program says so.
     pub sounds: bool,
     /// The privacy switch was last seen closed: no watch goes on.
     closed: bool,

@@ -1741,9 +1741,8 @@ fn a_store_from_before_setters_loads_with_every_item_no_persons_and_keeps_the_se
     assert_eq!(refused.code, "bad_request");
 }
 
-/// `LAMP_SCHEDULE_EVERY` (the first builder's yes on #4710, 2 Nov 17:4x):
-/// off, a reminder every so many minutes is refused as a kind this build
-/// doesn't take; on, it is kept, its occurrences come one step apart, and
+/// A reminder every so many minutes (the first builder's yes on #4710,
+/// 2 Nov 17:4x) is kept, its occurrences come one step apart, and
 /// "stop reminding me" (a cancel) ends the whole series.
 #[test]
 fn every_is_refused_with_its_switch_off_and_cancelled_whole_with_it_on() {

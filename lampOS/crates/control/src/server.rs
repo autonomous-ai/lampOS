@@ -57,11 +57,9 @@ pub const FRAME_MAX: usize = 64 * 1024;
 pub const POSE_FRAME_MAX: usize = 256 * 1024;
 
 /// The largest frame a door's WebSocket reads: [`POSE_FRAME_MAX`] on a
-/// door that takes a `pose` while poses are on (`LAMP_NPU=on`), else
-/// [`FRAME_MAX`]: with the switch off every door stays at 64 KiB
-/// (Fourteen's P3 on #7972).
-pub fn transport_max(takes_pose: bool, poses_on: bool) -> usize {
-    if takes_pose && poses_on {
+/// door that takes a `pose`, else [`FRAME_MAX`] (Fourteen's P3 on #7972).
+pub fn transport_max(takes_pose: bool) -> usize {
+    if takes_pose {
         POSE_FRAME_MAX
     } else {
         FRAME_MAX
@@ -296,10 +294,8 @@ pub struct Shared {
     /// [`crate::app_triggers`]): none until the bus side is started.
     took_sink: Mutex<Option<TookSink>>,
     /// Told when an app's tool call ends (`apps/called`,
-    /// [`crate::app_calls`]): none unless `LAMP_APP_TOOLS` is on.
+    /// [`crate::app_calls`]): none until the bus side starts.
     called_sink: Mutex<Option<CalledSink>>,
-    /// Whether apps are on, as the app socket reads it.
-    apps_on: Mutex<fn() -> bool>,
     /// Whether `apps.remember` is on (`LAMP_APP_REMEMBER`), as the app
     /// socket reads it.
     remember_on: Mutex<fn() -> bool>,
@@ -325,12 +321,6 @@ pub struct Shared {
     /// Whether computers beyond the lamp's own network may connect
     /// (`--remote on`): off unless given.
     remote: std::sync::atomic::AtomicBool,
-    /// Whether a new pairing glows once on the ring (`LAMP_CONTROL_PAIR_CUE`):
-    /// off unless the owner's unit sets it.
-    pair_cue: std::sync::atomic::AtomicBool,
-    /// Whether `pose` is on (`LAMP_NPU=on`): off, no door reads a frame
-    /// over [`FRAME_MAX`].
-    poses: std::sync::atomic::AtomicBool,
     /// Whether a cue is being shown right now: the one slot a cue takes, so a
     /// second pairing while one runs drops its cue and never queues it.
     cue_busy: std::sync::atomic::AtomicBool,
@@ -623,7 +613,6 @@ impl Shared {
             apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
             took_sink: Mutex::new(None),
             called_sink: Mutex::new(None),
-            apps_on: Mutex::new(crate::app_yes::on),
             remember_on: Mutex::new(crate::app_remember::on),
             remember_sink: Mutex::new(None),
             context_sink: Mutex::new(None),
@@ -635,8 +624,6 @@ impl Shared {
             changes: Mutex::new(None),
             app_changes: Mutex::new(None),
             remote: std::sync::atomic::AtomicBool::new(false),
-            pair_cue: std::sync::atomic::AtomicBool::new(false),
-            poses: std::sync::atomic::AtomicBool::new(false),
             cue_busy: std::sync::atomic::AtomicBool::new(false),
             listening: std::sync::atomic::AtomicBool::new(false),
             close_reasons: Mutex::new(HashMap::new()),
@@ -651,26 +638,11 @@ impl Shared {
         self.remote.store(remote, Ordering::Relaxed);
     }
 
-    /// Lets a new pairing glow once on the ring (`LAMP_CONTROL_PAIR_CUE=on`).
-    pub fn set_pair_cue(&self, on: bool) {
-        self.pair_cue.store(on, Ordering::Relaxed);
-    }
-
-    /// Lets the local and app doors read a `pose`'s larger frame
-    /// (`LAMP_NPU=on`); off, every door reads [`FRAME_MAX`] at most.
-    pub fn set_poses(&self, on: bool) {
-        self.poses.store(on, Ordering::Relaxed);
-    }
-
-    fn poses(&self) -> bool {
-        self.poses.load(Ordering::Relaxed)
-    }
-
     /// Shows the pairing cue, off the connection's task: never waited for, so a
     /// pairing's reply and the next frame never depend on the ring. One cue
     /// at a time: a pairing that comes while one is shown drops its own.
     fn show_pair_cue(self: &Arc<Self>) {
-        if !self.pair_cue.load(Ordering::Relaxed) || self.cue_busy.swap(true, Ordering::AcqRel) {
+        if self.cue_busy.swap(true, Ordering::AcqRel) {
             return;
         }
         let shared = Arc::clone(self);
@@ -1052,7 +1024,6 @@ impl Shared {
                 apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
                 took_sink: Mutex::new(None),
                 called_sink: Mutex::new(None),
-                apps_on: Mutex::new(crate::app_yes::on),
                 remember_on: Mutex::new(crate::app_remember::on),
                 remember_sink: Mutex::new(None),
                 context_sink: Mutex::new(None),
@@ -1064,8 +1035,6 @@ impl Shared {
                 changes: Mutex::new(None),
                 app_changes: Mutex::new(None),
                 remote: std::sync::atomic::AtomicBool::new(false),
-                pair_cue: std::sync::atomic::AtomicBool::new(false),
-                poses: std::sync::atomic::AtomicBool::new(false),
                 cue_busy: std::sync::atomic::AtomicBool::new(false),
                 listening: std::sync::atomic::AtomicBool::new(false),
                 close_reasons: Mutex::new(HashMap::new()),
@@ -1433,9 +1402,6 @@ impl Shared {
     /// when apps are on, the app is running and the manifest's triggers
     /// include exactly these words. True when it was offered.
     pub fn offer_trigger(&self, said: &lamp_msgs::AppTrigger) -> bool {
-        if !(*self.apps_on.lock().expect("apps_on"))() {
-            return false;
-        }
         // The voice's own contract: the phrase is the manifest's trigger
         // words, never the line around them.
         if said.phrase != said.trigger {
@@ -1470,11 +1436,8 @@ impl Shared {
 
     /// A finished turn's record (`voice/turn_record`, #8726) is told, as
     /// `turns.finished`, to every running app whose manifest holds `turns`,
-    /// and to no other. Nothing is told with the apps off. How many were told.
+    /// and to no other. How many were told.
     pub fn offer_turn(&self, record: &lamp_msgs::doctor::TurnRecord) -> usize {
-        if !(*self.apps_on.lock().expect("apps_on"))() {
-            return 0;
-        }
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         let running = self.apps.lock().expect("apps").1.running();
         let event = crate::app_turns::turn_event(record);
@@ -1549,9 +1512,7 @@ impl Shared {
         listed: bool,
         now: std::time::Instant,
     ) -> Result<(), &'static str> {
-        let begun = if !(*self.apps_on.lock().expect("apps_on"))() {
-            Err("not running")
-        } else {
+        let begun = {
             let mut apps = self.apps.lock().expect("apps");
             if !apps.1.is_running(&call.app) {
                 Err("not running")
@@ -1733,7 +1694,6 @@ impl Shared {
     /// The gates an `apps.remember` from `app` is judged by now.
     fn remember_gates(&self, app: &crate::app_socket::AppPeer) -> crate::app_remember::Gates {
         crate::app_remember::Gates {
-            apps: (*self.apps_on.lock().expect("apps_on"))(),
             on: (*self.remember_on.lock().expect("remember_on"))(),
             granted: app.remember,
             private: self.is_private(),
@@ -2091,7 +2051,7 @@ pub fn is_local_peer(
 
 /// The door's own clock, every [`LEASE_TICK`]: the journal's tick and the
 /// leases that lapsed, told. Started by [`serve`], or by `serve` with only
-/// the skills' runs (no door, `LAMP_SKILL_TASKS=on`), where a run's leases
+/// the skills' runs (no door), where a run's leases
 /// lapse the same way.
 pub fn keep_ticking(ticking: Arc<Shared>) {
     tokio::spawn(async move {
@@ -2145,8 +2105,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
             let opened = tokio::time::timeout(within, async {
                 let stream = tls.accept(stream).await.ok()?;
                 // The remote door never takes a pose (local only): 64 KiB;
-                // nor any door with poses off.
-                let most = transport_max(!remote, shared.poses());
+                let most = transport_max(!remote);
                 let config = WebSocketConfig::default()
                     .max_message_size(Some(most))
                     .max_frame_size(Some(most));
@@ -2308,35 +2267,25 @@ pub async fn serve_run(
 /// The app socket (`crate::app_socket`): the same WebSocket protocol on a unix
 /// socket with no TLS, for the apps installed on this lamp. The kernel names
 /// the peer (`SO_PEERCRED`), and its cgroup the app; a peer in no app's unit,
-/// an app not installed or with a manifest that does not load, or any
-/// connection while apps are off, is closed before a byte is read and said in
+/// or an app not installed or with a manifest that does not load, is closed before a byte is read and said in
 /// the journal.
 pub async fn serve_app(
     listener: tokio::net::UnixListener,
     apps: std::path::PathBuf,
     shared: Arc<Shared>,
 ) {
-    serve_app_as(
-        listener,
-        apps,
-        shared,
-        crate::app_socket::app_of,
-        crate::app_yes::on,
-    )
-    .await;
+    serve_app_as(listener, apps, shared, crate::app_socket::app_of).await;
 }
 
-/// [`serve_app`] with who the peer is and whether apps are on given, so a
-/// test can name an app without a cgroup.
+/// [`serve_app`] with who the peer is given, so a test can name an app
+/// without a cgroup.
 pub async fn serve_app_as(
     listener: tokio::net::UnixListener,
     apps: std::path::PathBuf,
     shared: Arc<Shared>,
     who: fn(Option<i32>, u32) -> Option<(String, bool)>,
-    on: fn() -> bool,
 ) {
     *shared.apps_dir.lock().expect("apps_dir") = apps.clone();
-    *shared.apps_on.lock().expect("apps_on") = on;
     let held = Arc::new(Mutex::new(HashMap::<String, usize>::new()));
     loop {
         let (stream, _) = match listener.accept().await {
@@ -2349,14 +2298,6 @@ pub async fn serve_app_as(
         let cred = stream.peer_cred().ok();
         let pid = cred.as_ref().and_then(|cred| cred.pid());
         let uid = cred.as_ref().map_or(u32::MAX, |cred| cred.uid());
-        if !on() {
-            eprintln!(
-                "lamp-control: app socket: refused pid {}: {}",
-                pid.unwrap_or(-1),
-                crate::app_socket::OFF
-            );
-            continue;
-        }
         let Some((name, net_unit)) = who(pid, uid) else {
             eprintln!(
                 "lamp-control: app socket: refused pid {}: in no app's unit",
@@ -2392,8 +2333,8 @@ pub async fn serve_app_as(
         let (shared, held) = (shared.clone(), held.clone());
         tokio::spawn(async move {
             let within = shared.limits.lock().expect("limits").handshake;
-            // An app on the lamp may ask a pose, when poses are on.
-            let most = transport_max(true, shared.poses());
+            // An app on the lamp may ask a pose.
+            let most = transport_max(true);
             let config = WebSocketConfig::default()
                 .max_message_size(Some(most))
                 .max_frame_size(Some(most));
@@ -2477,7 +2418,7 @@ async fn connection<S>(
     // The doors that take a pose's larger frame: the lamp's own network's,
     // and an app's on the lamp; never the remote door, the local agent's or
     // a run's.
-    let takes_pose = !remote && local.is_none() && !run && shared.poses();
+    let takes_pose = !remote && local.is_none() && !run;
     shared.open.lock().expect("open").insert(
         id,
         Open {
@@ -2667,7 +2608,6 @@ async fn connection<S>(
                                 &place,
                                 &name,
                                 &frame,
-                                (*shared.apps_on.lock().expect("apps_on"))(),
                                 std::time::Instant::now(),
                             )
                             .unwrap_or_else(|| {
@@ -3061,12 +3001,8 @@ fn forget_app_op(
     shared: &Shared,
     name: &str,
     peer: crate::app_yes::Peer,
-    on: bool,
     state: Option<&std::path::Path>,
 ) -> Value {
-    if !on {
-        return json!({"refused": crate::app_yes::OFF});
-    }
     // The helper's, or its boot start's finishing a cut remove: nothing else.
     if !matches!(
         peer,
@@ -3151,7 +3087,6 @@ fn admin_answer(
         folder.as_deref(),
         &asked,
         from_the_voice,
-        crate::task_yes::on(),
         wall_ms(),
     ) {
         return answer;
@@ -3159,7 +3094,7 @@ fn admin_answer(
     // A removed app's kept settings, panel and notes go: the apps helper's
     // alone, behind the switch (the first builder's P3 on #7714).
     if let Some(name) = asked.get(crate::app_yes::FORGET).and_then(Value::as_str) {
-        return forget_app_op(shared, name, peer, crate::app_yes::on(), folder.as_deref());
+        return forget_app_op(shared, name, peer, folder.as_deref());
     }
     // The owner's yes to an app, and what lamp-cloud reads of apps (#7415).
     {
@@ -3170,15 +3105,9 @@ fn admin_answer(
             apps: &apps_dir,
             state: folder.as_deref(),
         };
-        if let Some(answer) = crate::app_yes::answer(
-            yeses,
-            live,
-            &place,
-            &asked,
-            peer,
-            crate::app_yes::on(),
-            std::time::Instant::now(),
-        ) {
+        if let Some(answer) =
+            crate::app_yes::answer(yeses, live, &place, &asked, peer, std::time::Instant::now())
+        {
             // The owner changed settings: the app is told at once, whole map.
             if let (Some(name), Some(changed)) = (
                 asked
@@ -3625,8 +3554,8 @@ mod tests {
     /// at most (Heron's P2 on #7972).
     #[test]
     fn only_a_pose_after_hello_on_a_local_door_passes_64_kib() {
-        assert_eq!(transport_max(false, true), 64 * 1024);
-        assert_eq!(transport_max(true, true), 256 * 1024);
+        assert_eq!(transport_max(false), 64 * 1024);
+        assert_eq!(transport_max(true), 256 * 1024);
         let pose = json!({"id": 1, "op": "pose", "jpeg": "A".repeat(100 * 1024)}).to_string();
         let other =
             json!({"id": 1, "op": "notes.set", "key": "k", "value": "A".repeat(100 * 1024)})
@@ -3716,7 +3645,6 @@ mod tests {
     #[test]
     fn a_call_goes_to_a_running_app_and_each_end_is_told_to_the_voice_once() {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        *shared.apps_on.lock().unwrap() = || true;
         let told = Arc::new(Mutex::new(Vec::<lamp_msgs::AppCalled>::new()));
         let into = told.clone();
         shared.set_called_sink(Arc::new(move |called: &lamp_msgs::AppCalled| {
@@ -3790,14 +3718,7 @@ mod tests {
         let frame = json!({"id": 7, "op": "app.answer", "call": "app-1-2-5", "result": {"ok": 1}});
         let reply = {
             let mut apps = shared.apps.lock().unwrap();
-            crate::app_calls::answer_op(
-                &mut apps.1,
-                "gym-coach",
-                frame.as_object().unwrap(),
-                7,
-                true,
-                t1,
-            )
+            crate::app_calls::answer_op(&mut apps.1, "gym-coach", frame.as_object().unwrap(), 7, t1)
         };
         assert_eq!(reply["taken"], true);
         shared.sweep_calls(t1);
@@ -3823,7 +3744,6 @@ mod tests {
     #[test]
     fn a_call_timed_out_by_a_late_answer_is_still_told_to_its_app() {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        *shared.apps_on.lock().unwrap() = || true;
         let told = Arc::new(Mutex::new(Vec::<lamp_msgs::AppCalled>::new()));
         let into = told.clone();
         shared.set_called_sink(Arc::new(move |called: &lamp_msgs::AppCalled| {
@@ -3867,7 +3787,6 @@ mod tests {
                     "gym-coach",
                     frame.as_object().unwrap(),
                     7,
-                    true,
                     past,
                 );
                 assert_eq!(reply["taken"], false);
@@ -3920,7 +3839,6 @@ mod tests {
         }
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir.clone();
-        *shared.apps_on.lock().unwrap() = || true;
         let mut inboxes = Vec::new();
         for (id, name) in [(9, "doctor"), (10, "plain")] {
             let (outbox, inbox) = mpsc::unbounded_channel();
@@ -3992,9 +3910,6 @@ mod tests {
                 "{key}"
             );
         }
-        // Apps off: nobody is told.
-        *shared.apps_on.lock().unwrap() = || false;
-        assert_eq!(shared.offer_turn(&record), 0);
         let _ = std::fs::remove_dir_all(&apps_dir);
     }
 
@@ -4016,7 +3931,6 @@ mod tests {
         std::fs::write(dir.join("lamp-skill.json"), manifest.to_string()).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir.clone();
-        *shared.apps_on.lock().unwrap() = || true;
         let (outbox, mut app_inbox) = mpsc::unbounded_channel();
         let (frames, _) = mpsc::channel(FRAMES_QUEUED);
         let (body_state, _) = watch::channel(None);
@@ -4070,7 +3984,6 @@ mod tests {
                 &place,
                 "demo",
                 frame.as_object().unwrap(),
-                true,
                 t0 + std::time::Duration::from_secs(at),
             )
             .unwrap();
@@ -4099,7 +4012,6 @@ mod tests {
                     &place,
                     "demo",
                     frame.as_object().unwrap(),
-                    true,
                     t0 + std::time::Duration::from_secs(at),
                 )
                 .unwrap();
@@ -4154,11 +4066,7 @@ mod tests {
             assert!(!apps.1.took_by_say("demo", late), "after the hold");
             assert!(apps.1.drain_took().is_empty());
         }
-        // Apps off: nothing offered.
-        *shared.apps_on.lock().unwrap() = || false;
-        assert!(!shared.offer_trigger(&said("demo", "start english practice", 10)));
         // The app's last socket closing takes what was offered with it.
-        *shared.apps_on.lock().unwrap() = || true;
         assert!(shared.offer_trigger(&said("demo", "start english practice", 11)));
         shared.apps.lock().unwrap().1.connection("demo", false);
         assert!(shared.running_triggers().apps.is_empty());
@@ -4185,7 +4093,6 @@ mod tests {
         std::fs::write(dir.join("lamp-skill.json"), manifest.to_string()).unwrap();
         let (shared, _lines, mut inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir;
-        *shared.apps_on.lock().unwrap() = || true;
         assert!(shared.running_triggers().apps.is_empty());
         let said = lamp_msgs::AppTrigger {
             turn: 1,
@@ -4225,7 +4132,6 @@ mod tests {
         let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir;
-        *shared.apps_on.lock().unwrap() = || true;
         let (outbox, mut app_inbox) = mpsc::unbounded_channel();
         let (frames, _) = mpsc::channel(FRAMES_QUEUED);
         let (body_state, _) = watch::channel(None);
@@ -4478,19 +4384,17 @@ mod tests {
             apps.1.set_panel("demo", "T", &[], at).unwrap();
             apps.1.set_panel("other", "T", &[], at).unwrap();
         }
-        let op = |peer, on, name: &str| forget_app_op(&shared, name, peer, on, Some(&state));
-        // Off, or anyone but the helper, or a bad name: refused, nothing closed.
-        let off = op(crate::app_yes::Peer::Helper, false, "demo");
-        assert_eq!(off["refused"], crate::app_yes::OFF);
+        let op = |peer, name: &str| forget_app_op(&shared, name, peer, Some(&state));
+        // Anyone but the helper, or a bad name: refused, nothing closed.
         for peer in [
             crate::app_yes::Peer::Cloud,
             crate::app_yes::Peer::Voice,
             crate::app_yes::Peer::Other,
         ] {
-            let refused = op(peer, true, "demo");
+            let refused = op(peer, "demo");
             assert_eq!(refused["refused"], "not the apps helper", "{peer:?}");
         }
-        let bad = op(crate::app_yes::Peer::Helper, true, "../x");
+        let bad = op(crate::app_yes::Peer::Helper, "../x");
         assert!(bad["refused"].as_str().unwrap().contains("name"), "{bad}");
         assert!(shared.open.lock().unwrap().contains_key(&7));
         assert!(shared.close_reasons.lock().unwrap().is_empty());
@@ -4500,10 +4404,10 @@ mod tests {
         assert!(kept.contains("demo"), "{kept}");
         // The helper's: its connection closed, with the reason.
         // The boot start finishing a cut remove may send it too.
-        let resumed = op(crate::app_yes::Peer::Resume, true, "demo");
+        let resumed = op(crate::app_yes::Peer::Resume, "demo");
         assert_eq!(resumed, json!({"ok": true}));
         connect(7);
-        let done = op(crate::app_yes::Peer::Helper, true, "demo");
+        let done = op(crate::app_yes::Peer::Helper, "demo");
         assert_eq!(done, json!({"ok": true}));
         assert!(!shared.open.lock().unwrap().contains_key(&7));
         assert_eq!(
@@ -4646,7 +4550,6 @@ mod tests {
     #[test]
     fn an_apps_fact_is_judged_by_the_switch_the_grant_and_privacy() {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        *shared.apps_on.lock().unwrap() = || true;
         shared.set_remember_on(|| true);
         let mut coach = crate::app_socket::AppPeer {
             name: "gym-coach".into(),
@@ -4659,7 +4562,7 @@ mod tests {
             doctor: Default::default(),
         };
         let gates = shared.remember_gates(&coach);
-        assert!(gates.apps && gates.on && gates.granted && gates.private);
+        assert!(gates.on && gates.granted && gates.private);
         let private = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let reads = private.clone();
         shared.set_private(Arc::new(move || reads.load(Ordering::SeqCst)));
@@ -4697,7 +4600,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&state);
         std::fs::create_dir_all(&state).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(Some(&state));
-        *shared.apps_on.lock().unwrap() = || true;
         shared.set_remember_on(|| true);
         let private = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let reads = private.clone();
@@ -4793,7 +4695,6 @@ mod tests {
             &shared,
             "gym-coach",
             crate::app_yes::Peer::Helper,
-            true,
             Some(&state),
         );
         assert_eq!(done, json!({"ok": true}));
@@ -4812,7 +4713,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        *shared.apps_on.lock().unwrap() = || true;
         shared.set_remember_on(|| true);
         shared.set_private(Arc::new(|| false));
         let mut lines = bus.subscribe(AppContext::TOPIC, "test").unwrap();
@@ -4859,7 +4759,6 @@ mod tests {
             &shared,
             "gym-coach",
             crate::app_yes::Peer::Cloud,
-            true,
             Some(&state),
         );
         assert!(refused.get("refused").is_some());
@@ -4869,7 +4768,6 @@ mod tests {
             &shared,
             "gym-coach",
             crate::app_yes::Peer::Helper,
-            true,
             Some(&state),
         );
         assert_eq!(done, json!({"ok": true}));
@@ -5612,13 +5510,7 @@ mod tests {
             }),
             String::new(),
         );
-        // Off by default: nothing is shown, and no slot is taken.
-        shared.show_pair_cue();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(shown.load(Ordering::SeqCst), 0);
-        assert!(!shared.cue_busy.load(Ordering::SeqCst));
-        // On: the first cue is shown, and held open (it waits for a token).
-        shared.set_pair_cue(true);
+        // The first cue is shown, and held open (it waits for a token).
         shared.show_pair_cue();
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(

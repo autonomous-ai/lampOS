@@ -47,7 +47,7 @@
 //!   too), so "put the flip a coin skill back" puts that one back, never
 //!   a later one beside it; a make never puts back (Heron's P2 on #7836).
 //! - **Unsure, not acted on.** A made skill judged not what was asked
-//!   (`LAMP_MADE_UNRELATED_REFUSED`), or a call with no request, makes
+//!   (`made_skill::UNRELATED`, always on), or a call with no request, makes
 //!   nothing and asks nothing ([`NOT_ACTED`]).
 //! - **Never "on" while off.** A put-on that fails is said in one plain
 //!   line with why (`made_skill::not_on_line`).

@@ -56,10 +56,6 @@ Environment=LAMP_SETTINGS_CHANGE=on
 Environment=LAMP_CLOUD_TLS=on
 Environment=LAMP_SETTINGS_WIFI=on
 Environment=LAMP_SKILLS_PAGE=on
-# Wellbeing nudges at a present spacing and Comfort break (#5207): the skills page and report list the skills with
-# their [present] values, as lamp-skills runs them (Comfort break on). The same line in lamp-skills.service,
-# lamp-skills-manage@.service and lamp-voice.service.
-Environment=LAMP_NUDGES_PRESENT=on
 # So the skills page loads skills as lamp-skills does: its list loads each skill in this process
 # (lamp_skills::load_each), and these four of lamp-skills' switches change what loads. A connector's
 # grants (`gmail-read`, LAMP_AGENT_SERVICES, task::grants_of), a made skill's own code (LAMP_MADE_SCRIPTS,

@@ -50,7 +50,7 @@ pub trait Parts {
     /// #9130). Revoked or gone, [`Parts::gone`] does the same.
     fn agent_taken(&mut self, _client: &str) {}
     /// A new computer was let in and the lamp should show it once
-    /// (`LAMP_CONTROL_PAIR_CUE`): a soft pulse on the ring, nothing else. Called
+    /// (the pairing cue): a soft pulse on the ring, nothing else. Called
     /// after the pairing's reply has been sent, never before it.
     fn pair_cue(&mut self) {}
     /// Whether `client`'s camera or microphone stream that made a frame
@@ -322,7 +322,7 @@ pub struct Outcome {
     pub later: Option<Later>,
     /// A computer was paired for the first time (a new key, not a re-pair)
     /// while no computer holds the light: the lamp may show it once, after
-    /// this outcome's reply has gone (`LAMP_CONTROL_PAIR_CUE`).
+    /// this outcome's reply has gone (the pairing cue).
     pub cue: bool,
 }
 
@@ -367,11 +367,6 @@ pub struct Door {
     pin: [u8; 32],
     /// The quiet hours, once wired: the lamp's local time, if known.
     quiet: Option<Quiet>,
-    /// A skill run's say, sound and turn held in the lamp's quiet hours
-    /// (#7625, `LAMP_CONTROL_QUIET_RUNS`, on unless exactly `off`), paired
-    /// computers aside: a run speaks for itself only by day; at night its
-    /// answer goes by the told path, which keeps the quiet hours.
-    quiet_runs: bool,
     /// Where a pushed skill's package is kept for the manage helper: none,
     /// and skill push is off on this lamp.
     push_folder: Option<PathBuf>,
@@ -380,8 +375,6 @@ pub struct Door {
     /// (`--apps-manage-socket`, [`crate::app_push`]): none, and app push is
     /// off on this lamp.
     apps_staging: Option<PathBuf>,
-    /// Whether apps are on (`LAMP_STORE_APPS=on`, read once at the start).
-    apps_on: bool,
     app_pushes: Pushes,
     /// The computers' own clips (`crate::sounds`): none, and `sound` plays
     /// the hum only.
@@ -391,7 +384,7 @@ pub struct Door {
     /// The recorded moves of the computers' pushed skills (`crate::
     /// pushed_moves`), kept beside the packages: with skill push on.
     moves: Option<crate::pushed_moves::Moves>,
-    /// A skill run's linked services, with `LAMP_SKILL_TASKS=on`: none, and
+    /// A skill run's linked services, none, and
     /// `service.read` and `service.write` are off (`crate::services`).
     services: Option<crate::services::Services>,
     /// Each computer's pairing generation, raised at its every pair,
@@ -421,16 +414,12 @@ pub struct Door {
 /// to root's helper).
 pub const ASKING_MOST: usize = 4;
 
-/// The lamp's quiet hours on the door: off by default (the owner's "no
-/// limits for developers", 30 Oct). Set (`--quiet-hours`, a
-/// `lamp_local_time::QuietWindow`), `say` and `sound` are refused inside
-/// this lamp's window and while the lamp's local time isn't known; never
-/// with the window `off`, whatever the clock.
+/// The lamp's quiet hours on the door: a skill's run is held to the owner's
+/// window ([`Door::run_quiet_window`]); a paired computer's `say` and
+/// `sound` never are (the owner's "no limits for developers", 30 Oct).
 pub struct Quiet {
     /// The lamp's zone, or none when it couldn't be read.
     pub local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>,
-    /// This lamp's window; none when its setting is `off`.
-    pub window: Option<lamp_local_time::QuietWindow>,
     /// When each computer's refusal was last journaled (unix s), so the
     /// journal says it once a night.
     journaled: BTreeMap<String, u64>,
@@ -444,30 +433,15 @@ impl Quiet {
     pub fn new(local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>) -> Self {
         Self {
             local_time,
-            window: None,
             journaled: BTreeMap::new(),
         }
-    }
-
-    /// This lamp's own window, or `None` for `off` (the default).
-    pub fn with_window(mut self, window: Option<lamp_local_time::QuietWindow>) -> Self {
-        self.window = window;
-        self
-    }
-
-    /// Why `client`'s say or sound is refused at `wall_s`, if it is.
-    fn refuses(&mut self, client: &str, wall_s: u64) -> Option<String> {
-        // Off by this lamp's own setting: never quiet.
-        let window = self.window?;
-        let label = format!("{window} local, this lamp's setting");
-        self.refuses_in(client, wall_s, &label, |minute| window.contains(minute))
     }
 
     /// Why a skill run's say or sound is refused at `wall_s`, if it is
     /// (#7625): the lamp's quiet hours exactly as lamp-skills and the told
     /// path read them (`lamp_local_time::quiet_window`, the owner's setting
     /// from the app, off unless set: never refused then), never a window of
-    /// lamp-control's own, nor the paired computers' `--quiet-hours`.
+    /// lamp-control's own.
     fn refuses_run(&mut self, client: &str, wall_s: u64) -> Option<String> {
         let window = lamp_local_time::quiet_window()?;
         let label = format!("{window} local, a skill's run");
@@ -534,11 +508,9 @@ impl Door {
             runs: crate::runs::Runs::default(),
             pin,
             quiet: None,
-            quiet_runs: false,
             push_folder: None,
             pushes: Pushes::default(),
             apps_staging: None,
-            apps_on: false,
             app_pushes: Pushes::apps(),
             sounds: None,
             notes: None,
@@ -650,13 +622,6 @@ impl Door {
         lamp
     }
 
-    /// Every rate lifted but the refused actions' guard and the phrase
-    /// changes (`--rates off`, lamp-control's default).
-    pub fn with_rates_off(mut self) -> Self {
-        self.rates = Rates::off();
-        self
-    }
-
     /// The quiet hours held on the door (lamp-control's `serve` always
     /// wires them; a door without, as in tests, holds none).
     /// The lamp's own date, `YYYY-MM-DD`, at `wall_s` (unix seconds): none
@@ -672,24 +637,15 @@ impl Door {
         self
     }
 
-    /// A skill run's say, sound and turn held in the lamp's quiet hours
-    /// (#7625): `serve` turns it on unless `LAMP_CONTROL_QUIET_RUNS` is
-    /// exactly `off`; a door without, as in tests, holds runs only to the
-    /// lamp's own window.
-    pub fn with_quiet_runs(mut self, on: bool) -> Self {
-        self.quiet_runs = on;
-        self
-    }
-
     /// The quiet hours a skill's run is held to, as its hello's `limits`
-    /// says them: the lamp's own (lamp-skills' and the told path's) when
-    /// runs are held, else this lamp's setting for computers.
+    /// says them: the lamp's own (lamp-skills' and the told path's). Paired
+    /// computers aside: a run speaks for itself only by day; at night its
+    /// answer goes by the told path, which keeps the quiet hours (#7625).
+    /// `serve` always gives its door a clock; one without holds nothing.
     fn run_quiet_window(&self) -> Option<lamp_local_time::QuietWindow> {
-        if self.quiet_runs {
-            lamp_local_time::quiet_window()
-        } else {
-            self.quiet.as_ref().and_then(|quiet| quiet.window)
-        }
+        self.quiet
+            .as_ref()
+            .and_then(|_| lamp_local_time::quiet_window())
     }
 
     /// Skill push on, its packages kept in `folder` for the manage helper.
@@ -701,12 +657,9 @@ impl Door {
         self
     }
 
-    /// App push given its apps' helper, its packages staged in `staging`;
-    /// `on` is `LAMP_STORE_APPS` ([`crate::app_push::on`]): off, every app
-    /// op says apps are off.
-    pub fn with_app_push(mut self, staging: PathBuf, on: bool) -> Self {
+    /// App push given its apps' helper, its packages staged in `staging`.
+    pub fn with_app_push(mut self, staging: PathBuf) -> Self {
         self.apps_staging = Some(staging);
-        self.apps_on = on;
         self
     }
 
@@ -803,7 +756,7 @@ impl Door {
     }
 
     /// A skill run's `service.read` and `service.write` sent on to
-    /// lamp-services' tools socket at `socket` (`LAMP_SKILL_TASKS=on`).
+    /// lamp-services' tools socket at `socket` .
     pub fn with_skill_services(mut self, socket: PathBuf) -> Self {
         self.services = Some(crate::services::Services::new(socket));
         self
@@ -1543,15 +1496,6 @@ impl Door {
                 parts: count,
                 data,
             } => {
-                // A push counts once, at its first part, whatever its parts.
-                if *part == 0 {
-                    if let Err(retry_ms) = self.rates.check(&client, Class::Push, now_us) {
-                        let mut error = Error::new(ErrorCode::Rate, Class::Push.says());
-                        error.retry_ms = Some(retry_ms);
-                        return reply_refused(Some(re), error);
-                    }
-                    self.rates.count(&client, Class::Push, now_us);
-                }
                 // What the helper holds the skill to: this computer, and its
                 // grants as they are now; the helper takes it only within
                 // 60 s of `at_unix_ms` on its own clock (Eighth on #3504).
@@ -1594,9 +1538,6 @@ impl Door {
             {
                 return refuse(ErrorCode::Refused, crate::app_push::NOT_HERE.to_owned());
             }
-            Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } if !self.apps_on => {
-                return refuse(ErrorCode::Refused, crate::app_push::OFF.to_owned());
-            }
             Op::AppPush {
                 name,
                 sha256,
@@ -1605,14 +1546,6 @@ impl Door {
                 parts: count,
                 data,
             } => {
-                if *part == 0 {
-                    if let Err(retry_ms) = self.rates.check(&client, Class::AppPush, now_us) {
-                        let mut error = Error::new(ErrorCode::Rate, Class::AppPush.says());
-                        error.retry_ms = Some(retry_ms);
-                        return reply_refused(Some(re), error);
-                    }
-                    self.rates.count(&client, Class::AppPush, now_us);
-                }
                 let part = push::Part {
                     name,
                     sha256,
@@ -1669,12 +1602,6 @@ impl Door {
                         "the lamp's apps helper is busy: try again".to_owned(),
                     );
                 }
-                if let Err(retry_ms) = self.rates.check(&client, Class::AppManage, now_us) {
-                    let mut error = Error::new(ErrorCode::Rate, Class::AppManage.says());
-                    error.retry_ms = Some(retry_ms);
-                    return reply_refused(Some(re), error);
-                }
-                self.rates.count(&client, Class::AppManage, now_us);
                 self.asking.insert(client.clone());
                 let ask = match &op {
                     Op::AppRemove { name } => Ask::app_remove(re, &client, name),
@@ -1697,14 +1624,6 @@ impl Door {
             | Op::NotesGet { .. }
             | Op::NotesDelete { .. }
             | Op::NotesList { .. } => {
-                // Each is a read or a write of the lamp's disk: held to its
-                // rate, and counted once the notes took it.
-                let class = Class::of(&op).expect("a notes op has a rate");
-                if let Err(retry_ms) = self.rates.check(&client, class, now_us) {
-                    let mut error = Error::new(ErrorCode::Rate, class.says());
-                    error.retry_ms = Some(retry_ms);
-                    return reply_refused(Some(re), error);
-                }
                 let notes = self.notes.as_ref().expect("notes on");
                 // A made skill's run, with its switch (#7245): its notes are
                 // its skill's, so its next run reads them back. Off, or no
@@ -1736,13 +1655,6 @@ impl Door {
                     }
                     _ => unreachable!("a notes op"),
                 };
-                // A write counts whether or not it took: a failed write
-                // still cost the disk a try (nine's P3 on banana/store).
-                // A busy refusal cost the disk nothing: not counted.
-                let busy = matches!(&answered, Err(error) if error.code == ErrorCode::Busy);
-                if answered.is_ok() || (class == Class::NotesWrite && !busy) {
-                    self.rates.count(&client, class, now_us);
-                }
                 return match answered {
                     Ok(crate::notes::Step::Now(with)) => ok(re, with),
                     Ok(crate::notes::Step::Later(run)) => Outcome {
@@ -1813,12 +1725,6 @@ impl Door {
                         "the lamp's skill helper is busy: try again".to_owned(),
                     );
                 }
-                if let Err(retry_ms) = self.rates.check(&client, Class::Manage, now_us) {
-                    let mut error = Error::new(ErrorCode::Rate, Class::Manage.says());
-                    error.retry_ms = Some(retry_ms);
-                    return reply_refused(Some(re), error);
-                }
-                self.rates.count(&client, Class::Manage, now_us);
                 self.asking.insert(client.clone());
                 let ask = match &op {
                     Op::SkillRemove { name } => Ask::remove(re, &client, name),
@@ -1881,17 +1787,15 @@ impl Door {
                 .runs
                 .of_client(&client, now_us)
                 .is_some_and(|run| run.tried);
-        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. }) && !tried_say {
-            let run = session.run_socket && self.quiet_runs;
-            let why = match self.quiet.as_mut() {
-                Some(quiet) if run => quiet.refuses_run(&client, wall_s),
-                Some(quiet) => quiet.refuses(&client, wall_s),
-                None if run => Some("quiet hours: the lamp's local time isn't known".to_owned()),
-                None => None,
-            };
-            if let Some(why) = why {
-                return refuse(ErrorCode::QuietHours, why);
-            }
+        if matches!(op, Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. })
+            && session.run_socket
+            && !tried_say
+            && let Some(why) = self
+                .quiet
+                .as_mut()
+                .and_then(|quiet| quiet.refuses_run(&client, wall_s))
+        {
+            return refuse(ErrorCode::QuietHours, why);
         }
         let class = Class::of(&op);
         if let Some(class) = class
@@ -2104,10 +2008,7 @@ impl Door {
             );
             *self.open.entry(app.client.clone()).or_default() += 1;
             session.client = Some(app.client.clone());
-            let limits = limits(
-                self.quiet.as_ref().and_then(|quiet| quiet.window),
-                self.rates.lifted(),
-            );
+            let limits = limits(None);
             let mut said = json!({
                 "lamp": self.lamp_info(),
                 "grants": app.said_grants(),
@@ -2115,11 +2016,9 @@ impl Door {
                 "app": app.name,
                 "version": app.version,
             });
-            // An app may answer the model's calls (`app.call`), said only
-            // with `LAMP_APP_TOOLS` on, never a list (#8406).
-            if crate::app_calls::on() {
-                said["tools"] = json!(true);
-            }
+            // An app may answer the model's calls (`app.call`), never a
+            // list (#8406).
+            said["tools"] = json!(true);
             return ok(re, said);
         }
         // By the run socket: a live one-run token and nothing else; the run's
@@ -2151,7 +2050,7 @@ impl Door {
             };
             *self.open.entry(run.client.clone()).or_default() += 1;
             session.client = Some(run.client.clone());
-            let limits = limits(self.run_quiet_window(), self.rates.lifted());
+            let limits = limits(self.run_quiet_window());
             return ok(
                 re,
                 json!({
@@ -2213,10 +2112,7 @@ impl Door {
         };
         *self.open.entry(client.to_owned()).or_default() += 1;
         session.client = Some(client.to_owned());
-        let mut limits = limits(
-            self.quiet.as_ref().and_then(|quiet| quiet.window),
-            self.rates.lifted(),
-        );
+        let mut limits = limits(None);
         // A gesture's, a move's and a feeling's move's `done` (#4209): told
         // so an SDK waits for it only where it comes.
         if motion_done {
@@ -2254,11 +2150,10 @@ pub const PUSH_OFF: &str = "skill push is not on this lamp";
 pub const NO_MOVES: &str = "recorded moves come with skill push, which is not on this lamp";
 
 /// The rates and caps `hello` tells, so a client keeps inside them, and
-/// this lamp's quiet hours (`"off"` when none). With the rates lifted
-/// (`--rates off`) it says `"rates": "off"` and only the windows still held,
-/// the refused actions' and the phrase changes', so a client doesn't pace
-/// itself to rates the door doesn't hold.
-pub fn limits(quiet: Option<lamp_local_time::QuietWindow>, rates_off: bool) -> Value {
+/// this lamp's quiet hours (`"off"` when none). `"rates": "off"`: no action
+/// is paced, so a client doesn't pace itself; the windows held are the
+/// refused actions' and the phrase changes'.
+pub fn limits(quiet: Option<lamp_local_time::QuietWindow>) -> Value {
     let class = |class: Class| -> Value {
         class
             .windows()
@@ -2266,30 +2161,10 @@ pub fn limits(quiet: Option<lamp_local_time::QuietWindow>, rates_off: bool) -> V
             .map(|(most, within)| json!({"most": most, "within_ms": within / 1_000}))
             .collect()
     };
-    if rates_off {
-        return json!({
-            "rates": "off",
-            "refused": class(Class::Refused),
-            "phrases": class(Class::Phrases),
-            "hold_max_ms": protocol::HOLD_MAX_MS,
-            "lease_max_ms": protocol::LEASE_MAX_MS,
-            "say_max_bytes": protocol::SAY_MAX_BYTES,
-            "sounds": sounds_limits(),
-            "notes": notes_limits(),
-            "quiet_hours": quiet_hours_of(quiet),
-            "ring": ring_limits(),
-        });
-    }
     json!({
-        "joints": class(Class::Joints),
-        "motion": class(Class::Motion),
-        "light": class(Class::Light),
-        "say": class(Class::Say),
-        "express": class(Class::Express),
+        "rates": "off",
         "refused": class(Class::Refused),
         "phrases": class(Class::Phrases),
-        "push": class(Class::Push),
-        "manage": class(Class::Manage),
         "hold_max_ms": protocol::HOLD_MAX_MS,
         "lease_max_ms": protocol::LEASE_MAX_MS,
         "say_max_bytes": protocol::SAY_MAX_BYTES,
@@ -2301,23 +2176,13 @@ pub fn limits(quiet: Option<lamp_local_time::QuietWindow>, rates_off: bool) -> V
 }
 
 /// A computer's notes, as hello tells them (`crate::notes`): what a key and
-/// a value may be, how much each computer keeps, and the rates of writes and
-/// reads.
+/// a value may be, and how much each computer keeps.
 fn notes_limits() -> Value {
-    let class = |class: Class| -> Value {
-        class
-            .windows()
-            .iter()
-            .map(|(most, within)| json!({"most": most, "within_ms": within / 1_000}))
-            .collect()
-    };
     json!({
         "key_max_bytes": crate::notes::KEY_MOST_BYTES,
         "value_max_bytes": crate::notes::VALUE_MOST_BYTES,
         "keys_max": crate::notes::KEYS_MOST,
         "bytes_max": crate::notes::TOTAL_MOST_BYTES,
-        "writes": class(Class::NotesWrite),
-        "reads": class(Class::NotesRead),
     })
 }
 
@@ -2350,43 +2215,6 @@ fn quiet_hours_of(quiet: Option<lamp_local_time::QuietWindow>) -> Value {
     match quiet {
         Some(window) => json!({"from": hhmm(window.from), "to": hhmm(window.to)}),
         None => json!("off"),
-    }
-}
-
-/// Whether the rates are lifted, from `--rates off|default` first, then
-/// `LAMP_CONTROL_RATES`, else off: lifted on every lamp, the person's
-/// decision (30 Oct 02:1x, "remove the rate"), the refused actions' guard and the phrase
-/// changes kept ([`crate::rate::Class::kept_when_off`]). `default` turns
-/// the rates back on. A bad value stops lamp-control at its start.
-pub fn rates_off_of(flag: Option<&str>, env: Option<&str>) -> Result<bool, String> {
-    let (from, value) = match (flag, env) {
-        (Some(flag), _) => ("--rates", flag),
-        (None, Some(env)) => ("LAMP_CONTROL_RATES", env),
-        (None, None) => return Ok(true),
-    };
-    match value.trim() {
-        "off" => Ok(true),
-        "default" => Ok(false),
-        other => Err(format!("{from} {other:?}: off or default")),
-    }
-}
-
-/// This lamp's quiet hours from its setting: `--quiet-hours` first, then
-/// `LAMP_CONTROL_QUIET`, else off (the owner's "no limits for developers",
-/// 30 Oct). A window turns them on; a bad value stops lamp-control at its
-/// start.
-pub fn quiet_window_of(
-    flag: Option<&str>,
-    env: Option<&str>,
-) -> Result<Option<lamp_local_time::QuietWindow>, String> {
-    match (flag, env) {
-        (Some(flag), _) => {
-            lamp_local_time::QuietWindow::parse(flag).map_err(|e| format!("--quiet-hours {e}"))
-        }
-        (None, Some(env)) => {
-            lamp_local_time::QuietWindow::parse(env).map_err(|e| format!("LAMP_CONTROL_QUIET {e}"))
-        }
-        (None, None) => Ok(None),
     }
 }
 
@@ -3044,13 +2872,13 @@ mod tests {
         assert_eq!(reply(&rated)["error"]["why"], "phrases: 6 changes a minute");
     }
 
-    /// harness-reviewer's P2 on #4360: `--rates off` keeps the phrase
-    /// changes at 6 a minute, a privacy bound on `hear`, not pacing.
+    /// harness-reviewer's P2 on #4360: the phrase changes are held at 6 a
+    /// minute, a privacy bound on `hear`, not pacing.
     #[test]
-    fn rates_off_still_rates_phrase_changes() {
+    fn phrase_changes_are_rated() {
         let computer = Computer::new(1);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Hear]);
-        let mut door = door.with_rates_off();
+        let mut door = door;
         let subscribe = |n: usize| {
             format!(
                 r#"{{"id":3,"op":"subscribe","events":["phrase.heard"],"phrases":["phrase number {n}"]}}"#
@@ -3133,10 +2961,7 @@ mod tests {
             1,
         );
         assert_eq!(reply(&outcome)["grants"], json!(["body", "light"]));
-        assert_eq!(
-            reply(&outcome)["limits"]["say"][0],
-            json!({"most": 6, "within_ms": 60000})
-        );
+        assert_eq!(reply(&outcome)["limits"]["rates"], "off");
         let outcome = door.handle(
             &mut session,
             r#"{"id":9,"op":"gesture","name":"nod"}"#,
@@ -3172,31 +2997,6 @@ mod tests {
         assert!(outcome.close);
     }
 
-    /// harness-reviewer's P2 on #3778: an action the part refuses isn't
-    /// counted against its rate.
-    #[test]
-    fn an_action_the_part_refuses_is_not_counted() {
-        let computer = Computer::new(1);
-        let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Body, Grant::Light]);
-        fake.refuse_with = Some(Error::new(ErrorCode::Refused, "not routed"));
-        let express = r#"{"id":3,"op":"express","feeling":"happy"}"#;
-        let refused = door.handle(&mut session, express, &mut fake, 2 * S, 1);
-        assert_eq!(code_of(&refused), Some("refused"));
-        fake.refuse_with = None;
-        // Twenty a minute are taken (the refused one wasn't counted), and
-        // the twenty-first in that minute is the rate's.
-        for n in 0..20 {
-            let taken = door.handle(&mut session, express, &mut fake, 3 * S + n, 1);
-            assert_eq!(reply(&taken)["ok"], true, "{n}: {:?}", taken.send);
-        }
-        let again = door.handle(&mut session, express, &mut fake, 4 * S, 1);
-        assert_eq!(code_of(&again), Some("rate"));
-        assert_eq!(reply(&again)["error"]["why"], "express: 20 a minute");
-        // A minute after the first, one has room again.
-        let later = door.handle(&mut session, express, &mut fake, 63 * S, 1);
-        assert_eq!(reply(&later)["ok"], true, "{:?}", later.send);
-    }
-
     /// Fourteen's P3 on #3798: refused actions are bounded, 20 a second;
     /// past that the connection closes.
     #[test]
@@ -3220,73 +3020,6 @@ mod tests {
         }
         let later = door.handle(&mut session, light, &mut fake, 3 * S + 20, 1);
         assert!(!later.close);
-    }
-
-    /// The quiet hours on the door (#3917, one definition in #3924): a
-    /// computer's `say` and `sound` are refused `quiet_hours` from 22:00 to
-    /// 07:00 local, and while the lamp's local time isn't known; the refusal
-    /// reaches no part and isn't counted against the rate.
-    #[test]
-    fn say_and_sound_are_refused_in_the_quiet_hours_and_while_the_time_is_unknown() {
-        let computer = Computer::new(1);
-        let (door, mut session, mut fake) =
-            paired(&computer, &[Grant::Speak, Grant::Light, Grant::Hear]);
-        // UTC+7, as the lamps' own; 2026-10-28 at 00:00 UTC is 07:00 there.
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
-        let mut door = door.with_quiet_hours(
-            Quiet::new(Some(utc7)).with_window(Some(lamp_local_time::QuietWindow::DEFAULT)),
-        );
-        const MIDNIGHT_UTC: u64 = 1_793_145_600;
-        let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
-        macro_rules! send {
-            ($door:expr, $frame:expr, $wall_s:expr) => {
-                $door.handle(&mut session, $frame, &mut fake, 2 * S, $wall_s)
-            };
-        }
-        let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
-        let sound = r#"{"id":4,"op":"sound","name":"hum"}"#;
-        // A turn, with a prompt or without, opens the lamp to talk.
-        let turn = r#"{"id":6,"op":"turn.start"}"#;
-        let prompted = r#"{"id":7,"op":"turn.start","prompt":"Shall we go over the list?"}"#;
-        for hour in [22, 23, 0, 3, 6] {
-            for frame in [say, sound, turn, prompted] {
-                let refused = send!(door, frame, at(hour));
-                assert_eq!(
-                    code_of(&refused),
-                    Some("quiet_hours"),
-                    "{hour}: {refused:?}"
-                );
-                assert_eq!(
-                    reply(&refused)["error"]["why"],
-                    "quiet hours: 22:00 to 07:00 local, this lamp's setting"
-                );
-            }
-        }
-        // Nothing reached a part, and a light at night is the ring's to clamp.
-        let light = r#"{"id":5,"op":"light","colour":"warm","level":2,"for_ms":1000}"#;
-        assert_eq!(reply(&send!(door, light, at(23)))["ok"], true);
-        assert_eq!(fake.did.len(), 1, "{:?}", fake.did);
-        assert!(fake.did[0].ends_with(" light"), "{:?}", fake.did);
-        // By day it goes through, and the night's refusals weren't counted:
-        // six says a minute is still the rate.
-        for id in 0..6 {
-            let frame = format!(r#"{{"id":{},"op":"say","text":"Hi."}}"#, 10 + id);
-            assert_eq!(reply(&send!(door, &frame, at(12)))["ok"], true, "{id}");
-        }
-        // A clock that isn't set yet, or a zone that couldn't be read: quiet.
-        let unset = send!(door, say, 1_000);
-        assert_eq!(code_of(&unset), Some("quiet_hours"));
-        assert_eq!(
-            reply(&unset)["error"]["why"],
-            "quiet hours: the lamp's local time isn't known"
-        );
-        let (door, mut session, mut fake) = paired(&Computer::new(2), &[Grant::Speak]);
-        let mut door = door.with_quiet_hours(
-            Quiet::new(None).with_window(Some(lamp_local_time::QuietWindow::DEFAULT)),
-        );
-        let unknown = door.handle(&mut session, say, &mut fake, 2 * S, at(12));
-        assert_eq!(code_of(&unknown), Some("quiet_hours"));
-        assert!(fake.did.is_empty());
     }
 
     /// A refusal for `camera` or `microphone` says the app doesn't grant it yet (only a code made on the lamp does); the others keep
@@ -3328,12 +3061,11 @@ mod tests {
     }
 
     /// docs/control.md, "Turns and listening": `turn.start` needs `speak`
-    /// and `hear`, `turn.end` `speak` and `listen.set` `hear`; a turn counts
-    /// in say's rate; none needs a lease, and another computer's `voice`
+    /// and `hear`, `turn.end` `speak` and `listen.set` `hear`; none needs a lease, and another computer's `voice`
     /// lease doesn't stop a turn, as it doesn't stop a say. The journal
     /// names a turn's prompt by its length and tag, never its words.
     #[test]
-    fn turns_and_listening_need_their_grants_and_a_turn_counts_as_a_say() {
+    fn turns_and_listening_need_their_grants() {
         let send = |door: &mut Door, session: &mut Session, fake: &mut Fake, frame: &str| {
             door.handle(session, frame, fake, 2 * S, 1)
         };
@@ -3388,9 +3120,6 @@ mod tests {
                 true
             );
         }
-        // Six in the minute: say's rate.
-        let refused = send(&mut door, &mut session, &mut fake, start);
-        assert_eq!(code_of(&refused), Some("rate"), "{refused:?}");
         let lines = lines.lock().unwrap();
         let turn = lines
             .iter()
@@ -3459,115 +3188,14 @@ mod tests {
         assert!(!closed.contains("start workout"), "{closed}");
     }
 
-    /// A lamp's own quiet hours (`--quiet-hours`): `off` refuses nothing,
-    /// not even with the time unknown; a window within a day and one across
-    /// midnight refuse inside it only, saying it; hello's limits tell it.
-    #[test]
-    fn a_lamps_own_quiet_hours_are_held_and_told() {
-        use lamp_local_time::QuietWindow;
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
-        const MIDNIGHT_UTC: u64 = 1_793_145_600;
-        let at = |minute_local: u64| MIDNIGHT_UTC + ((minute_local + 1_440 - 420) % 1_440) * 60;
-        let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
-        let hello_limits = |door: &mut Door, fake: &mut Fake, computer: &Computer| {
-            let (mut session, welcome) = door.open();
-            let outcome = door.handle(&mut session, &computer.hello_frame(&welcome), fake, S, 1);
-            reply(&outcome)["limits"]["quiet_hours"].clone()
-        };
-        // A window, local minutes and whether each is quiet, and hello's word.
-        type Case = (Option<QuietWindow>, &'static [(u64, bool)], Value);
-        let cases: [Case; 4] = [
-            (None, &[(23 * 60, false), (3 * 60, false)], json!("off")),
-            (
-                Some(QuietWindow::DEFAULT),
-                &[
-                    (21 * 60 + 59, false),
-                    (22 * 60, true),
-                    (6 * 60 + 59, true),
-                    (7 * 60, false),
-                ],
-                json!({"from": "22:00", "to": "07:00"}),
-            ),
-            (
-                QuietWindow::parse("23:30-06:15").unwrap(),
-                &[
-                    (23 * 60 + 29, false),
-                    (23 * 60 + 30, true),
-                    (6 * 60 + 14, true),
-                    (6 * 60 + 15, false),
-                ],
-                json!({"from": "23:30", "to": "06:15"}),
-            ),
-            (
-                QuietWindow::parse("13:00-14:00").unwrap(),
-                &[
-                    (12 * 60 + 59, false),
-                    (13 * 60, true),
-                    (13 * 60 + 59, true),
-                    (14 * 60, false),
-                    (23 * 60, false),
-                ],
-                json!({"from": "13:00", "to": "14:00"}),
-            ),
-        ];
-        for (n, (window, minutes, told)) in cases.into_iter().enumerate() {
-            let computer = Computer::new(10 + n as u8);
-            let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak]);
-            let mut door =
-                door.with_quiet_hours(Quiet::new(Some(utc7.clone())).with_window(window));
-            assert_eq!(
-                hello_limits(&mut door, &mut fake, &computer),
-                told,
-                "{window:?}"
-            );
-            for (i, (minute, quiet)) in minutes.iter().enumerate() {
-                // Each say a minute apart from the last, inside the rate.
-                let outcome = door.handle(
-                    &mut session,
-                    say,
-                    &mut fake,
-                    (2 + 61 * i as u64) * S,
-                    at(*minute),
-                );
-                if *quiet {
-                    assert_eq!(
-                        code_of(&outcome),
-                        Some("quiet_hours"),
-                        "{window:?} {minute}"
-                    );
-                    let why = format!(
-                        "quiet hours: {} local, this lamp's setting",
-                        window.unwrap()
-                    );
-                    assert_eq!(reply(&outcome)["error"]["why"], json!(why));
-                } else {
-                    assert_eq!(
-                        reply(&outcome)["ok"],
-                        true,
-                        "{window:?} {minute}: {outcome:?}"
-                    );
-                }
-            }
-        }
-        // Off holds even while the lamp's time isn't known.
-        let (door, mut session, mut fake) = paired(&Computer::new(20), &[Grant::Speak]);
-        let mut door = door.with_quiet_hours(Quiet::new(None).with_window(None));
-        assert_eq!(
-            reply(&door.handle(&mut session, say, &mut fake, 2 * S, 1_000))["ok"],
-            true
-        );
-    }
-
-    /// Quiet hours are off by default (the owner's "no limits for
-    /// developers", 30 Oct): a door wired as `serve` wires it with no
-    /// setting refuses no say or sound, by night or with the lamp's time
+    /// A paired computer has no quiet hours (the owner's "no limits for
+    /// developers", 30 Oct): the door refuses no say or sound of its, by night or with the lamp's time
     /// unknown, and hello says `off`, the lease bound and no say length.
     #[test]
-    fn quiet_hours_are_off_by_default_and_a_say_at_an_unknown_time_goes_through() {
+    fn a_computers_say_goes_at_night_and_at_an_unknown_time() {
         let computer = Computer::new(30);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak]);
-        let window = quiet_window_of(None, None).unwrap();
-        let mut door = door.with_quiet_hours(Quiet::new(None).with_window(window));
+        let mut door = door.with_quiet_hours(Quiet::new(None));
         let say = r#"{"id":3,"op":"say","text":"Hi."}"#;
         assert_eq!(
             reply(&door.handle(&mut session, say, &mut fake, 2 * S, 1_000))["ok"],
@@ -3602,9 +3230,8 @@ mod tests {
     /// #7625 (lamp-9adf, 18 Nov): a skill's run spoke for itself 6 min 19 s
     /// after a night ask, through its own `say`, with quiet hours off for
     /// computers. A run's say, sound and turn meet the lamp's quiet hours
-    /// whatever the computers' setting, and while the lamp's time is
-    /// unknown; by day they go; a paired computer is as before; and with
-    /// `LAMP_CONTROL_QUIET_RUNS=off` a run is as before too. The lamp's
+    /// and while the lamp's time is
+    /// unknown; by day they go; a paired computer is as before. The lamp's
     /// quiet hours are the owner's setting: here 22:00 to 07:00, held for
     /// this test's thread.
     #[test]
@@ -3619,9 +3246,7 @@ mod tests {
         let turn = r#"{"id":6,"op":"turn.start"}"#;
         // Quiet hours off for computers (the product's default), held for runs.
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         for hour in [22, 23, 0, 3, 6] {
             for frame in [say, sound, turn] {
                 let refused = door.handle(&mut session, frame, &mut fake, 2 * S, at(hour));
@@ -3642,47 +3267,38 @@ mod tests {
             reply(&door.handle(&mut session, say, &mut fake, 3 * S, at(12)))["ok"],
             true
         );
-        // The lamp's time unknown: a run is quiet, as a computer is with a window.
+        // The lamp's time unknown: a run is quiet.
         let unknown = door.handle(&mut session, say, &mut fake, 4 * S, 1_000);
         assert_eq!(code_of(&unknown), Some("quiet_hours"));
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door.with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(None));
         let unwired = door.handle(&mut session, say, &mut fake, 2 * S, at(12));
         assert_eq!(
             code_of(&unwired),
             Some("quiet_hours"),
             "no zone wired: unknown"
         );
-        // A paired computer at 23:00, quiet hours off for computers: said.
+        // A paired computer at 23:00: said.
         let computer = Computer::new(40);
         let (door, mut session, mut fake) = paired(&computer, &[Grant::Speak, Grant::Hear]);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         assert_eq!(
             reply(&door.handle(&mut session, say, &mut fake, 2 * S, at(23)))["ok"],
             true
         );
         // A run's hello says the window it is held to, never "off".
-        let held =
-            Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_quiet_runs(true);
+        let held = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None)
+            .with_quiet_hours(Quiet::new(None));
         assert_eq!(
             held.run_quiet_window(),
             Some(lamp_local_time::QuietWindow::DEFAULT)
         );
-        let not = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
-        assert_eq!(not.run_quiet_window(), None);
         // One window for the whole lamp (the first builder's condition on
         // #7625): every minute of the day, a run is held exactly when
         // lamp-skills and the told path count the lamp's quiet hours
-        // (`lamp_local_time::quiet_hours`), whatever a computer's setting.
+        // (`lamp_local_time::quiet_hours`).
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(
-                Quiet::new(Some(utc7.clone()))
-                    .with_window(Some(lamp_local_time::QuietWindow { from: 60, to: 120 })),
-            )
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
         let local = lamp_local_time::LocalTime::Offset(7 * 60);
         for minute in 0..1_440u64 {
             let wall_s = MIDNIGHT_UTC + ((minute + 1_440 - 7 * 60) % 1_440) * 60;
@@ -3693,15 +3309,6 @@ mod tests {
                     == Some("quiet_hours");
             assert_eq!(held, skills_quiet, "minute {minute}");
         }
-        // The switch off: a run at 23:00 says it, as before #7625.
-        let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7)))
-            .with_quiet_runs(false);
-        assert_eq!(
-            reply(&door.handle(&mut session, say, &mut fake, 2 * S, at(23)))["ok"],
-            true
-        );
     }
 
     /// The owner's quiet hours off (the default, nothing set in the app): a
@@ -3715,9 +3322,7 @@ mod tests {
         let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
         let say = r#"{"id":3,"op":"say","text":"Here is your plan."}"#;
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-        let mut door = door
-            .with_quiet_hours(Quiet::new(Some(utc7)))
-            .with_quiet_runs(true);
+        let mut door = door.with_quiet_hours(Quiet::new(Some(utc7)));
         for (n, hour) in [22u64, 23, 0, 3, 6, 12].into_iter().enumerate() {
             let said = door.handle(
                 &mut session,
@@ -3730,8 +3335,7 @@ mod tests {
         }
         let unknown = door.handle(&mut session, say, &mut fake, 500 * S, 1_000);
         assert_eq!(reply(&unknown)["ok"], true, "{unknown:?}");
-        let held =
-            Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_quiet_runs(true);
+        let held = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
         assert_eq!(held.run_quiet_window(), None);
         // Set in the app, 13:00 to 14:00: the run is held then, and said
         // that window.
@@ -3843,64 +3447,56 @@ mod tests {
     /// lease take or renewal.
     #[test]
     fn hello_says_a_lights_hold_and_a_leases_and_each_is_taken() {
-        for rates_off in [true, false] {
-            let computer = Computer::new(40);
-            let (door, _, mut fake) = paired(&computer, &[Grant::Light]);
-            let mut door = if rates_off {
-                door.with_rates_off()
-            } else {
-                door
-            };
-            let (mut session, welcome) = door.open();
-            let hello = door.handle(
-                &mut session,
-                &computer.hello_frame(&welcome),
-                &mut fake,
-                S,
-                1,
-            );
-            let limits = reply(&hello)["limits"].clone();
-            let hold = limits["hold_max_ms"].as_u64().unwrap();
-            let lease = limits["lease_max_ms"].as_u64().unwrap();
-            assert_eq!((hold, lease), (30_000, 600_000), "{rates_off}");
-            // An old-style client: a light for `hold_max_ms`, a lease taken
-            // and renewed for it.
-            let light =
-                format!(r#"{{"id":3,"op":"light","colour":"warm","level":3,"for_ms":{hold}}}"#);
-            let outcome = door.handle(&mut session, &light, &mut fake, 2 * S, 1);
-            assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
-            let take = format!(r#"{{"id":4,"op":"lease.take","parts":["light"],"for_ms":{hold}}}"#);
-            let taken = door.handle(&mut session, &take, &mut fake, 3 * S, 1);
-            assert_eq!(reply(&taken)["ok"], true, "{taken:?}");
-            let id = reply(&taken)["lease"].as_str().unwrap().to_owned();
-            let renew = format!(r#"{{"id":5,"op":"lease.renew","lease":"{id}","for_ms":{hold}}}"#);
-            let renewed = door.handle(&mut session, &renew, &mut fake, 4 * S, 1);
-            assert_eq!(reply(&renewed)["ok"], true, "{renewed:?}");
-            // A new client: the lease for `lease_max_ms`.
-            let renew = format!(r#"{{"id":6,"op":"lease.renew","lease":"{id}","for_ms":{lease}}}"#);
-            let renewed = door.handle(&mut session, &renew, &mut fake, 5 * S, 1);
-            assert_eq!(reply(&renewed)["ok"], true, "{renewed:?}");
-            let release = format!(r#"{{"id":7,"op":"lease.release","lease":"{id}"}}"#);
-            assert_eq!(
-                reply(&door.handle(&mut session, &release, &mut fake, 6 * S, 1))["ok"],
-                true
-            );
-            let take =
-                format!(r#"{{"id":8,"op":"lease.take","parts":["light"],"for_ms":{lease}}}"#);
-            let taken = door.handle(&mut session, &take, &mut fake, 7 * S, 1);
-            assert_eq!(reply(&taken)["ok"], true, "{taken:?}");
-        }
+        let computer = Computer::new(40);
+        let (door, _, mut fake) = paired(&computer, &[Grant::Light]);
+        let mut door = door;
+        let (mut session, welcome) = door.open();
+        let hello = door.handle(
+            &mut session,
+            &computer.hello_frame(&welcome),
+            &mut fake,
+            S,
+            1,
+        );
+        let limits = reply(&hello)["limits"].clone();
+        let hold = limits["hold_max_ms"].as_u64().unwrap();
+        let lease = limits["lease_max_ms"].as_u64().unwrap();
+        assert_eq!((hold, lease), (30_000, 600_000));
+        // An old-style client: a light for `hold_max_ms`, a lease taken
+        // and renewed for it.
+        let light = format!(r#"{{"id":3,"op":"light","colour":"warm","level":3,"for_ms":{hold}}}"#);
+        let outcome = door.handle(&mut session, &light, &mut fake, 2 * S, 1);
+        assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
+        let take = format!(r#"{{"id":4,"op":"lease.take","parts":["light"],"for_ms":{hold}}}"#);
+        let taken = door.handle(&mut session, &take, &mut fake, 3 * S, 1);
+        assert_eq!(reply(&taken)["ok"], true, "{taken:?}");
+        let id = reply(&taken)["lease"].as_str().unwrap().to_owned();
+        let renew = format!(r#"{{"id":5,"op":"lease.renew","lease":"{id}","for_ms":{hold}}}"#);
+        let renewed = door.handle(&mut session, &renew, &mut fake, 4 * S, 1);
+        assert_eq!(reply(&renewed)["ok"], true, "{renewed:?}");
+        // A new client: the lease for `lease_max_ms`.
+        let renew = format!(r#"{{"id":6,"op":"lease.renew","lease":"{id}","for_ms":{lease}}}"#);
+        let renewed = door.handle(&mut session, &renew, &mut fake, 5 * S, 1);
+        assert_eq!(reply(&renewed)["ok"], true, "{renewed:?}");
+        let release = format!(r#"{{"id":7,"op":"lease.release","lease":"{id}"}}"#);
+        assert_eq!(
+            reply(&door.handle(&mut session, &release, &mut fake, 6 * S, 1))["ok"],
+            true
+        );
+        let take = format!(r#"{{"id":8,"op":"lease.take","parts":["light"],"for_ms":{lease}}}"#);
+        let taken = door.handle(&mut session, &take, &mut fake, 7 * S, 1);
+        assert_eq!(reply(&taken)["ok"], true, "{taken:?}");
     }
 
-    /// `--rates off`: hello says so and holds only the refused actions' and
-    /// the phrase changes' windows; each class is lifted at the door, the refused guard still
-    /// closes a connection; the setting is read as the quiet hours' is.
+    /// Hello says `"rates": "off"` and holds only the refused actions' and
+    /// the phrase changes' windows; actions come at any pace, and the refused
+    /// guard still closes a connection.
     #[test]
-    fn rates_off_lifts_the_doors_rates_but_not_the_refused_guard() {
+    fn no_action_is_paced_but_the_refused_guard_holds() {
         let computer = Computer::new(30);
         let (door, mut session, mut fake) =
             paired(&computer, &[Grant::Body, Grant::Light, Grant::Speak]);
-        let mut door = door.with_rates_off();
+        let mut door = door;
         let (mut hello_session, welcome) = door.open();
         let hello = door.handle(
             &mut hello_session,
@@ -3961,50 +3557,6 @@ mod tests {
             door.handle(&mut session, light, &mut fake, 3 * S + 20, 1)
                 .close
         );
-        // Off unless `default` turns them back on (the person's decision, 30 Oct).
-        assert_eq!(rates_off_of(None, None), Ok(true));
-        assert_eq!(rates_off_of(None, Some("default")), Ok(false));
-        assert_eq!(rates_off_of(Some("off"), None), Ok(true));
-        assert_eq!(rates_off_of(None, Some("off")), Ok(true));
-        assert_eq!(rates_off_of(Some("default"), Some("off")), Ok(false));
-        assert!(
-            rates_off_of(Some("none"), None)
-                .unwrap_err()
-                .starts_with("--rates ")
-        );
-        assert!(
-            rates_off_of(None, Some(""))
-                .unwrap_err()
-                .starts_with("LAMP_CONTROL_RATES ")
-        );
-    }
-
-    /// The setting at start: the flag, else the environment, else off; a
-    /// bad value stops lamp-control.
-    #[test]
-    fn the_quiet_hours_setting_is_read_at_start_and_a_bad_one_refused() {
-        use lamp_local_time::QuietWindow;
-        assert_eq!(quiet_window_of(None, None), Ok(None));
-        assert_eq!(quiet_window_of(None, Some("off")), Ok(None));
-        assert_eq!(quiet_window_of(Some("off"), None), Ok(None));
-        assert_eq!(
-            quiet_window_of(Some("23:00-06:00"), Some("off")),
-            Ok(Some(QuietWindow {
-                from: 23 * 60,
-                to: 6 * 60
-            }))
-        );
-        assert!(
-            quiet_window_of(Some("22-07"), None)
-                .unwrap_err()
-                .starts_with("--quiet-hours ")
-        );
-        assert!(
-            quiet_window_of(None, Some(""))
-                .unwrap_err()
-                .starts_with("LAMP_CONTROL_QUIET ")
-        );
-        assert!(quiet_window_of(Some("08:00-08:00"), None).is_err());
     }
 
     #[test]
@@ -4172,7 +3724,7 @@ mod tests {
     }
 
     #[test]
-    fn grants_leases_the_body_holder_and_rates_are_checked_before_the_part() {
+    fn grants_leases_and_the_body_holder_are_checked_before_the_part() {
         let computer = Computer::new(1);
         let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Body, Grant::Light]);
         let say = door.handle(
@@ -4216,17 +3768,6 @@ mod tests {
             1,
         );
         assert_eq!(reply(&play)["ok"], true);
-        // Motion is one each second.
-        let again = door.handle(
-            &mut session,
-            r#"{"id":7,"op":"gesture","name":"nod"}"#,
-            &mut fake,
-            3 * S + 500_000,
-            1,
-        );
-        assert_eq!(code_of(&again), Some("rate"));
-        assert_eq!(reply(&again)["error"]["retry_ms"], 500);
-        assert_eq!(reply(&again)["error"]["why"], "motion: 1 each second");
         let joints = door.handle(
             &mut session,
             r#"{"id":8,"op":"joints","lease":"l_9","targets":{"pitch":3},"within_ms":200}"#,
@@ -4625,41 +4166,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// nine's P3 on banana/store: a write the notes refused still cost the
-    /// disk a try, so it counts in the rate; the 31st write in a minute is
-    /// `rate` whether or not the earlier ones took.
-    #[test]
-    fn a_refused_notes_write_still_counts_in_the_rate() {
-        let folder = std::env::temp_dir().join(format!(
-            "lamp-control-door-notes-rate-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&folder);
-        let computer = Computer::new(1);
-        let (door, mut session, mut fake) = paired(&computer, &[Grant::Notes]);
-        let mut door = door.with_notes_folder(folder.clone());
-        let too_big = format!(
-            r#"{{"id":2,"op":"notes.set","key":"k","value":"{}"}}"#,
-            "x".repeat(16_400)
-        );
-        for n in 0..30 {
-            let outcome = door.handle(&mut session, &too_big, &mut fake, 2 * S + n, 1);
-            assert_eq!(code_of(&outcome), Some("bad_request"), "{n}");
-        }
-        let outcome = door.handle(&mut session, &too_big, &mut fake, 2 * S + 40, 1);
-        assert_eq!(code_of(&outcome), Some("rate"));
-        // A read has its own, untouched window.
-        let outcome = door.handle(
-            &mut session,
-            r#"{"id":3,"op":"notes.get","key":"k"}"#,
-            &mut fake,
-            2 * S + 50,
-            1,
-        );
-        assert_eq!(reply(&outcome)["found"], false);
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
     /// eighth's P3 on banana/store: a write refused as busy (the last one
     /// is still being kept) costs the disk nothing, so it is not in the rate.
     #[test]
@@ -4929,26 +4435,20 @@ mod tests {
         assert!(session.app_peer().is_some_and(|app| app.remember));
     }
 
-    /// #8406: hello tells an app it may answer the model's calls only with
-    /// `LAMP_APP_TOOLS` on, as `"tools": true`, never a list.
+    /// #8406: hello tells an app it may answer the model's calls, as
+    /// `"tools": true`, never a list.
     #[test]
-    fn an_apps_hello_says_tools_only_with_app_tools_on() {
-        let hello_tools = |on: bool| {
-            crate::app_calls::set_on_for_test(Some(on));
-            let mut door = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
-            let mut fake = Fake::default();
-            let (mut session, _) = door.open_app(app_peer(&[Grant::Speak]));
-            let hello =
-                json!({"id": 1, "op": "hello", "client": "c_0", "sig": crate::runs::hello_sig()})
-                    .to_string();
-            let outcome = door.handle(&mut session, &hello, &mut fake, S, 2);
-            let said = reply(&outcome).clone();
-            crate::app_calls::set_on_for_test(None);
-            assert_eq!(said["ok"], true, "{said}");
-            said.get("tools").cloned()
-        };
-        assert_eq!(hello_tools(false), None);
-        assert_eq!(hello_tools(true), Some(json!(true)));
+    fn an_apps_hello_says_tools() {
+        let mut door = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None);
+        let mut fake = Fake::default();
+        let (mut session, _) = door.open_app(app_peer(&[Grant::Speak]));
+        let hello =
+            json!({"id": 1, "op": "hello", "client": "c_0", "sig": crate::runs::hello_sig()})
+                .to_string();
+        let outcome = door.handle(&mut session, &hello, &mut fake, S, 2);
+        let said = reply(&outcome).clone();
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["tools"], json!(true), "{said}");
     }
 
     #[test]
@@ -5436,9 +4936,7 @@ mod tests {
         let client = crate::runs::run_client("r1");
         for tried in [true, false] {
             let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
-            let mut door = door
-                .with_quiet_hours(Quiet::new(Some(utc7.clone())))
-                .with_quiet_runs(true);
+            let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
             if tried {
                 door.mark_tried("r1");
             }

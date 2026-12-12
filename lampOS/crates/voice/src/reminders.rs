@@ -9,12 +9,6 @@ use std::{cell::RefCell, io, path::PathBuf, rc::Rc, time::Instant};
 
 mod consumer;
 
-/// `on` only: a reminder the person stopped over its ring (a spoken stop,
-/// the head or the button), once some of it played, is held, not rung once
-/// more 5 s later (Seventh's P3 on #5258). Off, such a stop is a cut like
-/// any other (#5219's once more).
-pub const RING_STOP_SWITCH: &str = "LAMP_RING_STOP_ENDS_IT";
-
 /// How long after a ring was cut by a line that line's stop still holds it:
 /// the consumer's pace before it is offered again (5 s), so a stop judged
 /// later than that finds it offered already and changes nothing.
@@ -42,9 +36,13 @@ fn cut_by_a_line(settlement: &ToWorker) -> Option<&PreparedToken> {
     }
 }
 
-/// Whether [`RING_STOP_SWITCH`] is on in this process's environment.
+/// Whether a reminder the person stopped over its ring (a spoken stop, the
+/// head or the button), once some of it played, is held, not rung once more
+/// 5 s later (Seventh's P3 on #5258): always. Its switch,
+/// `LAMP_RING_STOP_ENDS_IT`, was removed on 11 Dec 2026 (the owner:
+/// features ship on); the coordinator's reader is kept returning true.
 pub fn ring_stop_ends_it() -> bool {
-    std::env::var(RING_STOP_SWITCH).ok().as_deref() == Some("on")
+    true
 }
 mod scheduling;
 #[cfg(test)]
@@ -549,7 +547,7 @@ pub(crate) enum ToWorker {
         /// The person stopped it over its ring, by a spoken stop, the head
         /// or the button, after some of it had played: they heard it, and a
         /// ring again 5 s later would be the lamp not listening (Seventh's P3
-        /// on #5258). Only with [`RING_STOP_SWITCH`] on; sent only when true,
+        /// on #5258). Sent only when true,
         /// so the common packet is the same as before, and a packet without
         /// it is taken as cut by talk.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -560,8 +558,7 @@ pub(crate) enum ToWorker {
     Noticed {},
     /// The person's line that cut the ring `token` was a stop (the second
     /// route answered it "Okay, I'll stop there"): it is held, not rung once
-    /// more (the Reviewer-lead's P2 on #5351). Only with
-    /// [`RING_STOP_SWITCH`] on.
+    /// more (the Reviewer-lead's P2 on #5351).
     RingStopped { token: PreparedToken },
     /// The ring `token` was rung with no link from the generic line, "You
     /// have a reminder.", played whole, and its own words were never told
@@ -677,8 +674,7 @@ impl Receipt {
     }
     /// The person stopped this reply over its ring (a spoken stop, the head
     /// or the button). Counts only once some of its audio came; the drop
-    /// then says so. The coordinator calls it only with
-    /// [`RING_STOP_SWITCH`] on.
+    /// then says so.
     pub fn stopped_by_the_person(&mut self) {
         let mut state = self.0.borrow_mut();
         state.stopped = state.had_audio;
@@ -944,8 +940,7 @@ impl Reminders {
     /// The second route answered a line as a stop over the lamp's answer
     /// (`LAMP_SPOKEN_STOP_ENDS`): if that line cut a ring within
     /// [`STOP_FOR_THE_CUT_US`], the ring is held, not rung once more
-    /// (the Reviewer-lead's P2 on #5351). The caller checks
-    /// [`RING_STOP_SWITCH`].
+    /// (the Reviewer-lead's P2 on #5351).
     /// `request` is the stop's own request: a ring a known line cut is held
     /// only by that line's stop, never by a stop said for another (Thirteen's
     /// P3 on #5351); one cut by talk, whose line isn't known, as before.

@@ -143,26 +143,20 @@ then `heard: good night lamp` and `lease: held`.
   README.
 - **Actions** return once the lamp has taken them. A refusal is a typed
   error, such as `rate` (with `retry_ms`), `no_grant`, `busy` or
-  `quiet_hours`. Quiet hours are off by default; a lamp that sets them
-  (`--quiet-hours`) refuses `say` and `sound` inside them, and hello's
-  `limits.quiet_hours` says this lamp's window, or `"off"`. Privacy, a
+  `quiet_hours`. A paired computer has no quiet hours; a skill's run is held to the
+  owner's, and its hello's `limits.quiet_hours` says them. Privacy, a
   pause or sleep don't refuse a request: they lose your leases (with that
   `why`) and drop a `say` (its `done` says `dropped`). A `say` is at
   most 900 UTF-8 bytes, the voice's own cap, a gesture may be any of the body's clips, and a
   `look` any angle: the body clamps it to its reach.
-- **The rates are off by default** (the person's decision, 30 Oct 02:1x): hello's `limits`
-  says `"rates": "off"`, and only the refused actions' guard and the phrase
-  changes (6 a minute) hold. `lamp-control --rates default` (or
-  `LAMP_CONTROL_RATES=default`) turns the rates below back on. Either way
-  the body bounds every move, whatever the rate.
-- **A rate is a ceiling, not a target, and so is no rate.** With the rates
-  on, a computer may ask for a motion each second and an `express` 20 times
-  a minute, but a lamp switching
-  feelings every 3 s reads as twitchy, a machine, not a living thing (rule
-  8). Ask for a feeling when something happened, and let the move finish:
-  a feeling's move lasts 2.5 to 7 s, and a new motion asked while one
-  plays cuts it short (smoothly, from where the body is), unless the
-  person is using the lamp.
+- **No pacing** (the person's decision, 30 Oct 02:1x): hello's `limits`
+  says `"rates": "off"`; only the refused actions' guard, the phrase
+  changes (6 a minute) and `agent.task` hold. The body bounds every move.
+- **No rate is not a target.** A lamp switching feelings every 3 s reads as
+  twitchy, a machine, not a living thing (rule 8). Ask for a feeling when
+  something happened, and let the move finish: a feeling's move lasts 2.5 to
+  7 s, and a new motion asked while one plays cuts it short (smoothly, from
+  where the body is), unless the person is using the lamp.
 - **A body lease** (`lamp.lease("body")`) is needed for `look`, `move`,
   `play` and `joints`. For a gesture it keeps the lamp's own idle life
   back. It is renewed for you every 15 s, held as long as it is renewed
@@ -297,9 +291,8 @@ lamp hello                         # connects and shows the grants
 The pin is checked after the TLS and WebSocket handshakes and before any
 protocol frame, so the code's proof never
 reaches another host. Then run `first.py` with no `LAMPOS_HOME`, against
-the real lamp. With the lamp's pairing cue on (`LAMP_CONTROL_PAIR_CUE`, off unless the unit
-sets it), the ring glows once when a computer pairs for the first time;
-otherwise the lamp shows nothing. The owner can revoke the computer at any
+the real lamp. The ring glows once when a computer pairs for the
+first time. The owner can revoke the computer at any
 time, which closes its connections at once.
 
 ## 4. An agent drives the lamp: lamp-mcp (1 minute)
@@ -435,7 +428,7 @@ lamp skill remove desk-hello
 
 A pushed skill keeps running after your computer goes. It is held to what
 your pairing grants now, and turns off if the owner takes a grant back. It
-is held to the live door's rates and to the quiet hours, whatever it
+is held to the owner's quiet hours, whatever it
 declares (control.md, "Skills pushed from a computer").
 
 **Sign it to share it.** Make an author key once. It is apart from your

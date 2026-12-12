@@ -11,8 +11,9 @@
 //! day, thinking was about 38% of what it cost, listening 30% and speaking
 //! 27%.
 //!
-//! Numbers only: no word, name or request is kept. Off unless [`SWITCH`]
-//! is `on`.
+//! Numbers only: no word, name or request is kept. Always on: its switch,
+//! `LAMP_VOICE_DAY_TALLY`, was removed on 11 Dec 2026 (the owner: features
+//! ship on).
 //!
 //! - An answer is counted where it ends ([`answered`]), a declined turn
 //!   where it is declined ([`declined`]) and a line where it is sent to be
@@ -55,8 +56,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// `LAMP_VOICE_DAY_TALLY=on`: count; anything else, nothing is counted and
-/// no file is written.
+/// The removed switch's name, kept only as the name `process`'s pass list
+/// still gives the second worker; nothing reads it. Both processes count.
 pub const SWITCH: &str = "LAMP_VOICE_DAY_TALLY";
 /// Where the counts are kept: the voice's own folder, root's.
 pub const DIRECTORY: &str = "/var/lib/lampOS/voice/day-tally";
@@ -256,11 +257,14 @@ fn pending() -> std::sync::MutexGuard<'static, Pending> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Counting begins if [`SWITCH`] is `on`, into [`DIRECTORY`].
+/// Counting begins into [`DIRECTORY`], always (the voice's and its second
+/// worker's reader, kept by its old name). A test build never writes the
+/// product's folder: its own tests count into folders of their own.
 pub fn start_from_environment() {
-    if std::env::var(SWITCH).is_ok_and(|value| value == "on") {
-        start(Path::new(DIRECTORY));
+    if cfg!(test) {
+        return;
     }
+    start(Path::new(DIRECTORY));
 }
 
 /// Counting begins into `directory`, with the flush on a thread of its
@@ -298,7 +302,7 @@ pub fn start(directory: &Path) {
         });
     match spawned {
         Ok(_) => eprintln!(
-            "lamp-voice: the day's thinking, listening and speaking are counted, numbers only ({SWITCH}), in {DIRECTORY}/{FILE}"
+            "lamp-voice: the day's thinking, listening and speaking are counted, numbers only, in {DIRECTORY}/{FILE}"
         ),
         Err(error) => {
             eprintln!("lamp-voice: the day's tally not begun: {error}");

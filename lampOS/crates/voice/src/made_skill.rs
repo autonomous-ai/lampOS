@@ -399,41 +399,28 @@ pub fn set_off_said_here(on: Option<bool>) {
     OFF_SAID_HERE.with(|here| here.set(on));
 }
 
-/// The switch for a made skill that has nothing to do with what was asked
-/// (#7621: "every day at four fifteen in the morning, look up the title of
-/// the example dot com web page and tell me what it says" was made as
-/// `moon-time`, a say on "moon time", from an old ask the voice model
+/// The removed switch for a made skill that has nothing to do with what was
+/// asked (#7621: "every day at four fifteen in the morning, look up the
+/// title of the example dot com web page and tell me what it says" was made
+/// as `moon-time`, a say on "moon time", from an old ask the voice model
 /// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
-/// 04:15): `on` only, off unless set, in no product unit. On, with the
-/// lamp in English, a voice make whose made skill shares no content word
-/// with the person's own line and the request ([`unrelated_words`], a fast
-/// pass of no cost) is judged in one short call ([`Judge`], [`judge_ask`]);
-/// a clear no refuses it, before anything is kept, and the person is
-/// asked again ([`UNRELATED`]). Yes or an unclear answer keeps it; a
-/// timeout or an error does as [`on_judge_lost`] says: kept when it runs only when asked and never moves the body, asked again otherwise. Off,
-/// every make is byte for byte as before. Read by the voice alone: set it
-/// in `lamp-voice`.
+/// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
+/// the lamp in English, a voice make whose made skill shares no content
+/// word with the person's own line and the request ([`unrelated_words`], a
+/// fast pass of no cost) is judged in one short call ([`Judge`],
+/// [`judge_ask`]); a clear no refuses it, before anything is kept, and the
+/// person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
+/// it; a timeout or an error does as [`on_judge_lost`] says: kept when it
+/// runs only when asked and never moves the body, asked again otherwise.
+/// Kept only as the name `process`'s pass list still gives the workers;
+/// nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "LAMP_MADE_UNRELATED_REFUSED";
 
-thread_local! {
-    /// [`UNRELATED_ENVIRONMENT`] as a test of this thread sets it.
-    static UNRELATED_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether a make unrelated to what was heard is refused in this process.
-pub fn unrelated_on() -> bool {
-    if let Some(on) = UNRELATED_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(UNRELATED_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// [`unrelated_on`] for the calling thread alone, for tests; `None` reads
-/// the environment again. The product never calls it.
+/// Once the removed switch for the calling thread alone; the check is
+/// always on now and this does nothing. Kept for `second_provider/worker/made_line.rs`'s
+/// tests, which still call it.
 #[doc(hidden)]
-pub fn set_unrelated_here(on: Option<bool>) {
-    UNRELATED_HERE.with(|here| here.set(on));
-}
+pub fn set_unrelated_here(_on: Option<bool>) {}
 
 thread_local! {
     /// The lamp's language as a test of this thread sets it: `Some(true)`
@@ -830,14 +817,11 @@ impl MadeWith {
     }
 }
 
-/// Whether a make is held to what was heard (#7621): [`unrelated_on`], and
-/// the lamp's language English ([`crate::language::at_start`]), the only
-/// one whose words [`content_words`] reads. In another language the check
-/// is skipped, journaled with no one's words, and nothing is refused.
+/// Whether a make is held to what was heard (#7621): with the lamp's
+/// language English ([`crate::language::at_start`]), the only one whose
+/// words [`content_words`] reads. In another language the check is skipped,
+/// journaled with no one's words, and nothing is refused.
 fn unrelated_held() -> bool {
-    if !unrelated_on() {
-        return false;
-    }
     let english = ENGLISH_HERE
         .with(std::cell::Cell::get)
         .unwrap_or_else(|| crate::language::at_start().is_none());
@@ -1048,8 +1032,8 @@ fn doing_words(table: &toml::Table, out: &mut String) {
 }
 
 /// What a made skill does, in words, when none of its content words is
-/// one of the person's own `line` or the `request` (#7621, with
-/// [`UNRELATED_ENVIRONMENT`] on and the lamp in English): its name
+/// one of the person's own `line` or the `request` (#7621, with the lamp
+/// in English): its name
 /// ([`card_name`]) and [`doing_words`], for the judge. None when one is
 /// shared (the fast pass: kept as it is, no call), when the line and the
 /// request have fewer than [`FEWEST_ASKED_WORDS`] distinct content words,
@@ -10556,8 +10540,8 @@ pub struct Asked<'a> {
     /// `request` argument, which may carry a read's (App Only's P1 on
     /// #6142). `None` for the app's typed ask, held to `request`.
     pub heard: Option<&'a str>,
-    /// The judge of a voice make with no word of the ask (#7621,
-    /// [`UNRELATED_ENVIRONMENT`]): none for the app's, and none off.
+    /// The judge of a voice make with no word of the ask (#7621): none for
+    /// the app's.
     pub judge: Option<Judge<'a>>,
     /// The engine whose answer this is ([`MadeWith`]), written on the card
     /// and in the index always (#8157).
@@ -22065,7 +22049,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// no word of what was nearly made.
     #[test]
     fn a_made_skill_judged_not_what_was_asked_is_refused_and_nothing_kept() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         set_asks_here(Some(true));
         let (root, keeping) = crate::make_skill_local::tests::keeping("unrelated-made");
@@ -22114,17 +22097,16 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert!(index(&keeping.directory).is_empty(), "nothing kept");
         set_asks_here(None);
         set_english_here(None);
-        set_unrelated_here(None);
         let _ = fs::remove_dir_all(&root);
     }
 
     /// #7621: the judge fails open. A yes, an unclear answer, a timeout or
     /// an error keeps the skill; a moon ask's moon-time shares a word and
-    /// is kept with no call; off, or in another language, even Fourteen's
-    /// line keeps it with no call, exactly as before; and with no judge
-    /// (the app's make) nothing is refused.
+    /// is kept with no call; in another language even Fourteen's line keeps
+    /// it with no call, exactly as before; and with no judge (the app's
+    /// make) nothing is refused.
     #[test]
-    fn the_judge_fails_open_and_off_or_not_english_nothing_is_judged() {
+    fn the_judge_fails_open_and_not_english_nothing_is_judged() {
         set_asks_here(Some(true));
         let (root, keeping) = crate::make_skill_local::tests::keeping("unrelated-kept");
         let moon = "when I say moon time, tell me a moon fact";
@@ -22132,18 +22114,16 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         let unclear = |_: &str| Judged::Unclear;
         let timeout = |_: &str| Judged::Timeout;
         let failed = |_: &str| Judged::Failed;
-        type Case<'a> = (bool, bool, &'a str, &'a str, &'a dyn Fn(&str) -> Judged);
-        let cases: [Case<'_>; 7] = [
-            (true, true, moon, moon, &never_judged),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &yes),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &unclear),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &timeout),
-            (true, true, FOURTEEN_ASK, FOURTEEN, &failed),
-            (false, true, FOURTEEN_ASK, FOURTEEN, &never_judged),
-            (true, false, FOURTEEN_ASK, FOURTEEN, &never_judged),
+        type Case<'a> = (bool, &'a str, &'a str, &'a dyn Fn(&str) -> Judged);
+        let cases: [Case<'_>; 6] = [
+            (true, moon, moon, &never_judged),
+            (true, FOURTEEN_ASK, FOURTEEN, &yes),
+            (true, FOURTEEN_ASK, FOURTEEN, &unclear),
+            (true, FOURTEEN_ASK, FOURTEEN, &timeout),
+            (true, FOURTEEN_ASK, FOURTEEN, &failed),
+            (false, FOURTEEN_ASK, FOURTEEN, &never_judged),
         ];
-        for (index, (on, english, request, line, judge)) in cases.into_iter().enumerate() {
-            set_unrelated_here(Some(on));
+        for (index, (english, request, line, judge)) in cases.into_iter().enumerate() {
             set_english_here(Some(english));
             let made = keep_asked(
                 &answer(MOON_TIME, MOON_CARD),
@@ -22158,7 +22138,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
                 "{index}"
             );
         }
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let unjudged = Asked {
             request: FOURTEEN_ASK,
@@ -22192,7 +22171,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }
         set_asks_here(None);
         set_english_here(None);
-        set_unrelated_here(None);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -22220,7 +22198,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// "goodnight".
     #[test]
     fn makes_sharing_a_word_are_kept_with_no_judge() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let makes: [(&str, &str, &str, String); 10] = [
             (
@@ -22320,14 +22297,12 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             assert!(judged_unrelated(&files, &asked), "{name}");
         }
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7621: the overlap's fast pass adds no call and next to no time,
     /// printed for the report.
     #[test]
     fn the_fast_pass_adds_next_to_no_time() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let files = made_files(
             "water-reminder",
@@ -22347,7 +22322,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         println!("#7621 fast pass: {} us a make", each.as_micros());
         assert!(each < Duration::from_millis(5), "{each:?}");
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7621, the adversarial read's P1s: eleven paraphrased makes with no
@@ -22355,7 +22329,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     /// and morning-skip makes of Fourteen's line are refused by a no.
     #[test]
     fn paraphrased_makes_judged_yes_are_kept() {
-        set_unrelated_here(Some(true));
         set_english_here(Some(true));
         let makes: [(&str, &str, &str, String); 11] = [
             (
@@ -22469,7 +22442,6 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert_eq!(Judged::read("Nope"), Judged::Unclear);
         assert_eq!(Judged::read(""), Judged::Unclear);
         set_english_here(None);
-        set_unrelated_here(None);
     }
 
     /// #7245: a made skill started by its asks alone that plays a light
