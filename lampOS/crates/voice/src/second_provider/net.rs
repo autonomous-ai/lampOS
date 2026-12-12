@@ -11,6 +11,7 @@ pub mod history;
 pub mod key_terms;
 mod phonon_tts;
 mod public;
+pub(crate) mod race;
 pub mod routes;
 pub mod search;
 mod sentences;
@@ -203,6 +204,7 @@ fn fresh_builder() -> Result<reqwest::ClientBuilder> {
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT)
         .read_timeout(STALL)
+        .dns_resolver(race::Resolver(race::Race::lamps()))
         .pool_max_idle_per_host(0))
 }
 
@@ -229,7 +231,9 @@ fn kept_builder(idle: Option<Duration>) -> Result<reqwest::ClientBuilder> {
         .https_only(!cfg!(test))
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT)
-        .read_timeout(STALL);
+        .read_timeout(STALL)
+        // A name's addresses raced, its first to open kept first (#9658).
+        .dns_resolver(race::Resolver(race::Race::lamps()));
     Ok(match idle {
         Some(idle) => builder.pool_idle_timeout(idle).pool_max_idle_per_host(1),
         None => builder,

@@ -1650,6 +1650,22 @@ order is kept. A written turn is the same from the chat on.
   - **The first request is smaller** and the same from turn to turn for a
     prompt cache. The journal's `chat request … T tools` line shows the
     count. A text's chat and the probe are given every function.
+- **A relay name's addresses are raced, and the first to open is kept
+  first** (#9658, on with no switch; `net::race`). Every relay client (the
+  chat's, speech's, the warm's) resolves names through it. A name with more
+  than one address is raced at its first lookup: a TCP connect to each at
+  once, on 443, given back at the first to open. That address is kept for
+  the name 10 min (`race::KEPT_FOR`) and put first on every lookup, so each
+  new connection, the warm's included, goes to it; the rest follow as the
+  client's fallback. A race that opens nothing within 1.5 s
+  (`race::RACE_WITHIN`) leaves the resolver's order and isn't run again for
+  10 min. On lamp-dbda on 12 Dec the near relay's connections opened on a
+  ~40 ms or a ~175 ms round trip, and every request on a far one answered
+  about 200–330 ms later (#9658 c7645819101). The journal says each race by
+  place among the name's addresses sorted, never by address: `a relay
+  name's N addresses raced: the one at place R opened first in T ms; opened
+  by place R:T …`, as the wire probe's `address=R/N` counts them. The probe
+  takes addresses in the same order.
 - **With `LAMP_SECOND_CHAT_WARM=on` the chat's connection is opened as a
   line begins** (off unless set), as Gemini's voice is, when no request went
   in the last 60 s (`chat::WARM_AFTER`). It's a GET of the service's
