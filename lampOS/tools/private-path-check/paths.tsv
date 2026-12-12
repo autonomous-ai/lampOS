@@ -26,6 +26,7 @@
 /run/lampos-control	own	a folder
 /run/lampos-control/admin.sock	move	door
 /run/lampos-control/control.sock	move	door
+/run/lampos-controls	own	lamp-controls' own folder for the touch strip's device claim (#10388; ruled c7652827270)
 /run/lampos-exits	own	a folder
 /run/lampos-eyes	own	a folder
 /run/lampos-eyes-camera	own	a folder
