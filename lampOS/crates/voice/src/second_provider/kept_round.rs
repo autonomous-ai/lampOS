@@ -134,20 +134,10 @@ pub(super) fn start(
     wire: Option<&super::stage_clocks::Wire>,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
-    let mut chat = super::stage_clocks::Wire::observing(wire, chat);
+    let chat = super::stage_clocks::Wire::observing(wire, chat);
     let log = Arc::new(RoundLog::new());
     let writer = Arc::clone(&log);
-    let task = tokio::spawn(async move {
-        while let Some(event) = chat.next().await {
-            let count = {
-                let mut events = writer.events.lock().unwrap_or_else(|e| e.into_inner());
-                events.push(event);
-                events.len()
-            };
-            writer.state.send_replace((count, false));
-        }
-        writer.end();
-    });
+    let task = tokio::spawn(drain(chat, writer));
     let abort = task.abort_handle();
     let cut = Arc::new(AtomicBool::new(false));
     let kept = KeptRound {
@@ -170,6 +160,27 @@ pub(super) fn start(
         // Not kept: the line's own answer holds it, as before a cut could.
         Err(_) => replay(log, Some(Guard::Round { _round: kept })),
     }
+}
+
+/// The round's events into its log, as they come, until its Done or an error:
+/// the round is over there, as the answer reading it stops there. Read on, the
+/// stream (and its connection) would be held until the next round replaced it,
+/// and a worker's stop waited on it (#9697, the host repro on 12 Dec: "second
+/// worker did not stop within 300 ms").
+async fn drain(mut chat: BoxStream<'static, net::Result<ChatEvent>>, writer: Arc<RoundLog>) {
+    while let Some(event) = chat.next().await {
+        let last = matches!(event, Ok(ChatEvent::Done) | Err(_));
+        let count = {
+            let mut events = writer.events.lock().unwrap_or_else(|e| e.into_inner());
+            events.push(event);
+            events.len()
+        };
+        writer.state.send_replace((count, false));
+        if last {
+            break;
+        }
+    }
+    writer.end();
 }
 
 /// `request`'s line was cut: its kept round goes on past its own answer.
@@ -374,6 +385,27 @@ mod tests {
             ),
             Some("the conversation changed")
         );
+    }
+
+    /// A round is over at its Done, as the answer reading it stops there:
+    /// its task ends and lets the stream go even when the stream itself would
+    /// never end (a connection held open), so a reader ends too.
+    #[tokio::test]
+    async fn a_round_ends_at_its_done_though_its_stream_goes_on() {
+        let chat = futures_util::stream::iter([text("Ten."), Ok(ChatEvent::Done)])
+            .chain(futures_util::stream::pending())
+            .boxed();
+        let log = Arc::new(RoundLog::new());
+        let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+        let round = replay(Arc::clone(&log), None).collect::<Vec<_>>();
+        let read = tokio::time::timeout(Duration::from_secs(2), round)
+            .await
+            .expect("the round ends at its Done");
+        assert_eq!(read, vec![text("Ten."), Ok(ChatEvent::Done)]);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("its task ends")
+            .unwrap();
     }
 
     #[test]
