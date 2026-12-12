@@ -268,11 +268,33 @@ fn on_root(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
 }
 
+/// What [`now_sha`] gives a file that can't be one of the build's: never a
+/// sha, so it is "changed on this lamp" and put back by the safe writer.
+const NOT_A_FILE_OF_ITS_OWN: &str = "not a regular file within its bound";
+
+/// The sha of the file at `path` as the lamp has it now, `None` when it
+/// isn't there. A link is followed: what it points at is content that
+/// differs, never an error. It is opened without waiting on what is there,
+/// and only a regular file of at most [`FILE_MOST`] is read (by `fstat` on
+/// the file opened); anything else (a FIFO, a folder, a device, one over the
+/// bound, one that can't be opened) is [`NOT_A_FILE_OF_ITS_OWN`], so its
+/// step puts the build's file back.
 fn now_sha(root: &Path, path: &str) -> io::Result<Option<String>> {
-    match fs::read(on_root(root, path)) {
-        Ok(bytes) => Ok(Some(manifest::sha256_hex(&bytes))),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(io::Error::new(error.kind(), format!("{path}: {error}"))),
+    use std::io::Read;
+    let flags =
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC;
+    let file = match rustix::fs::open(on_root(root, path), flags, rustix::fs::Mode::empty()) {
+        Ok(file) => fs::File::from(file),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(_) => return Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned())),
+    };
+    if !file.metadata().is_ok_and(|meta| meta.file_type().is_file()) {
+        return Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned()));
+    }
+    let mut bytes = Vec::new();
+    match file.take(FILE_MOST + 1).read_to_end(&mut bytes) {
+        Ok(_) if bytes.len() as u64 <= FILE_MOST => Ok(Some(manifest::sha256_hex(&bytes))),
+        _ => Ok(Some(NOT_A_FILE_OF_ITS_OWN.to_owned())),
     }
 }
 
@@ -849,6 +871,47 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(at("a/skill.toml")).unwrap(), "new");
         assert_eq!(fs::read_to_string(&secret).unwrap(), "not the skill's");
+    }
+
+    /// A FIFO, or a link to a folder, at a bundle path: planned as changed on
+    /// this lamp (put back by the safe writer), at once, never waited on.
+    #[test]
+    fn a_fifo_or_a_link_to_a_folder_at_a_core_file_is_put_back_without_waiting() {
+        for kind in ["fifo", "folder link"] {
+            let folder = tempfile::tempdir().unwrap();
+            let root = folder.path();
+            let at = |rest: &str| on_root(root, &format!("{FOLDER}/{rest}"));
+            fs::create_dir_all(at("a")).unwrap();
+            if kind == "fifo" {
+                assert!(
+                    std::process::Command::new("mkfifo")
+                        .arg(at("a/skill.toml"))
+                        .status()
+                        .unwrap()
+                        .success()
+                );
+            } else {
+                fs::create_dir(root.join("elsewhere")).unwrap();
+                std::os::unix::fs::symlink(root.join("elsewhere"), at("a/skill.toml")).unwrap();
+            }
+            let recorded = BTreeMap::from([(
+                format!("{FOLDER}/a/skill.toml"),
+                manifest::sha256_hex(b"old"),
+            )]);
+            let began = std::time::Instant::now();
+            let steps = plan(
+                root,
+                &bundle(&[("a/skill.toml", "new")]),
+                &recorded,
+                &BTreeMap::new(),
+            )
+            .unwrap();
+            assert!(
+                began.elapsed() < std::time::Duration::from_secs(1),
+                "{kind}"
+            );
+            assert_eq!(steps[0].act, Act::PutBack("changed on this lamp"), "{kind}");
+        }
     }
 
     /// The bundle CI makes from `lampOS/skills` is, file for file, what
