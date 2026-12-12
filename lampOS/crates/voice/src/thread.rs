@@ -1497,10 +1497,18 @@ impl Thread {
     /// Drop everything: a person has had something forgotten, and what was
     /// said about it is not to be told to the next session.
     pub fn forget(&mut self) {
-        crate::conversation_summary::forget_all();
         // The write waiting for its send goes with what was said of it
         // (Thirteen's P2 on #5968).
         crate::services::forget_waiting();
+        self.forget_talk();
+    }
+
+    /// [`Self::forget`] without the waiting service write: the thread and
+    /// the running notes only, for a forget refused before the memory
+    /// (`LAMP_MEMORY_FORGET_DROPS_TALK`, #10166), whose voice may not be the
+    /// owner's who asked for that write.
+    pub fn forget_talk(&mut self) {
+        crate::conversation_summary::forget_all();
         self.exchanges.clear();
         self.lines.clear();
         self.calling.clear();

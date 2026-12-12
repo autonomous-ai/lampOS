@@ -2308,7 +2308,21 @@ quên đang giữ chờ, và mọi lệnh quên sau đó của điều ấy kh�
 yêu cầu ấy không ghi vào journal và được đếm là một lệnh quên cho lượt quan
 sát (`remember::forget_called`), dù kết quả ra sao: chạy, giữ chờ lời «có»,
 hỏi lại một lần, hay bị từ chối trước khi tới bộ nhớ. Quyết định theo lời gọi,
-không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Khi chọn
+không bao giờ theo lời nói, như việc điều phối của đường Live đã làm. Với
+`LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, bật trong sản phẩm), một lệnh quên
+do chính lời người đó yêu cầu, ở câu này hay ở lượt ngay trước của chính họ,
+mà bị từ chối trước khi tới bộ nhớ (luật một khuôn mặt, trong vòng, sau cái
+nhìn muộn hay khi chạy một lệnh quên đang giữ; hoặc ghi chú «chưa từng được
+giữ», `LAMP_MEMORY_FORGET_NEVER_KEPT`, đang tắt trong sản phẩm) sẽ bỏ mạch hội
+thoại và các ghi chú đang chạy (không bao giờ bỏ lệnh gửi dịch vụ đang chờ) sau
+khi mọi lời gọi của vòng đã được trả lời, hoặc khi lượt kết thúc, như lệnh quên
+được bộ nhớ trả lời vẫn làm, nên điều đã nói trước đó không bao giờ được kể lại
+cho lượt sau (lamp-9adf, 11/12: hai lệnh quên không tới được bộ nhớ đã để lại
+trong mạch một mã vừa nói một phút trước, và nhiều khả năng đèn đã nói lại mã
+ấy từ đó; chưa chứng minh được, nhật ký của đèn không còn giữ lần chạy ấy). Lệnh quên đang giữ chờ lời «có», đang hỏi
+lại, hay không được yêu cầu thì không bỏ gì. Kiểm thử:
+`second_provider::tests::person_scope_seen`
+`with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`. Khi chọn
 trên câu một khuôn mặt, một quan sát khớp cạnh đúng một điều đã giữ không phải
 lần khớp thứ hai (`remember::one_kept_among`, theo loại của các hàng từ một
 lượt liệt kê `kept` thứ hai không có quan sát), và lời «có» của họ cho lệnh

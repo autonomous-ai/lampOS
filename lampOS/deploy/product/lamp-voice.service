@@ -524,6 +524,8 @@ Environment=LAMP_MEMORY_REPLACES=on
 Environment=LAMP_MEMORY_FORGET_ABOUT=on
 # LAMP_MEMORY_FORGET_JUST_KEPT: its why and rules are its row in docs/switches.md (#5022).
 Environment=LAMP_MEMORY_FORGET_JUST_KEPT=on
+# LAMP_MEMORY_FORGET_DROPS_TALK: its why and rules are its row in docs/switches.md (#10166).
+Environment=LAMP_MEMORY_FORGET_DROPS_TALK=on
 # Recall's second version (#2176), with lamp-memory from the same build: on lamp-06c1 on 4 Nov (build 10012) "my"
 # alone found nothing (5 before), the drink order was found, and "last week" got a span answer (span=true).
 Environment=LAMP_MEMORY_RECALL_V2=on

@@ -4017,6 +4017,113 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
     assert!(!refused_by_one_face(&got));
 }
 
+/// #10166, `LAMP_MEMORY_FORGET_DROPS_TALK`: "forget my coffee" asked on a
+/// line the one-face rule refuses drops the conversation's thread once the
+/// round's calls are answered, with the switch; off, it keeps it. A forget
+/// their mouth was read saying still runs in their scope with the switch on,
+/// as before, and drops nothing here (the memory's own run drops it).
+#[tokio::test]
+async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
+    // The global thread and the drop count: no other test of the crate meanwhile.
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
+    let a = crate::remember::person_id("A");
+    for on in [false, true] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        let what = if on {
+            "drops-talk-on"
+        } else {
+            "drops-talk-off"
+        };
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        const EARLIER: &str = "My locker number is 4512, zq10166.";
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.person(EARLIER, true, Instant::now());
+            thread.lamp(9_310_166, "Kept.", Instant::now());
+        }
+        let got = one_face_reading(
+            what,
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", false)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
+        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - before,
+            u64::from(on),
+            "{what}"
+        );
+        let told = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall(Instant::now(), 8_000)
+            .unwrap_or_default();
+        assert_eq!(
+            told.contains("zq10166"),
+            !on,
+            "{what}: the earlier line is gone with the switch, kept without"
+        );
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        let got = one_face_reading(
+            "drops-talk-seen",
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", true)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert_eq!(got.calls, [Some(a.clone())], "{what}: runs in A's scope");
+        assert_eq!(
+            got.ran,
+            [(
+                crate::remember::FORGET.to_owned(),
+                json!({"source_id": null})
+            )],
+            "{what}: the model's call, run once"
+        );
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire),
+            before,
+            "{what}"
+        );
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// #10166 (the reviewer-lead's P2-1): a forget their own turn just before
+/// asked for counts as asked, as the round's `asked_just_before` lets it
+/// run; unasked, or another call, or the switch off, drops nothing. A
+/// refusal past the round's checks waits for the round's end, once.
+#[test]
+fn a_refused_forget_asked_just_before_drops_and_a_late_refusal_waits() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::{
+        refused_forget_drops, refused_forget_waits, take_refused_forget_wait,
+    };
+    for on in [true, false] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        let forget_may_run = false;
+        let asked_just_before = true;
+        assert_eq!(
+            refused_forget_drops(crate::remember::FORGET, forget_may_run || asked_just_before),
+            on
+        );
+        assert!(!refused_forget_drops(crate::remember::FORGET, false));
+        assert!(!refused_forget_drops(crate::known_faces::FORGET, true));
+        let _ = take_refused_forget_wait();
+        refused_forget_waits(crate::remember::FORGET);
+        assert_eq!(take_refused_forget_wait(), on);
+        assert!(!take_refused_forget_wait(), "taken once");
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
 const ASKS_UMBRELLA: &str = "Shall I forget that your umbrella is blue?";
 /// The kept thing the one-face forget names ([`FORGET_TARGET`]): its id,
