@@ -2320,5 +2320,20 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
             None,
             "{heard:?}: held by the simple call, so nothing asks again"
         );
+        // Inside the window (the lamp's words ended 5 s before): let out as
+        // the conversation going on, its unclear record kept, as before.
+        let mut inside = self::heeding(true, Some(5));
+        inside.asking_again(false);
+        assert!(
+            matches!(
+                judged_over(&mut inside, request, said, heard, going_on()),
+                None
+            ),
+            "{heard:?}: let out in the window"
+        );
+        assert!(
+            inside.unclear(request).is_some(),
+            "{heard:?}: a line let out keeps its unclear record, as before"
+        );
     }
 }
