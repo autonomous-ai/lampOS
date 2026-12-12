@@ -92,12 +92,18 @@ pub const PROFILE_KINDS: [&str; 7] = [
     "goal",
     "behaviour",
 ];
-/// A `relationship` line is a name and a relation, no private detail.
-const RELATIONSHIP_WORDS: usize = 8;
-const GIST_BYTES: usize = 300;
+/// A `relationship` line is a name and a relation, no private detail; a
+/// longer one is dropped (`private_kind`). Mirrored in the voice's nightly
+/// prompt (`nightly_prompt`, `LAMP_MEMORY_NIGHTLY_KEEP_DETAILS`).
+pub const RELATIONSHIP_WORDS: usize = 8;
+/// An episode's gist, a fact's claim, a pattern's or ahead's text: longer
+/// is dropped (`shape`). Mirrored in the voice's keep-details rule.
+pub const GIST_BYTES: usize = 300;
 const TOPIC_BYTES: usize = 64;
 const TAG_BYTES: usize = 64;
-const LINE_BYTES: usize = 200;
+/// A profile line or a feeling: longer is dropped (`shape`). Mirrored in
+/// the voice's keep-details rule.
+pub const LINE_BYTES: usize = 200;
 const LABEL_BYTES: usize = 32;
 pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const JOB_MS: u64 = DAY_MS;

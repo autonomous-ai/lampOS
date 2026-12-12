@@ -104,6 +104,12 @@ pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
 /// update (the old one superseded), retire (superseded, nothing new) or
 /// skip (a duplicate). Sent `settle:true` to Days only when on.
 pub const SETTLE_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SETTLE";
+/// Keep details (a proposal): `on` only, and only with [`ENVIRONMENT`] on.
+/// The day's prompt also asks every fact and profile line to keep the
+/// times, days, amounts, names and places the person said, and an update to
+/// keep the old item's details the new words do not change. Prompt text
+/// only: no call or field added.
+pub const KEEP_DETAILS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_KEEP_DETAILS";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -478,12 +484,14 @@ fn nonzero(keys: &[&str], counts: &[u64]) -> String {
 }
 
 /// The two sensitive kinds' switches, passed through to apply, and
-/// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply.
+/// settle's ([`SETTLE_ENVIRONMENT`]), passed to prepare and apply; keep
+/// details' ([`KEEP_DETAILS_ENVIRONMENT`]) changes the prompt only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switches {
     pub patterns: bool,
     pub feelings: bool,
     pub settle: bool,
+    pub keep_details: bool,
 }
 
 impl Switches {
@@ -493,6 +501,7 @@ impl Switches {
             patterns: on(PATTERNS_ENVIRONMENT),
             feelings: on(FEELINGS_ENVIRONMENT),
             settle: on(SETTLE_ENVIRONMENT),
+            keep_details: on(KEEP_DETAILS_ENVIRONMENT),
         }
     }
 }
@@ -1251,6 +1260,11 @@ fn start(
         );
     }
     night.bounds.quiet_for = quiet;
+    if switches.keep_details {
+        eprintln!(
+            "lamp-voice: nightly keep details on: facts keep the said times, amounts, names and places, and an update keeps the old details ({KEEP_DETAILS_ENVIRONMENT})"
+        );
+    }
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-nightly".into())
         .spawn(move || night.run());
