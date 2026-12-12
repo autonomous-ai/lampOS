@@ -219,11 +219,16 @@ if [[ -n $AB ]]; then
   AB_UNITS=${AB_UNITS# }; [[ -n $AB_UNITS && ${#AB_B[@]} == $(tr ' ' '\n' <<<"$AB_UNITS" | sort -u | grep -c .) ]] || { echo "REFUSED: AB_B is empty or names a unit twice"; exit 64; }
   [[ $AB_HEAD =~ ^[0-9a-f]{40}$ && $ART_PIN =~ ^[0-9a-f]{64}$ && $AB_RUN =~ ^[0-9]+$ && $AB_ART_ID =~ ^[0-9]+$ ]] || { echo "REFUSED: AB_HEAD/ART_PIN/AB_RUN/AB_ART_ID not pinned"; exit 64; }
   RUN_CAP_MIN=${RUN_CAP_MIN_AB:-$((PAIRS * 2 * 42 + 15))}   # a block took 35 min on Jade (8 Dec 15:14-15:49)
-  DM_MIN=$((RUN_CAP_MIN + 15))   # the dead-man: 15 min after the renewer's cap stops the run
+  DM_MIN=$((RUN_CAP_MIN + 15))   # the dead-man's hard deadline: 15 min after the renewer's cap stops the run
+  # The dead-man follows the runner (the PM's c7652336014, after core10141 on 12 Dec: a runner killed at 20:11 left the
+  # lamp on arm B until a cap+15 timer at 23:00): it checks each minute, and puts the lamp back once the runner's
+  # heartbeat ($SD/alive, touched by the renewer every RENEW_S) is DM_STALE_S old, or at the hard deadline.
+  DM_STALE_S=900
   # AB_DRILL=1 (the PM's c7640046044: a safety timer counts only after its exact line has fired once on the lamp): stage
   # as a run would, with the dead-man's own line set DRILL_MIN (2) min ahead, run no block, and wait for it to put the
   # lamp back by itself. finish's put-back then runs as always (safe twice) and checks everything is as found.
   [[ -n ${AB_DRILL:-} ]] && { DM_MIN=${DRILL_MIN:-2}; [[ $DM_MIN =~ ^[1-5]$ ]] || { echo "REFUSED: DRILL_MIN is 1 to 5, not '$DM_MIN'"; exit 64; }
+    DM_STALE_S=$((DM_MIN * 60))   # a drill touches no heartbeat: it is a runner that died at its start
     DRILL_POLL_S=${DRILL_POLL_S:-10}; [[ $DRILL_POLL_S =~ ^[0-9]{1,2}$ ]] || { echo "REFUSED: DRILL_POLL_S is 0 to 99, not '$DRILL_POLL_S'"; exit 64; }; }
 fi
 volcmd() { if [[ $1 == set ]]; then echo "set volume output volume $2 without output muted"; else echo 'output volume of (get volume settings)'; fi; }
@@ -302,6 +307,18 @@ echo UNSTAGED
 echo "ASIDE \$(du -sh /var/lib/ee9784-aside 2>/dev/null | cut -f1)"
 EOF
 }
+# The dead-man's check, run by its timer each minute: the kit's back.sh once the runner's heartbeat is DM_STALE_S old or
+# the hard deadline has passed, then its own timer stopped. Nothing of ours there (put back already): the timer stops.
+watch_sh() { cat <<EOF
+#!/bin/sh
+# ee9784-ab watch (seventh, row-9784 AB=1 on $LAMP): the dead-man follows the runner.
+[ -e $SD/back.sh ] || { systemctl stop $DMU.timer; exit 0; }
+now=\$(date +%s); alive=\$(stat -c %Y $SD/alive 2>/dev/null || echo 0); hard=\$(cat $SD/hard 2>/dev/null || echo 0)
+if [ \$((now - alive)) -ge $DM_STALE_S ] || [ "\$now" -ge "\$hard" ]; then
+  WHO=dead-man /bin/sh $SD/back.sh; systemctl stop $DMU.timer
+fi
+EOF
+}
 # pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/lampOS/<part>/current/<unit>
 pre_sh() { local u; echo '# ee9784-ab pre'
   echo "test -e $SD && echo 'PRE-BAD $SD is there'; ls /run/systemd/system/*.service.d/$CONF 2>/dev/null | sed 's/^/PRE-BAD left: /'"
@@ -327,8 +344,10 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
   echo "if systemctl is-active -q lamp-update; then echo active; else echo inactive; fi >$SD/updater-was; echo \"lamp-update as found: \$(cat $SD/updater-was)\""
-  echo "systemd-run -q --unit=$DMU --on-active=${DM_MIN}min --setenv=WHO=dead-man /bin/sh $SD/back.sh"
-  echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, $DM_MIN min'"
+  echo "printf '%s\n' $(printf %q "$(watch_sh)") >$SD/watch.sh; chmod 0700 $SD/watch.sh; sh -n $SD/watch.sh"
+  echo "touch $SD/alive; echo \$((\$(date +%s) + $DM_MIN * 60)) >$SD/hard"
+  echo "systemd-run -q --unit=$DMU --on-active=1min --on-unit-active=1min /bin/sh $SD/watch.sh"
+  echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, follows the runner: stale ${DM_STALE_S} s, hard $DM_MIN min'"
   echo "x=\$(systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1); case \$x in *' --apply on'*) ;; *) echo 'STAGE-STOP lamp-update has no --apply on'; exit 3;; esac"
   echo "install -d -m 0755 /run/systemd/system/lamp-update.service.d; printf '[Service]\nExecStart=\n%s\n' \"\$(printf '%s' \"\$x\" | sed 's/ --apply on/ --apply off/')\" >/run/systemd/system/lamp-update.service.d/$CONF"
   echo "systemctl daemon-reload"
@@ -474,6 +493,8 @@ macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES
 post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fires at $DM_MIN min, no block), about $((DM_MIN + 3))" || echo "about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50)") min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+    # The runner's heartbeat for the dead-man (never in a drill, which is a runner that died at its start).
+    [[ -n $AB && -z ${AB_DRILL:-} ]] && { q "sudo -n sh -c 'test -d $SD && touch -c $SD/alive'" >/dev/null 2>&1 || true; }
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
   done; p=$(cat "$OUT/py.pid" 2>/dev/null); [[ -n $p ]] && { pkill -TERM -P "$p"; kill -TERM "$p"; } 2>/dev/null ) &
 RENEWER=$!

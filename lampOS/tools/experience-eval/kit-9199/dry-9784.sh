@@ -280,13 +280,15 @@ check ab-core10285-on-19326-refused 'has "GUARD ab-base: installed build 19326, 
 # core10141 (12 Dec, Core Loop, #10173, the PM's c7649428148): core10285 + #10141 on 19817; no switch; every scene.
 WBUILD=19817 world abc41 lamp-b028; ARM=core10141 abart abc41 lamp-voice; ARM=core10141 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
 check ab-core10141-all-scenes-no-switch 'has "GUARD ab-base: installed build 19817, arm B (#10141) is built on build 19817.s source: the two must match -> pass"' \
+  'grep -q "follows the runner: stale 900 s" "$W/stage-body.txt"' \
   'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '! grep -q "Environment=LAMP_" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
 WBUILD=19817 world abd41 lamp-b028; ARM=core10141 abart abd41 lamp-voice; ARM=core10141 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
 check ab-core10141-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"'
 # AB_DRILL=1 (the PM's c7640046044): the dead-man's own line at 2 min, no block; it fires (the stub) and the put-back checks.
 WBUILD=19817 world abdr lamp-b028; ARM=core10285 abart abdr lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
-check ab-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"' 'grep -q -- "--on-active=2min" "$W/stage-body.txt"' \
+check ab-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"' 'grep -q -- "--on-unit-active=1min /bin/sh /var/lib/ee9784-ab/watch.sh" "$W/stage-body.txt"' \
+  'grep -q "stale 120 s, hard 2 min" "$W/stage-body.txt"' 'grep -q "touch /var/lib/ee9784-ab/alive" "$W/stage-body.txt"' \
   '! grep -q "run.py --label" "$O/log.txt"' 'has "DRILL only (the dead-man fires at 2 min, no block)"' \
   'grep -q "^playing: " "$O/playing.txt"'
 WBUILD=19817 world abdn lamp-b028; touch "$W/drill-nofire"; ARM=core10285 abart abdn lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028
