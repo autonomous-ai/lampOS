@@ -492,6 +492,9 @@ trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
 post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fires at $DM_MIN min, no block), about $((DM_MIN + 3))" || echo "about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50)") min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
+    # The runner gone (killed without its finish): stop renewing, so the lock lapses and the heartbeat goes stale and
+    # the dead-man puts the lamp back (Reviewer 3's P2 on #9697 c7652605419). $$ is the runner's own pid here too.
+    kill -0 $$ 2>/dev/null || { echo "runner $$ gone $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     # The runner's heartbeat for the dead-man (never in a drill, which is a runner that died at its start).
     [[ -n $AB && -z ${AB_DRILL:-} ]] && { q "sudo -n sh -c 'test -d $SD && touch -c $SD/alive'" >/dev/null 2>&1 || true; }

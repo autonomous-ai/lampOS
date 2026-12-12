@@ -34,6 +34,10 @@ class PlayingSpansTests(unittest.TestCase):
             self.assertEqual((end - start).total_seconds(), 25 * 60, body)
             self.assertTrue(said)
 
+    def test_a_hard_end_before_the_stated_length_still_caps_it(self):
+        (_, start, end, _, _), = ps.spans([post(1, "2026-12-13T05:00:00Z", "PLAYING on lamp-9adf 12:00 (~90 min). Hard end 12:40.")], DAY)
+        self.assertEqual((end - start).total_seconds(), 40 * 60)
+
     def test_a_late_post_for_after_midnight_is_the_next_day(self):
         (_, start, end, _, _), = ps.spans([post(1, "2026-12-12T16:50:00Z", "PLAYING on lamp-9adf 00:05: until about 01:00")],
                                            DAY)

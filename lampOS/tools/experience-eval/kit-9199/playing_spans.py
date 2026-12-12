@@ -59,6 +59,12 @@ def spans(comments, day):
         # (Core Loop's note after GOAL-RUN 1, #9697 c7643424278).
         if n:
             end, said = start + datetime.timedelta(minutes=int(n[1])), True
+            if u:
+                # The hard end still caps it (Reviewer 3's P3): a span is never taken past when it must stop.
+                cap = at(start.date(), u[1], u[2])
+                if cap <= start:
+                    cap += datetime.timedelta(days=1)
+                end = min(end, cap)
         elif u:
             # The end is on the span's own day (Reviewer 3's P2 on #9784: the run's day made an evening post's
             # "until 21:00" the next day's 21:00, a 25 h span over the whole next morning).
