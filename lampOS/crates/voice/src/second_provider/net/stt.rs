@@ -120,8 +120,18 @@ fn built_url(
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
     let mut url = reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
         .map_err(|_| Error::Url)?;
-    with_search(&mut url, search_phrases());
+    // English only: whether Deepgram or the relay takes `search` with
+    // another language is unchecked, and a refusal would fail the line
+    // (the Reviewer-lead's P2 on #10390).
+    if english(language) {
+        with_search(&mut url, search_phrases());
+    }
     Ok(url)
+}
+
+/// Whether `language` is English: unset (the default, `en`) or `en…`.
+fn english(language: Option<&str>) -> bool {
+    language.is_none_or(|language| language == "en" || language.starts_with("en-"))
 }
 
 /// `on`-style switch with a value, off unless set (#9658/#9697, the PM's
@@ -218,10 +228,13 @@ impl Shadow {
     }
 
     /// The journal's words for it: counts and confidences only, never a word
-    /// heard or a phrase.
-    fn told(&self) -> String {
+    /// heard or a phrase. Each of the `phrases` is named, hit or not, so a
+    /// line with no final result has the same form (the Reviewer-lead's P3).
+    fn told(&self, phrases: usize) -> String {
         let mut told = format!("words {}, under {WORD_DOUBT}: {}", self.words, self.doubted);
-        for (at, hit) in self.search.iter().enumerate() {
+        let mut search = self.search.clone();
+        search.resize(phrases.max(search.len()), None);
+        for (at, hit) in search.iter().enumerate() {
             match hit {
                 Some((confidence, start)) => told.push_str(&format!(
                     "; search {}: best {confidence:.2} at {start:.2} s",
@@ -592,6 +605,9 @@ pub struct Replies {
     confidence: std::sync::Mutex<Option<crate::second_provider::same_caller::Confidence>>,
     /// Its words' confidences and search hits, for the journal ([`Shadow`]).
     shadow: std::sync::Mutex<Shadow>,
+    /// A Nova stream's, which feeds the [`Shadow`]; Flux's doesn't, so its
+    /// line's end says nothing of it (the Reviewer-lead's P2 on #10390).
+    nova: AtomicBool,
 }
 
 impl Replies {
@@ -615,9 +631,10 @@ impl Replies {
 
     /// The line's [`Shadow`], as the journal says it.
     fn shadow_told(&self) -> String {
-        self.shadow
-            .lock()
-            .map_or_else(|_| String::new(), |shadow| shadow.told())
+        self.shadow.lock().map_or_else(
+            |_| String::new(),
+            |shadow| shadow.told(search_phrases().len()),
+        )
     }
 
     /// The level sent so far, as the line's end says it (#8776).
@@ -1000,6 +1017,7 @@ impl SttStream {
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
+            nova: AtomicBool::new(nova_chat.is_some()),
             ..Replies::default()
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
@@ -1136,11 +1154,13 @@ impl SttStream {
         let replies = Arc::clone(&self.replies);
         let (words, line) = self.finish_line(request).await?;
         // Its own line, so the line's end keeps its form for what reads it
-        // (#9658/#9697, the PM's c7651425835 points 3 and 5).
-        eprintln!(
-            "lamp-voice second: request {request} heard: {}",
-            replies.shadow_told()
-        );
+        // (#9658/#9697, the PM's c7651425835 points 3 and 5). Nova only.
+        if replies.nova.load(Ordering::Relaxed) {
+            eprintln!(
+                "lamp-voice second: request {request} heard: {}",
+                replies.shadow_told()
+            );
+        }
         // What this line's sound came to, for the day (#7347).
         crate::day_tally::line_ended(Some(request), queued, words.trim().is_empty());
         if let Some(line) = line {
@@ -1271,6 +1291,9 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
                         } else {
                             &counts.with_words
                         });
+                        // The words' doubt and search hits, as a line's end
+                        // says them (the Reviewer-lead's P1 on #10390).
+                        counts.shadow(&text);
                         println!(
                             "{:>6} ms  Results final={} speech_final={} from_finalize={} audio {:.2} s: {:?}",
                             at(),
@@ -1340,6 +1363,9 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         }
     }
     println!("{}", counts.told());
+    if !on_flux {
+        println!("heard: {}", counts.shadow_told());
+    }
     Ok(())
 }
 
@@ -1807,6 +1833,16 @@ mod tests {
         assert_eq!(searched(Some(&format!("{long},a,b,c,d"))), ["a", "b", "c"]);
     }
 
+    /// The Reviewer-lead's P2: `search` only on English lines.
+    #[test]
+    fn search_goes_only_on_english_lines() {
+        assert!(english(None));
+        assert!(english(Some("en")));
+        assert!(english(Some("en-US")));
+        assert!(!english(Some("vi")));
+        assert!(!english(Some("multi")));
+    }
+
     #[test]
     fn each_search_phrase_goes_on_the_query() {
         let mut url = built_url(None, None, &[], false).unwrap();
@@ -1860,7 +1896,7 @@ mod tests {
                 search: vec![Some((0.88, 0.12))]
             }
         );
-        let told = shadow.told();
+        let told = shadow.told(1);
         assert_eq!(
             told,
             "words 4, under 0.65: 2; search 1: best 0.88 at 0.12 s"
@@ -1870,7 +1906,12 @@ mod tests {
         }
         let mut missed = Shadow::default();
         missed.take(&final_result("", ""), 1);
-        assert_eq!(missed.told(), "words 0, under 0.65: 0; search 1: no hit");
+        assert_eq!(missed.told(1), "words 0, under 0.65: 0; search 1: no hit");
+        // A line with no final result at all has the same form.
+        assert_eq!(
+            Shadow::default().told(2),
+            "words 0, under 0.65: 0; search 1: no hit; search 2: no hit"
+        );
     }
 
     /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
