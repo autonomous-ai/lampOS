@@ -4,6 +4,7 @@ exit code: 0 ok, 1 the call failed, 2 usage, 3 can't connect."""
 from __future__ import annotations
 
 import errno
+import itertools
 import json
 import re
 import socket
@@ -238,7 +239,12 @@ def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, br
     stop = threading.Event()
 
     def each_second():
-        while not stop.wait(0.4):
+        # On a fixed schedule, 2.5 a second: a send made late on a loaded runner never pushes the next one later,
+        # so the rate stays 2.5 (a wait of 0.4 after each send drifted to 1.98 on CI, 12 Dec).
+        began = time.monotonic()
+        for sent in itertools.count(1):
+            if stop.wait(max(0.0, began + 0.4 * sent - time.monotonic())):
+                return
             bridge.emit("room/presence", PRESENCE)
 
     threading.Thread(target=each_second, daemon=True).start()
