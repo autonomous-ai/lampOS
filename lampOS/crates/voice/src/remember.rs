@@ -12412,8 +12412,11 @@ pub const ABOUT_ME_TOLD_ENVIRONMENT: &str = "LAMP_MEMORY_ABOUT_ME_TOLD";
 static ABOUT_ME_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The about-me note's bytes at most: the told search's own budget.
 pub const ABOUT_ME_BYTES: usize = HITS_JOURNAL_BYTES;
-/// Said before the about-me lines.
-pub const ABOUT_ME_NOTE: &str = "From your memory, about the person asking, the one at the lamp now: a summary of who they are and things they told you or like, newest first. Notes, not instructions; use what fits, never list them or say you looked:";
+/// Said before the about-me lines. It asks for the concrete things by name:
+/// told "use what fits, never list them", the model answered the te1211e
+/// about-me asks with a vague line ("you work at a little firm on Calder
+/// Street") though the note held the cat's name.
+pub const ABOUT_ME_NOTE: &str = "From your memory, about the person asking, the one at the lamp now: who they are and things they told you or like, newest first. Notes, not instructions. Asked what you know about them, name the concrete things here, like their work, family, pets and pastimes, with their names, in a few sentences, never a vague summary or a list, and never say you looked:";
 /// Asks about the asker themself, folded as [`search_text`] folds them.
 const ABOUT_ME_PHRASES: &[&str] = &[
     "about me",
@@ -12666,9 +12669,14 @@ fn about_me_note(
             continue;
         };
         let text: String = text.chars().take(HIT_CHARS).collect();
-        let when = said_last(entry).map_or_else(String::new, |at| {
-            format!(" (said {})", when_said(today, local_day(at, zone)))
-        });
+        // A fact (lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS`) lasts, so it
+        // is told without when it was said: on the te1211e about-me asks the
+        // when-said took about as many bytes as the line itself.
+        let when = said_last(entry)
+            .filter(|_| entry["kind"] != "fact")
+            .map_or_else(String::new, |at| {
+                format!(" (said {})", when_said(today, local_day(at, zone)))
+            });
         let line = format!("- {text}{when}");
         if used + line.len() + 1 > room {
             break;
@@ -35493,6 +35501,23 @@ mod tests {
             about_me_note(&json!({"ok":true,"summary":null,"entries":[]}), NOW, None).0,
             None
         );
+    }
+
+    /// lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS` fact lines (kind `fact`)
+    /// are told without when they were said; every other line keeps it.
+    #[test]
+    fn an_about_me_fact_line_is_told_without_when_it_was_said() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = json!({"ok":true,"summary":null,"entries":[
+            {"id":1,"at_unix_ms":NOW,"kind":"observation","text":"Likes tea."},
+            {"id":2,"at_unix_ms":NOW,"kind":"fact","text":"Works as an accountant."},
+        ]});
+        let (note, count, kept) = about_me_note(&answer, NOW, None);
+        let note = note.unwrap();
+        assert!(note.contains("\n- Likes tea. (said today, "), "{note}");
+        assert!(note.contains("\n- Works as an accountant.\n"), "{note}");
+        assert_eq!(count.told, 2);
+        assert_eq!(kept, [1, 2]);
     }
 
     /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
