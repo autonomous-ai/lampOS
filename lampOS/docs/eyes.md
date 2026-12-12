@@ -5143,6 +5143,10 @@ within about half a metre. Tested on the host only.
 
 ## The camera's frame link for lamp-seen (`--frame-link`, #6543)
 
+**Since #10152 the product's lamp-seen reads `camera/image` instead**
+([seen.md](seen.md), "Where the frames come from"), and the eyes' unit
+serves no link for it. The link below is kept for units from before.
+
 `lamp-seen` ([#6543](https://github.com/autonomous-ai/lampOS/issues/6543),
 what the lamp sees from cloud perception) reads camera frames through the
 camera's private frame link, `lamp_camera::frames`, as its `perception`

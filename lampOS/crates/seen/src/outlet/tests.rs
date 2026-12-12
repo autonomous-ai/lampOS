@@ -23,7 +23,7 @@ fn pose(mock: &PoseMock) -> Pose {
 }
 
 /// A frame the camera captured at `at_us`.
-fn captured(at_us: u64) -> FrameMeta {
+fn captured(at_us: u64) -> Frame {
     let mut meta = crate::frames::tests::meta(crate::frames::tests::grant(1));
     // 320×240, sent as it came, so the test's bytes need not decode.
     (meta.width, meta.height) = crate::scale::SENT;
