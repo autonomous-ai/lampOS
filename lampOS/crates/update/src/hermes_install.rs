@@ -1149,19 +1149,29 @@ fn head(root: &Path) -> Option<String> {
 
 /// [`head`] of a Hermes in `place` instead of [`PLACE`] ([`STAGE`]).
 fn head_in(root: &Path, place: &str) -> Option<String> {
-    let text =
-        fs::read_to_string(on(root, &under(place, &format!("{CHECKOUT}/.git/HEAD")))).ok()?;
+    // Inside lampos's folder: every folder from root's /var/lib by its handle, never through a link, the file a
+    // regular one never waited on, at most a few bytes (`openclaw_install::read_below_var_lib`).
+    let bytes = crate::openclaw_install::read_below_var_lib(
+        root,
+        &on(root, &under(place, &format!("{CHECKOUT}/.git/HEAD"))),
+        MOST_HEAD_BYTES,
+    )?;
+    let text = String::from_utf8(bytes).ok()?;
     let commit = text.trim();
     (commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| commit.to_ascii_lowercase())
 }
 
+/// The most of `.git/HEAD` read: a commit and a line end, with room.
+const MOST_HEAD_BYTES: u64 = 4096;
+
 /// Whether the file at `path` under `root` is a regular file holding
-/// `text`, not followed through a link.
+/// `text`: its folder opened without following a link, the file never
+/// followed through one nor waited on, and no more of it read than `text`
+/// and one byte (`regular_file::read`).
 pub(crate) fn holds(root: &Path, path: &str, text: &str) -> bool {
-    let place = on(root, path);
-    fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_file())
-        && fs::read(&place).is_ok_and(|bytes| bytes == text.as_bytes())
+    crate::regular_file::read(&on(root, path), text.len() as u64 + 1)
+        .is_ok_and(|bytes| bytes == text.as_bytes())
 }
 
 /// Hermes there as this build puts it, under `root`: its command, its
