@@ -2836,7 +2836,7 @@ struct Shared {
     /// name held with the look ended its wait. The line after it within the
     /// call's carry (`worker::CALL_CARRIES_FOR`) is the call's, as it would
     /// be had the name been answered and let out as a call.
-    held_call: Mutex<Option<tokio::time::Instant>>,
+    held_call: Mutex<Option<(tokio::time::Instant, u64)>>,
     /// The name whose words wait as words cut short because the line after
     /// it was not shown to be its person's ([`said_by_the_name`]): they are
     /// never joined to that line ([`name_refused`]).
@@ -14354,6 +14354,9 @@ async fn spoken(
             late_until: None,
             words_late_after: None,
         };
+        // The wait's end on the rule's clock: the carry runs from it to the
+        // line's first sound, as the rule's own carry after a call does.
+        let wait_end_us = wait.until_us;
         if let Ok(mut waits) = shared.name_waits.lock() {
             *waits = Some(wait);
         }
@@ -14369,7 +14372,7 @@ async fn spoken(
             && held == Some(NAME_LOOKS_HELD)
             && let Ok(mut held_call) = shared.held_call.lock()
         {
-            *held_call = Some(tokio::time::Instant::now() + left);
+            *held_call = Some((tokio::time::Instant::now() + left, wait_end_us));
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
@@ -14731,9 +14734,21 @@ async fn spoken(
             .lock()
             .ok()
             .and_then(|at| *at)
-            .is_some_and(|at| {
-                begun_at.saturating_duration_since(at)
-                    <= crate::second_provider::worker::CALL_CARRIES_FOR
+            .is_some_and(|(at, wait_end_us)| {
+                // From the line's first sound, as the rule's carry after a
+                // call (`after_the_call`), since its Start comes 0.3-3 s
+                // later; from its Start only when no sound is known.
+                let first = said.lock().map_or(0, |said| said.0);
+                if first != 0 && wait_end_us != u64::MAX {
+                    first.saturating_sub(wait_end_us)
+                        <= u64::try_from(
+                            crate::second_provider::worker::CALL_CARRIES_FOR.as_micros(),
+                        )
+                        .unwrap_or(u64::MAX)
+                } else {
+                    begun_at.saturating_duration_since(at)
+                        <= crate::second_provider::worker::CALL_CARRIES_FOR
+                }
             })
     {
         eprintln!(
