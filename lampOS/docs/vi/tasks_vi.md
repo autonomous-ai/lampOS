@@ -4992,7 +4992,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   mọi lỗi khác. Trước đây, ngoài vài hàm, không lệnh nào có đối số được giữ,
   nên mỗi lần giao trước được kể là câu hỏi được trả lời "Let me check." không
   có lệnh gọi, rồi câu trả lời của agent là một exchange riêng; trên
-  lamp-52e6 (kit-9646, 12/12) cùng câu hỏi chuyến đi 20 lần cách nhau ~80 s
+  lamp-52e6 (kit-9646, 13/12) cùng câu hỏi chuyến đi 20 lần cách nhau ~80 s
   chỉ gọi `ask_agent` 6/20, còn lại model tự trả lời. Lượt viết cho câu trả
   lời của agent (`say::agent_turn`, "call no tool … only speak") giữ nguyên:
   một câu hỏi tìm hiểu khác sau nó vẫn được giao đi. Tắt (`ask_agent` không

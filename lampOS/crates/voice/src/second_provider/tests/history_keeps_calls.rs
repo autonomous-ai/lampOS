@@ -7,7 +7,7 @@
 use super::*;
 
 /// What each call is told here: a light or volume change done, a failure,
-/// a keep refused.
+/// a keep refused, an ask handed to the lamp's agent.
 fn told(name: &str) -> Value {
     match name {
         "light_warmer" => {
@@ -15,9 +15,9 @@ fn told(name: &str) -> Value {
         }
         "remember" => json!({"remembered": false, "note": "Not kept."}),
         "weather" => json!({"error": "the weather couldn't be reached just now"}),
-        // A write prepared: its read-back, the person's words in it.
         // Handed to the lamp's agent (`agent_asks::hand`).
         "ask_agent" => json!({"handed_to_agent": true, "next": crate::agent_asks::HOLDING_NEXT}),
+        // A write prepared: its read-back, the person's words in it.
         "service_write" => json!({
             "read_back": "Send an email from me@home.test to ann@b.test. Subject: \"Hi\". It says: \"Home by 7\". Shall I send it?",
             "send_id": "v17-1",

@@ -674,7 +674,7 @@ pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs
 
 /// A kept `ask_agent` ([`kept_ask`]), as told in a later turn's history:
 /// the ask went to the lamp's agent then, and the agent's answer told
-/// after it came from that call. On lamp-52e6 (kit-9646, 12 Dec, #9961)
+/// after it came from that call. On lamp-52e6 (kit-9646, 13 Dec, #9961)
 /// the same trip ask 20 times ~80 s apart got `ask_agent` 6 of 20: each
 /// earlier hand-over was told as the ask answered "Let me check." with no
 /// call, then the agent's answer, so the model answered the next one

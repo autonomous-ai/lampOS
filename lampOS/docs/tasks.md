@@ -2299,7 +2299,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     any error is. Before, no call with arguments but a few was kept, so each
     earlier hand-over was told as the ask answered "Let me check." with no
     call, then the agent's answer as its own exchange; on lamp-52e6
-    (kit-9646, 12 Dec) the same trip ask 20 times ~80 s apart got
+    (kit-9646, 13 Dec) the same trip ask 20 times ~80 s apart got
     `ask_agent` 6 of 20, the rest answered by the model itself. The agent's
     answer's written turn (`say::agent_turn`, "call no tool … only speak")
     is unchanged: another research ask after it was still handed over.

@@ -1,7 +1,7 @@
 //! The ask-agent probe (`cargo run --example probe_ask_agent`, #9961):
 //! whether the second route's model calls `ask_agent` for the trip clip
 //! when the conversation already holds a hand-over. On lamp-52e6
-//! (kit-9646, 12 Dec) the same trip ask 20 times ~80 s apart got
+//! (kit-9646, 13 Dec) the same trip ask 20 times ~80 s apart got
 //! `ask_agent` 6 of 20.
 //!
 //! Each run asks [`TRIP`] as a spoken turn's first round, as the handover
@@ -21,9 +21,7 @@
 //! - `kept`: `same` with the `ask_agent` call kept as the route keeps it
 //!   now (`second_provider::kept_ask` on `agent_asks::hand`'s answer).
 //!
-//! For trying a wording, `PROBE_ASK_AGENT_RESULT` replaces the kept call's
-//! result, `PROBE_ASK_AGENT_AFTER` adds a system note after the history,
-//! and `PROBE_ASK_AGENT_LINE` asks another line in place of [`TRIP`].
+//! `PROBE_ASK_AGENT_LINE` asks another line in place of [`TRIP`].
 //!
 //! It prints counts only, never the character or what the model said.
 use super::super::net::{self, Chat, ChatEvent, Message};
@@ -79,11 +77,6 @@ pub fn hold(arm: &str) -> io::Result<()> {
         let (args, result) =
             crate::second_provider::kept_ask(crate::agent_asks::TOOL, &args, &handed)
                 .ok_or_else(|| io::Error::other("the hand-over is not kept"))?;
-        // A wording tried in place of the product's, for this probe only.
-        let result = std::env::var("PROBE_ASK_AGENT_RESULT")
-            .ok()
-            .map(|told| &*Box::leak(told.into_boxed_str()))
-            .or(result);
         thread.called_told(1, crate::agent_asks::TOOL, &args, result);
     }
     thread.lamp(1, "Let me check.", now);
@@ -167,13 +160,7 @@ pub async fn run(
         let mut history = 0;
         for _ in 0..runs {
             hold(arm)?;
-            let mut told = worker::system_message(&character, time.as_deref(), "", None, None);
-            // A note tried after the history, for this probe only.
-            if let Ok(after) = std::env::var("PROBE_ASK_AGENT_AFTER")
-                && !told.history.is_empty()
-            {
-                told.history.push(Message::system(after));
-            }
+            let told = worker::system_message(&character, time.as_deref(), "", None, None);
             history = told.history.len();
             let outcome = match asked(&chat, &super::handover::messages(told, &staff, &line)).await
             {

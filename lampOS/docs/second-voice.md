@@ -2692,11 +2692,12 @@ order is kept. A written turn is the same from the chat on.
   "Lamp, I'm unplugging you now." 8 s after a prepare-unplug run was
   answered in words, `calls=none`, the earlier asks told as words alone).
   An `ask_agent` the lamp's agent took (`handed_to_agent`) is kept with its
-  own `ask` (bare past 256 bytes), its result told "(done earlier: handed
+  own `ask` (bare past 256 bytes: a bare call hands the heard words,
+  `agent_asks::ask_words`), its result told "(done earlier: handed
   to the lamp's agent then; the answer told after it is the agent's, for
   that ask only. A new ask, even in the same words, is handed over again
   with its own ask_agent call, never answered from that answer.)"
-  (`ASKED_AGENT`, `kept_ask`; #9961: on lamp-52e6 on 12 Dec the same trip
+  (`ASKED_AGENT`, `kept_ask`; #9961: on lamp-52e6 on 13 Dec the same trip
   ask 20 times got `ask_agent` 6 of 20, each earlier hand-over told as
   words alone; the probe's numbers are in [tasks.md](tasks.md)).
   Any other call that took arguments (a keep, a skill's by its own
