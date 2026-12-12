@@ -1629,6 +1629,54 @@ fn a_lone_lamp_and_a_pause_and_the_question_go_as_one_request() {
     assert_eq!(seen.played(FIRST_ANSWER), 12 * 4);
 }
 
+/// The anchored check's coordinator side (#9697), record-only: at each
+/// line's confirming moment its speech is told as spans before that moment,
+/// the same whether its end went early or not, and nothing else changes.
+#[test]
+fn a_lines_speech_is_told_as_spans_at_its_confirming_moment() {
+    let _one = one_session();
+    for early_ms in [Some(200), None] {
+        let session = Setup::lamp(
+            early_ms,
+            5,
+            bare_name_then_question,
+            Service::answering_after(900),
+        )
+        .run_with_privacy_tolerance();
+        session.ok();
+        let told = session.events("line_speech_shadow");
+        assert_eq!(told.len(), 1, "{early_ms:?}: {told:?}");
+        let told = told[0];
+        assert_eq!(told["end_sent_early"], early_ms.is_some(), "{told}");
+        assert_eq!(told["dropped"], 0, "{told}");
+        let spans: Vec<(u64, u64)> = told["spans_ms_before"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|span| (span[0].as_u64().unwrap(), span[1].as_u64().unwrap()))
+            .collect();
+        // "Lamp" and the question, apart: the pause between is longer than
+        // a word's own gaps.
+        assert_eq!(spans.len(), 2, "{early_ms:?}: {spans:?}");
+        let (name, question) = (spans[0], spans[1]);
+        assert!(name.0 > name.1 && name.1 > question.0 && question.0 > question.1);
+        let pause = name.1 - question.0;
+        assert!((300..1_000).contains(&pause), "pause {pause} ms");
+        // The lamp is sure once the quiet after the question is long enough.
+        assert!(
+            (400..900).contains(&question.1),
+            "confirmed {} ms after the question",
+            question.1
+        );
+        assert_eq!(
+            told["speech_ms"],
+            (name.0 - name.1) + (question.0 - question.1),
+            "{told}"
+        );
+        assert_eq!(session.events("local_endpoint").len(), 1);
+    }
+}
+
 /// With the option off every message to the service and every record is
 /// what it was: the end at the 600 ms decision, the same requests, and no
 /// record or field of the option's.

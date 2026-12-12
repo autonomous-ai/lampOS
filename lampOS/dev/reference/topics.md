@@ -807,7 +807,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
-The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, at most about fifteen a second (the camera's own rate bounds it), each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
+The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -3879,7 +3879,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/AppTools` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 30 s · **Seen** 2 in 4 s
 
-The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control, read by the voice behind `LAMP_APP_TOOLS`; local, no audio (#8406)
+The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control (behind its `LAMP_APP_TOOLS`), read by the voice; local, no audio (#8406)
 
 Fields of `AppTools` (`crates/msgs/src/app_tools.rs`):
 

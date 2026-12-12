@@ -8,7 +8,8 @@
 //! (docs/bus.md, "A camera frame stays off the bus"), so the topic names a
 //! file the eyes keep. While the camera is open, its newest frame, as the
 //! camera made it (MJPEG: never decoded or encoded for this, so it costs the
-//! eyes one file write), replaces [`PATH`] at most every [`EVERY`]: written
+//! eyes one file write), replaces [`PATH`] with every frame the camera makes,
+//! at its one rate ([`crate::tap::FAST_FPS`], 25 a second): written
 //! beside it and renamed over it ([`Kept`]), so a reader gets one whole frame
 //! or the one before, mode 0640, so the `lampos` group may read it. Each new
 //! frame is then said on `camera/image` as [`ImageRef`], declared as
@@ -39,17 +40,6 @@ use std::{
 /// The file `camera/image` names: in the eyes' runtime folder, which is
 /// memory, and emptied when the eyes stop.
 pub const PATH: &str = "/run/lampos-eyes/camera.jpg";
-/// A new frame at most this often, about fifteen a second (11 Dec, #10152:
-/// fast enough for the app's live view and Mirror to read the topic rather
-/// than a private stream). The camera's own rate bounds it: every frame at
-/// the product's ten a second, fifteen of twenty-five while Light-ASD or a
-/// frames reader keeps the camera fast. Each is the camera's own MJPEG at
-/// the camera's own size, never decoded or encoded for this: one file write
-/// and one message a frame. With the camera's ten a second, one comes well
-/// within the 500 ms the topic is declared to keep
-/// (`ImageRef::declaration`) unless a look between two reads of the camera
-/// runs long (the frames are read on the look's thread).
-pub const EVERY: Duration = Duration::from_millis(66);
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.
@@ -66,9 +56,10 @@ pub struct CameraImage {
     out: Publisher,
     /// When the last frame said was captured, by the monotonic clock (when
     /// it was said, for a frame the driver gave no time); none since the
-    /// camera opened. [`EVERY`] is measured from it to the next frame's
-    /// capture, so two frames read together but captured a frame's interval
-    /// apart are both said (Reviewer 3's P1 on #10226).
+    /// camera opened. A frame captured no later than it is refused; every
+    /// later one is said, so two frames read together are both said
+    /// (Reviewer 3's P1 on #10226). There is no gap to wait out: the camera's
+    /// one rate is the topic's (#10152, c7630024261 point 2).
     said_at_us: Option<u64>,
     /// A frame that could not be said has been told to the journal since
     /// the last one that was: once, not four times a second.
@@ -108,10 +99,9 @@ impl CameraImage {
         match bus().and_then(|bus| Self::new(&bus, path)) {
             Ok(image) => {
                 eprintln!(
-                    "lamp-eyes: {} said on the bus: the camera's newest frame in {} (0640), at most every {} ms while the camera is open",
+                    "lamp-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open",
                     ImageRef::TOPIC,
                     path.display(),
-                    EVERY.as_millis()
                 );
                 Some(image)
             }
@@ -155,8 +145,8 @@ impl CameraImage {
     /// The camera's newest frame, captured at `captured_us` by
     /// CLOCK_MONOTONIC (0 when the driver gave no time) and read under the
     /// permission's `hold` (the same on both sides of its dequeue): kept
-    /// and said if it was captured [`EVERY`] or more after the last one said
-    /// (by when each was said, where the driver gave no time), and only while
+    /// and said if it was captured after the last one said (by when each was
+    /// said, where the driver gave no time), and only while
     /// `held()`, the permission's hold now, is still that one. Whether it
     /// was.
     pub fn frame(
@@ -197,15 +187,13 @@ impl CameraImage {
         if self.hold.is_some_and(|kept| kept != hold) {
             self.closed();
         }
-        // Paced by capture time, not by when a frame is offered: a turn
-        // that drains two frames offers them a moment apart, and both go if
-        // the camera made them EVERY apart. A frame captured no later than
-        // the last one said (out of order, or the same) is refused.
+        // Ordered by capture time, not by when a frame is offered: a turn
+        // that drains two frames offers them a moment apart, and both go. A
+        // frame captured no later than the last one said (out of order, or
+        // the same) is refused; there is no interval to wait out, so a
+        // capture stamp's jitter can never cost a frame.
         let paced_us = if captured_us > 0 { captured_us } else { now_us };
-        if self
-            .said_at_us
-            .is_some_and(|at| paced_us.saturating_sub(at) < EVERY.as_micros() as u64)
-        {
+        if self.said_at_us.is_some_and(|at| paced_us <= at) {
             return false;
         }
         let Some((width, height)) = jpeg_size(jpeg) else {
@@ -715,15 +703,23 @@ mod tests {
         // A reader that comes later finds it kept.
         let kept = bus.latest(ImageRef::TOPIC).unwrap().expect("kept");
         assert_eq!(kept.parse::<ImageRef>().unwrap(), said);
-        // Within EVERY (66 ms) of it the next frame waits; the file stays.
+        // One captured no later than it waits for nothing and is refused;
+        // the file stays.
         let second = jpeg(32, 24);
-        let soon = now_us + 30_000;
-        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 30_000));
+        assert!(!image.frame_at(
+            &second,
+            now_us - 30_000,
+            HOLD,
+            &held,
+            now_us + 1,
+            now_unix_us + 1
+        ));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), frame);
-        // Once that has passed, it replaces the file and is said.
-        let later = now_us + 70_000;
-        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 70_000));
+        // The camera's next frame, 40 ms after the first, replaces the file
+        // and is said.
+        let later = now_us + 10_000;
+        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 10_000));
         let next: ImageRef = follow
             .recv(Duration::from_secs(2))
             .unwrap()
@@ -760,8 +756,8 @@ mod tests {
     }
 
     /// Reviewer 3's P1 on #10226: a turn drains two frames and offers them
-    /// a moment apart; both go when the camera captured them a frame's
-    /// interval apart, and one captured within EVERY of the last is refused.
+    /// a moment apart; both go, and only a frame captured no later than the
+    /// last one said is refused.
     #[test]
     fn frames_are_paced_by_capture_not_by_when_they_are_offered() {
         let mut at = place("lci-pace");
@@ -771,14 +767,17 @@ mod tests {
         // Captured at 100 and 200 ms, both read and offered at about 210 ms.
         assert!(image.frame_at(&frame, 100_000, HOLD, &held, 210_000, 1));
         assert!(image.frame_at(&frame, 200_000, HOLD, &held, 211_000, 2));
-        // One captured 40 ms after the last said: refused, however late it
-        // is offered.
-        assert!(!image.frame_at(&frame, 240_000, HOLD, &held, 400_000, 3));
+        // One captured 40 ms after the last said (the camera's next): said,
+        // however late it is offered.
+        assert!(image.frame_at(&frame, 240_000, HOLD, &held, 400_000, 3));
         // A frame captured no later than the last one said: refused.
         assert!(!image.frame_at(&frame, 150_000, HOLD, &held, 401_000, 4));
-        // With no capture time from the driver, paced by when it is offered.
-        assert!(image.frame_at(&frame, 0, HOLD, &held, 500_000, 5));
-        assert!(!image.frame_at(&frame, 0, HOLD, &held, 520_000, 6));
+        assert!(!image.frame_at(&frame, 240_000, HOLD, &held, 402_000, 5));
+        // With no capture time from the driver, ordered by when it is
+        // offered: a later offer goes, the same moment does not.
+        assert!(image.frame_at(&frame, 0, HOLD, &held, 500_000, 6));
+        assert!(!image.frame_at(&frame, 0, HOLD, &held, 500_000, 7));
+        assert!(image.frame_at(&frame, 0, HOLD, &held, 520_000, 8));
         let mut said = 0;
         while at
             .follow
@@ -788,7 +787,41 @@ mod tests {
         {
             said += 1;
         }
-        assert_eq!(said, 3);
+        assert_eq!(said, 5);
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// The PM's study on #10152 (c7630024261, point 2): with a 66 ms gate, a
+    /// 15 fps camera's frames, 66.7 ms apart, lost one in six to 1 ms of
+    /// stamp jitter. Now every frame of a 25 fps camera whose stamps jitter
+    /// by up to 1 ms either way is said, offered as a turn drains them.
+    #[test]
+    fn every_frame_at_25_a_second_is_said_whatever_the_stamps_jitter() {
+        let at = place("lci-jitter");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let held = || Some(HOLD);
+        let frame = jpeg(16, 16);
+        // A fixed pseudo-random jitter in -1000..=1000 us, the same each run.
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let frames = 250u64;
+        let mut said_now = 0;
+        for k in 0..frames {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let jitter = (seed % 2_001) as i64 - 1_000;
+            let captured = (1_000_000 + k as i64 * 40_000 + jitter) as u64;
+            // Offered in pairs, as a turn that drains two frames does.
+            let offered = 1_000_000 + (k / 2 + 1) * 80_000;
+            if image.frame_at(&frame, captured, HOLD, &held, offered, k + 1) {
+                said_now += 1;
+            }
+        }
+        assert_eq!(said_now, frames);
+        // The topic keeps the last of them.
+        let kept = at.bus.latest(ImageRef::TOPIC).unwrap().expect("kept");
+        assert!(kept.parse::<ImageRef>().is_ok());
         drop(image);
         fs::remove_dir_all(&at.root).unwrap();
     }
