@@ -28743,17 +28743,19 @@ async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordl
 
 /// The PM's ruling over #1712's carry (c7646297919): a held line's words
 /// are never answered by a later request. Here the later request, with no
-/// words of its own, cuts the held line short and is let out (a call, a
-/// tap): today the kept-sound carry gives it the held line's sound first
-/// ("goes on from request 1"), its words come back as the held line's, and
-/// they are answered. It is asked only its own words: none. Fails before
-/// the fix (Quiet's).
+/// words of its own, cuts the line before it short and is let out (a call,
+/// a tap), while the one rule does not let that line out: no call in its
+/// sound, no conversation going on. Before the fix the kept-sound carry
+/// gave it that line's sound first ("goes on from request 1"), so on the
+/// lamp its speech to text heard the held talk as its own and it was
+/// answered (GOAL-RUN 1's request 483). The script's streams hear by the
+/// order they open, not by their sound, so the carry is seen in the sound
+/// the later line's stream took: only its own. Fails before the fix
+/// (Quiet's).
 #[tokio::test]
-async fn with_simple_call_a_line_let_out_never_answers_a_held_lines_words_it_cut() {
-    const TALK: &str = "We should move the budget review to next week then.";
+async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rule_holds() {
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok(TALK.to_owned()), Ok(String::new())].into()),
-        chats: Mutex::new([vec![text("Sure, next week."), Ok(ChatEvent::Done)]].into()),
+        chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
     let (engine, _, _) = scripted(script.clone());
@@ -28780,13 +28782,60 @@ async fn with_simple_call_a_line_let_out_never_answers_a_held_lines_words_it_cut
             break;
         }
     }
-    let asked = script.asked.lock().unwrap().clone();
-    assert!(
-        asked.iter().flatten().all(|message| message
-            .content
-            .as_ref()
-            .and_then(|content| content.as_str())
-            != Some(TALK)),
-        "the held line's words were answered by a later request: {asked:?}"
+    let took = script
+        .samples_each
+        .lock()
+        .unwrap()
+        .last()
+        .map(|own| own.load(Ordering::SeqCst))
+        .expect("the second line was heard");
+    assert_eq!(
+        took,
+        lamp_audio::CAPTURE_SAMPLES,
+        "the second line's stream took the held line's sound first"
+    );
+}
+
+/// The same carry, kept for a line the one rule lets out: "Lamp," cut at a
+/// pause and its question after it (#1712, the owner on lamp-4ace on 19 Oct
+/// at 16:37). The name's line is a call, so its sound still goes first and
+/// the question is heard whole.
+#[tokio::test]
+async fn with_simple_call_a_called_lines_sound_still_goes_first() {
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        .heeding(Arc::new(|_, _, _, _, _| None))
+        .judging_kept_lines(Arc::new(|request, _, _| request == 1));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let took = script
+        .samples_each
+        .lock()
+        .unwrap()
+        .last()
+        .map(|own| own.load(Ordering::SeqCst))
+        .expect("the second line was heard");
+    assert_eq!(
+        took,
+        2 * lamp_audio::CAPTURE_SAMPLES,
+        "the called line's sound went first"
     );
 }
