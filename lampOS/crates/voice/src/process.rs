@@ -3665,8 +3665,6 @@ fn second_route_worker_environment(
         crate::pause_join::ENVIRONMENT,
         crate::second_provider::OPEN_NAME_ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-        // The name alone gets a look by day, not a reply (#9784).
-        crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
@@ -3878,6 +3876,8 @@ fn second_route_worker_environment(
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
         // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
         crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
+        // A `remember` turn keeps the talk going too (#10199).
+        crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
@@ -4325,7 +4325,6 @@ mod tests {
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
-            crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
@@ -4365,6 +4364,7 @@ mod tests {
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
             crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
+            crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5886,7 +5886,6 @@ mod tests {
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
-                    || name == crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
@@ -5923,6 +5922,7 @@ mod tests {
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
                     || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
+                    || name == crate::second_provider::MEMORY_CALLS_KEEP_TALK_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6164,6 +6164,7 @@ mod tests {
                     "LAMP_MAKE_SKILL_ASKED=on",
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ASK_NEAR_HEARD=on",
+                    "LAMP_MEMORY_CALLS_KEEP_TALK=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",
@@ -6241,7 +6242,6 @@ mod tests {
                     "LAMP_NAMES_RENAME_ASKED=on",
                     "LAMP_NAMES_RENAME_YES=on",
                     "LAMP_NAME_ALONE_GREETED=on",
-                    "LAMP_NAME_ALONE_LOOKS=on",
                     "LAMP_NAME_FACE_OR_WORDS=on",
                     "LAMP_NAME_LEARN_FIX=on",
                     "LAMP_NAME_NEAR=on",

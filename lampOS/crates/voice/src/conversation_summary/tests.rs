@@ -525,6 +525,59 @@ fn ended_with(
     kept.lock().unwrap().clone()
 }
 
+/// #10199: an end that finds no note is never silent. Its journal line
+/// says a fold is due or still to come when more than [`KEEP_VERBATIM`] of
+/// the scope's exchanges wait for one, else that the talk is too short; it
+/// keeps nothing and marks nothing, so the fold still takes them.
+#[test]
+fn an_end_with_no_note_says_why_in_the_journal() {
+    let summaries = own_summaries();
+    let thread = Mutex::new(Thread::new());
+    let start = Instant::now();
+    let tom = Some("tom");
+    let at = |second: u64| start + Duration::from_secs(second);
+    let said = |request: u64| {
+        exchange(
+            &mut thread.lock().unwrap(),
+            request,
+            "I like rivers",
+            "Ok.",
+            tom,
+            at(request),
+        );
+    };
+    said(1);
+    said(2);
+    take_journalled();
+    assert_eq!(
+        ended_with(summaries, &thread, tom, at(2), true, &folding),
+        None
+    );
+    assert_eq!(take_journalled(), [no_note(2)]);
+    let waiting = thread.lock().unwrap().summary_waiting(tom);
+    assert_eq!(waiting, 2);
+    assert_eq!(
+        no_note(waiting),
+        "lamp-voice second: talk note: no note yet, too short for one (2 exchanges); none kept"
+    );
+    for request in 3..=(KEEP_VERBATIM as u64 + 3) {
+        said(request);
+    }
+    let until = at(KEEP_VERBATIM as u64 + 3);
+    assert_eq!(
+        ended_with(summaries, &thread, tom, until, true, &folding),
+        None
+    );
+    assert_eq!(take_journalled(), [no_note(KEEP_VERBATIM + 3)]);
+    let waiting = thread.lock().unwrap().summary_waiting(tom);
+    assert_eq!(waiting, KEEP_VERBATIM + 3);
+    assert_eq!(
+        no_note(waiting),
+        "lamp-voice second: talk note: no note yet, 7 exchanges not folded (a fold is due or still to come); none kept"
+    );
+    assert_eq!(thread.lock().unwrap().summary_waiting(None), 0);
+}
+
 /// At a conversation's end its note, the exchanges not yet in it folded
 /// in, is kept as its talk note in its own scope, and goes from here; one
 /// too short to have a note keeps none; the room's conversation is the

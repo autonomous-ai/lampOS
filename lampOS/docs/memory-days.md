@@ -770,6 +770,14 @@ nothing, is never stored as theirs, and one of anyone else's, or after the
 gap, changes nothing. Off, a run of carried lines longer than 45 seconds
 ended the person's conversation mid-talk (lamp-06c1, 5 Nov: about 97 s of
 them).
+With `LAMP_MEMORY_CALLS_KEEP_TALK=on` (in the product, #10199), a turn that
+called `remember`, which is never journalled either, counts the same way
+for its own scope (a person's or the room's): a request with a `forget`,
+`forget_everything` or `forget_rule` call, or held only by a face's gap,
+never does. Off, slow `remember` turns longer
+than 45 seconds after the last journalled exchange ended the conversation
+before the running summary's first fold, and its talk note waited for the
+next conversation's end (Jade, 11 Dec, build 19649).
 A conversation with lost/failed writes is skipped for tidy-up rather than
 submitted in part. A conversation that reaches 64 exchanges (`SOURCE_IDS`,
 the end's source bound) with no quiet gap is never skipped (#1693, step 2):

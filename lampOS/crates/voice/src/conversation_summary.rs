@@ -740,7 +740,8 @@ fn run(
 /// A conversation's end: with a note for its scope, the exchanges of it
 /// not yet in the note folded in (the model failing or giving nothing
 /// keeps the note as it was, counted), the note kept as its talk note and
-/// dropped from here; with none, nothing. A forget since its job was
+/// dropped from here; with none, nothing but a journal line
+/// ([`no_note`]). A forget since its job was
 /// handed on, or since the conversation began, keeps nothing. Counts only
 /// in the journal.
 fn end(
@@ -768,9 +769,14 @@ fn end(
         }
         summaries.of(whose.as_deref(), now())
     };
-    // A conversation too short to have a note: its exchanges are recalled
-    // themselves.
+    // No note: never silent (#10199). A conversation too short to have a
+    // note keeps none, its exchanges recalled themselves.
     let Some(previous) = previous else {
+        let waiting = thread
+            .lock()
+            .map(|thread| thread.summary_waiting(whose.as_deref()))
+            .unwrap_or_default();
+        journal(no_note(waiting));
         return;
     };
     let rest = thread
@@ -820,6 +826,42 @@ fn end(
     } else {
         TALK_NOT_KEPT.fetch_add(1, Ordering::AcqRel);
         eprintln!("lamp-voice second: talk note: not kept (refused, or a forget came first)");
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The lines [`journal`] wrote on a test's own thread.
+    static JOURNALLED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// One journal line; a test's own thread also keeps it ([`JOURNALLED`]).
+fn journal(line: String) {
+    #[cfg(test)]
+    JOURNALLED.with(|lines| lines.borrow_mut().push(line.clone()));
+    eprintln!("{line}");
+}
+
+/// The lines [`journal`] wrote on this test's thread since the last take.
+#[cfg(test)]
+pub(crate) fn take_journalled() -> Vec<String> {
+    JOURNALLED.with(|lines| std::mem::take(&mut *lines.borrow_mut()))
+}
+
+/// The journal line of a conversation's end that found no note, with
+/// `waiting` of its scope's exchanges not yet folded
+/// ([`crate::thread::Thread::summary_waiting`]): more than stay word for
+/// word beside a note ([`KEEP_VERBATIM`]) is a fold due or still to come,
+/// the end then before it (#10199); else too short for one. Counts only.
+fn no_note(waiting: usize) -> String {
+    if waiting > KEEP_VERBATIM {
+        format!(
+            "lamp-voice second: talk note: no note yet, {waiting} exchanges not folded (a fold is due or still to come); none kept"
+        )
+    } else {
+        format!(
+            "lamp-voice second: talk note: no note yet, too short for one ({waiting} exchanges); none kept"
+        )
     }
 }
 
