@@ -1757,6 +1757,29 @@ pub(crate) fn ended_for_test(ago: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_newest_chat_turn_scrubs_sign_in_secrets_beyond_the_old_excerpt() {
+        let _thread = crate::provider_worker::tests::one_thread();
+        let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        keep_said(Some("58392746"), Some("synthetic@example.invalid"));
+        let now = Instant::now();
+        let mut thread = crate::thread::Thread::new();
+        let text = format!(
+            "{} Account synthetic@example.invalid, code 58392746.",
+            "Synthetic context. ".repeat(30)
+        );
+        thread.person(&text, true, now);
+        thread.line_of(1, &text);
+        thread.lamp_for(1, "I heard you.", now, None);
+        let recent = thread.recent_for_chat(None, now, Duration::from_secs(600), 12, None, false);
+        let words = &recent[0].person;
+        let clean = !words.contains("synthetic@example.invalid") && !words.contains("58392746");
+        *SAID.lock().unwrap() = Said::default();
+        assert!(words.len() > 300 && clean);
+    }
+
     std::thread_local! {
         /// The owner's language, for a test on this thread only
         /// ([`super::owner_language`], #8700).
