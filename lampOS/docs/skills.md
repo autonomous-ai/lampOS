@@ -7003,7 +7003,8 @@ first."). Then, in code (`made_run::asked`):
   stops nothing. With one under way, the button's Stop, a spoken stop the
   coordinator hears over the lamp (`LAMP_STOP_WORDS`), and the second
   route's stop answer (`StopAnswered`, also for a stop said to the lamp
-  while it is quiet: not-speech.md, "A stop always gets one line") take it
+  while it is quiet: not-speech.md, "A stop always gets one line"; under
+  `LAMP_SIMPLE_CALL` only one the one rule let out, #9697) take it
   as stopped, once, and ask lamp-skills on its call socket, on a thread of
   their own after the reply's cut, which never waits for it, in the
   voice's `LAMP_SKILLS_DIR`: `{"op":"cancel","skill":"<name>"}`, the

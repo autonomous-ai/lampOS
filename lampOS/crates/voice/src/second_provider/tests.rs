@@ -17808,6 +17808,52 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     }
 }
 
+/// #9697 c7650013577 row 7: with `LAMP_SIMPLE_CALL`, a line the one rule
+/// holds gets no reply of any kind. A bare "Stop." said in the room, no
+/// name and no conversation going on, while a skill run the voice asked is
+/// under way (#8475's quiet stop), is held by the rule; it neither ends the
+/// run nor gets the lamp's stop line ("Okay, I'll stop there.").
+#[tokio::test]
+async fn with_simple_call_a_held_stop_neither_ends_a_run_under_way_nor_says_the_stop_line() {
+    // A stop may close the voice's conversation: hold the thread.
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Stop.".to_owned())].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        .ending_spoken_stops(true)
+        // No call in its sound, no conversation going on: held.
+        .heeding(Arc::new(|_, _, _, _, _| Some(super::SIMPLE_HELD)))
+        .judging_kept_lines(Arc::new(|_, _, _| false));
+    // The voice asked a made skill to run a moment ago: under way.
+    let ran_at = std::time::Instant::now();
+    crate::made_run::ran_here("photo-booth", ran_at);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert!(
+        !out.iter()
+            .any(|label| label.starts_with("said:") || label.starts_with("audio:")),
+        "a held stop says nothing: {out:?}"
+    );
+    assert!(
+        !out.contains(&"stop:1".to_owned()),
+        "a held stop asks no stop of the coordinator: {out:?}"
+    );
+    assert!(
+        crate::made_run::still_under_way("photo-booth", ran_at, std::time::Instant::now()),
+        "a held stop leaves the run under way: {out:?}"
+    );
+    assert!(
+        script.asked.lock().unwrap().is_empty(),
+        "nor is the model asked"
+    );
+}
+
 /// `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cuts it (the
 /// coordinator cuts the answer to take the line), so the route's own end of
 /// the lamp's words is brought back to the cut, never left at the end of an

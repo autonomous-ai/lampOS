@@ -15006,11 +15006,26 @@ async fn spoken(
     // stopped here and its stop asked by the coordinator (`StopAnswered`).
     // Begun over the lamp's voice or just after it, the rule above stands
     // as it is. With no run under way, nothing changes.
+    // Under `LAMP_SIMPLE_CALL`, only a line the one rule let out: a held
+    // line gets no reply of any kind (#9697 c7650013577 row 7), so a bare
+    // "Stop." in the room with no call neither ends the run nor gets the
+    // stop line.
+    let simple_held = shared.simple_call && heeded == Some(SIMPLE_HELD);
+    if simple_held
+        && !marks.over_the_lamps_voice
+        && !just_after
+        && crate::made_run::quiet_stop_said_to_lamp(&text, false, false)
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: a stop with no call: held, any run under way goes on and no stop line (LAMP_SIMPLE_CALL)"
+        );
+    }
     let quiet_run_stop = !marks.over_the_lamps_voice
         && !just_after
         && !echoed
         && !went_on
         && !empty
+        && !simple_held
         && crate::made_run::quiet_stop_taken(
             &text,
             name_of.is_some() || heard_at.is_some() || name_at_start(&text),

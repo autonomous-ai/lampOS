@@ -3220,7 +3220,8 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   dừng gì. Khi có một lần đang diễn ra, nút Stop, một lời dừng coordinator
   nghe được khi đèn đang nói (`LAMP_STOP_WORDS`), và câu trả lời dừng của
   tuyến thứ hai (`StopAnswered`, cả cho một lời dừng nói với đèn khi nó
-  đang im lặng: not-speech.md, "A stop always gets one line") coi nó là đã
+  đang im lặng: not-speech.md, "A stop always gets one line"; với
+  `LAMP_SIMPLE_CALL` chỉ lời mà quy tắc duy nhất cho qua, #9697) coi nó là đã
   dừng, một lần, và hỏi lamp-skills trên socket call của nó, trên một luồng
   riêng sau khi cắt câu trả lời, không bao giờ chờ nó, trong
   `LAMP_SKILLS_DIR` của giọng nói: `{"op":"cancel","skill":"<name>"}`, kỹ
