@@ -18,10 +18,12 @@ use crate::{
     name,
     wire::{self, Message},
 };
+#[cfg(test)]
+use std::fs;
 use std::{
     collections::VecDeque,
-    fs, io,
-    os::unix::{fs::PermissionsExt, net::UnixDatagram},
+    io,
+    os::unix::net::UnixDatagram,
     path::PathBuf,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -151,6 +153,12 @@ struct Heard {
 pub struct Subscriber {
     topic: String,
     path: PathBuf,
+    /// `subs/`, held by its handle: this subscriber's socket is bound, named
+    /// and removed through it, never through a link (`files::Held`).
+    subs_dir: crate::files::Held,
+    /// The socket's own name in `subs/` and its identity, removed only while
+    /// the name is still this socket.
+    socket_name_id: (String, (u64, u64)),
     latest: PathBuf,
     socket: UnixDatagram,
     buffer: Vec<u8>,
@@ -281,6 +289,8 @@ impl Subscriber {
                 crate::make_directory(&bus.root, &subs, bus.directory_mode)?;
                 made = true;
             }
+            // `subs/` by its handle from the root, each folder never a link.
+            let held = crate::files::Held::open(&bus.root, &subs)?;
             // A socket's file can be seen a moment before the socket can be
             // sent to, and a publisher that looks in that moment finds it
             // refused and removes it as a dead subscriber's: 61 of 400
@@ -290,9 +300,10 @@ impl Subscriber {
             // once it is whole. By a link and not a rename, which would
             // replace whatever had that name.
             let birth = subs.join(format!("{stem}.new"));
-            let socket = match UnixDatagram::bind(&birth).or_else(|error| {
-                if error.kind() == io::ErrorKind::AddrInUse && cleared(&birth) {
-                    UnixDatagram::bind(&birth)
+            let (birth_name, own_name) = (format!("{stem}.new"), format!("{stem}.sock"));
+            let socket = match held.bind(&birth_name).or_else(|error| {
+                if error.kind() == io::ErrorKind::AddrInUse && cleared_at(&held, &birth_name) {
+                    held.bind(&birth_name)
                 } else {
                     Err(error)
                 }
@@ -308,22 +319,30 @@ impl Subscriber {
             };
             // Room for the longest datagram before any publisher can find it.
             if let Err(error) = crate::room::to_receive(&socket) {
-                let _ = fs::remove_file(&birth);
+                let _ = held.remove(&birth_name);
                 return Err(io::Error::new(
                     error.kind(),
                     format!("receive buffer of {}: {error}", birth.display()),
                 ));
             }
-            let named = fs::set_permissions(&birth, fs::Permissions::from_mode(FILE_MODE))
-                .and_then(|()| fs::hard_link(&birth, &path))
+            let id = held.socket_id(&birth_name).and_then(|id| {
+                id.ok_or_else(|| io::Error::other(format!("{} went", birth.display())))
+            });
+            let named = id
+                .and_then(|_| held.chmod_socket(&birth_name, FILE_MODE))
+                .and_then(|()| held.link_socket(&birth_name, &own_name))
                 .or_else(|error| {
-                    if error.kind() == io::ErrorKind::AlreadyExists && cleared(&path) {
-                        fs::hard_link(&birth, &path)
+                    if error.kind() == io::ErrorKind::AlreadyExists && cleared_at(&held, &own_name)
+                    {
+                        held.link_socket(&birth_name, &own_name)
                     } else {
                         Err(error)
                     }
                 });
-            let _ = fs::remove_file(&birth);
+            // The identity under the own name: the socket bound above, unless
+            // it was not named.
+            let own_id = held.socket_id(&own_name).ok().flatten();
+            let _ = held.remove(&birth_name);
             match named {
                 Ok(()) => {}
                 // Somebody is bound to it: this one takes the next name.
@@ -335,10 +354,15 @@ impl Subscriber {
                     ));
                 }
             }
+            let Some(own_id) = own_id else {
+                continue;
+            };
             let now = Instant::now();
             return Ok(Self {
                 topic: topic.into(),
                 path,
+                subs_dir: held,
+                socket_name_id: (own_name, own_id),
                 latest: directory.join("latest"),
                 socket,
                 buffer: vec![0; wire::MOST_BYTES + 1],
@@ -1073,20 +1097,18 @@ fn deadline_reached(deadline: Option<Instant>) -> bool {
 /// may remove it after this one has taken the name, and the new subscriber
 /// hears nothing until it subscribes again. Closing that needs publishers
 /// to compare the file they remove with the one they probed (by inode).
-pub(crate) fn cleared(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::FileTypeExt;
-    let socket = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_socket());
-    let refused = socket
-        && UnixDatagram::unbound()
-            .and_then(|probe| probe.connect(path))
-            .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
-    refused
-        && fs::remove_file(path)
-            .or_else(|error| match error.kind() {
-                io::ErrorKind::NotFound => Ok(()),
-                _ => Err(error),
-            })
-            .is_ok()
+/// Probed and removed through the held folder `held`: `name` by the folder's
+/// handle, never through a link, and removed only while it is still the
+/// socket that was refused, so a new subscriber that took the name since
+/// keeps it (this closes the ponytail above).
+pub(crate) fn cleared_at(held: &crate::files::Held, name: &str) -> bool {
+    let Ok(Some(id)) = held.socket_id(name) else {
+        return false;
+    };
+    let refused = UnixDatagram::unbound()
+        .and_then(|probe| probe.connect(held.join(name)))
+        .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
+    refused && held.remove_socket(name, id).is_ok()
 }
 
 impl Drop for Subscriber {
@@ -1095,7 +1117,8 @@ impl Drop for Subscriber {
     /// nobody behind it removes it, as does the next subscriber of the same
     /// pid that is given its name.
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        let (name, id) = &self.socket_name_id;
+        let _ = self.subs_dir.remove_socket(name, *id);
     }
 }
 
