@@ -342,9 +342,10 @@ frame link. Joining the two is still to do.
 
 `/run/lampos-eyes` holds what the eyes write while they run: `permit.sock`,
 `who.sock`, `frames.sock`, the sight file (`sight.jpg`), the full look
-(`look.jpg`), `present`, `known` and `tellable`. Other parts that run as
-the same user (`lampos`) must not read it, so lamp-seen and lamp-npu hide
-it (`InaccessiblePaths=-/run/lampos-eyes`). A `-` path is skipped when it
+(`look.jpg`), `known` and `tellable`. lamp-seen and lamp-npu
+run as the same user (`lampos`) and must not read it, so they hide it
+(`InaccessiblePaths=-/run/lampos-eyes`); lamp-cloud and lamp-skills read
+`known` there by design. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`lampos.conf`, `lampos`'s, 0755), before any part
 starts: lamp-seen starts before the eyes. And the eyes' unit keeps it
