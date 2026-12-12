@@ -27,6 +27,13 @@ class PlayingSpansTests(unittest.TestCase):
             ("lamp-9adf", "12:00", "12:31", True, 1), ("lamp-b028", "12:10", "13:00", True, 2),
             ("lamp-4ace", "12:20", "14:30", True, 3), ("lamp-52e6", "12:30", "13:30", False, 4)])
 
+    def test_a_stated_length_wins_over_a_hard_end_or_until(self):
+        for body in ("PLAYING on lamp-9adf 12:00: a run (~25 min). Hard end 13:30.",
+                     "PLAYING on lamp-9adf 12:00: until about 14:00, ~25 min"):
+            (_, start, end, said, _), = ps.spans([post(1, "2026-12-13T05:00:00Z", body)], DAY)
+            self.assertEqual((end - start).total_seconds(), 25 * 60, body)
+            self.assertTrue(said)
+
     def test_a_late_post_for_after_midnight_is_the_next_day(self):
         (_, start, end, _, _), = ps.spans([post(1, "2026-12-12T16:50:00Z", "PLAYING on lamp-9adf 00:05: until about 01:00")],
                                            DAY)

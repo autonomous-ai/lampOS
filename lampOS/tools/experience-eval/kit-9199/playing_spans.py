@@ -54,14 +54,17 @@ def spans(comments, day):
         start = min((at(when.date() + datetime.timedelta(days=d), m[2], m[3]) for d in (-1, 0, 1)),
                     key=lambda t: abs((t - when).total_seconds()))
         u, n = UNTIL.search(body), MINUTES.search(body)
-        if u:
+        # A post that says both how long it plays ("~N min") and a cap ("Hard end HH:MM", "until HH:MM") plays for
+        # its stated length: the cap is when it must stop, not when it does, and taking it overstates the span
+        # (Core Loop's note after GOAL-RUN 1, #9697 c7643424278).
+        if n:
+            end, said = start + datetime.timedelta(minutes=int(n[1])), True
+        elif u:
             # The end is on the span's own day (Reviewer 3's P2 on #9784: the run's day made an evening post's
             # "until 21:00" the next day's 21:00, a 25 h span over the whole next morning).
             end, said = at(start.date(), u[1], u[2]), True
             if end <= start:
                 end += datetime.timedelta(days=1)
-        elif n:
-            end, said = start + datetime.timedelta(minutes=int(n[1])), True
         else:
             end, said = start + datetime.timedelta(minutes=DEFAULT_MIN), False
         out.append((m[1], start, end, said, c.get("id")))
