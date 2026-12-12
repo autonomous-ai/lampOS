@@ -3219,6 +3219,53 @@ mod tests {
         a_replaced_fact_goes_with_a_forget_about_its_words(false);
     }
 
+    /// The same with a kept thing: "I work at the city library" kept,
+    /// settle's update to "Works at the bakery.", 45 days on: a forget
+    /// about "library" takes the old kept row, which `history` search still
+    /// found, and leaves the bakery current.
+    #[test]
+    fn settle_updated_kept_thing_goes_with_a_forget_about_its_words_after_its_lines_expire() {
+        let mut s = Scratch::new("updated-kept-forget");
+        let mai = Person::new(MAI).unwrap();
+        let old =
+            s.1.remember(&mai, NOW - 2 * DAY_MS, "I work at the city library.")
+                .unwrap();
+        let moved = s.say(
+            NOW - DAY_MS,
+            "I work at the bakery now, not the library.",
+            "Nice.",
+        );
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"Works at the bakery.","cites":[moved],
+                "settle":"update","supersedes":old}]}),
+            true,
+            NOW + 10,
+        );
+        let newer = got["ids"][0].as_u64().expect("the newer fact");
+        assert_eq!(s.active(old), Some(false), "{got}");
+        let later = NOW + 45 * DAY_MS;
+        s.ask(json!({"op":"status","person":MAI}), later);
+        assert_eq!(s.active(moved), None);
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            later,
+        );
+        assert_eq!(got["retired"], 1, "{got}");
+        assert_eq!(s.active(old), None, "the old kept row is forgotten");
+        assert_eq!(s.active(newer), Some(true), "the bakery has no such word");
+        let history = s.ask(
+            json!({"op":"search","person":MAI,"query":"library","history":true}),
+            later + 1,
+        );
+        assert!(
+            history["entries"].as_array().unwrap().is_empty(),
+            "{history}"
+        );
+    }
+
     /// An item no longer current is matched by what the index holds with
     /// its text too: an episode's topic, not in its gist.
     #[test]

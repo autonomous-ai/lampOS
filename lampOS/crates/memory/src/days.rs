@@ -2257,7 +2257,8 @@ impl Days {
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). Their
     /// nightly items no longer current (settle's retire or update, #9682,
-    /// or any nightly correction) with the same words go too
+    /// or any nightly correction), and their kept things a newer row
+    /// replaced (settle's update of one), with the same words go too
     /// ([`Self::retired_about`]): the voice's listing has only current
     /// ones, `history` search still finds these, and their exchanges may be
     /// gone. Each goes as the voice's forget of a current item by id does,
@@ -2344,15 +2345,16 @@ impl Days {
             .collect())
     }
 
-    /// `person`'s own nightly items that are no longer current, with every
-    /// key word of any of `subjects` in their text or in what the index
-    /// holds with it (an episode's topic, `nightly::write`)
-    /// ([`Self::exchanges_forget`]): settle's `retire` and `update`
-    /// (#9682), a nightly correction's older version, and an item whose
-    /// newer one was erased at a cap (`nightly::give_way`).
+    /// `person`'s own nightly items that are no longer current, and their
+    /// kept things a newer row replaced (settle's `update` of a kept thing
+    /// leaves one, #9682), with every key word of any of `subjects` in
+    /// their text or in what the index holds with it (an episode's topic,
+    /// `nightly::write`) ([`Self::exchanges_forget`]): settle's `retire`
+    /// and `update`, a nightly correction's older version, and an item
+    /// whose newer one was erased at a cap (`nightly::give_way`).
     fn retired_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
-            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.person=?1 AND e.active=0 ORDER BY e.id",
+            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.person=?1 AND e.active=0 AND (e.rid IN (SELECT rid FROM nightly_items WHERE person=?1) OR (e.kind='kept' AND e.rid IN (SELECT older FROM replacements))) ORDER BY e.id",
         )?;
         Ok(statement
             .query_map([person.as_str()], |r| {

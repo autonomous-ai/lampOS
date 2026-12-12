@@ -1998,7 +1998,8 @@ night's adds and the 60-line cap, and the kept text is not taken off the
 profile's bytes. A forget about a thing (`exchanges_forget`) also takes the
 person's nightly items no longer current that have its words (in the text,
 or an episode's topic): retired ones, and the older version settle's update
-or any nightly correction replaced, settle on or off. The voice's listing of
+or any nightly correction replaced, settle on or off, and a kept thing a
+newer row replaced (settle's update of a kept thing leaves one inactive). The voice's listing of
 current ones never shows them and a `history` search still finds them, even
 once their exchanges are gone. Each goes as the voice's forget of a current
 item by id does, selective (#3613, the first builder's #3504 condition):
