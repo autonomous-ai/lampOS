@@ -1324,7 +1324,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_EYES_SPEAKING_SPAN` | Alone at the desk, you count as talking while the lamp hears speech, unless your lips plainly don't match it. |
 | `LAMP_EYES_ASD_LOOK_WAITS` | Nothing you'd notice: while the lamp checks whose lips match the sound, its face checks wait a moment. |
 | `LAMP_EYES_ASD_LOG` | Nothing you'd notice: the lamp notes in its log how well your lips matched the sound, as numbers. |
-| `LAMP_EYES_ASD_ROWS` | Nothing you'd notice: the lamp reads only the part of each picture around your face while it checks your lips, so it works less. |
+| `LAMP_EYES_ASD_ROWS` | Nothing you'd notice: the lamp reads only the part of each picture around your face, so it works less. |
 | `LAMP_EYES_CAMERA_READ_RT` | Nothing you'd notice: the lamp's eyes no longer go blank for a few seconds when it is busy talking. |
 | `LAMP_EYES_FAST_STREAM` | An app you paired with the camera allowed gets live video from the lamp, not two small pictures a second. |
 | `LAMP_EYES_SPEAKING_ALL_FACES` | The lamp can tell whether other faces in view are talking, not only the nearest one. |
