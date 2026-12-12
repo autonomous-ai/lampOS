@@ -13313,12 +13313,22 @@ fn inflected(root: &str, word: &str) -> bool {
 /// Wynn earn a living?" never told "my sister Wynn lives up north, she's a
 /// ferry pilot", which the search ranked 2nd of the 10 ids it answered:
 /// kit-corpus17f/out-rowbatch-0454424352/follow.journal, request 49).
+///
+/// ponytail: spelling, not a dictionary, as [`inflected`]: two words that
+/// are a root's forms by spelling only still match ("dogged", "dogs" of
+/// "dog"; "tired", "tires" of "tire"), and an irregular form never does
+/// ("bred", "breeding"; "fled", "fleeing").
 fn one_root(one: &str, other: &str) -> bool {
     ["ing", "ed", "es", "s"]
         .iter()
         .filter_map(|end| one.strip_suffix(end))
         .flat_map(|stem| {
-            let mut roots = vec![stem.to_owned(), format!("{stem}e")];
+            let mut roots = vec![stem.to_owned()];
+            // An `e` back only on a stem with a vowel: "us" is "use", but
+            // "br" is no "bre" ("bred", "bring").
+            if stem.contains(['a', 'e', 'i', 'o', 'u']) {
+                roots.push(format!("{stem}e"));
+            }
             roots.extend(stem.strip_suffix('i').map(|cut| format!("{cut}y")));
             roots.extend(stem.strip_suffix('y').map(|cut| format!("{cut}ie")));
             let bytes = stem.as_bytes();
@@ -38957,14 +38967,6 @@ mod tests {
         assert_eq!(told(false, true), Some(vec![58]));
     }
 
-    /// `LAMP_MEMORY_TOLD_RANKED` with `LAMP_MEMORY_LOOKUP_FOCUS` (the
-    /// pre-review on #9921): the floor reads the focus words as heard, so
-    /// "Mark" asked capitalised is no root of "marked", nor "résumé"
-    /// accented of "resumed", and "getting" still finds "get" (the 8 Dec
-    /// eamon line). Focus off, the same. Under focus (the second
-    /// pre-review): an ask of no focus word reads the floor as heard, a
-    /// time word the span took and a word split off a focus word
-    /// ("talk-show") are not in it.
     /// mara-a26, 12 Dec (te1211c ON, Alex): "so how does Wynn earn a
     /// living?" was heard as "wind" (its salted terms: earn, living, wind);
     /// the search ranked "my sister Wynn lives up north, she's a ferry
@@ -39010,6 +39012,14 @@ mod tests {
         assert_eq!(ids.journal, vec![60, 59]);
     }
 
+    /// `LAMP_MEMORY_TOLD_RANKED` with `LAMP_MEMORY_LOOKUP_FOCUS` (the
+    /// pre-review on #9921): the floor reads the focus words as heard, so
+    /// "Mark" asked capitalised is no root of "marked", nor "résumé"
+    /// accented of "resumed", and "getting" still finds "get" (the 8 Dec
+    /// eamon line). Focus off, the same. Under focus (the second
+    /// pre-review): an ask of no focus word reads the floor as heard, a
+    /// time word the span took and a word split off a focus word
+    /// ("talk-show") are not in it.
     #[test]
     fn the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
         const NOW: u64 = 1_792_000_000_000;
@@ -39298,6 +39308,9 @@ mod tests {
             ("win", "wine"),
             ("rose", "rosy"),
             ("ring", "rang"),
+            ("bred", "bring"),
+            ("fled", "fling"),
+            ("sled", "sling"),
             ("rings", "rang"),
             ("rats", "rated"),
             ("hops", "hoping"),
@@ -39344,6 +39357,9 @@ mod tests {
             ("studies", "studied"),
             ("runs", "running"),
             ("dies", "dying"),
+            ("used", "using"),
+            ("aged", "aging"),
+            ("tied", "tying"),
             ("burns", "burned"),
             ("waters", "watered"),
             ("banks", "banking"),
