@@ -1655,8 +1655,11 @@ order is kept. A written turn is the same from the chat on.
   resolves names through it: the relay's chat, speech and warm, and
   Gemini's speech, search, history and the public JSON services (the
   Reviewer-lead's P3 on #10352). A name with more
-  than one address is raced at its first lookup: a TCP connect to each at
-  once, on 443, given back at the first to open. That address is kept for
+  than one address is raced at its first lookup: two TCP connects to each
+  at once (`race::SAMPLES`), on 443, given back at the first address both of
+  whose connects opened, so an address is timed by its slower one. One
+  connect each let the near route's far address win on a lucky sample (fast
+  on about 5 connects in 20) and stay slow for 10 min (#9658 c7649598879). That address is kept for
   the name 10 min (`race::KEPT_FOR`) and put first on every lookup, so each
   new connection, the warm's included, goes to it; the rest follow as the
   client's fallback. A race that opens nothing within 1.5 s
