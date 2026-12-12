@@ -665,9 +665,11 @@ pub struct SttStream {
 pub enum Early {
     /// The words so far, likely the line's.
     Words(String),
-    /// A provisional Nova transcript at a coordinator pause. Admission requires exact final text and notes.
+    /// A provisional Nova transcript at a coordinator pause. Admission requires the final
+    /// words, the same words in the same case with only punctuation and spacing free
+    /// (`Prepared::matches_words`), and the same notes.
     PauseWords(String),
-    /// An ordinary End interim in the End-only trial, checked with the same exact-match rule.
+    /// An ordinary End interim in the End-only trial, checked by the same words rule.
     EndWords(String),
     /// The person went on: the words given are not the line's.
     Resumed,

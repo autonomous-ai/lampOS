@@ -17818,9 +17818,8 @@ impl Prepared {
     /// The same rule selects both speculative memory and the resulting chat.
     /// Words begun on an interim guess (pause or End) must be the final words
     /// in the same case, as a correction like "US" to "us" asks other things of
-    /// memory; only punctuation and spacing may differ, which Nova's interim and
-    /// final often do (#9658, 12 Dec: with an exact match the three-arm run kept
-    /// none).
+    /// memory; only punctuation and spacing may differ (#9658, 12 Dec: an exact
+    /// match dropped a chat on "What time is it" for "What time is it?").
     fn matches_words(&self, final_text: &str) -> bool {
         if self.exact_user_text {
             cased_words(&self.words) == cased_words(final_text)
