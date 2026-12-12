@@ -36,6 +36,8 @@ Environment=LAMP_MEMORY_TIERS=shadow
 # asks it, which lamp-voice.service's same switch sends. Both read with --memory-days; their rows in docs/switches.md.
 Environment=LAMP_MEMORY_RANK_MATCH_FIRST=on
 Environment=LAMP_MEMORY_RECALL_FUSED=on
+# LAMP_KEEP_DATES: as lamp-voice.service; a date the voice writes matches no name, forget, correction or similar (#10033).
+Environment=LAMP_KEEP_DATES=on
 # Meaning search's local model (#9388, docs/memory-days.md "Meaning search"): all-MiniLM-L6-v2 at revision 1110a243,
 # placed here by deploy/product/models.json (models-2026-12-08) and refused unless both files match these SHA-256s.
 # Read with LAMP_MEMORY_SEMANTIC=on (below); a lamp that has not fetched the files yet says so and serves by words.
