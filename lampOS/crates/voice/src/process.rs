@@ -3727,6 +3727,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_PLACES_20_ENVIRONMENT,
         // And recall's other words for the same thing (#9773).
         crate::remember::RECALL_ALSO_ENVIRONMENT,
+        // And the told lines' cap with the lookup focus, a number (#9674).
+        crate::remember::TOLD_MOST_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
@@ -4354,6 +4356,7 @@ mod tests {
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::remember::RECALL_ALSO_ENVIRONMENT,
+            crate::remember::TOLD_MOST_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
@@ -5745,6 +5748,8 @@ mod tests {
                     "4096"
                 } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
                     "150"
+                } else if name == crate::remember::TOLD_MOST_ENVIRONMENT {
+                    "8"
                 } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
                     "250"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
@@ -6222,6 +6227,7 @@ mod tests {
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
                     "LAMP_MEMORY_TOLD_MEANING=on",
+                    "LAMP_MEMORY_TOLD_MOST=8",
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
                     "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
