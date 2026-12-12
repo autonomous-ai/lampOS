@@ -2211,7 +2211,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   send only for a run marked asked aloud). It is not named: in the make's
   own request (the turn that asked for the make, `Event::request`), once
   the skill is turned off (lamp-skills' off list, by voice or in the app:
-  a stray call never turns it back on), once it is gone from the made
+  a stray call is not named by it; one turned on for the ask is turned off
+  again when refused), once it is gone from the made
   skills' index, past the window, or once another skill was made after
   it. The window is per worker: the conversation's memory is this
   process's alone (`just_made`, the same limit as #7660), so a make on

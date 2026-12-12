@@ -3213,8 +3213,8 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   gọi tên trước đó (lamp-services chỉ gửi ngay cho lần chạy được đánh
   dấu). Không được coi là gọi tên: trong chính lượt yêu cầu tạo kỹ năng
   (`Event::request`), khi kỹ năng đã bị tắt (danh sách tắt của
-  lamp-skills, bằng giọng nói hay trong app: một lời gọi lạc không bật
-  lại nó), khi nó không còn trong danh mục kỹ năng tự tạo, quá 10 phút,
+  lamp-skills, bằng giọng nói hay trong app: một lời gọi lạc không được
+  tính là gọi tên; nếu nó được bật cho lời gọi đó thì bị tắt lại khi từ chối), khi nó không còn trong danh mục kỹ năng tự tạo, quá 10 phút,
   hay khi đã có kỹ năng khác tạo sau nó. Khoảng 10 phút tính theo từng
   worker: bộ nhớ cuộc trò chuyện chỉ nằm trong tiến trình đó (`just_made`,
   cùng giới hạn như #7660), nên lần tạo trên route này hay trước khi
