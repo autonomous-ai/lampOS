@@ -4611,35 +4611,42 @@ with the known face's id the eyes keep beside the known file
       speaking, TV read speaking, with the voice's parts and today's veto):
       the quiet room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud
       office 180 of 222, 60 of 323, 17 of 178, against 177, 56 and 17 off.
-    - **Bursts** (`LAMP_EYES_SPEECH_BURST`, `on` for 4 or a count from 1 to
-      6; 7 or more is one window at a time): the windows wait until that
-      many have come and are read back to back, each into the spans at its
-      own time, and each timed as one at a time times it (from the block its
-      first sample came in, though the timing's base moves). The
-      probabilities and the spans' times are the same; they are known later.
-      In fours a window's probability comes 0 to 96 ms of sound later, at
-      most 100 ms in the voice's 20 ms blocks (48 ms on average over a
-      steady stream); in sixes at most 160 ms (80 on average). On the four
-      recordings, in fours, the 231 spans opened 0 to 100 ms later, 41 to
-      51 ms on average by recording. A break reads the whole windows waiting
-      before it (a mute: when it is seen, 0.2 s after the last block). The
-      model runs with the spans' lock free, taken for each window's push
-      alone, so a look never waits for a burst. Light-ASD's sound
-      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not
-      from the windows, and SPAN's veto begins at the span's own start, so
-      neither moves. **What moves is the line, both ways:** it opens up to
-      that much later, and it also lasts up to that much longer into a
-      pause, until the pause's first window is read (never past 0.2 s after
-      the last speech window, `GAP_US`). In steady talk the newest window
-      read is at most 188 ms behind the newest block with 6, inside those
-      0.2 s, so a look mid-talk still reads the line; with 7 it could be
-      220 ms behind and looks would be dropped, hence the cap. Scored with each window's probability coming with
+    - **Bursts** (`LAMP_EYES_SPEECH_BURST`, `on` for 4 or a count from 1 to 6;
+      7 or more is one window at a time): the windows wait until that many
+      have come and are read back to back, each into the spans at its own
+      time, and each timed as one at a time times it (from the block its first
+      sample came in, though the timing's base moves). The probabilities and
+      the spans' times are the same; they are known later. In fours a window's
+      probability comes 0 to 96 ms of sound later, at most 100 ms in the
+      voice's 20 ms blocks (48 ms on average over a steady stream); in sixes
+      at most 160 ms (80 on average). On the four recordings, in fours, the
+      231 spans opened 0 to 100 ms later, 41 to 51 ms on average by recording.
+      A break reads the whole windows waiting before it (a mute: when it is
+      seen, 0.2 s after the last block). With either saver on, the model runs
+      with the spans' lock free, taken for each window's push alone, so a look
+      never waits for a burst; both off, the lock is held across each block,
+      the model's call too, as before the savers. Light-ASD's sound
+      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not from
+      the windows, and SPAN's veto begins at the span's own start, so neither
+      moves. **What moves is the line, both ways:** it opens up to that much
+      later, and it also lasts up to that much longer into a pause, until the
+      pause's first window is read (never past 0.2 s after the last speech
+      window, `GAP_US`). In steady talk the newest window read is at most 188
+      ms behind the newest block with 6, inside those 0.2 s, so a look
+      mid-talk still reads the line; with 7 it could be 220 ms behind and
+      looks would be dropped, hence the cap. 6 is only the cap; 4 (`on`) is
+      the setting the lamp check measures. The 12 ms margin (200 less 188)
+      assumes no audio jitter and a look at its block's own time, as the host
+      test asks; on the lamp a look, made a frame's latency after its frame,
+      asks about the frame's capture time, and the newest block may then be up
+      to 20 ms old, so there the margin is the frame's latency less 8 ms less
+      the audio's jitter. Scored with each window's probability coming with
       its burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
       talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
       with the gate too, 192, 25 and 12, and 178, 59 and 17. Under tract one
       window each 32 ms took 0.56 to 0.65 ms against 0.43 to 0.46 in fours,
-      27% less (three runs in an arm64 Linux container on the Mac, not a
-      lamp; the Mac's own cores show no saving, as they do not sleep).
+      27% less (three runs in an arm64 Linux container on the Mac, not a lamp;
+      the Mac's own cores show no saving, as they do not sleep).
     - This branch's detector reproduces the study: on the four recordings
       its gate reads exactly the windows the study's did, every score above
       is the same, and bursts give the same probabilities bit for bit
