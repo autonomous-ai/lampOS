@@ -130,6 +130,12 @@ def from_stages(play, group, totals, eligible, stages):
     if answer:
         h, body = answer
         row["answer_start_ms"] = ms(delta_ns(play, h, body["start_us"]))
+        # The line-end decision and the playout start share the lamp's monotonic
+        # clock (12 Dec, the PM's c7641533823: where the goal's clock exceeds the
+        # stages' sum): line end -> the answer's playout start, and beside it the
+        # stage's own line end -> first answer audio.
+        row["line_end_to_answer_start_ms"] = round((body["start_us"] - stage["decided_at_us"]) / 1000, 3)
+        row["stage_first_answer_audio_ms"] = stage["first_answer_audio_ms"]
     return row
 
 
@@ -164,6 +170,9 @@ def case_row(case, ledger, segment, eligible, last, mode=FIRST_ANSWER):
         tail = ms(end - start - last_ms * 1_000_000)
         if "answer_start_ms" in row:
             row["last_voiced_to_answer_start_ms"] = round(row["answer_start_ms"] + tail, 6)
+            if row.get("line_end_to_answer_start_ms") is not None:
+                row["last_voiced_to_line_end_ms"] = round(
+                    row["last_voiced_to_answer_start_ms"] - row["line_end_to_answer_start_ms"], 3)
         if row.get("first_sound_start_ms") is not None:
             row["last_voiced_to_first_sound_ms"] = round(row["first_sound_start_ms"] + tail, 6)
     return row
@@ -218,6 +227,13 @@ def report(run, base):
             last_voiced_to_first_sound=stats([r["last_voiced_to_first_sound_ms"] for r in mine
                                               if r.get("eligible") and r.get("last_voiced_to_first_sound_ms") is not None]),
             cued=sum(1 for r in mine if r.get("cued")),
+            # The goal's clock split at the line-end decision (timed cases only).
+            last_voiced_to_line_end=stats([r["last_voiced_to_line_end_ms"] for r in timed
+                                           if r["arm"] == arm and r.get("last_voiced_to_line_end_ms") is not None]),
+            line_end_to_answer_start=stats([r["line_end_to_answer_start_ms"] for r in timed
+                                            if r["arm"] == arm and r.get("line_end_to_answer_start_ms") is not None]),
+            stage_first_answer_audio=stats([r["stage_first_answer_audio_ms"] for r in timed
+                                            if r["arm"] == arm and r.get("stage_first_answer_audio_ms") is not None]),
             at_least_30=len(values) >= 30,
             endpoint_tiers_timed=dict(Counter(
                 r["endpoint_tier"] for r in timed if r["arm"] == arm and r["endpoint_tier"]
