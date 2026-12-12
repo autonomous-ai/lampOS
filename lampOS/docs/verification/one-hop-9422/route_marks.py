@@ -11,6 +11,11 @@ N = r"([0-9]{1,20})"
 PREFIX = re.compile(r"lamp-voice second: request " + N + r" one hop(?=[ :])")
 CLAIM = ": the line's socket answers it, its chat and speech at the relay"
 NO_SOCKET = ": no line's socket for it; it is answered as before"
+# relay_piece logs these fixed reasons when its first audio cannot be used.
+SPEECH_FALLBACK = {
+    f" piece: said as before ({why})"
+    for why in ("no audio in time", "the relay could not make it", "the socket ended", "no audio")
+}
 HEAD = re.compile(r" chat round " + N + ": " + N + " bytes, " + N + " messages, " + N
                   + " tools; its answer began in " + N + " ms, HTTP " + r"([0-9]{3})")
 PIECE = re.compile(" piece " + N + ": the relay's speech, its first audio " + N
@@ -24,6 +29,8 @@ def mark(suffix):
         return ("claim",)
     if suffix == NO_SOCKET:
         return ("no_socket",)
+    if suffix in SPEECH_FALLBACK:
+        return ("speech_fallback",)
     if m := HEAD.fullmatch(suffix):
         return ("head", int(m[1]), int(m[6]))
     if m := PIECE.fullmatch(suffix):
@@ -47,7 +54,9 @@ def summarize(marks):
     result.update(rounds=rounds, relay_pieces=relay_pieces, ordinary_pieces=ordinary_pieces)
     heads = [(m[1], m[2]) for m in marks if m[0] == "head"]
     pieces = [m[1] for m in marks if m[0] == "piece"]
-    if (counts["other"] or len(pieces) != relay_pieces or len(heads) != rounds
+    # Ordinary pieces such as cues can increment the tally without a fallback mark.
+    if (counts["other"] or counts["speech_fallback"] > ordinary_pieces
+            or len(pieces) != relay_pieces or len(heads) != rounds
             or any(i != n or not 200 <= status < 300 for n, (i, status) in enumerate(heads, 1))
             or any(i != n for n, i in enumerate(pieces, 1))):
         return result

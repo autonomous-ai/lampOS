@@ -33,6 +33,19 @@ class RouteMarksTest(unittest.TestCase):
         self.assertEqual(group(claim, head, piece, end(1, 1, 1))["basis"], "mixed_speech")
         self.assertEqual(group(ordinary)["basis"], "no_line_socket")
 
+    def test_native_speech_fallbacks_agree_with_the_terminal_counts(self):
+        for why in ("no audio in time", "the relay could not make it", "the socket ended", "no audio"):
+            fallback = f" piece: said as before ({why})"
+            with self.subTest(why=why):
+                self.assertEqual(group(claim, head, fallback, end(1, 0, 1))["basis"], "ordinary_speech")
+                self.assertEqual(group(claim, head, piece, fallback, end(1, 1, 1))["basis"], "mixed_speech")
+                self.assertEqual(group(claim, head, piece, fallback, end(1, 1, 0))["basis"], "unresolved")
+                self.assertEqual(group(claim, head, fallback, fallback, end(1, 0, 1))["basis"], "unresolved")
+        unknown = " piece: said as before (unexpected detail)"
+        projected = group(claim, head, unknown, end(1, 0, 1))
+        self.assertEqual(projected["basis"], "unresolved")
+        self.assertNotIn("unexpected detail", json.dumps(projected))
+
     def test_incomplete_contested_or_fallback_is_unresolved(self):
         for marks in ((claim, head), (claim, piece, end(1, 1, 0)), (head, piece, end(1, 1, 0)),
                       (claim, head, piece, end(1, 2, 0)), (claim, head, head, piece, end(2, 1, 0)),
