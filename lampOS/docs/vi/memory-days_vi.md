@@ -524,6 +524,18 @@ lamp-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
+Một lần `search` hay `recall` có thể kèm `alias` (#9390, `LAMP_MEMORY_LOOKUP_FOCUS`
+của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
+tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
+"my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
+vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
+các tên đó trong `aliases` (#9674, `LAMP_MEMORY_TOLD_ALIAS` của giọng nói, mà các
+dòng kể coi chúng là từ được hỏi): luôn có khi có `alias`, `[]` khi không có tên
+nào, đọc lại từ cùng các dòng đó; `recall` không trả `aliases`. Không có `alias`
+thì không mở rộng và không có `aliases`, như trước. Bản lamp-memory cũ hơn từ chối
+trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
+không có nó.
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
