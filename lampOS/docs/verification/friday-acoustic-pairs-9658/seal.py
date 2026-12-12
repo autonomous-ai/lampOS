@@ -20,8 +20,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from friday_run import ORDER_SHA  # noqa: E402
 
-VOICE_SHA256 = "78b7a91a1f3f07b166fdb678720357e9b44f0b1f3fae59fee5e8811bbd863708"
-BUILD = "3625abe9bd"
+VOICE_SHA256 = "9d7a0e7a3c6f3333e4a56baa70c6156dcd64d4747518e9bd7823861291d4dde6"
+BUILD = "5db4f749f0"
 SUMS = "SHA256SUMS"
 
 
