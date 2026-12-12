@@ -2369,3 +2369,44 @@ mod same_caller {
         assert!(!read(&[]));
     }
 }
+
+/// #9697, GOAL-RUN 1's request 483 (Core Loop's c7649697370): under
+/// `LAMP_SIMPLE_CALL`, with the lamp asking again on an unclear line
+/// (`LAMP_OTHER_LANGUAGE=sorry`), a line the one rule holds as no call is
+/// held as no call, and nothing else. Today attention still records it as
+/// unclear (heard in another script, or as a number alone) though the simple
+/// verdict set that hold aside, so the route sends `Unclear` and the
+/// coordinator says "Sorry?" to a meeting nobody called the lamp in. Fails
+/// before the fix (Quiet's or Hear's).
+#[test]
+fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_again() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let going_on = || Signs {
+        room: Room::Quiet,
+        going_on: true,
+        lamp_asked: false,
+        turned: None,
+        names: Vec::new(),
+        near: false,
+        continues_from: None,
+        soft_lead_us: 0,
+    };
+    let now = monotonic_us();
+    let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
+    for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
+        // No answer of the lamp's within 20 s: the one rule holds the line.
+        let mut heeding = heeding(true, None);
+        heeding.asking_again(false);
+        assert_eq!(
+            judged_over(&mut heeding, request, said, heard, going_on()),
+            Some(crate::second_provider::SIMPLE_HELD),
+            "{heard:?}"
+        );
+        assert_eq!(
+            heeding.unclear(request),
+            None,
+            "{heard:?}: held by the simple call, so nothing asks again"
+        );
+    }
+}
