@@ -1350,6 +1350,15 @@ pub fn answered(answer: &str) -> Result<String, String> {
 /// such as OpenClaw, or a wrapper whose round hasn't run.
 pub const NO_NET: &str = "no_net";
 
+/// lamp-tasks' code for a run it refused before it began because the
+/// lamp's default agent isn't set up for a skill's run
+/// (`lamp_tasks::skill_task::NOT_SET_UP`, #10223): said as it couldn't run,
+/// naming the agent ([`NOT_SET_UP_AGENT`], `crate::task_sure::failed_line`).
+pub const NOT_SET_UP: &str = "not_set_up";
+/// The field of a [`NOT_SET_UP`] answer: the agent as the person calls it
+/// ("Claude Code"; `lamp_tasks::skill_task::NOT_SET_UP_AGENT`).
+pub const NOT_SET_UP_AGENT: &str = "agent";
+
 /// What the lamp says aloud when lamp-tasks refused a run as [`NO_NET`]:
 /// the person asked for something that needs the internet, and hearing
 /// nothing would leave them waiting.
