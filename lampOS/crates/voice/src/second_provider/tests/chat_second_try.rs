@@ -1469,3 +1469,37 @@ async fn a_probe_between_chats_leaves_the_next_plan_and_connection_available() {
     );
     assert_eq!(closed.opened(), 0);
 }
+
+/// #10046: the race's end follows `LAMP_SECOND_CHAT_WAIT_LONGER`. With the
+/// wait sound and a second try due 3.5 s after the words, the 4.5 s bound
+/// leaves too little room (`second_try::SECOND_TRY_ROOM`) and none goes; with the
+/// switch the bound is 8.5 s, the second try goes and its answer is said.
+#[tokio::test]
+async fn the_longer_wait_leaves_the_second_try_its_room() {
+    let after = Duration::from_millis(3_500);
+    for on in [false, true] {
+        let server = Server::saying(
+            vec![
+                Says::Nothing,
+                Says::Words(Duration::from_millis(100), "The second answer."),
+            ],
+            None,
+        )
+        .await;
+        let mut lamp = Lamp::set(&server, &format!("longer-{on}"), Some(after), |engine| {
+            engine
+                .waiting_with_a_sound(true)
+                .waiting_longer_after_cue(on)
+        });
+        let (_, heard) = lamp.says(1).await;
+        server.let_go_of(1).await;
+        assert_eq!(server.requests(), if on { 2 } else { 1 }, "{on}");
+        assert_eq!(heard.contains(&"said".to_owned()), on, "{on}: {heard:?}");
+        assert_eq!(
+            lamp.answered().contains(&"The second answer.".to_owned()),
+            on,
+            "{on}: {:?}",
+            lamp.spoken()
+        );
+    }
+}
