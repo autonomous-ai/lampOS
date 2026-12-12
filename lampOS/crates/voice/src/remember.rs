@@ -7480,9 +7480,7 @@ fn run_for_guarded(
             eprintln!("{}", never_kept::LINE);
             // A final refusal of a forget they asked for: what was said
             // before it goes from the thread (#10166).
-            if crate::second_provider::forget_drops_talk() {
-                crate::second_provider::drop_refused_forget_talk("never kept");
-            }
+            crate::second_provider::refused_forget_waits(&call.name);
             return (
                 json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE}),
                 true,
@@ -47335,17 +47333,23 @@ mod tests {
             heard("Remember this test note: my toy boat is called Wren.");
             let (told, answered) = run_for(&socket, &keep, Duration::from_secs(1), None);
             assert!(answered && needs_face::refused(&told), "{told}");
-            crate::second_provider::set_forget_drops_talk_for_test(Some(on));
-            let drops = crate::second_provider::REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+            // #10166: the never-kept refusal leaves the talk's drop waiting
+            // for the round's end with the drop switch, never without it.
+            for drops in [true, false] {
+                crate::second_provider::set_forget_drops_talk_for_test(Some(drops));
+                let _ = crate::second_provider::take_refused_forget_wait();
+                let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
+                assert_eq!(
+                    crate::second_provider::take_refused_forget_wait(),
+                    drops && on,
+                    "drops={drops}: {told}"
+                );
+                heard("Remember this test note: my toy boat is called Wren.");
+                let _ = run_for(&socket, &keep, Duration::from_secs(1), None);
+            }
+            crate::second_provider::set_forget_drops_talk_for_test(None);
             let (told, answered) =
                 forget("Forget only the test note about my toy boat called Wren.");
-            crate::second_provider::set_forget_drops_talk_for_test(None);
-            // #10166: the never-kept refusal drops the talk with the switch.
-            assert_eq!(
-                crate::second_provider::REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - drops,
-                u64::from(on),
-                "{told}"
-            );
             assert!(answered, "{told}");
             assert_eq!(told["forgotten"], false, "{told}");
             if on {
