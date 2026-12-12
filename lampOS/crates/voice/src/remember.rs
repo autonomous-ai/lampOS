@@ -11297,6 +11297,29 @@ pub fn told_drop_lines(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<St
     told_drop_texts(request, ids)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// [`told_trace_on`] for one test's own thread.
+    static TOLD_TRACE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the told lines record what they leave out
+/// ([`journal_told_traced`]): only with [`LOOKUP_DEBUG_ENVIRONMENT`] on,
+/// so with it off they cost nothing.
+fn told_trace_on() -> bool {
+    #[cfg(test)]
+    if TOLD_TRACE_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// [`told_trace_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_trace_for_test(on: bool) {
+    TOLD_TRACE_FOR_TEST.with(|cell| cell.set(on));
+}
+
 fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
     ids.dropped
         .iter()
@@ -12815,8 +12838,11 @@ fn hits_with_journal_told(
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
     }
-    // Theirs only: the room's answer is told as before, untraced.
+    // Theirs only: the room's answer is told as before, untraced. One
+    // told after all (by the room's lines) is no drop.
     ids.dropped = own_dropped.take();
+    ids.dropped
+        .retain(|(id, _)| !ids.journal.contains(id) && !ids.kept.contains(id));
     let mut journal_count = lines
         .as_ref()
         .map(|(_, count, _)| *count)
@@ -12939,7 +12965,11 @@ fn journal_told_up_to(
 /// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty", "per-day"
 /// (an overall ask's day full), "meant-no-free-place" and "cap" (past
-/// `most`). An entry with no id or time is left out unnamed.
+/// `most`). An entry with no id or time is left out unnamed, and with
+/// [`HITS_PLACES_20_ENVIRONMENT`] on a pass over only the first places
+/// ([`hits_first_places`]) names none of the places past them. Nothing is
+/// pushed unless [`told_trace_on`]; an id this pass tells after all is
+/// never left in `dropped`.
 #[allow(clippy::too_many_arguments)]
 fn journal_told_traced(
     answer: &Value,
@@ -12957,6 +12987,7 @@ fn journal_told_traced(
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
+    let trace = told_trace_on();
     let told_on = hits_told_on();
     let stem_on = recall_stem_on();
     let window = if told_on {
@@ -13005,7 +13036,9 @@ fn journal_told_traced(
             // Left out, named for [`told_drop_lines`].
             macro_rules! drop_as {
                 ($rule:expr) => {{
-                    dropped.push((id, $rule));
+                    if trace {
+                        dropped.push((id, $rule));
+                    }
                     return None;
                 }};
             }
@@ -13163,7 +13196,7 @@ fn journal_told_traced(
         found.retain(|(_, id, .., day, _, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
-            if told >= OVERALL_PER_DAY {
+            if trace && told >= OVERALL_PER_DAY {
                 dropped.push((*id, "per-day"));
             }
             told < OVERALL_PER_DAY
@@ -13191,7 +13224,11 @@ fn journal_told_traced(
     // places' lines, by the same rule, only in what that leaves.
     // Each line found, and whether it shares a word, for what the places
     // below leave out.
-    let placing: Vec<(u64, bool)> = found.iter().map(|line| (line.1, line.6)).collect();
+    let placing: Vec<(u64, bool)> = if trace {
+        found.iter().map(|line| (line.1, line.6)).collect()
+    } else {
+        vec![]
+    };
     let first = (hits_places_20_on() && !every)
         .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
     let (found, extra): (Vec<_>, Vec<_>) = found
@@ -13227,6 +13264,7 @@ fn journal_told_traced(
             }
         })
         .collect();
+    dropped.retain(|(id, _)| !ids.contains(id));
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
 }
 
@@ -35538,6 +35576,50 @@ mod tests {
         );
     }
 
+    /// The told lines' drops ([`told_drop_lines`]): none recorded with
+    /// the debug switch off; with it, a line their own search left out
+    /// (here the conversation going on) but the room's lines then told is
+    /// no drop.
+    #[test]
+    fn a_line_told_after_all_is_never_named_dropped() {
+        const NOW: u64 = 1_792_000_000_000;
+        let told = |trace: bool| {
+            let (socket, served) =
+                memory(&format!("told-drop-{trace}"), 3, |request| {
+                    match request["op"].as_str() {
+                        Some("kept") => json!({"ok":true,"entries":[]}),
+                        _ => json!({"ok":true,"entries":[
+                            {"id":12,"kind":"exchange","at_unix_ms":NOW,
+                                "heard":"The wedding cake was lemon.","said":"Okay."},
+                            {"id":15,"kind":"exchange","at_unix_ms":NOW,
+                                "heard":"It rained all day.","said":"Okay."}
+                        ]}),
+                    }
+                });
+            set_hits_told_for_test(true);
+            set_told_trace_for_test(trace);
+            let (_, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "the wedding cake",
+                NOW,
+                None,
+                &[12],
+                Some(&[]),
+            );
+            set_told_trace_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            ids
+        };
+        let ids = told(true);
+        // 12 is theirs in the conversation going on, then the room's.
+        assert_eq!(ids.journal, vec![12]);
+        assert_eq!(ids.dropped, vec![(15, "no-shared-word")]);
+        assert!(told(false).dropped.is_empty());
+    }
+
     #[test]
     fn a_turns_hits_tell_the_weeks_journal_after_the_kept_things() {
         const NOW: u64 = 1_792_000_000_000;
@@ -35566,8 +35648,10 @@ mod tests {
             ]}),
         });
         let heard = "what did we say about the wedding?";
+        set_told_trace_for_test(true);
         let (note, journal, ids) =
             hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], None);
+        set_told_trace_for_test(false);
         let (note, count) = note.unwrap();
         // The ids told, journal lines in told order, never any text.
         assert_eq!(
