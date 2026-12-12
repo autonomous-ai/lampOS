@@ -6232,6 +6232,14 @@ pub fn serve(
                     .lock()
                     .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
             }));
+            // A line the window lets out waits for no second read of the
+            // words rule (#10175: Builder 4's pre-read, the PM's condition).
+            let window = heeding.clone();
+            engine = engine.telling_the_window(Arc::new(move |began_us, heard| {
+                window
+                    .lock()
+                    .is_ok_and(|rule| rule.window_lets_out(began_us, heard))
+            }));
         }
         // A call heard that no line took: the line after it is its question
         // (`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, only with `LAMP_SIMPLE_CALL`).
@@ -12114,6 +12122,20 @@ impl Heeding {
                     || Self::after_the_call(self.called_at, began_us)))
     }
 
+    /// With [`Self::taking_simple_calls`], whether the one rule lets out a
+    /// line begun at `began_us` with `heard` by the conversation's window
+    /// alone: words, begun within 20 s of the lamp's last words
+    /// ([`crate::follows_on::due`]) or within a call's carry. Judged now,
+    /// changing nothing: such a line is let out whatever the words rule
+    /// rules, so it waits for no second read
+    /// ([`crate::second_provider::Engine::telling_the_window`]).
+    pub(crate) fn window_lets_out(&self, began_us: u64, heard: &str) -> bool {
+        self.simple_call
+            && heard.chars().any(char::is_alphanumeric)
+            && (crate::follows_on::due(true, false, self.said_until_us, began_us)
+                || Self::after_the_call(self.called_at, began_us))
+    }
+
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
     /// of a call let out at `called_at`.
     fn after_the_call(called_at: Option<Instant>, began_us: u64) -> bool {
@@ -15810,14 +15832,20 @@ impl Heeding {
                 match rule.rule(request, seen.began_us) {
                     Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
                     Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
+                    // No step of lamp-name's in the line's window: the rule
+                    // has nothing to rule on. A hearing lamp-name said at
+                    // its start stands as lamp-name's own (the product's
+                    // 0.9), counted, so a step feed that stops never stops
+                    // every call (Reviewer 3's P1 on #10175).
                     None => {
                         if attention.heard_at_the_start().is_some() {
                             eprintln!(
-                                "lamp-voice second: request {request}: name words: no call path=no_steps: lamp-name said a hearing at its start and no step of it was read: is lamp-name run with --steps? ({})",
+                                "lamp-voice second: request {request}: name words: kept path=no_steps: lamp-name said a hearing at its start and no step of it was read, so lamp-name's own hearing stands: is lamp-name run with --steps? ({})",
                                 crate::second_provider::name_rule::ENVIRONMENT
                             );
+                        } else {
+                            attention.name_turned_down_by_the_words_rule();
                         }
-                        attention.name_turned_down_by_the_words_rule();
                     }
                 }
             }

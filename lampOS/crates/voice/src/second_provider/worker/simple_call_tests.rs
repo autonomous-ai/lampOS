@@ -1799,15 +1799,18 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
             "{top} {heard:?} {segment:?}"
         );
     }
-    // No step of lamp-name's at all: the words open nothing, and a hearing
-    // lamp-name said with no step read (run without --steps) is no call.
+    // No step of lamp-name's at all: the words open nothing.
     assert_eq!(
         ruled_by_the_words(&[], None, "Hey Lamp, what time is it?", None),
         held
     );
+    // A hearing lamp-name said with no step read (run without --steps, or
+    // a step feed that stopped): lamp-name's own hearing stands, as with
+    // the rule off, so a stopped feed never makes the lamp deaf to its
+    // name (Reviewer 3's P1 on #10175). Journalled `kept path=no_steps`.
     assert_eq!(
-        ruled_by_the_words(&[], Some(0.97), "Hey Lamp, what time is it?", None),
-        held
+        ruled_by_the_words(&[], Some(0.97), "What time is the meeting?", None),
+        None
     );
     // A step outside the line's window (0.3 s before it to 2.5 s after its
     // start) is not its hearing.
