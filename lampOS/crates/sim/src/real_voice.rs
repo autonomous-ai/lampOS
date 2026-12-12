@@ -706,6 +706,14 @@ const NAME_SWITCHES: &[&str] = &[
     "LAMP_NAME_STAYS_IN_ITS_LINE",
     "LAMP_NAME_START_USUAL",
     "LAMP_NAME_IN_PASSING",
+    // The words rule (#9697): with these the voice reads lamp-name's steps,
+    // so lamp-name runs with `--steps 0.1` here too (sounds.rs).
+    "LAMP_NAME_WORDS",
+    "LAMP_NAME_WORDS_BARS",
+    "LAMP_NAME_WORDS_LATE",
+    "LAMP_NAME_QUIET",
+    "LAMP_NAME_QUIET_BARS",
+    "LAMP_HEARD_CALL_TAKES_NEXT_LINE",
 ];
 
 /// The unit's `LAMP_NAME*` lines that are NOT a call's: what the lamp keeps of the people it names (a face's name, a note of a name, a rename). Every other `LAMP_NAME*` line

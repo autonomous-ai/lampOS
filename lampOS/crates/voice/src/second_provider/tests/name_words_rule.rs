@@ -228,3 +228,63 @@ async fn a_turn_kept_for_its_coming_name_still_loses_its_second_read_when_retire
         }
     }
 }
+
+/// Builder 4's pre-read on #10175 (point 3), the PM's condition for
+/// shipping the rule: a line the conversation's window lets out already
+/// (`Engine::telling_the_window`) waits for no second read, since the one
+/// rule plays it whatever the read says. The same line outside the window
+/// still waits for its read, here one whose stream never opens: 3 s.
+#[tokio::test(start_paused = true)]
+async fn a_line_the_window_lets_out_waits_for_no_second_read() {
+    for in_window in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(VecDeque::from([Ok("What time is it?".to_owned())])),
+            listen_after: Mutex::new(VecDeque::from([None, Some(Duration::from_secs(60))])),
+            ..Script::default()
+        });
+        let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
+        let (engine, _, _) = scripted(script.clone());
+        let asked: Arc<Mutex<Vec<u64>>> = Arc::default();
+        let seen = asked.clone();
+        let mut engine = engine
+            .ruling_by_name_words(rule.clone())
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                seen.lock().unwrap().push(request);
+                None
+            }))
+            .telling_the_window(Arc::new(move |_, words| {
+                in_window && words.chars().any(char::is_alphanumeric)
+            }));
+        engine.privacy((true, 1, true, 1));
+        engine.submit(start(1));
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let began = 10_000_000;
+        rule.step(began + 500_000, 0.62);
+        for frame in 0..150 {
+            engine.submit(audio_at(1, frame + 1, began + frame * 10_000));
+        }
+        let ended = tokio::time::Instant::now();
+        engine.submit(end(1));
+        let mut waited = None;
+        for _ in 0..400 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            if !asked.lock().unwrap().is_empty() {
+                waited = Some(ended.elapsed());
+                break;
+            }
+        }
+        let waited = waited.expect("the line was heeded");
+        if in_window {
+            assert!(
+                waited < Duration::from_millis(200),
+                "in the window: {waited:?}"
+            );
+        } else {
+            assert!(
+                waited >= Duration::from_millis(2_500),
+                "outside it: {waited:?}"
+            );
+        }
+        drop(engine);
+    }
+}

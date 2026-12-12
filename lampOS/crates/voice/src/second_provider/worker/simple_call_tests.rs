@@ -1763,9 +1763,8 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
     let held = Some(crate::second_provider::SIMPLE_HELD);
     let rise = |top: f32| vec![(500_000, 0.35_f32.min(top)), (580_000, top)];
     for (top, said, heard, segment) in [
-        // 0.9 to under 0.999 with other words, another name, or a read
-        // that opens nothing.
-        (0.95, Some(0.95), "What time is the meeting?", None),
+        // 0.9 to under 0.999 with another name, or a read that came back
+        // and opens nothing.
         (0.998, Some(0.998), "Hey Lynn, are you coming?", None),
         (
             0.95,
@@ -1799,15 +1798,25 @@ fn simple_call_the_words_rule_turns_down_a_hearing_that_passes_no_path() {
             "{top} {heard:?} {segment:?}"
         );
     }
-    // No step of lamp-name's at all: the words open nothing, and a hearing
-    // lamp-name said with no step read (run without --steps) is no call.
+    // 0.9 or more with other words and no read sent (no sound given for
+    // it): a read wanted and never sent is no evidence, so lamp-name's own
+    // hearing stands (`path=unread`, Reviewer 3's second P2 on #10175).
+    assert_eq!(
+        ruled_by_the_words(&rise(0.95), Some(0.95), "What time is the meeting?", None),
+        None
+    );
+    // No step of lamp-name's at all: the words open nothing.
     assert_eq!(
         ruled_by_the_words(&[], None, "Hey Lamp, what time is it?", None),
         held
     );
+    // A hearing lamp-name said with no step read (run without --steps, or
+    // a step feed that stopped): lamp-name's own hearing stands, as with
+    // the rule off, so a stopped feed never makes the lamp deaf to its
+    // name (Reviewer 3's P1 on #10175). Journalled `kept path=no_steps`.
     assert_eq!(
-        ruled_by_the_words(&[], Some(0.97), "Hey Lamp, what time is it?", None),
-        held
+        ruled_by_the_words(&[], Some(0.97), "What time is the meeting?", None),
+        None
     );
     // A step outside the line's window (0.3 s before it to 2.5 s after its
     // start) is not its hearing.
