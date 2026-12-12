@@ -128,8 +128,9 @@ remain open; this component does not establish a 15-minute end-to-end guarantee.
 The row starts its owner after installing cleanup and before staging the lamp.
 It exports only that run's root and generation to `run.py`; inherited owner
 references are cleared first. It skips the synchronous volume write/restoration.
-`speaker_client.py` renders each line to a private file with `say -o`, converts it
-to PCM16 WAV, and submits it to the owner. Both rendering commands have 30-second
+`speaker_client.py` writes each line as UTF-8 text in its private temporary
+directory, renders it with `say -f` and `-o`, converts the audio to PCM16 WAV,
+and submits it to the owner. Both rendering commands have 30-second
 timeouts and produce files only. The owner alone plays sound. Each line rechecks
 the lease after rendering and requires an `ok` receipt with finite ordered
 process timestamps; play records label their `timing_source` as `local_owner_process`.

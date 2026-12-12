@@ -58,8 +58,10 @@ def say(text, voice=None):
     check(root, generation)
     with tempfile.TemporaryDirectory(prefix='eval-speaker-render-') as directory:
         aiff, wav = Path(directory)/'line.aiff', Path(directory)/'line.wav'
+        line = Path(directory)/'line.txt'
+        line.write_text(text, encoding='utf-8')
         # Both commands write files. Only the independent owner produces sound.
-        subprocess.run(['/usr/bin/say', '-o', str(aiff)] + (['-v', voice] if voice else []) + [text],
+        subprocess.run(['/usr/bin/say', '-o', str(aiff), '-f', str(line)] + (['-v', voice] if voice else []),
                        check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(['/usr/bin/afconvert', '-f', 'WAVE', '-d', 'LEI16', str(aiff), str(wav)],
                        check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

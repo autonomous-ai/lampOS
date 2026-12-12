@@ -388,6 +388,9 @@ def serve(root, generation, backend=None):
                         save(root / 'state.json', current)
                         return
                     if player is not None and (player.poll() is not None or now >= deadline):
+                        # CPython's Popen waitpid lock coordinates this poll with
+                        # the exit waiter. A deadline racing its returncode update
+                        # may conservatively report failed instead of ok.
                         timed_out = player.poll() is None
                         stop_player(player)
                         status = 'ok' if not timed_out and player.returncode == 0 else 'failed'

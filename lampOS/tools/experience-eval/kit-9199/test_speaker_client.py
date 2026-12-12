@@ -71,6 +71,25 @@ class Client(unittest.TestCase):
             self.assertEqual(error.exception.code,5)
             commands.assert_not_called()
 
+    def test_synthesis_reads_exact_utf8_text_from_private_file(self):
+        for text in ('-x synthetic fixture', '-- synthetic fixture', 'synthetic\nfixture', 'synthetic é'):
+            seen = []
+            def render(argv, **kwargs):
+                if argv[0] == '/usr/bin/say':
+                    path = Path(argv[argv.index('-f') + 1])
+                    self.assertEqual(path.read_bytes(), text.encode('utf-8'))
+                    self.assertEqual(path.parent.stat().st_mode & 0o077, 0)
+                    self.assertNotIn(text, argv)
+                    seen.append(path)
+                return self.render(argv, **kwargs)
+            with self.subTest(text=text), patch.object(client, 'check'), \
+                    patch.object(client, 'play', return_value=(1, 2)) as play, \
+                    patch.object(client.subprocess, 'run', side_effect=render):
+                self.assertEqual(client.say(text, 'fixture-voice'), (1, 2))
+            self.assertEqual(len(seen), 1)
+            self.assertFalse(seen[0].exists())
+            play.assert_called_once()
+
     def test_render_failure_keeps_queue_empty_and_has_no_playback_fallback(self):
         f=self.fixture; p=f.launch()
         with patch.object(client.subprocess,'run',side_effect=subprocess.TimeoutExpired('fixture',30)), \
