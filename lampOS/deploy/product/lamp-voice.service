@@ -446,8 +446,6 @@ Environment=LAMP_SKILL_KEYTERM=on
 Environment=LAMP_SKILL_RECURRING_TOLD=on
 # A skill run needs no folder yes; a send's yes is freed only for the owner's named ask, a half match runs no task (#8475, #8535); same line in lamp-control, lamp-skills, lamp-services.
 Environment=LAMP_TASK_NO_YES=on
-# "Run that new skill now": the owner's newest make here within 10 minutes counts as named (#10046, docs/switches.md).
-Environment=LAMP_RUN_JUST_MADE=on
 # A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=LAMP_SCHEDULE_SPEAK=skill

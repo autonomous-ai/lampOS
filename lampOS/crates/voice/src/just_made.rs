@@ -560,34 +560,6 @@ pub(crate) fn forget_if(
     told
 }
 
-/// A run now of the skill the owner just made, taken as named (#10046,
-/// gap U2; the owner's yes on #9961): only the exact `on`; off unless set.
-/// Right after a make, "Run that new skill now" was refused
-/// `lamp_skills::NOT_NAMED`: the run's line said `spoken_ask` false, as
-/// the heard words named no skill in full (#8475).
-pub const RUN_ENVIRONMENT: &str = "LAMP_RUN_JUST_MADE";
-
-/// Whether [`RUN_ENVIRONMENT`] is on.
-pub fn run_on() -> bool {
-    #[cfg(test)]
-    if let Some(on) = RUN_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    std::env::var(RUN_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-#[cfg(test)]
-std::thread_local! {
-    /// [`run_on`] as a test of this thread sets it.
-    static RUN_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// [`run_on`] for this test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_run_here(on: Option<bool>) {
-    RUN_HERE.with(|here| here.set(on));
-}
-
 /// Whether `function` runs `newest`, a made skill's name: the same name
 /// with `_` for `-` (a run now's name, or `use_skill`'s), or the tool its
 /// installed `skill.toml` names (one file, at most 64 KiB read, only when
@@ -643,28 +615,25 @@ pub fn newest_made(events: &[Event]) -> Option<&str> {
 }
 
 /// The voice's word on a made skill's run now (`spoken_ask`,
-/// `tools::spoken_ask_here`: none with `LAMP_TASK_NO_YES` off), with
-/// [`RUN_ENVIRONMENT`] on (`on`): true also for `skill` when it is
-/// `newest`, the owner's newest make in this conversation within
-/// [`KEPT_FOR`] ([`newest_made`]); "that new skill", "the one you just
-/// made" and "it" then name it. Any other skill, a make older than the
-/// window, one made by anyone else, or the switch off: as it was.
-pub fn run_named(
-    spoken_ask: Option<bool>,
-    on: bool,
-    skill: &str,
-    newest: Option<&str>,
-) -> Option<bool> {
+/// `tools::spoken_ask_here`: none with `LAMP_TASK_NO_YES` off): true also
+/// for `skill` when it is `newest`, the owner's newest make in this
+/// conversation within [`KEPT_FOR`] ([`newest_made`]); "that new skill",
+/// "the one you just made" and "it" then name it (#10046, gap U2, the
+/// owner's yes on #9961: right after a make, "Run that new skill now" was
+/// refused `lamp_skills::NOT_NAMED`, as the heard words named no skill in
+/// full, #8475). Any other skill, a make older than the window, or one
+/// made by anyone else: as it was.
+pub fn run_named(spoken_ask: Option<bool>, skill: &str, newest: Option<&str>) -> Option<bool> {
     match spoken_ask {
-        Some(false) if on && newest == Some(skill) => Some(true),
+        Some(false) if newest == Some(skill) => Some(true),
         other => other,
     }
 }
 
 /// [`run_named`] on the lamp, the one rule for every route that runs a
 /// made skill for the voice (a run now, `made_run::ran_named`; `use_skill`
-/// or the skill's own function, `tools::ask_with_context`): the switch
-/// read, and the newest make that of the line's owner (its memory scope
+/// or the skill's own function, `tools::ask_with_context`): the newest
+/// make that of the line's owner (its memory scope
 /// `lease`, `services::owner_of`: none for anyone else's line, but in the
 /// private room, `LAMP_PRIVATE_ROOM`, whoever speaks is the owner), still
 /// in the made skills' index. `function` is the skill's name or its tool
@@ -678,7 +647,7 @@ pub fn run_named_here(
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Option<bool> {
-    if !heard || spoken_ask != Some(false) || !run_on() {
+    if !heard || spoken_ask != Some(false) {
         return spoken_ask;
     }
     // In memory first: with nothing made within the window, no owner, file
@@ -702,10 +671,10 @@ pub fn run_named_here(
             })
         });
     let skill = newest.as_deref().unwrap_or(function);
-    let named = run_named(spoken_ask, true, skill, newest.as_deref());
+    let named = run_named(spoken_ask, skill, newest.as_deref());
     if named == Some(true) {
         eprintln!(
-            "lamp-voice: request {request}: a run of the skill the owner just made, taken as named ({RUN_ENVIRONMENT})"
+            "lamp-voice: request {request}: a run of the skill the owner just made, taken as named (#10046)"
         );
     }
     named
@@ -1284,9 +1253,9 @@ mod tests {
         assert_eq!(heard(OWNER, now), None);
     }
 
-    /// #10046 (gap U2): "Run that new skill now" right after a make. On:
-    /// the owner's newest make within the window is taken as named. Off,
-    /// a make older than the window, a skill made later beside it, another
+    /// #10046 (gap U2): "Run that new skill now" right after a make: the
+    /// owner's newest make within the window is taken as named. A make
+    /// older than the window, a skill made later beside it, another
     /// person's make, or `LAMP_TASK_NO_YES` off: the voice's word as it
     /// was. Fails on code that never reads the conversation's makes.
     #[test]
@@ -1298,20 +1267,16 @@ mod tests {
         let newest = |kept: &mut Conversations, person: &str, now: Instant| {
             newest_made(&kept.of(person, now)).map(str::to_owned)
         };
-        // The voice's word on a refused-before line, switch on.
-        let ran = |skill: &str, newest: &Option<String>| {
-            run_named(Some(false), true, skill, newest.as_deref())
-        };
+        // The voice's word on a refused-before line.
+        let ran =
+            |skill: &str, newest: &Option<String>| run_named(Some(false), skill, newest.as_deref());
         let owners = newest(&mut kept, OWNER, secs(30));
         assert_eq!(owners.as_deref(), Some("morning-mail"));
-        // On: named. Off: refused as before.
         assert_eq!(ran("morning-mail", &owners), Some(true));
-        let off = run_named(Some(false), false, "morning-mail", owners.as_deref());
-        assert_eq!(off, Some(false));
         // A named ask stays named; with LAMP_TASK_NO_YES off, no word at all.
-        let named = run_named(Some(true), true, "other", owners.as_deref());
+        let named = run_named(Some(true), "other", owners.as_deref());
         assert_eq!(named, Some(true));
-        let no_yes_off = run_named(None, true, "morning-mail", owners.as_deref());
+        let no_yes_off = run_named(None, "morning-mail", owners.as_deref());
         assert_eq!(no_yes_off, None);
         // Another person's line: their conversation holds no make.
         let theirs = newest(&mut kept, "guest", secs(30));

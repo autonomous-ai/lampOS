@@ -2134,10 +2134,6 @@ fn worker_command(
             role,
             var(crate::made_skill::OFF_SAID_ENVIRONMENT).as_deref(),
         ))
-        .envs(run_just_made_worker_environment(
-            role,
-            var(crate::just_made::RUN_ENVIRONMENT).as_deref(),
-        ))
         .envs(made_unrelated_worker_environment(
             role,
             var(crate::made_skill::UNRELATED_ENVIRONMENT).as_deref(),
@@ -2435,17 +2431,6 @@ fn made_off_said_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::made_skill::OFF_SAID_ENVIRONMENT, "on"))
-}
-
-// A run now of the skill the owner just made, taken as named (#10046,
-// `just_made::run_on`), passed the same narrow way: the exact `on`, to the
-// two routes whose `make_skill` runs a made skill now.
-fn run_just_made_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::just_made::RUN_ENVIRONMENT, "on"))
 }
 
 // A make with nothing of what was heard refused (#7621,
@@ -4584,10 +4569,6 @@ mod tests {
             ),
             (
                 crate::made_skill::OFF_SAID_ENVIRONMENT,
-                ["provider", "second"].as_slice(),
-            ),
-            (
-                crate::just_made::RUN_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (

@@ -908,9 +908,8 @@ pub fn two_skills(on: &str, run: &str) -> Value {
 /// The made skill `name` run now by lamp-skills, on its call socket in
 /// `folder` ([`OP`]): whether its run speaks its own words (`says`), or why
 /// not, in its words, or [`NOT_ANSWERED`]. With `LAMP_TASK_NO_YES` on
-/// (`spoken_ask`, [`crate::tools::spoken_ask_here`], or with
-/// `LAMP_RUN_JUST_MADE` the owner's newest make here,
-/// [`crate::just_made::run_named_here`]), the line says whether the owner
+/// (`spoken_ask`, [`crate::tools::spoken_ask_here`], or the owner's
+/// newest make here, [`crate::just_made::run_named_here`]), the line says whether the owner
 /// named the skill ([`crate::tools::SPOKEN_ASK`]): lamp-skills runs a made
 /// skill's task now only then (#8475, the first builder's P2 on #8550);
 /// off, the line is as before.
@@ -936,7 +935,7 @@ pub fn ran_by(folder: &Path, name: &str, spoken_ask: Option<bool>) -> Result<boo
 }
 
 /// [`ran_by`], with the voice's word `spoken_ask` read through
-/// [`crate::just_made::run_named_here`] (#10046, `LAMP_RUN_JUST_MADE`): the
+/// [`crate::just_made::run_named_here`] (#10046): the
 /// owner's newest make in this conversation is named by "that new skill"
 /// too, for every caller of [`asked_here`].
 fn ran_named(
@@ -1184,12 +1183,12 @@ mod tests {
     }
 
     /// #10046 (gap U2): `asked_here`'s run (`ran_named`) says the owner
-    /// named the skill they just made with `LAMP_RUN_JUST_MADE` on, and as
-    /// before with it off; with the private room off a line with no owner
-    /// (a guest's) keeps nothing, so it is not named; nor is a line not
-    /// heard. Fails with `ran_named`'s `run_named_here` taken out.
+    /// named the skill they just made; with the private room off a line
+    /// with no owner (a guest's) keeps nothing, so it is not named; nor is
+    /// a line not heard. Fails with `ran_named`'s `run_named_here` taken
+    /// out.
     #[test]
-    fn a_run_now_of_the_skill_just_made_says_named_only_with_the_switch() {
+    fn a_run_now_of_the_skill_just_made_says_named_only_on_the_owners_heard_line() {
         use std::io::{BufRead as _, Write as _};
         let word = |tag: &str, heard: bool| {
             // A short path keeps the socket within macOS's 103 bytes.
@@ -1220,17 +1219,14 @@ mod tests {
             line.get(crate::tools::SPOKEN_ASK).and_then(Value::as_bool)
         };
         crate::person::set_private_room_for_test(Some(true));
+        // Nothing made yet: as before.
+        assert_eq!(word("none", true), Some(false));
         crate::just_made::made_for_test("mail-made");
-        crate::just_made::set_run_here(Some(true));
-        assert_eq!(word("on", true), Some(true));
+        assert_eq!(word("made", true), Some(true));
         // Not heard in the room (an app's text, the lamp's own turn).
         assert_eq!(word("unheard", false), Some(false));
-        crate::just_made::set_run_here(Some(false));
-        assert_eq!(word("off", true), Some(false));
         crate::person::set_private_room_for_test(Some(false));
-        crate::just_made::set_run_here(Some(true));
         assert_eq!(word("guest", true), Some(false));
-        crate::just_made::set_run_here(None);
         crate::person::set_private_room_for_test(None);
     }
 
