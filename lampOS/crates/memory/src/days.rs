@@ -1643,8 +1643,9 @@ impl Days {
     /// `person`'s next active exchange after their exchange `id` (said at
     /// `at_unix_ms`), when it was said at most `within_ms` after it: the
     /// line that goes on from it ("my dog Biscuit is a beagle", then "he's
-    /// terrified of thunder"). The next by id, as lines are added in the
-    /// order they are said; none when that one is later or none follows.
+    /// terrified of thunder"). The next of theirs by id (a person's ids
+    /// count up in the order their lines are added, as they are said); none
+    /// when that one is later or none follows.
     /// A search's `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`).
     pub(crate) fn next_said(
         &self,
@@ -5845,6 +5846,149 @@ mod tests {
             drop(reopened);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    /// `next_said` and `changed_by` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`,
+    /// #10404 pre-review P3-1): the asker's own active lines only, though
+    /// another person said more lines in between and after, and a change
+    /// is read only up to 30 days after the line.
+    #[test]
+    fn a_next_line_and_a_change_are_the_askers_own_active_lines() {
+        let dir = std::env::temp_dir().join(format!("lamp-days-follow-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let now = 1_791_892_800_000;
+        let options = Options {
+            dir: dir.clone(),
+            keep_days: 60,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, now).unwrap();
+        let asker = Person::new("mai").unwrap();
+        let other = Person::new("reg").unwrap();
+        const MINUTE: u64 = 60_000;
+        let start = now - 50 * DAY_MS;
+        let curry = store
+            .append(
+                &asker,
+                start,
+                "I'm planning to cook her a mango curry",
+                "Yum.",
+                &[],
+            )
+            .unwrap();
+        // Their own line just after it, no longer active.
+        let gone = store
+            .append(
+                &asker,
+                start + MINUTE,
+                "the curry needs coconut",
+                "Ok.",
+                &[],
+            )
+            .unwrap();
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), gone],
+            )
+            .unwrap();
+        // Another person says more lines meanwhile, ids of their own.
+        for n in 1..=3 {
+            store
+                .append(
+                    &other,
+                    start + n * MINUTE,
+                    &format!("the kettle broke again {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let next = store
+            .append(
+                &asker,
+                start + 4 * MINUTE,
+                "she loves anything with mango",
+                "Nice.",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            Some(next)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), next],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .next_said(&asker, curry, start, 5 * MINUTE)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        let change = store
+            .append(
+                &asker,
+                start + 2 * DAY_MS,
+                "scratch the curry, I've booked a pottery class instead",
+                "Fun.",
+                &[],
+            )
+            .unwrap();
+        for n in 1..=4 {
+            store
+                .append(
+                    &other,
+                    start + 3 * DAY_MS + n * MINUTE,
+                    &format!("scratch the curry, the mango was off {n}"),
+                    "Oh.",
+                    &[],
+                )
+                .unwrap();
+        }
+        // Said 31 days after the line: past the 30 the scan reads.
+        store
+            .append(
+                &asker,
+                start + 31 * DAY_MS,
+                "scratch the curry, we're eating out instead",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let heard = "I'm planning to cook her a mango curry";
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            Some(change)
+        );
+        store
+            .db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![asker.as_str(), change],
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .changed_by(&asker, curry, start, heard)
+                .unwrap()
+                .map(|r| r.id),
+            None
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// #2176: a kept thing no longer active (replaced) is not what `once`
