@@ -4585,8 +4585,9 @@ fn only_the_eyes_see_camera_images_folder() {
 /// The eyes keep a sitting across a short restart of lamp-eyes
 /// (`lamp_eyes::sitting::PATH`, docs/eyes.md, "A sitting kept across a
 /// restart") in a folder the product's tmpfiles make: `lampos`'s, 0700, on
-/// tmpfs, and not the eyes' runtime folder, which a restart still empties so
-/// no frame outlives it.
+/// tmpfs, and not the eyes' runtime folder, which each start and stop still
+/// empty so no frame outlives the run that wrote it (#10243: the folder
+/// itself is kept, emptied in place).
 #[test]
 fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
     assert!(
@@ -4609,7 +4610,54 @@ fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
         .expect("lamp-eyes.service")
         .1;
     assert!(eyes.contains("\nRuntimeDirectory=lampos-eyes\n"));
-    assert!(!eyes.contains("RuntimeDirectoryPreserve="));
+    let service = section(eyes, "Service");
+    let empties = "-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete";
+    for step in ["ExecStartPre=", "ExecStopPost="] {
+        assert!(
+            service.contains(&format!("{step}{empties}").as_str()),
+            "lamp-eyes.service does not empty its folder at {step}"
+        );
+    }
+}
+
+/// #10243: the eyes' runtime folder is made at boot, so the parts that hide
+/// it find it at their start (lamp-seen starts before the eyes, and an
+/// `InaccessiblePaths=-` path not there is skipped); the eyes keep it across
+/// a stop, so no hide is undone by its removal; lamp-seen and lamp-npu hide
+/// it.
+#[test]
+fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
+    assert!(
+        install::TMPFILES.lines().any(|line| {
+            line.split_whitespace().collect::<Vec<_>>()
+                == ["d", "/run/lampos-eyes", "0755", "lampos", "lampos", "-"]
+        }),
+        "lampos.conf does not make /run/lampos-eyes"
+    );
+    let unit = |name: &str| {
+        install::PRODUCT
+            .iter()
+            .find(|(unit, _)| *unit == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .1
+    };
+    let eyes = section(unit("lamp-eyes.service"), "Service");
+    assert!(eyes.contains(&"User=lampos"));
+    assert!(eyes.contains(&"RuntimeDirectoryMode=0755"));
+    assert!(eyes.contains(&"RuntimeDirectoryPreserve=yes"));
+    let hidden = |name: &str| -> Vec<String> {
+        section(unit(name), "Service")
+            .iter()
+            .filter_map(|line| line.strip_prefix("InaccessiblePaths="))
+            .flat_map(|paths| paths.split_whitespace().map(str::to_owned))
+            .collect()
+    };
+    for name in ["lamp-seen.service", "lamp-npu.service"] {
+        assert!(
+            hidden(name).contains(&"-/run/lampos-eyes".to_owned()),
+            "{name} does not hide /run/lampos-eyes"
+        );
+    }
 }
 
 /// Music to relax (#1685, #5749): a spoken request may play a skill's

@@ -1424,11 +1424,14 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
 /// set-aside words and the room, the records', lamp-seen's, with the
-/// frame link's boots, and lamp-controls', with only the touch strip's
-/// device claim). Every other `RuntimeDirectory=` is
+/// eyes' visits file, lamp-controls', with only the touch strip's device
+/// claim, and the eyes', made at boot by the tmpfiles too and kept across
+/// their stop so lamp-seen's and lamp-npu's hides hold, #10243: its frames,
+/// full look, known name and sockets, which the eyes' unit empties at each
+/// start and stop). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 11] = [
+pub const VOLATILE: [&str; 12] = [
     "/run/lampos-bus",
     "/run/lampos-apps",
     "/run/lampos-photos",
@@ -1436,6 +1439,7 @@ pub const VOLATILE: [&str; 11] = [
     "/run/lampos-eyes-kept",
     "/run/lampos-eyes-frames",
     "/run/lampos-eyes-image",
+    "/run/lampos-eyes",
     "/run/lampos-seen",
     "/run/lampos-voice",
     "/run/lamp-records",

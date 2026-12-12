@@ -18,6 +18,10 @@ Slice=lampos-parts.slice
 WorkingDirectory=/
 RuntimeDirectory=lampos-eyes
 RuntimeDirectoryMode=0755
+# Kept across a stop (#10243), and made at boot by lampos.conf: lamp-seen and lamp-npu hide it
+# (InaccessiblePaths=-/run/lampos-eyes), and a hide is skipped for a folder not there as the part starts (lamp-seen
+# starts before the eyes) and undone when the folder is removed under it. Emptied instead, below.
+RuntimeDirectoryPreserve=yes
 StateDirectory=lampos-eyes
 StateDirectoryMode=0700
 # lamp-control's state folder hidden (#6305): it keeps the owner's yes to a skill's task, which a part
@@ -148,6 +152,11 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # so it is emptied after every stop, a crash or a kill included, and again before a start. As lampos, its owner.
 ExecStartPre=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
 ExecStopPost=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
+# The runtime folder is kept (RuntimeDirectoryPreserve=yes above, #10243), so it is emptied here as its removal emptied
+# it: after every stop, a crash or a kill included, and again before a start. No frame, full look, known name or socket
+# outlives the run that wrote it. As lampos, its owner.
+ExecStartPre=-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete
+ExecStopPost=-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete
 ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --permit-socket /run/lampos-eyes/permit.sock --body-socket /run/lampos-body/gaze.sock --sight-file /run/lampos-eyes/sight.jpg --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --full-look-file /run/lampos-eyes/look.jpg --sight-from-look on --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS
 Restart=on-failure
 RestartSec=5s

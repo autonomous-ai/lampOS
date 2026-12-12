@@ -77,7 +77,8 @@ ReadWritePaths=/run/lampos-bus
 # owner's yes are not this part's: lamp-eyes and lamp-seen both run as lampos, so without this
 # lamp-seen could read the faces. The faces' folder is written as %S/lampos-eyes (%S is /var/lib
 # for a system unit) so no file names it whole (the voice's
-# nothing_but_the_reset_names_the_print).
+# nothing_but_the_reset_names_the_print). /run/lampos-eyes is made at boot by lampos.conf and the eyes keep it
+# across a stop (#10243): this part starts before the eyes, and "-" would skip a folder not there yet.
 InaccessiblePaths=-/run/lampos-eyes -%S/lampos-eyes -/run/lampos-eyes-kept -/run/lampos-photos -/var/lib/lampos-control
 ProtectHome=yes
 PrivateTmp=yes
