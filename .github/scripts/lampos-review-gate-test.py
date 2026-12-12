@@ -13,11 +13,12 @@ HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 OLD = "0fedcba98765432100fedcba9876543210fedcba"
 MINE = "<!-- harness-tab:x assignee:dee/pipeline -->"
 THEIRS = "<!-- harness-tab:x assignee:dee/reviewer-1 -->"
+THIRD = "<!-- harness-tab:x assignee:dee/reviewer-3 -->"
 
 
-def note(at, body, login="deehw", association="OWNER"):
+def note(at, body, login="deehw", association="OWNER", id=None):
     return {"created_at": f"2026-12-11T0{at}:00:00Z", "body": body, "user": {"login": login},
-            "author_association": association}
+            "author_association": association, "id": id if id is not None else 7_000_000 + at}
 
 
 def pr(body=MINE, login="deehw", ref="pipeline/x", head=HEAD, state="open", draft=False):
@@ -57,8 +58,163 @@ class Verdicts(unittest.TestCase):
         why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD {HEAD} Reviewer 3")])
         self.assertIn("HOLD", why)
 
-    def test_a_read_ok_after_a_hold_lifts_it(self):
-        self.assertIsNone(self.check([note(1, f"HOLD {OLD}"), note(2, f"READ-OK {HEAD}\n{THEIRS}")]))
+    def test_the_holders_own_read_ok_lifts_its_hold(self):
+        self.assertIsNone(self.check([note(1, f"HOLD {OLD}\n{THEIRS}"), note(2, f"READ-OK {HEAD}\n{THEIRS}")]))
+
+    def test_another_readers_read_ok_does_not_lift_a_hold(self):
+        # joining.md: "A HOLD still blocks until its writer lifts it" (#9674 c7640975805, point 4).
+        why = self.check([note(1, f"HOLD {OLD}\n{THIRD}", id=111), note(2, f"READ-OK {HEAD}\n{THEIRS}")])
+        self.assertIn("HOLD (c111)", why)
+
+    def test_a_reviewer_accounts_hold_is_lifted_only_by_that_account(self):
+        notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR"),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}")]
+        self.assertIn("HOLD", self.check(notes))
+        notes.append(note(3, f"READ-OK {OLD}", login="lead", association="COLLABORATOR"))
+        self.assertIsNone(self.check(notes))
+
+    def test_the_holders_read_ok_at_an_older_commit_lifts_it_and_the_head_still_needs_one(self):
+        notes = [note(1, f"HOLD {OLD}\n{THIRD}"), note(2, f"READ-OK {OLD}\n{THIRD}")]
+        self.assertIn("no READ-OK at the head", self.check(notes))
+        self.assertIsNone(self.check(notes + [note(3, f"READ-OK {HEAD}\n{THEIRS}")]))
+
+    def test_the_pms_recorded_lift_lifts_the_hold_it_names(self):
+        notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}")]
+        lift = ("PM, Sat 08:35 GMT+7: **the Reviewer-lead's HOLD at `71f8808255` (c7610898239) is lifted by the PM,** "
+                "under joining.md's rule.")
+        self.assertIsNone(self.check(notes + [note(3, lift)]))
+
+    def test_a_writers_newer_hold_takes_the_place_of_their_older_one(self):
+        # #10098: the Reviewer-lead held at one head, then again at the next; the PM lifted the newer one.
+        notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610548680),
+                 note(2, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=7610898239),
+                 note(3, f"READ-OK {HEAD}\n{THIRD}")]
+        self.assertIn("HOLD (c7610898239)", self.check(notes))
+        lift = "PM, Sat 08:35: **the Reviewer-lead's HOLD at `71f8808255` (c7610898239) is lifted by the PM,**"
+        self.assertIsNone(self.check(notes + [note(4, lift)]))
+
+    def test_a_renamed_roles_read_ok_lifts_its_old_hold(self):
+        old = "<!-- harness-tab:x assignee:dee/tests-etc -->"
+        notes = [note(1, f"HOLD {OLD}\n{old}"), note(2, f"READ-OK {HEAD}\n{MINE}", login="teammate",
+                                                         association="MEMBER")]
+        self.assertIsNone(self.check(notes))
+
+    def test_one_accounts_unmarked_roles_are_told_apart(self):
+        # The Reviewer-lead's P1-1 on #10318: Builder 4's HOLD isn't lifted by Third's READ-OK on the same account.
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}`, Builder 4"), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK at `{HEAD[:10]}`** (Third, Builder #3)")]
+        self.assertIn("HOLD", self.check(notes))
+        self.assertIsNone(self.check(notes + [note(4, f"**READ-OK at `{HEAD[:10]}`**, Builder 4")]))
+
+    def test_the_reviewer_leads_hold_is_not_lifted_by_another_role_on_that_account(self):
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}\nReviewer-lead, 12:05", **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"READ-OK at {HEAD[:10]} (memory owner)", **lead)]
+        self.assertIn("HOLD", self.check(notes))
+        self.assertIsNone(self.check(notes + [note(4, f"READ-OK {HEAD}\nReviewer-lead, 12:40", **lead)]))
+
+    def test_an_unsigned_hold_is_lifted_only_by_the_pm(self):
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}` until the run lands", id=4242424),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK** at `{HEAD[:10]}`, looks fine now")]
+        self.assertIn("HOLD (c4242424)", self.check(notes))
+        lift = "PM, 09:40: **the HOLD at `a1b2c3d4e5` (c4242424) is lifted by the PM,** its points met."
+        self.assertIsNone(self.check(notes + [note(4, lift)]))
+
+    def test_a_read_ok_quoted_below_the_first_line_lifts_nothing(self):
+        # P2-1: a later line naming an old read is no lift.
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}", **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"Note on the rebase:\nREAD-OK {OLD} was my read at the old head; HOLD stands", **lead)]
+        self.assertIn("HOLD", self.check(notes))
+
+    def test_negated_future_asked_or_marked_pm_lifts_lift_nothing(self):
+        # P1-2: each of these left the HOLD standing in the Reviewer-lead's probe, as it must.
+        hold = note(1, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=1111111)
+        read = note(2, f"READ-OK {HEAD}\n{THEIRS}")
+        for text in ("PM: the HOLD (c1111111) is not lifted by the PM.",
+                     "PM: the HOLD (c1111111) will be lifted by the PM once the run lands.",
+                     "PM asks: should the HOLD (c1111111) be lifted by the PM?",
+                     "PMs note: hold (c1111111) can be lifted by the pm later",
+                     f"PM watch: the HOLD (c1111111) was NOT lifted by the PM\n{THIRD}",
+                     f"PM, 09:00: the HOLD (c1111111) is lifted by the PM.\n{THIRD}",
+                     "PM, 09:00: is the HOLD (c1111111) is lifted by the PM?",
+                     "pm, 09:00: the HOLD (c1111111) is lifted by the PM."):
+            self.assertIn("HOLD (c1111111)", self.check([hold, read, note(3, text)]), text)
+        self.assertIsNone(self.check([hold, read, note(3, "PM, 09:00: the HOLD (c1111111) is lifted by the PM.")]))
+
+    def test_a_role_only_mentioned_is_not_the_signer(self):
+        # The Reviewer-lead's second read of #10318, P1-1: both probes left the HOLD lifted.
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}`, Builder 4", id=111), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK at `{HEAD[:10]}`**: Builder 4's HOLD is answered (Third)")]
+        self.assertIn("HOLD (c111)", self.check(notes))
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}\nReviewer-lead, 09:24", id=222, **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"READ-OK at {HEAD[:10]}, the Reviewer-lead's P1 fixed (memory owner)", **lead)]
+        self.assertIn("HOLD (c222)", self.check(notes))
+
+    def test_who_signs_a_comment(self):
+        def writer(body, login="deehw"):
+            return G.writer_of({"user": {"login": login}}, body)
+        # #9697 c7588502542's first line: Quiet is mentioned, Third signs.
+        self.assertEqual(writer("**READ-OK** on Quiet's TOPICS amendment (it isn't the PM's Amendment 10). "
+                                "Third"), ("deehw", "third"))
+        self.assertEqual(writer(f"HOLD {HEAD}\nReviewer-lead, 9:24 PM"), ("deehw", "reviewer lead"))
+        self.assertEqual(writer(f"READ-OK {HEAD}, for the PM's ask, Reviewer 1"), ("deehw", "reviewer 1"))
+        # Two roles signed, as "Third (Builder #3)": not told apart, so only the PM lifts its HOLD.
+        self.assertEqual(writer(f"**READ-OK at `{HEAD[:10]}`** (Third, Builder #3)"), ("deehw", None))
+        self.assertEqual(writer(f"READ-OK {HEAD}"), ("deehw", "bare"))
+        self.assertEqual(writer(f"READ-OK {HEAD}\n{THEIRS}"), "dee/reviewer-1")
+
+    def test_a_pm_lift_must_be_the_one_sentence(self):
+        hold = note(1, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=1111111)
+        read = note(2, f"READ-OK {HEAD}\n{THEIRS}")
+        for text in ("PM: Pipeline asks whether (c1111111) is lifted by the PM.",
+                     "PM: (c1111111) is lifted by the PM when the run lands.",
+                     "PM: (c1111111) is lifted by the PM after Builder 4 re-reads.",
+                     "PM: the HOLD (c1111111) is lifted by the PM when the run lands.",
+                     "PM: the HOLD (c1111111) is lifted by the PM, once Builder 4 re-reads.",
+                     "PM: Pipeline wrote that the HOLD (c1111111) is lifted by the PM."):
+            self.assertIn("HOLD (c1111111)", self.check([hold, read, note(3, text)]), text)
+        for text in ("PM, 09:40: **the Reviewer-lead's HOLD at `71f8808255` (c1111111) is lifted by the PM,** "
+                     "under joining.md's rule.",
+                     "PM: the HOLD (c1111111) is lifted by the PM."):
+            self.assertIsNone(self.check([hold, read, note(3, text)]), text)
+
+    def test_a_verdict_below_the_first_line_is_no_verdict(self):
+        # The Reviewer-lead's P3 (in the base too): a READ-OK on a later line counted at the head, and a bare
+        # first-line HOLD above one was read as that READ-OK.
+        self.assertIn("no READ-OK", self.check([note(1, f"Note:\nREAD-OK {HEAD} would need a re-run\n{THEIRS}")]))
+        why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD\nREAD-OK {HEAD} was the old read\n{THIRD}")])
+        self.assertIn("HOLD", why)
+
+    def test_a_pm_lift_naming_another_hold_lifts_nothing(self):
+        notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, "PM: **the HOLD (c7600000000) is lifted by the PM.**")]
+        self.assertIn("HOLD (c7610898239)", self.check(notes))
+
+    def test_only_the_pm_records_a_lift(self):
+        notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"Builder: the HOLD (c7610898239) is lifted by the PM, I think\n{MINE}"),
+                 note(4, "PM: the HOLD (c7610898239) is lifted by the PM.", login="stranger", association="NONE")]
+        self.assertIn("HOLD", self.check(notes))
+
+    def test_a_read_ok_at_an_earlier_head_with_the_same_patch_carries(self):
+        notes = [note(1, f"READ-OK {OLD}\n{THEIRS}")]
+        found = G.verdicts(pr(), notes)
+        self.assertIsNone(G.read_ok_at(found, HEAD, same=lambda read, at: read == OLD and at == HEAD))
+        self.assertIn("no READ-OK at the head", G.read_ok_at(found, HEAD, same=lambda read, at: False))
+
+    def test_the_authors_read_ok_is_never_carried(self):
+        found = G.verdicts(pr(), [note(1, f"READ-OK {OLD}\n{MINE}")])
+        self.assertIn("no READ-OK at the head", G.read_ok_at(found, HEAD, same=lambda read, at: True))
+
+    def test_a_carried_read_ok_does_not_lift_another_writers_hold(self):
+        found = G.verdicts(pr(), [note(1, f"READ-OK {OLD}\n{THEIRS}"), note(2, f"HOLD {HEAD}\n{THIRD}")])
+        self.assertIn("HOLD", G.read_ok_at(found, HEAD, same=lambda read, at: True))
 
     def test_a_hold_naming_no_commit_still_holds(self):
         why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, "HOLD — the archive is not sealed")])
@@ -73,6 +229,75 @@ class Verdicts(unittest.TestCase):
 
     def test_the_pipeline_form_counts(self):
         self.assertIsNone(self.check([note(1, f"Pipeline: **READ-OK at {HEAD[:12]}**\n{THEIRS}")]))
+
+
+class SamePatch(unittest.TestCase):
+    """A plain rebase keeps a read: each commit's own +/- lines identical (joining.md)."""
+
+    def setUp(self):
+        self.saved = G.api
+        # Two heads, each adding two commits to lamp-voice; their per-commit patches by commit.
+        self.commits = {"read": ["r1", "r2"], "head": ["h1", "h2"]}
+        self.files = {
+            "r1": [{"filename": "a.rs", "patch": "@@ -1,2 +1,2 @@\n x\n-old\n+new", "changes": 2}],
+            "r2": [{"filename": "b.md", "patch": "@@ -9 +9 @@ context\n-b\n+c", "changes": 2}],
+            # The same lines on other line numbers and context: a plain rebase.
+            "h1": [{"filename": "a.rs", "patch": "@@ -40,2 +41,2 @@\n y\n-old\n+new", "changes": 2}],
+            "h2": [{"filename": "b.md", "patch": "@@ -19 +20 @@ other\n-b\n+c", "changes": 2}],
+        }
+
+        def api(path, raw=False):
+            if "/compare/lamp-voice..." in path:
+                ref = path.rsplit("...", 1)[1]
+                listed = self.commits[ref]
+                return {"commits": [{"sha": c} for c in listed], "total_commits": len(listed)}
+            ref = path.rsplit("/", 1)[1]
+            if ref in ("read", "head"):
+                return {"sha": ref}
+            return {"files": self.files[ref]}
+        G.api = api
+
+    def tearDown(self):
+        G.api = self.saved
+
+    def test_a_plain_rebase_is_the_same_patch(self):
+        self.assertTrue(G.same_patch("read", "head"))
+
+    def test_a_changed_line_is_not(self):
+        self.files["h2"][0]["patch"] = "@@ -19 +20 @@\n-b\n+d"
+        self.assertFalse(G.same_patch("read", "head"))
+
+    def test_an_added_commit_is_not(self):
+        self.commits["head"].append("h3")
+        self.files["h3"] = [{"filename": "c.md", "patch": "@@ -1 +1 @@\n+x", "changes": 1}]
+        self.assertFalse(G.same_patch("read", "head"))
+
+    def test_the_same_lines_in_another_file_are_not(self):
+        self.files["h1"][0]["filename"] = "z.rs"
+        self.assertFalse(G.same_patch("read", "head"))
+
+    def test_a_file_with_no_patch_given_is_never_carried(self):
+        self.files["h1"][0] = {"filename": "a.bin", "changes": 2, "status": "modified"}
+        self.files["r1"][0] = {"filename": "a.bin", "changes": 2, "status": "modified"}
+        self.assertFalse(G.same_patch("read", "head"))
+
+    def test_a_read_ok_naming_no_commit_here_carries_nothing(self):
+        def api(path, raw=False):
+            raise RuntimeError(f"gh api {path}: gh: No commit found for SHA: 18a05f777b9 (HTTP 422)")
+        G.api = api
+        self.assertFalse(G.same_patch("18a05f777b9", "head"))
+
+    def test_another_api_error_is_not_taken_as_a_different_patch(self):
+        def api(path, raw=False):
+            raise RuntimeError(f"gh api {path}: HTTP 502")
+        G.api = api
+        with self.assertRaises(RuntimeError):
+            G.same_patch("read", "head")
+
+    def test_too_many_commits_are_never_compared(self):
+        self.commits["read"] = [f"r{i}" for i in range(G.MOST_COMMITS + 1)]
+        self.commits["head"] = [f"h{i}" for i in range(G.MOST_COMMITS + 1)]
+        self.assertFalse(G.same_patch("read", "head"))
 
 
 class Readme(unittest.TestCase):

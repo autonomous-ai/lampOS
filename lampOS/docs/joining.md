@@ -1011,7 +1011,15 @@ A `HOLD` stands until the same reader's later `READ-OK` (it is keyed by the
 reader's account and signed name). A `HOLD <sha>` as the first line of a
 comment on the Queue holds that head too. A HOLD closed in words only is
 lifted by the PM with a line in `holds-lifted.tsv`, noted on the pull
-request.
+request. The review gate reads that note, not the file: a comment that starts
+`PM,` or `PM:` with the one sentence "the <role>'s HOLD [at `sha`] (c<id>)
+is lifted by the PM", ending there or with a comma or a full stop, and no
+condition in it (`.github/scripts/lampos-review-gate.py`). On a shared
+account the gate tells readers apart by their marker, or else by the one role
+a verdict signs in its first two lines (a role only mentioned, as "Builder
+4's" or "the PM", is no signature); a HOLD whose writer it can't tell apart,
+signed by no role or by two, is lifted only by the PM. A verdict is a
+comment's first line only.
 
 **A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
 #7570 c7297436629):

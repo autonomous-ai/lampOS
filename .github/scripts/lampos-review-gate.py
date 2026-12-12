@@ -6,20 +6,29 @@
 
 A pull request passes when:
 - it is open and not a draft;
-- its newest verdict at its head is a READ-OK by a reader other than its author, and no HOLD came after
-  that READ-OK (a HOLD at any head stands until a later READ-OK at the head lifts it);
+- it has a READ-OK by a reader other than its author at its head, or at an earlier head with the same patch
+  (each commit's own +/- lines identical: a plain rebase keeps a read, joining.md);
+- every HOLD on it is lifted: by a later READ-OK from the HOLD's own writer, or by the PM's recorded lift, one
+  exact sentence in a comment that starts "PM," or "PM:": "the <role>'s HOLD [at `sha`] (c<id>) is lifted by
+  the PM" ending there or with "," or ".". Another reader's READ-OK never lifts someone else's HOLD (joining.md:
+  "A HOLD still blocks until its writer lifts it"). A writer's later HOLD takes the place of their earlier
+  one, so their newest verdict is where they stand;
 - it breaks no README rule (the owner, 10 Dec): README.md and lampOS/dev/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
-every member its body lists ("#N `sha`") has a non-author READ-OK at that sha with no HOLD after it.
+every member its body lists ("#N `sha`") passes the same two rules at that sha.
 
 A verdict is a comment by the team (author_association OWNER, MEMBER or COLLABORATOR: anyone else's is
-passed over) that starts "READ-OK" or "HOLD" (or "Pipeline: **READ-OK"), naming a commit (its
-first 10 hex or more); a comment's first verdict is its verdict. A HOLD naming no commit still holds. Every
+passed over) whose first line starts "READ-OK" or "HOLD" (or "Pipeline: **READ-OK"), naming a commit (its
+first 10 hex or more); a verdict on a later line is no verdict. A HOLD naming no commit still holds. Every
 agent posts as one GitHub account, so the reader is told apart from the author by the account first and,
 where that is the same, by the harness marker (`assignee:dee/<name>`) in the comment and in the pull
-request's body: a READ-OK carrying the pull request's own marker is the author's and doesn't count.
+request's body: a READ-OK carrying the pull request's own marker is the author's and doesn't count. A
+verdict's writer is its marker; with none, its account and the one role it signs in its first two lines (a
+role only mentioned, as "Builder 4's" or "the PM", is no signature), or "bare" for a bare "HOLD <sha>" /
+"READ-OK <sha>" line; a comment signing none or two roles has a writer that can't be told apart, and its HOLD
+is lifted only by the PM.
 
 With --status-sha it sets the commit status "lampOS review gate" on that commit, with --status-head on the
 pull request's own head (GITHUB_TOKEN with statuses: write); without either, it only prints. With
@@ -42,6 +51,32 @@ VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
 MARKER = re.compile(r"assignee:(dee/[a-z0-9._-]+)")
 MEMBER = re.compile(r"#(\d{3,6})\s+`([0-9a-f]{7,40})`")
+# The PM's recorded lift of one HOLD, named by its comment id (#9674 c7640975805, point 4): one exact form,
+# "(c<id>) is lifted by the PM", in a comment that starts "PM," or "PM:" and carries no other role's marker.
+PM_LIFT = re.compile(r"(?:^|[:*]\s*)the (?:[\w-]+(?: [\w-]+){0,3}'s )?HOLD(?: at `[0-9a-f]{7,40}`)? "
+                     r"\(c(\d{6,})\) is lifted by the PM(?=[,.*]|$)", re.M)
+PM_START = re.compile(r"PM[,:]")
+# A sentence with one of these is no lift: negated, to come, asked or conditional (the Reviewer-lead, #10318).
+NOT_A_LIFT = re.compile(r"\b(?:not|never|no longer|once|will|would|should|could|can|may|might|if|unless|until|"
+                        r"whether|when|after|before|pending|asks?|wrote|says?)\b|n't|\?", re.I)
+PM_MARKER = "dee/lampos-pm"
+# Where a comment has no marker, its writer is its account and the role it signs in its first two lines:
+# several roles post from one account (the Reviewer-lead, #10318 P1-1). Longer names first.
+ROLE = re.compile(r"\b(Reviewer[- ]lead|Reviewer #?\d+|Builder #?\d+|First builder|Second builder|"
+                  r"memory (?:owner|builder)|vision builder|voice builder|laptop (?:team|lead)|hardware lead|"
+                  r"hw-first|First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Hear|Quiet|"
+                  r"Core Loop|Pipeline|Tests|Lead|PM)\b")
+# Words before a role that make it a mention, not the comment's signature.
+MENTIONED = re.compile(r"\b(?:the|on|to|for|from|by|with|of|per|and|asked|answers?|after|before|than|"
+                       r"about|over|under|from|via)\s*\**\s*$", re.I)
+# A bare verdict: the first line is the verdict and its commit alone.
+BARE = re.compile(r"^\s*\**\s*(?:READ-OK|HOLD)\**\s+`?[0-9a-f]{10,40}`?\**\s*$")
+# A role renamed keeps its verdicts: 'Tests' (dee/tests-etc) is Pipeline (dee/pipeline) since 11 Dec.
+RENAMED = {"dee/tests-etc": "dee/pipeline"}
+# Past these a patch is not compared, and a read at another head does not carry (each costs API calls).
+MOST_COMMITS = 40
+MOST_FILES = 300
+MOST_CARRIED = 3
 # Only the team's comments are verdicts: anyone else's READ-OK or HOLD on this public repository is passed over.
 TEAM = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 QUEUE_REF = re.compile(r"gh-readonly-queue/[^/]+/pr-(\d+)-[0-9a-f]+$")
@@ -81,37 +116,166 @@ def marker(text):
     return found.group(1) if found else None
 
 
+def writer_of(note, body):
+    """Who wrote a verdict: its marker (a renamed role's under its new name); else its account and the role it
+    signs in its first two lines, or "bare" for a bare verdict; else (account, None), a writer that can't be
+    told apart from others on its account."""
+    tag = marker(body)
+    if tag:
+        return RENAMED.get(tag, tag)
+    lines = [line for line in body.split("\n") if line.strip()][:2]
+    text = "\n".join(lines)
+    signed = set()
+    for role in ROLE.finditer(text):
+        before, after = text[:role.start()], text[role.end():]
+        # A role only mentioned is no signature: "Builder 4's HOLD", "the PM", "for Pipeline", "9:24 PM".
+        if re.match(r"\s*['\u2019]s\b", after) or MENTIONED.search(before) or (
+                role.group(1) == "PM" and re.search(r"\d\s*$", before)):
+            continue
+        signed.add(re.sub(r"\s+", " ", role.group(1).replace("#", "").replace("-", " ")).lower())
+    if len(signed) == 1:
+        return (note["user"]["login"], signed.pop())
+    if not signed and lines and BARE.match(lines[0]):
+        return (note["user"]["login"], "bare")
+    return (note["user"]["login"], None)   # none, or two roles named: not told apart, so lifted only by the PM
+
+
+def pm_lift(body):
+    """The comment id a PM's recorded lift names, or None (the one exact form, never negated, to come or asked)."""
+    if not PM_START.match(body.lstrip()) or marker(body) not in (None, PM_MARKER):
+        return None
+    for found in PM_LIFT.finditer(body):
+        start = max(body.rfind(end, 0, found.start()) for end in (". ", "\n", "! ", "? ")) + 1
+        stops = [i for i in (body.find(end, found.end()) for end in (". ", "\n", "?")) if i >= 0]
+        sentence = body[start:min(stops) + 1 if stops else len(body)]
+        if not NOT_A_LIFT.search(sentence):
+            return int(found.group(1))
+    return None
+
+
 def verdicts(pr, notes):
-    """Each verdict as (time, kind, sha or '', counts): counts is False for a READ-OK that is the author's."""
+    """Each verdict as (time, kind, sha or '', counts, writer, comment id, first): counts is False for a READ-OK
+    that is the author's; writer as writer_of(); first is whether the verdict is the comment's first line, as
+    only such a READ-OK lifts a HOLD. The PM's recorded lifts come as (time, "LIFT", '', True, writer, the lifted
+    HOLD's comment id, True)."""
     author, own = pr["user"]["login"], marker(pr.get("body"))
     found = []
     for note in notes:
         if note.get("author_association") not in TEAM:
             continue
         body = note.get("body") or ""
-        hit = VERDICT.search(body)
+        writer = writer_of(note, body)
+        lifted = pm_lift(body)
+        if lifted is not None:
+            found.append((note["created_at"], "LIFT", "", True, writer, lifted, True))
+            continue
+        first_line = next((line for line in body.split("\n") if line.strip()), "")
+        hit = VERDICT.match(first_line)
         if hit:
             kind, sha = hit.groups()
-        elif BARE_HOLD.match(body):
+        elif BARE_HOLD.match(first_line):
             kind, sha = "HOLD", ""
         else:
-            continue
+            continue   # a verdict below the first line is no verdict (the Reviewer-lead, #10318)
         # Another account is another reader. On the shared account, a comment carrying the pull
         # request's own marker is its author's; one with another marker, or none, is counted as a reader.
         authors = note["user"]["login"] == author and own is not None and marker(body) == own
-        found.append((note["created_at"], kind, sha, not authors))
-    return sorted(found)
+        first = True   # only a first line is a verdict now
+        found.append((note["created_at"], kind, sha, not authors, writer, note.get("id"), first))
+    return sorted(found, key=lambda v: (v[0], v[1], v[2]))
 
 
-def read_ok_at(found, head):
-    """Why a head is not READ-OK'd by a non-author with no later HOLD, or None if it is."""
+def standing_holds(found):
+    """The HOLDs not lifted (#9674 c7640975805, point 4). A writer's newest verdict is where they stand: their
+    later READ-OK, at any commit, lifts their HOLD, and their later HOLD (a HOLD said again at a new head)
+    takes its place; either must be its comment's first line, not a line quoted further down. A writer that
+    can't be told apart on its account (no marker, no role signed, not bare) is lifted only by the PM. The PM's
+    recorded lift lifts the one HOLD it names by its comment."""
+    lifts = {v[5] for v in found if v[1] == "LIFT"}
+
+    def known(writer):
+        return not (isinstance(writer, tuple) and writer[1] is None)
+
+    return [hold for hold in found if hold[1] == "HOLD" and hold[5] not in lifts
+            and not (known(hold[4]) and any(v[1] in ("READ-OK", "HOLD") and v[6] and v[4] == hold[4]
+                                            and v[0] > hold[0] for v in found))]
+
+
+def patch_of(sha, cache):
+    """The patch of the commits `sha` adds to lamp-voice, as each commit's files and own +/- lines, or None when
+    it can't be told whole (too many commits or files, or a file GitHub gives no patch for)."""
+    if sha in cache:
+        return cache[sha]
+    result = None
+    compare = api(f"repos/{REPO}/compare/lamp-voice...{sha}")
+    commits = compare.get("commits") or []
+    if commits and len(commits) == compare.get("total_commits") and len(commits) <= MOST_COMMITS:
+        result = []
+        for commit in commits:
+            files = api(f"repos/{REPO}/commits/{commit['sha']}").get("files") or []
+            if len(files) >= MOST_FILES:
+                result = None
+                break
+            own = []
+            for changed in files:
+                if "patch" not in changed:
+                    if changed.get("changes", 0) or changed.get("status") not in ("renamed",):
+                        result = None
+                        break
+                    own.append((changed["filename"], changed.get("previous_filename"), ()))
+                    continue
+                lines = tuple(line for line in changed["patch"].split("\n")
+                              if line[:1] in "+-" and not line.startswith(("+++", "---")))
+                own.append((changed["filename"], changed.get("previous_filename"), lines))
+            if result is None:
+                break
+            result.append(tuple(sorted(own, key=lambda f: (f[0], f[1] or ""))))
+    cache[sha] = tuple(result) if result is not None else None
+    return cache[sha]
+
+
+def same_patch(read, head, cache=None):
+    """Whether the commit read at, `read`, adds the same patch as `head` (joining.md: a plain rebase keeps a
+    read). False when either can't be told whole."""
+    cache = {} if cache is None else cache
+    try:
+        full = api(f"repos/{REPO}/commits/{read}")["sha"]   # a READ-OK names 10 hex or more
+    except RuntimeError as error:
+        if "No commit found" in str(error):   # a sha mistyped, or of another repository: nothing to carry
+            return False
+        raise
+    if head.startswith(full) or full.startswith(head):
+        return True
+    one = patch_of(full, cache)
+    return one is not None and one == patch_of(head, cache)
+
+
+def read_ok_at(found, head, same=None):
+    """Why a head is not READ-OK'd by a non-author with every HOLD lifted, or None if it is. With `same`, a
+    READ-OK at an earlier head counts when same(read_sha, head) says it adds the same patch."""
     oks = [v for v in found if v[1] == "READ-OK" and v[3] and v[2] and head.startswith(v[2][:10])]
-    if not oks:
+    carried = None
+    if not oks and same is not None:
+        # The newest reads first, each commit once, at most MOST_CARRIED of them.
+        tried = set()
+        for v in sorted((v for v in found if v[1] == "READ-OK" and v[3] and v[2]), key=lambda v: v[0], reverse=True):
+            if v[2][:10] in tried:
+                continue
+            if len(tried) >= MOST_CARRIED:
+                break
+            tried.add(v[2][:10])
+            if same(v[2], head):
+                carried = v
+                break
+    if not oks and carried is None:
         own = [v for v in found if v[1] == "READ-OK" and v[2] and head.startswith(v[2][:10])]
         return "the only READ-OK at the head is the author's" if own else f"no READ-OK at the head {head[:10]}"
-    holds = [v for v in found if v[1] == "HOLD" and v[0] > oks[-1][0]]
+    holds = standing_holds(found)
     if holds:
-        return f"a HOLD at {holds[-1][0]} came after the last READ-OK at the head"
+        hold = holds[-1]
+        named = f" (c{hold[5]})" if hold[5] else ""
+        return (f"a HOLD{named} at {hold[0]} stands: only its writer's READ-OK or the PM's recorded lift "
+                "lifts it")
     return None
 
 
@@ -170,21 +334,24 @@ def gate(number):
         return False, f"#{number} is a draft", head
     found = verdicts(pr, comments(number))
     why = []
+    cache = {}
     train = is_train(pr)
     if train:
-        if found and found[-1][1] == "HOLD":
-            why.append(f"the train #{number} has a standing HOLD ({found[-1][0]})")
+        holds = standing_holds(found)
+        if holds:
+            why.append(f"the train #{number} has a standing HOLD ({holds[-1][0]})")
         members = MEMBER.findall(pr.get("body") or "")
         if not members:
             why.append("the train's body lists no member (#N `sha`)")
         for member, sha in members:
             member_pr = api(f"repos/{REPO}/pulls/{member}")
             not_ok = read_ok_at(verdicts(member_pr, comments(member)), member_pr["head"]["sha"]
-                                if member_pr["head"]["sha"].startswith(sha) else sha)
+                                if member_pr["head"]["sha"].startswith(sha) else sha,
+                                same=lambda read, at: same_patch(read, at, cache))
             if not_ok:
                 why.append(f"member #{member} {sha[:10]}: {not_ok}")
     else:
-        not_ok = read_ok_at(found, head)
+        not_ok = read_ok_at(found, head, same=lambda read, at: same_patch(read, at, cache))
         if not_ok:
             why.append(not_ok)
     why += readme_flags(pr["base"]["sha"], head)
@@ -192,8 +359,8 @@ def gate(number):
         return False, "; ".join(why), head
     if train:
         listed = ", ".join(f"#{m}" for m, _ in MEMBER.findall(pr.get("body") or ""))
-        return True, f"train: no HOLD on it; {listed} each READ-OK'd at its sha by a non-author", head
-    return True, f"READ-OK at {head[:10]} by a reader other than the author, no HOLD after it", head
+        return True, f"train: no HOLD on it; {listed} each READ-OK'd at its sha (or the same patch) by a non-author", head
+    return True, f"READ-OK at {head[:10]} (or a read with its same patch) by a reader other than the author, every HOLD lifted", head
 
 
 def snapshot(number):

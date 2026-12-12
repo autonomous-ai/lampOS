@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Every private path between lamp programs, held to a list that may only shrink (#10152, "everything over topics").
+
+    check.py [--base REF] [--repo DIR]
+
+Scans the files git tracks under lampOS/crates and lampOS/deploy (a crate's tests/, benches/ and examples/ and its
+tests.rs files left out) for every /run/lampos-* path, and checks each against paths.tsv beside this script:
+path<TAB>kind<TAB>why, where kind is
+
+- move:  a path between two programs, to go onto the bus;
+- moved: one that did, now gone from the code;
+- keep:  one that stays, with its reason (a root helper's socket, the file a topic message points to);
+- own:   one program's own (a folder, a file only it reads, an example name).
+
+It fails when the code names a path the list doesn't have, when a moved one is named again, or when a listed one
+(move, keep, own) is no longer named: mark it moved, or take it off if it was own. With --base REF (the pull
+request's base) it also fails when the list gained an entry the base's list didn't have, or an entry changed kind
+other than to moved: the list may only shrink. It prints the goal's number: moved / (move + moved), with keep beside.
+Exit 0 when it passes, 1 when it doesn't, 2 on an error.
+"""
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+LIST = HERE / "paths.tsv"
+LIST_IN_REPO = "lampOS/tools/private-path-check/paths.tsv"
+PATH = re.compile(r"/run/lampos[a-z0-9._/-]*")
+KINDS = ("move", "moved", "keep", "own")
+SCANNED = (".rs", ".service", ".socket", ".path", ".timer", ".conf", ".toml", ".sh", ".py", ".json")
+
+
+def skipped(name):
+    return "/tests/" in name or name.endswith(("_test.rs", "/tests.rs")) or "/benches/" in name or "/examples/" in name
+
+
+def named(repo):
+    """Every /run/lampos-* path the sources and units name, with the files that name it."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "lampOS/crates", "lampOS/deploy"],
+                         capture_output=True, text=True, check=True).stdout.split()
+    found = {}
+    for name in out:
+        if skipped(name) or not name.endswith(SCANNED):
+            continue
+        try:
+            text = (pathlib.Path(repo) / name).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, FileNotFoundError):
+            continue
+        for hit in PATH.finditer(text):
+            path = re.sub(r"[./-]+$", "", hit.group(0))
+            if path not in ("/run/lampos", "/run/lampos-"):
+                found.setdefault(path, set()).add(name)
+    return found
+
+
+def parse(text):
+    """paths.tsv's entries as {path: (kind, why)}; a bad line raises ValueError."""
+    entries = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or fields[1] not in KINDS or not fields[2].strip():
+            raise ValueError(f"paths.tsv line {number}: want path<TAB>kind<TAB>why, kind one of {KINDS}: {line!r}")
+        if fields[0] in entries:
+            raise ValueError(f"paths.tsv line {number}: {fields[0]} listed twice")
+        entries[fields[0]] = (fields[1], fields[2])
+    return entries
+
+
+def problems(found, entries, base=None):
+    """What fails: the code against the list, and, with the base's list, the list against the base's."""
+    why = []
+    for path in sorted(found):
+        if path not in entries:
+            why.append(f"{path}: named by {', '.join(sorted(found[path]))}, not on the list. A new private path "
+                       "between programs goes onto the bus instead; one program's own file is listed as own")
+        elif entries[path][0] == "moved":
+            why.append(f"{path}: listed as moved, but named again by {', '.join(sorted(found[path]))}")
+    for path, (kind, _) in sorted(entries.items()):
+        if kind != "moved" and path not in found:
+            why.append(f"{path}: listed as {kind} but no longer named: mark it moved" +
+                       (", or take it off" if kind == "own" else ""))
+    if base is not None:
+        for path, (kind, _) in sorted(entries.items()):
+            if path not in base:
+                why.append(f"{path}: a new entry ({kind}); the list may only shrink")
+            elif kind != base[path][0] and kind != "moved":
+                why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved")
+    return why
+
+
+def number(entries):
+    kinds = [kind for kind, _ in entries.values()]
+    moved, move, keep = kinds.count("moved"), kinds.count("move"), kinds.count("keep")
+    total = move + moved
+    share = f"{100 * moved / total:.0f}%" if total else "n/a"
+    return f"moved {moved} of {total} ({share}); keep {keep}; own {kinds.count('own')}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--repo", default=str(HERE.parents[2]), help="the repository's root (default: this one)")
+    parser.add_argument("--base", help="the base ref whose paths.tsv this one may only shrink from")
+    args = parser.parse_args()
+    try:
+        entries = parse(LIST.read_text(encoding="utf-8"))
+        base = None
+        if args.base:
+            shown = subprocess.run(["git", "-C", args.repo, "show", f"{args.base}:{LIST_IN_REPO}"],
+                                   capture_output=True, text=True)
+            base = parse(shown.stdout) if shown.returncode == 0 else None   # no list at the base yet: nothing to shrink
+        why = problems(named(args.repo), entries, base)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"private-path-check: {error}", file=sys.stderr)
+        return 2
+    print(f"private-path-check: {number(entries)}")
+    for line in why:
+        print(f"  {line}")
+    return 1 if why else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
