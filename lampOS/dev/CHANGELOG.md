@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.96 · not released yet
+
+- `peek/monitor` is a public topic: whether lamp-peek runs in monitor mode, on or off (#10152).
+
 ## 0.1.95 · 11 December 2026
 
 - Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
