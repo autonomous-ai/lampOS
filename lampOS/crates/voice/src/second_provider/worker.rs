@@ -13808,7 +13808,17 @@ impl Heeding {
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
-            crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
+            crate::second_provider::Did::Spoke(at_us) => {
+                self.attention.news_told(at_us);
+                // With the same-caller gate, the lamp's own turn begins the
+                // conversation afresh: its first answerer is the caller
+                // (#9697, Quiet's rule; the PM's ruling c7650242421).
+                if self.same_caller.is_some()
+                    && let Some(voices) = self.kept_voices()
+                {
+                    voices.lamp_turn();
+                }
+            }
             crate::second_provider::Did::Said(request, until_us) => {
                 match self.said_by.back_mut() {
                     Some((of, _, own)) if *of == request => *own = (*own).max(until_us),

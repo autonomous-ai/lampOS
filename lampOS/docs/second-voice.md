@@ -6851,7 +6851,19 @@ after a take-over, but now for every turn:
         only the gate reads them; the services' judge, the owner's enrolled
         print, a write's wait, the join and the window see none
         (`Heeding::gate_prints_only`). Test
-        `under_the_products_settings_the_gate_has_its_own_prints`. On 10–11
+        `under_the_products_settings_the_gate_has_its_own_prints`. **After a
+        lamp-made turn** (a reminder, news, a skill's line; Quiet's rule, the
+        PM's ruling of 12 Dec, #9697 c7650242421): such a turn has no line of
+        its own, so it set no caller's print, and the room's talk filled its
+        window (GOAL-RUN 1's meeting leg: a scheduled reminder, then 12
+        replies to the meeting). Now, with the gate on, the lamp's own turn
+        (`Did::Spoke`) begins the conversation afresh (`Voices::lamp_turn`),
+        and the first line let out after it with a print, or one to come,
+        begins it as a call's line would (`Voices::decided`): its print is
+        the caller's, and the rest of the window is compared with that voice.
+        A line with no print leaves it to the next. Its cost: two people
+        answering one reminder in turn, the second held. Test
+        `after_a_lamp_made_turn_the_first_line_to_answer_it_is_the_caller`. On 10–11
         Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
         printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
         62 have no print and stand) (#9697 c7605444103). Why: on

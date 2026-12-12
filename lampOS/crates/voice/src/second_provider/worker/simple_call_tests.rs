@@ -2198,12 +2198,16 @@ mod same_caller {
                 call_at(now),
             )
         } else {
+            // In the going-on window, as the worker passes it for such a line.
             judged(
                 heeding,
                 request,
                 now,
                 "And what about tomorrow?",
-                signs(None, crate::room_told::Room::Unknown, vec![]),
+                Signs {
+                    going_on: true,
+                    ..signs(None, crate::room_told::Room::Unknown, vec![])
+                },
             )
         }
     }
@@ -2347,6 +2351,48 @@ mod same_caller {
             line(&mut heeding, 4, -1, 3.0, false),
             Some(HELD),
             "B held again"
+        );
+    }
+
+    /// Quiet's rule (#9697 c7650156771; the PM's ruling c7650242421): a
+    /// lamp-made turn (a reminder, news, a skill's line) has no line of its
+    /// own, so it set no caller's print, and the room's talk filled its
+    /// window (GOAL-RUN 1's meeting leg: a reminder, then 12 replies). Now the
+    /// conversation begins afresh at the lamp's turn: the first line that
+    /// answers it becomes the caller, and the rest of the window is compared
+    /// with that voice. After A's call, B answers the reminder: B is the
+    /// caller, A is held. With no call before (gd's case): B answers, C held.
+    #[test]
+    fn after_a_lamp_made_turn_the_first_line_to_answer_it_is_the_caller() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        // The lamp's own turn, a reminder, begins to be heard.
+        heeding.lamp_did(crate::second_provider::Did::Spoke(monotonic_us()));
+        assert_eq!(
+            line(&mut heeding, 2, -1, 3.0, false),
+            None,
+            "B answers the reminder: B is the caller now"
+        );
+        assert_eq!(
+            line(&mut heeding, 3, 1, 3.0, false),
+            Some(HELD),
+            "A, another voice than the reminder's answerer"
+        );
+        assert_eq!(line(&mut heeding, 4, -1, 3.0, false), None, "B goes on");
+        // No call before, as on gd: a reminder, B answers it, C is held.
+        let mut heeding = checked(true);
+        heeding.lamp_did(crate::second_provider::Did::Said(1, monotonic_us() + 5 * S));
+        heeding.lamp_did(crate::second_provider::Did::Spoke(monotonic_us()));
+        assert_eq!(
+            line(&mut heeding, 2, -1, 3.0, false),
+            None,
+            "B answers the reminder"
+        );
+        assert_eq!(
+            line(&mut heeding, 3, 1, 3.0, false),
+            Some(HELD),
+            "C, another voice than B's, in the reminder's window"
         );
     }
 
