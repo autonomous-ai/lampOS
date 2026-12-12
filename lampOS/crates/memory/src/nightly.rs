@@ -3461,7 +3461,8 @@ mod tests {
 
     /// An old fact's walk reaches, through an older note sharing "city", two
     /// current notes: the one without "library" stays, the one with it goes
-    /// and is counted with the old fact.
+    /// and is counted with the old fact. The older note itself has no
+    /// "library": it stays too (the one rule; before, it went on "city").
     #[test]
     fn a_current_row_an_old_items_walk_reaches_stays_without_the_words() {
         let mut s = Scratch::new("old-walk-current");
@@ -3507,8 +3508,122 @@ mod tests {
         assert_eq!(s.active(picnic), Some(true), "current, no \"library\"");
         assert_eq!(got["retired"], 2, "{got}");
         assert_eq!(s.active(fact), None);
-        assert_eq!(s.active(parks), None, "linked, with \"city\"");
+        assert_eq!(s.active(parks), Some(false), "linked, but no \"library\"");
         assert_eq!(s.active(reading), None, "current, with \"library\"");
+    }
+
+    /// Repro A (round 6): a turn linked to an older note made from an old
+    /// fact, sharing only "city", stays; only the fact and the talk it was
+    /// made from go.
+    #[test]
+    fn a_turn_linked_to_an_old_facts_note_stays_without_the_words() {
+        let mut s = Scratch::new("old-note-turn");
+        let shelve = s.say(
+            NOW - 2 * DAY_MS,
+            "I shelve history books all day at the city one.",
+            "Nice.",
+        );
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[shelve]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().expect("the library fact");
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![MAI, fact],
+            )
+            .unwrap();
+        let parks = 3_300_000;
+        note(&mut s, parks, "City parks visit.", false, fact, NOW);
+        let bus = s.say(NOW + DAY_MS, "The city bus was late again.", "Sorry.");
+        let linked = s
+            .1
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.id=?3",
+                params![MAI, bus, parks],
+            )
+            .unwrap();
+        assert_eq!(linked, 1);
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            NOW + 2 * DAY_MS,
+        );
+        assert_eq!(s.active(bus), Some(true), "{got}");
+        assert_eq!(
+            (&got["removed"], &got["retired"]),
+            (&json!(1), &json!(1)),
+            "{got}"
+        );
+        assert_eq!(s.active(fact), None);
+        assert_eq!(s.active(shelve), None, "the talk it was made from");
+        assert_eq!(s.active(parks), Some(false));
+    }
+
+    /// Repro D (round 6): "city archive" corrected to "city library", which
+    /// is no longer current. A forget about the library takes the library
+    /// version and its talk; the archive version, its talk and a current
+    /// turn linked to it stay.
+    #[test]
+    fn an_older_version_without_the_words_stays_with_its_talk() {
+        let mut s = Scratch::new("old-version-without-words");
+        let archive_said = s.say(NOW - 2 * DAY_MS, "I work at the city archive.", "Nice.");
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city archive.","cites":[archive_said]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let archive = got["ids"][0].as_u64().expect("v1");
+        let moved = s.say(
+            NOW - DAY_MS + 1,
+            "I moved to the big one downtown.",
+            "Nice.",
+        );
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[moved],"supersedes":archive}]}),
+            false,
+            NOW,
+        );
+        let library = got["ids"][0].as_u64().expect("v2");
+        assert_eq!(s.active(archive), Some(false), "{got}");
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![MAI, library],
+            )
+            .unwrap();
+        let lunch = s.say(NOW + DAY_MS, "Lunch near the city hall.", "Nice.");
+        let linked = s
+            .1
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.id=?3",
+                params![MAI, lunch, archive],
+            )
+            .unwrap();
+        assert_eq!(linked, 1);
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            NOW + 2 * DAY_MS,
+        );
+        assert_eq!(s.active(lunch), Some(true), "{got}");
+        assert_eq!(
+            (&got["removed"], &got["retired"]),
+            (&json!(1), &json!(1)),
+            "{got}"
+        );
+        assert_eq!(s.active(library), None);
+        assert_eq!(s.active(moved), None, "the library version's talk");
+        assert_eq!(s.active(archive), Some(false), "no \"library\"");
+        assert_eq!(s.active(archive_said), Some(true), "its talk stays");
     }
 
     /// An item no longer current is matched by what the index holds with

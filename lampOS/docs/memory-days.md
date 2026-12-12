@@ -2688,18 +2688,18 @@ from the talk about it. After the kept things, the voice now sends
 heard and said words have every key word of a subject (lower case, without
 accents, as singulars) is forgotten as a `forget {id}` of an exchange is,
 with what derives from it (its talk notes), never a kept thing (#3113):
-`{ok:true,removed,retired}`: `removed` is the count of exchanges only;
+`{ok:true,removed,retired}`: `removed` is the count of exchanges that went;
 `retired` counts the person's nightly items no longer current, and their
 kept things a newer row replaced, with those words in their text or topic
 (settle's retire and update, a nightly correction's older version, a kept
 thing settle updated, [memory.md](memory.md), "Nightly settle"),
-which go in the same transaction, each as a selective forget of it by id
-with its link to a newer version dropped first, and any current row's
-source link to it, so nothing current rests on it: a current row without
-the words stays, whatever reached it, and one with the words that the walk
-reaches goes and is counted in `retired`. The talk an old item was made
-from goes with it, even without the words, since the item could be made
-again from it, and is counted in `removed`. Inside the exchanges' 30 days, when
+which go in the same transaction by one rule, applied last to all a
+selective forget of it by id reaches: a row of the person's goes only if it
+is the item or a version with those words, the talk such an item or
+version was made from (it could be made again from it), or any row of any
+kind, exchanges included, with the words; everything else stays. The
+exchanges that go are counted in `removed`, the other rows in `retired`.
+Inside the exchanges' 30 days, when
 the talk a newer version was made from has the words, that talk is
 forgotten and the newer version with it: what was made from forgotten talk
 goes (#3113). All of them go in one

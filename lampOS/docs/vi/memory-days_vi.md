@@ -2765,14 +2765,13 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 các item hằng đêm không còn hiệu lực của người đó, và các điều đã giữ đã bị
 một hàng mới hơn thay thế, có những từ ấy trong văn bản hay chủ đề (retire
 và update của đối chiếu hằng đêm, phiên bản cũ mà một chỉnh sửa hằng đêm
-thay thế, một điều đã giữ mà đối chiếu đã update), bị xóa trong cùng giao dịch, mỗi item
-như một lệnh quên chọn lọc theo id, liên kết tới phiên bản mới hơn bị bỏ
-trước, cùng liên kết nguồn từ mọi hàng hiện tại tới nó, nên không gì hiện
-tại còn dựa vào nó: hàng hiện tại không có những từ ấy được giữ, dù bị chạm
-tới qua đường nào, còn hàng hiện tại có những từ ấy mà phép duyệt chạm tới
-thì bị xóa và được đếm trong `retired`. Lời nói mà một item cũ được tạo ra
-từ đó bị xóa theo nó, kể cả khi không có những từ ấy, vì item có thể được
-tạo lại từ lời nói đó, và được đếm trong `removed`. Trong 30 ngày
+thay thế, một điều đã giữ mà đối chiếu đã update), bị xóa trong cùng giao
+dịch theo một luật duy nhất, áp dụng sau cùng cho mọi thứ mà lệnh quên chọn
+lọc theo id chạm tới: một hàng của người đó chỉ bị xóa nếu nó là item hay
+một phiên bản có những từ ấy, là lời nói mà item hay phiên bản đó được tạo
+ra từ (có thể tạo lại từ đó), hoặc là bất kỳ hàng nào, kể cả lượt nói, có
+những từ ấy; mọi thứ khác được giữ. Các lượt nói bị xóa được đếm trong
+`removed`, các hàng khác trong `retired`. Trong 30 ngày
 của các lượt nói, nếu lượt nói tạo ra phiên bản mới có những từ ấy thì lượt
 nói đó bị quên và phiên bản mới đi theo: thứ tạo từ lời nói đã quên thì bị
 xóa (#3113). Tất cả bị xóa trong một giao dịch, lần

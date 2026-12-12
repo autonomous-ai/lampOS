@@ -2261,15 +2261,14 @@ impl Days {
     /// replaced (settle's update of one), with the same words go too
     /// ([`Self::retired_about`]): the voice's listing has only current
     /// ones, `history` search still finds these, and their exchanges may be
-    /// gone. Each goes as the voice's forget of a current item by id does,
-    /// `selective` (#3613/#3504): what carries its words, not all it was
-    /// shown, and the talk it was made from (it could be made again from
-    /// that). Its link to the item that replaced it, and any current row's
-    /// link to it, go first, and a current row without the words stays
-    /// (`spare`); inside the exchanges' 30 days talk with the words takes
-    /// the newer one made from it anyway. How many exchanges went (with an
-    /// old item's talk), and how many old items (with any current row with
-    /// the words that went with one).
+    /// gone. Each goes by one rule, whatever a walk reaches
+    /// ([`forget_in`]'s `only_about`): a row of theirs goes only if it has
+    /// the words (the item, a version, or any row of any kind), or is the
+    /// talk an item or version with the words was made from (it could be
+    /// made again from it); everything else stays, a newer version without
+    /// the words included. Inside the exchanges' 30 days, talk with the
+    /// words still takes what was made from it, in its own forget above.
+    /// How many exchanges went, and how many other rows.
     pub fn exchanges_forget(
         &mut self,
         person: &Person,
@@ -2294,21 +2293,10 @@ impl Days {
         let (mut counts, mut gone, mut unsent) = ([0u64; 2], Vec::new(), None);
         let turns = exchanges.into_iter().map(|id| (id, false));
         for (id, selective) in turns.chain(retired.into_iter().map(|id| (id, true))) {
-            // An item no longer current: nothing current rests on it any
-            // more (its newer version, or a current row citing it), and no
-            // current row without the words goes with it (`spare`).
-            if selective {
-                tx.execute(
-                    "DELETE FROM replacements WHERE older=(SELECT rid FROM entries WHERE person=?1 AND id=?2)",
-                    params![person.as_str(), id],
-                )?;
-                tx.execute(
-                    "DELETE FROM sources WHERE parent=(SELECT rid FROM entries WHERE person=?1 AND id=?2) AND child IN (SELECT rid FROM entries WHERE active=1)",
-                    params![person.as_str(), id],
-                )?;
-            }
-            let spare = selective.then_some(subjects.as_slice());
-            if let Some((count, took, kept, current)) = forget_in(
+            // An item no longer current goes by one rule (`only_about`,
+            // [`forget_in`]): only what has the words, and its talk.
+            let only_about = selective.then_some(subjects.as_slice());
+            if let Some((count, took, kept, items)) = forget_in(
                 &tx,
                 person,
                 id,
@@ -2316,16 +2304,14 @@ impl Days {
                 self.unsent_asked,
                 &self.epoch,
                 true,
-                spare,
+                only_about,
             )? {
                 if !selective {
                     counts[0] += u64::from(count > 0);
-                } else if count > 0 {
-                    // The talk an old item was made from goes with it, and
-                    // is told as talk; a current row with the words that
-                    // went with it is told with the old item.
+                } else {
+                    // Its talk is told as talk; the rest as older notes.
                     counts[0] += took.len() as u64;
-                    counts[1] += 1 + current;
+                    counts[1] += items;
                 }
                 gone.extend(took);
                 unsent = crate::history_unsent::joined(unsent, kept);
@@ -4583,8 +4569,8 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
 
 /// What one forget in a transaction took ([`forget_in`]): how many rows
 /// went, the exchanges among them (scope and id), the range of the rows
-/// kept for the account's history, and with `spare` how many current rows
-/// other than exchanges went (each with the words).
+/// kept for the account's history, and with `only_about` how many rows
+/// other than exchanges went.
 type Forgotten = (u64, Vec<(String, u64)>, Option<(u64, u64)>, u64);
 
 /// One forget of `person`'s record `id` in `tx` ([`Days::forget_here`]),
@@ -4592,11 +4578,13 @@ type Forgotten = (u64, Vec<(String, u64)>, Option<(u64, u64)>, u64);
 /// and the rows kept for the account's history (`asked`, under `epoch`).
 /// `None` for a record not there (never, or already gone in `tx`).
 /// `origins_kept`: [`keep_origins`] already ran in `tx` (one of
-/// [`Days::exchanges_forget`]'s turns). `spare`: a forget about these
-/// subjects of an item no longer current ([`Days::exchanges_forget`]): a
-/// current row other than an exchange that has none of their words stays,
-/// whatever reached it; talk with the words went in the exchanges' own
-/// forget, taking what was made from it.
+/// [`Days::exchanges_forget`]'s turns). `only_about`: a forget about these
+/// subjects of an item no longer current ([`Days::exchanges_forget`]), by
+/// one rule applied last, whatever the walks reached: a row goes only if
+/// it is the person's own and has the words (the item, a version, or any
+/// row of any kind), or is the talk a named row with the words was made
+/// from (its evidence: it could be made again from it). Everything else
+/// stays.
 #[allow(clippy::too_many_arguments)]
 fn forget_in(
     tx: &Transaction<'_>,
@@ -4606,7 +4594,7 @@ fn forget_in(
     asked: bool,
     epoch: &str,
     origins_kept: bool,
-    spare: Option<&[Vec<String>]>,
+    only_about: Option<&[Vec<String>]>,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -4617,6 +4605,14 @@ fn forget_in(
         params![person.as_str(), id],
     )?;
     versions(tx)?;
+    // The named rows, the item and its versions, before any walk.
+    let named: Vec<i64> = if only_about.is_some() {
+        tx.prepare("SELECT rid FROM doomed")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?
+    } else {
+        Vec::new()
+    };
     // A kept thing or an observation with no distinctive word ("Stop.")
     // takes no walk (#8031): it, its literal copies and the exchanges it
     // came from go, with every version it replaced back to the first
@@ -4675,25 +4671,56 @@ fn forget_in(
     talk_from_doomed(tx)?;
     // Nightly pass B: what rests on anything going goes too.
     crate::nightly::with_doomed(tx)?;
-    let mut taken_current = 0;
-    if let Some(subjects) = spare {
-        let current: Vec<(i64, String)> = tx
-            .prepare("SELECT e.rid,e.heard||' '||e.said||' '||e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.rid IN (SELECT rid FROM doomed) AND e.active=1 AND e.kind!='exchange'")?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        for (rid, text) in current {
-            if crate::service_records::about_any(subjects, &text) {
-                taken_current += 1;
-            } else {
-                tx.execute("DELETE FROM doomed WHERE rid=?1", [rid])?;
-            }
-        }
+    let mut items = 0;
+    if let Some(subjects) = only_about {
+        items = only_about_filter(tx, person, subjects, &named)?;
     }
     said_again_with_doomed(tx)?;
     let gone = doomed_exchanges(tx)?;
     let unsent = crate::history_unsent::keep(tx, asked, epoch, &gone, None)?;
     let count = erase(tx)?;
-    Ok(Some((count, gone, unsent, taken_current)))
+    Ok(Some((count, gone, unsent, items)))
+}
+
+/// [`forget_in`]'s one rule for a forget about `subjects` of an item no
+/// longer current, applied to the doomed rows last: a row stays doomed only
+/// if it is `person`'s own and has the words (in what it heard, said, its
+/// text or what the index holds with it), or is an exchange of theirs that
+/// one of the `named` rows (the item and its versions) with the words was
+/// made from. How many rows other than exchanges stay doomed.
+fn only_about_filter(
+    tx: &Transaction<'_>,
+    person: &Person,
+    subjects: &[Vec<String>],
+    named: &[i64],
+) -> Result<u64> {
+    let rows: Vec<(i64, String, bool)> = tx
+        .prepare("SELECT e.rid,e.heard||' '||e.said||' '||e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),''),e.person=?1 FROM entries e WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let worded: BTreeSet<i64> = rows
+        .iter()
+        .filter(|(_, text, own)| *own && crate::service_records::about_any(subjects, text))
+        .map(|(rid, _, _)| *rid)
+        .collect();
+    let mut keep = worded.clone();
+    for rid in named.iter().filter(|rid| worded.contains(rid)) {
+        let talk: Vec<i64> = tx
+            .prepare("SELECT s.parent FROM sources s JOIN entries x ON x.rid=s.parent WHERE s.child=?1 AND x.person=?2 AND x.kind='exchange'")?
+            .query_map(params![rid, person.as_str()], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        keep.extend(talk);
+    }
+    for (rid, _, _) in &rows {
+        if !keep.contains(rid) {
+            tx.execute("DELETE FROM doomed WHERE rid=?1", [rid])?;
+        }
+    }
+    Ok(tx.query_row(
+        "SELECT count(*) FROM entries WHERE rid IN (SELECT rid FROM doomed) AND kind!='exchange'",
+        [],
+        |r| r.get(0),
+    )?)
 }
 
 /// `on` as an event day said at `at`: a real `YYYY-MM-DD` from the local
