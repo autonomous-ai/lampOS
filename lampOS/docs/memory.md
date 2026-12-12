@@ -5967,12 +5967,18 @@ second route's worker alone, whose face cache feeds the desk.
   session note is opened, the voice asks the person's own kept list
   (`{"op":"kept","person":"p-…","max_bytes":2048}`: their `p-` scope, never
   the room's, never a rule, which lives in its `r-` scope) and takes the
-  newest thing kept within 14 days that was not offered to them in the last
-  24 h, names no health, medicine or money (`remember::private_line`, the
+  newest thing kept within 14 days, but not in the last 30 min (kept in this
+  talk: "remember X", then anything, never hears X offered), that was not
+  offered to them in the last 24 h, names no health, medicine or money
+  (`remember::unasked_private_line`: `remember::private_line`, the
   memory's private words, as the told journal lines are fenced; "Doctor on
   Monday" or "Owe Sam $40" is never offered), holds no secret, a code or
   PIN (`remember::secret_line`; "Garage door code is 4471" is never
-  offered), and shares no word with a
+  offered), nor a health word those lists leave out (blood, scan, MRI,
+  biopsy, X-ray, ultrasound, vaccine, checkup, physio, pharmacy, dental,
+  "xét nghiệm", "siêu âm", "tái khám", "tiêm": "My blood test is Thursday"
+  is never offered; the memory's own lists are unchanged, as they decide
+  what its nightly pass keeps and what a turn is told), and shares no word with a
   boundary or a plain "do not bring up" rule (below). None at all within
   30 min of their last offer, so a note asked again in the same conversation (after a keep,
   or a quiet spell) offers nothing new, and none beside a follow-up the note
@@ -6034,7 +6040,10 @@ second route's worker alone, whose face cache feeds the desk.
   fences its other words (here "sister") as a boundary's subject. A
   boundary or such a rule whose subject has no word to match ("my ex",
   "her": under three letters or a small word) closes every offer while it
-  stands, failing closed. English only; a rule in other words is held by the note's words to the model
+  stands, failing closed. The match is by shared words only: a pronoun
+  ("She is coming over" under "my sister"), another form of a word
+  ("moving" for "move") or another word ("my job" for "work") is not fenced
+  in code; the note's `BOUNDARY_RULE` is the only guard there. English only; a rule in other words is held by the note's words to the model
   alone. "Never greet me before nine" and "Stop the music at ten" fence
   nothing.
 - **Near-duplicates.** Days merges kept things only by the same words

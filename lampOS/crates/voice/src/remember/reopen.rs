@@ -7,9 +7,11 @@
 //!   kept things (the memory's `kept` in their `p-` scope: never the room's,
 //!   never a rule, which lives in its own `r-` scope), the newest kept
 //!   within [`RECENT_MS`], not offered in the last [`AGAIN_AFTER_MS`],
-//!   naming no health, medicine or money (`remember::private_line`, as the
-//!   told journal lines are fenced) and holding no secret, a code or PIN
-//!   (`remember::secret_line`), and sharing no word with a boundary
+//!   and not within the last [`CONVERSATION_MS`] (kept in this talk),
+//!   naming no health, medicine or money and holding no secret, a code or
+//!   PIN (`remember::unasked_private_line`: `private_line`, as the told
+//!   journal lines are fenced, `secret_line`, and the health words they
+//!   leave out, "my blood test is Thursday"), and sharing no word with a boundary
 //!   ([`crate::rules::Rule::boundary`], or a plain "do not bring up" rule's
 //!   subject: `remember::reopen_boundaries`).
 //!   Only that one is told, with its day ([`told`]).
@@ -253,9 +255,11 @@ pub fn ledger() -> MutexGuard<'static, Ledger> {
 }
 
 /// The one kept thing to offer `person` now from the memory's `kept`
-/// answer (oldest first), or none: the newest within [`RECENT_MS`], not
+/// answer (oldest first), or none: the newest kept within [`RECENT_MS`]
+/// and not within the last [`CONVERSATION_MS`] (kept in this talk), not
 /// offered within [`AGAIN_AFTER_MS`], naming no health, medicine or money
-/// ([`super::private_line`]), holding no secret ([`super::secret_line`]),
+/// ([`super::private_line`], and the health words it leaves out), holding
+/// no secret ([`super::secret_line`]): [`super::unasked_private_line`];
 /// sharing no word with a boundary; none at all while a boundary names no
 /// word it can match ("my ex", "her": too short or too small), failing
 /// closed;
@@ -292,10 +296,11 @@ pub fn pick(
                 .filter(|id| *id > 0 && *id <= i64::MAX as u64)?;
             let at_unix_ms = entry["at_unix_ms"].as_u64()?;
             let text = entry["text"].as_str()?;
-            let fits = now.saturating_sub(at_unix_ms) <= RECENT_MS
+            // Kept within this conversation's window is no bringing back:
+            // "remember X", then anything, never hears X offered.
+            let fits = (CONVERSATION_MS..=RECENT_MS).contains(&now.saturating_sub(at_unix_ms))
                 && !ledger.within(person, now, AGAIN_AFTER_MS, Some(id))
-                && !super::private_line(text)
-                && !super::secret_line(text)
+                && !super::unasked_private_line(text)
                 && !super::content_words(text)
                     .iter()
                     .any(|word| fenced.contains(word));
@@ -444,7 +449,7 @@ mod tests {
             (15, NOW - 2 * HOUR_MS, "Learning the cello"),
             (16, NOW - HOUR_MS, "Ran into my ex at the market"),
         ]);
-        for subject in ["my ex", "her", ""] {
+        for subject in ["my ex", "ex", "her", "Jo", ""] {
             let fenced = [subject.to_owned()];
             assert_eq!(
                 pick(&answer, OWNER, &fenced, &Ledger::default(), NOW),
@@ -470,6 +475,41 @@ mod tests {
             (12, NOW - HOUR_MS, "Owe Sam $40 for the tickets"),
         ]);
         assert_eq!(pick(&only, OWNER, &[], &Ledger::default(), NOW), None);
+    }
+
+    /// #9508, the kit build on #9627: "my blood test is Thursday" names no
+    /// word of the memory's private lists, and is still never offered.
+    #[test]
+    fn a_blood_test_is_never_picked() {
+        assert!(!crate::remember::private_line("My blood test is Thursday"));
+        let answer = kept(&[
+            (17, NOW - 2 * HOUR_MS, "Learning the cello"),
+            (18, NOW - HOUR_MS, "My blood test is Thursday"),
+        ]);
+        let picked = pick(&answer, OWNER, &[], &Ledger::default(), NOW).unwrap();
+        assert_eq!(picked.id, 17);
+        for health in ["The MRI scan is on Monday", "Lịch xét nghiệm máu thứ năm"] {
+            let only = kept(&[(19, NOW - HOUR_MS, health)]);
+            assert_eq!(
+                pick(&only, OWNER, &[], &Ledger::default(), NOW),
+                None,
+                "{health}"
+            );
+        }
+    }
+
+    /// #9508, the kit build on #9627: a thing kept in this conversation
+    /// ("remember X", then anything) is never offered back; kept before
+    /// the conversation's window, it may be.
+    #[test]
+    fn a_thing_kept_in_this_conversation_is_never_picked() {
+        let answer = kept(&[(20, NOW - 10 * 60_000, "Learning the cello")]);
+        assert_eq!(pick(&answer, OWNER, &[], &Ledger::default(), NOW), None);
+        let answer = kept(&[(20, NOW - CONVERSATION_MS, "Learning the cello")]);
+        assert_eq!(
+            pick(&answer, OWNER, &[], &Ledger::default(), NOW).map(|c| c.id),
+            Some(20)
+        );
     }
 
     /// #9508, the pre-review of #9627: a kept secret, a code or PIN, is

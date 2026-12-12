@@ -855,8 +855,10 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
 - **Mã chọn, không phải mô hình** (`remember::reopen::pick`): khi mở ghi chú
   đầu phiên, giọng nói hỏi danh sách điều đã nhớ của chính người đó (ngăn
   `p-`, không bao giờ của căn phòng, không bao giờ một luật), lấy điều mới
-  nhất trong 14 ngày, chưa đưa ra trong 24 giờ, không nói về sức khoẻ, thuốc
-  hay tiền (`remember::private_line`), không chứa bí mật như mã hay PIN
+  nhất trong 14 ngày nhưng không trong 30 phút gần nhất (vừa dặn trong cuộc nói
+  này thì không đưa lại), chưa đưa ra trong 24 giờ, không nói về sức khoẻ, thuốc
+  hay tiền (`remember::private_line`, thêm vài từ sức khoẻ danh sách đó bỏ sót
+  như "blood test", "scan", "xét nghiệm": `remember::unasked_private_line`), không chứa bí mật như mã hay PIN
   (`remember::secret_line`), không chung từ nào với một giới hạn.
   Không có điều mới trong 30 phút sau lần đưa trước, và không đưa khi ghi chú
   đã có một việc hẹn hỏi lại (ghi chú đọc trước đọc việc hẹn trước, có việc
@@ -875,7 +877,10 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
   có `boundary`, được ghim trong luật của mọi ghi chú cùng
   `rules::BOUNDARY_RULE` (không tự nhắc, nhưng hỏi thì trả lời bình thường).
   Một luật thường nói "đừng nhắc/đừng nói về X" (cả "stop/avoid/quit …") cũng
-  chặn X. Giới hạn mà chủ đề không có từ nào so được ("my ex", "her") thì
+  chặn X (chỉ đọc luật tiếng Anh; luật bằng lời khác chỉ được kể cho mô hình).
+  Chỉ so theo từ chung: đại từ ("she" thay cho "my sister"), dạng khác của từ
+  hay từ khác nghĩa gần thì mã không chặn, chỉ còn `BOUNDARY_RULE` trong ghi
+  chú. Giới hạn mà chủ đề không có từ nào so được ("my ex", "her") thì
   chặn mọi lần đưa khi nó còn đó. Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
 
 Tắt thì ghi chú, các yêu cầu và khai báo của `keep_rule` giữ y như trước.

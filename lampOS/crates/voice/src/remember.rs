@@ -13887,6 +13887,52 @@ fn secret_number(text: &str) -> (bool, usize) {
 /// Whether `text` names health, medicine or money, as the memory's
 /// `nightly::private` reads it: a currency sign, or a word of
 /// [`PRIVATE_WORDS`], [`PRIVATE_PREFIXES`] or [`PRIVATE_VI`].
+/// Health words [`private_line`] leaves out ("my blood test is Thursday",
+/// "the MRI scan"), held only by what is said unasked
+/// ([`unasked_private_line`]). Folded and split as [`private_line`] does;
+/// prefixes, as [`PRIVATE_PREFIXES`].
+// ponytail: a few English and Vietnamese words, not an understanding; a
+// health thing said any other way still passes. Widen if rows show one.
+const UNASKED_HEALTH_PREFIXES: &[&str] = &[
+    "blood",
+    "scan",
+    "mri",
+    "biops",
+    "xray",
+    "ultrasound",
+    "vaccin",
+    "checkup",
+    "physio",
+    "pharmac",
+    "dental",
+];
+const UNASKED_HEALTH_VI: &[&str] = &["xét nghiệm", "siêu âm", "tái khám", "tiêm"];
+
+/// Whether a line must never be said unasked (`LAMP_MEMORY_REOPEN`'s offer,
+/// #9508): health, medicine or money ([`private_line`], the memory's own
+/// lists), a secret ([`secret_line`]), or a health word those lists leave
+/// out ([`UNASKED_HEALTH_PREFIXES`]). The memory's lists stay as they are:
+/// they decide what its nightly pass keeps and what a turn is told.
+pub(crate) fn unasked_private_line(text: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    if private_line(text) || secret_line(text) {
+        return true;
+    }
+    let folded: String = text.nfc().collect::<String>().to_lowercase();
+    let words: Vec<&str> = folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let joined = format!(" {} ", words.join(" "));
+    words
+        .iter()
+        .any(|word| UNASKED_HEALTH_PREFIXES.iter().any(|p| word.starts_with(p)))
+        || UNASKED_HEALTH_VI.iter().any(|phrase| {
+            let phrase: String = phrase.nfc().collect();
+            joined.contains(&format!(" {phrase} "))
+        })
+}
+
 fn private_line(text: &str) -> bool {
     use unicode_normalization::UnicodeNormalization;
     if text
@@ -30309,27 +30355,32 @@ mod tests {
         ]}))
         .unwrap();
         assert!(reopen_boundaries(&[], Some(theirs.as_slice())).is_empty());
-        // "Don't bring up my ex": its subject has no word to match, and the
-        // offer then closes (`reopen::pick` fails closed, P2-B on #9627).
-        let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
-            {"id":8,"at_unix_ms":5,"text":"Don't bring up my ex."}
-        ]}))
-        .unwrap();
-        let ex = reopen_boundaries(&[], Some(theirs.as_slice()));
-        assert_eq!(ex.len(), 1);
-        let market = json!({"ok":true,"entries":[
-            {"id":23,"at_unix_ms":unix_ms() - 3_600_000,"text":"Ran into my ex at the market"}
+        // "Don't bring up my ex", "Don't mention Jo": a subject with no word
+        // to match, and the offer then closes (`reopen::pick` fails closed,
+        // P2-B on #9627).
+        let kept_lately = json!({"ok":true,"entries":[
+            {"id":23,"at_unix_ms":unix_ms() - 3_600_000,"text":"Ran into my ex at the market"},
+            {"id":24,"at_unix_ms":unix_ms() - 1_800_000,"text":"Lunch with Jo on Friday"}
         ]});
-        assert_eq!(
-            reopen::pick(
-                &market,
-                REOPEN_OWNER,
-                &ex,
-                &reopen::Ledger::default(),
-                unix_ms()
-            ),
-            None
-        );
+        for rule in ["Don't bring up my ex.", "Don't mention Jo."] {
+            let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+                {"id":8,"at_unix_ms":5,"text":rule}
+            ]}))
+            .unwrap();
+            let fenced = reopen_boundaries(&[], Some(theirs.as_slice()));
+            assert_eq!(fenced.len(), 1, "{rule}");
+            assert_eq!(
+                reopen::pick(
+                    &kept_lately,
+                    REOPEN_OWNER,
+                    &fenced,
+                    &reopen::Ledger::default(),
+                    unix_ms()
+                ),
+                None,
+                "{rule}"
+            );
+        }
         let now = unix_ms();
         let answer = json!({"ok":true,"entries":[
             {"id":21,"at_unix_ms":now - 2 * 3_600_000,"text":"Dinner with Ana at nine"},
