@@ -38,8 +38,14 @@ def ledger_counts(ledger, cases):
         rows = [r for r in ledger if r.get("arm") == arm and r.get("played")]
         req = [len(r["chat_requests"]) for r in rows if r.get("chat_requests") is not None and r["attempt"] in answered]
         routes = [r["routes"] for r in rows if r.get("routes")]
-        near = sum(1 for x in routes if x.get("chat_near", 0) > 0)
-        speech_near = sum(1 for x in routes if x.get("speech_near", 0) > 0)
+        # The voice writes its routes line at its start and when they change, so in a
+        # block (one voice run) only its first case reads it (12 Dec, the PM's
+        # c7642513608): a case is near when any case of its block read near.
+        def block_reads(key):
+            return {r.get("block") for r in rows if (r.get("routes") or {}).get(key, 0) > 0}
+        chat_blocks, speech_blocks = block_reads("chat_near"), block_reads("speech_near")
+        near = sum(1 for r in rows if r.get("routes") and r.get("block") in chat_blocks)
+        speech_near = sum(1 for r in rows if r.get("routes") and r.get("block") in speech_blocks)
         begun = sum(x.get("early_begun", 0) for x in routes)
         kept = sum(x.get("early_kept", 0) for x in routes)
         splits = sum(
