@@ -15,7 +15,9 @@ path<TAB>kind<TAB>why, where kind is
 It fails when the code names a path the list doesn't have, when a moved one is named again, or when a listed one
 (move, keep, own) is no longer named: mark it moved, or take it off if it was own. With --base REF (the pull
 request's base) it also fails when the list gained an entry the base's list didn't have, or an entry changed kind
-other than to moved: the list may only shrink. It prints the goal's number: moved / (move + moved), with keep beside.
+other than to moved: the list may only shrink. One exception, for the PM alone: a new keep or own entry whose why
+cites the PM's ruling as `ruled c<comment id>` (a kept file moved to another place, as the PM's keep list ruled for
+camera.jpg). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
 """
 import argparse
@@ -29,6 +31,7 @@ LIST = HERE / "paths.tsv"
 LIST_IN_REPO = "lampOS/tools/private-path-check/paths.tsv"
 PATH = re.compile(r"/run/lampos[a-z0-9._/-]*")
 KINDS = ("move", "moved", "keep", "own")
+RULED = re.compile(r"\bruled c[0-9]{6,}\b")
 SCANNED = (".rs", ".service", ".socket", ".path", ".timer", ".conf", ".toml", ".sh", ".py", ".json")
 
 
@@ -86,6 +89,9 @@ def problems(found, entries, base=None):
     if base is not None:
         for path, (kind, _) in sorted(entries.items()):
             if path not in base:
+                # Only a keep or own entry the PM ruled on, by its comment: never a new path between programs.
+                if kind in ("keep", "own") and RULED.search(entries[path][1]):
+                    continue
                 why.append(f"{path}: a new entry ({kind}); the list may only shrink")
             elif kind != base[path][0] and kind != "moved":
                 why.append(f"{path}: {base[path][0]} -> {kind}; an entry may only become moved")
