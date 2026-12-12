@@ -1157,7 +1157,8 @@ async fn looking_at_its_name_with_simple_call_an_uncalled_repeat_keeps_the_call(
 /// switch, a held name is kept [`LATE_START_GRACE`] past its wait: a line
 /// whose Start comes then, its first sound inside the wait, is said by the
 /// name and, called under `LAMP_SIMPLE_CALL`, let out and asked once. Its
-/// first sound past the wait, it is judged as its own and held. With the
+/// first sound past the wait, it is not said by the name: asked as its own
+/// line, through the held call's carry. With the
 /// switch off, the name is answered at its wait's end and nothing is kept.
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late_is_the_names() {
@@ -1183,19 +1184,185 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
         engine.submit(ended(2, false));
         turn_within(&mut engine, Duration::from_secs(6)).await;
         let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "asked once: {asked:?}");
+        let words = last_words(&asked[0]).and_then(Message::words);
+        assert_eq!(
+            words.is_some_and(|words| words.starts_with("Lamp")),
+            said_by_it,
+            "first sound at {sound_at_ms} ms: said by the name? {asked:?}"
+        );
+    }
+}
+
+/// On a lamp the join of one person's two lines is seldom shown (Finn, Nova
+/// and Alex, 10 Dec: 0-4 carried per block, with or without the switch), so
+/// without the switch the question after "Hey Lamp" is answered through the
+/// call let out at the name's wait's end. With the switch the held call
+/// keeps that carry: a line 10 s after a called name held with the look,
+/// not joined to it, is let out under `LAMP_SIMPLE_CALL` and asked. After
+/// an uncalled name, or past the call's 15 s, it stays held. A stop ends
+/// the carry, and at night a stirred call keeps none (the Reviewer-lead's
+/// P2s (F) and (G)).
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined() {
+    // The Reviewer-lead's P2s on #10141: the carry is judged from the
+    // line's first sound, as the rule's is. A 3 s line begun 14 s after the
+    // wait's end (19 here, less the 5 s slept short below) is the call's,
+    // and one begun 16 s after is not; nor does a Start 2 s late count
+    // against a first sound 14 s in.
+    for (called, after_s, long_s, late_s, stop, night, asked_it) in [
+        (true, 10_u64, 0_u64, 0_u64, false, false, true),
+        (false, 10, 0, 0, false, false, false),
+        (true, 25, 0, 0, false, false, false),
+        (true, 10, 0, 0, true, false, false),
+        (true, 10, 0, 0, false, true, false),
+        (true, 19, 3, 0, false, false, true),
+        (true, 21, 3, 0, false, false, false),
+        (true, 21, 0, 2, false, false, true),
+        (true, 23, 0, 2, false, false, false),
+    ] {
+        let played = script(&["Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .resting_through_sounds(Arc::new(move || night));
+        say_the_name(&mut engine, called, true);
+        turn_within(&mut engine, Duration::from_secs(7)).await;
+        // Past the held name's wait and its grace: never joined to it.
+        let later = Duration::from_secs(after_s) - NIGHT_NAME_CARRIES_FOR;
+        tokio::time::sleep(later).await;
+        *now.lock().unwrap() += Duration::from_secs(after_s);
+        engine.submit(ProviderInput::Start {
+            request: 2,
+            session: 1,
+            privacy_generation: 1,
+            continues: false,
+            continues_cut_off: false,
+            over_the_lamp: false,
+            after_stop: stop,
+            follows_on: false,
+            over_the_lamps_voice: false,
+            heard_of_cut: None,
+            soft_lead_us: 0,
+            language: None,
+        });
+        tokio::time::sleep(Duration::from_secs(long_s)).await;
+        *now.lock().unwrap() += Duration::from_secs(long_s);
+        engine.submit(audio_at(2, NAME_READ_US + (after_s - late_s) * 1_000_000));
+        engine.submit(ended(2, false));
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
         let the_question = asked.iter().any(|ask| {
             last_words(ask)
                 .and_then(Message::words)
                 .is_some_and(|words| words.ends_with("What time is it?"))
         });
         assert_eq!(
-            the_question, said_by_it,
-            "first sound at {sound_at_ms} ms: {asked:?}"
+            the_question, asked_it,
+            "called {called}, {after_s} s after, {long_s} s long, Start {late_s} s late, stop {stop}, night {night}: {asked:?}"
         );
-        if said_by_it {
-            assert_eq!(asked.len(), 1, "asked once: {asked:?}");
-        }
     }
+}
+
+/// Nova, 11 Dec 13:1x (scene B, `LAMP_NAME_ALONE_LOOKS` on): "Hey Lamp."
+/// was called and held with the look, and the question began 2.6 s into
+/// its 4.6 s wait. Not shown said by the name (no voice check, no face),
+/// it found no carry yet, since the carry was set only at the wait's end,
+/// and it was held: 4 of 20 answered against 11 without the switch. The
+/// held call's carry runs from the hold: a line begun inside the wait and
+/// not joined to a called name is the call's, let out and asked; after an
+/// uncalled name, or at night, it stays held.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls() {
+    for (called, night, asked_it) in [
+        (true, false, true),
+        (false, false, false),
+        (true, true, false),
+    ] {
+        let played = script(&["Lamp.", "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp_said(
+            &played,
+            true,
+            &judged,
+            Some(Joined::Not(
+                "no voice check, and no one face was seen speaking both".to_owned(),
+            )),
+            &Kept::default(),
+        );
+        let mut engine = engine
+            .taking_simple_calls()
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some(crate::second_provider::SIMPLE_HELD)
+            }))
+            .looking_at_its_name(true)
+            .resting_through_sounds(Arc::new(move || night));
+        say_the_name(&mut engine, called, true);
+        say_after(&mut engine, &now, Duration::from_millis(2_600)).await;
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+        let asked = asked(&played);
+        let the_question = asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with("What time is it?"))
+        });
+        assert_eq!(
+            the_question, asked_it,
+            "called {called}, night {night}: {asked:?}"
+        );
+    }
+}
+
+/// The Reviewer-lead's P2 on #10141: a spoken stop ("Stop.", said just
+/// after the lamp's answer) ends a held call's carry as a hand's does. The
+/// question 3 s after it, still inside the call's 15 s, stays held under
+/// `LAMP_SIMPLE_CALL`; the one before the stop was the call's and asked.
+#[tokio::test(start_paused = true)]
+async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
+    let played = script(&["Lamp.", "What time is it?", "Stop.", "And the date?"]);
+    let judged = Judged::default();
+    let (engine, now) = lamp(&played, true, &judged);
+    let mut engine = engine
+        .taking_simple_calls()
+        .ending_spoken_stops(true)
+        .heeding(Arc::new(|_, _, _, _, _| {
+            Some(crate::second_provider::SIMPLE_HELD)
+        }))
+        .looking_at_its_name(true);
+    say_the_name(&mut engine, true, true);
+    turn_within(&mut engine, Duration::from_secs(7)).await;
+    let mut at_s = 5_u64;
+    for (request, next_s) in [(2, 8_u64), (3, 9), (4, 12)] {
+        let later = Duration::from_secs(next_s - at_s);
+        at_s = next_s;
+        tokio::time::sleep(later).await;
+        *now.lock().unwrap() += later;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, NAME_READ_US + next_s * 1_000_000));
+        engine.submit(ended(request, false));
+        turn_within(&mut engine, Duration::from_secs(6)).await;
+    }
+    let asked = asked(&played);
+    let asked_words = |end: &str| {
+        asked.iter().any(|ask| {
+            last_words(ask)
+                .and_then(Message::words)
+                .is_some_and(|words| words.ends_with(end))
+        })
+    };
+    assert!(
+        asked_words("What time is it?"),
+        "the call's line: {asked:?}"
+    );
+    assert!(
+        !asked_words("And the date?"),
+        "after the stop, held: {asked:?}"
+    );
 }
 
 /// The voice's window for a name held back at night is the stir's hold in

@@ -2832,6 +2832,11 @@ struct Shared {
     name_alone_greeted: bool,
     /// That line, while its answer waits ([`NameWait`]).
     name_waits: Mutex<Option<NameWait>>,
+    /// With `LAMP_NAME_ALONE_LOOKS` and `LAMP_SIMPLE_CALL`: when a called
+    /// name held with the look ended its wait. The line after it within the
+    /// call's carry (`worker::CALL_CARRIES_FOR`) is the call's, as it would
+    /// be had the name been answered and let out as a call.
+    held_call: Mutex<Option<(tokio::time::Instant, u64)>>,
     /// The name whose words wait as words cut short because the line after
     /// it was not shown to be its person's ([`said_by_the_name`]): they are
     /// never joined to that line ([`name_refused`]).
@@ -6605,6 +6610,7 @@ impl Engine {
                 name_alone_looks: false,
                 name_alone_greeted: false,
                 name_waits: Mutex::new(None),
+                held_call: Mutex::new(None),
                 name_refused: Mutex::new(None),
                 one_speaker: None,
                 name_near: None,
@@ -10411,6 +10417,7 @@ impl Engine {
                     if let Some(did) = &self.shared.did {
                         did(Did::Stopped);
                     }
+                    self.shared.end_held_call();
                 }
                 // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut
                 // it, as the coordinator cut the answer to take the line: its
@@ -12738,6 +12745,16 @@ impl Shared {
         if let Some(did) = &self.did {
             did(Did::Stopped);
         }
+        self.end_held_call();
+    }
+
+    /// A stop, spoken or by hand or head, ends a held call's carry
+    /// (`LAMP_NAME_ALONE_LOOKS`), as `Did::Stopped` ends the rule's own
+    /// (the Reviewer-lead's P2s on #10141).
+    fn end_held_call(&self) {
+        if let Ok(mut held_call) = self.held_call.lock() {
+            *held_call = None;
+        }
     }
 
     /// With `LAMP_SIMPLE_CALL`, `request`'s line let out by the one rule:
@@ -12836,6 +12853,9 @@ async fn spoken(
         .into_iter()
         .collect();
     let begun = Instant::now();
+    // On the carry's clock: a held call's carry is judged from the line's
+    // start, as the worker's carry after a call let out is.
+    let begun_at = tokio::time::Instant::now();
     // The listener kept ready for this line, if one is, of this privacy
     // generation, and still open; otherwise its own, opened now. One found
     // closed is dropped without a word.
@@ -14334,8 +14354,25 @@ async fn spoken(
             late_until: None,
             words_late_after: None,
         };
+        // The wait's end on the rule's clock: the carry runs from it to the
+        // line's first sound, as the rule's own carry after a call does.
+        let wait_end_us = wait.until_us;
         if let Ok(mut waits) = shared.name_waits.lock() {
             *waits = Some(wait);
+        }
+        // A held call keeps its carry by day, from the wait's end, as if
+        // answered there and let out as a call without the switch. It is set
+        // now, not at the wait's end: a line begun inside the wait ends this
+        // one, and when it isn't joined to the name it would find no carry
+        // (Nova, 11 Dec 13:1x, scene B: the question began 2.6 s into a
+        // 4.6 s wait and was held). Not at night, whose stirred call was
+        // never let out (the Reviewer-lead's P2 (G)).
+        if shared.name_alone_looks
+            && called
+            && held == Some(NAME_LOOKS_HELD)
+            && let Ok(mut held_call) = shared.held_call.lock()
+        {
+            *held_call = Some((tokio::time::Instant::now() + left, wait_end_us));
         }
         tokio::time::sleep(left).await;
         // Nothing began in it: the wait, and the name's carry, are over.
@@ -14680,6 +14717,42 @@ async fn spoken(
     {
         eprintln!(
             "lamp-voice second: request {request}: said by a called name held with the look: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
+        );
+        heeded = None;
+    }
+    // Not joined to it (on a lamp the join of one person's two lines is
+    // seldom shown: Finn, Nova and Alex, 10 Dec, 0-4 carried per block, with
+    // or without the switch): the line after a called name held with the
+    // look, within the call's carry, is still the call's, as after a call
+    // answered and let out (Alex, 10 Dec, scene B: 5 of 40 answered with
+    // the switch against 26 without).
+    if heeded == Some(SIMPLE_HELD)
+        && shared.name_alone_looks
+        && name_of.is_none()
+        && shared
+            .held_call
+            .lock()
+            .ok()
+            .and_then(|at| *at)
+            .is_some_and(|(at, wait_end_us)| {
+                // From the line's first sound, as the rule's carry after a
+                // call (`after_the_call`), since its Start comes 0.3-3 s
+                // later; from its Start only when no sound is known.
+                let first = said.lock().map_or(0, |said| said.0);
+                if first != 0 && wait_end_us != u64::MAX {
+                    first.saturating_sub(wait_end_us)
+                        <= u64::try_from(
+                            crate::second_provider::worker::CALL_CARRIES_FOR.as_micros(),
+                        )
+                        .unwrap_or(u64::MAX)
+                } else {
+                    begun_at.saturating_duration_since(at)
+                        <= crate::second_provider::worker::CALL_CARRIES_FOR
+                }
+            })
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: after a called name held with the look, within the call's carry: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"
         );
         heeded = None;
     }
