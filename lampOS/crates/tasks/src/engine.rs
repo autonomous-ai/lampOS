@@ -1591,7 +1591,11 @@ pub struct Engine<P: Persistence> {
     /// engine runs on it, and the targets answer says it. None: the
     /// targets file's engine, only while the lamp has no engine of its own
     /// (#7019: [`crate::runtime::lamp_default`] is the build's order's
-    /// first before a look, never the file's).
+    /// first before a look, never the file's), or while the app's choice is
+    /// an engine outside the switched-on order, which can't be checked
+    /// before a look, except a direct engine
+    /// ([`crate::runtime::LampSide::direct`]) whose wrapper is here, which
+    /// is checked without a look.
     lamp_default: Option<EngineKind>,
     /// The person's default agent on a paired computer (#8697,
     /// [`crate::runtime::REMOTE_DEFAULT_FILE`]): kept apart from the lamp's

@@ -314,7 +314,9 @@ pub struct LampSide {
     /// own machine (`harness machines engines`, the machine Harness marks
     /// `current`), in Harness's order, of those that take a task here
     /// ([`lamp_engine_offered`], #6492). Refreshed with each look; None
-    /// before one (or signed out, #6407): [`Self::order`] alone then.
+    /// before one: [`Self::order`] then, plus the direct engines whose
+    /// wrapper is here ([`lamp_order`]). Signed out (#6407), the engines
+    /// switched on whose program is here.
     pub reported: Arc<Mutex<Option<Vec<EngineKind>>>>,
     /// Whether the lamp offers only an engine lamp-update put in
     /// [`Self::bin`] (#6506): its program there is a wrapper carrying
@@ -464,9 +466,9 @@ pub fn read_openclaw_harness_again(
 /// they don't already hold it (#9646, #9647): installed a moment ago by
 /// the app's tap, it is offered at once, not at Harness's next look
 /// (Finn, 7 Dec: `engine_not_installed` 41 s after `installed`), and while
-/// Harness has not reported at all (signed out, or its CLI not answering:
-/// Kai, 13 Dec, every `harness` call `executable_changed`), since
-/// lamp-tasks runs it without Harness.
+/// Harness has not reported at all (no look back yet, or Harness's CLI not
+/// answering: Kai, 13 Dec, every `harness` call `executable_changed`),
+/// since lamp-tasks runs it without Harness.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
 /// ([`LampSide::app`]), else the build's ([`lamp_engines`]' first), else
@@ -525,7 +527,9 @@ fn lamp_default_of(side: &LampSide, order: &[EngineKind]) -> Option<EngineKind> 
 /// order, such as a third engine Harness reports on the lamp, can't be
 /// checked before a look, so it gives None and the targets file's engine
 /// (which the last look wrote from that choice) is kept (the
-/// Reviewer-lead's P2 on #7036). None also when the lamp has no engine.
+/// Reviewer-lead's P2 on #7036), except a direct engine
+/// ([`LampSide::direct`]) whose wrapper is here, which is checked without
+/// a look. None also when the lamp has no engine.
 pub fn lamp_default(side: &LampSide) -> Option<EngineKind> {
     let order = lamp_order(side);
     if side.reported().is_none()

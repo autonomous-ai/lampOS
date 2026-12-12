@@ -2817,11 +2817,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     installed a moment ago can be made the default at once, not at
     Harness's next look (about 5 minutes; Finn, 7 Dec:
     `engine_not_installed` 41 s after `installed`), and also while Harness
-    has not reported at all (signed out, or its CLI not answering; Kai,
-    13 Dec: every `harness` call `executable_changed`). The default comes first, then every other in
-    Harness's order (`lamp_order`): the owner's choice in the app when it is
-    among them, else the
-    build's (`lamp_engines`' first), else the first of them.
+    has not reported at all (no look back yet, or Harness's CLI not
+    answering; Kai, 13 Dec: every `harness` call `executable_changed`).
+    The default comes first, then every other in Harness's order
+    (`lamp_order`): the owner's choice in the app when it is among them,
+    else the build's (`lamp_engines`' first), else the first of them.
     The default is the same before any look (`lamp_default`, #7019): after
     a start, while the first look is not back (about 30 s) or when it times
     out, work naming no engine runs on it (Hermes first, by the build's
@@ -2830,7 +2830,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     while the owner's choice in the app is an
     engine outside the lamp's order, such as a third engine Harness
     reports on the lamp: that can't be checked before a look, so the
-    targets file's engine, which the last look wrote from it, is kept
+    targets file's engine, which the last look wrote from it, is kept,
+    except a direct engine (`LampSide::direct`) whose wrapper is here,
+    which is checked without a look
     (the Reviewer-lead's P2 on #7036; shown in
     `engine::tests::before_a_look_an_app_choice_of_a_third_engine_keeps_the_targets_files_engine`).
     The `targets` answer's `lamp` entry says the default as its `engine`
@@ -7355,8 +7357,8 @@ default is never an engine not installed (`lamp_order`), so the switch
 changes nothing on a lamp without the agent. With the switch on, the agent is
 one of the lamp's engines (the app may make it the default) as soon as
 lamp-update's namespaced wrapper is there, whether or not Harness's last look
-reported it, also while Harness has not reported at all (signed out or its CLI
-not answering), and never while its wrapper is any other, plain or #9671's
+reported it, also while Harness has not reported at all (no look back yet, or
+Harness's CLI not answering), and never while its wrapper is any other, plain or #9671's
 first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
 reads such an agent signed out (its login lives only in its namespace), so a
 spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
