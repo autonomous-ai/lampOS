@@ -5,20 +5,12 @@
 //! back skill's alone (`lampOS/skills/welcome-back`, said through the say
 //! service): the voice's own hello, built here once, is gone (#2825), so
 //! one arrival can never get two. What stays here is [`Presence`]: the eyes
-//! (`lamp-eyes --presence-file`) keep a small file fresh while a face is
-//! near, and from it the voice knows someone is at the lamp, for a reminder
+//! say the near face's size on `eyes/near` after each look that finds one
+//! (#10152: once a file the eyes kept), and from it the voice knows someone is at the lamp, for a reminder
 //! or news that waits for a person, and how familiar Mood says that person
 //! is (#1670), told with a skill's note ([`crate::person::at_the_lamp`]).
 use lamp_bus::{Bus, Message};
 use lamp_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
-use std::{
-    path::PathBuf,
-    time::{Duration, SystemTime},
-};
-
-/// Where the coordinator reads the path of the eyes' presence file. Unset:
-/// nobody is ever known to be at the lamp from the eyes.
-pub const ENVIRONMENT: &str = "LAMP_EYES_PRESENCE_FILE";
 
 /// What the model is given with the picture when the lamp takes a look,
 /// and without one when its eyes are shut.
@@ -130,19 +122,20 @@ const THERE_FOR_US: u64 = 3_000_000;
 /// How long a face must stay gone before it counts as having left
 /// ([`Presence::left_since`]): a lost frame or two is no leaving.
 const LEFT_FOR_US: u64 = 1_000_000;
-/// The file is read this often, and counts while it is this fresh.
+/// `eyes/near` is read this often.
 const READ_EVERY_US: u64 = 250_000;
-const FRESH: Duration = Duration::from_millis(1_500);
 /// A face smaller than this share of the picture's height is across the
 /// room. People at the lamp were 0.12 to 0.27 on lamp-4ace.
 const NEAR: f32 = 0.14;
 
-/// Whether someone is at the lamp, from the eyes' presence file.
+/// Whether someone is at the lamp, from `eyes/near`.
 pub struct Presence {
-    path: Option<PathBuf>,
+    /// The bus `eyes/near` is read on: none, and nobody is ever known to be
+    /// at the lamp from the eyes.
+    eyes: Option<Bus>,
     read_us: u64,
-    /// Whether the eyes have a near face, or `None` while their file is
-    /// stale, absent or unreadable (the eyes not running): not known.
+    /// Whether the eyes have a near face, or `None` while `eyes/near` is
+    /// unsaid or run out (the eyes not running, the camera shut): not known.
     near: Option<bool>,
     /// Since when someone has been there without a break.
     there_since: Option<u64>,
@@ -168,23 +161,20 @@ pub fn familiar_in(message: Option<Message>, now_us: u64) -> Option<FamiliarLeve
 }
 
 impl Presence {
+    /// On the bus the environment names: none without one.
     pub fn from_environment() -> Option<Self> {
-        let path = std::env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
-        let path = PathBuf::from(path);
-        if !path.is_absolute() {
-            return None;
-        }
+        let eyes = Bus::from_environment().ok()?;
         Some(Self {
             // How familiar the person at the lamp is, where Mood says it
-            // (#1670); without a bus, nothing changes.
+            // (#1670), from the same bus.
             mood: Bus::from_environment().ok(),
-            ..Self::new(Some(path))
+            ..Self::new(Some(eyes))
         })
     }
 
-    fn new(path: Option<PathBuf>) -> Self {
+    fn new(eyes: Option<Bus>) -> Self {
         Self {
-            path,
+            eyes,
             read_us: 0,
             near: None,
             there_since: None,
@@ -200,8 +190,8 @@ impl Presence {
         self.familiar
     }
 
-    /// Whether the eyes have a near face now, from their file; `None` while
-    /// it is stale, absent or unreadable.
+    /// Whether the eyes have a near face now, from `eyes/near`; `None` while
+    /// it is unsaid or run out.
     fn near_now(&mut self, now_us: u64) -> Option<bool> {
         if now_us.saturating_sub(self.read_us) < READ_EVERY_US {
             return self.near;
@@ -210,20 +200,9 @@ impl Presence {
         if let Some(bus) = self.mood.as_ref() {
             self.familiar = familiar_in(bus.latest(MoodState::TOPIC).ok().flatten(), now_us);
         }
-        self.near = self.path.as_ref().and_then(|path| {
-            let fresh = std::fs::metadata(path)
-                .and_then(|about| about.modified())
-                .ok()
-                .and_then(|at| SystemTime::now().duration_since(at).ok())
-                .is_some_and(|age| age < FRESH);
-            if !fresh {
-                return None;
-            }
-            std::fs::read_to_string(path)
-                .ok()
-                .and_then(|text| text.trim().parse::<f32>().ok())
-                .filter(|size| size.is_finite())
-                .map(|size| size >= NEAR)
+        self.near = self.eyes.as_ref().and_then(|bus| {
+            let said = bus.latest(lamp_msgs::EyesNear::TOPIC).ok().flatten();
+            lamp_msgs::EyesNear::size_in(said.as_ref()).map(|size| size >= NEAR)
         });
         self.near
     }
@@ -277,6 +256,7 @@ impl Presence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{path::PathBuf, time::Duration};
 
     const S: u64 = 1_000_000;
 
@@ -504,41 +484,36 @@ mod tests {
         }
     }
 
+    /// #10152: `eyes/near` (once the eyes' file): a near face counts, read at most
+    /// four times a second; a far one doesn't; unsaid is not known.
     #[test]
-    fn the_eyes_file_counts_only_fresh_and_only_for_a_near_face() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-voice-arrival-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("present");
-        let mut arrival = Presence::new(Some(path.clone()));
-        assert_eq!(arrival.near_now(S), None, "no file: not known");
-        std::fs::write(&path, "0.21\n").unwrap();
+    fn the_eyes_near_face_counts_only_when_said_and_near() {
+        let (bus, root) = bus("near");
+        let mut out = bus
+            .publisher_declared(
+                lamp_msgs::EyesNear::TOPIC,
+                &lamp_msgs::EyesNear::declaration(),
+                "eyes",
+            )
+            .unwrap();
+        let mut say = |size: f32| {
+            out.publish_json(1, &lamp_msgs::EyesNear { size }).unwrap();
+        };
+        let mut arrival = Presence::new(Some(Bus::new(&root).unwrap()));
+        assert_eq!(arrival.near_now(S), None, "nothing said: not known");
+        say(0.21);
         assert_eq!(
             arrival.near_now(S + 1),
             None,
             "read at most four times a second"
         );
         assert_eq!(arrival.near_now(2 * S), Some(true));
-        std::fs::write(&path, "0.09\n").unwrap();
+        say(0.09);
         assert_eq!(
             arrival.near_now(3 * S),
             Some(false),
             "a face across the room"
         );
-        std::fs::write(&path, "not a number").unwrap();
-        assert_eq!(arrival.near_now(4 * S), None);
-        std::fs::write(&path, "0.30").unwrap();
-        let old = SystemTime::now() - Duration::from_secs(5);
-        std::fs::File::options()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
-        assert_eq!(arrival.near_now(5 * S), None, "the eyes stopped writing");
-        std::fs::remove_dir_all(&directory).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

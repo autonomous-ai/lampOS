@@ -592,7 +592,6 @@ Environment=LAMP_SERVICE_REDO=on
 Environment=LAMP_SERVICE_READ_IDS_KEPT=on
 Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
 Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
-Environment=LAMP_EYES_PRESENCE_FILE=/run/lampos-eyes/present
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
 # LAMP_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=LAMP_PHOTO_FACES=on
