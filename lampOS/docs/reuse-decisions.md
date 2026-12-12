@@ -1,5 +1,25 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Evaluation timer request observation (#10173, 2026-12-13)
+
+Reuse Schedule's typed requests, bounded IPC client, retained request IDs,
+store identity and monotonic revision. The V1 schedule behavior remains the
+user-facing baseline described in `schedule.md`; this helper observes the
+Rust store and implements no new timer policy. The existing evaluation
+receipt helper retains unresolved Actions calls as incomplete because their
+local operation key never reaches Schedule. The PM approved a direct guarded
+Schedule fixture for scene D (#9697 comment 7659692379); #10421 compares it
+with the real Actions room-timer path, using identical injected clocks.
+
+The standalone Rust `recovery_timer` example makes a bounded, consistent
+snapshot and returns only a numeric candidate, absent observation or
+incomplete code. It uses retained keys rather than a timer label, nearby
+identifier or latest mutation receipt to associate an active item with the
+recorded intent. It sends no mutation request. A later worker must own durable intent,
+creator closure and fresh guarded cancellation; no new Python runtime or
+product protocol is introduced. Reuse the existing engine and SQLite store
+in host controls; device latency and complete recovery remain unmeasured.
+
 ## Keep the newest admitted turn separately from memory excerpts (#9695, 2026-12-08)
 
 Inspected V1 at `4a878bb80b`: `hal/realtime/context_manager/base.py` selects
