@@ -10749,7 +10749,8 @@ fn the_product_voice_unit_turns_told_dates_on() {
 
 /// `LAMP_KEEP_DATES` is on in the product (#10033): set `=on` exactly once
 /// in the voice's unit, which writes the dates, and in lamp-memory's, whose
-/// name rank reads past them; named by no other product unit.
+/// name rank, forgets and correction pull read past them; named by no
+/// other product unit.
 #[test]
 fn the_product_voice_and_memory_units_turn_keep_dates_on() {
     let switch = "LAMP_KEEP_DATES";

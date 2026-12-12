@@ -3085,9 +3085,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (with `LAMP_KEEP_DATES` in its own unit), the name rank
     (`search::names_in`), a forget of exchanges about a thing
     (`exchanges_forget`), the forget walk's words and copies
-    (`selective_rows`, `walk_words`, `forget_in`), forget everything's room
+    (`selective_rows`, `walk_words`), forget everything's room
     walk (`room_from_citing`), the correction pull and `newer_first`
-    (`person_lines`) and the nightly settle's similar items (`similar`)
+    (`person_lines`) and the query of the nightly settle's similar items
+    (`similar`; the stored side is matched as stored)
     read past it: "(Thu 10 Dec)" folds to
     "thu" and "(thứ Ba …)" to "ba", and a forget about Thu, May or Ba
     never takes a dated keep by them. A forget's copies are found from the
@@ -3095,16 +3096,20 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     unlinked "I have the dentist tomorrow" goes with it. `once` keeps the
     date. Known limit: the nightly tidy's restatement check
     (`tidy::restates`) compares the stored words, date included, so an
-    observation that says a dated keep again may be kept beside it; a
-    recall's source linking (`found_words`, `DaysContext::says`) reads the
-    stored words, so a reply naming the date may link the dated keep as a
-    source too. Off, every matcher reads the text byte for byte as before.
+    observation that says a dated keep again may be kept beside it; the
+    said-back keep check (`recall_found_words`) reads a found keep's
+    stored words, so a reply naming a number of its date ("12") is backed
+    by it. The said-again check (C81, `heard_agrees`) and recall's source
+    linking (`found_words`, a keep's `says`, `note_words`) read past the
+    date. Off, every matcher reads the text byte for byte as before.
     Tests: `remember::tests::a_written_date_makes_no_false_name_or_root_match`
     and `a_forget_about_a_name_takes_no_keep_by_its_written_date` (on and
     off), `search::date_tests`,
     `days::origin_walk::a_forget_about_thu_takes_no_line_by_its_written_date`,
     `days::origin_walk::the_forget_walks_read_past_a_written_date`,
     `days::origin_walk::a_written_date_links_no_correction`,
+    `days::tests::a_written_date_pulls_no_correction`,
+    `nightly::tests::settle_asks_no_similar_item_by_a_written_date`,
     `dates::tests::without_dates_takes_out_every_date_put_in`,
     `lamp_local_time` `without_dates_takes_out_only_a_written_day`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for

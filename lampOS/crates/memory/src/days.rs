@@ -373,9 +373,10 @@ pub struct Days {
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
     rank_match_first: bool,
     /// `LAMP_KEEP_DATES` (#10033): the voice writes a keep's date after its
-    /// relative day word, which the name rank, the forgets and walks and the
-    /// correction pull read past (`lamp_local_time::without_dates`). Off
-    /// unless [`Self::enable_keep_dates`].
+    /// relative day word, which the name rank, the forgets and walks, the
+    /// correction pull and settle's similar query read past
+    /// (`lamp_local_time::without_dates`). Off unless
+    /// [`Self::enable_keep_dates`].
     pub(crate) keep_dates: bool,
     /// [`RECALL_FUSED_ENVIRONMENT`]: off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
@@ -672,7 +673,8 @@ impl Days {
 
     /// Switches `LAMP_KEEP_DATES` on (#10033): a date the voice wrote in a
     /// line names nobody in the fused recall's name rank, takes no row in a
-    /// forget or its walks, and links no correction.
+    /// forget or its walks, links no correction, and asks settle no similar
+    /// item.
     pub fn enable_keep_dates(&mut self) {
         self.keep_dates = true;
     }
@@ -5498,6 +5500,59 @@ mod tests {
         );
         assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
         assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
+    }
+
+    /// With `LAMP_KEEP_DATES`, the correction pull reads a kept thing past
+    /// the date the voice wrote ([`person_lines`]): "Thật ra thứ bảy tôi đi
+    /// đá bóng" is no change of "Họp nhóm ngày mai (thứ Sáu 11/12)" by
+    /// "thứ". Off, it is pulled, as before (#10033).
+    #[test]
+    fn a_written_date_pulls_no_correction() {
+        let now = 1_791_892_800_000;
+        for keep_dates in [true, false] {
+            let dir = std::env::temp_dir().join(format!(
+                "lamp-days-dated-pull-{keep_dates}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            let mut store = Days::open(options, now).unwrap();
+            store.enable_correction_pull();
+            if keep_dates {
+                store.enable_keep_dates();
+            }
+            let person = Person::new("mai").unwrap();
+            store
+                .remember(
+                    &person,
+                    now - 2 * DAY_MS,
+                    "Họp nhóm ngày mai (thứ Sáu 11/12)",
+                )
+                .unwrap();
+            store
+                .append(
+                    &person,
+                    now - DAY_MS,
+                    "Thật ra thứ bảy tôi đi đá bóng",
+                    "Vui nhé.",
+                    &[],
+                )
+                .unwrap();
+            let ask = Ask {
+                query: Some("họp nhóm"),
+                day: None,
+                limit: 8,
+                max_bytes: 4096,
+            };
+            let found = store.search(&person, &ask, false).unwrap().len();
+            assert_eq!(found, if keep_dates { 1 } else { 2 }, "{keep_dates}");
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     /// `LAMP_MEMORY_CORRECTION_PULL`: the question matches the old plan,

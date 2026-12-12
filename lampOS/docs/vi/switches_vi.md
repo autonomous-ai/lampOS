@@ -1106,7 +1106,7 @@ theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candid
 "đã hỏi" của một việc theo dõi (`take_follow_up`), kiểm tra "đã kể" của journal, và
 `search::names_in`, `exchanges_forget`, lần đi quên và bản sao (`selective_rows`,
 `walk_words`), lần quên tất cả trong phòng (`room_from_citing`), kéo lời sửa và
-`newer_first` (`person_lines`), các mục tương tự của lần dọn đêm (`similar`) của
+`newer_first` (`person_lines`), câu truy vấn các mục tương tự của lần dọn đêm (`similar`) của
 lamp-memory đọc bỏ qua nó (`dates::matched`, `lamp_local_time::without_dates`), nên "the
 sun", "my friend", hay Thu, May, Ba được hỏi hoặc được quên không khớp vì nó.
 `names_day` chỉ đọc ngày viết theo tiếng Anh. Giới hạn đã biết: không có quy tắc
@@ -1114,6 +1114,7 @@ tương ứng cho tiếng Việt (câu hỏi "thứ sáu" dựa vào tìm kiếm
 "march" dùng như động từ khớp gốc với ngày "(… Mar)"; kiểm tra nói lại của
 lần dọn hằng đêm (`tidy::restates`) so cả ngày, nên một quan sát nói lại điều đã
 giữ có ngày có thể được giữ bên cạnh nó. Lần quên tìm bản sao từ văn bản đã bỏ
-ngày, như khi tắt; liên kết nguồn của lần truy xuất đọc chữ đã lưu. Tắt thì
+ngày, như khi tắt; kiểm tra nói lại (C81) và liên kết nguồn đọc bỏ qua ngày, còn
+kiểm tra điều đã giữ được nói lại đọc chữ đã lưu của nó. Tắt thì
 từng byte như trước.
 

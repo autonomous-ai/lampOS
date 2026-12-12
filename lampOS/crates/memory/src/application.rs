@@ -308,7 +308,8 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             log("rank_match_first=on");
         }
         // #10033: the voice's written dates (LAMP_KEEP_DATES) name nobody, take
-        // no row in a forget and link no correction; off unless exactly `on`.
+        // no row in a forget, link no correction and ask settle no similar
+        // item; off unless exactly `on`.
         if std::env::var("LAMP_KEEP_DATES").as_deref() == Ok("on") {
             store.enable_keep_dates();
             log("keep_dates=on");

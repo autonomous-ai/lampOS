@@ -3987,6 +3987,15 @@ pub const OBSERVE_KEPT: &str = " \"kept\" is what this person already keeps, eac
 /// memory.
 const PROPOSED_REPLACES: &str = "proposed_replaces";
 
+/// Whether the line heard with a said-again keep names no number, or only
+/// the kept thing's (C81): with `LAMP_KEEP_DATES`, the kept text read past
+/// the date it put in ([`dates::matched`]), so "Dentist at 3 tomorrow" said
+/// again agrees with "Dentist at 3 tomorrow (Fri 11 Dec)".
+fn heard_agrees(heard: Option<&str>, text: &str) -> bool {
+    heard
+        .is_none_or(|heard| numbers(heard).is_empty() || same_numbers(heard, &dates::matched(text)))
+}
+
 /// Whether `said` and `kept` name the same numbers, in order
 /// ([`numbers`]). A fact check for `again` (C81, Twelve's P2 on #8023),
 /// not a word list: a kept thing with no number and a line with none agree.
@@ -8971,7 +8980,7 @@ fn take_follow_up(
     context.shown_as(Some(person), id, text);
     let said = context.include(Some(person), &[id]);
     if linking {
-        context.says(Some(person), id, content_words(text));
+        context.says(Some(person), id, content_words(&dates::matched(text)));
     }
     // Held for the lamp to ask when given until asked, and a dated one on
     // its last offer too, which the memory records as given (no
@@ -16036,8 +16045,7 @@ impl DaysClient {
             // thing's numbers, and the line heard must name none other: a
             // bare "Yes." to the lamp's ask names none.
             let sent = request["text"].as_str().unwrap_or_default();
-            let heard_agrees =
-                heard.is_none_or(|heard| numbers(&heard).is_empty() || same_numbers(&heard, &text));
+            let heard_agrees = heard_agrees(heard.as_deref(), &text);
             if same_numbers(sent, &text) && heard_agrees {
                 eprintln!("lamp-voice provider: remember: said again, kept id {old} (C81)");
                 request["text"] = json!(text);
@@ -16636,12 +16644,16 @@ impl DaysClient {
             // A kept thing's words, switch or not: a room line that carries
             // them cites it ([`keeper_cited`]).
             if !linking && call.name == REMEMBER {
-                let says = request_text.as_deref().map(content_words);
+                let says = request_text
+                    .as_deref()
+                    .map(|text| content_words(&dates::matched(text)));
                 context.says(whose.as_deref(), id, says.unwrap_or_default());
             }
             if linking {
                 let says = match call.name.as_str() {
-                    REMEMBER => request_text.as_deref().map(content_words),
+                    REMEMBER => request_text
+                        .as_deref()
+                        .map(|text| content_words(&dates::matched(text))),
                     _ => told["found"].get(at).map(found_words),
                 };
                 context.says(whose.as_deref(), id, says.unwrap_or_default());
@@ -18935,7 +18947,12 @@ fn note_words(snapshot: &Value) -> Vec<(u64, Vec<String>)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|fact| Some((fact["id"].as_u64()?, content_words(fact["text"].as_str()?))))
+        .filter_map(|fact| {
+            Some((
+                fact["id"].as_u64()?,
+                content_words(&dates::matched(fact["text"].as_str()?)),
+            ))
+        })
         .collect()
 }
 
@@ -18977,6 +18994,8 @@ fn found_words(item: &Value) -> Vec<String> {
         Some(
             if matches!(*field, "heard" | "you_said") && dates::told_on() {
                 dates::undated(text)
+            } else if *field == "asked_to_remember" {
+                dates::matched(text)
             } else {
                 std::borrow::Cow::Borrowed(text)
             },
@@ -21814,6 +21833,32 @@ mod tests {
                 on,
                 "{on}"
             );
+            // C81: the line heard said again agrees with the dated keep.
+            assert_eq!(
+                heard_agrees(
+                    Some("Dentist at 3 tomorrow, remember"),
+                    "Dentist at 3 tomorrow (Fri 11 Dec)"
+                ),
+                on,
+                "{on}"
+            );
+            // The journal's "already told as a kept thing" check: the
+            // exchange a dated keep was kept from is not told again.
+            let answer = json!({"ok":true,"entries":[
+                {"id":1,"kind":"exchange","at_unix_ms":NOW - 86_400_000,"heard":"My dentist is tomorrow at nine","said":"Got it."}
+            ]});
+            let told = journal_told(
+                &answer,
+                "when is my dentist",
+                Some("p-1"),
+                local_day(NOW, None),
+                None,
+                &[],
+                &["My dentist is tomorrow at nine (Fri 11 Dec)".to_owned()],
+                HITS_JOURNAL,
+                false,
+            );
+            assert_eq!(told.is_none(), on, "{on}");
             // A follow-up's words for "asked" carry no date either.
             let mut context = DaysContext::default();
             let follow_up = FollowUp {

@@ -2709,6 +2709,33 @@ mod tests {
             .unwrap()
     }
 
+    /// With `LAMP_KEEP_DATES`, settle's similar query for a dated keep reads
+    /// past the date the voice wrote: "Dentist tomorrow (Sat 12 Dec)" asks
+    /// no "sat", so "Bo sat down to talk" is not its similar item. Off, it
+    /// is, as before (#10033). The stored side is matched as it is.
+    #[test]
+    fn settle_asks_no_similar_item_by_a_written_date() {
+        for keep_dates in [true, false] {
+            let mut s = Scratch::new(&format!("settle-dated-{keep_dates}"));
+            if keep_dates {
+                s.1.enable_keep_dates();
+            }
+            let mai = Person::new(MAI).unwrap();
+            let bo =
+                s.1.remember(&mai, NOW - 2 * DAY_MS, "Bo sat down to talk")
+                    .unwrap();
+            s.1.remember(&mai, NOW - DAY_MS, "Dentist tomorrow (Sat 12 Dec)")
+                .unwrap();
+            let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+            let similar = input["input"]["similar"].as_array().unwrap();
+            assert_eq!(
+                similar.iter().any(|item| item["id"] == bo),
+                !keep_dates,
+                "{keep_dates}: {input}"
+            );
+        }
+    }
+
     #[test]
     fn settle_updates_a_similar_kept_thing_and_recall_finds_only_the_new_one() {
         let mut s = Scratch::new("settle-update");
