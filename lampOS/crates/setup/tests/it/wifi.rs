@@ -655,3 +655,145 @@ fn p3_6_a_command_whose_child_keeps_its_output_open_is_not_waited_on() {
 fn p3_6_the_hotspot_script_has_room_for_two_slow_hostapd_restarts() {
     assert!(lamp_setup::wifi::HOTSPOT_TIMEOUT >= std::time::Duration::from_secs(2 * 90 + 30));
 }
+
+/// A folder of its own for one test, short enough for a socket's path.
+fn wpa_place(tag: &str) -> std::path::PathBuf {
+    let dir = std::path::PathBuf::from(format!("/tmp/lsq-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// lamp-setup's own socket to wpa_supplicant is bound in a folder of its own,
+/// never the shared `/tmp`: the folder is made 0700, refused when it is a link
+/// or open to others, and a name already there (a file, or a link to a socket
+/// elsewhere) is refused, never removed, followed or reused.
+#[test]
+fn the_wpa_client_socket_is_in_a_folder_of_its_own_and_never_reused() {
+    use lamp_setup::wifi::client_socket;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let base = wpa_place("client");
+    // Made when it isn't there, 0700.
+    let dir = base.join("wpa");
+    let (socket, path) = client_socket(&dir).unwrap();
+    assert_eq!(path.parent(), Some(dir.as_path()));
+    assert_eq!(
+        std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    drop(socket);
+    std::fs::remove_file(&path).unwrap();
+    // Open to others: refused.
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(client_socket(&dir).is_err());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // A link in the folder's place: refused, nothing made where it points.
+    let away = base.join("away");
+    std::fs::create_dir(&away).unwrap();
+    std::fs::set_permissions(&away, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let linked = base.join("linked");
+    symlink(&away, &linked).unwrap();
+    assert!(client_socket(&linked).is_err());
+    assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0);
+    // Every name the next calls could take already there: a file and a link to a listening
+    // socket outside. Each is refused, and neither is removed, followed or reused.
+    let outside = away.join("listening.sock");
+    let listening = std::os::unix::net::UnixDatagram::bind(&outside).unwrap();
+    listening.set_nonblocking(true).unwrap();
+    let mut planted = Vec::new();
+    for _ in 0..2 {
+        // Take a name, note it, give it back, then plant something there for the next try.
+        let (taken, name) = client_socket(&dir).unwrap();
+        drop(taken);
+        std::fs::remove_file(&name).unwrap();
+        planted.push(name);
+    }
+    // The counter moves on, so plant at the next names it will try.
+    let next = |offset: usize| {
+        let last = planted
+            .last()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let (pid, count) = last.trim_end_matches(".sock").split_once('-').unwrap();
+        dir.join(format!(
+            "{pid}-{}.sock",
+            count.parse::<usize>().unwrap() + offset
+        ))
+    };
+    std::fs::write(next(1), b"not a socket").unwrap();
+    symlink(&outside, next(2)).unwrap();
+    assert!(client_socket(&dir).is_err());
+    assert!(client_socket(&dir).is_err());
+    assert_eq!(std::fs::read(next(1)).unwrap(), b"not a socket");
+    assert!(
+        std::fs::symlink_metadata(next(2))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    let mut buffer = [0u8; 16];
+    assert!(listening.recv(&mut buffer).is_err());
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
+/// `status`, `reconfigure` and `hold` reach wpa_supplicant over its control
+/// socket with lamp-setup's own client socket, in its own folder, removed
+/// after each exchange: no `wpa_cli`, nothing in the shared `/tmp`.
+#[test]
+fn wpa_supplicant_is_asked_from_lamp_setups_own_folder() {
+    use std::os::unix::net::UnixDatagram;
+    let base = wpa_place("ask");
+    let control_dir = base.join("control");
+    std::fs::create_dir(&control_dir).unwrap();
+    let server = UnixDatagram::bind(control_dir.join("wlan9")).unwrap();
+    let mut host = lamp_setup::wifi::ImageHost::new();
+    host.interface = "wlan9".into();
+    host.control_dir = control_dir.clone();
+    host.client_dir = base.join("wpa");
+    let serving = std::thread::spawn(move || {
+        let mut heard = Vec::new();
+        let mut buffer = [0u8; 4096];
+        for _ in 0..6 {
+            let (read, from) = server.recv_from(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            let path = from.as_pathname().unwrap().to_path_buf();
+            let reply = match request.as_str() {
+                "RECONFIGURE" => "OK\n".to_owned(),
+                "ADD_NETWORK" => "0\n".to_owned(),
+                _ => "OK\n".to_owned(),
+            };
+            server.send_to(reply.as_bytes(), &path).unwrap();
+            heard.push((request, path));
+        }
+        heard
+    });
+    host.reconfigure().unwrap();
+    host.hold(&[
+        ("ssid".to_owned(), "\"Home\"".to_owned()),
+        ("psk".to_owned(), "\"secret\"".to_owned()),
+    ])
+    .unwrap();
+    let heard = serving.join().unwrap();
+    let requests: Vec<&str> = heard.iter().map(|(request, _)| request.as_str()).collect();
+    assert_eq!(
+        requests,
+        [
+            "RECONFIGURE",
+            "REMOVE_NETWORK all",
+            "ADD_NETWORK",
+            "SET_NETWORK 0 ssid \"Home\"",
+            "SET_NETWORK 0 psk \"secret\"",
+            "SELECT_NETWORK 0"
+        ]
+    );
+    for (_, from) in &heard {
+        assert_eq!(from.parent(), Some(base.join("wpa").as_path()));
+    }
+    // Each exchange's socket is gone after it.
+    assert_eq!(std::fs::read_dir(base.join("wpa")).unwrap().count(), 0);
+    std::fs::remove_dir_all(&base).unwrap();
+}

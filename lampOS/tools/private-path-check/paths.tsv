@@ -85,6 +85,7 @@
 /run/lampos-setup-recover/told	own	one program's own
 /run/lampos-setup-wifi	own	a folder
 /run/lampos-setup-wifi/wifi.sock	keep	a root helper's socket (Wi-Fi setup)
+/run/lampos-setup-wpa	own	lamp-setup's own folder for its sockets to wpa_supplicant, used by no other program (ruled c7651971163)
 /run/lampos-skill-start	own	a folder
 /run/lampos-skill-start/start.sock	move	tasks
 /run/lampos-skills	own	a folder
