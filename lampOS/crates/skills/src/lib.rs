@@ -698,22 +698,30 @@ fn hears_more_with(kept: &BTreeSet<String>, desk: bool, skill: &Skill) -> bool {
     kept.contains(&skill.name) || (desk && desk_covers(skill))
 }
 
+/// The most a names file ([`read_names`]) is read to: far more than every
+/// skill's name, one a line.
+pub const NAMES_MOST: u64 = 256 * 1024;
+
 /// The names kept in `file` ([`OFF_FILE`], [`ON_FILE`], [`CAMERA_FILE`],
 /// [`SEEN_MORE_FILE`] or [`CARRIED_FILE`]),
 /// one a line; a line that is not a skill's name is passed over, and no
 /// file is none. The one reader of each, for the running program and the
 /// manage helper.
-/// Never read through a link (`O_NOFOLLOW`: one is refused).
+/// Read through its folder's handle as a regular file only: never through a
+/// link, never waiting on what is there, and at most [`NAMES_MOST`] bytes
+/// (`lamp_bus::files`); anything else is an error.
 pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
     let read = || -> std::io::Result<String> {
-        let mut text = String::new();
-        fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(file)?
-            .read_to_string(&mut text)?;
-        Ok(text)
+        let invalid =
+            |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_owned());
+        let name = file.file_name().ok_or_else(|| invalid("no file name"))?;
+        let folder = lamp_bus::files::dir(file.parent().unwrap_or(Path::new(".")))?;
+        let bytes = lamp_bus::files::read_regular_at(&folder, name, NAMES_MOST)?
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+        if bytes.len() as u64 > NAMES_MOST {
+            return Err(invalid("over its bound"));
+        }
+        String::from_utf8(bytes).map_err(|_| invalid("not UTF-8"))
     };
     match read() {
         Ok(text) => Ok(text
@@ -13583,6 +13591,61 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A names file is read as a regular file within its bound: no file is
+    /// none, and a link, a FIFO (at once) and one over the bound are each an
+    /// error, with no name read.
+    #[test]
+    fn names_are_read_only_from_a_regular_file_within_its_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(OFF_FILE);
+        assert!(read_names(&file).unwrap().is_empty());
+        assert!(
+            read_names(&dir.path().join("gone").join(OFF_FILE))
+                .unwrap()
+                .is_empty()
+        );
+        fs::write(
+            &file,
+            "weather
+not a name!
+",
+        )
+        .unwrap();
+        assert_eq!(
+            read_names(&file).unwrap(),
+            BTreeSet::from(["weather".to_owned()])
+        );
+        fs::remove_file(&file).unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        fs::write(
+            &elsewhere, "weather
+",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+        assert!(read_names(&file).is_err());
+        fs::remove_file(&file).unwrap();
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&file)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let began = std::time::Instant::now();
+        assert!(read_names(&file).is_err());
+        assert!(began.elapsed() < std::time::Duration::from_secs(1));
+        fs::remove_file(&file).unwrap();
+        fs::write(
+            &file,
+            "a
+"
+            .repeat(NAMES_MOST as usize),
+        )
+        .unwrap();
+        assert!(read_names(&file).is_err());
+    }
 
     /// #8475: with `LAMP_TASK_NO_YES` on, the voice's model's call of a
     /// skill whose run hands a task over runs only when the voice says the
