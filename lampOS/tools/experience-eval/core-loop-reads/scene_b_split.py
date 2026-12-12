@@ -12,6 +12,7 @@ WAKE = re.compile(r"^(\d+\.\d+) .*lamp-name: (?:accepted-wake counts-only(?: beg
 B = sys.argv[1]
 tot = collections.defaultdict(collections.Counter)
 byv = collections.defaultdict(collections.Counter)
+byp = collections.defaultdict(collections.Counter)
 held_by = collections.defaultdict(collections.Counter)
 for f in sorted(glob.glob(os.path.join(B, "*-ab-*.json"))):
     if f.endswith(".plays.json"): continue
@@ -25,6 +26,7 @@ for f in sorted(glob.glob(os.path.join(B, "*-ab-*.json"))):
         m = WAKE.match(line)
         if m: wakes.append(float(m[1]) - int(m[2] or m[3] or 0) / 1000)
     questions = {l["i"]: l for l in r.get("lines", []) if l.get("scene") == "B" and l.get("role") == "question"}
+    pauses = {p["i"]: p.get("pause_s") for p in r.get("plays", []) if p.get("scene") == "B" and p.get("role") == "question"}
     for p in r.get("plays", []):
         if p.get("scene") != "B" or p.get("role") != "call": continue
         a, b = p["t0"] + off, p["t1"] + off
@@ -43,9 +45,12 @@ for f in sorted(glob.glob(os.path.join(B, "*-ab-*.json"))):
         voice = q.get("voice") or p.get("voice") or VOICES[(p["i"] + 3) % len(VOICES)]
         tot[arm][kind] += 1
         byv[(arm, voice)][kind] += 1
+        byp[(arm, pauses.get(p["i"]))][kind] += 1
 KINDS = ["answered", "not heard", "heard, held", "heard, other"]
 for arm in sorted(tot):
     print("ARM", arm, "calls", sum(tot[arm].values()), "|", " | ".join(f"{k} {tot[arm][k]}" for k in KINDS))
     if held_by[arm]: print("  held by:", ", ".join(f"{k} {n}" for k, n in held_by[arm].most_common()))
 for (arm, voice), c in sorted(byv.items()):
     print("VOICE", arm, voice, " | ".join(f"{k} {c[k]}" for k in KINDS if c[k]))
+for (arm, pause), c in sorted(byp.items(), key=lambda kv: (kv[0][0], kv[0][1] or 0)):
+    print("PAUSE", arm, pause, " | ".join(f"{k} {c[k]}" for k in KINDS if c[k]))
