@@ -310,16 +310,15 @@ pub fn plan(
     Ok(steps)
 }
 
-/// The file's bytes, never through a link (`O_NOFOLLOW`: a link is ELOOP).
+/// The most a product skill's file, or [`ON`], is read to: the whole
+/// bundle's bound, which no one file of it passes.
+const FILE_MOST: u64 = MOST_BYTES;
+
+/// The file's bytes, as one regular file of at most [`FILE_MOST`]
+/// (`regular_file`): never through a link (a link is ELOOP, as before) and
+/// never waiting on what is there.
 fn read_no_link(path: &Path) -> io::Result<Vec<u8>> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
-    let mut bytes = Vec::new();
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(path)?
-        .read_to_end(&mut bytes)?;
-    Ok(bytes)
+    crate::regular_file::read(path, FILE_MOST)
 }
 
 /// The core skills turned on on this lamp, beside lamp-skills' `off` in its
