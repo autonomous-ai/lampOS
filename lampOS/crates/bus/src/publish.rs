@@ -34,10 +34,7 @@ use serde::Serialize;
 use std::{
     fs,
     io::{self, Write},
-    os::unix::{
-        fs::{FileTypeExt, OpenOptionsExt, PermissionsExt},
-        net::UnixDatagram,
-    },
+    os::unix::net::UnixDatagram,
     path::PathBuf,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -251,6 +248,15 @@ pub struct Publisher {
     subs: PathBuf,
     latest: PathBuf,
     writing: PathBuf,
+    /// The bus's root: every file this publisher writes is reached from it
+    /// through each folder's handle (`files`).
+    root: PathBuf,
+    /// `subs/`, held by its handle once found: each subscriber is sent to,
+    /// tried and removed through it, so a folder put in its place later is
+    /// never gone through. Taken again, and every link dropped, only when a
+    /// fresh look finds another folder there (the bus emptied and made
+    /// again).
+    subs_held: Option<crate::files::Held>,
     directory_mode: u32,
     rescan_every: Duration,
     scanned: Option<Instant>,
@@ -331,6 +337,8 @@ impl Publisher {
             // No topic's directory begins with a dot, and no two publishers
             // have one `boot`.
             writing: directory.join(format!(".latest.{boot}.new")),
+            root: bus.root.clone(),
+            subs_held: None,
             entry: live::entry(&pubs, source, &boot),
             entry_writing: live::writing(&pubs, source, &boot),
             pubs,
@@ -402,6 +410,7 @@ impl Publisher {
             kind => io::Error::new(kind, format!("bus topic {place}: {error}")),
         };
         declare::write(
+            &bus.root,
             &publisher.directory,
             topic,
             declaration,
@@ -487,7 +496,7 @@ impl Publisher {
         let done = match self.refresh(dropped) {
             // The first publisher of the topic.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                crate::make_directory(&self.pubs, self.directory_mode)
+                crate::make_directory(&self.root, &self.pubs, self.directory_mode)
                     .and_then(|()| self.refresh(dropped))
             }
             done => done,
@@ -505,7 +514,7 @@ impl Publisher {
     /// A publisher that never drops keeps an empty entry.
     fn refresh(&self, dropped: u64) -> io::Result<()> {
         if dropped == self.drops_shown {
-            return live::touch(&self.entry);
+            return live::touch(&self.root, &self.entry);
         }
         let mut said = String::new();
         for link in self.links.iter().filter(|link| link.dropped > 0) {
@@ -515,7 +524,12 @@ impl Publisher {
                 link.dropped
             ));
         }
-        live::write(&self.entry, &self.entry_writing, said.as_bytes())
+        live::write(
+            &self.root,
+            &self.entry,
+            &self.entry_writing,
+            said.as_bytes(),
+        )
     }
 
     /// Say each subscriber that dropped since its last line, unless that
@@ -826,22 +840,31 @@ impl Publisher {
     fn scan(&mut self, now: Instant) -> usize {
         self.scanned = Some(now);
         let mut present = Vec::new();
-        match fs::read_dir(&self.subs) {
-            Ok(entries) => {
-                for entry in entries {
-                    let entry = match entry {
-                        Ok(entry) => entry,
-                        Err(error) => {
-                            // Half a listing is no reason to forget anyone.
-                            self.trouble.get_or_insert(error);
-                            return 0;
+        // `subs/` through its handle, from the root one folder at a time.
+        match crate::files::Held::open(&self.root, &self.subs) {
+            Ok(found) => {
+                if !self
+                    .subs_held
+                    .as_ref()
+                    .is_some_and(|held| held.same(&found))
+                {
+                    // Another folder: every link was into the one before.
+                    self.links.clear();
+                    self.subs_held = Some(found);
+                }
+                let held = self.subs_held.as_ref().expect("held just above");
+                match held.names() {
+                    Ok(names) => {
+                        for (name, kind) in names {
+                            if name.ends_with(".sock") && kind == rustix::fs::FileType::Socket {
+                                present.push(name);
+                            }
                         }
-                    };
-                    if let Ok(name) = entry.file_name().into_string()
-                        && name.ends_with(".sock")
-                        && entry.file_type().is_ok_and(|kind| kind.is_socket())
-                    {
-                        present.push(name);
+                    }
+                    Err(error) => {
+                        // Half a listing is no reason to forget anyone.
+                        self.trouble.get_or_insert(error);
+                        return 0;
                     }
                 }
             }
@@ -874,8 +897,12 @@ impl Publisher {
         let mut found = 0;
         let mut left_out = 0;
         let mut tried_past = 0;
+        let Some(held) = self.subs_held.as_ref() else {
+            return 0;
+        };
         for name in newcomers {
-            let path = self.subs.join(&name);
+            // Through the folder's handle ([`crate::files::Held::join`]).
+            let path = held.join(&name);
             if self.links.len() == MOST_SUBSCRIBERS {
                 // Past the cap a look tries at most as many again, so a
                 // flood of live sockets costs it a bounded number of tries.
@@ -973,25 +1000,18 @@ impl Publisher {
         match self.replace(datagram) {
             // The first value of a topic nobody has subscribed to.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                crate::make_directory(&self.directory, self.directory_mode)?;
+                crate::make_directory(&self.root, &self.directory, self.directory_mode)?;
                 self.replace(datagram)
             }
             done => done,
         }
     }
 
+    /// The kept value, written to a file made new each time and renamed
+    /// into place, its folder reached through its handle (`files`).
     fn replace(&self, datagram: &[u8]) -> io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(FILE_MODE)
-            .open(&self.writing)?;
-        file.write_all(datagram)?;
-        // The mode asked for, whatever the process's umask took from it.
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
-        drop(file);
-        fs::rename(&self.writing, &self.latest)
+        crate::files::write_new(&self.root, &self.writing, datagram, FILE_MODE)?;
+        crate::files::rename(&self.root, &self.writing, &self.latest)
     }
 }
 
@@ -1001,10 +1021,10 @@ impl Drop for Publisher {
     /// that it is seen to have gone at once and not a lease later.
     fn drop(&mut self) {
         if self.header.kind == wire::Kind::Latest && self.seq > 0 {
-            let _ = fs::remove_file(&self.writing);
+            let _ = crate::files::remove(&self.root, &self.writing);
         }
         if self.listed {
-            let _ = fs::remove_file(&self.entry);
+            let _ = crate::files::remove(&self.root, &self.entry);
         }
     }
 }

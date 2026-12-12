@@ -59,6 +59,9 @@
 //! ```
 mod clock;
 mod declare;
+pub mod files;
+#[cfg(test)]
+mod folder_tests;
 mod live;
 pub mod logging;
 mod name;
@@ -77,10 +80,7 @@ pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, N
 
 use std::{
     env, fs, io,
-    os::unix::{
-        fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
-        net::UnixDatagram,
-    },
+    os::unix::{fs::FileTypeExt, net::UnixDatagram},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -329,7 +329,7 @@ impl Bus {
     /// the lease. Looking removes the entry of one that has not.
     pub fn publishers(&self, topic: &str) -> io::Result<Vec<Source>> {
         name::topic(topic)?;
-        live::list(&self.root.join(topic).join("pubs"), self.lease)
+        live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
     /// What each live publisher of the topic could not give each subscriber
@@ -339,7 +339,7 @@ impl Bus {
     /// publisher next drops. Looking removes the entry of a dead publisher.
     pub fn drops(&self, topic: &str) -> io::Result<Vec<Drops>> {
         name::topic(topic)?;
-        live::drops(&self.root.join(topic).join("pubs"), self.lease)
+        live::drops(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
     /// The topic's subscribers, by socket, and whether each has a process
@@ -427,7 +427,8 @@ fn listeners(subs: &Path) -> Vec<Listener> {
 
 /// Create `path` and whatever is missing above it, each with `mode`, and
 /// with its parent's set-group-ID bit if the parent has one. A directory
-/// that is already there is left as it is.
+/// that is already there is left as it is. Each is made, and reached,
+/// through its parent's handle below the bus `root` (`files`).
 ///
 /// The bit is how programs of different users share a bus: the root is made
 /// with it and a group they are all in, and Linux then gives everything
@@ -435,31 +436,9 @@ fn listeners(subs: &Path) -> Vec<Listener> {
 /// the bit off again: on lamp-4ace on 2026-10-13, the first time two users
 /// used one root, a topic made by root could not be entered by the other
 /// user, and a kept value written by root could not be read.
-fn make_directory(path: &Path, mode: u32) -> io::Result<()> {
-    const SET_GROUP_ID: u32 = 0o2000;
-    let create = || match fs::DirBuilder::new().mode(mode).create(path) {
-        // The umask may have taken bits away.
-        Ok(()) => {
-            let shared = path
-                .parent()
-                .and_then(|parent| fs::metadata(parent).ok())
-                .map_or(0, |parent| parent.permissions().mode() & SET_GROUP_ID);
-            fs::set_permissions(path, fs::Permissions::from_mode(mode | shared))
-        }
-        // Another process made it first.
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
-        Err(error) => Err(error),
-    };
-    match create() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => match path.parent() {
-            Some(parent) => {
-                make_directory(parent, mode)?;
-                create()
-            }
-            None => Err(error),
-        },
-        done => done,
-    }
+fn make_directory(root: &Path, path: &Path, mode: u32) -> io::Result<()> {
+    // Each level through its parent's handle, none followed if a link.
+    files::make_folders(root, path, mode)
 }
 
 #[cfg(test)]
@@ -473,21 +452,21 @@ mod directory_tests {
         let mode =
             |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
         // Without the bit on the root: exactly the mode asked for.
-        super::make_directory(&root.join("plain/topic/subs"), 0o770).unwrap();
+        super::make_directory(&root, &root.join("plain/topic/subs"), 0o770).unwrap();
         assert_eq!(mode(&root.join("plain")), 0o770);
         assert_eq!(mode(&root.join("plain/topic/subs")), 0o770);
         // With it: every level below carries it on.
         let shared = root.join("shared");
         std::fs::create_dir(&shared).unwrap();
         std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o2770)).unwrap();
-        super::make_directory(&shared.join("voice/state/pubs"), 0o770).unwrap();
+        super::make_directory(&shared, &shared.join("voice/state/pubs"), 0o770).unwrap();
         for below in ["voice", "voice/state", "voice/state/pubs"] {
             assert_eq!(mode(&shared.join(below)), 0o2770, "{below}");
         }
         // One that is already there is left as it is.
         std::fs::set_permissions(shared.join("voice"), std::fs::Permissions::from_mode(0o750))
             .unwrap();
-        super::make_directory(&shared.join("voice"), 0o770).unwrap();
+        super::make_directory(&shared, &shared.join("voice"), 0o770).unwrap();
         assert_eq!(mode(&shared.join("voice")), 0o750);
         std::fs::remove_dir_all(&root).unwrap();
     }
