@@ -14,6 +14,16 @@ These labels describe the worker's service path. The measuring ledger must also 
 
 Kết quả cho biết yêu cầu nào dùng máy chủ chuyển tiếp và yêu cầu nào dùng tuyến phát âm thanh thông thường. Ghép bản ghi với đúng lần khởi động, tiến trình, mã yêu cầu và khoảng thời gian phát câu hỏi. Nếu bằng chứng thiếu hoặc lẫn hai tuyến, giữ lượt thử trong nhóm đã định và ghi rõ phần chưa xác định. Giờ nghe thấy từ đầu tiên vẫn cần đo trong phòng.
 
+## The Sat 12 Dec run: 17:20–20:20 on lamp-dbda (the PM, #9658 c7640336036 and its change)
+
+The trial runs in today's 17:20–20:20 slot. **The measure, the pair rule, the bank, the order and `onehop_rule.py` are as set below, unchanged.** Only the times, the build and one settings fix differ from Friday's plan:
+- **Times.** Blocks 1–4 begin after the setup, about 17:35. **No play of blocks 1–4 starts after 18:55** (`HARD_STOP`). **Block 5 plays from then to 20:05 at the latest** (`B5_END_BY`). The holder's back timer fires at **20:12**, retrying its gate until **20:20**, so TALK NIGHT 2 has the lamp at 20:30. Friday's lunch rule (nothing from 12:15) doesn't apply in the evening.
+- **The build.** The one-hop stage is #9942 rebased onto lamp-voice `d283ea1723`: `second/9422-one-hop-rebase-1212` at `74017a13d2`, ARM64 run 48910347939, artifact 16589755443, lamp-voice SHA-256 `0019fe61b21fda6adf4893231fa4253feef441dfd29e813dd8281e2e612668f5` (ELF aarch64). Friday's ELF (`09837556`, from `d1cccd3824` of 8 Dec) isn't used: today's product unit no longer sets 56 switches that binary still reads, `LAMP_PERSON_SCOPE_SEEN` among them, so both arms would have run with those features off.
+- **The settings check.** `arm_settings.py` (the holder's `KIT` copy, `07cce85d` → `1a799834`) hashes the voice's per-start `sessions/${INVOCATION_ID}` argument as its folder, so `block_settings.py`'s four-block check passes a fair run and still refuses a real difference (#9658 c7628427709).
+- **The holder's guard** takes the resting test that holds on 19817's per-topic boot ids (#9697 c7623687683).
+
+Thứ Bảy 12/12, 17:20–20:20: cùng cách đo, quy tắc cặp, bộ câu và thứ tự. Khác: giờ (khối 1–4 không bắt đầu sau 18:55, khối 5 đến 20:05, hẹn giờ trả lại 20:12), bản dựng mới trên lamp-voice hôm nay, và phép băm cấu hình bỏ qua thư mục phiên.
+
 ## The frozen bank v2 (Fri 11 Dec run)
 
 The run on Fri 11 Dec uses **bank v2**, rendered once on Mac 2 on 9 Dec and
