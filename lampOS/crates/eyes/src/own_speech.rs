@@ -846,10 +846,12 @@ impl Shared {
     }
 }
 
-/// Where a [`Feed`] changes the spans: its own (a test, the WAV example), or
-/// the detector's behind the lock the looks read them under
-/// ([`Shared`]), taken for each change alone, never across a model call,
-/// so a look waits for no window, a burst's included.
+/// Where a [`Feed`] changes the spans: [`Spans`] itself (a test, the WAV
+/// example, or the detector with both savers off, its lock already held for
+/// the whole block, the model's call too, as before the savers), or, with
+/// either saver on, the detector's behind the lock the looks read them under
+/// ([`Shared`]), taken for each change alone, never across a model call, so
+/// a look waits for no window, a burst's included.
 pub trait SpansAt {
     /// `change` on the spans; `None` if they cannot be had (a poisoned lock).
     fn at<T>(&mut self, change: impl FnOnce(&mut Spans) -> T) -> Option<T>;
@@ -1062,9 +1064,11 @@ impl<P: Probability> Feed<P> {
     }
 
     /// Reads the first `count` whole windows waiting, in order, each into
-    /// the smoother, the spans taken for each push alone (the model runs
-    /// with them free). False if the model failed: then the model starts
-    /// afresh and what was waiting is let go.
+    /// the smoother, the spans taken for each push alone ([`SpansAt`]: with
+    /// either saver on the model runs with them free; with both off the
+    /// detector's lock is held across the block, the model's call too).
+    /// False if the model failed: then the model starts afresh and what was
+    /// waiting is let go.
     fn read_windows(&mut self, count: usize, spans: &mut impl SpansAt) -> bool {
         for _ in 0..count {
             let Some(window_us) = self.ready.pop_front() else {
