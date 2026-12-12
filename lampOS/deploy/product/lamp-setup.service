@@ -13,6 +13,9 @@ ConditionPathExists=/etc/lampOS/setup/reset-plan.json
 After=local-fs.target
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # The first update after setup (#6284, docs/setup.md "The first update after setup"): the first-update file written
 # just before the marker. With lamp-update's and the voice's.
 Environment=LAMP_FIRST_UPDATE=on
