@@ -14,8 +14,9 @@
 //! other reading ("$2.20" as 220, "$220" as 2.20) is within it, the request
 //! is told that reading. A line that says its unit ("two dollars twenty",
 //! "two hundred twenty") is never changed, nor is a make with no price or
-//! no line heard; a mark written in the line ("$2.20", "2.2") only when, as
-//! written, the watch would tell at once. Every make with the switch on
+//! no line heard, nor one with "2.2" in it; a mark written in the line
+//! ("$2.20", "2.20") only when, as written, the watch would tell at once.
+//! Every spoken make with the switch on
 //! journals whether it was read and, when not, why, by its reason alone.
 //! Off unless the environment says exactly `on`; off, the request is as the
 //! model wrote it.
@@ -125,13 +126,24 @@ pub fn request_at_scale(
     {
         return Err("the line heard says a unit");
     }
-    // A number written with its point or comma ("2.2", "2,20"), or a `$`.
-    let written_heard = heard.contains('$')
-        || heard.as_bytes().windows(3).any(|three| {
-            three[0].is_ascii_digit()
-                && matches!(three[1], b'.' | b',')
-                && three[2].is_ascii_digit()
-        });
+    // How many digits follow each number's point or comma: "2.20" or
+    // "2,20" (2) may be speech to text's "two twenty", as a `$` may; "2.2"
+    // is "two point two" with its "point" dropped, a stated value.
+    let bytes = heard.as_bytes();
+    let after_points: Vec<usize> = (1..bytes.len())
+        .filter(|&at| bytes[at - 1].is_ascii_digit() && matches!(bytes[at], b'.' | b','))
+        .map(|at| {
+            bytes[at + 1..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count()
+        })
+        .filter(|&digits| digits > 0)
+        .collect();
+    if after_points.iter().any(|&digits| digits != 2) {
+        return Err("the line heard has a number written with its point");
+    }
+    let written_heard = heard.contains('$') || !after_points.is_empty();
     let [(at, written)] = dollar_amounts(request)[..] else {
         return Err("the request has no single $ mark");
     };
@@ -478,7 +490,7 @@ mod tests {
         let told = searched("Bitcoin Cash trades at $184.23.");
         for heard in [
             "Tell me if Bitcoin Cash goes over $2.20.",
-            "Tell me if Bitcoin Cash goes over 2.2.",
+            "Tell me if Bitcoin Cash goes over 2.20.",
             "Tell me if Bitcoin Cash goes over 2,20.",
         ] {
             assert_eq!(
@@ -487,6 +499,16 @@ mod tests {
                 "{heard}"
             );
         }
+        // "Two point two" with its "point" dropped is a stated value.
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                ASKED,
+                Some("Tell me if Bitcoin Cash goes over 2.2."),
+                Some(&told)
+            ),
+            Err("the line heard has a number written with its point")
+        );
         // "Under $1.50" at $300 holds as written: never read as $150.
         let told = searched("Bitcoin Cash trades at $300.10.");
         let under = "Tell me if Bitcoin Cash goes under $1.50";
