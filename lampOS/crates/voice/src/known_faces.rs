@@ -4177,19 +4177,12 @@ impl FaceObservation {
         if crate::onboarding::walk_v2::on() {
             return Self::read_required(path);
         }
-        use std::io::Read;
         // Anchor before file I/O so slow reads cannot renew source freshness.
         let now = Instant::now();
         let wall = SystemTime::now();
-        let file = std::fs::File::open(path).ok()?;
-        let modified = file.metadata().ok()?.modified().ok()?;
-        let mut bytes = Vec::new();
-        // The source is a small name file. Refuse oversized/corrupt files.
-        file.take(4097).read_to_end(&mut bytes).ok()?;
-        if bytes.len() > 4096 {
-            return None;
-        }
-        let text = String::from_utf8(bytes).ok()?;
+        // The source is a small name file in the eyes' folder: read as one regular file of at most 4096 bytes
+        // (`others_file`); oversized, corrupt or anything but a regular file is no observation.
+        let (text, modified) = crate::others_file::read_text_with_time(path, 4096).ok()??;
         // The name, and the id on the line after it when the eyes keep one
         // (#2176): anything else on that line is no observation.
         let (name, id) = lamp_msgs::known::read_known(&text)?;
@@ -5438,12 +5431,8 @@ impl KnownMark {
         if crate::onboarding::walk_v2::on() {
             return Self::required(FaceObservation::read_required(known).as_ref());
         }
-        use std::io::Read;
-        let words = std::fs::File::open(known).ok().and_then(|file| {
-            let mut bytes = Vec::new();
-            file.take(4097).read_to_end(&mut bytes).ok()?;
-            Some(bytes)
-        });
+        // As one regular file in the eyes' folder (`others_file`), up to the 4097 bytes it always read.
+        let words = crate::others_file::read(known, 4097).ok().flatten();
         let names_written = std::fs::metadata(known.with_file_name("tellable"))
             .and_then(|metadata| metadata.modified())
             .ok();
@@ -5883,15 +5872,13 @@ pub fn known_lately(path: &Path) -> Option<String> {
     if crate::onboarding::walk_v2::on() {
         return known_now(path);
     }
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    // As one regular file in the eyes' folder, of at most 4096 bytes (`others_file`).
+    let (text, modified) = crate::others_file::read_text_with_time(path, 4096).ok()??;
     let age = SystemTime::now().duration_since(modified).ok()?;
     if age > KNOWN_LATELY {
         return None;
     }
-    let text = std::fs::read_to_string(path).ok()?;
-    (text.len() <= 4096)
-        .then(|| lamp_msgs::known::read_known(&text).map(|(name, _)| name.to_owned()))
-        .flatten()
+    lamp_msgs::known::read_known(&text).map(|(name, _)| name.to_owned())
 }
 
 /// [`known_now`] for the eyes the environment names.

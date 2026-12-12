@@ -579,8 +579,10 @@ fn read_names(path: &std::path::Path) -> BTreeSet<String> {
     struct Named {
         name: String,
     }
-    std::fs::read_to_string(path)
+    // As one regular file in the tools' folder, of at most 64 KiB (`others_file`), as the catalog is read.
+    crate::others_file::read_text(path, 65_536)
         .ok()
+        .flatten()
         .and_then(|text| serde_json::from_str::<Catalog>(&text).ok())
         .map(|catalog| catalog.tools.into_iter().map(|tool| tool.name).collect())
         .unwrap_or_default()
