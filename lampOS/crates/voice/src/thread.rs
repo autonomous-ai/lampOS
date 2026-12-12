@@ -2135,6 +2135,25 @@ impl Thread {
         due
     }
 
+    /// How many exchanges of scope `whose` the running summary has not been
+    /// given: with words, not yet summarised, not held and not let go, the
+    /// ones [`Self::summary_rest`] would give with no `until`; none marked.
+    /// For the journal line of a conversation's end with no note yet
+    /// (#10199).
+    pub fn summary_waiting(&self, whose: Option<&str>) -> usize {
+        self.exchanges
+            .iter()
+            .filter(|exchange| {
+                exchange.whose.as_deref() == whose
+                    && !exchange.summarized
+                    && !exchange.held
+                    && !exchange.let_go
+                    && (exchange.lamp.chars().any(char::is_alphanumeric)
+                        || !exchange.person.trim().is_empty())
+            })
+            .count()
+    }
+
     /// A conversation's end (`LAMP_CONVERSATION_SUMMARY`): the exchanges of
     /// scope `whose`, made by `until`, with words, not yet summarised and
     /// not held ([`Self::held_for`]), each marked as given, oldest first; for its talk note.
