@@ -1,10 +1,11 @@
 use super::*;
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
 
-/// A folder of the test's own: short, since a subscriber's socket path
+/// A folder of the test's own, its prefix this file's alone (lamp-update's
+/// `scratch_paths`): short, since a subscriber's socket path
 /// holds 103 bytes at most.
 fn folder(name: &str) -> PathBuf {
-    let root = PathBuf::from(format!("/tmp/{name}-{}", std::process::id()));
+    let root = PathBuf::from(format!("/tmp/ltp-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     root
