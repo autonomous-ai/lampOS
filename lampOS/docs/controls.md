@@ -647,11 +647,18 @@ observed, and never calls a kill request proof of exit. A kernel-blocked child
 may outlive that bound.
 
 Besides `controls.lock` per bus root, the child holds the fixed advisory file
-`/run/lock/lamp-controls-mpr121-<bus>-<address-hex>.lock` before opening I²C.
-The file is mode 0600, regular, single-link and opened without following a
-symlink. It is **never unlinked**; a still-blocked child retains ownership
-even if its parent dies. The service user needs permission to create/open
-this file and access `/dev/i2c-0`. A lock or spawn failure leaves GPIO working
+`lamp-controls-mpr121-<bus>-<address-hex>.lock` before opening I²C. It lives in
+lamp-controls' own runtime folder (`$RUNTIME_DIRECTORY`, `/run/lampos-controls`:
+`RuntimeDirectory=lampos-controls`, lampos's, 0700, kept across a stop so
+`calibrate-touch` takes the same claim), never the world-writable `/run/lock`,
+where any local user could make the name first and keep the strip from
+starting. The folder is checked first (a folder, not a link, writable by no
+group or other, the user's own, or any such folder for root). The file is mode
+0600, regular, single-link and opened without following a symlink. It is
+**never unlinked**; a still-blocked child retains ownership even if its parent
+dies. A claim made by `calibrate-touch` run as root stays root's, and the
+service can't open it until it is removed, as before. The service user needs
+access to `/dev/i2c-0`. A lock or spawn failure leaves GPIO working
 and strip state unavailable. A GPIO open failure on Linux similarly leaves
 the configured strip working. The lock excludes cooperating Controls owners,
 not arbitrary external I²C tools: First must stop the prior reader first.
