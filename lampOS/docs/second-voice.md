@@ -1712,6 +1712,16 @@ order is kept. A written turn is the same from the chat on.
     (the read failed, passed its bound, or the response said `connection:
     close`) or `not yet, the chat goes on without it`; the wait comes before
     the request's own clock starts.
+  - **The chat's warm sends 3 `GET`s at once** (`net::WARM_RACE`, #9658): the
+    first read to its end on a connection that stays (not told `connection:
+    close`) is kept, and the others are dropped with their connections; a
+    closing one is given back only when none stays. With `LAMP_SECOND_CHAT_KEPT=on` the pool keeps one idle
+    connection, so it keeps the fastest. On the relay slowness is per
+    connection, not per address (Backend3, #9658 c7648300163: a normal-route
+    address opened fast on 3 or 7 connects of 20), so one connection opened
+    ahead was often a slow one, and a kept connection stays as it was opened.
+    Speech's and Gemini's warms still send one: speech tells its connections
+    apart by socket, and its pool keeps more than one.
 - **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
   connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the

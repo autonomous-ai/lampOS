@@ -1172,7 +1172,9 @@ impl Rewarm {
             .iter()
             .map(|(name, value)| (*name, value.as_str()))
             .collect();
-        let (status, took, _, ended, keeps) = super::warm_get(
+        // Raced: the pool keeps the first of `WARM_RACE` read whole on a
+        // connection that stays (#9658).
+        let (status, took, _, ended, keeps) = super::warm_get_raced(
             &self.client,
             &self.last_sent,
             after,
@@ -2929,10 +2931,13 @@ data: [DONE]
             before,
             "the final chat opened no connection on its path"
         );
-        assert_eq!(
-            accepted.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "the line's warm, then the rewarm"
+        // The line's warm, then the rewarm: each races up to `WARM_RACE`
+        // connections (#10371), and how many the service accepts before the
+        // first is read whole depends on timing.
+        let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            (2..=2 * super::super::WARM_RACE).contains(&accepted),
+            "the line's warm, then the rewarm: {accepted}"
         );
         server.abort();
     }
