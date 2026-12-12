@@ -86,6 +86,15 @@ impl QuietLine {
         std::mem::take(&mut self.shown_late)
     }
 
+    /// Whether `turn`'s line has shown one of the rule's signs: one the one
+    /// rule could let out with no words (the outage line's test offline,
+    /// #9697 c7650733667). A turn with no line in hand has none.
+    pub(super) fn shown(&self, turn: u64) -> bool {
+        self.line
+            .as_ref()
+            .is_some_and(|line| line.turn == turn && line.shown)
+    }
+
     /// Whether `turn`'s phase is held off `voice/state` now: only with
     /// `simple_call`, only for the person's line in hand, until a sign.
     pub(super) fn holds(
