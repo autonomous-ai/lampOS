@@ -566,6 +566,9 @@ impl Ruler {
             &self.kept.bars,
             self.kept.more,
         ) || (late && ruled.late_calls_now(request, began_us, &self.kept.bars))
+            // A hearing from lamp-name's own bar whose read never came is
+            // kept, as for a line with words (#10175's `unread`).
+            || ruled.start_kept_unread(began_us, Some(&none), &self.kept.bars)
     }
 
     /// The rule on `request`'s line, begun at `began_us`, said in the
@@ -1531,6 +1534,31 @@ mod tests {
         ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 5], 16_500_000);
         ruler.words(7, line);
         ruler
+    }
+
+    /// #10175's `unread` on #10280's path: a line whose words came back
+    /// empty, heard from lamp-name's own bar, whose second read never
+    /// answers, is a call once its wait is over, as a line with words is;
+    /// under that bar it is none.
+    #[tokio::test(start_paused = true)]
+    async fn a_wordless_line_whose_read_never_came_keeps_lamp_names_bar() {
+        for (score, call) in [(0.95, true), (0.85, false)] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = Ruler::unread(Bars::FROZEN);
+            line(&ruler, fake(None, 0, &taken), score, "");
+            assert_eq!(
+                ruler.calls_a_line_of_no_words(7, 10_000_000).await,
+                call,
+                "{score}"
+            );
+            assert_eq!(
+                ruler
+                    .rule(7, 10_000_000)
+                    .is_some_and(|(_, ruling)| ruling.is_ok()),
+                call,
+                "{score}"
+            );
+        }
     }
 
     /// The Reviewer-lead's P2 on #10280: a line whose words came back empty

@@ -1323,6 +1323,38 @@ impl Ruled {
         decide(score, line, self.window_read_back(from, to).as_ref(), bars).is_ok()
     }
 
+    /// Whether the start of the line begun at `began_us`, whose own words
+    /// open with `line`, is kept as a call by [`Path::Unread`] once its
+    /// read's wait is over, changing nothing: a hearing from lamp-name's
+    /// own bar no other path takes, whose read never came ([`unread_keeps`]).
+    /// A read still out then is late: called after the line's wait only.
+    pub fn start_kept_unread(&self, began_us: u64, line: Option<&Opening>, bars: &Bars) -> bool {
+        let (from, to) = Self::window(began_us);
+        let Some(score) = self.steps.best(from, to) else {
+            return false;
+        };
+        if decided_by_the_line(score, line, bars).is_some() {
+            return false;
+        }
+        let read = match self.steps.segment(from, to).and_then(|segment| {
+            self.readings
+                .iter()
+                .find(|(of, _)| *of == segment)
+                .map(|(_, reading)| *reading)
+        }) {
+            Some(Reading::Done(read)) => read,
+            Some(Reading::Sent(..)) => Read::Late,
+            Some(Reading::Waiting) | None => Read::None,
+        };
+        unread_keeps(
+            decide(score, line, read.opening(), bars),
+            score,
+            &read,
+            line,
+            bars,
+        ) == Ok(Path::Unread)
+    }
+
     /// Whether the start of `request`'s line, begun at `began_us`, is a call
     /// by what is in hand now, changing nothing: the ruling
     /// `Ruler::rule` gives the line's start, with the two more steps as
