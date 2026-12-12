@@ -55,7 +55,9 @@ def spans(comments, day):
                     key=lambda t: abs((t - when).total_seconds()))
         u, n = UNTIL.search(body), MINUTES.search(body)
         if u:
-            end, said = at(day, u[1], u[2]), True
+            # The end is on the span's own day (Reviewer 3's P2 on #9784: the run's day made an evening post's
+            # "until 21:00" the next day's 21:00, a 25 h span over the whole next morning).
+            end, said = at(start.date(), u[1], u[2]), True
             if end <= start:
                 end += datetime.timedelta(days=1)
         elif n:
@@ -106,8 +108,10 @@ def report(comments, log_lines, day, lamp):
     else:
         near = []
     lines.append(f"playing: {len(near)} other-lamp PLAYING span(s) from #{ISSUE} over the run ({lamp} itself left out)")
+    def when(t):   # the date too, when it is not the run's day, so a wrong span shows
+        return f"{t:%H:%M}" if t.date() == day else f"{t:%m-%d %H:%M}"
     for name, start, end, said, cid in near:
-        lines.append(f"span {name} {start:%H:%M}-{end:%H:%M}{'' if said else ' (no end said: taken as 60 min)'} c{cid}")
+        lines.append(f"span {name} {when(start)}-{when(end)}{'' if said else ' (no end said: taken as 60 min)'} c{cid}")
     for name, b0, b1 in bs:
         mins = sum(overlap_min(b0, b1, s[1], s[2]) for s in near)
         lamps = sorted({s[0] for s in near if overlap_min(b0, b1, s[1], s[2]) > 0})

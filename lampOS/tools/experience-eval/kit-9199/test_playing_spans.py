@@ -32,6 +32,22 @@ class PlayingSpansTests(unittest.TestCase):
                                            DAY)
         self.assertEqual((f"{start:%d %H:%M}", f"{end:%d %H:%M}"), ("13 00:05", "13 01:00"))
 
+    def test_an_evening_posts_until_ends_that_evening_not_on_the_runs_day(self):
+        # Reviewer 3's P2 on #9784: posts on 12 Dec 20:00 (GMT+7), a run on 13 Dec 08:00-08:40.
+        log = ["08:00:00 block A1: run.py", "08:20:00 block B1: run.py", "08:40:00 ab_report rc 0"]
+        for body in ("PLAYING on lamp-9adf 20:00: talk (until about 21:00)", "PLAYING on lamp-9adf 20:00: x. Hard end 21:00",
+                     "PLAYING on lamp-9adf 20:00 (~60 min)"):
+            (_, start, end, _, _), = ps.spans([post(1, "2026-12-12T13:00:00Z", body)], DAY)
+            self.assertEqual((f"{start:%d %H:%M}", f"{end:%d %H:%M}"), ("12 20:00", "12 21:00"), body)
+            lines = ps.report([post(1, "2026-12-12T13:00:00Z", body)], log, DAY, "lamp-dbda")
+            self.assertEqual(lines[0], "playing: 0 other-lamp PLAYING span(s) from #8309 over the run (lamp-dbda itself left out)")
+            self.assertIn("block A1 08:00:00-08:20:00: another lamp playing 0.0 min", lines)
+
+    def test_a_span_not_on_the_runs_day_shows_its_date(self):
+        log = ["00:10:00 block A1: run.py", "00:50:00 ab_report rc 0"]
+        lines = ps.report([post(1, "2026-12-12T16:30:00Z", "PLAYING on lamp-9adf 23:30 (~60 min)")], log, DAY, "lamp-dbda")
+        self.assertIn("span lamp-9adf 12-12 23:30-00:30 c1", lines)
+
     def test_blocks_overlap_and_the_lamp_itself_is_left_out(self):
         log = ["11:58:00 lock taken", "12:00:00 block A1: run.py --label ab-A1", "12:40:00 block B1: run.py --label ab-B1",
                "13:20:00 ab_report rc 0"]
