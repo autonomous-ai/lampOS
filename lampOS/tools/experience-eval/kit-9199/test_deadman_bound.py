@@ -28,7 +28,10 @@ import fcntl, hashlib, os, pathlib, signal, subprocess, sys, time
 name = pathlib.Path(sys.argv[0]).name
 a = sys.argv[1:]
 w = pathlib.Path(os.environ['WORLD'])
-if name == 'timeout':
+if name == 'sudo':
+    assert a[0] == '-n'
+    os.execvp(a[1], a[1:])
+elif name == 'timeout':
     assert a[0] == '-k', a
     duration = float(a[2].rstrip('s'))
     if duration == 120 and os.environ.get('FAST_TIMEOUT'):
@@ -101,10 +104,13 @@ class Deadman(unittest.TestCase):
         self.sd = self.w / 'var/lib/ee9784-ab'
         self.sd.mkdir(parents=True)
         (self.w / 'run').mkdir()
+        receipts = self.w / 'run/lampos-eval/timer-receipts'
+        receipts.mkdir(parents=True, mode=0o700)
+        (receipts / 'format').write_text('1\n')
         (self.w / 'home/test').mkdir(parents=True)
         self.bin = self.w / 'bin'
         self.bin.mkdir()
-        for name in ['timeout', 'flock', 'stat', 'touch', 'date', 'sha256sum', 'systemctl']:
+        for name in ['timeout', 'flock', 'stat', 'touch', 'date', 'sha256sum', 'systemctl', 'sudo']:
             p = self.bin / name
             p.write_text(f'#!{sys.executable}\n' + ADAPTER)
             p.chmod(0o755)
@@ -132,7 +138,7 @@ class Deadman(unittest.TestCase):
     def generate(self, name, arg=''):
         if name == 'heartbeat' and not arg:
             arg = '1000'
-        setup = ('SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman '
+        setup = ('HERE=' + shlex.quote(str(KIT)) + ' SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman '
                  'AB_UNITS=lamp-voice LAMP=test LAMP_USER=test DM_RESTORE_S=120 DM_STALE_S=600 '
                  'RENEW_S=60 DM_MIN=200; AB_B=("lamp-voice - TEST=found"); AB0=unused\n')
         code = subprocess.check_output(['bash', '-c', setup + FUNCTIONS + f'\n{name}_sh {arg}'], text=True)
@@ -190,6 +196,18 @@ class Deadman(unittest.TestCase):
         p, _ = self.run_script('watch')
         self.assert_success(p)
         self.assertTrue((self.w / 'timer-stopped').exists())
+
+    def test_pending_timer_receipt_keeps_stage_and_watchdog(self):
+        root = self.w / 'run/lampos-eval/timer-receipts'
+        (root / ('a' * 32 + '.json')).write_text(
+            '{"schema":1,"key":"' + 'a' * 32 + '","state":"pending"}')
+        (self.w / 'now').write_text('1600')
+        p, _ = self.run_script('watch')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('PUTBACK-INCOMPLETE', p.stdout)
+        self.assertNotIn('UNSTAGED', p.stdout)
+        self.assertTrue(self.sd.exists())
+        self.assertFalse((self.w / 'timer-stopped').exists())
 
     def test_unknown_updater_refused_before_dropins_removed(self):
         (self.sd / 'updater-was').write_text('activating')

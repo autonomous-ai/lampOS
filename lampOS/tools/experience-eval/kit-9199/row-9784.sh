@@ -333,6 +333,9 @@ while :; do
   [ "\$(tail -n 1 $SD/read-now)" = AB-READ ] && cmp -s $SD/expected $SD/read-units && break
   sleep 1
 done
+# The numeric timer receipts are also restored before the stage is moved aside.
+$(cat "$HERE/lamp/call.sh")
+receipt restore
 # Restore exactly the supported stable ActiveState; never turn an originally stopped updater on.
 if [ "\$U" = active ]; then systemctl restart lamp-update; else systemctl stop lamp-update; fi
 [ "\$(systemctl show -p ActiveState --value lamp-update)" = "\$U" ]
@@ -399,6 +402,8 @@ abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == 
 stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "timeout -k 5s 120s /bin/bash -s <<'STAGE_BODY'"
   echo "set -e; umask 022; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test ! -e $SD"
+  cat "$HERE/lamp/call.sh"
+  echo "receipt begin"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
   echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'STAGE-STOP updater is not active/inactive'; exit 3;; esac; echo \$u >$SD/updater-was"

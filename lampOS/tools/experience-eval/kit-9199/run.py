@@ -328,9 +328,17 @@ def quiet_gap(last_end_lamp, offset, gap=22.0):
 
 
 def actions(name, args):
-    out = lamp("bash -s", stdin=lamp_source("call.sh") +
-               f"call {name} {shlex.quote(json.dumps(args))} '{{\"everyone\":true}}'\n", timeout=30)
+    command = (f"receipt create {shlex.quote(json.dumps(args))}\n" if name == "set_timer" else
+               f"call {name} {shlex.quote(json.dumps(args))} '{{\"everyone\":true}}'\n")
+    out = lamp("bash -s", stdin=lamp_source("call.sh") + command, timeout=30)
     log(f"ACTIONS {name}")
+    if name == "set_timer":
+        try:
+            result = json.loads(out)["result"]
+            if result.get("status") != "committed":
+                raise ValueError()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise RuntimeError("timer creation receipt incomplete") from None
     return out
 
 

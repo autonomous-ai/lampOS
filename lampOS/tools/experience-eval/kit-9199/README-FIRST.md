@@ -111,20 +111,42 @@ Errors/timeouts print `PUTBACK-INCOMPLETE`, return nonzero, retain the saved sta
 and keep the timer for retries; no success loan line is written before readback.
 A partial failed attempt can already have removed drop-ins; retry is intentional.
 
-**Remaining blocker to a complete 15-minute guarantee:** the dead-man restores AB
-units/drop-ins/updater only. Runner-owned `lamp/restore.sh` reminder cleanup, speaker
-Mac volume and the full before/after state comparison still require the runner's
-finish path. A killed runner cannot perform those checks, and retries or a failed
-service cannot promise successful completion by a wall deadline. Stage setup that
-has not yet been acknowledged also falls outside this budget. Before accepting the
-Monday requirement, full kit put-back must be implemented and measured.
-Full kit recovery needs a reviewed device-owned cleanup receipt
-(and a separate speaker-Mac recovery owner), followed by an authorized end-to-end
-SIGKILL drill on the exact frozen kit. No device access or such drill was performed
-for this change. No mute, reboot or journald behavior is changed.
+**Timer receipts (preparation for full recovery).** `lamp/call.sh` also supplies
+`receipt begin|create|restore`. A timer call writes a pending intent under the
+root-owned 0700 `/run/lampos-eval/timer-receipts` before calling Actions, then saves
+only the schedule store ID, timer ID, delivery and due time from the committed
+response and readback. `run.py` uses it for its direct timer calls. Receipt files
+contain no reminder text. A failed/uncertain create stops that run.
+
+Both `lamp/restore.sh` and the AB lamp-side put-back clean these exact identities.
+The latter finishes receipt cleanup before moving its stage aside. Cleanup reads
+each item and uses Schedule's store/revision guard for cancellation. An item with
+a changed delivery or due time stays as found, with incomplete recovery; a vanished
+item needs no cancellation. A lost cancellation response is reconciled by reading
+that exact ID on retry. Unknown, partial or pending receipts never become a zero
+count. All files remain for inspection, with 64 receipts maximum; moving a completed
+archive aside is a separate preparation step. A legacy `start-max-id` without the
+new format marker also requires explicit preparation, not automatic adoption.
+The helper has a 60-second RPC budget (10 seconds per call), inside the AB restore
+attempt's existing 120-second timeout. A failed attempt retains the watchdog.
+
+**Remaining blocker to a complete 15-minute guarantee:** creation still runs in
+the SSH invocation. An interrupted creation can leave pending intent requiring
+inspection; it is not yet a device-supervised transaction that can always finish
+after runner death. Speaker-Mac recovery and full before/after readiness comparison
+also remain outside the lamp-side put-back. Full kit recovery needs those pieces
+and an authorized end-to-end SIGKILL drill on the exact frozen kit. The 756-second
+budget remains conditional, not a measured guarantee. No device access or such
+drill was performed for this change. No mute, reboot or journald behavior changes.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
-and `bash dry-9784.sh`. The focused Python suite executes extracted generators and
+`python3 test_reminder_receipts.py`, and `bash dry-9784.sh`. The optional local
+Schedule contract check runs with
+`LAMP_SCHEDULE_TEST_BIN=/absolute/path/to/lamp-schedule python3.12 -m unittest test_reminder_receipts`:
+it starts that binary with a temporary
+store, bus and socket, creates two synthetic timers, and checks exact-ID cleanup.
+Actions is a stand-in in that check; Schedule's wire protocol and guarded Cancel
+are real. The focused Python suite executes extracted generators and
 the actual renewer/SSH wrapper against a local fake lamp; it covers repeated live
 renewals with transport work, delayed/reordered samples, death during lock renewal
 or clock sampling, stale/hard boundaries, stopped/active updater state,
