@@ -656,3 +656,57 @@ fn the_voices_unit_removes_the_still_after_any_stop() {
     let line = format!("\nExecStopPost=-/usr/bin/rm -f {STILL_FILE} {STILL_FILE}.new\n");
     assert!(unit.contains(&line), "{line}");
 }
+
+/// A reading of the head is judged by the monotonic clock when its header
+/// says it is this boot's, so a step of the wall clock moves nothing; one
+/// with no clock (the body's today) by the wall clock, the one the parts
+/// share; one of another boot not at all.
+#[test]
+fn a_head_readings_age_is_judged_by_the_clock_its_stamp_names() {
+    let header = |clock: Option<&str>| lamp_bus::Header {
+        topic: JointState::TOPIC.into(),
+        kind: lamp_bus::Kind::Latest,
+        enc: lamp_bus::JSON.into(),
+        type_name: None,
+        source: "body".into(),
+        boot: "0123456789abcdef".into(),
+        seq: 1,
+        at_us: MONO,
+        at_unix_ms: UNIX / 1_000,
+        expires_ms: None,
+        clock: clock.map(str::to_owned),
+    };
+    // 100 ms later by the monotonic clock, with the wall clock stepped back
+    // an hour.
+    let now = Now {
+        unix_ms: UNIX / 1_000 + 100 - 3_600_000,
+        monotonic_us: MONO + 100 * MS,
+        boot_id: Some("boot-a"),
+    };
+    assert_eq!(reading_age_ms(&header(Some("boot-a")), &now), Some(100));
+    assert_eq!(reading_age_ms(&header(Some("boot-b")), &now), None);
+    // With no clock named, the wall clock: a step back reads as no age.
+    assert_eq!(reading_age_ms(&header(None), &now), Some(0));
+    let ahead = Now {
+        unix_ms: UNIX / 1_000 + 200,
+        ..now
+    };
+    assert_eq!(reading_age_ms(&header(None), &ahead), Some(200));
+    // Older than FRESH_MS by either clock: the head is taken as moving.
+    let joints = JointState {
+        name: vec![],
+        position: vec![],
+        velocity: vec![],
+        effort: vec![],
+        commanded: vec![],
+    };
+    let stale = reading_age_ms(
+        &header(Some("boot-a")),
+        &Now {
+            monotonic_us: MONO + (head_settle::FRESH_MS + 1) * MS,
+            ..now
+        },
+    )
+    .unwrap();
+    assert_eq!(head_settle::head_of(&joints, 0, stale, false), Head::Moving);
+}

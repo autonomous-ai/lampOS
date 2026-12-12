@@ -39,9 +39,15 @@
 //! of image) whose header says the width and height its message says, and
 //! still the frame its message named (written no later than the message
 //! was said; [`WRITTEN_BY_US`]). Its capture time is the message's own, on this boot's
-//! `CLOCK_MONOTONIC` ([`Said::captured_us`]), as the ask's, the head's and
-//! the permission's are, so a time server stepping the wall clock moves
-//! none of these. A frame that fails any of these is passed over and the
+//! `CLOCK_MONOTONIC` ([`Said::captured_us`]), as the ask's, the head's
+//! settling and the permission's are, so a time server stepping the wall
+//! clock moves none of these. How old a reading of the head is, is judged
+//! as the bus judges a stamp ([`reading_age_ms`]): by the monotonic clock
+//! when its header says it is this boot's, else by the wall clock, which is
+//! all the body's `body/joint_states` carry today: a step of the wall clock
+//! then makes a reading look older (the head is waited for, at most
+//! [`head_settle::SETTLE_AT_MOST_US`]) or newer for as long as the step. A
+//! frame that fails any of these is passed over and the
 //! next one tried, until [`head_settle::GIVE_UP_US`] after the ask: then
 //! there is no still, and the look says the eye was shut, never "Let me
 //! look." and then silence. A frame is never refused for its size alone.
@@ -52,7 +58,7 @@
 //! eyes remove theirs when the camera closes. The still is removed
 //! [`KEPT`] after it was kept, at the keeper's start and end (and the
 //! voice's unit removes it after any stop, a kill included).
-use lamp_bus::{Bus, Subscriber};
+use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
 use lamp_msgs::{
     ImageRef, JointState,
     head_settle::{self, Head, Wanted},
@@ -872,22 +878,39 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
 }
 
 /// What the body says of the head now, as the eyes read it for a still:
-/// absent with no reading, or an expired one.
+/// absent with no reading, an expired one or one of another boot; moving
+/// when the reading is older than [`head_settle::FRESH_MS`]
+/// ([`reading_age_ms`]).
 fn head_now(bus: &Bus) -> Head {
+    let now = Now {
+        unix_ms: head_settle::unix_ms(),
+        monotonic_us: lamp_ipc::monotonic_us(),
+        boot_id: lamp_bus::kernel_boot_id(),
+    };
     bus.latest(JointState::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| {
+            let age_ms = reading_age_ms(&message.header, &now)?;
             let joints = message.parse::<JointState>().ok()?;
-            Some(head_settle::head_of(
-                &joints,
-                message.header.at_unix_ms,
-                head_settle::unix_ms(),
-                false,
-            ))
+            Some(head_settle::head_of(&joints, 0, age_ms, false))
         })
         .unwrap_or(Head::Absent)
+}
+
+/// How old the message under `header` is at `now`, in milliseconds, judged
+/// as the bus judges a stamp ([`Header::stamp_clock`]): by its `at_us` when
+/// its `clock` says that is this boot's CLOCK_MONOTONIC, which no time
+/// server moves; else by its wall clock (`at_unix_ms`), the one clock the
+/// parts share when the publisher's `at_us` is its own (the body's is its
+/// time since it started). None for another boot's stamp.
+pub fn reading_age_ms(header: &Header, now: &Now<'_>) -> Option<u64> {
+    match header.stamp_clock(now) {
+        StampClock::Monotonic => Some(now.monotonic_us.saturating_sub(header.at_us) / 1_000),
+        StampClock::OtherBoot => None,
+        StampClock::Wall => Some(now.unix_ms.saturating_sub(header.at_unix_ms)),
+    }
 }
 
 #[cfg(test)]
