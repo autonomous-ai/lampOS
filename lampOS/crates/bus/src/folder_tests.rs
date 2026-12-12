@@ -93,3 +93,137 @@ fn a_pubs_folder_put_in_its_place_is_refused_and_nothing_is_made_or_removed_in_i
     assert_eq!(names(&away), ["old.1.0123456789abcdef"]);
     fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
+
+/// A link at a subscriber's own name in `subs/` is never sent through, never
+/// probed and never removed through: its target hears nothing and stays, and
+/// the link itself is only a name nobody is bound to.
+#[test]
+fn a_link_at_a_subscribers_name_gets_no_datagram_at_its_target() {
+    let (root, away) = place("sublink");
+    let bus = Bus::new(&root).unwrap();
+    let mut first = bus.subscribe("people", "first").unwrap();
+    let mut out = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    out.publish_json(1, &1).unwrap();
+    let mut buffer = [0u8; 4096];
+    let _ = first.recv(Duration::from_millis(200));
+    // A socket somebody listens on outside the bus, and a link to it under a
+    // subscriber's name.
+    let target = away.join("target.sock");
+    let listening = UnixDatagram::bind(&target).unwrap();
+    listening.set_nonblocking(true).unwrap();
+    symlink(&target, root.join("people/subs/planted.9.9.sock")).unwrap();
+    // A fresh publisher looks at once; the old one at its next look.
+    let mut fresh = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    fresh.publish_json(2, &2).unwrap();
+    out.publish_json(3, &3).unwrap();
+    assert!(
+        listening.recv(&mut buffer).is_err(),
+        "a datagram reached the link's target"
+    );
+    assert!(target.exists(), "removed through the link");
+    // The real subscriber still hears both.
+    assert!(first.recv(Duration::from_millis(500)).unwrap().is_some());
+    // Nor do the read-only looks connect through it: the link is no
+    // subscriber of the topic.
+    let subscribers = bus.subscribers("people").unwrap();
+    assert!(
+        subscribers
+            .iter()
+            .all(|one| !one.socket.contains("planted")),
+        "{subscribers:?}"
+    );
+    drop(first);
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// A subscriber's `subs/` swapped for a link is refused when it subscribes,
+/// and nothing is bound, named or removed in the folder the link points to.
+#[test]
+fn a_subs_folder_put_in_its_place_is_refused_at_subscribe() {
+    let (root, away) = place("subsub");
+    let bus = Bus::new(&root).unwrap();
+    fs::create_dir_all(root.join("people")).unwrap();
+    symlink(&away, root.join("people/subs")).unwrap();
+    assert!(bus.subscribe("people", "first").is_err());
+    assert!(names(&away).is_empty(), "{:?}", names(&away));
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// The topic list never goes through a link: a topic folder that is a link
+/// is not listed, and nothing behind it is probed.
+#[test]
+fn the_topic_list_does_not_follow_a_link() {
+    let (root, away) = place("toplist");
+    let bus = Bus::new(&root).unwrap();
+    let mut out = bus.publisher("people", Kind::Latest, "eyes").unwrap();
+    out.publish_json(1, &1).unwrap();
+    // A folder outside the bus shaped as a topic, under a topic's name.
+    fs::create_dir_all(away.join("subs")).unwrap();
+    fs::write(away.join("latest"), b"x").unwrap();
+    symlink(&away, root.join("faces")).unwrap();
+    let topics = bus.topics().unwrap();
+    let names: Vec<&str> = topics.iter().map(|topic| topic.name.as_str()).collect();
+    assert!(names.contains(&"people"), "{names:?}");
+    assert!(!names.contains(&"faces"), "{names:?}");
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// A subscriber's name swapped for a link after a publisher found it: the
+/// publisher's socket is connected to the subscriber's own socket, so the
+/// link's target hears nothing, and the subscriber is never removed through
+/// the link.
+#[test]
+fn a_subscribers_name_swapped_for_a_link_later_is_not_sent_through() {
+    let (root, away) = place("swaplink");
+    let bus = Bus::new(&root).unwrap();
+    let mut first = bus.subscribe("people", "first").unwrap();
+    let mut out = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    out.publish_json(1, &1).unwrap();
+    assert!(first.recv(Duration::from_millis(500)).unwrap().is_some());
+    let target = away.join("target.sock");
+    let listening = UnixDatagram::bind(&target).unwrap();
+    listening.set_nonblocking(true).unwrap();
+    let name = root.join("people/subs").join(first.socket_name());
+    fs::remove_file(&name).unwrap();
+    symlink(&target, &name).unwrap();
+    out.publish_json(2, &2).unwrap();
+    let mut buffer = [0u8; 4096];
+    assert!(
+        listening.recv(&mut buffer).is_err(),
+        "a datagram reached the link's target"
+    );
+    assert!(target.exists(), "removed through the link");
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// A link where a subscriber's socket is about to be named (`{stem}.new`,
+/// a predictable name in a folder its group may write): its mode is never
+/// set through the link, nor is anything connected through it, and the file
+/// it points to keeps its mode.
+#[test]
+fn a_link_at_a_sockets_name_is_never_chmodded_or_connected_through() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, away) = place("chmodlink");
+    let subs = root.join("people/subs");
+    fs::create_dir_all(&subs).unwrap();
+    let file = away.join("kept");
+    fs::write(&file, b"kept").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let target = away.join("target.sock");
+    let listening = UnixDatagram::bind(&target).unwrap();
+    listening.set_nonblocking(true).unwrap();
+    symlink(&file, subs.join("planted.9.9.new")).unwrap();
+    symlink(&target, subs.join("planted.9.9.sock")).unwrap();
+    let held = crate::files::Held::open(&root, &subs).unwrap();
+    assert!(held.chmod_socket("planted.9.9.new", 0o660).is_err());
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let probe = UnixDatagram::unbound().unwrap();
+    assert!(held.connect(&probe, "planted.9.9.sock").is_err());
+    let _ = probe.send(b"x");
+    let mut buffer = [0u8; 16];
+    assert!(listening.recv(&mut buffer).is_err());
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}

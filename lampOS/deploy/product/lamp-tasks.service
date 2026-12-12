@@ -63,7 +63,7 @@ Environment=LAMP_OPENCLAW_ON_LAMP=on
 Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # An OpenClaw task's own steps on the bus (#7267, docs/tasks.md "An agent's steps"): each tool call, its result's first
 # 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),
-# nothing written. Read while lamp-peek's monitor flag is there (#9211: the words go only to its socket, the bus
+# nothing written. Read while lamp-peek is in monitor mode (#9211: the words go only to its socket, the bus
 # copy has none); a dev lamp reads them always with
 #   Environment=LAMP_TASKS_STEPS=on
 # --reply-named (#5535) types the work into the session the person names (lamp-voice.service's LAMP_TASKS_REPLY_NAMED),
@@ -94,6 +94,8 @@ InaccessiblePaths=-/run/lampos-apps
 # #5198, docs/tasks.md). The socket is lampos's, so any unit run as lampos can connect to it; lamp-tasks
 # reads each caller from the kernel (SO_PEERCRED and its cgroup) and closes any that is not
 # lamp-cloud.service run as lampos (#5379).
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/tasks/current/lamp-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/lampos-tasks/app.sock --dir /var/lib/lampos-tasks/store --socket /run/lampos-tasks/request.sock --voice-socket /run/lampos-tasks/voice.sock --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness
 Restart=on-failure
 RestartSec=5s

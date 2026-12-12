@@ -31,8 +31,9 @@ use crate::{
     live, name, wire,
 };
 use serde::Serialize;
+#[cfg(test)]
+use std::fs;
 use std::{
-    fs,
     io::{self, Write},
     os::unix::net::UnixDatagram,
     path::PathBuf,
@@ -90,7 +91,12 @@ pub struct SubscriberTotals {
 
 struct Link {
     name: String,
-    path: PathBuf,
+    /// The subscriber's socket's identity when it was connected, so it is
+    /// removed only while its name is still that socket.
+    id: (u64, u64),
+    /// Connected to the subscriber's socket through `subs/`'s handle
+    /// ([`crate::files::Held::connect`]): every datagram goes to that socket,
+    /// never to whatever its name holds later.
     socket: UnixDatagram,
     delivered: u64,
     dropped: u64,
@@ -107,17 +113,29 @@ enum Sent {
     TooLong,
 }
 
+/// Whether a send to a link's connected socket says nobody holds it any more:
+/// refused on Linux; on macOS reset, then no destination.
+fn gone(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionRefused
+            | io::ErrorKind::NotFound
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::NotConnected
+    ) || error.raw_os_error() == Some(rustix::io::Errno::DESTADDRREQ.raw_os_error())
+}
+
 impl Link {
     fn send(&self, datagram: &[u8]) -> Sent {
         loop {
-            let error = match self.socket.send_to(datagram, &self.path) {
+            let error = match self.socket.send(datagram) {
                 Ok(_) => return Sent::Delivered,
                 Err(error) => error,
             };
             return match error.kind() {
                 io::ErrorKind::Interrupted => continue,
                 // Nobody holds the socket, or its file has gone.
-                io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound => Sent::Dead,
+                _ if gone(&error) => Sent::Dead,
                 _ if error.raw_os_error() == Some(MESSAGE_TOO_LONG) => Sent::TooLong,
                 // A full queue is `WouldBlock` on Linux and `ENOBUFS` on
                 // macOS. Whatever else it is, it is not ours to wait for.
@@ -617,9 +635,11 @@ impl Publisher {
             ));
         }
         self.trouble = None;
-        for link in &self.links {
-            if link.guarded_dead {
-                let _ = fs::remove_file(&link.path);
+        if let Some(held) = self.subs_held.as_ref() {
+            for link in &self.links {
+                if link.guarded_dead {
+                    let _ = held.remove_socket(&link.name, link.id);
+                }
             }
         }
         self.links.retain(|link| !link.guarded_dead);
@@ -708,17 +728,10 @@ impl Publisher {
             let index = destinations[destination];
             attempts[index] += 1;
             let link = &mut self.links[index];
-            let result = link.socket.send_to(datagram.as_bytes(), &link.path);
+            let result = link.socket.send(datagram.as_bytes());
             match &result {
                 Ok(_) => link.delivered += 1,
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
-                    ) =>
-                {
-                    link.guarded_dead = true
-                }
+                Err(error) if gone(error) => link.guarded_dead = true,
                 Err(error)
                     if error.kind() != io::ErrorKind::Interrupted || attempts[index] == 2 =>
                 {
@@ -890,8 +903,10 @@ impl Publisher {
         // too once the newcomers would not fit.
         if self.links.len() + newcomers.len() > MOST_SUBSCRIBERS {
             let linked = self.links.len();
-            self.links
-                .retain(|link| !crate::subscribe::cleared(&link.path));
+            if let Some(held) = self.subs_held.as_ref() {
+                self.links
+                    .retain(|link| !crate::subscribe::cleared_at(held, &link.name));
+            }
             self.cleared += linked - self.links.len();
         }
         let mut found = 0;
@@ -901,14 +916,13 @@ impl Publisher {
             return 0;
         };
         for name in newcomers {
-            // Through the folder's handle ([`crate::files::Held::join`]).
-            let path = held.join(&name);
+            // Through the folder's handle ([`crate::files::Held`]), never a link.
             if self.links.len() == MOST_SUBSCRIBERS {
                 // Past the cap a look tries at most as many again, so a
                 // flood of live sockets costs it a bounded number of tries.
                 if tried_past < MOST_SUBSCRIBERS {
                     tried_past += 1;
-                    if crate::subscribe::cleared(&path) {
+                    if crate::subscribe::cleared_at(held, &name) {
                         self.cleared += 1;
                         continue;
                     }
@@ -916,7 +930,7 @@ impl Publisher {
                 left_out += 1;
                 continue;
             }
-            if crate::subscribe::cleared(&path) {
+            if crate::subscribe::cleared_at(held, &name) {
                 self.cleared += 1;
                 continue;
             }
@@ -927,8 +941,13 @@ impl Publisher {
             });
             match socket {
                 Ok(socket) => {
+                    // Only the socket the scan found, and still that one once
+                    // connected; anything else is passed over until the next look.
+                    let Ok(id) = held.connect(&socket, &name) else {
+                        continue;
+                    };
                     self.links.push(Link {
-                        path,
+                        id,
                         name,
                         socket,
                         delivered: 0,
@@ -965,7 +984,9 @@ impl Publisher {
                     outcome.delivered += 1;
                 }
                 Sent::Dead => {
-                    let _ = fs::remove_file(&link.path);
+                    if let Some(held) = self.subs_held.as_ref() {
+                        let _ = held.remove_socket(&link.name, link.id);
+                    }
                     self.links.remove(at);
                     outcome.removed += 1;
                     continue;

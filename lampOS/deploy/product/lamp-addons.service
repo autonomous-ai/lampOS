@@ -22,6 +22,8 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/addons/current/lamp-addons serve --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=10s

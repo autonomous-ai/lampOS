@@ -24,6 +24,8 @@ StateDirectoryMode=0700
 ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
 # Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
 # processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces
 Restart=on-failure
 RestartSec=5s

@@ -33,6 +33,8 @@ Environment=LAMP_NOTICING_BY_DEFAULT=on
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.
 ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/ears/current/lamp-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=5s

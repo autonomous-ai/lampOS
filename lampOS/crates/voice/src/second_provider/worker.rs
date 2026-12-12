@@ -7155,8 +7155,7 @@ pub fn serve(
         };
         // Each answered or failed turn's exchange with the model
         // (`voice/exchange`, #9211): on the bus with no words; its words, an
-        // answered turn's only, to lamp-peek's words socket while its
-        // monitor flag is there.
+        // answered turn's only, to lamp-peek's words socket while it is in monitor mode.
         match crate::bus_out::ExchangeOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);

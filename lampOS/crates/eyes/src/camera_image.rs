@@ -37,9 +37,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// The file `camera/image` names: in the eyes' runtime folder, which is
-/// memory, and emptied when the eyes stop.
-pub const PATH: &str = "/run/lampos-eyes/camera.jpg";
+/// The file `camera/image` names: in a folder of its own on tmpfs (memory),
+/// made by the product's tmpfiles (`lampos.conf`), 0700 `lampos`, and seen
+/// only by the units that read the camera; every other unit has it
+/// inaccessible. The eyes remove the file when the camera closes and when
+/// they end, and their unit removes it after any stop, a crash or a kill
+/// included (`ExecStopPost=`), and again before a start.
+pub const PATH: &str = "/run/lampos-eyes-image/camera.jpg";
 /// How long a message means the camera's picture now, as the faces' do
 /// (`bus_out::LASTS`): with the camera shut nothing is said, and the last
 /// one runs out.

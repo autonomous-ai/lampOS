@@ -3763,13 +3763,13 @@ A line held back or declined before any call has none.
   back (`args`, `result`; none when no round came after, as when a
   hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
   whole character, and says when it was cut (`cut: true`).
-  - The route keeps them only when lamp-peek's monitor flag,
-    `/run/lampos-peek/monitor`, is there as the turn begins (one `lstat`,
-    nothing kept between turns), and only for an answered turn.
+  - The route keeps them only when lamp-peek says monitor mode on
+    `peek/monitor` as the turn begins (its kept latest, nothing kept
+    between turns; a flag file until #10152), and only for an answered turn.
   - At the turn's end they go to lamp-peek's words socket,
-    `/run/lampos-peek/words.sock`, only if the flag is still there, looked
-    at again, and only to a listener the kernel names `lamp-peek.service`
-    as `lampos` (`lamp_ipc::monitor`). A flag removed mid-turn stops them.
+    `/run/lampos-peek/words.sock`, only if monitor mode is still on, read
+    again, and only to a listener the kernel names `lamp-peek.service` as
+    `lampos` (`lamp_ipc::monitor`). Monitor mode ended mid-turn stops them.
   - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
