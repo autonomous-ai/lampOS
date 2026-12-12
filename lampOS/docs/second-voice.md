@@ -1651,6 +1651,21 @@ order is kept. A written turn is the same from the chat on.
   paid for the handshake (the first builder at 18:26: the chat's first
   event 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe). A warming that
   fails changes nothing; the chat connects as before.
+- **A chat's connection goes back to the pool after its answer, and the
+  warm is due whenever none is kept** (#9658, no switch). A relay may end an
+  answer's body a few ms after its `data: [DONE]`. The answer stopped
+  reading at `Done`, so its connection was dropped with the body unfinished,
+  and a follow-up 10 s later paid a new handshake while the warm, by the
+  clock, wasn't due. Now:
+  - **After `Done`** the body's end is read in a task of its own, off the
+    answer's path, for at most 2 s and 64 KiB (`chat::AFTER_DONE_WAIT`,
+    `AFTER_DONE_BYTES`), so the connection returns to the pool.
+  - **The chat knows whether a connection is kept.** It is when an answer's
+    or a warm's body was read to its end. It isn't when an answer was dropped
+    before its `Done` (a stop, a failed line), or its end wasn't read in time.
+  - **With none kept, a line's warm is due at once**, whatever the clock
+    says. With one kept, it waits for `WARM_AFTER` (or `WARM_AFTER_KEPT`) as
+    before.
 - **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
   connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the

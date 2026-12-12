@@ -288,6 +288,18 @@ const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// When an answer or a warm on a chat's client last ended ([`Chat::send_watched`]).
 type LastEnded = Arc<std::sync::Mutex<Option<std::time::Instant>>>;
 
+/// Whether a connection the chat's client keeps is known to be in its pool
+/// (#9658): set when an answer's or a warm's body was read to its end, cleared
+/// when an answer is dropped before its body's end or that end is not read.
+type Kept = Arc<std::sync::atomic::AtomicBool>;
+
+/// After an answer's `Done`, how long its body's end is waited for, off the
+/// answer's path ([`ChatStream::next`]), and how many more bytes are read for
+/// it. A relay ends the body a few ms after `[DONE]`; one that doesn't loses
+/// the connection as before (#9658).
+const AFTER_DONE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+const AFTER_DONE_BYTES: usize = 64 << 10;
+
 pub struct Chat {
     client: reqwest::Client,
     url: String,
@@ -310,6 +322,9 @@ pub struct Chat {
     /// what a connection kept since then has been idle. A second try's never
     /// counts, its connection not being kept.
     last_ended: LastEnded,
+    /// Whether a connection is kept for the next request ([`Kept`]): with
+    /// none, a line's warm is due whatever the clock says ([`Chat::warm`]).
+    kept: Kept,
     /// The client's connector, watched: whether a request opened a new
     /// connection or took one kept.
     opens: Opens,
@@ -515,7 +530,9 @@ impl Chat {
 
     /// The connection opened ahead, as a line begins, when no request went
     /// in the last [`WARM_AFTER`], or [`WARM_AFTER_KEPT`] with a kept client
-    /// (`LAMP_SECOND_CHAT_WARM=on`, #1712): a GET
+    /// (`LAMP_SECOND_CHAT_WARM=on`, #1712), or whenever no connection is
+    /// known to be kept, whatever the clock says (#9658: a follow-up 10 s
+    /// after an answer whose body's end went unread paid a new handshake): a GET
     /// of the service's `models`, read whole, so the line's chat goes on a
     /// connection already made. Its status and how long it took; `None`
     /// when not due, or when it failed (the chat then connects as before).
@@ -527,16 +544,23 @@ impl Chat {
         } else {
             &[("authorization", &self.auth)]
         };
-        let (status, took, ..) = super::warm_get(
+        let after = if self.kept.load(std::sync::atomic::Ordering::Acquire) {
+            self.warm_after
+        } else {
+            std::time::Duration::ZERO
+        };
+        let (status, took, _, ended, keeps) = super::warm_get(
             &self.client,
             &self.last_sent,
-            self.warm_after,
+            after,
             &models,
             headers,
             WARM_BYTES,
         )
         .await?;
         told_ended(&self.last_ended);
+        self.kept
+            .store(ended && keeps, std::sync::atomic::Ordering::Release);
         Some((status, took))
     }
 
@@ -573,6 +597,7 @@ impl Chat {
             client,
             opens,
             last_ended: LastEnded::default(),
+            kept: Kept::default(),
             warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
             key_400: false,
             gzip: None,
@@ -808,7 +833,9 @@ impl Chat {
         );
         Ok(ChatStream {
             wire,
-            response,
+            response: Some(response),
+            body_ended: false,
+            kept: (!second).then(|| self.kept.clone()),
             lines: Lines::default(),
             deltas: Deltas::default(),
             ready: Vec::new(),
@@ -944,7 +971,13 @@ fn answer_told(
 
 pub struct ChatStream {
     wire: Option<super::super::stage_clocks::Wire>,
-    response: reqwest::Response,
+    /// `None` once `Done` has handed it to [`read_to_its_end`].
+    response: Option<reqwest::Response>,
+    /// The body ended while the answer was read.
+    body_ended: bool,
+    /// The chat's [`Kept`], told whether the connection went back to the
+    /// pool. A second try's never counts, its connection not being kept.
+    kept: Option<Kept>,
     lines: Lines,
     deltas: Deltas,
     /// Decoded events not yet handed out, newest last.
@@ -984,7 +1017,14 @@ impl ChatStream {
             if self.done {
                 return Ok(None);
             }
-            match chunk(&mut self.response).await? {
+            let next = match self.response.as_mut() {
+                Some(response) => chunk(response).await?,
+                None => None,
+            };
+            if next.is_none() {
+                self.body_ended = true;
+            }
+            match next {
                 Some(bytes) => {
                     for data in self.lines.push(&bytes) {
                         self.ready.extend(self.deltas.data(&data)?);
@@ -1012,6 +1052,11 @@ impl ChatStream {
             }
             if self.ready.last() == Some(&ChatEvent::Done) {
                 self.done = true;
+                // The body's end, read off the answer's path, so its connection
+                // goes back to the pool for the next chat (#9658).
+                if let Some(response) = self.response.take() {
+                    read_to_its_end(response, self.body_ended, self.kept.clone());
+                }
                 if let Some(last_ended) = &self.last_ended {
                     told_ended(last_ended);
                 }
@@ -1024,6 +1069,59 @@ impl ChatStream {
             }
         }
     }
+}
+
+/// An answer dropped before its `Done` (a stop, a failed line) loses its
+/// connection: no connection is known to be kept (#9658).
+impl Drop for ChatStream {
+    fn drop(&mut self) {
+        if self.response.is_some()
+            && !self.body_ended
+            && let Some(kept) = &self.kept
+        {
+            kept.store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+}
+
+/// After `Done`: the answer's body read to its end in a task of its own,
+/// bounded by [`AFTER_DONE_WAIT`] and [`AFTER_DONE_BYTES`], so the connection
+/// returns to the client's pool and the next chat takes it, with nothing
+/// waiting on it (#9658). Whether it did goes to `kept`.
+fn read_to_its_end(mut response: reqwest::Response, ended: bool, kept: Option<Kept>) {
+    let tell = move |back: bool| {
+        if let Some(kept) = kept {
+            kept.store(back, std::sync::atomic::Ordering::Release);
+        }
+    };
+    if ended {
+        tell(true);
+        return;
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        tell(false);
+        return;
+    };
+    runtime.spawn(async move {
+        let back = tokio::time::timeout(AFTER_DONE_WAIT, async {
+            let mut read = 0;
+            loop {
+                match response.chunk().await {
+                    Ok(Some(bytes)) => {
+                        read += bytes.len();
+                        if read > AFTER_DONE_BYTES {
+                            return false;
+                        }
+                    }
+                    Ok(None) => return true,
+                    Err(_) => return false,
+                }
+            }
+        })
+        .await
+        .unwrap_or(false);
+        tell(back);
+    });
 }
 
 /// No completion chunk comes near this; a stream without line ends does.
@@ -2533,10 +2631,18 @@ data: [DONE]
         );
     }
 
-    /// Two chats in a row on one `Chat` against a service that ends each
-    /// answer's body `end_after` its `data: [DONE]`: (the chat's openings,
-    /// the connections the service accepted).
-    async fn follow_ups_open(end_after: std::time::Duration, kept: bool) -> (u64, usize) {
+    /// A local service that keeps each connection and answers every request
+    /// with a chunked event stream, "Hi." and `data: [DONE]`, ending the body
+    /// `end_after` later: its address, the connections it accepted, and its
+    /// task.
+    async fn chunked_service(
+        end_after: std::time::Duration,
+        done_after: std::time::Duration,
+    ) -> (
+        std::net::SocketAddr,
+        Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -2553,10 +2659,14 @@ data: [DONE]
                         // One whole request: its head, then its body by content-length.
                         let (head, length) = loop {
                             if let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
-                                let head = String::from_utf8_lossy(&pending[..end]).to_ascii_lowercase();
+                                let head =
+                                    String::from_utf8_lossy(&pending[..end]).to_ascii_lowercase();
                                 let length: usize = head
                                     .lines()
-                                    .find_map(|line| line.strip_prefix("content-length:").and_then(|n| n.trim().parse().ok()))
+                                    .find_map(|line| {
+                                        line.strip_prefix("content-length:")
+                                            .and_then(|n| n.trim().parse().ok())
+                                    })
                                     .unwrap_or(0);
                                 break (end + 4, length);
                             }
@@ -2572,15 +2682,27 @@ data: [DONE]
                             }
                         }
                         pending.drain(..head + length);
-                        let events = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\ndata: [DONE]\n\n";
-                        let answer = format!(
-                            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n{events}\r\n",
-                            events.len()
-                        );
-                        if socket.write_all(answer.as_bytes()).await.is_err() {
+                        let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\n";
+                        let done = "data: [DONE]\n\n";
+                        let chunk = |events: &str| format!("{:x}\r\n{events}\r\n", events.len());
+                        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
+                        // `done_after` zero: the words and `[DONE]` in one chunk.
+                        let first = if done_after.is_zero() {
+                            format!("{head}{}", chunk(&format!("{words}{done}")))
+                        } else {
+                            format!("{head}{}", chunk(words))
+                        };
+                        if socket.write_all(first.as_bytes()).await.is_err() {
                             return;
                         }
                         let _ = socket.flush().await;
+                        if !done_after.is_zero() {
+                            tokio::time::sleep(done_after).await;
+                            if socket.write_all(chunk(done).as_bytes()).await.is_err() {
+                                return;
+                            }
+                            let _ = socket.flush().await;
+                        }
                         // The body's end comes after the answer's last event.
                         if !end_after.is_zero() {
                             tokio::time::sleep(end_after).await;
@@ -2592,6 +2714,14 @@ data: [DONE]
                 });
             }
         });
+        (address, accepted, server)
+    }
+
+    /// Two chats in a row on one `Chat` against [`chunked_service`]: (the
+    /// chat's openings, the connections the service accepted).
+    async fn follow_ups_open(end_after: std::time::Duration, kept: bool) -> (u64, usize) {
+        let (address, accepted, server) =
+            chunked_service(end_after, std::time::Duration::ZERO).await;
         let mut chat = Chat::with(
             &format!("http://{address}/v1/"),
             "m",
@@ -2600,11 +2730,12 @@ data: [DONE]
         )
         .unwrap();
         if kept {
-            chat.client = super::super::kept_builder(Some(crate::second_provider::net::CHAT_POOL_IDLE))
-                .unwrap()
-                .connector_layer(chat.opens.clone())
-                .build()
-                .unwrap();
+            chat.client =
+                super::super::kept_builder(Some(crate::second_provider::net::CHAT_POOL_IDLE))
+                    .unwrap()
+                    .connector_layer(chat.opens.clone())
+                    .build()
+                    .unwrap();
         }
         for _ in 0..2 {
             let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
@@ -2620,6 +2751,56 @@ data: [DONE]
         let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
         server.abort();
         (chat.opens.began(), accepted)
+    }
+
+    /// #9658: with no connection known to be kept, a line's warm is due at
+    /// once, whatever the clock; with one kept, it waits as before. An answer
+    /// read to its end keeps one; an answer dropped before its `Done` doesn't.
+    #[tokio::test]
+    async fn the_warm_is_due_when_no_connection_is_kept_whatever_the_clock() {
+        // [DONE] 300 ms after the words, so an answer can be dropped before it.
+        let (address, _, server) = chunked_service(
+            std::time::Duration::from_millis(50),
+            std::time::Duration::from_millis(300),
+        )
+        .await;
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
+        while stream.next().await.unwrap().is_some() {}
+        drop(stream);
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(
+            chat.kept.load(std::sync::atomic::Ordering::Acquire),
+            "read to its end: kept"
+        );
+        assert!(
+            chat.warm().await.is_none(),
+            "kept, and asked just now: not due"
+        );
+        // An answer dropped at its first words, before its Done.
+        let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
+        assert_eq!(
+            stream.next().await.unwrap(),
+            Some(ChatEvent::Text("Hi.".into()))
+        );
+        drop(stream);
+        assert!(
+            !chat.kept.load(std::sync::atomic::Ordering::Acquire),
+            "dropped before Done: none kept"
+        );
+        let (status, _) = chat.warm().await.expect("none kept: due at once");
+        assert_eq!(status, 200);
+        assert!(
+            chat.kept.load(std::sync::atomic::Ordering::Acquire),
+            "the warm read whole: kept"
+        );
+        server.abort();
     }
 
     /// A local plain HTTP server sends a recorded stream in two pieces.
