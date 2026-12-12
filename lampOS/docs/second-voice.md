@@ -2848,7 +2848,14 @@ order is kept. A written turn is the same from the chat on.
     at the end of what played, included) and every piece not yet taken; a
     resumed rest is written whole as it starts, so a cut in it keeps what
     it has not said too. The first piece's speech begins before the line
-    plays, so the rest follows the line's clip with no wait. Otherwise (cut
+    plays, so the rest follows the line's clip with no wait. The rest's
+    packets move the end of the lamp's words on as the answer's own do
+    (`Shared::answer_words_sent`: `said_through`, then `Did::Said`), so with
+    `LAMP_SIMPLE_CALL` the 20 s conversation window runs from where the lamp
+    really stops, not from its bridge line (#9697: told only up to the
+    bridge, a follow-up said 11 to 15 s after a resumed answer ended was
+    already past the window and held; test
+    `a_resumed_rest_moves_the_end_of_the_lamps_words_on`). Otherwise (cut
     before the model's stream ended, or `LAMP_SAID_AS_HEARD` off) the line is played and the
     model asked, as a written turn whose only message is that note (no
     person's words), to go on from the cut, not from the start, with no

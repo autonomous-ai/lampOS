@@ -5891,6 +5891,12 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
                     return;
                 }
                 shared.said_samples(request, part.len());
+                // The rest is the answer's own words, played on: it moves the
+                // end of the lamp's words on as the answer's packets do, so
+                // the 20 s window runs from where the lamp really stops, not
+                // from its bridge line (#9697: follow-ups held at 11 to 15 s
+                // after a busy room's resumed answer, lamp-dbda, 11 Dec).
+                shared.answer_words_sent(request, part.len());
             }
         }
     }
@@ -12681,6 +12687,21 @@ impl Shared {
         }
     }
 
+    /// `samples` more of `request`'s answer's words sent: as each of the
+    /// answer's packets is, when they will have been played after those sent
+    /// before them ([`Self::said_through`]), told to the rule
+    /// ([`Did::Said`]); kept for the echo's tail and a stop said just after,
+    /// as the answer's are. For the rest of an answer said again after a
+    /// wordless cut ([`say_resumed`]).
+    fn answer_words_sent(&self, request: u64, samples: usize) {
+        if self.did.is_none() && !self.own_echo && !self.spoken_stop_ends {
+            return;
+        }
+        let until = self.said_through(samples, monotonic_us());
+        if let Some(did) = &self.did {
+            did(Did::Said(request, until));
+        }
+    }
     /// With `LAMP_SIMPLE_CALL` ([`Engine::taking_simple_calls`]), `samples`
     /// more of a fixed line's words sent for `request` ([`play_words`]: a
     /// stop's "Okay, I'll stop there.", the care line): told to the rule as
