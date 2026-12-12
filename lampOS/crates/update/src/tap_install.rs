@@ -5,8 +5,8 @@
 //! (#6226), with three differences:
 //!
 //! - **Only on a tap.** [`Engine::switch`] in lamp-update's own unit is off
-//!   unless `tap` exactly ([`switch_on`]); no product unit turns it on, and
-//!   `PRODUCT_DEFAULT` is false. With it `tap`, a round never installs the
+//!   unless `tap` exactly ([`switch_on`]); the product's unit sets it `tap`
+//!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false. With it `tap`, a round never installs the
 //!   agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
 //!   step ([`after_round`]) ask Harness's one-shot, in
