@@ -146,6 +146,21 @@ riêng tư hay giọng nói tắt đều kết thúc nó, sau đó không gửi 
 kết quả đến muộn không được tính. Nhật ký chỉ ghi lớp và số đếm, không
 ghi chữ nào. lamp-name phải chạy với `--steps 0.1`.
 
+Mỗi lần đọc lại được ghi vào nhật ký cùng cách nó kết thúc và sau bao nhiêu ms
+kể từ lúc được yêu cầu (`name words second read: back class=… words=… at …
+ms`, chỉ lớp và số đếm). Một lần đọc quá thời gian chờ 3 giây được quyết là
+trễ, không gửi thêm âm nào, và vẫn được nghe thêm tối đa 7 giây
+(`name_rule::LATE_READ_MEASURED_FOR`) chỉ để ghi nó trễ bao lâu và thuộc lớp
+nào (`late past 3000 ms, then … at … ms, measured only`); điều đó không đổi
+quyết định nào (#9697: 2 trong 80 lần đọc bị trễ trên lamp-dbda, trong lượt DAY yw và các
+lượt w và w2 của thứ Năm, một là lời gọi bị lỡ, lượt phát 391 của yw, và không
+dòng nào ghi trễ bao lâu; nguồn: số đếm của counts helper trên các dòng đã
+lưu, [#9697 c7609684639](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7609684639)).
+Một lần đọc kết thúc trước khi trả lời (lượt của nó đã xong, bị dừng, tắt
+tiếng hay chuyển riêng tư, hoặc giọng nói tắt) vẫn ghi một dòng: `ended
+unanswered at N ms`, hoặc `late past 3000 ms, then ended unanswered at N ms,
+measured only` nếu nó đã trễ; như vậy mọi lần đọc đã gửi đều ghi đúng một dòng.
+
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
 mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
 `0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
