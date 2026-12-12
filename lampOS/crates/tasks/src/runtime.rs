@@ -328,7 +328,8 @@ pub struct LampSide {
     /// #9647: Codex with `LAMP_TASKS_CODEX_DIRECT`, Claude Code with
     /// `LAMP_TASKS_CLAUDE_DIRECT`): each is one of the lamp's engines while
     /// its wrapper is here ([`installed_here`]), whatever Harness's last
-    /// look reported, since lamp-tasks runs it itself ([`lamp_order`]).
+    /// look reported or before any, since lamp-tasks runs it itself
+    /// ([`lamp_order`]).
     /// Empty: none, as before.
     pub direct: Vec<EngineKind>,
 }
@@ -458,11 +459,14 @@ pub fn read_openclaw_harness_again(
 /// (a lamp), a reported engine is one only while its program here is a
 /// wrapper lamp-update wrote ([`installed_here`], #6506). No engine is the lamp's by
 /// name here: Harness has many, and how each starts stays Harness's.
-/// After a look has reported, a direct engine with its switch on
-/// ([`LampSide::direct`]) whose wrapper is here follows Harness's engines
-/// when Harness didn't report it (#9646, #9647): installed a moment ago by
+/// Before or after a look has reported, a direct engine with its switch on
+/// ([`LampSide::direct`]) whose wrapper is here follows those engines when
+/// they don't already hold it (#9646, #9647): installed a moment ago by
 /// the app's tap, it is offered at once, not at Harness's next look
-/// (Finn, 7 Dec: `engine_not_installed` 41 s after `installed`).
+/// (Finn, 7 Dec: `engine_not_installed` 41 s after `installed`), and while
+/// Harness has not reported at all (signed out, or its CLI not answering:
+/// Kai, 13 Dec, every `harness` call `executable_changed`), since
+/// lamp-tasks runs it without Harness.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
 /// ([`LampSide::app`]), else the build's ([`lamp_engines`]' first), else
@@ -476,12 +480,6 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
             .filter(|engine| side.switched_on(*engine))
             .filter(|engine| !side.wrapped || installed_here(side, *engine))
             .filter(|engine| direct_fenced(side, *engine))
-            .chain(side.direct.iter().copied().filter(|engine| {
-                !reported.contains(engine)
-                    && side.switched_on(*engine)
-                    && installed_here(side, *engine)
-                    && direct_fenced(side, *engine)
-            }))
             .collect(),
         None => side
             .order
@@ -490,6 +488,15 @@ pub fn lamp_order(side: &LampSide) -> Vec<EngineKind> {
             .filter(|engine| side.switched_on(*engine))
             .collect(),
     };
+    for engine in side.direct.iter().copied() {
+        if !order.contains(&engine)
+            && side.switched_on(engine)
+            && installed_here(side, engine)
+            && direct_fenced(side, engine)
+        {
+            order.push(engine);
+        }
+    }
     if let Some(at) = lamp_default_of(side, &order)
         .and_then(|default| order.iter().position(|engine| *engine == default))
     {
@@ -9188,7 +9195,7 @@ mod tests {
     /// while lamp-update's namespaced wrapper is here, after Harness's
     /// engines; with no wrapper, a plain one (even #9671's first, plain tap
     /// wrapper, P2-2 on #9947), or its switch off, it is still refused;
-    /// before any look, the order is the build's as before.
+    /// before any look, it follows the build's order (Kai, 13 Dec).
     #[test]
     fn a_direct_engine_whose_wrapper_is_here_is_offered_before_harness_reports_it() {
         use crate::direct::tests::{FENCED_SCRIPT, PLAIN_TAP_CODEX, fenced_wrapper, put_fenced};
@@ -9233,11 +9240,11 @@ mod tests {
                 &file,
             )
         };
-        // (c) Nothing reported yet: the build's order, as before; a direct
-        // engine is not offered.
+        // (c) Nothing reported yet: the build's order, then a direct
+        // engine whose wrapper is here.
+        assert_eq!(lamp_order(&side), [Openclaw], "before a look, no wrapper");
         fence(Codex);
-        assert_eq!(lamp_order(&side), [Openclaw], "before a look");
-        assert_eq!(ask("codex").unwrap_err().code, ENGINE_NOT_INSTALLED);
+        assert_eq!(lamp_order(&side), [Openclaw, Codex], "before a look");
         // (b) Harness reports only OpenClaw; no wrapper for Claude Code:
         // refused.
         *side.reported.lock().unwrap() = Some(vec![Openclaw]);
@@ -9273,6 +9280,54 @@ mod tests {
             ..side.clone()
         };
         assert_eq!(lamp_order(&off), [Openclaw]);
+        crate::direct::set_test_root(None);
+    }
+
+    /// Kai, 13 Dec 03:04: Harness never reported (every `harness` call
+    /// `executable_changed`), so the app's tap of a Codex just installed,
+    /// its direct gateway ready, was refused with `engine_not_installed`.
+    /// A direct engine runs without Harness: with its switch on and its
+    /// namespaced wrapper here it is offered and taken as the default
+    /// before any look; with its direct switch off it is still refused.
+    #[test]
+    fn a_direct_engine_is_offered_while_harness_has_not_reported() {
+        use crate::direct::tests::{FENCED_SCRIPT, fenced_wrapper, put_fenced};
+        use EngineKind::{Codex, Hermes};
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let bin = root.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        put_fenced(root.path(), Codex, &fenced_wrapper(Codex), FENCED_SCRIPT);
+        fs::set_permissions(bin.join("codex"), fs::Permissions::from_mode(0o755)).unwrap();
+        let on = LampSide {
+            bin,
+            wrapped: true,
+            direct: vec![Codex],
+            ..LampSide::with_order(PathBuf::new(), vec![Hermes])
+        };
+        let off = LampSide {
+            direct: Vec::new(),
+            ..on.clone()
+        };
+        assert_eq!(on.reported(), None);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(ENGINE_DEFAULT_FILE);
+        let codex = Request::AppEngineDefault {
+            engine: "codex".into(),
+        };
+        assert_eq!(lamp_order(&off), [Hermes]);
+        assert_eq!(
+            app_engine_default_operation(&codex, Some(&off), &file)
+                .unwrap_err()
+                .code,
+            ENGINE_NOT_INSTALLED
+        );
+        assert_eq!(lamp_order(&on), [Hermes, Codex]);
+        assert!(app_engine_default_operation(&codex, Some(&on), &file).is_ok());
+        assert_eq!(read_engine_default(&file), Some(Codex));
+        assert_eq!(lamp_order(&on), [Codex, Hermes]);
+        assert_eq!(lamp_default(&on), Some(Codex));
         crate::direct::set_test_root(None);
     }
 

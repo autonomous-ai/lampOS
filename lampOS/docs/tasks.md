@@ -2683,15 +2683,18 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     namespace, away from the lamp's services and the person's things. A
     program put there any other way (a `claude` installed by hand) is not
     offered and the app can't make it the default (`engine_not_installed`),
-    whatever Harness reports. Once a look has reported, Codex and Claude
-    Code with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
-    `LAMP_TASKS_CLAUDE_DIRECT`, `LampSide::direct`, #9646, #9647) are
-    among them while their wrapper is there, even when Harness has not
-    reported them yet, after Harness's engines: lamp-tasks runs them
-    itself, so an agent the app's tap installed a moment ago can be made
-    the default at once, not at Harness's next look (about 5 minutes; Finn,
-    7 Dec: `engine_not_installed` 41 s after `installed`). Before a look has
-    reported (or signed out, #6407), the lamp's engines are Hermes and OpenClaw, as before. The default comes first, then every other in
+    whatever Harness reports. Before a look has reported (or signed out,
+    #6407), the lamp's engines are Hermes and OpenClaw, as before. Either
+    way, Codex and Claude Code with their direct switch on
+    (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`,
+    `LampSide::direct`, #9646, #9647) are among them while their wrapper
+    is there, even when Harness has not reported them yet, after the
+    others: lamp-tasks runs them itself, so an agent the app's tap
+    installed a moment ago can be made the default at once, not at
+    Harness's next look (about 5 minutes; Finn, 7 Dec:
+    `engine_not_installed` 41 s after `installed`), and also while Harness
+    has not reported at all (signed out, or its CLI not answering; Kai,
+    13 Dec: every `harness` call `executable_changed`). The default comes first, then every other in
     Harness's order (`lamp_order`): the owner's choice in the app when it is
     among them, else the
     build's (`lamp_engines`' first), else the first of them.
@@ -7148,7 +7151,8 @@ default is never an engine not installed (`lamp_order`), so the switch
 changes nothing on a lamp without the agent. With the switch on, the agent is
 one of the lamp's engines (the app may make it the default) as soon as
 lamp-update's namespaced wrapper is there, whether or not Harness's last look
-reported it, and never while its wrapper is any other, plain or #9671's
+reported it, also while Harness has not reported at all (signed out or its CLI
+not answering), and never while its wrapper is any other, plain or #9671's
 first, plain tap wrapper included (#9646, #9647). Harness's look of the lamp
 reads such an agent signed out (its login lives only in its namespace), so a
 spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
