@@ -80,10 +80,11 @@ pub(crate) fn read_text_with_time(
     };
     let stat = rustix::fs::statat(&folder, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
         .map_err(|error| io::Error::from_raw_os_error(error.raw_os_error()))?;
+    // `st_mtime_nsec` is signed on some targets and unsigned on others: a conversion that suits both.
     let written = SystemTime::UNIX_EPOCH
         + std::time::Duration::new(
-            stat.st_mtime.max(0) as u64,
-            stat.st_mtime_nsec.max(0) as u32,
+            u64::try_from(stat.st_mtime).unwrap_or(0),
+            u32::try_from(stat.st_mtime_nsec).unwrap_or(0),
         );
     Ok(Some((text(bytes)?, written)))
 }
