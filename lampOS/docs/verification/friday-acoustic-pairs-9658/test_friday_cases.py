@@ -116,6 +116,28 @@ class Cases(unittest.TestCase):
         got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
         self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
 
+    def test_a_stage_decided_before_the_bus_verdict_on_a_real_lamp_is_joined_on_its_turn(self):
+        """12 Dec: on lamp-dbda the stage's decided_at_us (the line-end decision) came
+        0.27-1.72 s before the bus verdict (the final words' wait), so a 2 ms window timed
+        1 of 159. A stage on the verdict's turn, decided up to 5 s before it, joins;
+        one decided earlier, or two on the turn, don't."""
+        for decided_ms, extra, timed in [(870, None, True), (1720, None, True), (0, None, True),
+                                         (6000, None, False), (870, 300, False)]:
+            with self.subTest(decided_ms=decided_ms, extra=extra):
+                stages = [dict(turn=1, decided_at_us=MONO + 4_400_000 - decided_ms * 1000,
+                               cue_ms=None, first_answer_audio_ms=1400)]
+                if extra is not None:
+                    stages.append(dict(turn=1, decided_at_us=MONO + 4_400_000 - extra * 1000,
+                                       cue_ms=None, first_answer_audio_ms=900))
+                self.setUp()
+                self.without_exchange(lambda r: stages)
+                r = fc.report(self.run_dir, BASE)
+                got = {a: r["arms"][a]["last_voiced_to_answer_start"]["median_ms"] for a in fc.ARMS}
+                if timed:
+                    self.assertEqual(got, {"off": 2550, "end": 2350, "pause": 2250})
+                else:
+                    self.assertEqual(got, {"off": None, "end": None, "pause": None})
+
     def test_one_segment_missing_exchange_is_missing_not_another_measure(self):
         # Pipeline's HOLD: a run whose other segments have voice_exchange
         # never mixes a first-sound case into the same medians.
