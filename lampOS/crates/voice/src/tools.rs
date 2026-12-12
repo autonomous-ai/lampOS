@@ -1822,6 +1822,13 @@ fn answer_inner(
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
             let marked = keeps_out(&route, &call.name) && crate::remember::keep_out(request);
+            if keeps_out(&route, &call.name) {
+                crate::remember::memory_called(
+                    request,
+                    &call.name,
+                    crate::second_provider::memory_calls_keep_talk(),
+                );
+            }
             let began = std::time::Instant::now();
             let (whom, mut answer, answered) =
                 run_spoken_call_inner(settings, &route, call, request, heard, context, lease);
@@ -5784,6 +5791,55 @@ mod tests {
         set_refused_keep_for_test(false);
         assert!(crate::remember::kept_out(request));
         assert!(crate::remember::kept_out(other));
+    }
+
+    /// #10199: a `remember` the model calls is recorded to keep the talk
+    /// going (`remember::memory_called`) with `LAMP_MEMORY_CALLS_KEEP_TALK`,
+    /// by the call's own path; off, or a `recall`, it is not.
+    #[test]
+    fn a_remember_call_keeps_the_talk_only_with_the_switch() {
+        let settings = Settings {
+            memory: Some(PathBuf::from("/nonexistent/calls-keep-talk-memory.sock")),
+            ..Default::default()
+        };
+        let call = |name: &str| ToolCall {
+            id: "keep".into(),
+            name: name.into(),
+            args: json!({"text": "my locker is 12", "query": "locker"}),
+        };
+        let (on, off, recall) = (10_199_301, 10_199_302, 10_199_303);
+        crate::second_provider::set_memory_calls_keep_talk_for_test(true);
+        answer_inner(
+            &settings,
+            &call(crate::remember::REMEMBER),
+            on,
+            true,
+            None,
+            None,
+            false,
+        );
+        answer_inner(
+            &settings,
+            &call(crate::remember::RECALL),
+            recall,
+            true,
+            None,
+            None,
+            false,
+        );
+        crate::second_provider::set_memory_calls_keep_talk_for_test(false);
+        answer_inner(
+            &settings,
+            &call(crate::remember::REMEMBER),
+            off,
+            true,
+            None,
+            None,
+            false,
+        );
+        assert!(crate::remember::call_keeps_talk(on));
+        assert!(!crate::remember::call_keeps_talk(off));
+        assert!(!crate::remember::call_keeps_talk(recall));
     }
 
     #[test]

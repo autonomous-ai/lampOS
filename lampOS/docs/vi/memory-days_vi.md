@@ -1730,6 +1730,15 @@ khoảng 97 giây các câu như vậy làm cuộc trò chuyện của người 
 chừng và phần trước bị bỏ (lamp-06c1, 5/11). Câu của người khác, hoặc sau
 khoảng im lặng, không thay đổi gì.
 
+Với `LAMP_MEMORY_CALLS_KEEP_TALK=on` (bật trong bản sản phẩm, #10199), một
+lượt có gọi `remember`, cũng không được ghi vào nhật ký, được tính như vậy cho
+phạm vi của chính nó (của một người hoặc của phòng); một yêu cầu có gọi
+`forget`, `forget_everything` hoặc `forget_rule`, hoặc chỉ được giữ bởi khoảng
+trống của khuôn mặt, thì không. Khi tắt, các lượt
+`remember` chậm kéo dài hơn 45 giây sau câu cuối được ghi làm cuộc trò chuyện
+kết thúc trước lần gộp đầu tiên của bản tóm tắt, và ghi chú cuộc trò chuyện phải
+chờ đến cuối cuộc trò chuyện sau (Jade, 11/12, bản 19649).
+
 Một nguồn bị thiếu hoặc đã xóa làm dòng bị từ chối, và dòng đó không bao giờ
 được gửi lại dưới dạng không liên kết. Khi một điều bị quên từ bên ngoài voice
 (ứng dụng, `forget_person` của mắt, việc dọn dẹp theo thời hạn, bước dọn của bài
