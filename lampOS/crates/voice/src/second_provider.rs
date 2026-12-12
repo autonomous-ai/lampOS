@@ -12845,6 +12845,9 @@ async fn spoken(
         .into_iter()
         .collect();
     let begun = Instant::now();
+    // On the carry's clock: a held call's carry is judged from the line's
+    // start, as the worker's carry after a call let out is.
+    let begun_at = tokio::time::Instant::now();
     // The listener kept ready for this line, if one is, of this privacy
     // generation, and still open; otherwise its own, opened now. One found
     // closed is dropped without a word.
@@ -14713,7 +14716,10 @@ async fn spoken(
             .lock()
             .ok()
             .and_then(|at| *at)
-            .is_some_and(|at| at.elapsed() <= crate::second_provider::worker::CALL_CARRIES_FOR)
+            .is_some_and(|at| {
+                begun_at.saturating_duration_since(at)
+                    <= crate::second_provider::worker::CALL_CARRIES_FOR
+            })
     {
         eprintln!(
             "lamp-voice second: request {request}: after a called name held with the look, within the call's carry: the call's line, let out (LAMP_NAME_ALONE_LOOKS)"

@@ -1164,12 +1164,17 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
 /// P2s (F) and (G)).
 #[tokio::test(start_paused = true)]
 async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined() {
-    for (called, after_s, stop, night, asked_it) in [
-        (true, 10_u64, false, false, true),
-        (false, 10, false, false, false),
-        (true, 25, false, false, false),
-        (true, 10, true, false, false),
-        (true, 10, false, true, false),
+    // The Reviewer-lead's P2 on #10141: the carry is judged from the line's
+    // start: a 3 s line begun 14 s after the wait's end (19 here, less the
+    // 5 s slept short below) is the call's, and one begun 16 s after is not.
+    for (called, after_s, long_s, stop, night, asked_it) in [
+        (true, 10_u64, 0_u64, false, false, true),
+        (false, 10, 0, false, false, false),
+        (true, 25, 0, false, false, false),
+        (true, 10, 0, true, false, false),
+        (true, 10, 0, false, true, false),
+        (true, 19, 3, false, false, true),
+        (true, 21, 3, false, false, false),
     ] {
         let played = script(&["Lamp.", "What time is it?"]);
         let judged = Judged::default();
@@ -1201,6 +1206,8 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
             soft_lead_us: 0,
             language: None,
         });
+        tokio::time::sleep(Duration::from_secs(long_s)).await;
+        *now.lock().unwrap() += Duration::from_secs(long_s);
         engine.submit(audio_at(2, NAME_READ_US + after_s * 1_000_000));
         engine.submit(ended(2, false));
         turn_within(&mut engine, Duration::from_secs(6)).await;
@@ -1212,7 +1219,7 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
         });
         assert_eq!(
             the_question, asked_it,
-            "called {called}, {after_s} s after, stop {stop}, night {night}: {asked:?}"
+            "called {called}, {after_s} s after, {long_s} s long, stop {stop}, night {night}: {asked:?}"
         );
     }
 }
