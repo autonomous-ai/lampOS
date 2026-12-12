@@ -41,15 +41,14 @@ pub(super) fn from_environment() -> bool {
 /// 24 October "Lamp, {2 s} tell me a joke." went so in 2 of 10 pause lines
 /// with `LAMP_WAIT_KEEPS_ANSWER=on` ("Yes?", "Mm? I'm here."), and 1 of 10
 /// with `words`, whose words were not back before it was let go.
-pub const CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_CALL_TAKES_NEXT_LINE";
-
+/// With the second route's name carrying the line after it (always on a
+/// product lamp since 11 Dec; it needs only the name's carry).
 pub(super) fn call_takes_next_from_environment() -> bool {
-    enabled(std::env::var(CALL_TAKES_NEXT_ENVIRONMENT).ok().as_deref())
-        && enabled(
-            std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        )
+    enabled(
+        std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )
 }
 
 /// The turn, and when its speech ended, whose final `words` are only the
@@ -153,7 +152,7 @@ mod tests {
         assert_eq!(opened(true, "Hey Lamp, my name is", heard, ended), None);
     }
 
-    /// `LAMP_CALL_TAKES_NEXT_LINE`: the turn in hand whose words are only the
+    /// The call taking the next line: the turn in hand whose words are only the
     /// lamp's name, its answer unheard, is called; a sound begun within 2.5 s
     /// of its end takes the turn. Nothing with the switch off, with more words
     /// than the name, for an end not this turn's, or once its answer is heard.

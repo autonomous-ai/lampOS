@@ -1136,7 +1136,7 @@ start's is watched for that today, and no talk holds a turn start),
 `someone started talking` or `the person turned away` for a note that may
 end unsaid, the care hold's
 `held: the lamp is not taking lines nobody asked for just now`
-(`say::CARE_HELD`, `LAMP_CARE_LINE`), or, as it is taken, its guard lost
+(`say::CARE_HELD`, #7689), or, as it is taken, its guard lost
 (`unplug_authority_lost`, `owner_not_alone`; lamp-skills asks the unplug
 readiness line at 8 and the agent's answer is a person's ask, so no say a
 talk holds carries one today). A say never held is never named. A say
@@ -1440,7 +1440,7 @@ itself: a function's answer to Gemini Live is words, and the call is
 answered at once while the still takes up to 2.5 s. If no still with
 this ask's id comes within `STILL_WAIT` (2.6 s), the look's turn goes with
 no picture and tells the model that it could not see and must say so,
-never guess (`NO_LOOK_NOTE`). Without `LAMP_LOOK_FULL=on` nothing of this
+never guess (`NO_LOOK_NOTE`). Without `LAMP_EYES_FULL_LOOK_FILE` nothing of this
 happens and, as before, the model's own words are the look. A tool's name is one
 skill's: the core skills take their names first, then the installable ones
 in their folders' order, and a skill whose tool's name is taken is not
@@ -1502,7 +1502,7 @@ not this.
 
 Not done: a function in `run.py` is not
 run. The look happens only on a voice with its look on (`LAMP_EYES_LOOK_FILE`,
-with `LAMP_LOOK_FULL=on` for the full one); without the full one, only if
+with `LAMP_EYES_FULL_LOOK_FILE` for the full one); without the full one, only if
 the model's answer begins with those words. A `tools.json` left by a `lamp-skills` that was
 killed stays until it starts again; a call then is answered as not
 running. The test uses a folder of Desk tutor's shape.
@@ -2765,7 +2765,7 @@ and version and held to the add-on limits, for a judge. Without
 | Morning agenda, Tomorrow's plan, Morning mail | installable | V1's Store skills Morning Routine and daily-briefing, ported as reads of a linked service (Fourteen's marks on #5385, 6 Nov, items A2 to A4): once a local day, with someone settled at the desk (`near = 0.14`), the lamp reads aloud today's Google Calendar (07:00 to 11:00, after 2 minutes), tomorrow's (18:00 to 21:30, after 2 minutes) or the five newest mails' senders and subjects (07:00 to 11:00, after 20 minutes, so it doesn't follow straight on from the agenda). Each is one `read` step and nothing else, under the read's own gate and words ([services.md](services.md), "A made skill's read"), with no tool, so none takes a session function. One read at a time on the lamp: a second skill's read waits until a minute after the first one ended, under its own hour (services.md, "One read at a time", #5618), so mail never comes between the agenda's lines. Each needs its owner's service linked and the owner's face known to the lamp, and says nothing without them. Not in the product's install (`NOT_PRODUCT_SKILLS`): they come from the Skills Store |
 | Night sleep (#940) | core | When the lamp sleeps at night, moved out of Expression with today's numbers: 23:00 to 06:00, nobody seen, the voice resting and the lamp awake for 15 minutes, then Expression's rest (with `LAMP_REST_THROUGH_SOUNDS=on`, a sound heard as no words does not begin the voice's 15 minutes again: only words, its name, a push, a touch or the lamp speaking do; a sound with no words, a baby or an alarm too, does not, #1672); no light, sound or words, asked of nobody. Expression's bow, breath and reflex wakes are unchanged, except that with the same switch in `lamp-expression` the voice thinking no longer wakes the night's sleep, only the lamp's own answer does, and its name stirs it rather than waking it (#4285) ([alive.md](alive.md#night-sleep-is-a-skill)). On in the product units (`LAMP_SKILL_ROUTINES`, `LAMP_REST_REQUESTS`), with Expression's built-in sleep as the fallback for one release |
 | Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake moved to Night sleep (#940); no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `LAMP_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
-| Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`LAMP_LOOK_FULL=on` with `lamp-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
+| Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`lamp-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
 
 Which of the skills to come are core and which installable is the owner's
 list in [v1-verdicts.md](v1-verdicts.md), "The owner's scope decisions,
@@ -5856,7 +5856,7 @@ gone ([switches.md](switches.md)). What happens:
     `no_clash_note_when_nothing_waits`.
 
 A made line said with no make behind it is never said
-(`LAMP_ACTION_CLAIM_CHECKED`, `action_claim::made_claim`): a reply that
+(the action-claim check, `action_claim::made_claim`): a reply that
 opens with "I made", a name of at most 8 words, then a ':' with "It waits for you to agree"
 later in the reply, ", and it's on", ". It waits for you to agree" or "I made it but couldn't put it on", in a
 turn with no `make_skill` call, is held like any claimed action. The model is
@@ -6122,7 +6122,7 @@ code (`made_remove::asked`):
   NAME, yes or no?" (`remove_unclear_next`), and a second `unclear` keeps it.
 - **Never said removed, off or on untrue, with no call that did it**
   (#7683, `LAMP_SKILL_CLAIM_CHECKED`, `on` only, off by default, with
-  `LAMP_ACTION_CLAIM_CHECKED` and `LAMP_MAKE_SKILL`; passed to the second
+  `LAMP_MAKE_SKILL`; passed to the second
   route's worker alone; on in the product's `lamp-voice` since #7730's
   switch-on, after a false "Space facts is off." with no call on
   lamp-9adf). On lamp-9adf (18 Nov
@@ -8977,7 +8977,7 @@ stays only as the backstop:
   replaces their clashing skill, as an immediate one does (a guest's never
   does). The lamp's own "I'll make it now." opening for a bare call
   (#7554) is not said while a make is under way or waits, so the one line
-  is "I'll make the gold one next". With `LAMP_ACTION_CLAIM_CHECKED`, that
+  is "I'll make the gold one next". To the action-claim check that
   line is no claim, and a queued `make_skill` never backs "I made …"
   (`action_claim::queued_makes_in`). A third waiting gets the fixed line
   "Two skills are already waiting for me to make them, so I can't take
@@ -9820,7 +9820,7 @@ made skill is refused at install.
    Off, or with no said start offered, the function and the lines are as
    before, byte for byte. A said start made before this keeps its first
    description and is not told so: make it again. The action-claim check
-   (`LAMP_ACTION_CLAIM_CHECKED`, [second-voice.md](second-voice.md)) does
+   ([second-voice.md](second-voice.md)) does
    not hold such words ("turning red now" after a lead-in, "I'll keep
    quiet"): its runs are the light's, volume's and Schedule's own, and
    widening them is not part of this.

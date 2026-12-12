@@ -103,22 +103,13 @@ use ring_trace::RingTrace;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 pub const MAX_DIRECTED_SECONDS: u64 = 600;
 const INPUT_READINESS_TIMEOUT: Duration = Duration::from_secs(25);
-/// `on` for a service to speak for itself when the internet cannot be
-/// reached (#830, `docs/offline.md`). Silent until the offline recordings
-/// are provisioned with `--failure-notice-dir`.
-pub const OFFLINE_VOICE_ENVIRONMENT: &str = "LAMP_OFFLINE_VOICE";
-/// `on`, with `LAMP_OFFLINE_VOICE` and `LAMP_REACH_PROBE`, for a link down
+/// `on`, with `LAMP_REACH_PROBE`, for a link down
 /// while the internet answers (a relay outage) and nothing else can answer:
 /// speech is then a local-only turn that says the service's line once, with
 /// the offline breath, instead of being dropped without a word (#830, the
 /// first builder's (C)). Silent until its recording is provisioned. Off
 /// unless set.
 pub const SERVICE_DOWN_LINE_ENVIRONMENT: &str = "LAMP_SERVICE_DOWN_LINE";
-/// `on`, with `LAMP_OFFLINE_VOICE` (#8235): every speech turn of an
-/// outage says the outage's line, not only the first; and an English lamp's
-/// lost turn says `turn_lost` from the speech cache, which warms it. Off
-/// unless set: every turn as #830 left it.
-pub const OUTAGE_LINE_AGAIN_ENVIRONMENT: &str = "LAMP_OUTAGE_LINE_AGAIN";
 const DIAGNOSTIC_SHUTDOWN_GRACE: Duration = Duration::from_millis(750);
 /// The workers' shared grace on a stop without audio diagnostics, as `serve`
 /// always runs. A worker not gone by then is killed and reaped.
@@ -190,32 +181,17 @@ const HOLD_FLOOR_US: u64 = 1_800_000;
 /// the owner's session on lamp-4ace had dozens. Off unless set.
 pub const WAIT_KEEPS_ANSWER_ENVIRONMENT: &str = "LAMP_WAIT_KEEPS_ANSWER";
 
-/// `LAMP_SECOND_PLAYOUT_START_MS=0..500` (#2135, the first builder on
-/// #1722 at 17:46): the start horizon of a reply the second route answers,
-/// in place of the unit's `--playout-start-ms` (350 on the lamps). That 350
-/// was set for Live, whose audio fell up to 153 ms short of real time after
-/// its first burst ([`PlayoutStart::LONGEST_MS`]); every second-route answer
-/// pays it too, between its first audio and its first sound. Unset, the
-/// unit's horizon as before.
-pub const SECOND_PLAYOUT_START_ENVIRONMENT: &str = "LAMP_SECOND_PLAYOUT_START_MS";
+/// The start horizon, in ms, of a reply the second route answers, in place
+/// of the unit's `--playout-start-ms` (350 on the lamps; #2135, the first
+/// builder on #1722 at 17:46). That 350 was set for Live, whose audio fell
+/// up to 153 ms short of real time after its first burst
+/// ([`PlayoutStart::LONGEST_MS`]); every second-route answer paid it too,
+/// between its first audio and its first sound.
+pub const SECOND_PLAYOUT_START_MS: &str = "100";
 
-/// [`SECOND_PLAYOUT_START_ENVIRONMENT`]'s horizon, when `value` is one
-/// `--playout-start-ms` takes (0 to 500); anything else is none.
-fn second_playout_start_from(value: Option<&str>) -> Option<PlayoutStart> {
-    value.and_then(|value| value.parse().ok())
-}
-
-/// [`SECOND_PLAYOUT_START_ENVIRONMENT`] in this process's environment, read
-/// once: the coordinator is one a process.
+/// [`SECOND_PLAYOUT_START_MS`] as a horizon.
 fn second_playout_start() -> Option<PlayoutStart> {
-    static READ: std::sync::OnceLock<Option<PlayoutStart>> = std::sync::OnceLock::new();
-    *READ.get_or_init(|| {
-        second_playout_start_from(
-            std::env::var(SECOND_PLAYOUT_START_ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        )
-    })
+    SECOND_PLAYOUT_START_MS.parse().ok()
 }
 
 /// The start horizon of a reply begun while `role` answers: the second
@@ -268,20 +244,17 @@ fn own_line_keeps_from_environment() -> bool {
     std::env::var(OWN_LINE_KEEPS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// `LAMP_OWN_LINE_OVER_TALK=on` (#2602's design, a63e on 22 Oct: a say
+/// The lamp's own line over talk (#2602's design, a63e on 22 Oct: a say
 /// ended `dropped` under office talk): while a line the lamp started on its
 /// own is sounding, talk over it is let go and the line goes on, when the
 /// room was busy as the line began ([`crate::body_link::Attention::busy_lately`]),
 /// the lamp's name wasn't heard in it, no face turned to the lamp spoke
-/// through it, and `lamp-name` heard no stop word in it. Needs no other
-/// switch. Off unless set: talk over the line is a cut-in, as before.
-pub const OWN_LINE_OVER_TALK_ENVIRONMENT: &str = "LAMP_OWN_LINE_OVER_TALK";
-
+/// through it, and `lamp-name` heard no stop word in it. Not with the one
+/// simple rule (`LAMP_SIMPLE_CALL`), under which no busy-room rule holds a
+/// line: talk over the line is then a cut-in.
+/// A test asks for it (`TEST_OWN_LINE_OVER_TALK`).
 fn own_line_over_talk_from_environment() -> bool {
-    // `LAMP_SIMPLE_CALL`: no busy-room rule holds a line.
-    crate::second_provider::unless_simple(std::env::var(OWN_LINE_OVER_TALK_ENVIRONMENT).ok())
-        .as_deref()
-        == Some("on")
+    cfg!(not(test)) && crate::second_provider::unless_simple(Some("on".to_owned())).is_some()
 }
 
 /// How long after a sound's last speech the eyes' looks still count for it
@@ -413,7 +386,7 @@ fn did_voice_moment(
 }
 
 /// A line the lamp started on its own, sounding ([`Reply::reached_speaker`])
-/// in a room busy as it began (`busy`, `LAMP_OWN_LINE_OVER_TALK`): talk over
+/// in a room busy as it began (`busy`, the lamp's own line over talk): talk over
 /// it is the room's. The duplex mask doesn't yield to it, and a candidate
 /// with no name, stop word or face turned to the lamp is let go.
 fn busy_room_line(current: &Reply, busy: bool, lamp_began: Option<u64>) -> bool {
@@ -486,7 +459,7 @@ struct OwnLineWait {
     /// The candidate is a sound let go while this line waited, going on
     /// ([`LetGoSound::goes_on`]).
     let_go_goes_on: bool,
-    /// [`OWN_LINE_OVER_TALK_ENVIRONMENT`] is on and the room was busy as the
+    /// the lamp's own line over talk is on and the room was busy as the
     /// line began ([`crate::body_link::Attention::busy_lately`]).
     busy: bool,
     /// When `lamp-name` last heard a stop word beginning (`stop/heard`).
@@ -519,7 +492,7 @@ fn own_line_awaited(current: Option<&Reply>, on: bool, lamp_began: Option<u64>) 
 /// heard in it. A sound that begins once the line sounds, or after a gap,
 /// is a cut-in over the lamp's voice, judged as before, so words said over
 /// the lamp still stop it, unless the room was `busy` as the line began
-/// (`LAMP_OWN_LINE_OVER_TALK`): then talk with no name, no stop word and no
+/// (the lamp's own line over talk): then talk with no name, no stop word and no
 /// face turned to the lamp in it is let go as the room's (`busy_room`), kept
 /// pending first for [`OWN_LINE_NAME_LAG_US`] after its trigger so a name
 /// `lamp-name` says late still counts ([`WhileOwnLineWaits::ForName`]), once
@@ -2112,7 +2085,7 @@ struct Rig {
     /// (`LAMP_SECOND_OPEN_NAME`, [`open_name`]).
     open_name: bool,
     /// A sound just after a line that was only the lamp's name takes the turn
-    /// at once (`LAMP_CALL_TAKES_NEXT_LINE`, [`open_name::called`]).
+    /// at once ([`open_name::called`]).
     call_takes_next: bool,
     /// A due end of the line in hand held while the second route's words so
     /// far end unfinished (`LAMP_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
@@ -5863,20 +5836,6 @@ fn spawn_rig(
             _ => return Err(io::Error::other("audio diagnostic startup identity mismatch").into()),
         }
     }
-    match (
-        std::env::var_os(SECOND_PLAYOUT_START_ENVIRONMENT),
-        second_playout_start(),
-    ) {
-        (Some(_), Some(second)) => eprintln!(
-            "lamp-voice: while the second route answers, a reply's first sound waits for {} ms of audio, not the unit's {} ms ({SECOND_PLAYOUT_START_ENVIRONMENT})",
-            second.as_micros() / 1_000,
-            options.playout_start.as_micros() / 1_000
-        ),
-        (Some(_), None) => eprintln!(
-            "lamp-voice: {SECOND_PLAYOUT_START_ENVIRONMENT} is not 0 to 500: the unit's start horizon stays"
-        ),
-        (None, _) => {}
-    }
     Ok(Rig {
         expression_out: None,
         provider,
@@ -6688,7 +6647,7 @@ thread_local! {
     /// told to the provider workers (#8773), as `TEST_NEWS_AT_PAUSE`.
     static TEST_AIR_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
-    /// `LAMP_CAMERA_FOLLOWS_EYES=on` (#2233).
+    /// The camera following the eyes, as on a product lamp (#2233).
     static TEST_EYES: std::cell::RefCell<Option<crate::body_link::EyesLink>> =
         const { std::cell::RefCell::new(None) };
     static TEST_CAMERA_FOLLOWS_EYES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -6702,7 +6661,7 @@ thread_local! {
     /// A loop test's face at the lamp for news that waits for someone
     /// there, as `TEST_ROOM_BUSY`: the fixture keeps no presence file.
     static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_OWN_LINE_OVER_TALK=on`, as `TEST_ROOM_BUSY`.
+    /// A loop test's own line over talk, as `TEST_ROOM_BUSY`.
     static TEST_OWN_LINE_OVER_TALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_VOICE_TONE=on`, as `TEST_CAMERA_FOLLOWS_EYES`.
     static TEST_VOICE_TONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -7243,11 +7202,12 @@ fn conversation_with_gate_inner(
             .with_start_offline(crate::session_lifetime::start_offline());
     // Said once when a service started with no link goes on listening.
     let mut said_waiting_for_link = false;
-    // A service that speaks for itself when the internet cannot be reached
-    // (#830): the offline line once an outage, a local-only turn for each
-    // try, and the ring's offline breath while listening.
-    let offline_voice = lifetime.continuous()
-        && std::env::var(OFFLINE_VOICE_ENVIRONMENT).ok().as_deref() == Some("on");
+    // A service speaks for itself when the internet cannot be reached
+    // (#830, `docs/offline.md`): the offline line once an outage, a
+    // local-only turn for each try, and the ring's offline breath while
+    // listening. Silent until the offline recordings are provisioned with
+    // `--failure-notice-dir`.
+    let offline_voice = lifetime.continuous();
     let mut outage = Outage::default();
     // A due timer or reminder rings from its clip with no link, and a scrap
     // after the outage's line gets no second line (`LAMP_OFFLINE_RINGS`,
@@ -7397,10 +7357,14 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_EYES.with(|eyes| eyes.borrow_mut().take()) {
         eyes_link = Some(given);
     }
+    // A voice whose camera is the eyes' says so in its authority, which
+    // starts per-person memory and #764's per-person Live sessions (the
+    // first builder on #2233). A test without its own eyes says it only
+    // when it asks (`TEST_CAMERA_FOLLOWS_EYES`).
     #[cfg(not(test))]
-    let follows_eyes = camera_follows_eyes();
+    let follows_eyes = true;
     #[cfg(test)]
-    let follows_eyes = camera_follows_eyes() || TEST_CAMERA_FOLLOWS_EYES.with(std::cell::Cell::get);
+    let follows_eyes = TEST_CAMERA_FOLLOWS_EYES.with(std::cell::Cell::get);
     let mut attention = crate::body_link::Attention::default();
     // The same count kept whether or not there is a body to tell: whether
     // the talk in the room has been for the lamp lately.
@@ -7444,7 +7408,7 @@ fn conversation_with_gate_inner(
     // follow-up): read every 100 ms off the audio path, only with either
     // switch; passing ids and booleans, nothing kept past 30 s.
     // Talk over the lamp's own line in a busy room is let go
-    // (`LAMP_OWN_LINE_OVER_TALK=on`), and whether the room was busy as the
+    // (the lamp's own line over talk), and whether the room was busy as the
     // line under way began: its turn, and that.
     let own_line_over_talk = own_line_over_talk_from_environment();
     #[cfg(test)]
@@ -7481,7 +7445,7 @@ fn conversation_with_gate_inner(
     // for the name said next (`LAMP_SECOND_OPEN_NAME`, [`open_name`]).
     let mut open_name_turn: Option<(u64, u64)> = None;
     // The turn in hand that was only the lamp's name, and when its speech
-    // ended (`LAMP_CALL_TAKES_NEXT_LINE`).
+    // ended (the call taking the next line).
     let mut call_turn: Option<(u64, u64)> = None;
     // The turn in hand a confident verdict ended, and when its speech ended,
     // for speech that goes on from it in the grace
@@ -7494,7 +7458,7 @@ fn conversation_with_gate_inner(
     let mut asked_in_busy_room: Option<u64> = None;
     let mut busy_answer_since: Option<(u64, u64)> = None;
     let mut key_refusals = key_refusals::KeyRefusals::default();
-    // With `LAMP_SECOND_REFUSED_HOLD=on`: the model service refusing every
+    // The model service refusing every
     // turn is said once and held, not failed turn by turn (#4265).
     let refused_hold = model_refusing::switched_on();
     // `LAMP_VOICE_DAY_SHED` (#7664): the lamp's day as the worker read it
@@ -10792,7 +10756,7 @@ fn conversation_with_gate_inner(
                     // A line that was only the lamp's name, its answer
                     // unheard and held by the second route for the line
                     // after it: a sound begun within 2.5 s of its end takes
-                    // the turn at once (`LAMP_CALL_TAKES_NEXT_LINE`). Never
+                    // the turn at once (the call taking the next line). Never
                     // the words.
                     if request.is_none()
                         && finished
@@ -10807,7 +10771,7 @@ fn conversation_with_gate_inner(
                     {
                         call_turn = Some((turn, ended_us));
                         eprintln!(
-                            "lamp-voice: request {turn}: only the lamp's name: a sound begun within 2.5 s of its end takes the turn at once (LAMP_CALL_TAKES_NEXT_LINE)"
+                            "lamp-voice: request {turn}: only the lamp's name: a sound begun within 2.5 s of its end takes the turn at once"
                         );
                         record(
                             trace,
@@ -11446,7 +11410,7 @@ fn conversation_with_gate_inner(
                 accepted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             // Talk over the lamp's own line in a busy room doesn't pause it
-            // (`LAMP_OWN_LINE_OVER_TALK`): withheld for a yield, the line's
+            // (the lamp's own line over talk): withheld for a yield, the line's
             // audio left the speaker playing zeros, and the say ended
             // `dropped` with playback gaps though its talk was let go
             // (lamp-52e6, 22 Oct).
@@ -12800,7 +12764,7 @@ fn conversation_with_gate_inner(
                     } else if after_the_call {
                         call_turn = None;
                         eprintln!(
-                            "lamp-voice: request {}: the line after the bare name, taken at once (LAMP_CALL_TAKES_NEXT_LINE)",
+                            "lamp-voice: request {}: the line after the bare name, taken at once",
                             reply.as_ref().map_or(0, |current| current.owner.turn())
                         );
                     }
@@ -18425,18 +18389,8 @@ fn record_look_intent(
     Ok(())
 }
 
-/// `LAMP_CAMERA_FOLLOWS_EYES`: exactly `on`; off unless set (the first
-/// builder on #2233). On, a voice whose camera is the eyes' says so in its
-/// authority, which starts per-person memory and #764's per-person Live
-/// sessions on a product lamp.
-pub const CAMERA_FOLLOWS_EYES: &str = "LAMP_CAMERA_FOLLOWS_EYES";
-
-fn camera_follows_eyes() -> bool {
-    std::env::var(CAMERA_FOLLOWS_EYES).ok().as_deref() == Some("on")
-}
-
 /// With the microphone just permitted: the eyes (`lamp-eyes`, a process of
-/// their own, `eyes`, with `LAMP_CAMERA_FOLLOWS_EYES=on`) look exactly while
+/// their own, `eyes`, as on a product lamp) look exactly while
 /// it is (`EyesLink`), so with no camera of the voice's own (`own_camera`)
 /// the camera is permitted too, and what is read from them counts (#1895).
 /// A mute denies both (`hand.rs`).
@@ -19868,7 +19822,7 @@ fn commit_admitted_input(
 }
 
 /// Someone spoke while the internet could not be reached (#830,
-/// `LAMP_OFFLINE_VOICE=on`): the utterance is admitted as a turn of its own,
+/// the offline voice): the utterance is admitted as a turn of its own,
 /// listened to and ended as any other, so the ring can show the person was
 /// heard; but its request is failed locally from the start and nothing of it
 /// goes to the provider (`queue_input` and `queue_input_end` send nothing for
@@ -19964,7 +19918,7 @@ fn commit_offline_input(
 }
 
 /// Whether the lamp speaks and shows itself as offline now (#830): only with
-/// `LAMP_OFFLINE_VOICE=on`, and only once the link has been down for the
+/// the offline voice, and only once the link has been down for the
 /// grace the bus gives it (`lamp/online`), so a session renewing itself is
 /// not an outage. Without the switch, never: every turn is as before.
 /// With `LAMP_REACH_PROBE=on` and no verdict from the probe, how long the

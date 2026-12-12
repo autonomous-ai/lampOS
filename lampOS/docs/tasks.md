@@ -3025,12 +3025,10 @@ call counts alone do not establish that the machines timer was due or that
 the owner finished its pass. Both diagnostic waits are bounded by the test
 helper.
 
-### Harness held at its pinned version (`LAMP_HARNESS_HOLD_UPDATES`, #5229)
+### Harness held at its pinned version (#5229)
 
-On in the product since #5379: the product's `lamp-tasks.service` sets
-`LAMP_HARNESS_HOLD_UPDATES=on`, so a home lamp keeps the pinned Harness and a
-newer one comes only through a new pin in a build. Off unless set elsewhere
-(`crates/tasks/src/hold.rs`). A home lamp installs the Harness
+Always on (#5379): a home lamp keeps the pinned Harness and a newer one comes
+only through a new pin in a build (`crates/tasks/src/hold.rs`). A home lamp installs the Harness
 its build pins (install.md, "The build's own pin"). Without a hold, Harness's
 daemon updates itself to whatever Harness publishes next. From Harness's
 source (openharness main 577954332):
@@ -3038,7 +3036,7 @@ source (openharness main 577954332):
 - The daemon holds its self-update when `ADAPTER_UPDATE_DISABLE=true` is in
   its own environment (`config/env.ts`, `masterProcess.ts:278`). A **Team
   account ignores the hold** on purpose, and a team setup deletes it. That
-  is for the Harness team to change; this switch can't.
+  is for the Harness team to change; the hold can't.
 - `harness start` either spawns the daemon with the caller's environment, or,
   when `harness service install` wrote a user unit, rewrites that unit from
   the caller's values of a fixed list (`lib/platformDaemon.ts:42`). The list
@@ -3047,7 +3045,7 @@ source (openharness main 577954332):
 - The one file Harness loads is `HARNESS_ENV_FILE` (dotenv, not overriding
   the environment). Nothing under `HOME` is loaded by itself.
 
-So, with the switch on, each time lamp-tasks builds its Harness client it
+So, each time lamp-tasks builds its Harness client it
 writes `harness-hold.env` in Harness's home (`/var/lib/lampos-tasks`, 0600,
 whole: `ADAPTER_UPDATE_DISABLE=true`). It then adds `ADAPTER_UPDATE_DISABLE=true`
 and `HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env` to the
@@ -3071,8 +3069,7 @@ written only when that record is a plain absolute path to a `bin/grid` file
 inside `.harness/runtime`. With no grid installed, or on a dev or beta lamp
 where the hold is lifted, there is no line, and the variable isn't given.
 
-**Dev and beta lamps: the hold lifted (#6300, (B)).** With the switch on,
-a lamp whose updater follows the lamp-voice feed is the canary for Harness's
+**Dev and beta lamps: the hold lifted (#6300, (B)).** A lamp whose updater follows the lamp-voice feed is the canary for Harness's
 releases, and every writer of the hold lifts it there instead:
 `harness-hold.env` is written without `ADAPTER_UPDATE_DISABLE=true` (said
 changed on a lamp that held before, so a running daemon is started again once
@@ -3125,12 +3122,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
 - **Where:** lamp-tasks at its start (`hold::pin_at_start`), for lamps
   installed before this; and `lamp-update harness-install` right after it
   installs, before it starts lamp-tasks again
-  (`crates/update/src/harness_install/launcher.rs`). lamp-update reads the
-  switch from lamp-tasks' unit as systemd has it loaded (`systemctl show
-  lamp-tasks.service --property=Environment`), so both follow the one switch
-  (drop-ins included). A failed read is taken as off; either way it says one
-  line (`LAMP_HARNESS_HOLD_UPDATES is not on in lamp-tasks.service: …` or
-  `lamp-tasks.service's environment not read (<why>): … taken as off, …`).
+  (`crates/update/src/harness_install/launcher.rs`).
 - **What is written:** any `export ADAPTER_UPDATE_DISABLE=…` or `export
   HARNESS_ENV_FILE=…` line, and the refusing line, before the first `exec`
   line is taken out, and the three lines above are put just before it. The `exec` line and every other
@@ -3142,7 +3134,7 @@ both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
   is checked, read and its mode and owner taken through that one open file, and
   `.harness.lampos-pin` is unlinked, made new (`O_EXCL`) and renamed in that
   same folder.
-- **Not written:** with the switch off; with no launcher (none is made, one
+- **Not written:** with no launcher (none is made, one
   line said); with a launcher that is a link (`a link, left as it is`; its
   target is not read or written), not a plain file, or has no `exec` line;
   with one that has a second hard link (`hard-linked (N names), left as it
@@ -6816,23 +6808,21 @@ takes any caller of lamp-tasks' own user, and `LAMP_TASKS_DESK_GATEWAY_URL` /
 `LAMP_TASKS_DESK_GATEWAY_TOKEN` point the direct OpenClaw session at a desk
 gateway (`direct::desk_gateway`, loopback only); no product unit sets them.
 
-### The lamp's agent spoken to directly (`LAMP_TASKS_OPENCLAW_DIRECT=on` in the product's lamp-tasks unit; `LAMP_TASKS_HERMES_DIRECT=on` too)
+### The lamp's agent spoken to directly
 
-The path is the same for both engines, each behind its own switch, with its
+The path is the same for both engines, always on, with its
 own session (`direct::Direct`), its own pump and its own readiness; what
 differs for Hermes is under "Hermes spoken to directly" at the end of this
 section. Everything else below says OpenClaw and holds for Hermes the same.
 
-With `LAMP_TASKS_OPENCLAW_DIRECT=on` in lamp-tasks' own environment (`on`
-exactly; anything else, unset too, is off), lamp-tasks hands every OpenClaw
+lamp-tasks hands every OpenClaw
 turn straight to OpenClaw's gateway through `lamp_agent_gateway::AgentSession`
 (`crates/agent-gateway`): one connection and one long-lived session. This
 replaces the Harness CLI for OpenClaw (`harness new/reply/ensure/wait/show/
 close/ps`, `openclaw tui` in tmux, where the stuck sessions of #7906, #8001
 and #6226 came from) and the `openclaw … --gateway` CLI calls (`approvals get`,
 `approvals allowlist add`, `gateway call sessions.delete`). The lamp's Hermes
-has its own switch for the same path (`LAMP_TASKS_HERMES_DIRECT`, below); off,
-it keeps its path as before. The code is `crates/tasks/src/direct.rs`.
+takes the same path (below). The code is `crates/tasks/src/direct.rs`.
 
 The session is `lamp_agent_gateway::openclaw::Session` (`direct::lamp_session`):
 its default `Config` with the URL from `gateway::PORT` and the fence from
@@ -6840,9 +6830,9 @@ its default `Config` with the URL from `gateway::PORT` and the fence from
 in `/var/lib/lampos-openclaw/gateway-token`, the kept session
 `agent:main:lamp`, each task handed over as its own run (`queueMode`
 `followup`), and approval prompts answered by the skill-start fence's policy.
-The product's `lamp-tasks.service` sets it on (M8; [switches.md](switches.md)).
+It is on in the product (M8).
 
-With the switch on and a session built:
+With a session built:
 
 - **At the start.** A pump thread (`openclaw-direct`; Hermes's
   `hermes-direct`) connects at once and
@@ -6946,7 +6936,7 @@ With the switch on and a session built:
     asks Harness (`close_told`, gone). Each such call took ~2 s on the lamp on
     the one `tasks-harness` worker that launches also run on, so a hand-over
     could wait behind it (`turn accepted in 6346 ms` on the lamp). Hermes
-    tasks, OpenClaw on another machine and the switch off keep the Harness
+    tasks and OpenClaw on another machine keep the Harness
     poller as before; a Hermes read in flight can still hold a launch back.
   - A skill run's or make's turn is named by its run id; a make with none (its
     folder's name has no run id) gets `<skill>-<8 hex>`, so the journal's
@@ -7076,15 +7066,13 @@ fresh conversation for <id> (a full conversation | a broken session), about
 <n> tokens and <m> turns in the last`, or `tasks: direct: the kept session not
 reset for <id> (...): <error>; nothing sent until a reset answers`.
 
-#### Hermes spoken to directly (`LAMP_TASKS_HERMES_DIRECT=on`, on in the product)
+#### Hermes spoken to directly
 
-With `LAMP_TASKS_HERMES_DIRECT=on` in lamp-tasks' own environment (`on`
-exactly; anything else, unset too, is off; on in the product's lamp-tasks
-unit, with lamp-update's `LAMP_HERMES_GATEWAY` on in the product's
-`/etc/lampOS/update.env`), the lamp's own Hermes takes the path above in place of
+With lamp-update's `LAMP_HERMES_GATEWAY` on in the product's
+`/etc/lampOS/update.env`, the lamp's own Hermes takes the path above in place of
 Harness and `hermes chat -q`: one connection to Hermes's own API server and one
-kept session. OpenClaw's switch and its path are unchanged; each engine has its
-own session, and both may be on (`direct::lamps`).
+kept session. OpenClaw's path is unchanged; each engine has its
+own session, and both may be up (`direct::lamps`).
 
 Each direct session, Hermes's and OpenClaw's, takes a task only while its
 engine is the lamp's default (`direct::serves_now`, the first of `lamp_order`,
@@ -9676,7 +9664,7 @@ work on the lamp, by its own engine or one the person named, gets the
 first-person line, never "your computer" (the first builder's P3 on
 #8510). Work queued behind earlier work still under way gets no line:
 lamp-tasks runs one at a time (OpenClaw direct's "waiting for the task
-before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one session's queue
+before it to end"; the one session's queue
 behind the running turn), so the agent is busy,
 not waking, and the line would be false (Jarvis's P2 on #8510); such
 work is said so in the hand-over's own reply
@@ -11396,8 +11384,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   the `session_nodes` row whose `session_key` ends `:harness-<agentId>`
   (case ignored), and its events are the `transcript_events` rows with
   that row's `current_session_id`, read by `seq`.
-- **A task handed straight to the gateway (#9211,
-  `LAMP_TASKS_OPENCLAW_DIRECT`):** it has no Harness session. Every such
+- **A task handed straight to the gateway (#9211):** it has no Harness session. Every such
   task runs in lamp-tasks' one kept session, the `session_nodes` row keyed
   `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, case
   ignored, `steps::kept`), as a run of its own, `lamp-<launch name>-<n>`

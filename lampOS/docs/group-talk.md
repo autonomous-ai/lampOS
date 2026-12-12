@@ -420,8 +420,8 @@ that start; the rest of what they say begins a new line once the move is
 over. A move is under a second.
 
 **The asker's voice isn't the motors (`LAMP_MOTION_VOICE=record|on`, the
-first builder on #1722, 21 Oct 03:27; off unless set, and it needs
-`LAMP_ASKER_FIRST` on or `record` for the asker's level).** The rule above
+first builder on #1722, 21 Oct 03:27; off unless set; the asker's level
+comes from the asker-first rule, which always records it).** The rule above
 was built on that one 04:34 line, whose level was never recorded. On
 lamp-4ace on 21 Oct its 168 let-gos all fell on played lines (within 0.2 s
 before to 0.3 s after one), and at 03:11 the rest of "my name is" was let
@@ -545,8 +545,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       of the three it needs. So a very short line may still wait as the
       room's; the lamp run should note the eyes' rate.
     - **The reader:** the coordinator reads the eyes' faces every 100 ms off
-      the audio path (`speaking_faces::read_from`), only with either switch
-      (`LAMP_OWN_LINE_KEEPS` or `LAMP_OWN_LINE_OVER_TALK`).
+      the audio path (`speaking_faces::read_from`), only with
+      `LAMP_OWN_LINE_KEEPS` or with talk over the lamp's own line let go
+      (always on since 11 Dec, with no switch, except under
+      `LAMP_SIMPLE_CALL`).
       It keeps passing ids and two booleans, and nothing past 30 s.
     - **It needs the eyes to judge speaking while the sound waits:**
       `LAMP_EYES_SPEAKING=on` with the mouth model running. With
@@ -649,13 +651,14 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   - the cut-in test of a person speaking over one, unchanged.
 
 **Talk over the lamp's own line in a busy room isn't a cut-in
-(`LAMP_OWN_LINE_OVER_TALK=on`, #2602's design; on in the product since #4933).**
+(#2602's design; on in the product since #4933; always on since 11 Dec,
+with no switch, except under `LAMP_SIMPLE_CALL`).**
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
   `user_interrupted` under office talk. `LAMP_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
   `LAMP_CUT_INS_NOT_TALK` doesn't reach this: it only stops the provider
   worker counting cut-ins toward its busy room.
-- **With the switch,** while one of the lamp's own lines (the same lines as
+- **Now,** while one of the lamp's own lines (the same lines as
   above: a skill's say, a reminder, news, its hello, a setup line) is
   sounding (it has reached the speaker: the speaker accepted some of it,
   `Reply::reached_speaker`, so a line paused since still counts; audio
@@ -675,12 +678,12 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
     lamp-52e6 on 22 Oct "Lamp, wait." was said 482 ms after it began, its
     talk had been let go on its first blocks, and the say went on `spoken`;
   - the eyes saw no face speaking through it turned to the lamp
-    (`turned_speakers`, as above; the eyes' reader runs with either switch);
+    (`turned_speakers`, as above; the eyes' reader runs whenever this does);
   - `lamp-name` heard no stop word as it began (`stop/heard`, only when
     `LAMP_STOP_HEARD` runs that listener).
 - **Still stops it:** "Lamp, …", a person turned to the lamp and speaking, a
   head tap or the button, and any talk in a room that wasn't busy. An answer
-  to a person keeps today's rules. Needs no other switch.
+  to a person keeps today's rules. Needs no switch.
 - **No pause either:** while such a line sounds (`busy_room_line`), the
   duplex mask doesn't yield to talk over it (`PlaybackMask::room_talk`):
   a yield withholds the line's audio, the speaker plays zeros, and on
@@ -735,10 +738,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   the talk began takes it as before, none by then lets it go, a short
   hold's deadline lets it go first).
 
-**With `LAMP_ASKER_FIRST=on`, the person asked comes first while the
-answer is awaited** (`crates/voice/src/asker_first.rs`, #829; off unless
-set, and `record` to judge it without acting, as the product's voice unit
-runs it). On lamp-4ace in the busy
+**The person asked comes first while the answer is awaited, judged and
+recorded only** (`crates/voice/src/asker_first.rs`, #829; the voice always
+runs it in record mode, judging without acting: it never keeps the turn,
+and the acting mode below is no longer reachable). On lamp-4ace in the busy
 office at 14:21 on 2026-10-16, "Hey Lamp, I got the job today!" had no
 answer yet 4.7 s after it ended. Then "¿Qué?" from across the room was
 taken as a new request and replaced it (`user_interrupted`): the floor
@@ -837,7 +840,7 @@ with whoever asked, and leaves the talk across the room alone.
   start from the room microphone's rises in [ears.md](ears.md): 19.5 to
   26.5 dB over the room's quiet for people at the desk, 9.8 to 15.1 dB
   for people farther off, and those overlap (desk talk to someone else,
-  14.7 to 23.5 dB). `LAMP_ASKER_FIRST=record` is how it is set: the rule's
+  14.7 to 23.5 dB). The rule always runs in record mode: the rule's
   record with `acted` false, the turn taken as without the rule, beside
   each turn's `asker_level` and each request's `speech_level`. Recorded
   only, it never waits: the candidate is taken at once and followed, and

@@ -361,8 +361,7 @@ if [[ $ACTION == apply ]]; then
         || fail 'Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline'
       printf '%s\n' "$policy" >"$STATE/catalog/$unit.turn-taking"
       [[ " $env " == *' LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json '* \
-        && " $env " == *' LAMP_ONBOARDING=on '* \
-        && " $env " == *' LAMP_CAMERA_FOLLOWS_EYES=on '* ]] || fail 'unreviewed Voice state/gates'
+        && " $env " == *' LAMP_ONBOARDING=on '* ]] || fail 'unreviewed Voice state/gates'
       [[ -z $(show "$unit" EnvironmentFiles) ]] || fail 'Voice EnvironmentFile needs separate review'
     elif [[ $unit == lamp-eyes.service ]]; then
       [[ " $exec_start " == *' --people /var/lib/lampos-eyes/people.json '* \

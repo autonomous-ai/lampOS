@@ -39,12 +39,13 @@ pub const ENVIRONMENT: &str = "LAMP_EYES_SIGHT_FILE";
 /// carry no picture and pay nothing for one.
 pub const LOOK_FLAG: &str = "--eyes-look";
 pub const LOOK_ENVIRONMENT: &str = "LAMP_EYES_LOOK_FILE";
-/// A full look (#836), `on` only: as the lamp says it will look, the eyes
-/// are asked for one larger still taken once the head has settled
-/// (`lamp-eyes --full-look`), the look waits for it a little, and the model
-/// is told to say what it cannot make out rather than guess. The worker is
-/// told with a flag after the look's path.
-pub const LOOK_FULL_ENVIRONMENT: &str = "LAMP_LOOK_FULL";
+/// A full look (#836), whenever the eyes' full look file is set
+/// ([`full_look_file`]; its own switch is removed, always on as the product
+/// ran it): as the lamp says it will look, the eyes are asked for one larger
+/// still taken once the head has settled (`lamp-eyes --full-look`), the look
+/// waits for it a little, and the model is told to say what it cannot make
+/// out rather than guess. The worker is told with a flag after the look's
+/// path.
 pub const LOOK_FULL_FLAG: &str = "--eyes-look-full";
 /// The still's longer side for every full look, in pixels from 320 to
 /// 4096 (`LAMP_LOOK_FULL_SIDE`, off unless set): the eyes make it up to
@@ -129,12 +130,10 @@ pub fn arguments_from_environment() -> Vec<String> {
 /// (`lamp-eyes --full-look-file`), apart from their working frame.
 pub const FULL_LOOK_FILE_ENVIRONMENT: &str = "LAMP_EYES_FULL_LOOK_FILE";
 
-/// The full look's file, when a look is a full look: `LAMP_LOOK_FULL=on`
-/// and a usable `LAMP_EYES_FULL_LOOK_FILE`. Either missing: no full look.
+/// The full look's file: a usable `LAMP_EYES_FULL_LOOK_FILE`. Missing: no
+/// full look.
 pub fn full_look_file() -> Option<PathBuf> {
-    look_full_on()
-        .then(|| std::env::var_os(FULL_LOOK_FILE_ENVIRONMENT))
-        .flatten()
+    std::env::var_os(FULL_LOOK_FILE_ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| usable(path))
 }
@@ -208,11 +207,6 @@ pub fn look_answer_outlasts_on() -> bool {
 /// so lines of room sound one after another never keep it owed for long.
 pub const LOOK_ANSWER_OUTLASTS_FOR: Duration = Duration::from_secs(30);
 
-/// Whether a look is a full look (`LAMP_LOOK_FULL=on`).
-pub fn look_full_on() -> bool {
-    std::env::var(LOOK_FULL_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// Take a leading `--eyes-look-full` off a worker's flags.
 pub fn take_look_full(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -261,7 +255,7 @@ pub struct Look {
 }
 
 impl Look {
-    /// From `LAMP_LOOK_FULL` and the look's file, for a lamp that looks.
+    /// From the full look's file, for a lamp that looks.
     pub fn from_environment() -> Self {
         Self::new(full_look_file()).with_side(side_from_environment())
     }

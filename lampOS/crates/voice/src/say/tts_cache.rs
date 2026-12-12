@@ -478,7 +478,7 @@ impl TtsCache {
         self
     }
 
-    /// `LAMP_OUTAGE_LINE_AGAIN=on` (#8235): an English lamp warms the
+    /// The outage's line again (#8235): an English lamp warms the
     /// failed turn's line (`language::TURN_LOST`), which its release has no
     /// file for, and the second route's down line, said by a turn of the
     /// service's outage; another language warms both as fixed lines.
@@ -1796,12 +1796,7 @@ pub fn built_from_environment() -> Option<TtsCache> {
             .hearing_its_name(
                 crate::sleep_capture::Mode::from_environment() == crate::sleep_capture::Mode::On,
             )
-            .keeping_outage_lines(
-                std::env::var(crate::coordinator::OUTAGE_LINE_AGAIN_ENVIRONMENT)
-                    .ok()
-                    .as_deref()
-                    == Some("on"),
-            )
+            .keeping_outage_lines(true)
             .keeping_offline_rings(crate::offline_rings::on())
     };
     // Another of the lamp's voices (#7485): the same service and model,

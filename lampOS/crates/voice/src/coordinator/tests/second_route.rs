@@ -285,7 +285,7 @@ struct Script {
     second_waits_first: bool,
     /// `LAMP_SECOND_OPEN_NAME` in the rig.
     open_name: bool,
-    /// `LAMP_CALL_TAKES_NEXT_LINE` in the rig.
+    /// The call taking the next line in the rig.
     call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
@@ -6127,7 +6127,7 @@ fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
     }
 }
 
-/// `LAMP_OWN_LINE_OVER_TALK` (#2602's design): a skill's say spoken over by
+/// the lamp's own line over talk (#2602's design): a skill's say spoken over by
 /// room talk, with no name and no face turned to the lamp, in a room busy as
 /// it began, is let go as the room's (`busy_room`) and said whole: `spoken`.
 /// Without the switch, or in a room that isn't busy, the talk cuts it as
@@ -7883,7 +7883,7 @@ fn the_second_route_alone_gives_mood_what_was_heard_and_the_voices_phases() {
 }
 
 /// #2233 through the session (the reviewer's P3, 16:46): with
-/// `LAMP_CAMERA_FOLLOWS_EYES=on`, a voice whose camera is the eyes' own (an
+/// the camera following the eyes, a voice whose camera is the eyes' own (an
 /// eyes link and no camera of its own) publishes the camera permitted in the
 /// authority with the microphone, and denied with it after the mute. Without
 /// the switch, the camera is never permitted.
@@ -8324,7 +8324,7 @@ fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     }
 }
 
-/// `LAMP_CALL_TAKES_NEXT_LINE` (24 Oct): with the second route alone, a line
+/// The call taking the next line (24 Oct): with the second route alone, a line
 /// that is only the lamp's name ("Lamp."), its answer held as the name's
 /// carry holds it, and speech again as soon as its End is sent. With
 /// `LAMP_WAIT_KEEPS_ANSWER=on`, as in the product, that speech waits as a
@@ -8744,7 +8744,7 @@ fn a_lamp_signed_in_again_sends_its_turns() {
     assert_eq!(started.len(), 1, "{started:?}\n{}", run.summary());
 }
 
-/// #4265 (`LAMP_SECOND_REFUSED_HOLD=on`), as lamp-52e6 ran it on 30 Oct:
+/// #4265 (turns held while refused), as lamp-52e6 ran it on 30 Oct:
 /// the second route alone, its first turn refused for its quota, so the
 /// refusal starts at once and the lines heard within the minute are held,
 /// never sent. A line heard past the minute is sent, the service is back

@@ -3735,25 +3735,6 @@ fn the_product_tells_each_turn_the_light() {
     );
 }
 
-/// A reply claiming a light, volume or timer action no call made is never
-/// said as it is (`LAMP_ACTION_CLAIM_CHECKED`, #5215): on lamp-52e6 at 9928
-/// (4 Nov) "Lamp, set a timer to one minute." got "Timer set. It rings at
-/// 9:39 am." and no call, and earlier "Louder.", "Brighter." and "Cooler."
-/// came with none.
-#[test]
-fn the_product_never_says_an_action_no_call_made() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "lamp-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=LAMP_ACTION_CLAIM_CHECKED=on"),
-        "the voice lacks LAMP_ACTION_CLAIM_CHECKED"
-    );
-}
-
 /// A reply saying a made skill was removed, turned off or on, with no call
 /// that did it, is asked again, never said (`LAMP_SKILL_CLAIM_CHECKED`,
 /// #7730): on lamp-9adf a false "Space facts is off." came with no call.
@@ -4054,13 +4035,10 @@ fn the_product_counts_only_faces_at_the_desk() {
         .find(|(unit, _)| *unit == "lamp-voice.service")
         .unwrap()
         .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=LAMP_FACES_AT_DESK_ONLY=on",
-        "Environment=LAMP_PERSON_NAME_BY_DEFAULT=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    assert!(
+        section(voice, "Service").contains(&"Environment=LAMP_FACES_AT_DESK_ONLY=on"),
+        "the voice lacks LAMP_FACES_AT_DESK_ONLY"
+    );
 }
 
 /// A long conversation keeps its rules and score past the thread's view
@@ -5680,22 +5658,6 @@ fn the_product_signs_harness_in_from_the_app() {
     );
 }
 
-/// #5379: a home lamp keeps the Harness its build pinned. The product's
-/// lamp-tasks holds Harness's own self-update (`LAMP_HARNESS_HOLD_UPDATES`,
-/// #5229), so a newer Harness comes only through a new pin in a build.
-#[test]
-fn the_product_holds_harness_at_its_pinned_version() {
-    let tasks = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "lamp-tasks.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(tasks, "Service").contains(&"Environment=LAMP_HARNESS_HOLD_UPDATES=on"),
-        "the product's lamp-tasks does not hold Harness's updates"
-    );
-}
-
 /// openharness#4393 and #7245: beside the one session, the agent make's own
 /// pack check takes a skill its words start, and V1's tool grants for the
 /// lamp's OpenClaw are live in the product (the owner's call: the lamp is
@@ -5719,30 +5681,12 @@ fn the_products_one_session_has_its_make_and_tool_switches() {
     }
 }
 
-/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly
-/// (`LAMP_TASKS_OPENCLAW_DIRECT`, `on` exactly), once, in lamp-tasks alone:
-/// no other product unit names it. Its way to the gateway stays open: no
-/// network sandbox (the gateway's loopback port is the lamp's own, its
-/// namespaces never a network one) and OpenClaw's folder, with the token,
-/// not hidden from it.
+/// M8: the product's lamp-tasks speaks to OpenClaw's gateway directly.
+/// Its way to the gateway stays open: no network sandbox (the gateway's
+/// loopback port is the lamp's own, its namespaces never a network one)
+/// and OpenClaw's folder, with the token, not hidden from it.
 #[test]
 fn the_product_speaks_to_openclaws_gateway_directly() {
-    // lamp_tasks::direct::SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_OPENCLAW_DIRECT";
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
     let tasks = install::PRODUCT
         .iter()
         .find(|(name, _)| *name == "lamp-tasks.service")
@@ -5780,29 +5724,14 @@ fn the_product_speaks_to_openclaws_gateway_directly() {
 }
 
 /// Hermes direct: the product's lamp-tasks speaks to Hermes's API gateway
-/// directly (`LAMP_TASKS_HERMES_DIRECT`, `on` exactly), once, in lamp-tasks
-/// alone, and the gateway it needs is on in the product by lamp-update's
+/// directly, and the gateway it needs is on in the product by lamp-update's
 /// carried switch file (`LAMP_HERMES_GATEWAY=on`, once), never by a unit, so a
 /// lamp already in a home takes it. lamp-tasks' way to the gateway stays
 /// open: no network sandbox and the gateway's key folder not hidden from it.
 #[test]
 fn the_product_speaks_to_hermess_gateway_directly() {
-    // lamp_tasks::direct::HERMES_SWITCH (lamp-update does not depend on lamp-tasks).
-    let name = "LAMP_TASKS_HERMES_DIRECT";
-    let line = format!("Environment={name}=on");
     let gateway = lamp_update::hermes_gateway::SWITCH;
     for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        let owner = *unit == "lamp-tasks.service";
-        assert_eq!(on, usize::from(owner), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
         let gateway_set = text
             .lines()
             .filter(|set| !set.starts_with('#') && set.contains(gateway))
@@ -8173,8 +8102,8 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
 }
 
 /// #830: a product lamp with no link says so once and keeps going. The voice
-/// starts without one and has the offline line (`LAMP_START_OFFLINE`,
-/// `LAMP_OFFLINE_VOICE`), and health publishes `lamp/online` from its link
+/// starts without one (`LAMP_START_OFFLINE`) and has the offline line
+/// (always, since 11 Dec), and health publishes `lamp/online` from its link
 /// (`--online on`). The internet probe (`--reach-probe`, `LAMP_REACH_PROBE`)
 /// is only for a lamp with the voice's second route: without it, a relay
 /// outage would read as online and a person's speech be dropped without a
@@ -8195,15 +8124,11 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
             .collect()
     };
     let voice = settings(unit("lamp-voice.service"));
-    for line in [
-        "Environment=LAMP_START_OFFLINE=on",
-        "Environment=LAMP_OFFLINE_VOICE=on",
-    ] {
-        assert!(
-            voice.iter().any(|set| set == line),
-            "the voice lacks {line}"
-        );
-    }
+    let line = "Environment=LAMP_START_OFFLINE=on";
+    assert!(
+        voice.iter().any(|set| set == line),
+        "the voice lacks {line}"
+    );
     let health = settings(unit("lamp-health.service"));
     let start = health
         .iter()
@@ -8731,11 +8656,6 @@ fn the_product_full_look_is_on_in_both_units_with_one_file() {
     assert!(
         exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
         "{exec}"
-    );
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_LOOK_FULL=on")
     );
     assert!(
         voice

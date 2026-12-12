@@ -115,8 +115,8 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   after each verdict, and between the parallel steps inside one, is at the
   voice's real-time priority, where a spinning thread holds its core from
   everything at ordinary priority there, and `lamp-name` runs on the same two
-  cores (`CPUAffinity=6 7`, nice 5). With `--no-spin` (the voice passes it
-  with `LAMP_TURN_END_NO_SPIN=on`, off unless set) both its intra-op and
+  cores (`CPUAffinity=6 7`, nice 5). With `--no-spin` (the voice always passes it
+  to the fast worker; a switch until 11 Dec, now always on) both its intra-op and
   inter-op threads block at once instead
   (`session.intra_op.allow_spinning` and `session.inter_op.allow_spinning`
   at 0). The gain is that short spell; the cost may be a wake-up at each
@@ -138,9 +138,9 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   priority: from an ordinary policy (the simulator) or one already at N or
   below it changes nothing, and it never raises one. The journal says
   `lamp-turn-end: real-time priority 20 lowered to 10`, or `… 20 kept, not
-  raised to 30` for an N at or above the voice's. The voice passes it
-  with `LAMP_TURN_END_PRIORITY=N` (unset, the worker keeps the voice's; a
-  value that isn't 1 to 99 is said once and ignored), for either model.
+  raised to 30` for an N at or above the voice's. The voice always passes
+  N = 10 (`WORKER_PRIORITY`), for either model; it was a switch until
+  11 Dec and has none now.
   `bench … --realtime-priority N` measures it and reports `scheduling`. Not
   measured on a lamp yet: the check is the verdict times first and repeated
   with it on and off (`bench` at `chrt -r 20`), and, from a played battery,
@@ -814,7 +814,7 @@ kinder to it. Not shown: people's own voices and pauses.
 The fast worker is on, on lamp-4ace, since 13:21 (`--endpoint
 smart-turn-fast`; with the floor since 13:41).
 
-### Short lines asked (`LAMP_ENDPOINT_SHORT_VERDICT`, #2135, 21 Oct)
+### Short lines asked (#2135, 21 Oct; always on since 11 Dec)
 
 Under that floor a line is never sent to the model: it ends on the 600 ms
 window as `silence_fallback` with `fallback: short`. On lamp-4ace in the 9
@@ -824,7 +824,7 @@ admission to End, 51 of them under 1.5 s (the first builder on #1722).
 Right for "Yes."; wrong for a line short only because the person paused
 early.
 
-With `LAMP_ENDPOINT_SHORT_VERDICT=on` (off unless set), a line of at least
+Since 11 Dec this is always on, with no switch. A line of at least
 20 speech blocks (0.2 s, `SHORT_VERDICT_BLOCKS`) and under the floor is sent
 too (`ConfirmPolicy::short_verdict_blocks`). Its verdict ends it no sooner:
 
@@ -852,7 +852,7 @@ the call wait's (`--call-wait-ms`).
 
 Tests: `with_short_verdicts_an_unfinished_short_line_waits_and_a_finished_one_ends_as_before`
 (`tests/it/endpoint_confirmation.rs`) and
-`coordinator::endpoint::tests::short_lines_are_asked_only_with_the_switch_and_a_floor`.
+`coordinator::endpoint::tests::the_products_endpoint_dials`.
 
 For a lamp, both ways: the played test's `silence_fallback` count and
 `short_asks` sum; `open-name.sh`; and the day's short replies ("Yes. …
@@ -861,7 +861,7 @@ two people talking (#829's `twopeople829.sh`, or an hour at the desk), with
 the `short_asks` sum, the worker's CPU and the board's temperature beside
 the same stretch with it off (the reviewer's P3 on #2380).
 
-### A lower floor, the start counted (`LAMP_ENDPOINT_LEAST_SPEECH_MS`, #2602, 22 Oct)
+### A lower floor, the start counted (#2602, 22 Oct; always on since 11 Dec)
 
 On lamp-4ace a third of whole played day lines ended as `silence_fallback`
 with `fallback: short`: never asked, ended at the 600 ms window, not the
@@ -875,11 +875,11 @@ them under the floor:
   only after the line starts, so the six start blocks (`START_BLOCKS`) never
   count, and a line needs 0.86 s of speech to be asked.
 
-With `LAMP_ENDPOINT_LEAST_SPEECH_MS=MS` (off unless set), a whole number of
-ms from 500 to the profile's own floor (800 with `--end-silence-ms 600`):
+Since 11 Dec this is always on, with no switch. Under a profile's own floor
+of 500 ms or more (800 with `--end-silence-ms 600`):
 
-- the floor is `MS` (`ConfirmPolicy::least_speech_blocks`, MS / 10 blocks),
-  and the short lines' floor (`LAMP_ENDPOINT_SHORT_VERDICT`) is kept under it;
+- the floor is 500 ms (`LEAST_SPEECH_MS`, `ConfirmPolicy::least_speech_blocks`,
+  50 blocks), and the short lines' floor (0.2 s) is kept under it;
 - the line's start counts toward it (`ConfirmPolicy::count_start`): the
   count begins at the speech blocks the detector heard to start the line.
 
@@ -887,13 +887,11 @@ Not under 500 (the first builder's P2 on #2751, 22 Oct 06:10): at 400
 the replay committed "Hey Lamp," said alone, the line the floor was set
 for. At 500 a 0.6 s line is over the floor and a complete verdict commits
 it at 400 ms; what holds "Hey Lamp," alone is the call's wait, which the
-lamp runs (`--call-wait-ms 2000`), so the switch is for a lamp with it.
+lamp runs (`--call-wait-ms 2000`), so the lower floor is for a lamp with it.
 
-Anything else (not a number, under 500, over the profile's floor, or the
-parity profile, which has none) leaves the floor as it is, and the voice
-says so once on stderr; with it on, it says the floor once. Off, the policy
-and its record are as before (`count_start` is absent from
-`endpoint_policy` when off).
+A profile whose own floor is under 500 ms, or the parity profile, which
+has none, keeps its floor as it is. Until 11 Dec this was a switch, off
+unless set; with it off, `count_start` was absent from `endpoint_policy`.
 
 Every End now says the speech the confirmation counted (`speech_ms`,
 `local_endpoint.endpoint`, with the switch on or off), so a day's
@@ -903,7 +901,7 @@ the replay (`start` below) can try floors on the same lines.
 Tests: `a_lower_floor_ends_a_short_finished_line_at_the_commit` and
 `the_start_counts_toward_the_floor_only_with_the_switch`
 (`tests/it/endpoint_confirmation.rs`), and
-`coordinator::endpoint::tests::the_floor_is_lowered_only_by_ms_from_500_to_the_profiles`;
+`coordinator::endpoint::tests::the_products_endpoint_dials`;
 `the_name_alone_still_waits_for_the_rest_with_a_lower_floor` shows the
 call's wait holding "Hey Lamp," and a plain 0.6 s line committed.
 
@@ -1000,10 +998,10 @@ clock, and prints each turn's start, end and decision, and every verdict.
 voice's own level and floor. Nothing is played. A profile's three flags set
 the policy as the lamp would:
 - `recheck` asks an uncertain verdict again at once, with the pause so far, and a complete second ends the line at the commit (`ConfirmPolicy::recheck_uncertain`, off on every lamp, with no switch). A turn it ended says `first_p`, the first verdict's probability.
-- `short` asks lines under the commit's floor from 0.2 s, as `LAMP_ENDPOINT_SHORT_VERDICT` does. Each turn says its `short_asks`.
-- `start` counts the line's start toward `LEAST_MS` (`ConfirmPolicy::count_start`), as `LAMP_ENDPOINT_LEAST_SPEECH_MS` does with its floor in `LEAST_MS`; so `lower:400:0.9:500:start` is the switch at 500 beside `lamp:400:0.9:800`. Each turn says its `speech_ms`, as counted.
+- `short` asks lines under the commit's floor from 0.2 s, as the voice always does since 11 Dec. Each turn says its `short_asks`.
+- `start` counts the line's start toward `LEAST_MS` (`ConfirmPolicy::count_start`), as the voice's lower floor does with its floor in `LEAST_MS`; so `lower:400:0.9:500:start` is the voice's 500 ms floor (always on since 11 Dec) beside `lamp:400:0.9:800`. Each turn says its `speech_ms`, as counted.
 
-`--unfinished-below P` and `--unsure-ms MS` are the night dials, `LAMP_ENDPOINT_UNFINISHED_BELOW` and `LAMP_ENDPOINT_UNSURE_MS`, read as the voice reads them (`lamp_voice::activity::unfinished_below` and `unsure_ms`: 0.01 to 0.6, and 600 to 1500 ms in steps of 10). A value out of range is refused, not ignored. With either, each clip and profile is replayed twice, `"dials": "before"` as the profile is and `"dials": "after"` with them, and each line says the `unfinished_below` and `unsure_ms` it ran with (0 is the silence window). Each turn's `basis`, `p` and `silence_ms` are its end's.
+`--unfinished-below P` and `--unsure-ms MS` are the night dials (the voice's are fixed since 11 Dec, with no switch: 0.5 and 1200 ms, `coordinator::endpoint::UNFINISHED_BELOW` and `UNSURE_MS`), read as the voice read them (`lamp_voice::activity::unfinished_below` and `unsure_ms`: 0.01 to 0.6, and 600 to 1500 ms in steps of 10). A value out of range is refused, not ignored. With either, each clip and profile is replayed twice, `"dials": "before"` as the profile is and `"dials": "after"` with them, and each line says the `unfinished_below` and `unsure_ms` it ran with (0 is the silence window). Each turn's `basis`, `p` and `silence_ms` are its end's.
 
 On 21 Oct (#2135, #1722 07:45) neither paid. On 53 real-speech lines the second ask ended 1 line 140 ms sooner. On 428 played lines it ended 12 sooner and cut 2 in two. The short verdict changed no End on either, for 340 more inferences. Both are kept to measure the next real bundles. Its evidence for #782 is in
 [verification/comma-pause-20261015/](verification/comma-pause-20261015/).

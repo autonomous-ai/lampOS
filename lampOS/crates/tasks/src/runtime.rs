@@ -1611,8 +1611,7 @@ impl Adapter for Cli {
 
 /// The production adapter: Harness's CLI, or, with `serve --set-up-later`
 /// and no program at `--harness`, nothing to hand over with. Harness put on
-/// later is used once the part starts again. With
-/// `LAMP_TASKS_OPENCLAW_DIRECT` or `LAMP_TASKS_HERMES_DIRECT` on,
+/// later is used once the part starts again.
 /// [`Production::Direct`] routes the lamp's own turns of that engine to its
 /// gateway (`crate::direct`) and every other call to the backend inside
 /// (Harness, or the other engine's direct session around Harness), so
@@ -5994,16 +5993,16 @@ fn set_no_harness(
     }
 }
 
-/// The lamp's direct sessions ([`crate::direct`]): for each engine whose
-/// switch is on ([`crate::direct::ENGINES`]), its session built, set in
+/// The lamp's direct sessions ([`crate::direct`]): for each engine with no
+/// switch, or whose switch is on ([`crate::direct::ENGINES`]), its session built, set in
 /// its slot ([`crate::direct::slot`]) and its pump started, connecting at
 /// once. Whether OpenClaw's is in use (the one session's pane is then not
 /// made).
 fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     let mut openclaw = false;
     for (engine, switch) in crate::direct::ENGINES {
-        if crate::direct::on(std::env::var(switch).ok().as_deref())
-            && direct_start_one(config, stop.clone(), engine, switch)
+        if switch.is_none_or(|name| crate::direct::on(std::env::var(name).ok().as_deref()))
+            && direct_start_one(config, stop.clone(), engine)
             && engine == EngineKind::Openclaw
         {
             openclaw = true;
@@ -6012,21 +6011,16 @@ fn direct_start(config: &Config, stop: Arc<AtomicBool>) -> bool {
     openclaw
 }
 
-/// [`direct_start`] for `engine`, its switch `switch` on: whether it is in
-/// use.
-fn direct_start_one(
-    config: &Config,
-    stop: Arc<AtomicBool>,
-    engine: EngineKind,
-    switch: &str,
-) -> bool {
+/// [`direct_start`] for `engine`, its switch (if it has one) on: whether it
+/// is in use.
+fn direct_start_one(config: &Config, stop: Arc<AtomicBool>, engine: EngineKind) -> bool {
     let name = crate::direct::label(engine);
     let (Some(slot), Some(session)) = (
         crate::direct::slot(engine),
         crate::direct::lamp_session(engine),
     ) else {
         eprintln!(
-            "tasks: direct: {switch}=on, but no gateway session is built in yet; {name} keeps the Harness path"
+            "tasks: direct: no gateway session is built in yet; {name} keeps the Harness path"
         );
         return false;
     };
@@ -6049,7 +6043,7 @@ fn direct_start_one(
     }
     match direct.start() {
         Ok(_) => {
-            eprintln!("tasks: direct: on ({switch}=on): {name}'s turns go straight to its gateway");
+            eprintln!("tasks: direct: {name}'s turns go straight to its gateway");
             true
         }
         Err(error) => {
@@ -6092,11 +6086,10 @@ pub fn serve<C: Clock>(
     // Joined at the stop, so a skill's run is ended before the process exits.
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
-    // `LAMP_TASKS_OPENCLAW_DIRECT` on: OpenClaw's gateway spoken to
-    // directly (`crate::direct`), connected at once on its own thread, in
-    // place of the one session's pane for OpenClaw; `LAMP_TASKS_HERMES_DIRECT`
-    // on, the same for the lamp's Hermes. Off, or no session built, nothing
-    // is made and the Harness path is as before.
+    // OpenClaw's gateway spoken to directly (`crate::direct`), connected
+    // at once on its own thread, in place of the one session's pane for
+    // OpenClaw; the same for the lamp's Hermes. With no session built,
+    // nothing is made and the Harness path is as before.
     let direct = direct_start(&config, stop.clone());
     // The lamp's one standing pane (#7246),
     // opened as soon as it can be, on a thread of its own as the start's
@@ -6304,21 +6297,18 @@ pub fn serve<C: Clock>(
         });
     }
     let served = serve_with_adapter(config, clock, stop, move |session| {
-        // The update hold (#5229), off unless set: held, or lifted on a
-        // lamp following the lamp-voice feed, the canary (#6300), decided
-        // once for every writer below.
-        let hold = lamp_msgs::harness_hold::harness_hold(
-            std::env::var(crate::hold::SWITCH).ok().as_deref(),
-            crate::hold::lamp_update_exec_start().as_deref(),
-        );
+        // The update hold (#5229): held, or lifted on a lamp following the
+        // lamp-voice feed, the canary (#6300), decided once for every
+        // writer below.
+        let hold =
+            lamp_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
         // Harness's launcher in its pinned shape with the update hold
         // (#5493), so a Harness command run by hand holds it too, or with
         // it taken out on the canary; a missing launcher is only said.
-        if let Some(line) =
+        eprintln!(
+            "{}",
             crate::hold::pin_at_start(hold, std::env::var_os("HOME").as_deref().map(Path::new))
-        {
-            eprintln!("{line}");
-        }
+        );
         // Harness's home moved to the XDG folders after all (#7906): said
         // once at the start, in one fixed line; nothing is moved back.
         if let Some(line) = std::env::var_os("HOME")
@@ -6334,61 +6324,56 @@ pub fn serve<C: Clock>(
         switches.apply(&mut cli, &dir, from_machines);
         // A closed named session is reopened with `harness resume` (#5978).
         cli.resume_closed = true;
-        // Harness held at the version installed (#5229), off unless set;
-        // and where the lamp's own Hermes and OpenClaw keep their sessions
+        // Harness held at the version installed (#5229); and where the lamp's own Hermes and OpenClaw keep their sessions
         // (#5978, #6226).
         let held = hold == lamp_msgs::harness_hold::HarnessHold::Held;
         let hermes = hermes_on.then(|| Path::new(HERMES_HOME));
         let openclaw = openclaw_on.then(|| Path::new(OPENCLAW_STATE_DIR));
-        if let Some(written) =
-            crate::hold::env_file_for(hold, &mut cli.environment, hermes, openclaw)
-        {
-            match written {
-                Ok((path, changed)) => {
-                    // Read by the daemon only at its start: one already
-                    // running is started again once (#5978). Nothing
-                    // listening on its port: the next start reads it.
-                    cli.restart_daemon =
-                        changed && crate::hold::ask(crate::hold::port(&cli.environment)).is_ok();
-                    if cli.restart_daemon {
-                        eprintln!(
-                            "tasks: Harness's env file changed while its daemon runs: it is started again once no task is busy"
-                        );
-                    }
-                    if held {
-                        eprintln!(
-                            "tasks: Harness's own updates held ({}=true, {}={})",
-                            crate::hold::DISABLE,
-                            crate::hold::ENV_FILE,
-                            path.display()
-                        );
-                    }
-                    if hold == lamp_msgs::harness_hold::HarnessHold::Lifted {
-                        eprintln!(
-                            "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
-                        );
-                    }
-                    // The health line after each start, held or lifted.
-                    cli.health_after_start = hold != lamp_msgs::harness_hold::HarnessHold::Off;
-                    if hermes.is_some() {
-                        eprintln!(
-                            "tasks: Harness finds the lamp's own Hermes by {}={HERMES_HOME}",
-                            crate::hold::HERMES_HOME
-                        );
-                    }
-                    if openclaw.is_some() {
-                        eprintln!(
-                            "tasks: Harness finds the lamp's own OpenClaw by {}={OPENCLAW_STATE_DIR}",
-                            crate::hold::OPENCLAW_STATE_DIR
-                        );
-                    }
+        match crate::hold::env_file_for(hold, &mut cli.environment, hermes, openclaw) {
+            Ok((path, changed)) => {
+                // Read by the daemon only at its start: one already
+                // running is started again once (#5978). Nothing
+                // listening on its port: the next start reads it.
+                cli.restart_daemon =
+                    changed && crate::hold::ask(crate::hold::port(&cli.environment)).is_ok();
+                if cli.restart_daemon {
+                    eprintln!(
+                        "tasks: Harness's env file changed while its daemon runs: it is started again once no task is busy"
+                    );
                 }
-                Err(why) if held => eprintln!("tasks: Harness's own updates not held: {why}"),
-                Err(why) if hold == lamp_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
-                    "tasks: Harness's hold not taken off on the canary (its env file as it was): {why}"
-                ),
-                Err(why) => eprintln!("tasks: Harness not told of the lamp's own engines: {why}"),
+                if held {
+                    eprintln!(
+                        "tasks: Harness's own updates held ({}=true, {}={})",
+                        crate::hold::DISABLE,
+                        crate::hold::ENV_FILE,
+                        path.display()
+                    );
+                }
+                if hold == lamp_msgs::harness_hold::HarnessHold::Lifted {
+                    eprintln!(
+                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
+                    );
+                }
+                // The health line after each start, held or lifted.
+                cli.health_after_start = true;
+                if hermes.is_some() {
+                    eprintln!(
+                        "tasks: Harness finds the lamp's own Hermes by {}={HERMES_HOME}",
+                        crate::hold::HERMES_HOME
+                    );
+                }
+                if openclaw.is_some() {
+                    eprintln!(
+                        "tasks: Harness finds the lamp's own OpenClaw by {}={OPENCLAW_STATE_DIR}",
+                        crate::hold::OPENCLAW_STATE_DIR
+                    );
+                }
             }
+            Err(why) if held => eprintln!("tasks: Harness's own updates not held: {why}"),
+            Err(why) if hold == lamp_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
+                "tasks: Harness's hold not taken off on the canary (its env file as it was): {why}"
+            ),
+            Err(why) => eprintln!("tasks: Harness not told of the lamp's own engines: {why}"),
         }
         cli.session_machines = lamp_side.as_ref().map(|side| side.machines.clone());
         // An OpenClaw launch waits for the Gateway lamp-update keeps

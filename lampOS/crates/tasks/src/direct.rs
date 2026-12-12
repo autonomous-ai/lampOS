@@ -1,6 +1,5 @@
 //! The lamp's own agent spoken to directly: every turn of the lamp's
-//! OpenClaw (`LAMP_TASKS_OPENCLAW_DIRECT`) or the lamp's Hermes
-//! (`LAMP_TASKS_HERMES_DIRECT`) handed straight to that agent's gateway
+//! OpenClaw or the lamp's Hermes handed straight to that agent's gateway
 //! through [`lamp_agent_gateway::AgentSession`], one connection and one kept
 //! session, in place of the Harness CLI (`harness new/reply/ensure/wait/
 //! show/close/ps`, `openclaw tui` or `hermes chat -q` in tmux: the stuck
@@ -126,12 +125,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-/// OpenClaw's switch, in lamp-tasks' own environment: `on` exactly ([`on`]).
-pub const SWITCH: &str = "LAMP_TASKS_OPENCLAW_DIRECT";
-/// Hermes's switch, in lamp-tasks' own environment: `on` exactly ([`on`]).
-/// On in the product (`deploy/product/lamp-tasks.service`), with
-/// lamp-update's `LAMP_HERMES_GATEWAY`.
-pub const HERMES_SWITCH: &str = "LAMP_TASKS_HERMES_DIRECT";
 /// Codex's switch (#9646), the same: each turn one `codex exec --json` of
 /// the program lamp-update installed on tap ([`lamp_agent_gateway::codex`]).
 /// Off in the product; with it on, a lamp with no Codex installed never
@@ -147,19 +140,21 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// The engines with a direct path, and each one's switch.
-pub const ENGINES: [(EngineKind, &str); 4] = [
-    (EngineKind::Openclaw, SWITCH),
-    (EngineKind::Hermes, HERMES_SWITCH),
-    (EngineKind::Codex, CODEX_SWITCH),
-    (EngineKind::Claude, CLAUDE_SWITCH),
+/// The engines with a direct path, and each one's switch: OpenClaw's and
+/// Hermes's have none (always direct, Hermes's with lamp-update's
+/// `LAMP_HERMES_GATEWAY`), Codex's and Claude Code's are `on` exactly.
+pub const ENGINES: [(EngineKind, Option<&str>); 4] = [
+    (EngineKind::Openclaw, None),
+    (EngineKind::Hermes, None),
+    (EngineKind::Codex, Some(CODEX_SWITCH)),
+    (EngineKind::Claude, Some(CLAUDE_SWITCH)),
 ];
 
 /// The lamp's direct OpenClaw session: set once at `serve`'s start, only
-/// with [`SWITCH`] on and a session built ([`lamp_session`]). Never set in
+/// with a session built ([`lamp_session`]). Never set in
 /// the crate's tests, which make their own.
 pub static LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
-/// The lamp's direct Hermes session, the same with [`HERMES_SWITCH`].
+/// The lamp's direct Hermes session, the same.
 pub static HERMES_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 /// The lamp's direct Codex session, the same with [`CODEX_SWITCH`].
 pub static CODEX_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();

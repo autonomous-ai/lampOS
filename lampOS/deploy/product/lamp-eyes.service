@@ -136,7 +136,7 @@ EnvironmentFile=-/run/lampos-seen/eyes-visits.env
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960, and "what do you see" answered from one still, at most 1024
-# across, kept in look.jpg for 15 s (LAMP_LOOK_FULL in the voice). The sight file's working frame is
+# across, kept in look.jpg for 15 s (the voice's full look). The sight file's working frame is
 # encoded from the look's own decoded picture (--sight-from-look, #2748). On lamp-75c9 it cost about
 # 12 ms a look (125 to 137.5 ms, an empty desk; #2791's product half).
 # The camera is taken by its ids on whichever USB port it is (#4074: 3-1.1.4 on lamp-4ace and

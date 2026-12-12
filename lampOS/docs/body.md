@@ -1752,7 +1752,7 @@ the voice, Expression and lamp-skills (each with `energy_in::EnergyIn`, the body
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
 The voice tells the body `{"quiet":true}` on the mood socket, a datagram of its own, as often as a mood
-(every 40 ms), while its care hold holds (`LAMP_CARE_LINE`, [second-voice.md](second-voice.md), "Words of
+(every 40 ms), while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
 self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
 `MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
 

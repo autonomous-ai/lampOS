@@ -23,9 +23,6 @@ Group=lampos
 Slice=lampos-parts.slice
 Environment=HOME=/var/lib/lampos-tasks
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-# A home lamp keeps the Harness its build pinned: Harness's own self-update is held, and a newer
-# Harness comes only through a new pin in a build (#5229, #5379; docs/tasks.md).
-Environment=LAMP_HARNESS_HOLD_UPDATES=on
 # Work naming no machine goes to the lamp's own Hermes once Harness says it is installed (#5978,
 # docs/tasks.md); lamp-update installs it in a quiet window, on by default on a product lamp. It needs
 # --engines-from-machines above: that look is how the lamp's own machine is seen to have Hermes.
@@ -73,17 +70,6 @@ Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # never a new one.
 # A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`
 # and reopened with `harness resume`, then the work is typed in, never a new session.
-# OpenClaw spoken to directly (docs/switches.md, docs/install.md "OpenClaw on the lamp"): each OpenClaw turn handed to its
-# gateway over its WebSocket (127.0.0.1:18789, the lamp's own loopback: the gateway's namespaces are user, mount and PID,
-# never a network one), one connection and one kept session, with the token lamp-update leaves in
-# /var/lib/lampos-openclaw/gateway-token (lampos's, 0600); no Harness CLI, no TUI, no tmux. Hermes has its own, next. Off,
-# the Harness path as before. On in the product.
-Environment=LAMP_TASKS_OPENCLAW_DIRECT=on
-# Hermes spoken to directly (docs/switches.md, docs/tasks.md "Hermes spoken to directly"): each turn of the lamp's own
-# Hermes handed to its API server (127.0.0.1:8642, Runs API) with the key lamp-update leaves in
-# /var/lib/lampos-hermes-gateway/api-key (lampos's, 0600), one kept session; no Harness pane, no `hermes chat -q`. Needs
-# lamp-update's LAMP_HERMES_GATEWAY (/etc/lampOS/update.env). Off, the Harness path as before. On in the product.
-Environment=LAMP_TASKS_HERMES_DIRECT=on
 # #7245: an agent make's own lamp-skills pack check takes a skill started by its words (docs/switches.md).
 Environment=LAMP_MADE_SKILL_ASKS=on
 RuntimeDirectory=lampos-tasks
