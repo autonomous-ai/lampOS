@@ -12,8 +12,9 @@
 //! the relay's chat, speech and warm, and Gemini's speech, search, history and
 //! public JSON)
 //! resolves names through [`Race`]. A name with one address is given back as
-//! it is. With more, the first lookup in [`KEPT_FOR`] opens a TCP connection
-//! to each at once ([`RACE_PORT`]), and the first to open is remembered for
+//! it is. With more, the first lookup in [`KEPT_FOR`] opens [`SAMPLES`] TCP
+//! connections to each at once ([`RACE_PORT`]), and the first address all of
+//! whose connections opened (so timed by its slower one) is remembered for
 //! the name: every lookup after puts it first, so each new connection, a
 //! warm's included, goes to it, the rest after it as the client's fallback.
 //! The race's sockets are closed once it ends; the client connects anew. A
@@ -43,6 +44,15 @@ use tokio::time::Instant;
 /// A name served elsewhere still races here; when none opens, its order is
 /// the resolver's, as before.
 pub(crate) const RACE_PORT: u16 = 443;
+
+/// How many connects a race opens to each address at once ([`Race::order`]).
+/// An address finishes when all of them have opened, so it's timed by its
+/// slower one. On lamp-dbda on 12 Dec 17:00 the near route's far address won
+/// a race of one connect each at 37 ms, and every connection to it after took
+/// 174 ms (#9658 c7649598879): it opens fast on about 5 connects of 20
+/// (Backend3, c7648300163), the near two on 20 of 20. With two, it passes
+/// about 1 time in 16, and must still beat the near ones.
+pub(crate) const SAMPLES: usize = 2;
 
 /// The longest a race waits for its first opening before the addresses go
 /// back in the resolver's order. The far address of 12 Dec took ~175 ms.
@@ -190,12 +200,19 @@ impl Race {
         let mut tries: FuturesUnordered<BoxFuture<'static, (usize, io::Result<()>)>> = found
             .iter()
             .map(|address| {
-                let open = (self.open)(*address);
+                // [`SAMPLES`] connects at once; the address is done when all
+                // have opened, and fails with the first that fails.
+                let opens: Vec<_> = (0..SAMPLES).map(|_| (self.open)(*address)).collect();
                 let place = places
                     .iter()
                     .position(|a| a == address)
                     .map_or(0, |at| at + 1);
-                let tried: BoxFuture<'static, _> = Box::pin(async move { (place, open.await) });
+                let tried: BoxFuture<'static, _> = Box::pin(async move {
+                    (
+                        place,
+                        futures_util::future::try_join_all(opens).await.map(drop),
+                    )
+                });
                 tried
             })
             .collect();
@@ -362,7 +379,7 @@ mod tests {
         );
         assert_eq!(
             f.opens.load(Ordering::SeqCst),
-            3,
+            3 * SAMPLES,
             "the kept winner races nothing"
         );
         assert_eq!(f.told.lock().unwrap().len(), 1);
@@ -404,12 +421,12 @@ mod tests {
             Duration::ZERO,
             "not raced again within KEPT_FOR"
         );
-        assert_eq!(hung.opens.load(Ordering::SeqCst), 2);
+        assert_eq!(hung.opens.load(Ordering::SeqCst), 2 * SAMPLES);
         tokio::time::advance(KEPT_FOR).await;
         let _ = hung.race.order("hung.example").await.unwrap();
         assert_eq!(
             hung.opens.load(Ordering::SeqCst),
-            4,
+            4 * SAMPLES,
             "after KEPT_FOR: raced again"
         );
     }
@@ -430,12 +447,12 @@ mod tests {
             vec![a, c],
             "b gone: a wins"
         );
-        assert_eq!(f.opens.load(Ordering::SeqCst), 4);
+        assert_eq!(f.opens.load(Ordering::SeqCst), 4 * SAMPLES);
         tokio::time::advance(KEPT_FOR).await;
         let _ = f.race.order("r.example").await.unwrap();
         assert_eq!(
             f.opens.load(Ordering::SeqCst),
-            6,
+            6 * SAMPLES,
             "kept for its time: raced again"
         );
     }
@@ -463,6 +480,48 @@ mod tests {
             KEPT_FOR,
         );
         assert_eq!(race.order("r.example").await.unwrap(), vec![b, a]);
+    }
+
+    /// #9658 (17:00 on lamp-dbda): the far address opened fast once in the
+    /// race and slow on every connection after. Timed by its slower connect,
+    /// it loses to a near one that opens fast every time.
+    #[tokio::test(start_paused = true)]
+    async fn an_address_fast_once_and_slow_once_loses_to_one_fast_every_time() {
+        let (far, near) = (at("192.0.2.1"), at("192.0.2.2"));
+        let calls = Arc::new(Mutex::new(HashMap::<SocketAddr, usize>::new()));
+        let lookup: Lookup = Arc::new(move |_| Box::pin(async move { Ok(vec![far, near]) }));
+        let counted = calls.clone();
+        let open: Open = Arc::new(move |address| {
+            let nth = {
+                let mut calls = counted.lock().unwrap();
+                let nth = calls.entry(address).or_default();
+                *nth += 1;
+                *nth
+            };
+            // The far address: 20 ms on its first connect, 175 on its second.
+            let ms = match (address == far, nth) {
+                (true, 1) => 20,
+                (true, _) => 175,
+                (false, _) => 40,
+            };
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+                Ok(())
+            })
+        });
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let kept = told.clone();
+        let tell: Tell = Arc::new(move |raced| kept.lock().unwrap().push(raced));
+        let race = Race::with(lookup, open, tell, Duration::from_millis(400), KEPT_FOR);
+        assert_eq!(race.order("r.example").await.unwrap(), vec![near, far]);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(
+            *told.lock().unwrap(),
+            vec![Raced {
+                addresses: 2,
+                opened: vec![(2, 40), (1, 175)]
+            }]
+        );
     }
 
     /// The journal's line says places and ms, never an address.
