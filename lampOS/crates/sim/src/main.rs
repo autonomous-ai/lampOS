@@ -490,15 +490,9 @@ impl VoicePlan {
                 ),
             ]);
         }
-        // As the product's lamp-voice.service sets it: the eyes' presence file, kept by the eyes' stand-in (people.rs) from
-        // DIR/people (`lamp-sim people N`, the MuJoCo person), so news held for a person is told once one is in view.
-        launch.set.push((
-            "LAMP_EYES_PRESENCE_FILE".to_owned(),
-            self.dir
-                .join(lamp_sim::people::PRESENT)
-                .display()
-                .to_string(),
-        ));
+        // The eyes' stand-in (people.rs) says eyes/near from DIR/people (`lamp-sim people N`, the MuJoCo person) on the
+        // sim's bus, which the voice reads (#10152: once a file named here), so news held for a person is told once one is
+        // in view.
         Ok(launch)
     }
 }

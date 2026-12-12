@@ -151,8 +151,8 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
 - Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
-  faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and the
-  eyes' presence file say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
+  faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and
+  `eyes/near` say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
   default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips;
   `seems` adds Blendshape V2 on the near face, said on `humans/seems` at most every 2 s (it reads a person's
   expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights

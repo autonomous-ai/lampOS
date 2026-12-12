@@ -89,7 +89,7 @@ pub fn who_asked(args: &[String]) -> bool {
 #[derive(Clone, Debug)]
 pub struct Looked {
     pub faces: Faces,
-    /// The largest face's height as a share of the picture's, for the eyes' presence file (`present`); 0 with no face.
+    /// The largest face's height as a share of the picture's, for `eyes/near`; 0 with no face.
     pub near: f32,
     /// The newest expression read and its number (0 before the first), so that a read said once is not said again: a look is five a second, a read at most one in two.
     pub seems: Option<HumanSeems>,
@@ -234,7 +234,7 @@ impl Worker {
     }
 }
 
-/// A face's height as a share of the picture's (the eyes' presence file says it).
+/// A face's height as a share of the picture's (`eyes/near` says it).
 fn near_share(face: &Found, picture_height: usize) -> f32 {
     (face.height / picture_height.max(1) as f32).clamp(0.0, 1.0)
 }

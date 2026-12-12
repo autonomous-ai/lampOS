@@ -67,7 +67,7 @@ sees" with what has and has not been shown of it.
   hot, busy board a late look sends the eye toward the middle for about
   100 ms; Expression's `faces_stale_us` 500000 (`deploy/*/expression*.json`)
   runs out near the end of each gap, which nothing reads today. The
-  presence file (stale after 1.5 s), the bus (`LASTS`, 2 s) and the
+  near face on `eyes/near` (run out after 1.5 s), the bus (`LASTS`, 2 s) and the
   others that keep a face for 2 s or more are fresh at 500 ms.
 - The cost, measured at four looks a second with someone at the lamp:
   on lamp-4ace 44 % of a core; on lamp-52e6 (1280x960, no

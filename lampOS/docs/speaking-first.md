@@ -1,7 +1,7 @@
 # Speaking first
 
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
-with `lamp-eyes --presence-file` and a written request in `lamp-gemini`): a
+with the eyes' `eyes/near` and a written request in `lamp-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
 is the Welcome back skill's alone** ([skills.md](skills.md),
@@ -38,11 +38,11 @@ What the voice's hello did, and where it went:
 
 ## Someone at the lamp
 
-The eyes keep one line fresh while a face is near (`--presence-file`: the
-face's height as a share of the picture's, no picture, nothing else; a file
-not written for a second and a half means nobody). `LAMP_EYES_PRESENCE_FILE`
-in the voice service's environment names it; without it nobody is known to
-be at the lamp from the eyes. From it the voice keeps one thing
+The eyes say the near face's size on `eyes/near` after each look that finds
+one (`lamp_msgs::EyesNear`: the face's height as a share of the picture's, no
+picture, nothing else; nothing said for a second and a half means nobody; a
+file until #10152). The voice reads it on its bus; without a bus nobody is
+known to be at the lamp from the eyes. From it the voice keeps one thing
 (`speak_up::Presence`): someone has been there, a face at least 0.14 of the
 picture's height, for three seconds without a break. A reminder due long ago
 and the news wait for that, or for a person heard a moment ago.
@@ -53,7 +53,7 @@ service, sent by `lamp-skills` only for a skill whose `[permissions]` say
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
 remembered person Mood calls `regular` or `close` (`familiar` in
 `mood/state`, from the eyes' `lamp-eyes --visits on`, [mood.md](mood.md)),
-the sentence above. The level is read with the presence file, four times a
+the sentence above. The level is read with `eyes/near`, four times a
 second, from source `mood` only and within its 2.5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
 is added. Any other skill's note is never told: Guard mode and Who was here
@@ -65,7 +65,7 @@ turn as it came), `say::tests::who_goes_only_with_a_note`, lamp-skills'
 `only_a_skill_given_who_has_its_note_told_who_is_at_the_lamp` (Guard mode
 and Who was here are not given it),
 `speak_up::tests::the_familiar_level_is_read_from_moods_fresh_state_only`.
-No test runs the whole loop with a presence file.
+No test runs the whole loop with `eyes/near` said by the eyes.
 
 A `who` note is also told, last and whether or not anyone is at the lamp,
 the part of the day from the lamp's own time and to say a hello and the
@@ -530,7 +530,7 @@ open until then:
   person turned away` (the eyes' near face gone from view at or after the
   ask, and gone a second, `speak_up::Presence::left_since`; nobody there
   when it was asked, or a face that came only after it, is no leaving, and
-  with no presence file, or one gone stale or unreadable, this never holds:
+  with `eyes/near` unsaid or run out, this never holds:
   the eyes stopped is not a person turning away). The journal says `the skill NAME's note ends unsaid: WHY`. Only
   while it waits: once begun, it ends as any say does. An ask without the
   key waits as before. lamp-skills gives the run back
