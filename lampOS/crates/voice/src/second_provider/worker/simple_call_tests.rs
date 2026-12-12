@@ -2262,6 +2262,55 @@ mod same_caller {
         assert_eq!(line(&mut heeding, 2, -1, 3.0, false), None);
     }
 
+    /// The PM's ruling (#9697 c7648286688): the gate gets its own prints.
+    /// Under the product's own settings (`LAMP_SAME_VOICE_FOR=services`,
+    /// `LAMP_PRIVATE_ROOM=on`, the simple call, so no join by voice) no child
+    /// was started, every line read "no prints on this lamp", and B going on
+    /// after A's call stood (GOAL-RUN 1 and the A/B on lamp-dbda, 12 Dec).
+    /// Through the worker's own setup, as `serve` calls it: the child starts
+    /// for the gate alone, B is held, A goes on, and no other reader sees a
+    /// print. With services linked and not in the private room: the same.
+    #[test]
+    fn under_the_products_settings_the_gate_has_its_own_prints() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let start =
+            |_: PathBuf| Ok(Box::new(Voice::default()) as Box<dyn crate::same_voice::Printer>);
+        for (private, services_on) in [(true, true), (false, false)] {
+            crate::person::set_private_room_for_test(Some(private));
+            let mut checked = heeding(true, Some(5));
+            checked.checking_the_caller();
+            let heeding = Arc::new(Mutex::new(checked));
+            let model = Some(PathBuf::from("/nonexistent/model.onnx"));
+            let printing =
+                checking_the_voice_for(&heeding, model.clone(), true, (true, services_on), start);
+            // Under the simple call the join reads no voice (`join_same_voice`).
+            let printing =
+                checking_the_voice_for_the_join(&heeding, printing, (false, model), start);
+            crate::person::set_private_room_for_test(None);
+            let mut heeding = heeding.lock().unwrap();
+            assert_eq!(
+                line(&mut heeding, 1, 1, 3.0, true),
+                None,
+                "{private} {services_on}: A's call"
+            );
+            assert_eq!(
+                line(&mut heeding, 2, -1, 3.0, false),
+                Some(HELD),
+                "{private} {services_on}: B, going on, is held ({printing:?})"
+            );
+            assert_eq!(
+                line(&mut heeding, 3, 1, 3.0, false),
+                None,
+                "{private} {services_on}: A, going on"
+            );
+            assert!(
+                heeding.services_voices().is_none(),
+                "the services' judge sees no print"
+            );
+            assert!(heeding.voices.is_none(), "no other rule's print");
+        }
+    }
+
     #[test]
     fn the_caller_is_checked_with_the_simple_rule_only() {
         let switches = |pairs: &'static [(&'static str, &'static str)]| {

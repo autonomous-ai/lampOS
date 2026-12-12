@@ -6816,7 +6816,8 @@ after a take-over, but now for every turn:
         07:51 on 11 Dec, agreed with Quiet). Before the rule holds
         the attention in `judge`, the worker reads the line's cosine to its
         caller (`Heeding::caller_of`): `like_asker` on the product's own
-        prints (`Heeding::kept_voices`, the services' or the join's), which
+        prints (`Heeding::kept_voices`, the services', the join's, or the
+        gate's own), which
         no conversation rule's reading changes, and never the line's one
         judgement. The caller's print is the print of the line that began
         the conversation, never the conversation's voice, which takes in
@@ -6837,7 +6838,20 @@ after a take-over, but now for every turn:
         `body/joint_states` and `voice/sound` are read every 100 ms
         (`same_caller::Gate::read_own_acts`). A `SIMPLE_GOING_ON` line whose cosine is under
         `same_voice::DIFFERENT_BELOW` (0.30) is held (`same_caller::HELD`); a
-        line with no cosine and every other path stand as before. On 10–11
+        line with no cosine and every other path stand as before. **The
+        gate's own prints** (the PM's ruling of 12 Dec, #9697 c7648286688;
+        the owner's of 29 Nov: two people at the desk are told apart by
+        voice): under the product's `LAMP_SAME_VOICE_FOR=services`, the
+        services' child is not started in the private room or with no service
+        on, and under the simple call the join reads no voice, so no print
+        was made and every line read `no prints on this lamp` (GOAL-RUN 1 and
+        the A/B on lamp-dbda, 12 Dec). Now, there, the child starts for the
+        gate alone (`checking_the_voice_for_the_gate`, `Printing::ForTheGate`,
+        no switch): every heard line is printed, as the join's alone are, and
+        only the gate reads them; the services' judge, the owner's enrolled
+        print, a write's wait, the join and the window see none
+        (`Heeding::gate_prints_only`). Test
+        `under_the_products_settings_the_gate_has_its_own_prints`. On 10–11
         Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
         printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
         62 have no print and stand) (#9697 c7605444103). Why: on
