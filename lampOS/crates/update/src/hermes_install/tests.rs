@@ -5429,3 +5429,69 @@ fn a_staged_home_put_in_its_place_is_refused_and_nothing_outside_is_touched() {
     );
     assert!(!lamp.at(&format!("{PLACE}/{}", cutover::CARRYING)).exists());
 }
+
+/// Hermes's commit and its installed files are read as themselves, from
+/// root's folders by handle: a link at the file or at a folder on the way, a
+/// pipe there (answered at once, not waited on) and a file far larger than
+/// it can be are each no commit, or not held, and nothing behind them is
+/// read.
+#[test]
+fn hermes_files_are_read_only_as_themselves() {
+    use std::os::unix::fs::symlink;
+    let lamp = Lamp::new();
+    put_hermes(lamp.root(), COMMIT);
+    assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+    let head_file = lamp.at(&format!("{CHECKOUT}/.git/HEAD"));
+    let outside = lamp.at("/etc/kept");
+    fs::write(&outside, format!("{OTHER}\n")).unwrap();
+    let fifo = |path: &Path| {
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(path)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    // A link at HEAD.
+    fs::remove_file(&head_file).unwrap();
+    symlink(&outside, &head_file).unwrap();
+    assert_eq!(head(lamp.root()), None);
+    // A pipe at HEAD: no commit, at once.
+    fs::remove_file(&head_file).unwrap();
+    fifo(&head_file);
+    let began = std::time::Instant::now();
+    assert_eq!(head(lamp.root()), None);
+    assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    // A HEAD far over what a commit needs: not read.
+    fs::remove_file(&head_file).unwrap();
+    fs::write(&head_file, format!("{COMMIT}\n{}", "x".repeat(8192))).unwrap();
+    assert_eq!(head(lamp.root()), None);
+    // A folder on the way put in another's place: not gone through.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("hermes-agent/.git")).unwrap();
+    fs::write(away.join("hermes-agent/.git/HEAD"), format!("{OTHER}\n")).unwrap();
+    let dot_hermes = lamp.at(&format!("{PLACE}/.hermes"));
+    fs::remove_dir_all(&dot_hermes).unwrap();
+    symlink(&away, &dot_hermes).unwrap();
+    assert_eq!(head(lamp.root()), None);
+
+    // `holds`: a file as written is held; a link to the same text, a pipe and a longer file are not.
+    let text = "#!/bin/sh\nexec hermes\n";
+    let wrapper = lamp.at(WRAPPER);
+    fs::write(&wrapper, text).unwrap();
+    assert!(holds(lamp.root(), WRAPPER, text));
+    let same = lamp.at("/etc/same-text");
+    fs::write(&same, text).unwrap();
+    fs::remove_file(&wrapper).unwrap();
+    symlink(&same, &wrapper).unwrap();
+    assert!(!holds(lamp.root(), WRAPPER, text));
+    fs::remove_file(&wrapper).unwrap();
+    fifo(&wrapper);
+    let began = std::time::Instant::now();
+    assert!(!holds(lamp.root(), WRAPPER, text));
+    assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    fs::remove_file(&wrapper).unwrap();
+    fs::write(&wrapper, format!("{text}{}", "x".repeat(1 << 20))).unwrap();
+    assert!(!holds(lamp.root(), WRAPPER, text));
+}
