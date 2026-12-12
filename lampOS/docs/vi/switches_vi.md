@@ -724,6 +724,26 @@ nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
+`LAMP_MEMORY_TOLD_MEANING_FILL` (tắt trừ khi đặt đúng `on`; unit lamp-voice
+của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ có tác dụng
+cùng `LAMP_MEMORY_TOLD_MEANING`. Các dòng của chính người hỏi vẫn được xếp y
+như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
+với `LAMP_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
+giới hạn sau tất cả việc đó (6 với `LAMP_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
+của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
+lời, kể sau mọi dòng khác (`remember::journal_told_up_to`). Không dòng nào được
+kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng. Lý do: trên bench
+offline của 19938 (memory-builder `bench-offline`, không gọi mô hình, 13 chủ
+của đêm 1211 và 16 chủ của 1208m), 33 câu hỏi của chủ có dòng được hỏi trong
+lần tìm của chính lượt, còn chỗ trống, mà vẫn không được kể, vì đứng sau 2 dòng
+được đánh dấu đã kể ("what do I feed my lizard?" với "he only eats crickets":
+hạng 6, chỉ kể 2 dòng). Khi bật, trên Mac Studio (số của bench, không phải
+phần cứng đèn), dòng được hỏi được kể ở 204 → 208 trên n = 276 câu (1211) và
+236 → 243 trên n = 317 câu (1208m), không mất câu nào; trên n = 302 / 350
+lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
+304 → 350, p90 +4 / +10, tối đa không đổi. Tắt thì các dòng được kể như trước,
+từng byte.
+
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
 ## Tìm theo nghĩa (#9388, `LAMP_MEMORY_SEMANTIC`)

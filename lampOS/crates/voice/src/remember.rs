@@ -10941,6 +10941,44 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
     TOLD_MEANING_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`TOLD_MEANING_ENVIRONMENT`]: the told
+/// places still free once the asker's own lines are placed as without it
+/// (the lines sharing a word, then at most [`TOLD_MEANING_MOST`] lines only
+/// meaning found, then the extra places' lines) take their next lines only
+/// meaning found, in the answer's order, up to the cap. Each comes after
+/// every line told without the switch, so none of those is left out or
+/// moved, theirs or the room's. On 19938's bench on the Mac Studio, not lamp
+/// hardware (memory-builder `bench-offline`, model-free, 29 owner runs of
+/// nights 1211 and 1208m), 33 owner asks had the asked line in their own
+/// search, places left free and it not told: past the first two lines only
+/// meaning found. With the switch the asked line is told in 440 -> 451 of
+/// n = 593 asks, none lost, at about 0.8 more lines and 45 more bytes a
+/// turn (n = 652 turns). Off, byte for byte as before. Read once.
+pub const TOLD_MEANING_FILL_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MEANING_FILL";
+static TOLD_MEANING_FILL_SWITCH: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_MEANING_FILL_ENVIRONMENT`] for one test's own thread.
+    static TOLD_MEANING_FILL_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_MEANING_FILL_ENVIRONMENT`] is on in this process.
+pub fn told_meaning_fill_on() -> bool {
+    #[cfg(test)]
+    if TOLD_MEANING_FILL_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_MEANING_FILL_SWITCH
+        .get_or_init(|| std::env::var(TOLD_MEANING_FILL_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_meaning_fill_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_meaning_fill_for_test(on: bool) {
+    TOLD_MEANING_FILL_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -13444,7 +13482,8 @@ fn journal_told(
 
 /// [`journal_told`], telling at most `meant` of a `person`'s lines marked
 /// found only by meaning, in places the lines sharing a word leave free
-/// under `most`.
+/// under `most`; with [`TOLD_MEANING_FILL_ENVIRONMENT`], more of them in
+/// the places still free after all of that.
 #[allow(clippy::too_many_arguments)]
 fn journal_told_up_to(
     answer: &Value,
@@ -13767,6 +13806,13 @@ fn journal_told_traced(
     };
     let first = (hits_places_20_on() && !every)
         .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`]: the lines only meaning found, in
+    // the answer's order, for the places left free below.
+    let unshared: Vec<Found<'_>> = if meant_on && told_meaning_fill_on() {
+        found.iter().filter(|line| !line.6).cloned().collect()
+    } else {
+        vec![]
+    };
     let (found, extra): (Vec<_>, Vec<_>) = found
         .into_iter()
         .partition(|line| first.is_none_or(|first| line.7 < first));
@@ -13777,6 +13823,15 @@ fn journal_told_traced(
         most.saturating_sub(found.len()),
         meant.saturating_sub(meant_told),
     ));
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`]: after every line told without it,
+    // the places still free under `most` take the next of them.
+    let left = most.saturating_sub(found.len());
+    let more: Vec<Found<'_>> = unshared
+        .into_iter()
+        .filter(|line| !found.iter().any(|told| told.1 == line.1))
+        .take(left)
+        .collect();
+    found.extend(more);
     for (id, shares) in placing {
         if !found.iter().any(|line| line.1 == id) {
             dropped.push((id, if shares { "cap" } else { "meant-no-free-place" }));
@@ -37507,6 +37562,81 @@ mod tests {
             Some(vec![2, 1, 10, 11]),
             "one free place, one marked told"
         );
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+    }
+
+    /// `LAMP_MEMORY_TOLD_MEANING_FILL`: with `LAMP_MEMORY_TOLD_MEANING`,
+    /// the places still free after every line told without it take the next
+    /// lines only meaning found, in the answer's order, after those lines;
+    /// a line sharing a word at an extra place (`LAMP_MEMORY_HITS_PLACES_20`)
+    /// keeps its place; the room's lines and a full cap are as before; off,
+    /// or without `LAMP_MEMORY_TOLD_MEANING`, byte for byte as before.
+    #[test]
+    fn told_meaning_fill_tells_more_marked_lines_only_in_places_left() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        let line = |id: u64, heard: &str, meant: bool| {
+            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,
+                "heard":heard,"said":"Lovely."});
+            if meant {
+                entry["meant"] = json!(true);
+            }
+            entry
+        };
+        let marked = json!({"ok":true,"entries":[
+            line(2, "We booked the old mill by the river", true),
+            line(1, "The wedding is in June", false),
+            line(3, "Aunt Rose is flying in for it", true),
+            line(4, "The cake is lemon", true),
+            line(5, "The band plays folk songs", true)
+        ]});
+        let told = |answer: &Value, person: Option<&str>, most: usize| {
+            journal_told(answer, heard, person, today, None, &[], &[], most, false)
+                .map(|(_, _, ids)| ids)
+        };
+        set_hits_told_for_test(true);
+        set_told_meaning_fill_for_test(true);
+        let without_meaning = told(&marked, Some("p-1"), FOCUS_JOURNAL);
+        assert_eq!(without_meaning, Some(vec![1]), "needs TOLD_MEANING");
+        set_told_meaning_for_test(true);
+        set_told_meaning_fill_for_test(false);
+        let off = told(&marked, Some("p-1"), FOCUS_JOURNAL);
+        assert_eq!(off, Some(vec![2, 1, 3]));
+        let off_full = told(&marked, Some("p-1"), 3);
+        let room_off = told(&marked, None, FOCUS_JOURNAL);
+        set_told_meaning_fill_for_test(true);
+        assert_eq!(
+            told(&marked, Some("p-1"), FOCUS_JOURNAL),
+            Some(vec![2, 1, 3, 4, 5]),
+            "the free places take the rest, after the lines told off"
+        );
+        assert_eq!(
+            told(&marked, Some("p-1"), 4),
+            Some(vec![2, 1, 3, 4]),
+            "never past the cap"
+        );
+        assert_eq!(told(&marked, Some("p-1"), 3), off_full, "a full cap");
+        assert_eq!(told(&marked, None, FOCUS_JOURNAL), room_off, "the room's");
+        // An extra place's line sharing a word is told before them.
+        set_hits_places_20_for_test(true);
+        let mut wide = json!({"ok":true,"entries":[
+            line(2, "We booked the old mill by the river", true),
+            line(3, "Aunt Rose is flying in for it", true),
+            line(4, "The cake is lemon", true)
+        ]});
+        let entries = wide["entries"].as_array_mut().unwrap();
+        for id in 10..15 {
+            entries.push(line(id, "Nothing here at all", false));
+        }
+        entries.push(line(1, "The wedding is in June", false));
+        assert_eq!(told(&wide, Some("p-1"), 3), Some(vec![2, 3, 1]));
+        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 1, 4]));
+        set_told_meaning_fill_for_test(false);
+        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 1]));
+        set_hits_places_20_for_test(false);
         set_told_meaning_for_test(false);
         set_hits_told_for_test(false);
     }
