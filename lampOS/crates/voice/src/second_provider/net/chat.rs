@@ -1374,12 +1374,36 @@ mod tests {
         assert_eq!(compressed, [true, false, true]);
     }
 
-    /// A 5xx to a compressed request is not asked again and changes nothing;
-    /// a client not on the relay never compresses.
+    /// Reviewer 1's HOLD on #10289: a relay that can't read a compressed body
+    /// may answer 422 or a 5xx, not 400 or 415. Any answer but a 2xx or a 429
+    /// is asked again plain, once, and compression is latched off for that
+    /// client when the plain one is taken.
     #[tokio::test]
-    async fn a_5xx_is_not_asked_again_and_an_own_key_client_never_compresses() {
+    async fn any_refusal_but_429_the_plain_request_gets_past_latches_compression_off() {
+        for refusal in [422, 500, 502] {
+            let latch = std::sync::atomic::AtomicBool::new(false);
+            let (url, server) = gzip_service(vec![refusal, 200, 200]).await;
+            assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200, "{refusal}");
+            assert!(
+                latch.load(std::sync::atomic::Ordering::Relaxed),
+                "{refusal}"
+            );
+            assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
+            let compressed: Vec<bool> = server.await.unwrap().iter().map(|(g, _)| *g).collect();
+            // compressed and refused; the same plain; then plain
+            assert_eq!(compressed, [true, false, false], "{refusal}");
+        }
+    }
+
+    /// A 429 is the service's limit, not the body's: it isn't asked again
+    /// plain. A 5xx to both bodies is the request's own: compression stays on.
+    /// A client not on the relay never compresses.
+    #[tokio::test]
+    async fn a_429_or_a_5xx_to_both_leaves_compression_on_and_an_own_key_client_never_compresses() {
         let latch = std::sync::atomic::AtomicBool::new(false);
-        let (url, server) = gzip_service(vec![502, 200, 200]).await;
+        let (url, server) = gzip_service(vec![429, 502, 502, 200, 200]).await;
+        assert!(ask(&url, Some(&latch)).await.is_err());
+        assert!(!latch.load(std::sync::atomic::Ordering::Relaxed));
         assert!(matches!(
             ask(&url, Some(&latch)).await,
             Err(Error::Status(502))
@@ -1388,7 +1412,8 @@ mod tests {
         assert_eq!(ask(&url, Some(&latch)).await.unwrap(), 200);
         assert_eq!(ask(&url, None).await.unwrap(), 200);
         let compressed: Vec<bool> = server.await.unwrap().iter().map(|(g, _)| *g).collect();
-        assert_eq!(compressed, [true, true, false]);
+        // 429: compressed, not asked again; 502 compressed, then plain; compressed; own key plain
+        assert_eq!(compressed, [true, true, false, true, false]);
         let off = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new)).unwrap();
         assert!(off.gzip.is_none());
         assert!(off.on_the_relay(false).gzip.is_none());

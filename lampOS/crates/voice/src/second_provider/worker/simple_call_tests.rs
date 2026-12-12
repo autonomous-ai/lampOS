@@ -2039,6 +2039,9 @@ fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
     use crate::room_told::Room;
     use crate::second_provider::name_rule::{Bars, Read, opening};
     let held = Some(crate::second_provider::SIMPLE_HELD);
+    // The line's own words are two, under `line_high`'s three
+    // (`name_rule::HIGH_WORDS_LEAST`), so only the second read's paths are
+    // tried here, at any score under sure.
     for (top, segment, verdict) in [
         (0.94, "Hey.", held),
         (0.998, "Hey, what", held),
@@ -2060,13 +2063,13 @@ fn simple_call_the_words_rules_defaults_leave_the_two_loose_paths_off() {
             assert_eq!(due.len(), 1);
             ruled.back(due[0].0, Read::Back(opening(segment)));
         });
-        rule.words(9, "Halem, what time is it?");
+        rule.words(9, "Halem, what?");
         assert_eq!(
             judged(
                 &mut heeding,
                 9,
                 now,
-                "Halem, what time is it?",
+                "Halem, what?",
                 signs(None, Room::Unknown, vec![(now + 100_000, top)]),
             ),
             verdict,
