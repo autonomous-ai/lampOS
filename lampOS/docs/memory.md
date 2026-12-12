@@ -1972,7 +1972,7 @@ note is byte for byte as before. Rules and limits:
 
 ### Nightly settle
 
-#9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
+#9682, off unless set, on in the product's lamp-voice unit since #10078 fixed Reviewer-three's two post-merge P2s on #9772. With the
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
