@@ -104,12 +104,62 @@ impl VoiceTurnTime {
     }
 }
 
+/// Why a person stopped the lamp's reply (`voice/reply_stopped`): the
+/// stop counts' five reasons, nothing else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    /// The head touched.
+    Touch,
+    /// The button's stop.
+    Button,
+    /// The person spoke over it, and the voice took that line.
+    TalkOver,
+    /// A stop word heard over it.
+    StopWord,
+    /// The microphones muted, by the privacy slide or the app, or the lamp
+    /// asked to sleep.
+    Mute,
+}
+
+impl StopReason {
+    pub const ALL: [Self; 5] = [
+        Self::Touch,
+        Self::Button,
+        Self::TalkOver,
+        Self::StopWord,
+        Self::Mute,
+    ];
+}
+
+/// A reply the person stopped within 3 s of its first sound
+/// (`voice/reply_stopped`, #9697): the sign of a reply nobody wanted that
+/// carries no words. The voice publishes it, always; `lamp-cloud` counts it
+/// by the lamp's local day into the health report's `stops`, and only with
+/// the person's yes to reports. A reason only: no time, words or turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceReplyStopped {
+    pub reason: StopReason,
+}
+
+impl VoiceReplyStopped {
+    pub const TYPE: &str = "lamp_msgs/VoiceReplyStopped";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/reply_stopped";
+
+    /// Something that happened and is over, kept by nobody.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}
+
 /// The reports' topics.
 pub fn reports_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ReportsRequest::TOPIC, ReportsRequest::declaration()),
         (ReportsState::TOPIC, ReportsState::declaration()),
         (VoiceTurnTime::TOPIC, VoiceTurnTime::declaration()),
+        (VoiceReplyStopped::TOPIC, VoiceReplyStopped::declaration()),
     ]
 }
 
@@ -155,7 +205,14 @@ mod tests {
             serde_json::to_string(&VoiceTurnTime { after_ms: 1_240 }).unwrap(),
             r#"{"after_ms":1240}"#
         );
-        assert_eq!(reports_topics().len(), 3);
+        assert_eq!(
+            serde_json::to_string(&VoiceReplyStopped {
+                reason: StopReason::TalkOver
+            })
+            .unwrap(),
+            r#"{"reason":"talk_over"}"#
+        );
+        assert_eq!(reports_topics().len(), 4);
         for (topic, declaration) in reports_topics() {
             assert_eq!(crate::declaration_of(topic), Some(declaration));
         }

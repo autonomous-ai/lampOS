@@ -327,3 +327,39 @@ fn the_skills_field_is_added_under_schema_one_and_left_out_when_unread() {
     assert_eq!(day["on"], json!({"core": 12, "made_voice": 1}));
     assert_eq!(day["kept_off"], json!({"store": 2}));
 }
+
+/// Stops, counted (#9697): an added field under `lamp-report/1`, on every
+/// health report with the person's yes; its day only once one is over,
+/// with all five reasons, 0 or not.
+#[test]
+fn the_stops_field_is_added_under_schema_one_with_every_reason() {
+    use lamp_msgs::StopReason;
+    let mut reports = Reports::open(places("stops"));
+    reports.reply_stopped(1_792_382_400, 0, true, StopReason::TalkOver);
+    reports
+        .health(1_792_382_400, None, &Seen::default())
+        .unwrap();
+    let sent = reports.due("dev-42");
+    let health: Value = serde_json::from_str(&sent[0].1).unwrap();
+    assert_eq!(health["schema"], "lamp-report/1");
+    // Today is never sent.
+    assert_eq!(health["stops"], json!({}));
+    reports.acked(sent[0].0);
+    reports
+        .health(1_792_382_400 + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = serde_json::from_str(&reports.due("dev-42")[0].1).unwrap();
+    assert_eq!(
+        health["stops"]["day"],
+        json!({"date": "2026-10-19", "stopped": {
+            "touch": 0, "button": 0, "talk_over": 1, "stop_word": 0, "mute": 0}})
+    );
+    // A clock not set counts nothing.
+    let mut unset = Reports::open(places("stops-clock"));
+    unset.reply_stopped(1_792_382_400, 0, false, StopReason::Touch);
+    unset
+        .health(1_792_382_400 + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = serde_json::from_str(&unset.due("dev-42")[0].1).unwrap();
+    assert_eq!(health["stops"], json!({}));
+}

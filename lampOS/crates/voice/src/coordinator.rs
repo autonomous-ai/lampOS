@@ -1491,6 +1491,9 @@ struct Reply {
     /// The speaker has accepted some of it (its playback started), now or
     /// before a pause: it has sounded. Never reset.
     sounded: bool,
+    /// When the speaker first accepted it (`monotonic_us`): a stop within
+    /// 3 s of it is counted ([`crate::reply_stops`]). Never reset.
+    first_sound_us: Option<u64>,
     /// The samples of audio that is not its answer (`spoken: false`: a wait
     /// sound, or a look's holding line, `LAMP_LOOK_WAITS_LONGER`) it was
     /// given before any of its answer's ([`Self::answer_played`]).
@@ -4481,6 +4484,7 @@ fn service_speaker_control_inner(
                         let token = owner.playback_started(now(), pending.permit)?;
                         current.playback = Some(token);
                         current.sounded = true;
+                        current.first_sound_us.get_or_insert(observed_at_us);
                         // The news this turn tells has begun: its finished
                         // task's harness is closed now, not once the turn is
                         // heard whole (#6530).
@@ -19532,6 +19536,7 @@ fn commit_written_turn(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -19784,6 +19789,7 @@ fn commit_admitted_input(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     // One candidate's audio, already bounded by the admission's hold. The
     // standard hold's prefix fits the standing bound as it always has, and
@@ -19900,6 +19906,7 @@ fn commit_offline_input(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     current.input_sequence = accepted.audio.len() as u64;
     if accepted.ended {
@@ -20081,6 +20088,7 @@ fn commit_own_line(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     owner.input_ended(now(), current.owner)?;
     snapshot = owner.snapshot(now())?;
@@ -20201,6 +20209,7 @@ fn continue_after_early_end(
         need: StartNeed::default(),
         handed: 0,
         sounded: false,
+        first_sound_us: None,
     };
     // At most a pre-roll, as a new candidate's opening is.
     let bound = PROVIDER_QUEUE_BOUND.max(opening.len() + 2) + marked;
@@ -21349,6 +21358,9 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
+    // A stop by the person within 3 s of its first sound is counted
+    // (`voice/reply_stopped`, #9697).
+    crate::reply_stops::told(reason, current.first_sound_us, cancelled_at_us);
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.
         let why = if reason == crate::say::ASKER_STOPPED {
@@ -23077,6 +23089,7 @@ mod tests {
                 need: StartNeed::default(),
                 handed: 0,
                 sounded: false,
+                first_sound_us: None,
             },
             permit,
         )
@@ -24905,6 +24918,7 @@ mod tests {
             need: StartNeed::default(),
             handed: 0,
             sounded: false,
+            first_sound_us: None,
         });
         let started = monotonic_us();
         let observed = started + 20_000;
@@ -25259,6 +25273,7 @@ mod tests {
             need: StartNeed::default(),
             handed: 0,
             sounded: false,
+            first_sound_us: None,
         });
         handle_playback_discard(
             &mut owner,

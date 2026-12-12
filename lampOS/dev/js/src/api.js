@@ -284,6 +284,8 @@ export const topics = Object.freeze({
   voice_progress: new Topic("voice/progress"),
   /** A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). */
   voice_remarked: new Topic("voice/remarked"),
+  /** A reply the person stopped within 3 s of its first sound, by reason (`touch`, `button`, `talk_over`, `stop_word`, `mute`), for the health report's `stops` (cloud.md, "Stops, counted") */
+  voice_reply_stopped: new Topic("voice/reply_stopped"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
   /** Optional committed playout interval belonging to one matching audio generation */

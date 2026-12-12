@@ -629,6 +629,7 @@ mod tests {
             need: lamp_audio::playout::StartNeed::default(),
             handed: 0,
             sounded: false,
+            first_sound_us: None,
         };
         (owner, Some(reply))
     }
