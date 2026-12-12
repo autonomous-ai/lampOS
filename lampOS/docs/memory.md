@@ -1422,8 +1422,22 @@ route, every `forget` or `forget_everything` the model calls marks its
 request kept out of the journal and counts as a forget for the observation
 pass (`remember::forget_called`), whatever becomes of it: run, held for
 their yes, asked about once, or refused before the memory. Decided by the
-call, never by the words, as the Live route's dispatch already does. In the
-one-face pick, an observation matching beside exactly one kept thing is no
+call, never by the words, as the Live route's dispatch already does. With
+`LAMP_MEMORY_FORGET_DROPS_TALK` (#10166, on in the product), a forget their
+own words asked for on this line, or a held one, that is refused before the memory (the one-face rule, in
+the round, after the late look or on a held forget's run; their yes to a
+held forget not seen said; or the never-kept note,
+`LAMP_MEMORY_FORGET_NEVER_KEPT`, off in the product) drops the conversation's
+thread and running notes (never the waiting service write) once the round's
+calls are answered, else at the turn's end, else at the start of the next
+request before its chat is told the thread, as a forget the memory answers
+does, so what was said before it is never told to a later turn's chat
+(lamp-9adf, 11 Dec: two forgets that never reached the memory left a code
+said a minute before in the thread, and the code was likely told back from
+it; not proven, the lamp's journal no longer has the run). A forget while it is held, asked about once, or unasked drops nothing. Known gap: a one-face forget asked the turn before and refused on a plain "Yes." drops nothing (no asker on such a line, so `asked_just_before` never holds).
+Test: `second_provider::tests::person_scope_seen`
+`with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`.
+In the one-face pick, an observation matching beside exactly one kept thing is no
 second match (`remember::one_kept_among`, by the rows' kinds from a second
 `kept` listing without observations), and their yes to that forget takes
 those observations with it by id (`remember::agreed_forget_observations`).

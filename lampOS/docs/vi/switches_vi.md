@@ -389,6 +389,47 @@ nói rằng nó không có điều đó (#9695, lý do 3, nhóm B).
 Mặc định đề xuất cho sản phẩm: do A/B tuần sau quyết định (#9695); đến lúc đó
 vẫn tắt.
 
+## Lệnh quên bị từ chối vẫn bỏ cuộc trò chuyện đang diễn ra (#10166, `LAMP_MEMORY_FORGET_DROPS_TALK`)
+
+Chỉ `on`; tắt nếu không đặt; unit sản phẩm bật; chỉ truyền cho worker của tuyến
+thứ hai. Một `forget` hay `forget_everything` người đó đã yêu cầu (lời của họ ở
+câu này, `remember::forget_may_run`; hoặc một lệnh quên đang giữ, đã được yêu
+cầu khi giữ) mà bị từ chối trước khi tới bộ nhớ sẽ bỏ mạch hội thoại và các ghi chú
+đang chạy (`second_provider::drop_refused_forget_talk`,
+`thread::Thread::forget_talk`; không bao giờ bỏ lệnh gửi dịch vụ đang chờ, vì
+giọng ấy có thể không phải của chủ). Lời từ chối đánh dấu việc bỏ là đang chờ
+(`second_provider::refused_forget_waits`); việc bỏ được làm sau khi mọi lời gọi
+của vòng đã được trả lời, không bao giờ giữa chừng, nên không lời gọi nào mất
+câu nó được nghe; nếu không thì khi lượt kết thúc (`TurnComplete` của worker,
+cùng câu trả lời của lượt); nếu không nữa, sau một lượt kết thúc sớm (một câu
+mới cắt ngang, lease cũ, lượt lỗi), thì ở đầu `answer` của yêu cầu kế tiếp,
+trước khi kể mạch cho nó. Các kiểu từ chối: luật một khuôn mặt trong vòng
+(`second_provider::one_face_refused`: không thấy miệng nói câu ấy), cùng luật ấy
+sau cái nhìn muộn (`tools`) và khi chạy một lệnh quên đang giữ
+(`run_tool_in_context`), lời «có» cho lệnh quên đang giữ mà không thấy mặt họ
+nói (`Taken::Unseen` của `take_held_forget`), và lệnh quên được báo là điều ấy
+chưa từng được giữ (`LAMP_MEMORY_FORGET_NEVER_KEPT`, trong
+`remember::run_for_guarded`; switch ấy đang tắt trong sản phẩm nên kiểu này
+không bao giờ xảy ra ở đó). Các câu hỏi lại (`HEARD_UNCLEAR`, `HEARD_KEPT`)
+không bỏ gì; `needs_face` chỉ từ chối `remember`, không bao giờ từ chối lệnh
+quên. Lệnh quên tới được bộ nhớ vốn đã bỏ mạch. Lệnh quên trong lúc đang giữ chờ
+lời «có», đang hỏi lại một lần, hay mô hình gọi khi không được yêu cầu thì không
+bỏ gì, nên một câu «không, giữ lại» vẫn giữ cuộc trò chuyện. Câu trả lời của lượt
+ấy được ghi sau khi bỏ và vẫn ở trong mạch, nên nếu nó nhắc lại điều đó thì
+không bị xoá. Không xoá gì trong bộ nhớ. Chỗ còn hở: lệnh quên một khuôn mặt
+được yêu cầu ở lượt trước rồi bị từ chối khi họ chỉ nói «Yes.» thì không bỏ gì
+(trên câu như vậy `forget_asker` không có, nên `asked_just_before` không bao giờ
+đúng, và `forgets_asked` không bao giờ tính một `forget` thường); lệnh quên một
+khuôn mặt đang giữ bị bỏ ngoài phòng riêng và chỉ được báo ở lời gọi kế tiếp
+của mô hình (`Taken::OnForget`) cũng không bỏ gì. Tắt thì như hiện nay.
+
+Lý do: trên lamp-9adf ngày 11/12 (bản 19565), hai lệnh quên không tới được bộ
+nhớ đã để lại trong mạch mã khoá xe vừa nói một phút trước, và nhiều khả năng
+câu hỏi tiếp theo được trả lời bằng mã ấy từ mạch; chưa chứng minh được, nhật ký
+của đèn không còn giữ lần chạy ấy.
+
+Mặc định đề xuất cho sản phẩm: bật.
+
 ## Quên điều chưa từng được giữ (#9695, `LAMP_MEMORY_FORGET_NEVER_KEPT`)
 
 Chỉ `on`; tắt nếu không đặt; không nằm trong unit sản phẩm; đến cả hai tuyến

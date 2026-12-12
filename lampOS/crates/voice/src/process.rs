@@ -1781,6 +1781,10 @@ fn worker_command(
             role,
             var(crate::remember::never_kept::ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_forget_drops_talk_worker_environment(
+            role,
+            var(crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_room_not_asker_worker_environment(
             role,
             var(crate::remember::ROOM_NOT_ASKER_ENVIRONMENT).as_deref(),
@@ -2520,6 +2524,17 @@ fn memory_forget_never_kept_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::never_kept::ENVIRONMENT, "on"))
+}
+
+// A forget they asked for, refused before the memory, drops the
+// conversation's thread (#10166), passed the same narrow way, to the second
+// route alone, the one that refuses it (`second_provider::one_face_refused`).
+fn memory_forget_drops_talk_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT, "on"))
 }
 
 // Journalling resumed with a fresh session (#2176 row 1b), passed the same
@@ -5179,6 +5194,12 @@ mod tests {
                         "LAMP_MEMORY_FORGET_NEVER_KEPT",
                         ["provider", "second"].as_slice(),
                     ),
+                    // And a refused forget they asked for dropping the thread (#10166).
+                    (
+                        memory_forget_drops_talk_worker_environment,
+                        "LAMP_MEMORY_FORGET_DROPS_TALK",
+                        ["second"].as_slice(),
+                    ),
                     // The room's kept things as someone's (#2176): both routes.
                     (
                         memory_room_not_asker_worker_environment,
@@ -5639,6 +5660,7 @@ mod tests {
                     crate::remember::FORGET_ABOUT_ENVIRONMENT,
                     crate::remember::FORGET_JUST_KEPT_ENVIRONMENT,
                     crate::remember::never_kept::ENVIRONMENT,
+                    crate::second_provider::FORGET_DROPS_TALK_ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
                     crate::remember::LINK_USED_ENVIRONMENT,
                     crate::remember::ROOM_SPEAKER_ENVIRONMENT,
@@ -6168,6 +6190,7 @@ mod tests {
                     "LAMP_MEMORY_FORGET_ABOUT=on",
                     "LAMP_MEMORY_FORGET_ALL=on",
                     "LAMP_MEMORY_FORGET_ASKS=on",
+                    "LAMP_MEMORY_FORGET_DROPS_TALK=on",
                     "LAMP_MEMORY_FORGET_JUST_KEPT=on",
                     "LAMP_MEMORY_FORGET_NEVER_KEPT=on",
                     "LAMP_MEMORY_GUEST_MARKED=on",

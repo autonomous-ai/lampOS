@@ -3246,3 +3246,60 @@ fn one_face_forgets_on_yes_unset_is_off() {
     set_one_face_forgets_on_yes_for_test(None);
     assert!(!one_face_forgets_on_yes());
 }
+
+/// #10166, `LAMP_MEMORY_FORGET_DROPS_TALK`: "Lamp, please forget everything
+/// about me.", A's face seen saying it, is held for their yes; their "Yes."
+/// comes with no face seen speaking it (`LAMP_EYES_SPEAKING`), so it is
+/// dropped as unseen (`Taken::Unseen`) and nothing is forgotten. They asked
+/// for it: with the switch the talk goes once, by the next line's start at
+/// the latest (no call ends the yes's round), the earlier line with it; off,
+/// it stays.
+#[tokio::test]
+async fn with_the_switch_an_unseen_yes_to_a_held_wipe_drops_the_talk() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
+    let turns: &[Turn] = &[
+        (
+            "A",
+            "Lamp, please forget everything about me.",
+            Lamp::Calls(EVERYTHING, "Shall I forget everything about you?"),
+            0,
+        ),
+        ("A", "Yes.", Lamp::Says("Okay."), 5),
+        ("A", "What time is it?", Lamp::Says("Noon."), 5),
+    ];
+    let seen: Sight = (&["A"], true);
+    let quiet: Sight = (&[], true);
+    for on in [true, false] {
+        set_forget_drops_talk_for_test(Some(on));
+        let _ = take_refused_forget_wait();
+        let mark = format!("zq10166unseen{on}");
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            let said = format!("My locker number is 4512, {mark}.");
+            thread.person(&said, true, Instant::now());
+            thread.lamp(9_310_168, "Kept.", Instant::now());
+        }
+        let before = REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire);
+        let ran = run_seen(turns, Some(&[seen, quiet, seen])).await;
+        assert_eq!(ran.forgets, [], "{on}: nothing forgotten");
+        let told = Message::system(crate::remember::unseen_yes_told(EVERYTHING));
+        assert!(
+            ran.asked.iter().any(|asked| asked.contains(&told)),
+            "{on}: told the yes did not count: {:?}",
+            ran.asked
+        );
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire) - before,
+            u64::from(on),
+            "{on}"
+        );
+        let kept = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall(Instant::now(), 8_000)
+            .unwrap_or_default();
+        assert_eq!(kept.contains(&mark), !on, "{on}: the earlier line");
+    }
+    set_forget_drops_talk_for_test(None);
+}

@@ -18496,6 +18496,12 @@ fn keep_scoped(
                 }
                 None => crate::remember::finished(*request),
             }
+            // A refused forget's drop no round's end took (a turn with no
+            // call after a held forget's refused run): taken at its end
+            // (#10166), its reply with it.
+            if crate::second_provider::take_refused_forget_wait() {
+                crate::second_provider::drop_refused_forget_talk("before the memory");
+            }
             if crate::remember::finished_forgetting_reply(*request) {
                 eprintln!(
                     "lamp-voice second: request {request}: a done forget's answer was left out of the thread"
