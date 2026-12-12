@@ -1514,3 +1514,33 @@ thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm t
 các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
 câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Tắt thì
 như trước, từng byte.
+
+## "next <thứ>" là thứ đó của tuần sau (#9674, `LAMP_NEXT_WEEKDAY_NEXT_WEEK`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`); chỉ
+chuyển cho tuyến thoại thứ hai, tuyến của sản phẩm
+(`process::next_weekday_worker_environment`; tuyến Gemini Live giữ 8 đến 14 ngày
+và mô tả `remember` trong giới hạn 1.024 byte của Live). Khi bật,
+"next <thứ>" (tiếng Anh) là thứ đó của tuần kế tiếp, tuần tính từ thứ Hai đến
+Chủ nhật, cách 1 đến 13 ngày (`remember::dates::next_weekday_ahead`), giống cách
+đọc "thứ <x> tuần sau". Chỉ khác với khi tắt nếu thứ được nhắc là ngày nói hoặc
+sớm hơn trong tuần: nói vào thứ Năm, "next Wednesday" là 6 ngày sau (tắt: 13),
+"next Thursday" 7 ngày (tắt: 14), còn "next Friday" vẫn 8 ngày; nói vào Chủ
+nhật, "next Monday" là ngày hôm sau. Một quy tắc cho mọi nơi đọc nó: ngày ghi vào
+dòng đã kể (`LAMP_TOLD_DATES`), vào điều được giữ (`LAMP_KEEP_DATES`) và ngày
+`on` của sự việc được giữ (`remember::on::names_the_day`); mô tả của `remember`
+cũng nói quy tắc này (`remember::on::NEXT_WEEK_DESCRIBED`) để ngày mô hình đưa
+khớp với phần kiểm tra. Với những dòng đó, `on` của sự việc, và các dòng hỏi
+lại và dòng sự việc của nó, sớm lên một tuần. Nhắc việc và hẹn giờ không dùng
+nó: lịch nhận ngày do mô hình đưa. Tắt thì 8 đến 14 ngày và mô tả như trước.
+
+Số liệu (đêm 11-12/12, nhánh ON, art te1211c): "next Wednesday" của oswin-a42.p1
+nói hôm thứ Năm 3/12 được kể là "(Wed 16 Dec)" và trả lời "Next Wednesday, the
+16th, at two."; "next Friday" của eamon-a42.p1 nói hôm thứ Sáu 4/12 thành "(Fri
+18 Dec)", trả lời "Wednesday the eighteenth"; bộ kiểm muốn ngày 9 và 11/12. Bộ
+kiểm cũng ủng hộ cách đọc này: theo đếm của buổi pre-review có 13 dòng tham chiếu
+đổi ngày, mọi câu hỏi về chúng đều chờ đúng thứ đó với NOT:next khi dòng đã 7
+đến 9 ngày tuổi, và chính tobias-w01 nói "next Wednesday afternoon at two, so
+six days from now".
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).

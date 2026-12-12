@@ -1906,6 +1906,10 @@ fn worker_command(
             role,
             var(crate::remember::dates::TOLD_ENVIRONMENT).as_deref(),
         ))
+        .envs(next_weekday_worker_environment(
+            role,
+            var(crate::remember::dates::NEXT_WEEK_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_stable_id_worker_environment(
             role,
             var(lamp_msgs::known::ENVIRONMENT).as_deref(),
@@ -2959,6 +2963,20 @@ fn told_dates_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::dates::TOLD_ENVIRONMENT, "on"))
+}
+
+// "next W" read as the W of next week, passed the same narrow way: the
+// exact `on`, to the second route alone (the product's), which dates told
+// and kept lines, checks a kept fact's day and tells `remember` the rule
+// (`remember::dates::next_weekday_ahead`, `remember::on::NEXT_WEEK_DESCRIBED`).
+// Gemini Live's route keeps the 8 to 14 days and its `remember` within
+// Live's 1,024-byte description bound.
+fn next_weekday_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::NEXT_WEEK_ENVIRONMENT, "on"))
 }
 
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
@@ -4236,6 +4254,10 @@ mod tests {
                 ["provider", "second"].as_slice(),
             ),
             (
+                crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
+                ["second"].as_slice(),
+            ),
+            (
                 lamp_msgs::known::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
@@ -5378,6 +5400,7 @@ mod tests {
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
                     crate::remember::dates::ENVIRONMENT,
                     crate::remember::dates::TOLD_ENVIRONMENT,
+                    crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5871,6 +5894,7 @@ mod tests {
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
+                    "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
