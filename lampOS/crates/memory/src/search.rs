@@ -367,8 +367,16 @@ pub fn names(query: &str) -> Vec<String> {
 }
 
 /// How many of `names` occur in `line` as whole words, capitalised as
-/// asked.
-pub fn names_in(names: &[String], line: &str) -> usize {
+/// asked. With `keep_dates` (`LAMP_KEEP_DATES`), a date the voice wrote
+/// ("(Thu 10 Dec)", "(Fri 1 May)", `lamp_local_time::without_dates`) names
+/// nobody: "Thu", "May" or "Jun" asked never ranks a line by its date. Off,
+/// `line` as it is.
+pub fn names_in(names: &[String], line: &str, keep_dates: bool) -> usize {
+    let line = if keep_dates {
+        lamp_local_time::without_dates(line)
+    } else {
+        std::borrow::Cow::Borrowed(line)
+    };
     let words: Vec<&str> = line
         .split(|character: char| !character.is_alphanumeric())
         .collect();
@@ -687,6 +695,30 @@ mod newer_first_tests {
         let corrected = corrected_by(&lines);
         assert_eq!(corrected, [Some(2), Some(2), None]);
         assert_eq!(newer_first(&corrected), [2, 0, 1]);
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::names_in;
+
+    /// With `LAMP_KEEP_DATES`, a date the voice wrote names nobody; off, a
+    /// line is read as it is, as before.
+    #[test]
+    fn a_written_date_names_nobody_only_with_keep_dates() {
+        let names: Vec<String> = ["Thu", "May", "June"].map(String::from).to_vec();
+        for line in [
+            "Call the bank tomorrow (Thu 10 Dec)",
+            "Lunch tomorrow (Fri 1 May)",
+        ] {
+            assert_eq!(names_in(&names, line, true), 0, "{line}");
+            assert_eq!(names_in(&names, line, false), 1, "{line}");
+        }
+        assert_eq!(names_in(&names, "Trip tomorrow (Mon 1 Jun)", true), 0);
+        assert_eq!(
+            names_in(&names, "Lunch with Thu tomorrow (Fri 1 May)", true),
+            1
+        );
     }
 }
 
