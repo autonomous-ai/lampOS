@@ -2467,6 +2467,72 @@ data: [DONE]
     /// per host. Two requests at once open two; two more at once, inside
     /// the idle limit, reuse the one kept and open one new (3 in all), where
     /// the default keeps both and reuses them (2 in all).
+    /// #9658, 12 Dec (the PM's c7643635764): the relay ends a chat's HTTP/1.1
+    /// body a moment after its `[DONE]` event. A chat read to `[DONE]` must
+    /// still leave its connection to the pool, so the next chat on the client
+    /// opens none: two chats, one connection.
+    #[tokio::test]
+    async fn a_chat_whose_body_ends_after_done_leaves_its_connection_for_the_next() {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = accepted.clone();
+        tokio::spawn(async move {
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut socket = BufReader::new(socket);
+                    loop {
+                        let mut length = None;
+                        loop {
+                            let mut line = String::new();
+                            if socket.read_line(&mut line).await.unwrap_or(0) == 0 {
+                                return;
+                            }
+                            if line == "\r\n" {
+                                break;
+                            }
+                            if let Some(v) =
+                                line.to_ascii_lowercase().strip_prefix("content-length: ")
+                            {
+                                length = Some(v.trim().parse::<usize>().unwrap());
+                            }
+                        }
+                        let mut body = vec![0; length.unwrap()];
+                        socket.read_exact(&mut body).await.unwrap();
+                        let data = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n";
+                        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\n\r\n";
+                        let packet = format!("{head}{:x}\r\n{data}\r\n", data.len());
+                        socket.get_mut().write_all(packet.as_bytes()).await.unwrap();
+                        // The body's end comes 50 ms after `[DONE]`.
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        socket.get_mut().write_all(b"0\r\n\r\n").await.unwrap();
+                    }
+                });
+            }
+        });
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        for _ in 0..2 {
+            let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
+            while let Some(event) = stream.next().await.unwrap() {
+                if event == ChatEvent::Done {
+                    break;
+                }
+            }
+            drop(stream);
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
     #[tokio::test]
     async fn a_kept_client_keeps_one_idle_connection_per_host() {
         async fn connections(idle: Option<std::time::Duration>) -> usize {
