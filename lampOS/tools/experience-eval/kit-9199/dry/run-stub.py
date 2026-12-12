@@ -98,3 +98,12 @@ if os.environ.get("DRY_SPK_MOVE") == args.label:
         f.write(state.replace("speaker card0 [80%] [on]", "speaker card0 [35%] [on]"))
 print(f"scenes {args.scenes}")
 print(f"written {base}.json")
+
+# Speaker-Mac controls changed from outside during this synthetic block.
+suffix = '-remote' if os.environ.get('LAMP_SPEAKER') else ''
+if os.environ.get('DRY_MAC_MUTE') == args.label:
+    with open(os.path.join(os.environ['DRY_WORLD_DIR'], 'macmute' + suffix), 'w') as f:
+        f.write('true')
+if os.environ.get('DRY_MAC_MOVE') == args.label:
+    with open(os.path.join(os.environ['DRY_WORLD_DIR'], 'macvol' + suffix), 'w') as f:
+        f.write('24')

@@ -6,10 +6,9 @@ for ((i = 1; i <= $#; i++)); do [[ ${!i} == -O ]] && exit 0; done
 cmd=${!#}
 case $cmd in
   'osascript -e '*) [[ -e $W/mac-down ]] && { echo "ssh: connect to host: Operation timed out" >&2; exit 255; }
-    case $cmd in   # the speaker Mac's volume (row-9784.sh macvol, remote), kept apart from this Mac's
-      *set\\\ volume*) v=${cmd#*output\\\ volume\\\ }; echo "${v%%\\*}" >"$W/macvol-remote" ;;
-      *) cat "$W/macvol-remote" ;;
-    esac ;;
+    DRY_VOLUME_SUFFIX=-remote python3 -c 'import os,shlex,subprocess,sys
+args=shlex.split(sys.argv[1]); assert args[0] == "osascript"
+sys.exit(subprocess.run([os.environ["DRY_BIN"]+"/osascript", *args[1:]]).returncode)' "$cmd" ;;
   'cat >/tmp/ee9784-'*) cat >"$W/upload-${cmd#cat >/tmp/ee9784-}" ;;
   'bash -s'*|'sudo -n bash -s') body=$(cat)
     [[ $body == '# ee9784-ab '* ]] && { t=${body%%$'\n'*}; t=${t#\# ee9784-ab }; printf '%s\n' "$body" >"$W/ab-${t// /-}.sh"; }

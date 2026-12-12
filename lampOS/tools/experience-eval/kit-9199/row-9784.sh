@@ -235,14 +235,13 @@ if [[ -n $AB ]]; then
     DM_STALE_S=$((DM_MIN * 60))   # a drill touches no heartbeat: it is a runner that died at its start
     DRILL_POLL_S=${DRILL_POLL_S:-10}; [[ $DRILL_POLL_S =~ ^[0-9]{1,2}$ ]] || { echo "REFUSED: DRILL_POLL_S is 0 to 99, not '$DRILL_POLL_S'"; exit 64; }; }
 fi
-volcmd() { if [[ $1 == set ]]; then echo "set volume output volume $2 without output muted"; else echo 'output volume of (get volume settings)'; fi; }
 if [[ $LSPEAKER == - ]]; then SPK="this Mac"
-  macvol() { osascript -e "$(volcmd "$@")"; }
-else   # skill-builder's row-8706q / run-9766w macvol: the Mac beside the lamp, over play-at.sh's own ControlPath
+  macvol() { python3 -B -I "$HERE/speaker_state.py" "$@"; }
+else
   SPKHOST=$(head -n 1 "${PLAYAT%/*}/$LSPEAKER-mac" 2>/dev/null); SPK="$LSPEAKER's Mac (${SPKHOST:-no ${PLAYAT%/*}/$LSPEAKER-mac})"
-  macvol() { [[ -n $SPKHOST ]] && ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=auto -o "ControlPath=${PLAYAT%/*}/.cm-%C" \
-    -o ControlPersist=10m "$SPKHOST" "osascript -e $(printf %q "$(volcmd "$@")")"; }
-  export PLAY_AT=$PLAYAT LAMP_SPEAKER=$LSPEAKER   # run.py plays each line with play-at.sh
+  macvol() { [[ -n $SPKHOST ]] && python3 -B -I "$HERE/speaker_state.py" --host "$SPKHOST" \
+    --control-path "${PLAYAT%/*}/.cm-%C" "$@"; }
+  export PLAY_AT=$PLAYAT LAMP_SPEAKER=$LSPEAKER
 fi
 if [[ $MODE == dry ]]; then   # a DRY never reaches a real lamp, lock, turn line, Mac volume or speaker Mac
   for c in ssh say osascript afconvert gh; do [[ $(command -v $c) == "${DRY_BIN:-/nonexistent}/$c" ]] ||
@@ -502,7 +501,11 @@ guard state "$(grep -c . "$OUT/state-before.txt") lines, $(grep '^build ' "$OUT/
   "$([[ $(tail -n 1 "$OUT/state-before.txt") == STATE-READ && $nexe == 6 ]] && echo pass || echo REFUSE)"
 if [[ -n ${AB:-} ]]; then ib=$(sed -n 's/^build //p' "$OUT/state-before.txt" | head -n 1)
   guard ab-base "installed build ${ib:-unread}, arm B (#$AB_PR) is built on build $AB_BUILD's source: the two must match" "$([[ $ib == "$AB_BUILD" ]] && echo pass || echo REFUSE)"; fi
-V0=$(macvol get); guard mac-volume "$SPK at ${V0:-unread (unreachable?)}, set to $MACVOL for the run, put back after" "$([[ $V0 =~ ^[0-9]+$ ]] && echo pass || echo REFUSE)"
+M0=$(macvol get); V0=
+[[ $M0 =~ ^STATE\ ([0-9]{1,3})\ (true|false)$ ]] && V0=${BASH_REMATCH[1]}
+guard mac-volume "$SPK at ${V0:-unread (unreachable?)}, set to $MACVOL for the run, put back after" "$([[ -n $V0 ]] && echo pass || echo REFUSE)"
+guard mac-mute "$SPK: $M0" "$([[ $M0 == "STATE $V0 false" ]] && echo pass || echo REFUSE)"
+printf '%s\n' "$M0" >"$OUT/speaker-mac-before.txt"
 if [[ $LSPEAKER != - && $V0 =~ ^[0-9]+$ ]]; then   # a second read times one ssh round trip on the now-open master
   a=$(python3 -c 'import time; print(time.time())'); macvol get >/dev/null; b=$(python3 -c 'import time; print(time.time())')
   export PLAY_AT_RTT_S=$(python3 -c "print(round($b - $a, 3))")
@@ -542,13 +545,20 @@ if [[ $TURN == write ]]; then
   { echo "$NAME (seventh) $LNAME: $WHAT"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.ee9784" && mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 written"; fi
 "$LOCK" "$LAMP" try "$HOLDER" "$SESSION" "$WHAT" >>"$OUT/log.txt" 2>&1 || { turn_clear; echo "RESULT: REFUSED $NAME on $LAMP: the lock was not taken; out $OUT"; exit 2; }
 log "lock taken: $HOLDER $SESSION"
-RES= PY= RENEWER= STOPREQ= STAGED= AB_PB= PBSTOP=
+RES= PY= RENEWER= STOPREQ= STAGED= AB_PB= PBSTOP= VINTENT= VUNCERTAIN= MREC=untouched
 stop_py() { [[ -n $PY ]] && kill -0 "$PY" 2>/dev/null && { pkill -TERM -P "$PY"; kill -TERM "$PY"; }; return 0; }
 finish() { local pb= x
   trap - EXIT INT TERM
   [[ -n $RENEWER ]] && kill "$RENEWER" 2>/dev/null; stop_py; wait 2>/dev/null
   [[ -n $STAGED ]] && { ab_back; pb="$pb$AB_PB"; }
-  [[ -n $V0 ]] && macvol set "$V0" >/dev/null && log "Mac volume back to $V0"
+  if [[ -n $VINTENT ]]; then
+    x=$(macvol set "$MACVOL" "$V0"); printf '%s\n' "$x" >"$OUT/speaker-mac-after.txt"
+    if [[ $x == "SET $V0 false" ]]; then MREC=restored; log "Mac volume back to $V0, mute unchanged"
+    elif [[ $x =~ ^KEPT\ [0-9]{1,3}\ (true|false)$ ]]; then
+      MREC=preserved; log "Mac settings left as observed: $x"; RES="VOID: speaker Mac settings changed; ${RES:-ended}"
+    else MREC=incomplete; pb="$pb; speaker Mac restoration unread"; fi
+    [[ -z $VUNCERTAIN ]] || pb="$pb; speaker Mac setup completion unknown"
+  fi
   x=$(cat "$HERE/lamp/call.sh" "$HERE/lamp/restore.sh" | q 'bash -s' 2>&1); printf '%s\n' "$x" >"$OUT/restore.txt"
   [[ $x == *RESTORE-DONE* && $x != *RESTORE-INCOMPLETE* ]] || pb="$pb; restore.sh did not finish"
   grep -q '^TEST-MADE-LEFT 0' <<<"$x" || pb="$pb; test-made reminders left: $(grep TEST-MADE-LEFT <<<"$x" || echo unread)"
@@ -562,7 +572,7 @@ finish() { local pb= x
     # lapses 600 s after the last renew either way, so the real hold is the -next line 1 (kept by turn_stop below).
     [[ -n ${LAMP_LOCK_KEEP:-} ]] && echo "$NAME put-back STOP on $LAMP:${pb#;}" | cut -c1-200 >"$LAMP_LOCK_KEEP"
     PBSTOP=1
-  else RES="${RES:-VOID: ended with no verdict}; put-back OK (${STAGED:+AB drop-ins + stage off, $AB_UNITS exe/values as found, }restore, test-made 0, build/exe/run files/speaker/mute = as found)"
+  else RES="${RES:-VOID: ended with no verdict}; put-back OK (${STAGED:+AB drop-ins + stage off, $AB_UNITS exe/values as found, }restore, test-made 0, build/exe/run files/speaker/mute = as found, speaker-Mac $MREC)"
     "$LOCK" "$LAMP" release "$HOLDER" "$SESSION" >>"$OUT/log.txt" 2>&1 && log "lock released" || RES="$RES; lock release FAILED"; fi
   if [[ -n $PBSTOP ]]; then turn_stop; else turn_clear; fi
   # The PM's c7640257004: other lamps' PLAYING spans (#8309) beside each block, in playing.txt; it never fails the run.
@@ -571,7 +581,13 @@ finish() { local pb= x
   [[ -s $OUT/playing.txt ]] && log "$(head -n 1 "$OUT/playing.txt")"
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
-macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }
+VINTENT=1
+printf '%s\n' "$V0 false -> $MACVOL false" >"$OUT/speaker-mac-intent.txt"
+v=$(macvol set "$V0" "$MACVOL"); printf '%s\n' "$v" >"$OUT/speaker-mac-set.txt"
+if [[ $v != "SET $MACVOL false" ]]; then
+  if [[ $v =~ ^KEPT\ [0-9]{1,3}\ (true|false)$ ]]; then VINTENT=; else VUNCERTAIN=1; fi
+  RES="VOID: speaker Mac setup not confirmed ($v)"; exit 1
+fi
 post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fires at $DM_MIN min, no block), about $((DM_MIN + 3))" || echo "about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50)") min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
     # The runner gone (killed without its finish): stop renewing, so the lock lapses and the heartbeat goes stale and
@@ -632,6 +648,8 @@ if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.
     [[ $RC == 0 ]] || { RES="$(rc_res $RC) in block $a$p"; exit 1; }
     # V2 9 Dec: the bedtime cap (skills/bedtime-morning, raw 35 from 21:00 to 06:00) moves the speaker with no log line;
     # a block it moved is not comparable, so the pair is VOID and the put-back leaves the speaker as the cap set it
+    v=$(macvol get)
+    [[ $v == "STATE $MACVOL false" ]] || { RES="VOID: speaker Mac settings changed in block $a$p ($v)"; exit 1; }
     va=$(spk); [[ $va == "$vb" ]] || { echo "block $a$p: $vb-> $va" >"$OUT/speaker-moved"
       RES="VOID: the speaker moved in block $a$p ($vb-> $va): the bedtime cap or a person, this pair does not count"; exit 1; }; done; done
   python3 -B -I "$HERE/ab_report.py" "$OUT/blocks" >"$OUT/ab-report.txt" 2>&1; RC=$?

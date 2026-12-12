@@ -10,7 +10,7 @@ echo "dry-9784 $(date "+%Y-%m-%d %H:%M") kit $KSHA (sandbox TMP = a temp dir)" |
 
 # world NAME: a fresh sandbox; sets W (stub lamp + Mac), H (KIT_HOME), T (turn file)
 world() { W=$TOP/$1/world H=$TOP/$1/home T=$TOP/$1/turn; mkdir -p "$W" "$H"; : >"$T"
-  echo 35 >"$W/macvol"; echo 45 >"$W/macvol-remote"; echo "$KSHA" >"$H/KIT9784-YES-${2#lamp-}"
+  echo 35 >"$W/macvol"; echo 45 >"$W/macvol-remote"; echo false >"$W/macmute"; echo false >"$W/macmute-remote"; echo "$KSHA" >"$H/KIT9784-YES-${2#lamp-}"
   printf '%s\n' "build ${WBUILD:-18407}" "exe lamp-actions active $(printf 'a%.0s' {1..64})" "exe lamp-controls active $(printf 'b%.0s' {1..64})" \
     "exe lamp-name active $(printf 'c%.0s' {1..64})" "exe lamp-policy active $(printf 'd%.0s' {1..64})" \
     "exe lamp-schedule active $(printf 'e%.0s' {1..64})" "exe lamp-voice active $(printf 'f%.0s' {1..64})" \
@@ -64,6 +64,17 @@ check lamp-ssh-opts-shell-word-refused 'has "REFUSED: LAMP_SSH_OPTS word"' '[[ !
 world lc lamp-52e6; kit lamp-52e6 'LAMP_USER=root;x'
 check lamp-user-not-a-login-refused 'has "REFUSED: LAMP_USER"'
 
+world muted lamp-0001; echo true >"$W/macmute"; kit lamp-0001
+check mac-muted-refused 'has "GUARD mac-mute: .*STATE 35 true -> REFUSE"' '[[ $(cat "$W/macvol") == 35 ]]' '! logs osascript.log "set volume output volume"' '! logs lock.log " try "'
+world mutedremote lamp-361f; echo true >"$W/macmute-remote"; kit lamp-361f
+check remote-mac-muted-refused 'has "GUARD mac-mute: .*STATE 45 true -> REFUSE"' '[[ $(cat "$W/macvol-remote") == 45 ]]' '! logs osascript-remote.log "set volume output volume"'
+world macrace lamp-0001; touch "$W/mac-change-before-set"; kit lamp-0001
+check mac-changed-before-set-kept 'has "VOID: speaker Mac setup not confirmed (KEPT 24 false)"' '[[ $(cat "$W/macvol") == 24 ]]' '! logs osascript.log "set volume output volume 35"'
+world macuncertain lamp-0001; touch "$W/mac-set-uncertain"; kit lamp-0001
+check mac-setup-uncertain-held 'has "STOPPED: put-back not OK"' 'has "speaker Mac setup completion unknown"' '! logs lock.log release'
+world macrestore lamp-0001; touch "$W/mac-restore-fail"; kit lamp-0001
+check mac-restore-unread-held 'has "STOPPED: put-back not OK"' 'has "speaker Mac restoration unread"' '! logs lock.log release'
+
 world unknown lamp-ffff; kit lamp-ffff
 check unknown-lamp 'has "REFUSED: lamp-ffff is not in"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 
@@ -72,7 +83,7 @@ check remote-speaker-plays-via-play-at 'has "GUARD mac-volume: jade.s Mac (macbo
   'has "GUARD play-at: .* LAMP_SPEAKER=jade, ssh round trip"' 'has "put-back OK"' 'logs play-at.log "play-at jade .*/line.wav"' \
   'logs say.log "say -o .*line.aiff .*The lamp test starts now."' 'logs afconvert.log "-f WAVE -d LEI16"' \
   '! grep -v -- "-o " "$W/say.log" | grep -q .' '[[ $(cat $W/macvol-remote) == 45 ]]' '[[ $(cat $W/macvol) == 35 && ! -e $W/osascript.log ]]' \
-  'logs ssh.log "macbookpro@jade-dry osascript -e set.*volume.*70"'
+  'logs osascript-remote.log "set volume output volume 70"'
 
 world jadedown lamp-361f; touch "$W/mac-down"; kit lamp-361f
 check remote-speaker-unreachable-refused 'has "GUARD mac-volume: jade.s Mac .* unread (unreachable?).* -> REFUSE"' 'has "RESULT: REFUSED"' \
@@ -148,6 +159,11 @@ check ab-staging-fail-void 'has "RESULT: VOID: staging not confirmed (STAGE-STOP
 world abgen lamp-0001; abart abgen; touch "$W/no-timer-generation"; kab lamp-0001; O=$(outd)
 check ab-missing-timer-generation-void 'has "RESULT: VOID: staging: timer generation unread"' 'has "put-back OK (AB drop-ins"' \
   '[[ ! -d $O/blocks ]]' '[[ -s $W/back-body.txt ]]'
+
+world abmacmute lamp-0001; abart abmacmute; kab lamp-0001 DRY_MAC_MUTE=ab-B1; O=$(outd)
+check mac-muted-mid-block-kept 'has "VOID: speaker Mac settings changed"' 'has "speaker-Mac preserved"' '[[ $(cat "$W/macmute") == true && $(cat "$W/macvol") == 70 ]]' 'grep -q "^KEPT 70 true$" "$O/speaker-mac-after.txt"'
+world abmacmove lamp-b028; abart abmacmove; DRY_HOUR=23 kab lamp-b028 DRY_MAC_MOVE=ab-B1; O=$(outd)
+check remote-mac-volume-moved-kept 'has "VOID: speaker Mac settings changed"' 'has "speaker-Mac preserved"' '[[ $(cat "$W/macvol-remote") == 24 && $(cat "$W/macmute-remote") == false ]]' 'grep -q "^KEPT 24 false$" "$O/speaker-mac-after.txt"'
 
 world abmis lamp-0001; abart abmis; touch "$W/b-exe-mismatch"; kab lamp-0001; O=$(outd)
 check ab-b-exe-mismatch-stopped 'has "RESULT: STOPPED: arm B is not running as its arm: readback .lamp-body active dddd"' \

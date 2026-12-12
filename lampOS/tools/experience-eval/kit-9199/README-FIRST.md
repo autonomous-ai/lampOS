@@ -23,6 +23,33 @@ What is known to be wrong or unfinished (see #9784):
 
 ## The team kit (#9784): `row-9784.sh`
 
+**Speaker-Mac settings.** `speaker_state.py` reads output volume and mute together,
+locally or over the existing speaker-Mac SSH path. Preflight requires a readable,
+unmuted output. Setup compares the current pair with the saved pair before setting
+volume 70, and reads back the result. It sets only output volume: Apple's
+[command reference](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_cmds.html)
+states that an omitted output-mute parameter leaves mute unchanged.
+
+Cleanup restores the saved volume only while the observed settings are still
+volume 70 and unmuted. Otherwise it preserves the observed pair and voids the
+comparison. A/B also checks the pair after each block and stops on a change.
+An unread cleanup, or unknown completion of the setup command, retains the kit's
+hold instead of reporting full put-back. The before state, setup intent/result and
+cleanup result are retained as numeric/status text in `speaker-mac-*.txt` under the
+run output directory. A setup that returns `KEPT` performed no write and needs no
+volume restoration.
+
+Each helper call has a 15-second wall deadline, including SSH. A timeout does not
+prove that a remote command stopped. The conditional AppleScript read/write is
+not an atomic operating-system compare-and-set; it cannot detect a setting changed
+away and back between observations. It does not yet bind the output-device
+identity, so a device switch with the same values is also unobserved. This
+component is synchronous and does not own playback or recover after runner SIGKILL. An independently supervised speaker owner,
+its generation/lease, and exact playback-stop verification remain required before
+the full recovery drill. No actual speaker setting or playback was changed for
+local validation. `python3.12 -B -m unittest -v test_speaker_state` compiles the
+AppleScript without executing it; dry scenarios use only numeric files and stubs.
+
 One baseline night run on a team lamp: scenes A-E on the installed build, nothing overridden (`--no-day-zone`, no
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
 Mac beside the lamp at volume 70; with `EMPTY_ROOM=1` also `diagnostics.py`'s blocks (no microphone).
@@ -164,7 +191,7 @@ Speaker-Mac recovery and full before/after readiness comparison also remain outs
 the lamp-side put-back. Full kit recovery needs those pieces and an authorized
 end-to-end SIGKILL drill on the exact frozen kit. The 756-second budget remains
 conditional, not a measured guarantee. Linux systemd and target-lamp timing have
-not been exercised by these local tests. No mute, reboot or journald behavior changes.
+not been exercised by these local tests. Speaker settings are handled separately above.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
 `python3 test_reminder_receipts.py`, `python3.12 -B -m unittest -v test_timer_owner`,
