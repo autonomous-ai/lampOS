@@ -21,7 +21,7 @@ lamp-turn-owner = { path = "../turn-owner" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-rustix = { version = "1", features = ["time"] }
+rustix = { version = "1", features = ["fs", "time"] }
 signal-hook = "0.4"
 # V1's encryption (hal/drivers/sensing/crypto.py): RSA-OAEP(SHA-256) for the
 # session key, AES-256-GCM for each message. RustCrypto, MIT OR Apache-2.0.

@@ -63,6 +63,7 @@ pub mod frames;
 pub mod gate;
 pub mod heat;
 pub mod hold;
+pub mod image_topic;
 pub mod keep;
 pub mod link;
 pub mod mark;
