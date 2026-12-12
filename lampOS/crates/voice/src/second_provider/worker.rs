@@ -10685,6 +10685,10 @@ struct JudgedLine {
 /// the hearings begun after the last of them, not placed yet, and the call
 /// waiting for its question. A stop or a privacy change clears it
 /// ([`Self::clear`]).
+/// [`HeardCalls::keep_a_refused_bare_call`]'s least hearing: lamp-name's
+/// own bar (`--least 0.9`).
+const BARE_CALL_CARRIES_FROM: f32 = 0.9;
+
 #[derive(Debug, Default)]
 pub(crate) struct HeardCalls {
     judged: std::collections::VecDeque<JudgedLine>,
@@ -10810,6 +10814,20 @@ impl HeardCalls {
             .iter()
             .any(|line| line.words && line.began_us > from_us))
         .then_some(at)
+    }
+
+    /// A bare call the words rule refused (#9697, the fresh 100): a hearing
+    /// begun at `at`, from [`BARE_CALL_CARRIES_FROM`], on a line of one or
+    /// two words that open neither with "OK Lamp" nor with a greeting and
+    /// another name. The line itself is not answered, as the rule ruled,
+    /// but the hearing waits as a call no line took, so the next line with
+    /// words begun within [`CALL_CARRIES_FOR`] is its question: "Hey Lamp",
+    /// a pause, then the question, when the speech to text wrote the call as
+    /// something else.
+    fn keep_a_refused_bare_call(&mut self, at: u64) {
+        if self.cleared_us.is_none_or(|cleared| at > cleared) {
+            self.pending = Some(self.pending.map_or(at, |before| before.max(at)));
+        }
     }
 
     /// A stop or a privacy change, at `now_us`: no call carries across it.
@@ -15831,7 +15849,28 @@ impl Heeding {
             if let Some(rule) = self.name_rule.clone() {
                 match rule.rule(request, seen.began_us) {
                     Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
-                    Some((_, Err(_))) => attention.name_turned_down_by_the_words_rule(),
+                    Some((score, Err(refused))) => {
+                        attention.name_turned_down_by_the_words_rule();
+                        // A bare call refused on its few words still waits
+                        // for its question (`keep_a_refused_bare_call`).
+                        let opening = crate::second_provider::name_rule::opening(heard);
+                        if self.heard_call_takes_next
+                            && refused == crate::second_provider::name_rule::Refused::NoPath
+                            && score >= BARE_CALL_CARRIES_FROM
+                            && (1..=2).contains(&opening.words)
+                            && !matches!(
+                                opening.class,
+                                crate::second_provider::name_rule::Class::OkLamp
+                                    | crate::second_provider::name_rule::Class::GreetingAnotherName
+                            )
+                        {
+                            self.heard_calls.keep_a_refused_bare_call(seen.began_us);
+                            eprintln!(
+                                "lamp-voice second: request {request}: name words: a bare call refused on its {} word(s) at {score:.3}: not answered, kept as a call no line took; the next line with words within 15 s is its question (#9697)",
+                                opening.words
+                            );
+                        }
+                    }
                     // No step of lamp-name's in the line's window: the rule
                     // has nothing to rule on. A hearing lamp-name said at
                     // its start stands as lamp-name's own (the product's

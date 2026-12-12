@@ -208,6 +208,17 @@ kết thúc nó, và khi đó không giữ lời gọi nào. Nhật ký ghi
 `name words: given up for a newer line while its rule waited: …`, chỉ mã và
 điểm.
 
+Một lời gọi trần mà luật chữ đã bác bỏ cũng là một lời gọi chưa dòng nào nhận
+(#9697, lượt 100 mới ngày 12/12: 16 trong 40 lời gọi trần bị lỡ, 8 lời gọi nghe
+ở 0.912 đến 0.963 trên một dòng mà speech to text ghi thành một hoặc hai chữ
+khác): một lần nghe từ ngưỡng 0.9 của chính lamp-name
+(`worker::BARE_CALL_CARRIES_FROM`) trên một dòng một hoặc hai chữ, không mở đầu
+bằng "OK Lamp" cũng không bằng lời chào và một tên khác, bị luật bác bỏ
+(`no_path`), thì bản thân dòng đó không được trả lời, nhưng được giữ như một lời
+gọi chưa dòng nào nhận (`HeardCalls::keep_a_refused_bare_call`), nên với
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ tiếp theo trong 15 giây là câu
+hỏi của nó. Nhật ký ghi `name words: a bare call refused on its K word(s) at S: …`.
+
 `LAMP_NAME_WORDS_LATE` (`on` hoặc `shadow` đúng nguyên văn; mặc định tắt; chỉ đọc khi
 `LAMP_NAME_WORDS=on`) xét cả **lần nghe muộn**: lần nghe mà đoạn đánh thức bắt
 đầu sau 2,5 giây đầu của dòng và không muộn hơn mẫu âm cuối giọng nói gửi cho
