@@ -55,7 +55,12 @@ pub const EVERY_US: u64 = 5_000_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lineage {
     Grant(CameraGrant),
-    Topic { boot: String },
+    /// The publisher's topic boot, and this reader's session: one more after
+    /// each close of the camera it saw ([`crate::image_topic`]).
+    Topic {
+        boot: String,
+        session: u64,
+    },
 }
 
 /// A frame as this part uses it, from either source ([`FrameClient`]'s
