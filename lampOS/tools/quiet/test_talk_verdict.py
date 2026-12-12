@@ -90,6 +90,22 @@ class Verdict(unittest.TestCase):
         self.assertIn("ARM m hours=1.501 replies=0 an_hour=0.00", out)
         self.assertIn("GOAL MET", out)
 
+    def test_simple_holds_are_shown_and_never_counted(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "rows.tsv"
+            p.write_text(HEAD + "\theld_back\tsource\theld_simple\n"
+                         + "d\td1\t30\t0\tvalid\t0\t0\t0\tsat\t68\n"
+                         + "d\td2\t30\t0\tvalid\t0\t0\t0\tsat\t40\n"
+                         + "d\td3\t30\t1\tvalid\t0\t0\t0\tsat\t12\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                tv.main(["talk_verdict.py", str(p)])
+        out = out.getvalue()
+        self.assertIn("ARM d hours=1.500 replies=1 an_hour=0.67", out)
+        self.assertIn("verdict=MET", out)
+        self.assertIn("answered=1 held_back=0 held_simple=120", out)
+        self.assertIn("held_simple=68", out)
+
     def test_the_upper_bound_matches_the_known_values(self):
         self.assertAlmostEqual(tv.upper95(0, 1.0), 2.996, places=2)
         self.assertAlmostEqual(tv.upper95(1, 1.0), 4.744, places=2)

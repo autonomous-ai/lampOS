@@ -54,7 +54,7 @@ voice.
 ## Run it
 
 ```sh
-cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills
+cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-expression
 target/debug/lamp-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/lamp-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
@@ -138,6 +138,7 @@ lamp-sim touch tap DIR         # a tap on the head (touch kind tap); `touch pet`
 lamp-sim button press DIR       # the base's button pressed (the lamp's stop: a `touch` tap to a program); `button long_press` is held 2 s (a `button` event `long_press` to a program; the real voice's software mute is NOT simulated: that comes from lamp-controls' own `controls/state`, made from sensors lamp-sim does not run). The gesture is the typed `ControlGesture` (stamp, source, intent)
 lamp-sim hand DIR              # a hand waves across the picture for 1.5 s (humans/hands/tracked)
 lamp-sim air pm2_5=41 co2_ppm=1350 DIR   # an air reading, said every 5 s; feel follows the carbon dioxide
+lamp-sim push DIR              # a hand turns the base 13 degrees and lets go: body/hand says pushed (not in a MuJoCo world)
 lamp-sim clap DIR              # a clap: ears/sudden, and one loud tenth on ears/level (not with --real-voice); twice within 1.2 s is a pair
 lamp-sim sat 50 DIR            # someone in view has now sat 50 minutes (room/activity); then `people 0`: room/stood_up
 ```

@@ -1,7 +1,7 @@
 name: lampOS virtual lamp bundle
 
 # The virtual lamp as binaries a developer downloads and runs with no Docker
-# (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions and lamp-phonon, with a lamp's built-in skills, for
+# (lampOS/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-expression and lamp-phonon, with a lamp's built-in skills, for
 # Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
 # When a kit release (tag lampos-kit-*) is published, the two bundles and their .sha256 are built
 # from its tag's commit, which must be on lamp-voice, and attached to it. By hand, with a tag,
@@ -83,7 +83,7 @@ jobs:
       - name: build (release)
         working-directory: lampOS
         run: |
-          cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge -p lamp-actions -p lamp-phonon
+          cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge -p lamp-actions -p lamp-expression -p lamp-phonon
           cargo build --release --locked -p lamp-update --bin lamp-update
       - name: pack, then run the unpacked bundle with the kit
         working-directory: lampOS

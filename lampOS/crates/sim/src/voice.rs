@@ -9,8 +9,8 @@
 //! are said all the time (`standing`).
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, SaidLine, SpeakerVolume, Voice,
-    VoiceState,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
+    SpeakerVolume, Voice, VoiceEvent, VoiceProgress, VoiceState, VoiceTiming,
 };
 use serde_json::{Value, json};
 use std::{
@@ -79,6 +79,11 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
+    // What lamp-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
+    // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
+    let mut progress =
+        bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")?;
+    let mut room = bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")?;
     let (session_id, clock_id) = (leases.boot().to_owned(), crate::boot_id());
     let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
     let told = Arc::clone(&state);
@@ -101,6 +106,36 @@ fn standing(bus: &Bus) -> std::io::Result<Arc<Mutex<State>>> {
                 no_slide: true,
             };
             let _ = leases.publish_json(at_us, &lease);
+            if sequence % 10 == 1 {
+                let now = locked(&told).now;
+                let timing = VoiceTiming {
+                    stamp: ClockStamp {
+                        clock_id: clock_id.clone(),
+                        at_us,
+                        sequence,
+                    },
+                    session_id: session_id.clone(),
+                    turn: 0,
+                    request: 0,
+                    state: now,
+                    accepting_input: now == Voice::Resting,
+                    event: VoiceEvent::State,
+                    first_audio_us: None,
+                };
+                let said = VoiceProgress {
+                    timing,
+                    audio_generation: 1,
+                    held: false,
+                };
+                let _ = progress.publish_json(at_us, &said);
+            }
+            if sequence % 100 == 1 {
+                let quiet = RoomState {
+                    state: Room::Quiet,
+                    another_voice: None,
+                };
+                let _ = room.publish_json(at_us, &quiet);
+            }
             if sequence % 100 == 1 {
                 let mut state = locked(&told);
                 let now = state.now;

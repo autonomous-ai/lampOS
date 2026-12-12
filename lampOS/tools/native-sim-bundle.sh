@@ -12,7 +12,7 @@ dir=
 trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
 
 mkdir "$work/$name"
-for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-phonon; do
+for part in lamp-sim lamp-body lamp-control lamp-bridge lamp-skills lamp-actions lamp-expression lamp-phonon; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
@@ -35,7 +35,9 @@ for _ in $(seq 1 300); do door && break; kill -0 "$sim" 2>/dev/null || break; sl
 door || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
 up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
 kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/dev/python/src:$repo/dev/python/vendor" python3 -m lamp.cli "$@"; }
-kit hello || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; echo "lm hello failed on the kit's door" >&2; exit 1; }
+# The parts' own logs, for a hello that failed: lamp-sim's copy of the body's last line is cut short.
+parts() { for log in body expression; do echo "== $log.log"; tail -n 40 "$dir/$log.log" 2>/dev/null | cut -c1-200; done; echo "== body's exit report, its end"; grep -a '"port"' "$dir/body.log" | tail -n 1 | tail -c 1500; }
+kit hello || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; parts; echo "lm hello failed on the kit's door" >&2; exit 1; }
 # A built-in skill runs; lamp-skills may still be reading the folders just after "up".
 served=
 for _ in $(seq 1 50); do kit call skills/call '{"name":"dance","args":{"style":"calm"}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done

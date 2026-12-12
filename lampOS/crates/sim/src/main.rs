@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for lm and import lamp, 127.0.0.1:8765, no pairing)] [--tasks (a stand-in lamp-tasks for agent.task: no real agent runs)] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim forget-faces DIR (removes the prints and names --faces=who kept) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -248,7 +248,7 @@ fn speech(dir: &Path, args: &[String]) -> std::io::Result<()> {
 }
 
 /// `people N DIR`, `hear TEXT DIR`, `hand DIR`, `air KEY=VALUE... DIR`,
-/// `clap DIR`, `sat MINUTES DIR` (this sitting is that old): what a
+/// `clap DIR`, `push DIR`, `sat MINUTES DIR` (this sitting is that old): what a
 /// person in front of the lamp does, written as a file in the lamp's folder
 /// for the running lamp to take. None if `args` is not one of these.
 fn stimulus(args: &[String]) -> Option<std::io::Result<()>> {
@@ -663,7 +663,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let _ = std::fs::remove_file(&link);
     symlink(&port.slave, &link)?;
     let counts = body_counts()?;
-    let mut servo_bus = found_bus(&counts)?;
+    let mut servo_bus = found_bus(&counts)?.pushed_by(dir.join("push"));
     // A MuJoCo world the servos follow (`--mujoco SOCKET`, tools/mujoco): its
     // head camera is the eyes' sight then, in place of the host's camera.
     let world = lamp_sim::mujoco::wanted(args).map(lamp_sim::mujoco::Link::start);
@@ -1070,6 +1070,24 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ),
                 None => eprintln!(
                     "lamp-sim: no lamp-actions beside lamp-sim: light_colour and the other actions are off"
+                ),
+            }
+        }
+        if !lamp_sim::real_voice::services_outside(args) {
+            match lamp_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
+                Some((program, given)) => {
+                    let log = std::fs::File::create(dir.join("expression.log"))?;
+                    children.push(
+                        watched_group(program)
+                            .args(given)
+                            .env("LAMP_REST_REQUESTS", "on")
+                            .stdout(log.try_clone()?)
+                            .stderr(log)
+                            .spawn()?,
+                    );
+                }
+                None => eprintln!(
+                    "lamp-sim: no lamp-expression beside lamp-sim: a skill cannot rest the lamp"
                 ),
             }
         }

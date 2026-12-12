@@ -331,7 +331,8 @@ impl Look {
             .as_deref()
             .zip(self.asked)
             .is_some_and(|(path, (_, id))| {
-                std::fs::read(path).is_ok_and(|jpeg| still_id(&jpeg) == Some(id))
+                read_jpeg(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES)
+                    .is_ok_and(|(jpeg, _)| still_id(&jpeg) == Some(id))
             })
     }
 
@@ -342,16 +343,17 @@ impl Look {
         let Some(path) = self.full.as_deref() else {
             return format!("asked for {asked}, no file");
         };
-        let held = match std::fs::read(path) {
+        let (held, modified) = match read_jpeg(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES) {
             Err(_) => return format!("asked for {asked}, the file held nothing"),
-            Ok(jpeg) => match still_id(&jpeg) {
-                Some(id) => format!("the still of ask {id}"),
-                None => "a picture with no ask's id".to_owned(),
-            },
+            Ok((jpeg, modified)) => (
+                match still_id(&jpeg) {
+                    Some(id) => format!("the still of ask {id}"),
+                    None => "a picture with no ask's id".to_owned(),
+                },
+                modified,
+            ),
         };
-        let age = std::fs::metadata(path)
-            .and_then(|about| about.modified())
-            .ok()
+        let age = modified
             .and_then(|at| now.duration_since(at).ok())
             .unwrap_or_default();
         format!(
@@ -417,20 +419,56 @@ pub fn fresh_up_to(
     within: Duration,
     most: usize,
 ) -> Result<(Vec<u8>, Duration), &'static str> {
-    let about = std::fs::metadata(path).map_err(|_| "the eyes have no picture")?;
-    let age = about
-        .modified()
-        .ok()
+    let (jpeg, modified) = read_jpeg(path, most)?;
+    let age = modified
         .and_then(|at| now.duration_since(at).ok())
         .unwrap_or_default();
     if age > within {
         return Err("the eyes' picture is old");
     }
+    Ok((jpeg, age))
+}
+
+/// The eyes' file read as one regular JPEG file of at most `most` bytes, and
+/// when it was written. The folder is another user's, so it is opened once,
+/// never following a link and never waiting on a FIFO
+/// (`O_NOFOLLOW | O_NONBLOCK`, close-on-exec as every std open), and judged
+/// by the open file itself (`fstat`): a regular file within `most`, read to
+/// at most that, opening as a JPEG (`FF D8 FF`). Nothing of a file refused
+/// is returned.
+fn read_jpeg(path: &Path, most: usize) -> Result<(Vec<u8>, Option<SystemTime>), &'static str> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits() as i32)
+        .open(path)
+        .map_err(|error| {
+            if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) {
+                "the eyes' picture is not a regular file"
+            } else {
+                "the eyes have no picture"
+            }
+        })?;
+    let about = file.metadata().map_err(|_| "the eyes have no picture")?;
+    if !about.is_file() {
+        return Err("the eyes' picture is not a regular file");
+    }
     if about.len() > most as u64 {
         return Err("the eyes' picture is too large");
     }
-    let jpeg = std::fs::read(path).map_err(|_| "the eyes have no picture")?;
-    Ok((jpeg, age))
+    let mut jpeg = Vec::new();
+    file.take(most as u64 + 1)
+        .read_to_end(&mut jpeg)
+        .map_err(|_| "the eyes have no picture")?;
+    if jpeg.len() > most {
+        return Err("the eyes' picture is too large");
+    }
+    if !jpeg.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Err("the eyes' picture is not a JPEG");
+    }
+    Ok((jpeg, about.modified().ok()))
 }
 
 impl Sight {
@@ -599,12 +637,12 @@ mod tests {
         let sight = Sight::new(path.clone()).unwrap();
         let now = SystemTime::now();
         assert_eq!(sight.picture(now), Err("the eyes have no picture"));
-        std::fs::write(&path, b"frame").unwrap();
+        std::fs::write(&path, b"\xff\xd8\xffframe").unwrap();
         let written = std::fs::metadata(&path).unwrap().modified().unwrap();
         let (jpeg, age) = sight.picture(written + Duration::from_millis(300)).unwrap();
         assert_eq!(
             (jpeg.as_slice(), age),
-            (&b"frame"[..], Duration::from_millis(300))
+            (&b"\xff\xd8\xffframe"[..], Duration::from_millis(300))
         );
         // A clock a moment behind the file's is no age, not an error.
         assert_eq!(
@@ -718,16 +756,73 @@ mod tests {
         );
     }
 
+    /// The eyes' folder is another user's: the still is read only as a
+    /// regular file and a JPEG. A link to a real still, a FIFO and a file
+    /// that is not a JPEG are each refused, and nothing is read from them.
+    #[test]
+    fn the_still_is_read_only_as_a_regular_jpeg_file() {
+        let directory = scratch("regular-jpeg");
+        let path = directory.join("sight.jpg");
+        let real = directory.join("real.jpg");
+        std::fs::write(&real, still_of(7)).unwrap();
+        let now = SystemTime::now();
+        // A link to a real still.
+        std::os::unix::fs::symlink(&real, &path).unwrap();
+        assert_eq!(
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a regular file")
+        );
+        std::fs::remove_file(&path).unwrap();
+        // A FIFO: refused at once (well under 1 s), never waited on.
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let began = std::time::Instant::now();
+        assert_eq!(
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a regular file")
+        );
+        assert!(began.elapsed() < Duration::from_secs(1));
+        std::fs::remove_file(&path).unwrap();
+        // A JPEG over the bound.
+        let mut big = vec![0u8; MAX_IMAGE_BYTES + 1];
+        big[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        std::fs::write(&path, &big).unwrap();
+        assert_eq!(
+            fresh_up_to(&path, now, FULL_FRESH, MAX_IMAGE_BYTES),
+            Err("the eyes' picture is too large")
+        );
+        // A regular file that is not a JPEG.
+        std::fs::write(&path, b"GIF89a not a still").unwrap();
+        assert_eq!(
+            fresh_within(&path, now, FULL_FRESH),
+            Err("the eyes' picture is not a JPEG")
+        );
+        // A regular JPEG is read whole.
+        std::fs::write(&path, still_of(7)).unwrap();
+        assert_eq!(fresh_within(&path, now, FULL_FRESH).unwrap().0, still_of(7));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
     #[test]
     fn a_sided_still_is_read_up_to_the_look_bound_and_a_frame_only_to_the_old_one() {
         let directory = scratch("sided-still");
         let path = directory.join("full.jpg");
-        std::fs::write(&path, vec![0u8; MAX_IMAGE_BYTES + 1]).unwrap();
+        let jpeg_of = |len: usize| {
+            let mut jpeg = vec![0u8; len];
+            jpeg[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+            jpeg
+        };
+        std::fs::write(&path, jpeg_of(MAX_IMAGE_BYTES + 1)).unwrap();
         let now = SystemTime::now();
         assert!(fresh_within(&path, now, FULL_FRESH).is_err());
         let most = lamp_gemini::MAX_LOOK_IMAGE_BYTES;
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_ok());
-        std::fs::write(&path, vec![0u8; most + 1]).unwrap();
+        std::fs::write(&path, jpeg_of(most + 1)).unwrap();
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_err());
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -797,13 +892,13 @@ mod tests {
     fn a_full_look_s_still_may_be_older_than_a_working_frame() {
         let directory = scratch("full-fresh");
         let path = directory.join("sight.jpg");
-        std::fs::write(&path, b"still").unwrap();
+        std::fs::write(&path, b"\xff\xd8\xffstill").unwrap();
         let written = std::fs::metadata(&path).unwrap().modified().unwrap();
         let later = written + Duration::from_millis(1_800);
         assert_eq!(fresh(&path, later), Err("the eyes' picture is old"));
         assert_eq!(
             fresh_within(&path, later, FULL_FRESH).unwrap().0,
-            b"still".to_vec()
+            b"\xff\xd8\xffstill".to_vec()
         );
         // #842: a look that begins more than 3 s after its still was made,
         // the lamp still saying it would look, still takes it.

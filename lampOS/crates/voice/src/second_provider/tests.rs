@@ -18431,6 +18431,67 @@ async fn wordless_cuts_resume_the_answer_then_pause() {
     assert!(script.asked.lock().unwrap().is_empty());
 }
 
+/// With `LAMP_SIMPLE_CALL`, the rest of an answer a wordless cut resumes is
+/// the lamp's words as much as the answer's own were, so it moves the end
+/// of the lamp's words on as it plays (`Did::Said`). Told only up to its
+/// bridge line, the 20 s window ended at the bridge while the rest played
+/// on, so a follow-up said soon after a long rest ended could fall past it
+/// and be held: a candidate cause of #9697's follow-ups held at 11 to 15 s
+/// (lamp-dbda, 11 Dec), unconfirmed.
+#[tokio::test]
+async fn a_resumed_rest_moves_the_end_of_the_lamps_words_on() {
+    use crate::cut_in_wordless::BRIDGE;
+    let script = Arc::new(Script::default());
+    let (built, _, _) = scripted(script);
+    let said: Arc<Mutex<Vec<(u64, u64)>>> = Arc::default();
+    let seen = said.clone();
+    let mut engine = built
+        .taking_simple_calls()
+        .asking_after_wordless_cut_ins(true)
+        .resuming_after_wordless_cut_ins(true)
+        .judging_busy(Arc::new(|_| true))
+        .telling_what_it_did(Arc::new(move |did| {
+            if let Did::Said(request, until_us) = did {
+                seen.lock().unwrap().push((request, until_us));
+            }
+        }));
+    story_sent(&engine, 1, true);
+    let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
+    let lines: Vec<&String> = out
+        .iter()
+        .filter(|label| label.starts_with("said:"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            &format!("said:{BRIDGE}"),
+            &"said: The keeper lit the lamp.".to_owned(),
+            &"said: Then a ship came.".to_owned()
+        ],
+        "{out:?}"
+    );
+    // The script says each sentence as 1,500 samples (62.5 ms at 24 kHz):
+    // the rest, two sentences, plays 125 ms past its bridge.
+    let rest_us = 2 * 1_500 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE);
+    // What the resumed turn told: its bridge's end, then the rest's, each
+    // counted on from the one before (`said_through`), so the last reaches
+    // past the first by at least the rest's length. Told only for the
+    // bridge, nothing reaches past it but the bridge's own few samples.
+    let told: Vec<u64> = said
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(request, _)| *request == 2)
+        .map(|(_, until_us)| *until_us)
+        .collect();
+    let first = *told.first().expect("the resumed turn told its words");
+    let last = *told.iter().max().unwrap();
+    assert!(
+        last >= first + rest_us,
+        "the lamp's words end with the rest it played ({rest_us} us past its bridge): told {told:?}"
+    );
+}
+
 /// The Reviewer-lead's P2 on #5430: after the pause, the person's "Lamp, go
 /// on." starts the run again, so a cough over that answer says "Anyway,"
 /// and goes on, never quiet. The answer is a real turn: its rest is kept
