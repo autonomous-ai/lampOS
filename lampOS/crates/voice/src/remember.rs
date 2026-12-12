@@ -19690,8 +19690,9 @@ pub const NOT_JOURNALLED: &str = "lamp-voice provider: exchange not journalled";
 /// [`OBSERVE_FOLDS_MOST`] a conversation; a fold past them, of an
 /// incomplete talk (a line lost in it, or `unmarked`: a loss no marker
 /// carried, [`HandOns::unmarked`]), of the room's under
-/// `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, is left for the end,
-/// which sends every exchange no fold observed. The journal has counts only.
+/// `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, given no job, or closed with the
+/// observation pass busy (#10063), is left for the end, which sends every
+/// exchange no fold observed. The journal has counts only.
 fn observe_fold(
     socket: &Path,
     name: &str,
