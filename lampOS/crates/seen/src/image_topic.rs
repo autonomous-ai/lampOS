@@ -216,14 +216,16 @@ impl TopicImage {
 }
 
 /// The file `name` in `folder`, read whole: never through a link, a regular
-/// file only, at most `most` bytes; with its identity. `None` when it isn't
-/// there.
+/// file only, at most `most` bytes; with its identity and its descriptor, which
+/// the caller holds until it has checked the name is still that file: while it
+/// is open its inode can't be freed and given to a new file under the name.
+/// `None` when it isn't there.
 fn read_file(
     folder: &Path,
     name: &std::ffi::OsStr,
     most: u64,
     jpeg: &mut Vec<u8>,
-) -> io::Result<Option<(OwnedFd, (u64, u64))>> {
+) -> io::Result<Option<(OwnedFd, OwnedFd, (u64, u64))>> {
     let dir = rustix::fs::open(
         folder,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -261,7 +263,7 @@ fn read_file(
             name.to_string_lossy()
         )));
     }
-    Ok(Some((dir, id)))
+    Ok(Some((dir, fd, id)))
 }
 
 /// The identity of `name` in `dir` now, never through a link.
@@ -335,7 +337,8 @@ impl Source for TopicImage {
             said.image.encoding.clone(),
         );
         let most = lamp_camera::MAX_FRAME_BYTES as u64;
-        let Some((dir, id)) = read_file(&self.folder, &name, most, jpeg)? else {
+        // `_open` stays open until the check below, so the file read keeps its inode.
+        let Some((dir, _open, id)) = read_file(&self.folder, &name, most, jpeg)? else {
             // The camera closed: the eyes removed the file.
             self.counts.gone = self.counts.gone.saturating_add(1);
             if self.handed.is_some() {
