@@ -1145,3 +1145,39 @@ kit kiểm thử. Khi bật, journal ghi:
 
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
+
+## Điều được giữ mang ngày thật (#9377, #10033, `LAMP_KEEP_DATES`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm của giọng nói và của bộ nhớ
+(`lamp-voice.service`, `lamp-memory.service`, 12/12, #10033), vì các hàng ON của
+corpus đã chạy với nó và ON phải bằng cái được giao. Khi bật, mỗi từ chỉ ngày
+tương đối rõ ràng trong lời `remember` giữ nguyên chữ và có thêm ngày thật trong
+ngoặc, theo ngày địa phương của đèn: "Khám răng ngày mai" được giữ là "Khám răng
+ngày mai (thứ Sáu 11/12)", "Dentist tomorrow" là "Dentist tomorrow (Fri 11 Dec)".
+Nhờ vậy vài ngày sau đèn vẫn biết "ngày mai" là ngày nào.
+
+Văn bản lưu được đọc đúng như đã lưu: một câu hỏi về ngày tìm thấy điều đã giữ qua
+các chữ của ngày ("Fri", "Dec", "12", "thứ Sáu", "11/12") trong tìm kiếm và
+truy xuất của bộ nhớ, và qua tìm theo nghĩa; trong các điều đã giữ của lượt nói,
+chữ của ngày viết ra chỉ được tính theo gốc từ, với tên thứ hay tháng tiếng Anh
+đầy đủ ("Friday" gọi "Fri", `dates::names_day`; trừ April, May, June, August,
+vốn cũng là tên người). Giới hạn đã biết:
+tìm theo chữ của bộ nhớ không khớp "Friday" với "Fri". Ngày viết ra không bao giờ
+tạo khớp sai theo tên hay gốc từ, và không bao giờ làm quên hay sửa một điều đã
+giữ vì nó: chữ của ngày trong điều đã giữ, `root_words`, `name_words`, lần quên
+theo chủ đề (`kept_words`), chữ cũ của lần sửa (`correction_candidates`), chữ
+"đã hỏi" của một việc theo dõi (`take_follow_up`), kiểm tra "đã kể" của journal, và
+`search::names_in`, `exchanges_forget`, lần đi quên và bản sao (`selective_rows`,
+`walk_words`), lần quên tất cả trong phòng (`room_from_citing`), kéo lời sửa và
+`newer_first` (`person_lines`), câu truy vấn các mục tương tự của lần dọn đêm (`similar`) của
+lamp-memory đọc bỏ qua nó (`dates::matched`, `lamp_local_time::without_dates`), nên "the
+sun", "my friend", hay Thu, May, Ba được hỏi hoặc được quên không khớp vì nó.
+`names_day` chỉ đọc ngày viết theo tiếng Anh. Giới hạn đã biết: không có quy tắc
+tương ứng cho tiếng Việt (câu hỏi "thứ sáu" dựa vào tìm kiếm và tìm theo nghĩa);
+"march" dùng như động từ khớp gốc với ngày "(… Mar)"; kiểm tra nói lại của
+lần dọn hằng đêm (`tidy::restates`) so cả ngày, nên một quan sát nói lại điều đã
+giữ có ngày có thể được giữ bên cạnh nó. Lần quên tìm bản sao từ văn bản đã bỏ
+ngày, như khi tắt; kiểm tra nói lại (C81) và liên kết nguồn đọc bỏ qua ngày, còn
+kiểm tra điều đã giữ được nói lại đọc chữ đã lưu của nó. Tắt thì
+từng byte như trước.
+

@@ -10747,6 +10747,32 @@ fn the_product_voice_unit_turns_told_dates_on() {
     }
 }
 
+/// `LAMP_KEEP_DATES` is on in the product (#10033): set `=on` exactly once
+/// in the voice's unit, which writes the dates, and in lamp-memory's, whose
+/// name rank, forgets and correction pull read past them; named by no
+/// other product unit.
+#[test]
+fn the_product_voice_and_memory_units_turn_keep_dates_on() {
+    let switch = "LAMP_KEEP_DATES";
+    let line = format!("Environment={switch}=on");
+    for (unit, text) in install::PRODUCT {
+        let on = section(text, "Service")
+            .iter()
+            .filter(|set| **set == line)
+            .count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains(switch))
+            .count();
+        let want = usize::from(matches!(
+            *unit,
+            "lamp-voice.service" | "lamp-memory.service"
+        ));
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}: {switch}");
+    }
+}
+
 #[test]
 fn developer_think_is_not_a_product_unit_default() {
     for (unit, text) in install::PRODUCT {

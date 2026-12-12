@@ -1082,7 +1082,8 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut input = json!({"job":"n0000000000000000000","person":person.as_str(),"day":day,"generation":generation,"records":[],"existing":existing,"profile_lines":lines,"profile_changes_left":changes,"profile_adds_left":adds,"more":false});
         if settle {
-            input["similar"] = Value::Array(similar(&tx, person, &rows, &existing)?);
+            input["similar"] =
+                Value::Array(similar(&tx, person, &rows, &existing, self.keep_dates)?);
         }
         let mut bytes = serde_json::to_vec(&input)
             .map_err(|_| bad("encoding"))?
@@ -1537,12 +1538,15 @@ fn retire(
 /// search's query rules), up to [`SETTLE_EACH`] of the person's current
 /// facts, profile lines and kept things, not the records themselves nor
 /// what `existing` already gives; [`SETTLE_MOST`] and [`SETTLE_BYTES`] in
-/// all. Only the person's own: never another scope's.
+/// all. Only the person's own: never another scope's. With `keep_dates`
+/// (`LAMP_KEEP_DATES`), a kept thing's query reads past the date the voice
+/// wrote: "(Sat 12 Dec)" asks no "sat" (#10033).
 fn similar(
     tx: &Transaction<'_>,
     person: &Person,
     records: &[Value],
     existing: &[Value],
+    keep_dates: bool,
 ) -> Result<Vec<Value>> {
     let mut seen: BTreeSet<u64> = records
         .iter()
@@ -1559,7 +1563,14 @@ fn similar(
             Some("kept") => &record["text"],
             _ => &record["heard"],
         };
-        let Some(query) = words.as_str().and_then(|w| search::query_with(w, true)) else {
+        let Some(query) = words.as_str().and_then(|w| {
+            let w = if keep_dates {
+                lamp_local_time::without_dates(w)
+            } else {
+                std::borrow::Cow::Borrowed(w)
+            };
+            search::query_with(&w, true)
+        }) else {
             continue;
         };
         let rows = statement
@@ -2696,6 +2707,33 @@ mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap()
+    }
+
+    /// With `LAMP_KEEP_DATES`, settle's similar query for a dated keep reads
+    /// past the date the voice wrote: "Dentist tomorrow (Sat 12 Dec)" asks
+    /// no "sat", so "Bo sat down to talk" is not its similar item. Off, it
+    /// is, as before (#10033). The stored side is matched as it is.
+    #[test]
+    fn settle_asks_no_similar_item_by_a_written_date() {
+        for keep_dates in [true, false] {
+            let mut s = Scratch::new(&format!("settle-dated-{keep_dates}"));
+            if keep_dates {
+                s.1.enable_keep_dates();
+            }
+            let mai = Person::new(MAI).unwrap();
+            let bo =
+                s.1.remember(&mai, NOW - 2 * DAY_MS, "Bo sat down to talk")
+                    .unwrap();
+            s.1.remember(&mai, NOW - DAY_MS, "Dentist tomorrow (Sat 12 Dec)")
+                .unwrap();
+            let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+            let similar = input["input"]["similar"].as_array().unwrap();
+            assert_eq!(
+                similar.iter().any(|item| item["id"] == bo),
+                !keep_dates,
+                "{keep_dates}: {input}"
+            );
+        }
     }
 
     #[test]
