@@ -1,5 +1,23 @@
 //! Generation closure and guarded reconciliation of the fixture ledger.
 use super::*;
+use std::os::fd::AsFd;
+
+fn shared_lock(path: &Path, input: &impl AsFd) -> Result<File, Incomplete> {
+    let held: File = rustix::io::fcntl_dupfd_cloexec(input, 0)
+        .map_err(|_| Incomplete::Storage)?
+        .into();
+    regular(&held, false)?;
+    let current = lock_file(path, false)?;
+    let inherited = held.metadata().map_err(|_| Incomplete::Storage)?;
+    let expected = current.metadata().map_err(|_| Incomplete::Storage)?;
+    if (inherited.dev(), inherited.ino()) != (expected.dev(), expected.ino()) {
+        return Err(Incomplete::Storage);
+    }
+    // Duplication preserves the caller's open file description. Reasserting its
+    // exclusive flock neither releases it nor acquires a second description.
+    unix::flock(&held, FlockOperation::NonBlockingLockExclusive).map_err(|_| Incomplete::Busy)?;
+    Ok(held)
+}
 
 fn retained(outcome: &Outcome) -> Option<Candidate> {
     match outcome {
@@ -184,7 +202,16 @@ fn run_at(
     if !hex32(generation) {
         return Err(Incomplete::Input);
     }
-    let _lock = lock(lock_path)?;
+    let held = lock(lock_path)?;
+    run_locked(stage_path, generation, held, rpc)
+}
+
+fn run_locked(
+    stage_path: &Path,
+    generation: &str,
+    _held: File,
+    rpc: impl FnMut(Request) -> Result<Value, Incomplete>,
+) -> Result<Observation, Incomplete> {
     let stage = directory(stage_path, true)?;
     close(&stage, generation)?;
     // Do not create an absent ledger while restoring an existing generation.
@@ -193,15 +220,18 @@ fn run_at(
     restore(&mut store, generation, rpc)
 }
 
-pub(crate) fn run(args: &[String]) -> Result<Observation, Incomplete> {
+pub(crate) fn run(args: &[String], shared: bool) -> Result<Observation, Incomplete> {
     let [generation] = args else {
         return Err(Incomplete::Input);
     };
     if !cfg!(target_os = "linux") || !rustix::process::geteuid().is_root() {
         return Err(Incomplete::Platform);
     }
+    if !hex32(generation) {
+        return Err(Incomplete::Input);
+    }
     let deadline = Instant::now() + Duration::from_secs(30);
-    run_at(Path::new(STAGE), Path::new(LOCK), generation, |request| {
+    let rpc = |request| {
         let value = serde_json::to_value(request).map_err(|_| Incomplete::Input)?;
         client::exchange(
             Path::new(SOCKET),
@@ -209,7 +239,13 @@ pub(crate) fn run(args: &[String]) -> Result<Observation, Incomplete> {
             deadline.min(Instant::now() + Duration::from_secs(2)),
         )
         .map_err(|_| Incomplete::Transport)
-    })
+    };
+    if shared {
+        let held = shared_lock(Path::new(LOCK), &std::io::stdin())?;
+        run_locked(Path::new(STAGE), generation, held, rpc)
+    } else {
+        run_at(Path::new(STAGE), Path::new(LOCK), generation, rpc)
+    }
 }
 
 #[cfg(test)]

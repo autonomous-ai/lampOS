@@ -394,3 +394,119 @@ fn retained_cancellation_and_completion_revisions_bound_later_reads() {
         );
     }
 }
+
+#[test]
+fn shared_restoration_keeps_callers_lock_through_return_and_failure() {
+    let mut f = Fixture::new();
+    f.run(KEY, false).unwrap();
+    let caller = lock(&f.lock).unwrap();
+    let held = shared_lock(&f.lock, &caller).unwrap();
+    run_locked(&f.stage, GEN, held, |request| {
+        assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
+        f.engine
+            .answer(request, &sample())
+            .map_err(|_| Incomplete::Snapshot)
+    })
+    .unwrap();
+    assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
+    assert_eq!(f.engine.counts(&sample()).0, 0);
+    let held = shared_lock(&f.lock, &caller).unwrap();
+    assert_eq!(
+        run_locked(&f.stage, SECOND, held, |_| panic!("no rpc")),
+        Err(Incomplete::Generation)
+    );
+    assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
+    drop(caller);
+    assert!(lock(&f.lock).is_ok());
+}
+
+#[test]
+fn shared_lock_checks_exact_descriptor_and_current_path() {
+    use std::os::unix::fs::symlink;
+    let f = Fixture::new();
+    let caller = lock(&f.lock).unwrap();
+    let other = lock(&f.root.path().join("other.lock")).unwrap();
+    assert!(matches!(
+        shared_lock(&f.lock, &other),
+        Err(Incomplete::Storage)
+    ));
+    assert!(matches!(
+        shared_lock(&f.lock, &File::open("/dev/null").unwrap()),
+        Err(Incomplete::Storage)
+    ));
+    let reopened = lock_file(&f.lock, false).unwrap();
+    assert!(matches!(
+        shared_lock(&f.lock, &reopened),
+        Err(Incomplete::Busy)
+    ));
+    fs::rename(&f.lock, f.root.path().join("original.lock")).unwrap();
+    assert!(matches!(
+        shared_lock(&f.lock, &caller),
+        Err(Incomplete::Storage)
+    ));
+    assert!(!f.lock.exists());
+    let replacement = lock(&f.lock).unwrap();
+    assert!(matches!(
+        shared_lock(&f.lock, &caller),
+        Err(Incomplete::Storage)
+    ));
+    drop(replacement);
+    fs::remove_file(&f.lock).unwrap();
+    symlink(f.root.path().join("original.lock"), &f.lock).unwrap();
+    assert!(matches!(
+        shared_lock(&f.lock, &caller),
+        Err(Incomplete::Storage)
+    ));
+    assert!(!f.stage.join("closed").exists());
+}
+
+#[test]
+#[ignore = "subprocess entry point, invoked by the parent control"]
+fn child_holds_inherited_lock() {
+    let root = std::path::PathBuf::from(std::env::var_os("LAMP_SHARED_LOCK_TEST_ROOT").unwrap());
+    let _held = shared_lock(&root.join("putback.lock"), &std::io::stdin()).unwrap();
+    fs::write(root.join("shared-lock-held"), b"1\n").unwrap();
+    loop {
+        std::thread::park();
+    }
+}
+
+#[test]
+fn child_death_keeps_inherited_lock_with_caller() {
+    use std::process::{Child, Command, Stdio};
+    struct KillOnDrop(Child);
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let f = Fixture::new();
+    let caller = lock(&f.lock).unwrap();
+    let mut child = KillOnDrop(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "creation::restoration::tests::child_holds_inherited_lock",
+                "--ignored",
+            ])
+            .env("LAMP_SHARED_LOCK_TEST_ROOT", f.root.path())
+            .stdin(Stdio::from(caller.try_clone().unwrap()))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let end = Instant::now() + Duration::from_secs(10);
+    while !f.root.path().join("shared-lock-held").exists() {
+        assert!(Instant::now() < end, "child did not inherit the held lock");
+        assert!(child.0.try_wait().unwrap().is_none(), "child ended early");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
+    child.0.kill().unwrap();
+    assert!(!child.0.wait().unwrap().success());
+    assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
+    drop(caller);
+    assert!(lock(&f.lock).is_ok());
+}

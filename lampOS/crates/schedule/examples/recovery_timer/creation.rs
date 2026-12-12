@@ -272,17 +272,26 @@ fn regular(file: &File, private: bool) -> Result<(), Incomplete> {
 }
 
 fn lock(path: &Path) -> Result<File, Incomplete> {
+    let file = lock_file(path, true)?;
+    unix::flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|_| Incomplete::Busy)?;
+    Ok(file)
+}
+
+fn lock_file(path: &Path, create: bool) -> Result<File, Incomplete> {
     let parent = directory(path.parent().ok_or(Incomplete::Storage)?, false)?;
+    let mut flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    if create {
+        flags |= OFlags::CREATE;
+    }
     let file: File = unix::openat(
         &parent,
         path.file_name().ok_or(Incomplete::Storage)?,
-        OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        flags,
         Mode::from_bits_retain(0o600),
     )
     .map_err(|_| Incomplete::Storage)?
     .into();
     regular(&file, false)?;
-    unix::flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|_| Incomplete::Busy)?;
     Ok(file)
 }
 
