@@ -52,6 +52,8 @@ ExecStartPre=/opt/lampOS/seen/current/lamp-seen frame-link --file /run/lampos-se
 # path; any forget removes it). lamp-seen never writes the consent folder: under ProtectSystem=strict
 # it can't. Its "said once" record goes in its own state folder below.
 # The said-once record, said-back.json, goes in --state-folder, passed as this unit's StateDirectory=.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/seen/current/lamp-seen serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --frame-link-file /run/lampos-seen/frame-link.env --account %d/account --key %d/key
 Restart=on-failure
 RestartSec=5s
