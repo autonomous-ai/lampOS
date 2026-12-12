@@ -641,6 +641,15 @@ pub(crate) fn local_socket(response: &reqwest::Response) -> Option<std::net::Soc
         .map(hyper_util::client::legacy::connect::HttpInfo::local_addr)
 }
 
+/// How many `GET`s the chat's warm sends at once ([`warm_get_raced`], #9658).
+/// Slowness on the relay is per connection, not per address (Backend3,
+/// c7648300163: on lamp-dbda's line one normal-route address opened fast on
+/// 7 connects of 20, the other on 3), so one connection opened ahead is often
+/// a slow one, and a kept connection stays as it was opened. Three at once,
+/// the first whose answer is read to its end kept and the rest dropped, keep
+/// a fast one far more often.
+pub(crate) const WARM_RACE: usize = 3;
+
 /// A connection opened ahead with a `GET` of `url` (#1712), unless `used`
 /// says one went within `after`: at most `max` bytes of the answer are read,
 /// so the connection goes back to the pool. The status, how long it took,
@@ -655,6 +664,46 @@ pub(crate) async fn warm_get(
     headers: &[(&'static str, &str)],
     max: usize,
 ) -> Option<(u16, Duration, Option<std::net::SocketAddr>, bool, bool)> {
+    warm_gets(std::slice::from_ref(client), used, after, url, headers, max)
+        .await
+        .map(|(_, warmed)| warmed)
+}
+
+/// [`warm_get`] raced over `clients`, one `GET` on each at once (the chat's:
+/// its own client and [`WARM_RACE`] − 1 more, made alike). Each client has a
+/// pool of its own, so no `GET` waits on another's connection (the
+/// Reviewer-lead's HOLD on #10371: three `GET`s on one pool handed the
+/// winner's connection to a loser still opening, and dropping the loser
+/// closed it). The first whose answer is read to its end on a connection
+/// that stays (not told to close) is given back with its index; its client
+/// keeps that connection, and the caller keeps that client and drops the
+/// rest with theirs. One read whole but closing is given back only when none
+/// stays. `None` when not due, or when every one failed.
+pub(crate) async fn warm_get_raced(
+    clients: &[reqwest::Client],
+    used: &std::sync::Mutex<Option<std::time::Instant>>,
+    after: Duration,
+    url: &str,
+    headers: &[(&'static str, &str)],
+    max: usize,
+) -> Option<(
+    usize,
+    (u16, Duration, Option<std::net::SocketAddr>, bool, bool),
+)> {
+    warm_gets(clients, used, after, url, headers, max).await
+}
+
+async fn warm_gets(
+    clients: &[reqwest::Client],
+    used: &std::sync::Mutex<Option<std::time::Instant>>,
+    after: Duration,
+    url: &str,
+    headers: &[(&'static str, &str)],
+    max: usize,
+) -> Option<(
+    usize,
+    (u16, Duration, Option<std::net::SocketAddr>, bool, bool),
+)> {
     let began = std::time::Instant::now();
     {
         let mut used = used.lock().ok()?;
@@ -663,6 +712,39 @@ pub(crate) async fn warm_get(
         }
         *used = Some(began);
     }
+    let mut gets: futures_util::stream::FuturesUnordered<_> =
+        clients
+            .iter()
+            .enumerate()
+            .map(|(at, client)| async move {
+                (at, one_warm_get(client, url, headers, max, began).await)
+            })
+            .collect();
+    let mut first = None;
+    while let Some((at, warmed)) = futures_util::StreamExt::next(&mut gets).await {
+        match warmed {
+            // Read to its end on a connection that stays: it's back in its
+            // client's pool. The rest are dropped here, closing theirs.
+            Some(warmed) if warmed.3 && warmed.4 => return Some((at, warmed)),
+            // Read whole but told to close, or not read whole: given back
+            // only if none stays (the Reviewer-lead's P2 on #10371).
+            Some(warmed) => {
+                first.get_or_insert((at, warmed));
+            }
+            None => {}
+        }
+    }
+    first
+}
+
+/// One of [`warm_get`]'s `GET`s, timed from `began`.
+async fn one_warm_get(
+    client: &reqwest::Client,
+    url: &str,
+    headers: &[(&'static str, &str)],
+    max: usize,
+    began: std::time::Instant,
+) -> Option<(u16, Duration, Option<std::net::SocketAddr>, bool, bool)> {
     let request = headers
         .iter()
         .fold(client.get(url), |request, (name, value)| {
@@ -715,6 +797,276 @@ async fn chunk(response: &mut reqwest::Response) -> Result<Option<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A local service whose first connection answers each request
+    /// `slow_first` late and the rest at once, keeping every connection; it
+    /// says which connection (by accept order, from 0) answered each request.
+    async fn first_slow(slow_first: Duration) -> (String, Arc<std::sync::Mutex<Vec<usize>>>) {
+        answering(slow_first, false, Duration::ZERO).await
+    }
+
+    /// A local service whose first connection answers `first` late, saying
+    /// `connection: close` with `first_closes`, and the rest `rest` late,
+    /// keeping theirs; it says which connection answered each request.
+    async fn answering(
+        first: Duration,
+        first_closes: bool,
+        rest: Duration,
+    ) -> (String, Arc<std::sync::Mutex<Vec<usize>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/models", listener.local_addr().unwrap());
+        let served = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let told = served.clone();
+        tokio::spawn(async move {
+            for index in 0.. {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let told = told.clone();
+                tokio::spawn(async move {
+                    let mut buffer = vec![0_u8; 4096];
+                    loop {
+                        let mut asked = Vec::new();
+                        while !asked.windows(4).any(|w| w == b"\r\n\r\n") {
+                            match socket.read(&mut buffer).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => asked.extend_from_slice(&buffer[..n]),
+                            }
+                        }
+                        tokio::time::sleep(if index == 0 { first } else { rest }).await;
+                        told.lock().unwrap().push(index);
+                        let closes = index == 0 && first_closes;
+                        let answer: &[u8] = if closes {
+                            b"HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 2\r\n\r\n{}"
+                        } else {
+                            b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}"
+                        };
+                        if socket.write_all(answer).await.is_err() || closes {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (url, served)
+    }
+
+    /// Three clients alike, each with a pool of its own, as the chat races.
+    fn three(make: impl Fn() -> reqwest::Client) -> Vec<reqwest::Client> {
+        (0..WARM_RACE).map(|_| make()).collect()
+    }
+
+    /// #9658 (Backend3, c7648300163: slowness is per connection): the chat's
+    /// raced warm comes back with the first connection read whole, and the
+    /// winner's client sends the next request on that fast connection.
+    #[tokio::test]
+    async fn the_chats_raced_warm_keeps_a_fast_connection_for_the_next_request() {
+        let slow = Duration::from_millis(400);
+        let (url, served) = first_slow(slow).await;
+        let clients = three(|| client_kept(Some(CHAT_POOL_IDLE)).unwrap());
+        let used = std::sync::Mutex::new(None);
+        let (winner, (status, took, _, ended, _)) =
+            warm_get_raced(&clients, &used, Duration::ZERO, &url, &[], 1024)
+                .await
+                .expect("warmed");
+        assert_eq!((status, ended), (200, true));
+        assert!(
+            took < slow,
+            "the first read whole, not the slow one: {took:?}"
+        );
+        let next = clients[winner].get(&url).send().await.unwrap();
+        assert_eq!(next.status(), 200);
+        drop(next.bytes().await);
+        let served = served.lock().unwrap().clone();
+        assert_ne!(
+            served.last(),
+            Some(&0),
+            "the next request on a fast connection: {served:?}"
+        );
+    }
+
+    /// The Reviewer-lead's P2 on #10371: a first answer read whole but told to
+    /// close loses to a later one whose connection stays, so the warm keeps a
+    /// connection and the next request goes on it.
+    #[tokio::test]
+    async fn a_raced_warm_prefers_a_connection_that_stays_to_a_faster_closing_one() {
+        let (url, served) = answering(Duration::ZERO, true, Duration::from_millis(60)).await;
+        let clients = three(|| client_kept(Some(CHAT_POOL_IDLE)).unwrap());
+        let used = std::sync::Mutex::new(None);
+        let (winner, (status, _, _, ended, keeps)) =
+            warm_get_raced(&clients, &used, Duration::ZERO, &url, &[], 1024)
+                .await
+                .expect("warmed");
+        assert_eq!((status, ended, keeps), (200, true, true));
+        let next = clients[winner].get(&url).send().await.unwrap();
+        drop(next.bytes().await);
+        let served = served.lock().unwrap().clone();
+        assert_ne!(
+            served.last(),
+            Some(&0),
+            "on a connection that stayed: {served:?}"
+        );
+    }
+
+    /// A connector that opens its first connection at once and starts every
+    /// later one `late` after it was asked, across all the clients it's given
+    /// to: a slow open, as Backend3 measured it.
+    #[derive(Clone)]
+    struct Late {
+        late: Duration,
+        asked: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl<S> tower_layer::Layer<S> for Late {
+        type Service = LateService<S>;
+        fn layer(&self, inner: S) -> LateService<S> {
+            LateService {
+                inner,
+                late: self.clone(),
+            }
+        }
+    }
+
+    #[derive(Clone)]
+    struct LateService<S> {
+        inner: S,
+        late: Late,
+    }
+
+    impl<S, R> tower_service::Service<R> for LateService<S>
+    where
+        S: tower_service::Service<R>,
+        S::Future: Send + 'static,
+    {
+        type Response = S::Response;
+        type Error = S::Error;
+        type Future = std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = std::result::Result<S::Response, S::Error>> + Send,
+            >,
+        >;
+
+        fn poll_ready(
+            &mut self,
+            context: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::result::Result<(), S::Error>> {
+            self.inner.poll_ready(context)
+        }
+
+        fn call(&mut self, request: R) -> Self::Future {
+            let nth = self
+                .late
+                .asked
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let late = self.late.late;
+            let opening = self.inner.call(request);
+            Box::pin(async move {
+                if nth > 0 {
+                    tokio::time::sleep(late).await;
+                }
+                opening.await
+            })
+        }
+    }
+
+    /// A local service answering each connection's first request at once and
+    /// its later ones `later` late, as a relay's round trip on a slow path
+    /// would; it says which connection answered each request.
+    async fn first_at_once(later: Duration) -> (String, Arc<std::sync::Mutex<Vec<usize>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/models", listener.local_addr().unwrap());
+        let served = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let told = served.clone();
+        tokio::spawn(async move {
+            for index in 0.. {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let told = told.clone();
+                tokio::spawn(async move {
+                    let mut buffer = vec![0_u8; 4096];
+                    for nth in 0.. {
+                        let mut asked = Vec::new();
+                        while !asked.windows(4).any(|w| w == b"\r\n\r\n") {
+                            match socket.read(&mut buffer).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => asked.extend_from_slice(&buffer[..n]),
+                            }
+                        }
+                        if nth > 0 {
+                            tokio::time::sleep(later).await;
+                        }
+                        told.lock().unwrap().push(index);
+                        let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}";
+                        if socket.write_all(answer).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (url, served)
+    }
+
+    /// The Reviewer-lead's HOLD on #10371: with the losers still opening when
+    /// the winner's answer is read, three `GET`s on one pool handed the
+    /// winner's connection to a loser and closed it. Racing three clients, the
+    /// winner's client keeps its own connection, and the next request goes on
+    /// it.
+    #[tokio::test]
+    async fn the_winners_connection_stays_when_the_losers_are_still_opening() {
+        let (url, served) = first_at_once(Duration::from_millis(150)).await;
+        let late = Late {
+            late: Duration::from_millis(300),
+            asked: Arc::default(),
+        };
+        let clients = three(|| {
+            kept_builder(Some(CHAT_POOL_IDLE))
+                .unwrap()
+                .connector_layer(late.clone())
+                .build()
+                .unwrap()
+        });
+        let used = std::sync::Mutex::new(None);
+        let (winner, (status, _, _, ended, keeps)) =
+            warm_get_raced(&clients, &used, Duration::ZERO, &url, &[], 1024)
+                .await
+                .expect("warmed");
+        assert_eq!((status, ended, keeps), (200, true, true));
+        let kept = clients[winner].clone();
+        drop(clients);
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let next = kept.get(&url).send().await.unwrap();
+        drop(next.bytes().await);
+        assert_eq!(
+            *served.lock().unwrap(),
+            vec![0, 0],
+            "the warm and the next request on the first connection"
+        );
+    }
+
+    /// The same service with one `GET` ahead (speech's, Gemini's): the slow
+    /// first connection is the one kept, which the race is for.
+    #[tokio::test]
+    async fn a_single_warm_keeps_whatever_its_one_connection_was() {
+        let slow = Duration::from_millis(400);
+        let (url, served) = first_slow(slow).await;
+        let client = client_kept(Some(CHAT_POOL_IDLE)).unwrap();
+        let used = std::sync::Mutex::new(None);
+        let (_, took, ..) = warm_get(&client, &used, Duration::ZERO, &url, &[], 1024)
+            .await
+            .expect("warmed");
+        assert!(took >= slow, "{took:?}");
+        let next = client.get(&url).send().await.unwrap();
+        drop(next.bytes().await);
+        assert_eq!(
+            *served.lock().unwrap(),
+            vec![0, 0],
+            "both on the slow first connection"
+        );
+    }
 
     #[test]
     fn the_proxy_url_ending_in_ai_gets_v1() {

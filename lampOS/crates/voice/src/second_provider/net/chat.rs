@@ -306,8 +306,18 @@ const AFTER_DONE_BYTES: usize = 64 << 10;
 /// Never longer, and only while that read runs.
 const AFTER_DONE_HANDOFF: std::time::Duration = std::time::Duration::from_millis(40);
 
+/// The chat's client, shared with its [`Rewarm`]: a raced warm keeps the
+/// winner's ([`super::warm_get_raced`], #9658).
+type Shared = Arc<std::sync::RwLock<reqwest::Client>>;
+
+/// Makes another client alike to the chat's, for a raced warm.
+type Make = Arc<dyn Fn() -> Result<reqwest::Client> + Send + Sync>;
+
 pub struct Chat {
-    client: reqwest::Client,
+    client: Shared,
+    /// Another client like `client`, its connector watched by the same
+    /// [`Opens`], for each of a raced warm's other `GET`s.
+    make: Make,
     url: String,
     auth: String,
     model: String,
@@ -560,6 +570,7 @@ impl Chat {
         let key = self.auth.strip_prefix("Bearer ").unwrap_or_default();
         Rewarm {
             client: self.client.clone(),
+            make: self.make.clone(),
             models: self.url.replacen("/chat/completions", "/models", 1),
             headers: if self.anthropic {
                 vec![
@@ -604,8 +615,10 @@ impl Chat {
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
         let (client, kept) = chat_client(&opens)?;
+        let watched = opens.clone();
         Ok(Self {
-            client,
+            client: Arc::new(std::sync::RwLock::new(client)),
+            make: Arc::new(move || chat_client(&watched).map(|(client, _)| client)),
             opens,
             last_ended: LastEnded::default(),
             kept: Kept::default(),
@@ -778,9 +791,10 @@ impl Chat {
             Some(opens) => Some((fresh_client_watched(&opens)?, opens)),
             None => None,
         };
+        let kept_client = current(&self.client);
         let (client, opens) = match &own {
             Some((client, opens)) => (client, opens),
-            None => (&self.client, &self.opens),
+            None => (&kept_client, &self.opens),
         };
         let second = own.is_some();
         // A first try right after an answer's `Done` waits briefly for its
@@ -1150,7 +1164,8 @@ impl Drop for ChatStream {
 /// What a chat's warm needs, cheap to copy, so an answer dropped before its
 /// `Done` can warm the connection without its chat ([`ChatStream`]'s `Drop`).
 struct Rewarm {
-    client: reqwest::Client,
+    client: Shared,
+    make: Make,
     models: String,
     headers: Vec<(&'static str, String)>,
     last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
@@ -1172,8 +1187,13 @@ impl Rewarm {
             .iter()
             .map(|(name, value)| (*name, value.as_str()))
             .collect();
-        let (status, took, _, ended, keeps) = super::warm_get(
-            &self.client,
+        // Raced over the chat's client and `WARM_RACE` - 1 more, each with a
+        // pool of its own: the chat keeps the winner's, with its connection
+        // (#9658; the Reviewer-lead's HOLD on #10371).
+        let mut clients = vec![current(&self.client)];
+        clients.extend((1..super::WARM_RACE).filter_map(|_| (self.make)().ok()));
+        let (winner, (status, took, _, ended, keeps)) = super::warm_get_raced(
+            &clients,
             &self.last_sent,
             after,
             &self.models,
@@ -1181,11 +1201,25 @@ impl Rewarm {
             WARM_BYTES,
         )
         .await?;
+        if winner != 0
+            && let Ok(mut client) = self.client.write()
+        {
+            *client = clients.swap_remove(winner);
+        }
+        drop(clients);
         told_ended(&self.last_ended);
         self.kept
             .store(ended && keeps, std::sync::atomic::Ordering::Release);
         Some((status, took))
     }
+}
+
+/// The chat's client as it is now (a raced warm may have changed it).
+fn current(client: &Shared) -> reqwest::Client {
+    client.read().map_or_else(
+        |poisoned| poisoned.into_inner().clone(),
+        |client| client.clone(),
+    )
 }
 
 /// After `Done`: the answer's body read to its end in a task of its own,
@@ -2869,12 +2903,13 @@ data: [DONE]
         )
         .unwrap();
         if kept {
-            chat.client =
+            chat.client = Arc::new(std::sync::RwLock::new(
                 super::super::kept_builder(Some(crate::second_provider::net::CHAT_POOL_IDLE))
                     .unwrap()
                     .connector_layer(chat.opens.clone())
                     .build()
-                    .unwrap();
+                    .unwrap(),
+            ));
         }
         for _ in 0..2 {
             let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
@@ -2929,10 +2964,13 @@ data: [DONE]
             before,
             "the final chat opened no connection on its path"
         );
-        assert_eq!(
-            accepted.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "the line's warm, then the rewarm"
+        // The line's warm, then the rewarm: each races up to `WARM_RACE`
+        // connections (#10371), and how many the service accepts before the
+        // first is read whole depends on timing.
+        let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            (2..=2 * super::super::WARM_RACE).contains(&accepted),
+            "the line's warm, then the rewarm: {accepted}"
         );
         server.abort();
     }
