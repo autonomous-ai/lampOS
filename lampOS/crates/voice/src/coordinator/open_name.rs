@@ -1,12 +1,12 @@
 //! A line that ends before its name, and the name said next
-//! (`LAMP_SECOND_OPEN_NAME=on`, #2135, the first builder on #1722 at 02:16).
+//! (#2135, the first builder on #1722 at 02:16; always on since 11 Dec 2026).
 //! On lamp-4ace "Hey Lamp, my name is" and 400 ms of quiet ended a line
 //! (`model_complete`, 0.933). The name began 9 ms after its end, was judged
 //! as a sound while an answer was awaited, and was let go 1.13 s after the
 //! end; the lamp answered "my name is" alone, and the person said it all
 //! again 14 s later.
 //!
-//! With the switch, once the second route's final words for the turn in
+//! Once the second route's final words for the turn in
 //! hand end before a name (`known_faces::opens_a_name`), a sound that began
 //! within `second_provider::OPEN_NAME_WITHIN` (2.5 s) of the turn's end, before any of
 //! its answer was heard, goes on from it. The answer wait (#1123, with its
@@ -20,14 +20,6 @@
 
 /// How long after a turn's end a sound may begin and still go on from it.
 const GOES_ON_WITHIN_US: u64 = crate::second_provider::OPEN_NAME_WITHIN.as_micros() as u64;
-
-pub(super) fn from_environment() -> bool {
-    enabled(
-        std::env::var(crate::second_provider::OPEN_NAME_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-}
 
 /// Where the coordinator reads whether a line that is only the lamp's name
 /// lets the line said next take the turn at once (`on`; off unless set; only
@@ -74,7 +66,8 @@ fn enabled(value: Option<&str>) -> bool {
 /// The turn, and when its speech ended, whose final `words` end before a
 /// name: the turn in hand (`in_hand`: the turn, and whether none of its
 /// answer has been heard, `answer_unheard`), whose end (`ended`, the turn
-/// and when) is the last one sent. `None` with the switch off.
+/// and when) is the last one sent. `None` when not `on` (the rig's
+/// `open_name` on the second route).
 pub(super) fn opened(
     on: bool,
     words: &str,

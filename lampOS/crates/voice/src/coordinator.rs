@@ -2108,7 +2108,7 @@ struct Rig {
     /// [`early_finalize`]).
     early_finalize: bool,
     /// A sound just after a line that ended before its name goes on from it
-    /// (`LAMP_SECOND_OPEN_NAME`, [`open_name`]).
+    /// ([`open_name`], #2135): always on a lamp; a test rig may leave it off.
     open_name: bool,
     /// A sound just after a line that was only the lamp's name takes the turn
     /// at once (`LAMP_CALL_TAKES_NEXT_LINE`, [`open_name::called`]).
@@ -5895,7 +5895,7 @@ fn spawn_rig(
         end_silence_blocks: options.end_silence_blocks,
         early_end_blocks: options.early_end_blocks,
         early_finalize: early_finalize::from_environment(),
-        open_name: open_name::from_environment(),
+        open_name: true,
         call_takes_next: open_name::call_takes_next_from_environment(),
         unfinished_wait: crate::unfinished_words::on(),
         faint_level: options.faint_level,
@@ -7474,7 +7474,7 @@ fn conversation_with_gate_inner(
     // (`LAMP_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
     // The turn whose words ended before a name, and when its speech ended,
-    // for the name said next (`LAMP_SECOND_OPEN_NAME`, [`open_name`]).
+    // for the name said next ([`open_name`], #2135).
     let mut open_name_turn: Option<(u64, u64)> = None;
     // The turn in hand that was only the lamp's name, and when its speech
     // ended (`LAMP_CALL_TAKES_NEXT_LINE`).
@@ -8175,9 +8175,8 @@ fn conversation_with_gate_inner(
         );
     }
     leases.keep(rig, owner, &mut stalls)?;
-    let mut second_look = crate::second_look::SecondLook::default()
-        .with_the_note(crate::called::on())
-        .holding_a_faint_wordless_call(crate::second_look::face_or_words_on());
+    let mut second_look =
+        crate::second_look::SecondLook::default().with_the_note(crate::called::on());
     #[cfg(test)]
     let holding_on = crate::holding_answer::on() || TEST_HOLDING_ANSWER.with(std::cell::Cell::get);
     #[cfg(not(test))]
@@ -9531,9 +9530,8 @@ fn conversation_with_gate_inner(
                 look_held_told = None;
                 look_answer = None;
                 answer_opening = None;
-                second_look = crate::second_look::SecondLook::default()
-                    .with_the_note(crate::called::on())
-                    .holding_a_faint_wordless_call(crate::second_look::face_or_words_on());
+                second_look =
+                    crate::second_look::SecondLook::default().with_the_note(crate::called::on());
                 holding_answer.clear();
                 care_still.clear();
                 look_note.clear();
@@ -10763,7 +10761,7 @@ fn conversation_with_gate_inner(
                     }
                     // A line whose words end before a name, its answer
                     // unheard: a sound begun just after its end goes on
-                    // from it (`LAMP_SECOND_OPEN_NAME`). The second route
+                    // from it (#2135). The second route
                     // holds the answer meanwhile. Never the words.
                     if request.is_none()
                         && finished
@@ -10778,7 +10776,7 @@ fn conversation_with_gate_inner(
                     {
                         open_name_turn = Some((turn, ended_us));
                         eprintln!(
-                            "lamp-voice: request {turn}: its words end before a name: a sound begun within 2.5 s of its end goes on from it (LAMP_SECOND_OPEN_NAME)"
+                            "lamp-voice: request {turn}: its words end before a name: a sound begun within 2.5 s of its end goes on from it (#2135)"
                         );
                         record(
                             trace,
@@ -11923,7 +11921,7 @@ fn conversation_with_gate_inner(
                                 }
                         });
                     // A sound begun just after a line that ended before its
-                    // name goes on from it (`LAMP_SECOND_OPEN_NAME`): the
+                    // name goes on from it (#2135): the
                     // answer wait and the body's motors don't let it go. The
                     // keeper's pause, the busy-room hold and asker-first,
                     // which keep the room's next voice off an awaited answer,
@@ -12778,7 +12776,7 @@ fn conversation_with_gate_inner(
                     if goes_on_from_name {
                         open_name_turn = None;
                         eprintln!(
-                            "lamp-voice: request {}: goes on from the line that ended before its name (LAMP_SECOND_OPEN_NAME)",
+                            "lamp-voice: request {}: goes on from the line that ended before its name (#2135)",
                             reply.as_ref().map_or(0, |current| current.owner.turn())
                         );
                     }
@@ -14708,7 +14706,7 @@ fn conversation_with_gate_inner(
         if let Some(names) = name_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
         {
-            // `LAMP_NAME_FACE_OR_WORDS` (#8136): the floor's verdict on the
+            // #8136: the floor's verdict on the
             // hearing, for a request with no words.
             if faint_named.turned_away(began, clock) {
                 second_look.turned_away(began);
@@ -19662,7 +19660,7 @@ fn commit_admitted_input(
     provider_session: u64,
     continues: bool,
     // It goes on from a line that ended before its name, whose words the
-    // second route asks with its own (`LAMP_SECOND_OPEN_NAME`).
+    // second route asks with its own (#2135).
     goes_on_from_name: bool,
     // It takes over from the lamp's own answer: its End, if queued here, says so (#926).
     cut_in: bool,

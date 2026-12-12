@@ -2334,8 +2334,8 @@ pub struct Attention {
     name_near_dropped: bool,
     /// Under a sure hearing, the name heard only in the room's sound counts
     /// only with a face turned to the lamp or its words calling it
-    /// (`LAMP_NAME_FACE_OR_WORDS=on`, [`Self::need_a_face_or_words`],
-    /// #8136).
+    /// ([`Self::need_a_face_or_words`], #8136; always on in the second
+    /// worker).
     face_or_words: bool,
     /// The name heard in the room's sound was dropped for the line last
     /// weighed as under a sure hearing with no face turned and no words
@@ -2786,7 +2786,7 @@ impl Attention {
         let ruled_out = ruled.is_some() && !sure_kept && !called_by_real_name(&self.heard);
         self.name_near_dropped = weighed && self.sign_tied && (ruled_out || one_word_unlike);
         self.name_sure_kept = weighed && self.sign_tied && sure_kept && !self.name_near_dropped;
-        // `LAMP_NAME_FACE_OR_WORDS`: under [`NEAR_SCORE`] only a face turned
+        // A face or its words (#8136): under [`NEAR_SCORE`] only a face turned
         // to the lamp or its words calling it count, busy room or not; the
         // start is the same false hearing again (#8136: lamp-74ff, 17:26:23,
         // 0.921 by 210 ms into two people's talk, answered). At it or over,
@@ -2882,7 +2882,7 @@ impl Attention {
             self.named_sure = false;
             self.best_score = 0.0;
         }
-        // `LAMP_NAME_FACE_OR_WORDS`: a dropped hearing is still told to the
+        // A face or its words (#8136): a dropped hearing is still told to the
         // model when the verdict's own text check calls the lamp (gate 1111,
         // request 19: a "Hey Lamp, …" ruled not the name, played, then
         // `not_for_me`). A sure start alone is #8119's, with its room rule.
@@ -3031,8 +3031,8 @@ impl Attention {
         self.name_short_dropped
     }
 
-    /// `LAMP_NAME_FACE_OR_WORDS=on` (#8136), with
-    /// [`Self::ask_a_second_sign_of_the_name`]: a hearing of the name only
+    /// #8136 (always asked by the second worker; off unless a test asks),
+    /// with [`Self::ask_a_second_sign_of_the_name`]: a hearing of the name only
     /// in the room's sound under [`SURE_SCORE`] counts only with a face
     /// turned to the lamp or the line's words calling it, busy room or not;
     /// its place at the line's start, closeness and a conversation going on
@@ -9056,7 +9056,7 @@ mod tests {
 
     /// `LAMP_NAME_HEY_ONLY` with lamp-74ff's switches (26 Nov, the rule pass
     /// at 803ab07fbb: `LAMP_NAME_SIGN_TIED` and the greeted stand-ins on,
-    /// `LAMP_NAME_FACE_OR_WORDS` off). Two plain "Hey Lamp" calls were
+    /// a face or its words not needed). Two plain "Hey Lamp" calls were
     /// dropped there as no call: request 11, "Hey Lamp." written "Hey, man.",
     /// lamp-name at 0.996 1.28 s in, `LAMP_NAME_NEAR` ruling its first word
     /// not the name; and request 14, "Hey Lamp, how far is it from London to
@@ -9428,7 +9428,7 @@ mod tests {
     /// journal's fixed lines, no words kept): seven words, lamp-name at
     /// 0.921 by 210 ms into the line, a busy room, nobody turned to the
     /// lamp, counted by "its hearing at the line's start" alone and
-    /// answered. With `LAMP_NAME_FACE_OR_WORDS=on` a hearing under
+    /// answered. Needing a face or its words, a hearing under
     /// [`SURE_SCORE`] counts only with a face turned to the lamp or words
     /// calling it: the start and closeness count for nothing alone. Still
     /// counted: "Hey Lamp, …" with no look (its words), the same line with
@@ -9640,7 +9640,7 @@ mod tests {
     /// without the name and no face turned, lamp-name at 0.948 to 0.997,
     /// at the line's start (52e6 request 6: 0.997, 1.03 s in) or close to
     /// it 2.5 to 2.9 s in (74ff requests 31, 53 and 64: 0.990, 0.980,
-    /// 0.997), was held by `LAMP_NAME_FACE_OR_WORDS` as unsure. A hearing
+    /// 0.997), was held as unsure by needing a face or its words. A hearing
     /// at [`NEAR_SCORE`] or over is weighed by its second signs again, heard
     /// before the line began or in it; under it a face or the words are
     /// still asked for: #8136's 0.921 and 52e6's 0.948 stay no call.

@@ -280,10 +280,11 @@ struct Script {
     second_holds: bool,
     /// The second route's first request is told at End with its words
     /// (`second_hears`) and nothing else, its answer held, as that route
-    /// holds a line that ends before its name (`LAMP_SECOND_OPEN_NAME`);
-    /// the requests after it are answered as usual.
+    /// holds a line that ends before its name (#2135); the requests after
+    /// it are answered as usual.
     second_waits_first: bool,
-    /// `LAMP_SECOND_OPEN_NAME` in the rig.
+    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
+    /// asks.
     open_name: bool,
     /// `LAMP_CALL_TAKES_NEXT_LINE` in the rig.
     call_takes_next: bool,
@@ -8261,24 +8262,23 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
     );
 }
 
-/// #2135 (`LAMP_SECOND_OPEN_NAME`, the first builder on #1722 at 02:16):
-/// with the second route alone, a line whose words end before a name ("Hey
-/// Lamp, my name is"), its answer held, and speech again as soon as its End
-/// is sent. With the switch the new line goes on from it: its Start says so
-/// (`continues_cut_off`), so the route asks the two as one, and its record
-/// says why. Without it, the new line is one of its own, as before. With
-/// `LAMP_WAIT_KEEPS_ANSWER=on` too, as on lamp-4ace, the name first waits as
-/// a sound while the answer is awaited (`answer_waits`; there it was let
-/// go), and with the switch it goes on at once, never waiting.
+/// #2135 (the first builder on #1722 at 02:16): with the second route
+/// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
+/// answer held, and speech again as soon as its End is sent. The new line
+/// goes on from it: its Start says so (`continues_cut_off`), so the route
+/// asks the two as one, and its record says why. With
+/// `LAMP_WAIT_KEEPS_ANSWER=on` too, as on lamp-4ace, the name goes on at
+/// once, never waiting as a sound while the answer is awaited
+/// (`answer_waits`; before #2135 it was let go there).
 #[test]
 fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     let _one = super::pilot_faults::one_session();
-    for (on, waits) in [(false, false), (true, false), (false, true), (true, true)] {
+    for waits in [false, true] {
         TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(waits));
         let run = run(Script {
             second: false,
             only: true,
-            open_name: on,
+            open_name: true,
             second_hears: Some("Hey Lamp, my name is"),
             second_waits_first: true,
             speak_again: Some(When::Ended(1)),
@@ -8288,10 +8288,9 @@ fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
         });
         TEST_WAIT_KEEPS_ANSWER.with(|wait| wait.set(false));
         run.assert_clean();
-        assert_eq!(
+        assert!(
             run.events("answer_waits").is_empty(),
-            !waits || on,
-            "on {on}, waits {waits}: {}",
+            "waits {waits}: {}",
             run.summary()
         );
         let continues: Vec<(u64, bool)> = run
@@ -8309,18 +8308,22 @@ fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
             .collect();
         assert_eq!(
             continues,
-            [(1, false), (2, on)],
-            "on {on}: {}",
+            [(1, false), (2, true)],
+            "waits {waits}: {}",
             run.summary()
         );
-        assert_eq!(run.events("open_name").len(), usize::from(on), "on {on}");
+        assert_eq!(run.events("open_name").len(), 1, "waits {waits}");
         let went_on = run
             .events("input_admitted")
             .into_iter()
             .filter(|admitted| admitted["goes_on_from_its_name"] == true)
             .count();
-        assert_eq!(went_on, usize::from(on), "on {on}: {}", run.summary());
-        assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
+        assert_eq!(went_on, 1, "waits {waits}: {}", run.summary());
+        assert_eq!(
+            run.finished(1)["outcome"],
+            "user_interrupted",
+            "waits {waits}"
+        );
     }
 }
 
@@ -8390,7 +8393,7 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
 /// sound begun just after a line that ended before its name is still held
 /// by the busy-room floor, as the room's next voice is, never joined to the
 /// line as its name. The colleague's "…see you at lunch" never becomes the
-/// person's name. With the switch, as without it.
+/// person's name.
 #[test]
 fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before() {
     let _one = super::pilot_faults::one_session();

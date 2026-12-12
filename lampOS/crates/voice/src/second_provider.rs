@@ -1118,19 +1118,6 @@ pub const LATE_ANSWER_LET_GO_ENVIRONMENT: &str = "LAMP_LATE_ANSWER_LET_GO";
 /// ("Brighter." with "Quieter."): one line, never two (#2877).
 pub(crate) const SHORT_DONE_TOGETHER: &str = "Done.";
 
-/// Where the worker and the coordinator read whether a hearing of the
-/// lamp's name needs a face or its words (`on`, and nothing else): on the
-/// second route, a hearing only in the room's sound under
-/// `attention::SURE_SCORE` counts only with a face turned to the lamp or
-/// the line's words calling it (`attention::Attention::need_a_face_or_words`);
-/// and a request with no words whose hearing the faint floor turned away
-/// owes no second look (`second_look::SecondLook::holding_a_faint_wordless_call`).
-/// On lamp-74ff on 20 Nov (build 15146) two people talking Vietnamese with
-/// their backs to it were answered on a 0.921 hearing at a line's start,
-/// and a 0.904 hearing the floor turned away made the lamp speak unasked
-/// and open a window (#8114's shapes 5-7, #8136).
-pub const NAME_FACE_OR_WORDS_ENVIRONMENT: &str = "LAMP_NAME_FACE_OR_WORDS";
-
 /// `on` exactly, off unless set (the product owner, 27 Nov 2026: "we just
 /// start with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
 /// thing at a time and always make sure the quality is good."): whether a
@@ -2836,9 +2823,10 @@ struct Shared {
     /// one marked as only the name whose words came back empty
     /// ([`Engine::holding_a_wordless_call`]).
     wordless_bar: Option<wordless_call::BestHeard>,
-    /// `LAMP_NAME_FACE_OR_WORDS=on`: a line marked as only the name whose
-    /// words came back empty is judged by its own (empty) words, not by the
-    /// call word put in for it ([`Engine::judging_a_wordless_call_by_its_words`], #8114).
+    /// A line marked as only the name whose words came back empty is judged
+    /// by its own (empty) words, not by the call word put in for it
+    /// ([`Engine::judging_a_wordless_call_by_its_words`], #8114; always on in
+    /// the worker).
     wordless_by_own_words: bool,
     /// lamp-name's best hearing in a line, for a short sound heard in it
     /// at its bar ([`Engine::knowing_the_name_in_a_line`], #7891).
@@ -3655,7 +3643,7 @@ fn one_face_theirs(
 }
 
 /// How long after its end a line whose words end before a name waits for
-/// the name (`LAMP_SECOND_OPEN_NAME`, [`Engine::waiting_for_a_name`]), and
+/// the name (#2135, [`Engine::waiting_for_a_name`]), and
 /// how soon a sound must begin after it to go on from it
 /// (`coordinator::open_name`). Its own, longer than [`CARRY_AFTER_END`]: a
 /// person who says "my name is" and stops is about to say it, and may think
@@ -3732,7 +3720,7 @@ struct NameWait {
     /// ([`Shared::kept_line_let_out`]).
     said_to: u64,
     /// Its words are the coordinator's call word put in for a line with no
-    /// words, not the person's (`LAMP_NAME_FACE_OR_WORDS`, #8114): the line
+    /// words, not the person's (#8114): the line
     /// said by it is judged by its own words only.
     put_in: bool,
     /// With `LAMP_NAME_ALONE_LOOKS`, when a line said by it must have begun
@@ -3765,8 +3753,8 @@ struct SaidBy {
     words: String,
     called: bool,
     /// `words` are put in, not the person's ([`NameWait::put_in`], or a
-    /// call whose words came back empty): with `LAMP_NAME_FACE_OR_WORDS`
-    /// the rule judges the line by its own words, never by them.
+    /// call whose words came back empty): the rule judges the line by its
+    /// own words, never by them (#8114).
     put_in: bool,
     /// The call's own words, back past its 2.5 s for a line with no words
     /// of its own (#9697): that line is the call's, its words whole.
@@ -8046,8 +8034,8 @@ impl Engine {
 
     /// A spoken line whose words end before a name ("Hey Lamp, my name
     /// is", [`crate::known_faces::opens_a_name`]) is answered no sooner
-    /// than [`OPEN_NAME_WITHIN`] after its end (`LAMP_SECOND_OPEN_NAME=on`,
-    /// #2135): the name said next then goes on from it, and the two are
+    /// than [`OPEN_NAME_WITHIN`] after its end (#2135; the worker always
+    /// asks for it, a test may not): the name said next then goes on from it, and the two are
     /// answered as one line. On lamp-4ace "my name is" and 400 ms of quiet
     /// ended a line, the name came 9 ms after, and the lamp answered "my
     /// name is" alone (the first builder on #1722 at 02:16). A newer line
@@ -8245,8 +8233,8 @@ impl Engine {
     /// Without it, as before. Before any turn only.
     /// A line that was only the lamp's name, with no words back, is judged
     /// by the rule with its own empty words, so the call word put in for it
-    /// never counts as "its words calling it" (`LAMP_NAME_FACE_OR_WORDS`,
-    /// #8114).
+    /// never counts as "its words calling it" (#8114; the worker always
+    /// asks for it, a test may not).
     pub fn judging_a_wordless_call_by_its_words(mut self) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.wordless_by_own_words = true;
@@ -14128,7 +14116,7 @@ async fn spoken(
     }
     let called = called && !held_call;
     // The call word put in for a line with no words below is the
-    // coordinator's, not the person's: with `LAMP_NAME_FACE_OR_WORDS` the
+    // coordinator's, not the person's: the
     // rule judges the line by its own (empty) words, so it counts as called
     // only on a sure hearing or a face turned to the lamp, never as "its
     // words calling it" (#8114: lamp-74ff, 23 Nov 16:17:44, a 0-word line in
@@ -14185,7 +14173,7 @@ async fn spoken(
     if name_of.is_some() {
         marks.name_carried.store(true, Ordering::Release);
     }
-    // What the rule judges with `LAMP_NAME_FACE_OR_WORDS` (#8114): the
+    // What the rule judges (#8114): the
     // line's own words, never a call word put in, neither this line's (a
     // wordless call) nor one carried from the name before it. A name said
     // by the person ("Hey Lamp", then the rest) is still judged with it.
@@ -14349,12 +14337,12 @@ async fn spoken(
     let called = called && !whole_already(&text);
     // Its words end before a name: answered no sooner than
     // [`OPEN_NAME_WITHIN`] after the line's end, so the name said next goes
-    // on from it (`LAMP_SECOND_OPEN_NAME`). A newer line drops this request,
+    // on from it (#2135). A newer line drops this request,
     // and this wait with it.
     if shared.open_name && crate::known_faces::opens_a_name(&text) {
         let left = OPEN_NAME_WITHIN.saturating_sub(finishing.elapsed());
         eprintln!(
-            "lamp-voice second: request {request}: its words end before a name: its answer waits {} ms for it (LAMP_SECOND_OPEN_NAME)",
+            "lamp-voice second: request {request}: its words end before a name: its answer waits {} ms for it (#2135)",
             left.as_millis()
         );
         tokio::time::sleep(left).await;
@@ -17766,11 +17754,6 @@ struct Kept {
 
 /// Where the worker reads [`Engine::preparing`]: `on`, and nothing else.
 pub const PREPARED_ENVIRONMENT: &str = "LAMP_SECOND_PREPARED";
-
-/// Where the worker reads [`Engine::waiting_for_a_name`], and the
-/// coordinator whether a sound after such a line's end goes on from it:
-/// `on`, and nothing else.
-pub const OPEN_NAME_ENVIRONMENT: &str = "LAMP_SECOND_OPEN_NAME";
 
 /// Where the worker reads [`Engine::carrying_the_name`]: `on`, and nothing
 /// else.

@@ -1779,12 +1779,14 @@ async fn a_calls_words_past_the_name_are_judged_by_their_words() {
     }
 }
 
-/// #8114, the Reviewer-lead's P2 on #8398: with `LAMP_NAME_FACE_OR_WORDS`
-/// a wordless call's put-in "Lamp." never reaches the rule through the
-/// name's carry. A room line begun 2 s after it, one person shown to have
-/// said both, is judged by its own words and held; without the switch it
-/// is judged as "Lamp. <its words>", as before. A name the person said
-/// ("Hey lamp") still goes before the line it carries, with the switch.
+/// #8114, the Reviewer-lead's P2 on #8398: with a wordless call judged by
+/// its own words, as the worker always asks
+/// (`Engine::judging_a_wordless_call_by_its_words`), a wordless call's
+/// put-in "Lamp." never reaches the rule through the name's carry. A room
+/// line begun 2 s after it, one person shown to have said both, is judged by
+/// its own words and held; an engine not asked for it judges it as "Lamp.
+/// <its words>", as before. A name the person said ("Hey lamp") still goes
+/// before the line it carries.
 #[tokio::test(start_paused = true)]
 async fn a_wordless_calls_put_in_name_never_carries_to_the_rule() {
     let line = "I need a gift for my sister.";

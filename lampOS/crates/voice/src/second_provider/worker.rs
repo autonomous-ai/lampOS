@@ -5139,16 +5139,10 @@ pub fn serve(
         engine = engine.joining_pauses(true);
     }
     // A line whose words end before a name waits for it (#2135).
-    if std::env::var(crate::second_provider::OPEN_NAME_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end (LAMP_SECOND_OPEN_NAME)"
-        );
-        engine = engine.waiting_for_a_name(true);
-    }
+    eprintln!(
+        "lamp-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
+    );
+    engine = engine.waiting_for_a_name(true);
     // A line that is only the lamp's name waits for the line after it, which
     // is then said by it.
     if std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
@@ -6178,17 +6172,13 @@ pub fn serve(
         // Whether a voice can show another person to the carry's rules:
         // never while it only confirms (`voice_shows_another`).
         let shows_another = voice_shows_another(printing, files.same_voice_confirms);
-        // Under a sure hearing, a face or the name in the words
-        // (`LAMP_NAME_FACE_OR_WORDS=on`, #8136): the line's start, closeness
-        // and a conversation going on no longer count alone.
-        if std::env::var(crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a hearing of the lamp's name only in the room's sound under {} counts only with a face turned to the lamp or its words calling it, busy room or not (LAMP_NAME_FACE_OR_WORDS)",
-                crate::attention::SURE_SCORE
-            );
-        }
+        // Under a sure hearing, a face or the name in the words (#8136):
+        // the line's start, closeness and a conversation going on no longer
+        // count alone.
+        eprintln!(
+            "lamp-voice second: a hearing of the lamp's name only in the room's sound under {} counts only with a face turned to the lamp or its words calling it, busy room or not",
+            crate::attention::SURE_SCORE
+        );
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
         if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
@@ -7003,11 +6993,9 @@ pub fn serve(
                 "lamp-voice second: a short sound is held as before, whatever lamp-name heard in it: lamp-name's hearings {why} (#7891)"
             ),
         }
-        // Under `LAMP_NAME_FACE_OR_WORDS`, a line that was only the lamp's
-        // name with no words back is judged by its own empty words (#8114).
-        if crate::second_look::face_or_words_on() {
-            engine = engine.judging_a_wordless_call_by_its_words();
-        }
+        // A line that was only the lamp's name with no words back is judged
+        // by its own empty words (#8114).
+        engine = engine.judging_a_wordless_call_by_its_words();
         // A line that was only the lamp's name, with no words back, is a
         // call only on a sure hearing (`LAMP_NAME_WORDLESS_BAR`, #5385).
         if crate::second_provider::wordless_call::on(
@@ -10109,9 +10097,7 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.attention.ask_a_second_sign_of_the_name(true);
     heeding.attention.tie_the_second_sign(true);
     heeding.attention.heed_held_in_news_reply(true);
-    if on(second::NAME_FACE_OR_WORDS_ENVIRONMENT) {
-        heeding.attention.need_a_face_or_words(true);
-    }
+    heeding.attention.need_a_face_or_words(true);
     heeding.attention.only_hey_lamp(true);
     if on(second::SIMPLE_CALL_ENVIRONMENT) {
         heeding.taking_simple_calls();
@@ -15043,7 +15029,7 @@ impl Heeding {
                 );
             } else if self.attention.name_dropped_as_unsure() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound under a sure hearing (began {} ms into the line{soft_lead}), counts for nothing: no face is turned to the lamp and its words don't call it; its start or closeness is not enough; the model is not told it was heard (LAMP_NAME_FACE_OR_WORDS, #8136)",
+                    "lamp-voice second: request {request}: its name, heard only in the room's sound under a sure hearing (began {} ms into the line{soft_lead}), counts for nothing: no face is turned to the lamp and its words don't call it; its start or closeness is not enough; the model is not told it was heard (#8136)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_as_short() {
@@ -15063,11 +15049,10 @@ impl Heeding {
                 );
             }
             // The name note goes with the name (`heed_signs`), but for a
-            // line whose words call the lamp (`LAMP_NAME_FACE_OR_WORDS`,
-            // #8136).
+            // line whose words call the lamp (#8136).
             if self.attention.name_note_kept() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its words call the lamp: the model is still told its name was heard (LAMP_NAME_FACE_OR_WORDS, #8136)"
+                    "lamp-voice second: request {request}: its words call the lamp: the model is still told its name was heard (#8136)"
                 );
             } else {
                 self.noted = Some((request, None));
@@ -32849,20 +32834,19 @@ mod tests {
     /// ruled the line not the name and `LAMP_NAME_SIGN_TIED` dropped its
     /// hearing; the line was played as "the text shows it was called", but
     /// the model was not told the lamp's name was heard and called
-    /// `not_for_me`. With `LAMP_NAME_FACE_OR_WORDS=on` (#8136) the model is
-    /// still told when the line's words call the lamp; a hearing on words
-    /// that don't call it is not told, sure at the start or not (a sure
-    /// start alone is #8119's, with its room and face rule). Off, as on
-    /// 15164.
+    /// `not_for_me`. Since #8136 the model is still told when the line's
+    /// words call the lamp; a hearing on words that don't call it is not
+    /// told, sure at the start or not (a sure start alone is #8119's, with
+    /// its room and face rule).
     #[test]
     fn a_line_its_words_call_is_told_the_name_whatever_name_near_ruled() {
         use crate::room_told::Room;
         let line = (10_000_000, 12_690_000);
-        let noted = |on: bool, heard: &str, score: f32| {
+        let noted = |heard: &str, score: f32| {
             let mut heeding = room_name_heeding(true);
             heeding.telling_the_name(true, false);
             heeding.attention.tie_the_second_sign(true);
-            heeding.attention.need_a_face_or_words(on);
+            heeding.attention.need_a_face_or_words(true);
             // Ruled under `attention::SURE_SCORE`: a sure start alone is
             // #8119's, with its room and face rule.
             heeding.attention.near_not_the_name(19, 0.99);
@@ -32877,12 +32861,11 @@ mod tests {
         };
         let told = Some(crate::called::note(false));
         let call = "Hey Man, make the light blue.";
-        assert_eq!(noted(true, call, 1.0), told, "request 19");
-        assert_eq!(noted(true, call, 0.95), told, "its words, unsure");
+        assert_eq!(noted(call, 1.0), told, "request 19");
+        assert_eq!(noted(call, 0.95), told, "its words, unsure");
         let plain = "Yes, make the light blue.";
-        assert_eq!(noted(true, plain, 1.0), None, "sure at the start, no call");
-        assert_eq!(noted(true, plain, 0.95), None, "unsure, no call");
-        assert_eq!(noted(false, call, 1.0), None, "off, as on 15164");
+        assert_eq!(noted(plain, 1.0), None, "sure at the start, no call");
+        assert_eq!(noted(plain, 0.95), None, "unsure, no call");
     }
 
     /// #4226, `LAMP_NAME_START_USUAL=on`: a line whose sound began 0.3 s
