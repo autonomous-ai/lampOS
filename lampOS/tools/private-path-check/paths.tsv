@@ -30,7 +30,7 @@
 /run/lampos-eyes	own	a folder
 /run/lampos-eyes-camera	own	a folder
 /run/lampos-eyes-camera/camera.sock	keep	a root helper's socket (camera re-authorise)
-/run/lampos-eyes-camera/last	keep	a root helper's mark (camera re-authorise)
+/run/lampos-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
 /run/lampos-eyes-frames	own	a folder
 /run/lampos-eyes-frames/camera.frames	move	camera
 /run/lampos-eyes-kept	own	a folder
@@ -78,8 +78,8 @@
 /run/lampos-setup-change/change.sock	keep	a root helper's socket (setup change)
 /run/lampos-setup-keys	own	a folder
 /run/lampos-setup-keys/keys.sock	keep	a root helper's socket (keys setup)
-/run/lampos-setup-keys/restart-owed	keep	a root helper's mark (keys setup)
-/run/lampos-setup-recover/on	keep	a root helper's mark (setup recovery)
+/run/lampos-setup-keys/restart-owed	own	one program's own (the keys helper's mark; the PM, Queue c7643304063)
+/run/lampos-setup-recover/on	move	setup (setup writes it, cloud reads it; the PM, Queue c7643304063)
 /run/lampos-setup-recover/told	own	one program's own
 /run/lampos-setup-wifi	own	a folder
 /run/lampos-setup-wifi/wifi.sock	keep	a root helper's socket (Wi-Fi setup)
