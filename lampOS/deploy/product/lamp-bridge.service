@@ -56,7 +56,7 @@ InaccessiblePaths=-/var/lib/lampos-policy -/var/lib/lampos-schedule -/var/lib/la
 InaccessiblePaths=-/var/lib/lampos-setup -/var/lib/lampos-skills-state -/var/lib/lampos-tasks -/var/lib/lampos-update
 InaccessiblePaths=-/var/lib/lamp-selftest -/var/lib/lampos-apps-state -/var/lib/lampos-apps-staging -/var/lib/private
 InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/lampOS/voice -/var/lib/lampOS/consent -/var/lib/lampOS/light
-InaccessiblePaths=-/run/lock/lampos-schedule-consumer-0.lock -/run/log/journal
+InaccessiblePaths=-/run/log/journal
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/lampos-openclaw -/var/lib/lampos-hermes -/var/lib/lampos-hermes-gateway -/var/lib/lampos-agents
 # Private runtime folders: lamp-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',
