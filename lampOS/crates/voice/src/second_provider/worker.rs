@@ -24404,7 +24404,8 @@ mod tests {
     }
 
     /// `LAMP_SAME_VOICE_CONFIRMS` beside `LAMP_SAME_VOICE_FOR=services`, as
-    /// the product sets both (the memory owner's switch-on, 10 Nov): the
+    /// the memory owner's switch-on of 10 Nov set both (undone 11 Nov, #1711:
+    /// the product sets only `LAMP_SAME_VOICE_FOR=services`): the
     /// confirm reads the services' prints, every line printed whether or not
     /// a service is linked, and the services still judge by them. Before,
     /// the confirm ran only with the prints for every rule, so in the

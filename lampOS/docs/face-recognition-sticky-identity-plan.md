@@ -35,7 +35,7 @@ Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-compar
 | `lamp-eyes` deletes the known file on any single miss | `LAMP_FACE_KNOWN_HOLD=on` (#4493) holds the name 4 s through a miss (`who.rs:1955`, `main.rs:2963-3058`) |
 | `Presence::seen` switches person at once | It switches only after `SOMEONE_ELSE_AFTER` = 10 s (`known_faces.rs:4071`) |
 | T1: switch memory to the session's person | The journal part is done. The read and keep parts are governed by the lease rules (§1.2), not `person_now()` |
-| T5: follow the face between prints, new work | Mostly built: `LAMP_FACE_REFOUND=on` (followed ids, 0.5 s retry) and `LAMP_FACE_KNOWN_ON_ID` (#7424, built, **off** in the product) |
+| T5: follow the face between prints, new work | Mostly built: `LAMP_FACE_REFOUND=on` (followed ids, 0.5 s retry) and `LAMP_FACE_KNOWN_ON_ID` (#7424, built, **on** in the product, `lamp-eyes.service`) |
 | T6: re-file a conversation's early lines, open design point | Built as `LAMP_MEMORY_FOLLOWS_FACE=on` with lamp-memory's `adopt` (`days.rs:2668-2677`), within limits (§1.5) |
 | Code refs at `ec8317fe2e` | All line numbers in draft 1 are stale |
 
@@ -236,7 +236,7 @@ on only when exactly `on`, until its row passes.
 
 ### T5. Turn on `LAMP_FACE_KNOWN_ON_ID` (after T3)
 
-- It's built (#7424) and off in the product: "The lamp keeps your name while
+- It's built (#7424) and on in the product (`lamp-eyes.service`): "The lamp keeps your name while
   you sit at the desk, through a moment it reads your face poorly."
 - Run its row on lamp-06c1 with T0's counts before and after, then the
   switch-on PR.

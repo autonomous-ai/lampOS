@@ -86,7 +86,7 @@ pub const HEAD_PET_HOLD: HoldSleeps = HoldSleeps::PetOnly;
 pub const HEAD_PET_ENV: &str = "LAMP_HEAD_PET";
 
 /// What `LAMP_HEAD_PET` asks: [`HEAD_PET_HOLD`] when it is exactly `on`,
-/// and nothing otherwise, unset as on every lamp today.
+/// and nothing otherwise; on in the product (`lamp-controls.service`).
 pub fn head_pet(value: Option<&str>) -> Option<HoldSleeps> {
     (value == Some("on")).then_some(HEAD_PET_HOLD)
 }

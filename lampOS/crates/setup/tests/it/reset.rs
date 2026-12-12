@@ -1315,10 +1315,10 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
 fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     const KEPT: [(&str, &str); 11] = [
         // The Store apps (#7415, piece C): nothing is installed while
-        // LAMP_STORE_APPS is off, which it is in the product. The wipe of
-        // every app's code, data and marks is the apps' own piece 8 (the
-        // reset plan's Migrate), owed before the switch goes on anywhere
-        // but a test lamp. `/opt/lampOS/apps` (the apps' code, root's) is
+        // LAMP_STORE_APPS is off; it is on in the product (lamp-control.service,
+        // lamp-cloud.service and the apps' own units). The wipe of every
+        // app's code, data and marks is the apps' own piece 8 (the reset
+        // plan's Migrate), still owed. `/opt/lampOS/apps` (the apps' code, root's) is
         // no tmpfiles line any more (#7920: `lamp-apps-manage folders`, run by
         // lamp-apps-folders.service, makes it and the two `/var/lib` folders
         // below), so this scan does not see it: piece 8 names it in the plan.

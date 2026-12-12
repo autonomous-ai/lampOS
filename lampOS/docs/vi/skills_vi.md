@@ -4412,8 +4412,7 @@ cả hai người viết.
     (`LAMP_MADE_SCRIPTS` tắt) được nói là xong và tắt, nói rõ lý do, không
     bao giờ nói là bật. Skill có code vẫn cần câu đồng ý như lần tạo xong
     (`made_skill::code_goes_on_at_once` sai: task cho agent của đèn, hoặc
-    `LAMP_MADE_CODE_ON_AT_ONCE` tắt; nên mọi skill có
-    code trong sản phẩm, nơi switch đó tắt) được nói là xong và đọc lại như
+    `LAMP_MADE_CODE_ON_AT_ONCE` tắt) được nói là xong và đọc lại như
     lần tạo của app (`make_skill_local::app_code_asked`): "Your <name> skill
     is ready." và `made_skill::on_line`, từng chữ, kèm thứ code của nó được
     dùng, câu đồng ý được chờ từ yêu cầu đó

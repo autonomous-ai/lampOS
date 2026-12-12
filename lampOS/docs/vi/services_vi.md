@@ -2513,9 +2513,11 @@ bởi một lượt chạy của kỹ năng trên Hermes của đèn, không ph�
   quả của nó, kể cả khi lần gửi bị chương trình này từ chối vì nội dung hay
   vì giới hạn.
 - **Tắt** (mặc định), lệnh ghi đi như trên, giống hệt từng byte như trước.
-  Nó vẫn tắt cho tới khi một hàng kiểm tra trên 9adf cho thấy gửi lúc về tới,
-  nội dung đổi bị từ chối, lần gửi thứ 11 bị từ chối và đường dự phòng khi
-  Harness đã đăng xuất; một đèn không có Harness dùng đường dự phòng cho mọi
+  Nó từng phải tắt cho tới khi một hàng kiểm tra trên 9adf cho thấy gửi lúc
+  về tới, nội dung đổi bị từ chối, lần gửi thứ 11 bị từ chối và đường dự
+  phòng khi Harness đã đăng xuất; các unit sản phẩm bật nó
+  (`lamp-skills.service`, `lamp-tasks.service`, `lamp-control.service`,
+  `lamp-services.service`). Một đèn không có Harness dùng đường dự phòng cho mọi
   lệnh ghi cho tới khi lượt chạy đi được mà không cần Harness (PR 3 của
   #6685).
 
@@ -3518,7 +3520,8 @@ không phải của chủ đèn vẫn bị từ chối (`OWNER_ONLY`).
 - **Các host MCP còn phải xác nhận với Backend2**: rằng `mcp_url` của backend
   cho Slack, monday.com, HubSpot và Amplitude nằm trên các host đã ghim ở
   trên; một liên kết trên host khác bị từ chối.
-- `lamp-services.service` đã được cài nhưng tắt trên mọi đèn, và chưa phần
+- `lamp-services.service` đã được cài và bật trong sản phẩm
+  (`LAMP_SERVICES=on` trong unit từ 3/11, 0fd7429a5f), nhưng chưa phần
   nào ở đây chạy trên một đèn: các kiểm tra cgroup dưới socket
   thật, các trao đổi IMAP và SMTP với Gmail (trong đó có `APPEND` của một bản nháp), REST API của Gmail với một đăng
   nhập Google (và các scope mà đăng nhập Gmail của backend yêu cầu),
