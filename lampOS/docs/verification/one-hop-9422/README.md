@@ -117,7 +117,11 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
   Pairs 41–80 are scene *k*−40 in blocks 5 and 6, or 8 and 7, counted by the
   same conditions, within one release. **The rule is unchanged** except that
   'no more than one fewer of its 40 plays' becomes one fewer per cycle (two
-  fewer of 80). Still at least 20 counted pairs, or inconclusive. The
+  fewer of 80). Still at least 20 counted pairs, or inconclusive. A pair is
+  judged within its own release: if the serving release changes between the
+  cycles, each cycle's pairs count on their own release and pool toward the
+  20 and the medians, as the four-block rule already allows between its
+  halves, and each block's release is reported beside the verdict. The
   manifest says `"cycles": 2`; `onehop_rule.py` at `6bfc9240f5`
   (`second/9658-followups-reply`) reads it. On a shorter slot the run is
   four blocks, as above, and the rule as above.
