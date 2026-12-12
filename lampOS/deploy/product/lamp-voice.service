@@ -73,6 +73,27 @@ NoNewPrivileges=yes
 RuntimeDirectory=lampos-voice
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
+# The voice's file system: read-only everywhere but the paths below, each found in the code (the unit's flags and
+# switches, and the voice's own writes; 12 Dec). A path left out fails only the feature that writes it, not the voice.
+# What the code alone couldn't prove is listed in this change's pull request, for the first lamp test to check.
+ProtectSystem=strict
+ProtectHome=yes
+# Its workers' sockets in /tmp/lampOS-<boot> are its own and its children's alone.
+PrivateTmp=yes
+# Its own state; the setup's consent marks (room sounds, face expressions, seen activity); the person's light with
+# LAMP_LIGHT_KEEP. tmpfiles.d (lampos.conf) makes each folder at boot.
+ReadWritePaths=/var/lib/lampOS/voice /var/lib/lampOS/consent /var/lib/lampOS/light
+# The bus (its topics' sockets, latest files and declarations).
+ReadWritePaths=/run/lampos-bus
+# The schedule consumer's claim is in the voice's own RuntimeDirectory (/run/lampos-voice, reminders/transport.rs),
+# writable to the unit as its runtime folder: nothing in /run/lock.
+# Its own sockets' folders (say, app make): a read-only /run takes no new folder, so they are made first, as the voice
+# would make them (0750, the parts' group); the voice binds in them.
+ExecStartPre=+/usr/bin/install -d -m 0750 -g lampos /run/lampos-say /run/lampos-app-make
+ReadWritePaths=/run/lampos-say /run/lampos-app-make
+# What some features write elsewhere: the owner's voice for the eyes (owner_voice.rs); "forget everything" (the
+# person's name and place, the journal's marks and boot folders); second.json placed when it is missing.
+ReadWritePaths=-/var/lib/lampos-eyes -/var/lib/lamp-journal -/run/log/journal -/etc/lampOS/person -/etc/lampOS/voice
 # LAMP_OWN_KEYS (#2094, #8367): the person's own keys from the app as credentials own_<file>; an empty folder is none (docs/own-keys.md).
 Environment=LAMP_OWN_KEYS=on
 ConfigurationDirectory=lampOS/voice/own
