@@ -170,7 +170,8 @@ descriptor 9 throughout the command and its result check:
   restore-shared "$generation" <&9
 ```
 
-The helper duplicates standard input with the safe descriptor API. It checks
+The helper duplicates standard input with the safe close-on-exec descriptor
+API. It checks
 that descriptor as an owned regular single-link file, opens the fixed lock
 path through verified parents without following links or creating a missing
 file, and requires the same device/inode. It then takes/reasserts the exclusive

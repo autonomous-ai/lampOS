@@ -19,7 +19,7 @@ dispatch and the watchdog still require integration. No Python runtime or
 product protocol is added.
 
 The shared restoration mode uses the caller's standard-input descriptor as
-the existing recovery lock. Rust's safe duplication API retains the open
+the existing recovery lock. Rust's safe close-on-exec duplication retains the open
 file description; file ownership/type and device/inode are checked against
 the fixed lock path before reasserting its exclusive flock. This reuses the
 watchdog's serialization across restoration without a second lock, an unlock

@@ -3,7 +3,7 @@ use super::*;
 use std::os::fd::AsFd;
 
 fn shared_lock(path: &Path, input: &impl AsFd) -> Result<File, Incomplete> {
-    let held: File = rustix::io::dup(input)
+    let held: File = rustix::io::fcntl_dupfd_cloexec(input, 0)
         .map_err(|_| Incomplete::Storage)?
         .into();
     regular(&held, false)?;
@@ -13,7 +13,7 @@ fn shared_lock(path: &Path, input: &impl AsFd) -> Result<File, Incomplete> {
     if (inherited.dev(), inherited.ino()) != (expected.dev(), expected.ino()) {
         return Err(Incomplete::Storage);
     }
-    // dup preserves the caller's open file description. Reasserting its
+    // Duplication preserves the caller's open file description. Reasserting its
     // exclusive flock neither releases it nor acquires a second description.
     unix::flock(&held, FlockOperation::NonBlockingLockExclusive).map_err(|_| Incomplete::Busy)?;
     Ok(held)
