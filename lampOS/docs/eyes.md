@@ -3134,10 +3134,13 @@ off nothing is declared, written or said. Code:
 
 - **The file.** While the camera is open, its newest frame, as the camera
   made it (MJPEG, never decoded or encoded for this), replaces
-  `/run/lampos-eyes/camera.jpg` with every frame the camera makes: written beside it
+  `/run/lampos-eyes-image/camera.jpg` with every frame the camera makes: written beside it
   (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
-  or the one before, never part of one. Mode 0640, set whatever the umask:
-  the eyes' user and the `lampos` group may read it, nobody else. It is the
+  or the one before, never part of one. Mode 0640, set whatever the umask,
+  in a folder of its own (`/run/lampos-eyes-image`, 0700, made by
+  `lampos.conf`) that only the units reading the camera see: every other
+  product unit has it in `InaccessiblePaths`, and a unit that moves onto
+  `camera/image` is given it by its own change (#10152). It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look, 640 by 480 or 1280 by 720 while a computer's fast
@@ -3168,7 +3171,10 @@ off nothing is declared, written or said. Code:
   the file, and anything left beside it, is removed at once, with the sight
   file, and nothing is said until the next frame, which goes as soon as it
   comes. A removal that fails is tried again at every turn of the eyes
-  until it works. The eyes' runtime folder is emptied when they stop. So
+  until it works. The folder is not the eyes' runtime folder, so
+  `lamp-eyes.service` empties it itself after every stop, a crash or a
+  kill included (`ExecStopPost=`), and again before a start: no frame
+  outlives the eyes. So
   the stream follows the camera's own rule ("When the camera is open"): it
   runs while the microphone may listen, and a mute ends it.
 - **Only under the permission it was read under** (#9426). Each frame
