@@ -73,6 +73,13 @@ its row is gone too. These went that day:
 - the end-of-turn worker: its threads never spin, and it runs at real-time
   priority 10 (`WORKER_PRIORITY`);
 - the camera follows the eyes' permit with the microphone;
+- `LAMP_SECOND_OPEN_NAME`: a line whose words end before a name ("Hey Lamp,
+  my name is") is answered no sooner than 2.5 s after its end, and the name
+  said next goes on from it, so the two are asked as one line (#2135);
+- `LAMP_NAME_FACE_OR_WORDS`: on the second route, a hearing of the lamp's
+  name under 0.95, only in the room's sound, counts only with a face turned
+  to the lamp or the line's words calling it, and a wordless line whose
+  hearing the faint floor turned away owes no second look (#8136);
 - the offline voice: the offline line, the amber breath, "back online";
 - in a long outage, the line on every turn, and `turn_lost` from the speech
   cache;
@@ -83,14 +90,6 @@ its row is gone too. These went that day:
 - the hold while the model service refuses the lamp;
 - after a bare name, the next sound taken at once (needs only
   `LAMP_SECOND_NAME_CARRIES`).
-
-- `LAMP_SECOND_OPEN_NAME`: a line whose words end before a name ("Hey Lamp,
-  my name is") is answered no sooner than 2.5 s after its end, and the name
-  said next goes on from it, so the two are asked as one line (#2135);
-- `LAMP_NAME_FACE_OR_WORDS`: on the second route, a hearing of the lamp's
-  name under 0.95, only in the room's sound, counts only with a face turned
-  to the lamp or the line's words calling it, and a wordless line whose
-  hearing the faint floor turned away owes no second look (#8136).
 
 ## The count
 
