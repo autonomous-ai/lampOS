@@ -38,6 +38,7 @@
 //!   confidence and each kind counted by name only with the diagnostics
 //!   switch [`crate::JOURNAL_LABELS`] `on`, since a forget or the opt-in
 //!   off does not clear the journal.
+use crate::frames::Frame;
 use crate::{
     backoff::{Ended, Retreat},
     burst::{Burst, Copied, Event, Failure, Outcome, Pace},
@@ -46,7 +47,6 @@ use crate::{
     sitting,
     wire::ActionAnswer,
 };
-use lamp_camera::frames::FrameMeta;
 use lamp_msgs::DoingSeen;
 use rand_core::RngCore;
 use std::sync::{
@@ -458,7 +458,7 @@ impl Activity {
 /// Whether `meta` is the camera's own JPEG, of at least 320×240 (a larger
 /// one is scaled down to it before it is sent, [`crate::scale`]): posture
 /// takes the same frames only ([`crate::pose`]).
-pub(crate) fn sendable(meta: &FrameMeta) -> bool {
+pub(crate) fn sendable(meta: &Frame) -> bool {
     meta.width >= LEAST_SIZE.0
         && meta.height >= LEAST_SIZE.1
         && meta.width <= crate::scale::MOST_SIDE
@@ -475,7 +475,7 @@ impl Sink for Activity {
         }
     }
 
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]) {
         if !sendable(meta) {
             self.counts.wrong_frame = self.counts.wrong_frame.saturating_add(1);
             return;
