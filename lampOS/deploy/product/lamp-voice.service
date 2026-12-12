@@ -90,6 +90,9 @@ ReadWritePaths=/run/lampos-bus
 # Its own sockets' folders (say, app make): a read-only /run takes no new folder, so they are made first, as the voice
 # would make them (0750, the parts' group); the voice binds in them.
 ExecStartPre=+/usr/bin/install -d -m 0750 -g lampos /run/lampos-say /run/lampos-app-make
+# Shared state exists before the main process resolves its writable mounts.
+ExecStartPre=+/bin/sh -c 'test -d /var/lib/lamp-journal || /usr/bin/install -d -m 0700 -o root -g root /var/lib/lamp-journal'
+ExecStartPre=+/usr/bin/install -d -m 0700 -o lampos -g lampos /var/lib/lampos-eyes
 ReadWritePaths=/run/lampos-say /run/lampos-app-make
 # What some features write elsewhere: the owner's voice for the eyes (owner_voice.rs); "forget everything" (the
 # person's name and place, the journal's marks and boot folders); second.json placed when it is missing.

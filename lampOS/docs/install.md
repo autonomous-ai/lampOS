@@ -540,7 +540,19 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   home; `/var/lib/lampOS/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/lampOS/consent`
   (root:lampos, 0750), where the voice keeps the room sounds yes for
-  lamp-ears (#1722 item 1). The local agent's socket folder `/run/lampos-agent`
+  lamp-ears (#1722 item 1). Before each voice start, its privileged
+  `ExecStartPre=+` commands create `/var/lib/lamp-journal` only when absent
+  (root:root, 0700), preserving the image keeper's existing directory
+  attributes, and create `/var/lib/lampos-eyes` (lampos:lampos, 0700, matching the
+  eyes' `StateDirectory`). The directories are therefore present when
+  the main voice process resolves its optional `ReadWritePaths` mounts.
+  The voice writes journal marks and removes the owner's voice print
+  through those paths. These two folders use the voice's pre-start
+  commands rather than the product tmpfiles; the update's apply service
+  continues to create only the paths its installed unit already names.
+  Reset can start setup again in place or reboot; the pre-start commands
+  run on either route before voice starts again.
+  The local agent's socket folder `/run/lampos-agent`
   (0755, `lampos`'s) is made here too; the install step creates the group
   `lamp-agents` and the user `lampagent` in it when the lamp has none (a
   round carries the tmpfiles line but never makes a user or a group, so a
