@@ -370,3 +370,14 @@ this change (180 questions, two blind agent judges) is
 sha256 `6c5df883b88ccb62…`; its figures and limits are on #9695. Copies of both, with the
 experiment and both arms' instruction files, are in
 [verification/9695-v9-vs-product-20261210](verification/9695-v9-vs-product-20261210/) (`SHA256SUMS`).
+
+## Say it once and stop (#9695, December 2026)
+
+After the short-answer wording, the shared wording asks Lamp to say the answer once and end there: no hedge or
+caveat before or after it, no extra date or definition, and no closing question.
+
+Why: in the host comparison of 11 December (120 questions, facts, context and social; two blind agent judges),
+this sentence over the short-answer wording gave 98 good replies against 93, with every kind equal or better and
+fewer replies both judges called too long (5 against 8). Paired, 13 questions were good only with it and 8 only
+without (p = 0.38), short of its pre-registered bar (p < 0.05); it ships because it was measured as not worse
+anywhere (the owner, 11 December: features ship on unless a measurement shows them worse).

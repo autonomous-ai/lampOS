@@ -5160,18 +5160,6 @@ pub fn serve(
             "lamp-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (LAMP_SECOND_NAME_CARRIES)"
         );
         engine = engine.carrying_the_name(true);
-        // The name alone is held back by day too: the lamp only looks, and
-        // a line within the stir's hold is said by it (#9784).
-        if std::env::var(crate::second_provider::NAME_ALONE_LOOKS_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        {
-            eprintln!(
-                "lamp-voice second: a line that is only the lamp's name is not answered: the lamp only looks, and a line begun within 5 s is said by it (LAMP_NAME_ALONE_LOOKS)"
-            );
-            engine = engine.looking_at_its_name(true);
-        }
         // The name after any greeting ("Hi Lamp.") is the name alone, as a
         // call, in the 20 s window too (#9995).
         if std::env::var(crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT)
@@ -5183,6 +5171,17 @@ pub fn serve(
                 "lamp-voice second: a line that is only the lamp's name after a greeting (\"Hi Lamp.\") is the name alone, as a call: it waits for the line after it (LAMP_NAME_ALONE_GREETED)"
             );
             engine = engine.greeting_its_name(true);
+        }
+        // Under the simple call, the name alone is held back by day too: the
+        // lamp only looks, and a line within the stir's hold is said by it
+        // (#9784); and a called name's line takes the line after it that
+        // nothing tells apart (#10108). Always on, and only together
+        // (#10173): the look alone held the questions begun in its wait
+        // (Alex, 10 Dec, 26/40 to 5/40).
+        if crate::second_provider::simple_call_on() {
+            engine = engine
+                .looking_at_its_name(true)
+                .joining_a_called_names_line(true);
         }
     }
     // A line the coordinator ended as only the lamp's name is a call only
@@ -12802,20 +12801,34 @@ impl Heeding {
     /// ([`Joined::NoSecond`]) only when both were said in a quiet room. One
     /// face in view in a busy room, or in one not known to be quiet, may be
     /// a person turned away from the lamp while another speaks: the name
-    /// never carries on it.
+    /// never carries on it. In a room only not known to be quiet (neither
+    /// line judged in a busy one) that is the want of a sign, as with no
+    /// face in view there ([`Joined::for_want_of_a_sign`]), so the called
+    /// name's join still takes the line (#10173: on lamp-dbda on 11 Dec,
+    /// three questions after a bare call held so, with one face in view
+    /// at each); a busy room is a sign of a second person and keeps its
+    /// own words.
     pub(crate) fn one_speaker(&mut self, name: u64, request: u64) -> Joined {
-        let quiet = |heeding: &Self| {
-            [name, request].iter().all(|of| {
+        use crate::room_told::Room;
+        let rooms = |heeding: &Self| {
+            [name, request].map(|of| {
                 heeding
                     .rooms
                     .as_ref()
-                    .and_then(|rooms| rooms.iter().rev().find(|(line, _)| line == of))
-                    .is_some_and(|(_, room)| room.room == crate::room_told::Room::Quiet)
+                    .and_then(|rooms| rooms.iter().rev().find(|(line, _)| *line == of))
+                    .map(|(_, room)| room.room)
             })
         };
         let in_quiet = |said: Joined, heeding: &Self| match said {
-            Joined::NoSecond(why) if !quiet(heeding) => {
-                Joined::Not(format!("{why}, but not both in a quiet room"))
+            Joined::NoSecond(why) => {
+                let rooms = rooms(heeding);
+                if rooms.iter().all(|room| *room == Some(Room::Quiet)) {
+                    Joined::NoSecond(why)
+                } else if rooms.contains(&Some(Room::Busy)) {
+                    Joined::Not(format!("{why}, but not both in a quiet room"))
+                } else {
+                    Joined::Not(format!("{why}{}", super::ROOM_NOT_KNOWN_QUIET))
+                }
             }
             said => said,
         };
@@ -12846,16 +12859,18 @@ impl Heeding {
                 .find(|(line, _)| *line == of)
                 .map(|(_, room)| *room)
         };
-        let (before, now) = match (kept(cut), kept(request)) {
-            (Some(before), Some(now)) => (before, now),
-            (None, _) => return Err(format!("nothing kept of the room at request {cut}")),
-            (_, None) => return Err(format!("nothing kept of the room at request {request}")),
-        };
+        // Another person in the conversation first: a sign whatever was
+        // kept of the room (#10108: a missing room is no sign).
         if let Some(other) = self.another_person {
             return Err(format!(
                 "another voice or two faces speaking in the conversation (request {other})"
             ));
         }
+        let (before, now) = match (kept(cut), kept(request)) {
+            (Some(before), Some(now)) => (before, now),
+            (None, _) => return Err(format!("{} {cut}", super::NOTHING_KEPT_OF_THE_ROOM)),
+            (_, None) => return Err(format!("{} {request}", super::NOTHING_KEPT_OF_THE_ROOM)),
+        };
         let seen = |room: LineRoom| match room.in_view {
             Some(1) => "1 face in view".to_owned(),
             Some(0) => "no face in view".to_owned(),
@@ -12877,7 +12892,7 @@ impl Heeding {
                 return Err(format!("{looks}, in a busy room"));
             }
             if [before, now].iter().any(|line| line.room != Room::Quiet) {
-                return Err(format!("{looks}, in a room not known to be quiet"));
+                return Err(format!("{looks}{}", super::ROOM_NOT_KNOWN_QUIET));
             }
         }
         Ok(format!(
@@ -36711,6 +36726,16 @@ mod tests {
         assert!(
             matches!(one("nc", [Some(1), Some(1)], Unknown), Joined::Not(_)),
             "one face each, a room not known"
+        );
+        // #10173: the called name's join takes the room not known (the want
+        // of a sign, as with no face in view), never the busy one.
+        assert!(
+            one("nc2", [Some(1), Some(1)], Unknown).for_want_of_a_sign(),
+            "one face each, a room not known: for want of a sign"
+        );
+        assert!(
+            !one("na2", [Some(1), Some(1)], Busy).for_want_of_a_sign(),
+            "one face each, a busy room: a sign of a second person"
         );
         assert!(
             matches!(one("nd", [Some(1), Some(2)], Quiet), Joined::Not(_)),

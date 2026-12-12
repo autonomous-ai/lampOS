@@ -331,7 +331,11 @@ pub(crate) async fn post_chat(
     let compress = gzip.is_some_and(|refused| !refused.load(std::sync::atomic::Ordering::Relaxed));
     let mut response = send_post(client, url, auth, &text, compress).await?;
     let first = response.status().as_u16();
-    if compress && matches!(first, 400 | 415) {
+    // Any answer but a 2xx or a 429 to a compressed request is asked again
+    // plain, once: a service that can't read the body may say 400 or 415, or
+    // 422 or a 5xx (Reviewer 1's HOLD on #10289). A 429 is its limit, not the
+    // body's.
+    if compress && !response.status().is_success() && first != 429 {
         // The refused answer is let go before the same request goes plain.
         drop(response);
         response = send_post(client, url, auth, &text, false).await?;

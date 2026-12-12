@@ -8247,6 +8247,7 @@ pub fn forget_called(request: u64, name: &str) -> bool {
         return false;
     }
     keep_out(request);
+    memory_called(request, name, true);
     OBSERVE_FORGETS.fetch_add(1, Ordering::AcqRel);
     true
 }
@@ -8454,6 +8455,46 @@ fn carried_for(request: u64) -> Option<String> {
     })
 }
 
+/// Requests that called a memory tool kept out of the journal
+/// (`LAMP_MEMORY_CALLS_KEEP_TALK`, [`memory_called`]), each with whether
+/// it keeps the talk going: never once a forget was called in it. The
+/// newest [`GAP_HELD_MOST`].
+static CALLED: Mutex<VecDeque<(u64, bool)>> = Mutex::new(VecDeque::new());
+
+/// With `on` (`LAMP_MEMORY_CALLS_KEEP_TALK`, #10199): request `request`
+/// called the memory tool `name`, one that keeps its exchange out of the
+/// journal (`tools::keeps_out`: a `remember`, never a `recall`). At its end
+/// it keeps the writer's conversation of its scope going
+/// ([`DaysJob::Touch`]), so a run of slow `remember` turns longer than the
+/// idle gap no longer ends the talk while the person is still talking, its
+/// talk note made before the fold due at the next turn's end (Jade, 11
+/// Dec, build 19649: the end came 5.4 s before the first fold). A forget
+/// in the request ([`forget_called`], always, or `forget_rule`) means it
+/// never does. Off, nothing.
+pub fn memory_called(request: u64, name: &str, on: bool) {
+    if !on {
+        return;
+    }
+    let keeps = !matches!(name, FORGET | FORGET_EVERYTHING | crate::rules::FORGET_RULE);
+    if let Ok(mut called) = CALLED.lock() {
+        if let Some((_, was)) = called.iter_mut().find(|(was, _)| *was == request) {
+            *was &= keeps;
+            return;
+        }
+        if called.len() == GAP_HELD_MOST {
+            called.pop_front();
+        }
+        called.push_back((request, keeps));
+    }
+}
+
+/// Whether `request` keeps the talk going ([`memory_called`]).
+pub(crate) fn call_keeps_talk(request: u64) -> bool {
+    CALLED
+        .lock()
+        .is_ok_and(|called| called.iter().any(|(was, keeps)| *was == request && *keeps))
+}
+
 fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
     // #1693 (reviewer-two's P2 on #2894): a finished reply that asks about
     // the dated follow-up marks it whether or not its exchange is
@@ -8477,15 +8518,22 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
             );
             continue;
         }
-        // A carried line of that person's own (`LAMP_CARRIED_LINES_KEEP_TALK`):
-        // never journalled, it keeps their conversation going, in order.
-        if let Some(person) =
-            carried_for(exchange.request).filter(|person| exchange.whose.as_ref() == Some(person))
+        // A carried line of that person's own (`LAMP_CARRIED_LINES_KEEP_TALK`),
+        // or a turn that called `remember` (`LAMP_MEMORY_CALLS_KEEP_TALK`,
+        // never one held only by a face's gap): never journalled, it keeps
+        // the conversation of its scope going, in order.
+        let whose = match carried_for(exchange.request)
+            .filter(|person| exchange.whose.as_ref() == Some(person))
         {
+            Some(person) => Some(Some(person)),
+            None => (call_keeps_talk(exchange.request) && !gap_held(exchange.request))
+                .then_some(exchange.whose),
+        };
+        if let Some(whose) = whose {
             let finished = Instant::now()
                 .checked_sub(exchange.age)
                 .unwrap_or_else(Instant::now);
-            client.touch(&person, finished);
+            client.touch(whose, finished);
         }
     }
 }
@@ -14802,11 +14850,13 @@ enum DaysJob {
         person: Option<String>,
     },
     /// A line carried as `person`'s conversation going on, finished at
-    /// `finished`, with `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]):
-    /// never written, it keeps the writer's conversation of that same
-    /// person from idling out under it. Nothing is stored as theirs.
+    /// `finished`, with `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]),
+    /// or a turn of that scope (`None`: the room's) that called `remember`,
+    /// with `LAMP_MEMORY_CALLS_KEEP_TALK` ([`memory_called`]): never
+    /// written, it keeps the writer's conversation of that same scope from
+    /// idling out under it. Nothing is stored as theirs.
     Touch {
-        person: String,
+        person: Option<String>,
         finished: Instant,
     },
     /// A thing kept in the room's scope, by its id, with
@@ -17842,14 +17892,12 @@ impl DaysClient {
                 .is_ok()
     }
 
-    /// A line carried as `person`'s conversation, finished at `finished`
-    /// ([`carried_line`]): their writer's conversation goes on. Never waits;
+    /// A line carried as `person`'s conversation, or a `remember` turn of
+    /// that scope, finished at `finished` ([`carried_line`],
+    /// [`memory_called`]): the writer's conversation goes on. Never waits;
     /// nothing is written.
-    fn touch(&self, person: &str, finished: Instant) {
-        let _ = self.jobs.try_send(DaysJob::Touch {
-            person: person.to_owned(),
-            finished,
-        });
+    fn touch(&self, person: Option<String>, finished: Instant) {
+        let _ = self.jobs.try_send(DaysJob::Touch { person, finished });
     }
 
     /// Holds this request's hand-on ([`hold`]): what its turn's end knows
@@ -21027,11 +21075,13 @@ fn days_writer(
                 }
                 hand_ons.done.fetch_add(1, Ordering::AcqRel);
             }
-            // A carried line of the conversation's own person, before it
-            // idled out: it goes on (`LAMP_CARRIED_LINES_KEEP_TALK`). One of
-            // anyone else's, or after the gap, starts and ends nothing.
+            // A carried line of the conversation's own person, or a
+            // `remember` turn of its scope, before it idled out: it goes on
+            // (`LAMP_CARRIED_LINES_KEEP_TALK`, `LAMP_MEMORY_CALLS_KEEP_TALK`).
+            // One of another scope's, or after the gap, starts and ends
+            // nothing.
             Ok(DaysJob::Touch { person, finished }) => {
-                if conversation.person.as_deref() == Some(person.as_str())
+                if conversation.person == person
                     && conversation
                         .finished
                         .is_some_and(|last| finished.saturating_duration_since(last) < idle)
@@ -47863,11 +47913,37 @@ mod tests {
         let touched: Vec<Option<String>> = work
             .try_iter()
             .map(|job| match job {
-                DaysJob::Touch { person, .. } => Some(person),
+                DaysJob::Touch { person, .. } => person,
                 _ => None,
             })
             .collect();
         assert_eq!(touched, [Some(OLIVIA.to_owned())]);
+    }
+
+    /// `LAMP_MEMORY_CALLS_KEEP_TALK` from the environment: off unset or for
+    /// anything but exactly `on`.
+    #[test]
+    fn memory_calls_keep_talk_is_on_only_for_exactly_on() {
+        use crate::second_provider::{
+            MEMORY_CALLS_KEEP_TALK_ENVIRONMENT, memory_calls_keep_talk_from,
+        };
+        let given = |value: Option<&'static str>| {
+            move |name: &str| {
+                assert_eq!(name, MEMORY_CALLS_KEEP_TALK_ENVIRONMENT);
+                value.map(str::to_owned)
+            }
+        };
+        assert!(memory_calls_keep_talk_from(given(Some("on"))));
+        for value in [
+            None,
+            Some(""),
+            Some("off"),
+            Some("On"),
+            Some("1"),
+            Some("on "),
+        ] {
+            assert!(!memory_calls_keep_talk_from(given(value)), "{value:?}");
+        }
     }
 
     /// Two lines of a person's 80 s apart, a carried line of theirs 40 s
@@ -47903,7 +47979,7 @@ mod tests {
             .unwrap();
         if let Some(person) = touch {
             send.send(DaysJob::Touch {
-                person: person.into(),
+                person: Some(person.into()),
                 finished: now.checked_sub(Duration::from_secs(40)).unwrap(),
             })
             .unwrap();
@@ -47927,6 +48003,165 @@ mod tests {
             .filter(|request| request["op"] == "conversation_end")
             .map(|end| end["source_ids"].clone())
             .collect()
+    }
+
+    /// #10199 through the writer: a person's line, then two slow
+    /// `remember` turns of theirs (never journalled) 60 s and 20 s before
+    /// their next line, 80 s after the first. `remembering` says what each
+    /// `remember` request also called, if anything, and with what switch:
+    /// the touches go through [`hand_on_days`] into the writer's own queue.
+    fn remember_turns_talk(
+        name: &str,
+        first: u64,
+        also: Option<&str>,
+        on: bool,
+        requests: usize,
+    ) -> Vec<Value> {
+        let (socket, served) = memory(name, requests, |request| match request["op"].as_str() {
+            Some("append_linked") => {
+                json!({"ok":true,"id":if request["heard"] == "a" {1} else {2}})
+            }
+            Some("conversation_end") => {
+                json!({"ok":true,"submitted":false,"reason":"model_unconfigured"})
+            }
+            _ => json!({"ok":true}),
+        });
+        let (send, receive) = sync_channel(8);
+        let now = Instant::now();
+        let line = |heard: &str, finished: Instant| DaysJob::Exchange {
+            request: 0,
+            at_unix_ms: NOW,
+            finished,
+            heard: heard.into(),
+            said: "Go on.".into(),
+            sources: vec![],
+            rules: vec![],
+            person: Some("p-a".into()),
+            forgotten: 0,
+            observe_forgets: 0,
+            keeper: None,
+            guest: false,
+        };
+        send.send(line("a", now.checked_sub(Duration::from_secs(80)).unwrap()))
+            .unwrap();
+        let turns: Vec<_> = [(first, 60), (first + 1, 20)]
+            .into_iter()
+            .map(|(request, ago)| {
+                if let Some(name) = also {
+                    forget_called(request, name);
+                }
+                keep_out(request);
+                memory_called(request, REMEMBER, on);
+                crate::thread::FinishedExchange {
+                    request,
+                    age: Duration::from_secs(ago),
+                    heard: "remember my locker is 12".into(),
+                    said: "Kept.".into(),
+                    whose: Some("p-a".into()),
+                }
+            })
+            .collect();
+        hand_on_days(turns, NOW, &held_test_client(send.clone()));
+        send.send(line("b", now)).unwrap();
+        send.send(DaysJob::End).unwrap();
+        send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        drop(send);
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &HandOns::default(),
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        read.into_iter()
+            .filter(|request| request["op"] == "conversation_end")
+            .map(|end| end["source_ids"].clone())
+            .collect()
+    }
+
+    /// #10199: slow `remember` turns, never journalled, keep the writer's
+    /// conversation going with `LAMP_MEMORY_CALLS_KEEP_TALK`, so its end
+    /// never comes mid-talk (before the running summary's first fold): one
+    /// talk. Off, its idle gap ran from the last journalled line and the
+    /// talk was cut in two, as before.
+    #[test]
+    fn slow_remember_turns_keep_the_writers_talk_one_conversation() {
+        let first = u64::MAX - 10_199_000;
+        assert_eq!(
+            remember_turns_talk("remember-kept", first, None, true, 4),
+            [json!([1, 2])]
+        );
+        assert_eq!(
+            remember_turns_talk("remember-off", first + 10, None, false, 5),
+            [json!([1]), json!([2])]
+        );
+    }
+
+    /// #10199: a forget still works as before: a request that called a
+    /// forget, before or after its `remember`, is kept out of the journal,
+    /// counted for the observation pass, and never keeps the talk going; a
+    /// `remember` turn held only by a face's gap, or of another scope, never
+    /// touches this one; the room's `remember` touches the room's.
+    #[test]
+    fn a_forget_or_a_gap_never_keeps_the_talk_going() {
+        let first = u64::MAX - 10_199_100;
+        let forgets = OBSERVE_FORGETS.load(Ordering::Acquire);
+        assert_eq!(
+            remember_turns_talk("remember-forget", first, Some(FORGET), true, 5),
+            [json!([1]), json!([2])]
+        );
+        assert!(kept_out(first) && kept_out(first + 1));
+        assert!(OBSERVE_FORGETS.load(Ordering::Acquire) >= forgets + 2);
+        // A forget after the `remember` in the same request takes it back,
+        // and a `forget_rule` is a forget too, before or after.
+        memory_called(first + 20, REMEMBER, true);
+        memory_called(first + 20, FORGET_EVERYTHING, true);
+        assert!(!call_keeps_talk(first + 20));
+        memory_called(first + 21, crate::rules::KEEP_RULE, true);
+        memory_called(first + 21, crate::rules::FORGET_RULE, true);
+        assert!(!call_keeps_talk(first + 21));
+        memory_called(first + 22, crate::rules::FORGET_RULE, true);
+        memory_called(first + 22, REMEMBER, true);
+        assert!(!call_keeps_talk(first + 22));
+        memory_called(first + 23, crate::rules::KEEP_RULE, true);
+        assert!(call_keeps_talk(first + 23));
+        memory_called(first + 24, REMEMBER, false);
+        assert!(!call_keeps_talk(first + 24));
+        let exchange = |request: u64, whose: Option<&str>| crate::thread::FinishedExchange {
+            request,
+            age: Duration::ZERO,
+            heard: "remember this".into(),
+            said: "Kept.".into(),
+            whose: whose.map(str::to_owned),
+        };
+        for request in first + 30..first + 33 {
+            keep_out(request);
+            memory_called(request, REMEMBER, true);
+        }
+        held_by_gap(first + 31);
+        let (jobs, work) = sync_channel(8);
+        hand_on_days(
+            vec![
+                exchange(first + 30, Some("p-a")),
+                exchange(first + 31, Some("p-a")),
+                exchange(first + 32, None),
+                exchange(first + 20, Some("p-a")),
+            ],
+            NOW,
+            &held_test_client(jobs),
+        );
+        let touched: Vec<Option<String>> = work
+            .try_iter()
+            .filter_map(|job| match job {
+                DaysJob::Touch { person, .. } => Some(person),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(touched, [Some("p-a".to_owned()), None]);
     }
 
     #[test]
