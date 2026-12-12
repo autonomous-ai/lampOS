@@ -429,6 +429,18 @@ turn whose release file is missing says the kept line, recorded under
 started offline), the sigh stands in as before. A release file, when one is
 published, is said first.
 
+**Under `LAMP_SIMPLE_CALL`, a held line's loss is not told (#9697
+c7650013577 row 12).** The route fails a line whose speech to text fails, or
+whose link breaks, before the one rule ever judges it, and the coordinator
+said `turn_lost` for it: "Sorry, I couldn't answer that" to room talk nobody
+said to the lamp. Now a failed line that showed none of the rule's signs
+(`coordinator::quiet_line`: the name heard at its start, a tap, a computer's
+turn, a call within 15 s before it, the lamp's own answer ended within 20 s)
+and played nothing of the lamp's gets no line and no sigh
+(`held_line_no_turn_lost`, and `failed, a line with no call gets no
+turn_lost` in the journal). A called line, a line cut off mid-answer, and any
+line without the switch still say `turn_lost` as above.
+
 `wifi_recovering` (#3743, the words agreed with Sixth on #3020) is new in
 `notices-2026-11-03`. On a lamp without that release, `lamp-setup recover`
 asks for it, the voice answers `not_provisioned`, the journal says so and

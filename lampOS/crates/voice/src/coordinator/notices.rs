@@ -753,7 +753,15 @@ pub(super) fn select_failure_notice(
     pending: &Option<PendingSpeaker>,
     trace: &mut SessionState,
 ) -> Result<()> {
-    select_failure_notice_in(catalog, reply, pending, &mut Outage::default(), trace)
+    select_failure_notice_in(
+        catalog,
+        reply,
+        pending,
+        &mut Outage::default(),
+        false,
+        trace,
+    )
+    .map(|_| ())
 }
 
 /// The same within one outage (#830), which says the offline line once.
@@ -762,15 +770,16 @@ pub(super) fn select_failure_notice_in(
     reply: &mut Option<Reply>,
     pending: &Option<PendingSpeaker>,
     outage: &mut Outage,
+    held_line: bool,
     trace: &mut SessionState,
-) -> Result<()> {
+) -> Result<bool> {
     let Some(current) = reply.as_mut() else {
-        return Ok(());
+        return Ok(false);
     };
     // An autonomous reminder that cannot be delivered stays pending silently.
     // A local failure recording cannot stand in for the intended reminder.
     if current.reminder.is_some() {
-        return Ok(());
+        return Ok(false);
     }
     if !matches!(current.notice, NoticeDelivery::Unselected)
         || !matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }))
@@ -781,7 +790,7 @@ pub(super) fn select_failure_notice_in(
         || current.final_chunk.is_some()
         || pending.is_some()
     {
-        return Ok(());
+        return Ok(false);
     }
     let owed = outage.line_owed(catalog.line_again);
     // A local-only turn says the offline line, once an outage (with
@@ -792,14 +801,19 @@ pub(super) fn select_failure_notice_in(
         // (#4332, lamp-e82d: "thoughts are slow", then `turn_lost` 1.8 s
         // later). Only that line: an answer cut off mid-sentence still owes
         // `turn_lost`, so `had_audio` is not the key.
-        None if current.down_line_said => return Ok(()),
+        None if current.down_line_said => return Ok(false),
+        // Under `LAMP_SIMPLE_CALL`, a line the one rule held (no sign, and
+        // nothing of the lamp's played) gets no `turn_lost`: nobody spoke
+        // to the lamp, so nothing of theirs was lost (#9697 c7650013577 row
+        // 12, the PM's rule that a held line gets no reply of any kind).
+        None if held_line => return Ok(true),
         None => (&catalog.selected, true, NoticeKind::TurnLost),
         // Signed out comes first: it holds whether or not the link is up.
         // Only for speech, and the lamp's own turn is never stood in for.
         Some(local) if local.signed_out && local.speech => {
             (&catalog.signed_out, !local.back, NoticeKind::SignedOut)
         }
-        Some(local) if local.signed_out => return Ok(()),
+        Some(local) if local.signed_out => return Ok(false),
         // "Back online" is never stood in for: nothing failed.
         Some(local) if local.back => (&catalog.back_online, false, NoticeKind::BackOnline),
         Some(local) if local.speech && owed && local.service => (
@@ -810,7 +824,7 @@ pub(super) fn select_failure_notice_in(
         Some(local) if local.speech && owed => {
             (&catalog.offline, true, NoticeKind::ProviderUnavailable)
         }
-        Some(_) => return Ok(()),
+        Some(_) => return Ok(false),
     };
     // With the outage's line again, the service's outage says the down
     // line and an English lamp's lost turn its `turn_lost`, both from the
@@ -847,7 +861,8 @@ pub(super) fn select_failure_notice_in(
         "owner":current.owner,"turn":current.owner.turn(),"notice":current.notice.evidence(),
         "fallback_for":stood_in_for,
         "provider_outcome":current.cloud.outcome,"output_authority_granted":false}),
-    )
+    )?;
+    Ok(false)
 }
 
 #[cfg(test)]

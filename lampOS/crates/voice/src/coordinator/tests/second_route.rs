@@ -8768,6 +8768,53 @@ fn with_simple_call_offline_a_called_line_gets_the_outage_line_and_it_opens_no_w
     );
 }
 
+/// #9697 c7650013577 row 12, the PM's rule that a held line gets no reply of
+/// any kind: a line whose speech to text fails is failed by the route
+/// (`TurnFailed`) before the one rule ever judges it, and the coordinator
+/// said its `turn_lost` line for it. With the simple call, a line with no
+/// call (no name, no tap, nothing of the lamp's within 20 s) gets no line:
+/// nobody spoke to the lamp. A called one, and any line without it, says
+/// `turn_lost` as before.
+#[test]
+fn with_simple_call_a_failed_line_with_no_call_says_no_turn_lost() {
+    let _one = super::pilot_faults::one_session();
+    let failed = |simple_call: bool, named: u32| {
+        TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
+        TEST_NAMED_LINES.with(|lines| lines.set(named));
+        let run = run(Script {
+            second: false,
+            only: true,
+            notices: true,
+            second_fails: Some(Fault::Transport),
+            speech_from: 3_000,
+            mute_at_frame: Some(4_500),
+            limit: Duration::from_secs(60),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SIMPLE_CALL.with(|on| on.set(false));
+        TEST_NAMED_LINES.with(|lines| lines.set(0));
+        let selected = run.events("failure_notice_selected").len();
+        let failed = run.events("provider_turn_failed").len();
+        (selected, failed, run.summary())
+    };
+    let (selected, failed_turns, summary) = failed(false, 0);
+    assert_eq!(failed_turns, 1, "the route fails the line: {summary}");
+    assert_eq!(selected, 1, "without the simple call, turn_lost: {summary}");
+    let (selected, failed_turns, summary) = failed(true, 0);
+    assert_eq!(failed_turns, 1, "the route fails the line: {summary}");
+    assert_eq!(
+        selected, 0,
+        "a failed line with no call, held by the simple call, says nothing: {summary}"
+    );
+    // The lamp's name heard at its start: a call, so its loss is told.
+    let (selected, failed_turns, summary) = failed(true, 1);
+    assert_eq!(failed_turns, 1, "the route fails the line: {summary}");
+    assert_eq!(
+        selected, 1,
+        "a called line that fails says turn_lost: {summary}"
+    );
+}
+
 /// `LAMP_SIGNED_OUT=on`, signed out after the first line was answered: the lamp
 /// says the line once with nothing asked, lines heard within its bound get the
 /// breath alone, and no turn is sent after the first.

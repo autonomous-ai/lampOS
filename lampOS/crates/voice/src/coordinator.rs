@@ -7499,6 +7499,8 @@ fn conversation_with_gate_inner(
     // online", "signed out") is no answer, so it opens no 20 s window for
     // the room's next remark, or one remark's line would carry the next.
     let mut last_answer_spoke_us: Option<u64> = None;
+    // The last held line told it gets no `turn_lost`, so it is told once.
+    let mut held_lost_told: Option<u64> = None;
     // When a hand or the head last stopped the lamp's speech: a short sound
     // just after is the tap's own, not an answer (#829, 16:33).
     let mut stopped_at_us: Option<u64> = None;
@@ -12711,6 +12713,14 @@ fn conversation_with_gate_inner(
                         person_line = Some((request, at_us));
                         let opened = control_turns.admitted(request, at_us);
                         quiet_line.began(request, at_us, opened);
+                        #[cfg(test)]
+                        if TEST_NAMED_LINES.with(|named| {
+                            let left = named.get();
+                            named.set(left.saturating_sub(1));
+                            left > 0
+                        }) {
+                            name_began_us = name_began_us.max(Some(at_us));
+                        }
                         if opened {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
@@ -13689,7 +13699,34 @@ fn conversation_with_gate_inner(
             outage.follow(reply, monotonic_us());
         }
         signed_out.note_delivery(reply, monotonic_us());
-        select_failure_notice_in(notices, reply, &speaker_pending, &mut outage, trace)?;
+        // A line the one rule held: no sign shown, nothing of the lamp's
+        // played (#9697 c7650013577 row 12).
+        let held_line = simple_call
+            && reply.as_ref().is_some_and(|current| {
+                current.local_only.is_none()
+                    && !current.had_audio
+                    && !quiet_line.shown(current.owner.turn())
+            });
+        if select_failure_notice_in(
+            notices,
+            reply,
+            &speaker_pending,
+            &mut outage,
+            held_line,
+            trace,
+        )? && let Some(current) = reply.as_ref()
+            && held_lost_told != Some(current.owner.turn())
+        {
+            held_lost_told = Some(current.owner.turn());
+            eprintln!(
+                "lamp-voice: request {}: failed, a line with no call gets no turn_lost (LAMP_SIMPLE_CALL)",
+                current.owner.turn()
+            );
+            record(
+                trace,
+                json!({"kind":"held_line_no_turn_lost","turn":current.owner.turn(),"at_us":monotonic_us()}),
+            )?;
+        }
         if let Some((request, why)) = reply.as_ref().and_then(|current| {
             current
                 .requested_audio_invalidity(rig.provider.boot, snapshot, monotonic_us())
