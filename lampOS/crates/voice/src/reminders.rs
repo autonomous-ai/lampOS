@@ -379,7 +379,11 @@ pub const TALK_PAUSE_WAIT_US: u64 = 3 * 60_000_000;
 /// A late reminder's wait for a pause in the talk (29e7, 2 Nov: the four
 /// came between the person's own lines, as the microphones opened): it may
 /// begin once nobody has said a line for [`TALK_PAUSE_US`], or once it has
-/// waited [`TALK_PAUSE_WAIT_US`]. One on time does not wait.
+/// waited [`TALK_PAUSE_WAIT_US`]. A repeat ([`Offer::again`]: a line cut an
+/// attempt after some of its audio) waits the same way, on time or not, so
+/// it does not come back into the talk that cut it (Jade, 12 Dec, #9784:
+/// scene D's water timer, cut by the room's talk, came back at the next 1 s
+/// quiet and was cut again). A first ring on time does not wait.
 #[derive(Default)]
 pub(crate) struct TalkPause {
     /// The attempt waiting, and since when.
@@ -392,7 +396,7 @@ impl TalkPause {
         said_at_us: Option<u64>,
         now_us: u64,
     ) -> bool {
-        if !offer.late_line() {
+        if !offer.late_line() && !offer.again {
             return true;
         }
         let talking = said_at_us.is_some_and(|at| now_us.saturating_sub(at) < TALK_PAUSE_US);
@@ -404,7 +408,12 @@ impl TalkPause {
             Some((token, since)) if *token == offer.token => *since,
             _ => {
                 eprintln!(
-                    "lamp-voice: a late reminder waits for a pause in the talk, {} s at most",
+                    "lamp-voice: a {} waits for a pause in the talk, {} s at most",
+                    if offer.late_line() {
+                        "late reminder"
+                    } else {
+                        "reminder's repeat after a line cut it"
+                    },
                     TALK_PAUSE_WAIT_US / 1_000_000
                 );
                 self.since = Some((offer.token.clone(), now_us));
