@@ -1680,7 +1680,8 @@ order is kept. A written turn is the same from the chat on.
     when the next chat comes after that warm's GET has ended: a person going
     on after an early chat was started, whose final chat comes seconds later.
     It doesn't help an early chat dropped at the final words (a misfit),
-    whose final chat is posted about 70 ms after the drop, in the same step:
+    whose final chat is posted about 70 ms after the drop, in the same step
+    (Builder 2's stage table, #10327 c7641090829):
     on HTTP/1 that chat opens its own connection beside the warm's (Builder 2
     and the Reviewer-lead on #10339). The journal tells the two apart: the
     `opened ahead … after an answer dropped before its end` line's time
@@ -1691,8 +1692,10 @@ order is kept. A written turn is the same from the chat on.
     waits for it up to 40 ms** (`chat::AFTER_DONE_HANDOFF`, as #9834 did),
     and only then: a tool round right after round 1's `Done` takes round 1's
     connection. The journal says `chat: waited W ms for the last answer's
-    end: ended, its connection back` or `…: not yet, the chat goes on without
-    it`; the wait comes before the request's own clock starts.
+    end:` then `ended, its connection back`, `ended, its connection not kept`
+    (the read failed, passed its bound, or the response said `connection:
+    close`) or `not yet, the chat goes on without it`; the wait comes before
+    the request's own clock starts.
 - **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
   connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the
