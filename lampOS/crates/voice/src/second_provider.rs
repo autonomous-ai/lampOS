@@ -11748,9 +11748,9 @@ impl Engine {
     ) -> bool {
         // Its end on this process's clock, from how long ago it ended by the
         // engine's: still going, now.
-        let ended_us = monotonic_us().saturating_sub(
-            since_end.map_or(0, |since| u64::try_from(since.as_micros()).unwrap_or(u64::MAX)),
-        );
+        let ended_us = monotonic_us().saturating_sub(since_end.map_or(0, |since| {
+            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
+        }));
         let let_out = self.shared.kept_line_let_out(
             kept.request,
             (kept.said_from, ended_us.max(kept.said_from)),
