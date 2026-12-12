@@ -477,8 +477,9 @@ lamp-setup reset-now`). That unit, in this order:
    `/run/lampos-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/lampos-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md), `/run/lampos-eyes-frames` (the frame
-   link's socket for lamp-seen) and `/run/lampos-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records' and
+   link's socket for lamp-seen), `/run/lampos-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md),
+   `/run/lampos-setup-wpa` (lamp-setup's own sockets to wpa_supplicant), and the voice's, the records' and
    lamp-seen's own folders (`RuntimeDirectoryPreserve=yes`: the thread's
    set-aside words, the room, the frame link's boots).
    Every other part's `RuntimeDirectory=` goes as its unit stops. If they
@@ -1050,8 +1051,11 @@ connection starting `lamp-setup-wifi@.service` as root, with the names'
 helper's sandbox (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`)
 less what the radio needs: the network (the broker's check), netlink, and
 writes to `/etc` (the Wi-Fi file and V1's `device-sta-mode`, which edits
-`/etc/dhcpcd.conf`), `/run` and the real `/tmp` (`wpa_cli`'s reply socket, so
-no `PrivateTmp`). The names' helper has `PrivateNetwork=yes` and could not.
+`/etc/dhcpcd.conf`) and `/run`, with a private `/tmp`: lamp-setup asks
+wpa_supplicant over its control socket from a socket of its own in
+`/run/lampos-setup-wpa` (root's, 0700; `wifi::client_socket`), never with
+`wpa_cli` and never in the shared `/tmp`, and a name already taken there is
+refused, not removed. The names' helper has `PrivateNetwork=yes` and could not.
 **Only `lamp-cloud` may ask, and so confirm:** a peer outside
 `lamp-cloud.service`'s cgroup is refused before its line is read, as for the
 change helper above. A change is kept only when its broker is reached on the

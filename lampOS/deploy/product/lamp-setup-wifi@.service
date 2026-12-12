@@ -37,12 +37,12 @@ ProtectSystem=strict
 # /etc: wpa_supplicant-wlan0.conf, its .lamp-setup and .lamp-previous beside it in
 # /etc/wpa_supplicant, and V1's device-sta-mode, which edits /etc/dhcpcd.conf with `sed -i`
 # (a file made beside it in /etc) under `set -e`. /run: the say socket, wpa_supplicant's control
-# socket, systemctl. /tmp: wpa_cli's reply socket (wpa_ctrl's client folder), which
-# wpa_supplicant must reach, so the real /tmp.
-ReadWritePaths=/etc /run /tmp
+# socket and lamp-setup's own client socket to it (/run/lampos-setup-wpa, root's, 0700), systemctl.
+ReadWritePaths=/etc /run
 ProtectHome=yes
-# Not PrivateTmp: wpa_supplicant could not answer wpa_cli's socket in a private /tmp.
-PrivateTmp=no
+# lamp-setup asks wpa_supplicant from its own folder in /run, not with wpa_cli, so nothing here needs the
+# shared /tmp (neither of V1's radio scripts runs wpa_cli).
+PrivateTmp=yes
 # The network for the broker's check and ping (AF_INET, AF_INET6); netlink for ip and iw;
-# AF_UNIX for wpa_cli, systemctl, journalctl and the say socket. Not PrivateNetwork.
+# AF_UNIX for wpa_supplicant's control socket, systemctl, journalctl and the say socket. Not PrivateNetwork.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

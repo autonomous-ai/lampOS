@@ -1419,15 +1419,16 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// bus's latest messages, which can say a person's name or words, the app's
 /// photos for the eyes, the app's attachments for the voice, the eyes'
 /// sitting kept across a restart, the frame link's folder for lamp-seen, the
-/// folder of `camera/image`'s frame (a picture of the room), and
-/// the apps' socket folder, whose old socket a reset must not leave) and each
+/// folder of `camera/image`'s frame (a picture of the room),
+/// the apps' socket folder, whose old socket a reset must not leave, and
+/// lamp-setup's own wpa_supplicant client folder) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
 /// set-aside words and the room, the records', and lamp-seen's, with the
 /// frame link's boots). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 10] = [
+pub const VOLATILE: [&str; 11] = [
     "/run/lampos-bus",
     "/run/lampos-apps",
     "/run/lampos-photos",
@@ -1438,6 +1439,7 @@ pub const VOLATILE: [&str; 10] = [
     "/run/lampos-seen",
     "/run/lampos-voice",
     "/run/lamp-records",
+    "/run/lampos-setup-wpa",
 ];
 
 pub struct System;
