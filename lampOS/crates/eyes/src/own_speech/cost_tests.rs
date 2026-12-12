@@ -716,40 +716,59 @@ impl Probability for Probe {
     fn reset(&mut self) {}
 }
 
-/// On the detector's thread the spans' lock is taken for each change alone:
-/// the model runs with it free, a burst's windows too, so a look never
-/// waits for one.
+/// On the detector's thread, with either saver on, the spans' lock is taken
+/// for each change alone: the model runs with it free, a burst's windows
+/// too, so a look never waits for one. With both off the lock is held
+/// across the model's call, as before the savers: that route is unchanged.
 #[test]
-fn the_model_runs_with_the_spans_lock_free() {
-    let shared = Shared::default();
-    let probe = Probe {
-        shared: shared.clone(),
-        free: Vec::new(),
-    };
-    let mut feed = Feed::with_cost(
-        probe,
-        Cost {
-            gate: false,
-            burst: 4,
-        },
-    );
-    let mut mfcc = None;
-    let now_us = 50_000_000;
-    let pcm = [10_000i16; 320];
-    for k in 0..100u64 {
-        let block = Block {
-            restarted: false,
-            gap: false,
-            stamp_us: now_us - 2_000_000 + (k + 1) * 20_000,
-            sound: Some((k, &pcm)),
+fn the_model_runs_with_the_spans_lock_free_only_with_a_saver_on() {
+    for (cost, free) in [
+        (Cost::default(), false),
+        (
+            Cost {
+                gate: true,
+                burst: 1,
+            },
+            true,
+        ),
+        (
+            Cost {
+                gate: false,
+                burst: 4,
+            },
+            true,
+        ),
+    ] {
+        let shared = Shared::default();
+        let probe = Probe {
+            shared: shared.clone(),
+            free: Vec::new(),
         };
-        assert_eq!(
-            take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
-            Took::Read
+        let mut feed = Feed::with_cost(probe, cost);
+        let mut mfcc = None;
+        let now_us = 50_000_000;
+        let pcm = [10_000i16; 320];
+        for k in 0..100u64 {
+            let block = Block {
+                restarted: false,
+                gap: false,
+                stamp_us: now_us - 2_000_000 + (k + 1) * 20_000,
+                sound: Some((k, &pcm)),
+            };
+            assert_eq!(
+                take(&mut feed, &mut mfcc, &shared, &block, now_us, || false),
+                Took::Read,
+                "{cost:?}"
+            );
+        }
+        // 62 whole windows came; in bursts of 4 the last two still wait.
+        let read = if cost.burst == 4 { 60 } else { 62 };
+        assert_eq!(feed.model.free.len(), read, "{cost:?}");
+        assert!(
+            feed.model.free.iter().all(|got| *got == free),
+            "{cost:?}: the lock free at the model's call {free}"
         );
+        // And the spans were made all the same.
+        assert!(shared.with(|spans| spans.opened).unwrap() >= 1, "{cost:?}");
     }
-    assert_eq!(feed.model.free.len(), 60);
-    assert!(feed.model.free.iter().all(|free| *free));
-    // And the spans were made all the same.
-    assert!(shared.with(|spans| spans.opened).unwrap() >= 1);
 }

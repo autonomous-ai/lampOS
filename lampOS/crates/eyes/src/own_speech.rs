@@ -79,9 +79,10 @@
 //!   and are read back to back, each timed as one at a time, the same
 //!   probabilities a little later (the first of 4 up to 96 ms of sound,
 //!   100 ms in 20 ms blocks; at most 6, [`BURST_MOST`]): a span opens that
-//!   much later and the line lasts up to that much longer into a pause. The
-//!   spans' lock is taken for each push alone ([`SpansAt`]), never across
-//!   a model call. Off, the detector reads every window as it comes, as
+//!   much later and the line lasts up to that much longer into a pause.
+//!   With either saver on, the spans' lock is taken for each push alone
+//!   ([`SpansAt`]), never across a model call. Both off, the detector reads
+//!   every window as it comes under the lock held for the whole block, as
 //!   before.
 //!
 //! Off unless `LAMP_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
@@ -184,7 +185,13 @@ pub const BURST_WINDOWS: usize = 4;
 /// later. In steady talk the newest window read is then at most 188 ms
 /// behind the newest block, inside [`GAP_US`], so a look at that block's
 /// own time still reads the line; with 7 it could fall 220 ms behind and
-/// looks mid-talk would read none.
+/// looks mid-talk would read none. 6 is only the cap: 4 ([`BURST_WINDOWS`],
+/// `on`) is the setting the lamp check measures. The 12 ms margin assumes
+/// no audio jitter and a look at its block's own time (the host test); on
+/// the lamp a look, made a frame's latency after its frame, asks about the
+/// frame's capture time, and the newest block may then be up to 20 ms old,
+/// so there the margin is the frame's latency less 8 ms less the audio's
+/// jitter.
 pub const BURST_MOST: usize = 6;
 
 /// Whether the switch is on: `on` exactly.
@@ -1221,8 +1228,10 @@ enum Took {
 /// stamp, unclamped (as the stand-in timed it); otherwise its framing and
 /// timing are let go ([`Filler::close`]). Then the detector's own read as
 /// before: `held` asked only of a block of its sound, its time the stamp no
-/// later than `now_us`, the spans' lock taken for each change alone
-/// ([`SpansAt`]), so the looks never wait for the model; spans that cannot
+/// later than `now_us`. With both savers off ([`Cost::is_off`]) the spans'
+/// lock is held across the whole block, the model's call too, exactly as
+/// before them; with either on it is taken for each change alone
+/// ([`SpansAt`]), so the looks never wait for the model. Spans that cannot
 /// be had (a poisoned lock) leave the block unread, as held.
 ///
 /// [`Filler::close`]: crate::asd::mfcc::Filler::close
@@ -1250,6 +1259,24 @@ fn take<P: Probability>(
     };
     let resting = held();
     let at_us = block.stamp_us.min(now_us);
+    if feed.cost().is_off() {
+        let read = spans.with(|spans| {
+            feed.take(
+                pcm,
+                sequence,
+                at_us,
+                block.gap,
+                block.restarted,
+                resting,
+                spans,
+            )
+        });
+        return if read == Some(true) {
+            Took::Read
+        } else {
+            Took::Held
+        };
+    }
     if spans.0.is_poisoned() {
         return Took::Held;
     }
@@ -1386,7 +1413,12 @@ pub fn start(model: &Path, voice_line: bool, cost: Cost) -> Result<Shared> {
                     }
                 }
                 let now_us = lamp_ipc::monotonic_us();
-                feed.quiet_since(last_block_us, now_us, &mut &spans);
+                // Both savers off, under the lock as before them ([`take`]).
+                if feed.cost().is_off() {
+                    spans.with(|spans| feed.quiet_since(last_block_us, now_us, spans));
+                } else {
+                    feed.quiet_since(last_block_us, now_us, &mut &spans);
+                }
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);
