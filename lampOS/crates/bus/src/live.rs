@@ -16,9 +16,7 @@
 //! back.
 use crate::{FILE_MODE, name};
 use std::{
-    fs,
-    io::{self, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    fs, io,
     path::{Path, PathBuf},
     process,
     time::{Duration, SystemTime},
@@ -77,41 +75,20 @@ fn parts(file: &str) -> Option<(&str, u32, &str)> {
 /// Give the entry at `path` the time it is now, creating it if it is not
 /// there: a publisher that was taken for dead finds its entry removed, and
 /// this puts it back. Fails with `NotFound` when `pubs/` itself is missing.
-pub(crate) fn touch(path: &Path) -> io::Result<()> {
-    let file = match fs::OpenOptions::new().write(true).open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let file = fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .mode(FILE_MODE)
-                .open(path)?;
-            // The mode asked for, whatever the process's umask took from it.
-            file.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
-            file
-        }
-        Err(error) => return Err(error),
-    };
-    file.set_modified(SystemTime::now())
+/// Only a regular file is touched, never through a link, its folder reached
+/// through its handle below the bus `root` (`files`).
+pub(crate) fn touch(root: &Path, path: &Path) -> io::Result<()> {
+    crate::files::touch(root, path, FILE_MODE)
 }
 
 /// Write `said` beside the entry at `path` and put it in place: a reader
 /// sees the entry before or this one, never part of either, and its time is
 /// now. Fails with `NotFound` when `pubs/` itself is missing.
-pub(crate) fn write(path: &Path, beside: &Path, said: &[u8]) -> io::Result<()> {
-    let written = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(FILE_MODE)
-        .open(beside)
-        .and_then(|mut file| {
-            file.write_all(said)?;
-            // The mode asked for, whatever the process's umask took from it.
-            file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
-        })
-        .and_then(|()| fs::rename(beside, path));
+/// The file beside is made new each time, its folder reached through its
+/// handle below the bus `root` (`files`).
+pub(crate) fn write(root: &Path, path: &Path, beside: &Path, said: &[u8]) -> io::Result<()> {
+    let written = crate::files::write_new(root, beside, said, FILE_MODE)
+        .and_then(|()| crate::files::rename(root, beside, path));
     if written.is_err() {
         let _ = fs::remove_file(beside);
     }
@@ -129,7 +106,12 @@ pub(crate) fn drops(pubs: &Path, lease: Duration) -> io::Result<Vec<Drops>> {
             publisher.name, publisher.pid, publisher.boot
         ));
         // An entry that went since it was listed says nothing.
-        let Ok(said) = fs::read_to_string(&file) else {
+        // Only a regular file, never through a link, never waited on.
+        let Some(said) = crate::files::read_regular(&file, 64 * 1024)
+            .ok()
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+        else {
             continue;
         };
         for line in said.lines() {

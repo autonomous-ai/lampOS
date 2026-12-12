@@ -1,6 +1,7 @@
 //! Cadence boundaries still perform real filesystem work and socket delivery.
 use super::*;
 use crate::{Kind, Subscriber};
+use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex, atomic::AtomicUsize};
 
 struct Root(PathBuf);
