@@ -1558,8 +1558,8 @@ pub static REFUSED_FORGET_TALK_DROPS: AtomicU64 = AtomicU64::new(0);
 /// so what was said before it is never told to a later turn. `why`: the
 /// refusal, for the journal.
 /// Whether a refused `forget` or `forget_everything` drops the talk: one
-/// they `asked` for (their words on this line, or their own turn just
-/// before), with [`FORGET_DROPS_TALK_ENVIRONMENT`].
+/// they `asked` for (their words on this line), with
+/// [`FORGET_DROPS_TALK_ENVIRONMENT`].
 pub(crate) fn refused_forget_drops(name: &str, asked: bool) -> bool {
     matches!(
         name,
@@ -21945,6 +21945,8 @@ fn take_held_forget(
             "lamp-voice second: request {request}: dropped a held forget ({}, held in request {}): their face was not seen saying the yes (LAMP_PERSON_SCOPE_ONE_FACE)",
             held.call.name, held.request
         );
+        // Their forget, asked for when it was held: its talk goes (#10166).
+        refused_forget_waits(&held.call.name);
         return Taken::Unseen(held.call.name);
     } else if shared.forget_sight.is_some()
         && !sight.is_some_and(|(seen, speakers, known)| {
@@ -21956,6 +21958,8 @@ fn take_held_forget(
             "lamp-voice second: request {request}: dropped a held forget ({}, held in request {}): their face was not seen saying the yes",
             held.call.name, held.request
         );
+        // Their forget, asked for when it was held: its talk goes (#10166).
+        refused_forget_waits(&held.call.name);
         return Taken::Unseen(held.call.name);
     } else {
         None
@@ -24307,6 +24311,12 @@ async fn answer(
     memory_write_owner: Option<WriteOwner>,
 ) {
     let (request, scope) = context;
+    // A refused forget's drop an earlier turn's early end left waiting
+    // (a newer line cut it, a stale lease, a failed turn): taken before
+    // this request's chat is told the thread (#10166).
+    if take_refused_forget_wait() {
+        drop_refused_forget_talk("before the memory");
+    }
     let heard = asked == Asker::Spoken;
     // The look's force reads a person's line only (`LAMP_LOOK_ASKED_FORCED`).
     if let Some(spoken) = &shared.look_spoken {
@@ -28980,7 +28990,6 @@ async fn answer(
             // (`LAMP_MEMORY_FORGET_DROPS_TALK`, #10166): the thread goes
             // once every call of the round is answered, never before, so no
             // call of it loses the line it was heard in.
-            let mut refused_forget_drops_talk = false;
             // Their yes to the one-face forget held, as the model judged
             // it: its `forget` naming nothing else runs the held call
             // exactly, by its kept id and words, never the raw call; one
@@ -29242,8 +29251,9 @@ async fn answer(
                         "lamp-voice second: request {request} chat round {round}: {} not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)",
                         call.name
                     );
-                    refused_forget_drops_talk |=
-                        refused_forget_drops(&call.name, forget_may_run || asked_just_before);
+                    if refused_forget_drops(&call.name, forget_may_run) {
+                        REFUSED_FORGET_WAITS.store(true, Ordering::Release);
+                    }
                     messages.push(Message::tool(
                         call.id.clone(),
                         serde_json::json!({ "error": ONE_FACE_FORGET }).to_string(),
@@ -30176,7 +30186,7 @@ async fn answer(
             // A refused forget they asked for: what was said before it is
             // never told to a later turn (#10166). The reply this turn still
             // gives is recorded after, so the thread keeps it.
-            if take_refused_forget_wait() || refused_forget_drops_talk {
+            if take_refused_forget_wait() {
                 drop_refused_forget_talk("before the memory");
             }
             // An app took the line in this round: every call the loop came
