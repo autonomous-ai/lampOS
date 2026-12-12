@@ -505,6 +505,14 @@ impl Chat {
             "thinking".into(),
             json!({"type": if thinking { "enabled" } else { "disabled" }}),
         );
+        // #9695 temp03 (12 Dec): the lamp's replies, thinking off, at 0.3
+        // rather than DeepSeek's default 1.0. On 68 questions whose replies
+        // had flipped between good and not, three samples each, 37 were good
+        // in all three at 0.3 against 30 at the default (paired 12 to 5), and
+        // no kind did worse. Thinking (the probe) keeps its own default.
+        if !thinking {
+            chat.extra.insert("temperature".into(), json!(0.3));
+        }
         chat.sees = !crate::second_config::DEEPSEEK_TEXT_ONLY.contains(&model);
         // The answer's last chunk says how much of the prompt its cache held
         // (`prompt_cache_hit_tokens`, #1712, the first builder at 18:56).
@@ -2275,9 +2283,11 @@ data: [DONE]
         assert_eq!(body["model"], "deepseek-flash");
         assert_eq!(body["thinking"], json!({"type": "disabled"}));
         assert_eq!(body["stream_options"], json!({"include_usage": true}));
+        assert_eq!(body["temperature"], json!(0.3));
         assert!(off.sees());
         let on = Chat::deepseek("deepseek-v4-pro", "ds-key", Arc::new(Vec::new), true).unwrap();
         assert_eq!(on.body(&[])["thinking"], json!({"type": "enabled"}));
+        assert_eq!(on.body(&[]).get("temperature"), None);
         assert!(!on.sees());
     }
 
