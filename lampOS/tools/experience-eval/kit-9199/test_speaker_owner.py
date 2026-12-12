@@ -1,5 +1,6 @@
 """Synthetic players; native launchd is opt-in and never performs audio actions."""
 import io
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -235,9 +236,14 @@ except Exception:
             current.update(phase='active', owner_group=os.getpgrp())
             owner.save(self.root/'state.json', current)
         p = self.launch(active=False)
-        self.assertEqual(p.wait(timeout=5), 9)
+        self.assertEqual(p.wait(timeout=5), 0)
+        self.assertEqual(self.current()['phase'], 'incomplete')
         self.assertFalse((self.root / 'fixture-player-pid').exists())
         self.assertTrue(owner.group_exists(os.getpgrp()))
+        with patch.object(owner.subprocess, 'run') as command:
+            with self.assertRaises(owner.Incomplete):
+                owner.unload(self.root, self.generation)
+            command.assert_not_called()
 
     def test_unload_requires_closed_receipt_and_names_only_its_job(self):
         with patch.object(owner.subprocess, 'run') as command:
@@ -247,10 +253,13 @@ except Exception:
         p = self.launch()
         owner.close(self.root, self.generation)
         self.assertEqual(p.wait(timeout=5), 0)
-        with patch.object(owner.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as command:
+        with patch.object(owner.subprocess, 'run', side_effect=[subprocess.CompletedProcess([], 0),
+                subprocess.CompletedProcess([], 113)]) as command:
             owner.unload(self.root, self.generation)
-            self.assertEqual(command.call_args.args[0], ['launchctl', 'bootout',
-                f'user/{os.geteuid()}/ai.lampos.eval.speaker.{self.generation}'])
+            target = f'user/{os.geteuid()}/ai.lampos.eval.speaker.{self.generation}'
+            self.assertEqual(command.call_args_list[0].args[0], ['launchctl', 'bootout', target])
+            self.assertEqual(command.call_args_list[1].args[0], ['launchctl', 'print', target])
+            self.assertTrue(self.current()['job_unloaded'])
 
     def test_incomplete_pcm_and_caps_refused_before_queue(self):
         p = self.launch()
@@ -340,6 +349,111 @@ except Exception:
         self.assertEqual(self.current()['phase'], 'closed')
         self.assertEqual(self.current()['reason'], 'lease_expired')
         self.assertEqual(owner.read(self.root/'replies'/(key+'.json'))['status'], 'closed')
+
+    def test_changed_bundle_startup_has_terminal_receipt_and_successful_exit(self):
+        frozen = self.root/'code/speaker_device.py'
+        frozen.chmod(0o600)
+        frozen.write_text('changed fixture')
+        p = self.launch(active=False)
+        self.assertEqual(p.wait(timeout=5), 0)
+        self.assertEqual(self.current()['phase'], 'incomplete')
+        self.assertEqual(self.current()['reason'], 'startup_incomplete')
+        self.assertFalse((self.root/'fixture-player-pid').exists())
+        with patch.object(owner.subprocess, 'run', side_effect=[subprocess.CompletedProcess([], 0),
+                subprocess.CompletedProcess([], 113)]):
+            owner.unload(self.root, self.generation)
+        self.assertTrue(self.current()['job_unloaded'])
+
+    def test_start_removes_exact_job_even_with_unread_state(self):
+        (self.root/'state.json').write_text('invalid')
+        codes = [0, 0, 113]  # bootstrap, bootout, then exact service absent
+        with patch.object(owner, 'prepare', return_value=self.generation), \
+                patch.object(owner.subprocess, 'run', side_effect=[
+                    subprocess.CompletedProcess([], code) for code in codes]) as command:
+            with self.assertRaises(Exception):
+                owner.start(self.root, 18000)
+        self.assertEqual([c.args[0][1] for c in command.call_args_list], ['bootstrap','bootout','print'])
+        self.assertTrue(owner.read(self.root/'startup-failure.json')['job_unloaded'])
+
+    def test_start_retains_unknown_job_removal_in_failure_receipt(self):
+        with patch.object(owner, 'prepare', return_value=self.generation), \
+                patch.object(owner.subprocess, 'run', side_effect=[
+                    subprocess.CompletedProcess([], 5), subprocess.CompletedProcess([], 5)]), \
+                self.assertRaises(owner.Incomplete):
+            owner.start(self.root, 18000)
+        self.assertEqual(self.current()['phase'], 'incomplete')
+        self.assertFalse(self.current()['job_unloaded'])
+        self.assertFalse(owner.read(self.root/'startup-failure.json')['job_unloaded'])
+
+    def test_stop_job_keeps_unknown_results_incomplete(self):
+        for codes in ([5], [0, 0], [0, 1]):
+            with self.subTest(codes=codes), patch.object(owner.subprocess, 'run', side_effect=[
+                    subprocess.CompletedProcess([], code) for code in codes]), self.assertRaises(owner.Incomplete):
+                owner.stop_job(self.generation)
+        with patch.object(owner.subprocess, 'run', side_effect=[subprocess.CompletedProcess([], 3),
+                subprocess.CompletedProcess([], 113)]):
+            owner.stop_job(self.generation)
+
+    def test_renewal_checks_lease_after_lock_wait(self):
+        tick = [1000.0]
+        with owner.locked(self.root):
+            _, current = owner.state(self.root, self.generation)
+            current.update(phase='active', sample=401.0)
+            owner.save(self.root/'state.json', current)
+        @contextmanager
+        def delayed_lock(root):
+            tick[0] += 2
+            yield
+        with patch.object(owner, 'clock', side_effect=lambda: tick[0]), \
+                patch.object(owner, 'locked', delayed_lock), self.assertRaises(owner.Incomplete):
+            owner.renew(self.root, self.generation, 1000.0)
+        self.assertEqual(self.current()['sample'], 401.0)
+
+    def test_renewal_waits_for_snapshot_lock_longer_than_five_seconds(self):
+        with owner.locked(self.root):
+            _, current = owner.state(self.root, self.generation)
+            current['phase'] = 'active'
+            owner.save(self.root/'state.json', current)
+        program = ('import fcntl,pathlib,sys,time; root=pathlib.Path(sys.argv[1]); '
+                   'lock=(root/"lock").open("a"); fcntl.flock(lock,fcntl.LOCK_EX); '
+                   '(root/"fixture-lock-held").touch(); time.sleep(5.5)')
+        p = subprocess.Popen([sys.executable, '-c', program, str(self.root)], start_new_session=True)
+        self.processes.append(p)
+        self.wait_for(lambda: (self.root/'fixture-lock-held').exists())
+        sample = owner.clock()
+        owner.renew(self.root, self.generation, sample)
+        elapsed = owner.clock() - sample
+        print(f'renewal including synthetic 5.5-second lock: {elapsed:.3f}s', flush=True)
+        self.assertLess(elapsed, 12)
+        self.assertEqual(p.wait(timeout=3), 0)
+        self.assertEqual(self.current()['sample'], sample)
+
+    @unittest.skipUnless(os.environ.get('LAMP_TEST_NATIVE_LAUNCHD') == '1' and sys.platform == 'darwin',
+                         'explicit native launchd test; synthetic backend only')
+    def test_native_failed_start_unloads_job_with_terminal_receipt(self):
+        value = plistlib.loads((self.root/'owner.plist').read_bytes())
+        value['ProgramArguments'] = [sys.executable, str(self.worker), str(HERE), str(self.root),
+                                    self.generation, str(self.settings), '30']
+        with (self.root/'owner.plist').open('wb') as stream:
+            plistlib.dump(value, stream)
+        frozen = self.root/'code/speaker_device.py'
+        frozen.chmod(0o600)
+        frozen.write_text('changed fixture')
+        target = f'user/{os.geteuid()}/' + value['Label']
+        try:
+            began = time.monotonic()
+            with patch.object(owner, 'prepare', return_value=self.generation), self.assertRaises(owner.Incomplete):
+                owner.start(self.root, 18000)
+            print(f'failed native startup through absent job: {time.monotonic() - began:.3f}s', flush=True)
+            self.assertEqual(self.current()['phase'], 'incomplete')
+            self.assertTrue(self.current()['job_unloaded'])
+            self.assertTrue(owner.read(self.root/'startup-failure.json')['job_unloaded'])
+            absent = subprocess.run(['launchctl','print',target], capture_output=True, timeout=5)
+            self.assertEqual(absent.returncode, 113)
+            self.assertFalse((self.root/'fixture-player-pid').exists())
+        finally:
+            # Test cleanup remains exact even if a regression fails an assertion.
+            owner.stop_job(self.generation)
 
     def test_wrong_generation_and_tampered_clip_are_incomplete(self):
         p = self.launch('30')

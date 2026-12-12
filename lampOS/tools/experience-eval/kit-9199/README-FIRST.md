@@ -67,8 +67,20 @@ only after the job reports active. The job owns its process group and every
 `KeepAlive.SuccessfulExit=false` restarts an unsuccessful owner. A restart closes
 the generation and reports queued requests closed. It does not replay them.
 A persisted old group is checked for existence but never signalled. An existing
-run directory is never adopted. Explicit `unload ROOT GENERATION` removes only
-that job, after a closed receipt with no active clip.
+run directory is never adopted. A startup validation failure writes an incomplete
+receipt when state is readable, then exits successfully so launchd leaves the job
+inactive. A competing owner keeps its existing state. The `start` failure path
+requests closure, boots out its exact generation's job even when state is unread,
+and verifies the service-not-found status. It retains `startup-failure.json` with
+`phase=incomplete` and `job_unloaded`; an unknown removal stays false and fails.
+This receipt establishes job removal, not restored audio state.
+
+Explicit `unload ROOT GENERATION` accepts either a closed receipt with no active
+clip, or an incomplete receipt whose stored process group is absent (or unset).
+It removes only that job and verifies its absence; a live stored group remains
+for inspection and is never signalled. Repeated removal accepts an already-absent
+job only after the same absence check. Unloading leaves the phase incomplete
+when it was incomplete.
 
 The owner accepts PCM16 mono/stereo WAV clips, 8–96 kHz, at most 30 seconds and
 12 MiB each; the run caps requests at 2,048 and stored clips at 1 GiB. Each clip
@@ -85,6 +97,12 @@ is still alive. Renewal cannot reopen a stale or closed generation. Native reads
 count against the lease before intake. The loop polls at 100 ms; snapshots run
 at most once per second, with each native identity probe isolated behind a
 three-second process timeout and the volume read bounded by 15 seconds.
+Caller lock waits allow 30 seconds: more than the 21-second snapshot bound plus
+the five-second player-stop wait during closure. Renewal samples remain fixed;
+the current lease age is checked again after acquiring the lock, so time spent
+waiting counts against its deadline. A synthetic 5.5-second lock hold exercises
+the caller path, with a 12-second completion target on this host. This is local
+fixture timing; the native audio-state path remains unmeasured.
 Scheduling delay, host sleep and storage stalls are not measured guarantees.
 
 `close ROOT GENERATION` requests closure; its immediate reply is not a completion
@@ -104,6 +122,9 @@ also checks mocked CoreAudio ABI/ownership and AppleScript compilation without
 execution. Opting in with `LAMP_TEST_NATIVE_LAUNCHD=1` exercises the same launchd
 supervision keys with a sleep-only backend: kill its owner, check the player is
 gone, observe restart/closure, then boot out its exact job and verify absence.
+A second native fixture changes a frozen file after preparation and verifies that
+`start` fails with an incomplete receipt and an absent job. Mocked failures cover
+unread state and unsuccessful or indeterminate job-removal results.
 No real CoreAudio probe, audio-setting command or playback runs in these tests.
 
 One baseline night run on a team lamp: scenes A-E on the installed build, nothing overridden (`--no-day-zone`, no

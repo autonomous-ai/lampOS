@@ -26,6 +26,9 @@ import wave
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 STALE = 600
+# Two native probes plus one volume read can hold the lock for up to 21 seconds.
+# Closing also waits up to five seconds for its owned player.
+LOCK_WAIT = 30
 MAX_CLIP_BYTES = 12 * 1024 * 1024
 MAX_REQUESTS = 2048
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
@@ -93,7 +96,7 @@ def locked(root):
     if root.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
         raise Incomplete()
     with (root / 'lock').open('a') as lock:
-        end = clock() + 5
+        end = clock() + LOCK_WAIT
         while True:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -205,10 +208,13 @@ def close(root, generation, reason='runner_end'):
 
 
 def renew(root, generation, sampled, now=None):
-    now = clock() if now is None else now
+    live_clock = now is None
+    now = clock() if live_clock else now
     if type(sampled) not in (int, float) or not math.isfinite(sampled) or sampled > now:
         raise Incomplete()
     with locked(root):
+        if live_clock:
+            now = clock()  # Lock contention counts against the lease too.
         config, current = state(root, generation)
         if current['phase'] != 'active' or not fresh(config, current, now):
             raise Incomplete()
@@ -293,29 +299,42 @@ def respond(root, key, status, **fields):
 
 def serve(root, generation, backend=None):
     backend = backend or Backend()
-    if os.getpgrp() != os.getpid():
-        raise Incomplete()  # The owner needs a process group of its own.
-    with (root / 'owner.lock').open('a') as owner_lock:
-        fcntl.flock(owner_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with locked(root):
-            config, current = state(root, generation)
-            for name, expected in config['hashes'].items():
-                if hashlib.sha256((root / 'code' / name).read_bytes()).hexdigest() != expected:
-                    raise Incomplete()
-            if current['phase'] == 'closed':
-                return
-            old_group = current.get('owner_group')
-            if old_group and old_group != os.getpgrp() and group_exists(old_group):
-                raise Incomplete()  # Never signal a persisted PID/group that could have been reused.
-            if current['phase'] != 'prepared':
-                current.update(phase='closing', reason='owner_restart')
-            elif (not fresh(config, current, clock()) or backend.snapshot() != config['original'] or
-                  not fresh(config, current, clock())):
-                current.update(phase='closing', reason='startup_changed')
-            else:
-                current['phase'] = 'active'
-            current['owner_group'] = os.getpgrp()
-            save(root / 'state.json', current)
+    try:
+        owner_lock = (root / 'owner.lock').open('a')
+    except OSError:
+        return  # The startup caller records failure and removes its job.
+    with owner_lock:
+        try:
+            fcntl.flock(owner_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return  # Another owner holds this generation; leave its state alone.
+        try:
+            if os.getpgrp() != os.getpid():
+                raise Incomplete()
+            with locked(root):
+                config, current = state(root, generation)
+                for name, expected in config['hashes'].items():
+                    if hashlib.sha256((root / 'code' / name).read_bytes()).hexdigest() != expected:
+                        raise Incomplete()
+                if current['phase'] == 'closed':
+                    return
+                old_group = current.get('owner_group')
+                if old_group and old_group != os.getpgrp() and group_exists(old_group):
+                    raise Incomplete()  # Never signal a persisted PID/group that could have been reused.
+                if current['phase'] != 'prepared':
+                    current.update(phase='closing', reason='owner_restart')
+                elif (not fresh(config, current, clock()) or backend.snapshot() != config['original'] or
+                      not fresh(config, current, clock())):
+                    current.update(phase='closing', reason='startup_changed')
+                else:
+                    current['phase'] = 'active'
+                current['owner_group'] = os.getpgrp()
+                save(root / 'state.json', current)
+        except Exception:
+            # No playback can have started in this invocation. Keep readable evidence,
+            # then exit successfully so launchd leaves this failed startup inactive.
+            mark_incomplete(root, generation, 'startup_incomplete')
+            return
         player, active, started, deadline, checked = None, None, None, None, 0
         try:
             while True:
@@ -389,6 +408,31 @@ def serve(root, generation, backend=None):
             raise
 
 
+def mark_incomplete(root, generation, reason, **fields):
+    try:
+        with locked(root):
+            _, current = state(root, generation)
+            current.update(phase='incomplete', reason=reason, **fields)
+            save(root / 'state.json', current)
+    except Exception:
+        # A malformed/unwritable receipt remains incomplete. The startup caller
+        # still removes its exact launchd job independently of this state write.
+        return False
+    return True
+
+
+def stop_job(generation):
+    if not token(generation):
+        raise Incomplete()
+    target = f'user/{os.geteuid()}/ai.lampos.eval.speaker.{generation}'
+    result = subprocess.run(['launchctl', 'bootout', target], capture_output=True, timeout=10)
+    if result.returncode not in (0, 3):  # 3 = already absent, still verify below.
+        raise Incomplete()
+    result = subprocess.run(['launchctl', 'print', target], capture_output=True, timeout=5)
+    if result.returncode != 113:  # launchctl's service-not-found status, not any error.
+        raise Incomplete()
+
+
 def start(root, lifetime):
     generation = prepare(root, lifetime)
     try:
@@ -407,19 +451,35 @@ def start(root, lifetime):
             time.sleep(.1)
         raise Incomplete()
     except Exception:
-        close(root, generation, 'startup_incomplete')
+        try:
+            close(root, generation, 'startup_incomplete')
+        except Exception:
+            pass
+        removed = False
+        try:
+            stop_job(generation)
+            removed = True
+        finally:
+            mark_incomplete(root, generation, 'startup_incomplete', job_unloaded=removed)
+            # Separate evidence also works when the main state cannot be read.
+            save(root / 'startup-failure.json', dict(generation=generation,
+                 phase='incomplete', job_unloaded=removed))
         raise
 
 
 def unload(root, generation):
     with locked(root):
         _, current = state(root, generation)
-        if current['phase'] != 'closed' or current.get('active') is not None:
+        closed = current['phase'] == 'closed' and current.get('active') is None
+        incomplete = current['phase'] == 'incomplete' and (
+            current.get('owner_group') is None or not group_exists(current['owner_group']))
+        if not (closed or incomplete):
             raise Incomplete()
-    target = f'user/{os.geteuid()}/ai.lampos.eval.speaker.{generation}'
-    result = subprocess.run(['launchctl', 'bootout', target], capture_output=True, timeout=10)
-    if result.returncode != 0:
-        raise Incomplete()
+    stop_job(generation)
+    with locked(root):
+        _, current = state(root, generation)
+        current['job_unloaded'] = True
+        save(root / 'state.json', current)
 
 
 def main():
