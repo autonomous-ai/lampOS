@@ -102,7 +102,10 @@ began_run=$(date +%s); reported=""; log_from=$(wc -l < "$LOG")
 report() {
   [[ -n $reported ]] && return; reported=yes
   local overall=fail out
-  [[ $(sed -n "s/^RESULT_${MODE^^}=//p" "$REC") == PASS ]] && overall=pass
+  case $(sed -n "s/^RESULT_${MODE^^}=//p" "$REC") in
+    PASS) overall=pass ;;
+    "PARTLY TESTED"*) overall=partial ;;
+  esac
   if [[ -f $HOME_DIR/device-tests.sh ]]; then
     out=$(bash "$HOME_DIR/device-tests.sh" "$MODE" "$overall" "$began_run" 2>&1)
     say "$out"; [[ $out == DEVICE_TESTS_SENT=* ]] && rec "$(tail -1 <<<"$out")"
@@ -234,9 +237,13 @@ grep -q ^country_code /etc/hostapd/hostapd.conf && fail "old image (country_code
 cam=""; for d in /sys/bus/usb/devices/*; do
   [[ $(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null) == 01da:5875 ]] && { cam=${d##*/}; break; }
 done
-# /home/orangepi/NO_CAMERA_OK: test the rest of a lamp whose camera is out (recorded, not passed)
+# /home/orangepi/NO_CAMERA_OK: test the rest of a lamp whose camera is out.
+# A check left out is never a pass (the PM, 12 Dec: lamp-a180's run passed with
+# no camera and counted for three days): the run ends PARTLY TESTED (below).
+not_tested=()
 if [[ -n $cam ]]; then rec "CAMERA_4B=PASS $cam 01da:5875"
 elif [[ -e /home/orangepi/NO_CAMERA_OK ]]; then rec "CAMERA_4B=FAIL no camera, rest tested anyway"; say "WARN no camera (4b): testing the rest"
+  not_tested+=("the camera (4b): none on USB, NO_CAMERA_OK")
 else fail "no camera 01da:5875 on any USB port (4b)"; fi
 # The stable feed: its CDN mirror (#6256 F2) or the GitHub release it mirrors
 systemctl cat lamp-update | grep -Eq 'cdn\.autonomous\.ai/lampos/stable/|releases/download/lampos-stable/' && rec "UPDATE_CHANNEL_4F=PASS the stable feed" || fail "lamp-update is not on the stable feed (4f)"
@@ -626,10 +633,11 @@ rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 # jumped under load on 27 Nov; lamp-a786's shoulder reached 60 C at rest after
 # 16 min on 30 Nov, while lamp-dbda passed 25 min at 46 C). lamp-body is
 # stopped: the test owns the servo port. SERVO_STRESS_MIN=0 skips it, recorded
-# as not run, never as a pass.
+# as not run, and the run ends PARTLY TESTED, never PASS.
 SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-25}
 if [[ $SERVO_STRESS_MIN == 0 ]]; then
   rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
+  not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
 else
   status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min)"
   speak factory_servo_stress
@@ -657,7 +665,8 @@ systemctl is-active -q lamp-body || fail "lamp-body did not start on the new lam
 # the run's amp holder lets line 37 go to lamp-amp-auto first.
 spoke_done=no
 if [[ $HAT == v2 ]]; then
-  speak factory_all_done; spoke_done=yes
+  if (( ${#not_tested[@]} )); then speak factory_failed; else speak factory_all_done; fi
+  spoke_done=yes
   status "RUNNING v2 lampOS setup"
   [[ -f $HOME_DIR/hatv2/hatv2-setup.sh ]] || fail "no $HOME_DIR/hatv2/hatv2-setup.sh: copy the kit again"
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; amp_pid=""; }
@@ -667,6 +676,16 @@ if [[ $HAT == v2 ]]; then
   v2_setup_done=yes
 fi
 
+# A run that left a check out ends PARTLY TESTED: the record says which, the
+# Device Tests API gets it as partial, and the status starts with FAIL, so every
+# follower stops on it and nothing resets or ships the lamp as passed.
+if (( ${#not_tested[@]} )); then
+  why=$(printf '%s; ' "${not_tested[@]}"); why=${why%; }
+  rec "RESULT_UNSET=PARTLY TESTED: not tested: $why; every other step passed" "RESULT_UNSET_AT=$(date '+%F %T %z')"
+  status "FAIL unset: partly tested, not tested: $why"
+  [[ $spoke_done == yes ]] || speak factory_failed
+  exit 1
+fi
 rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$(date '+%F %T %z')"
 status "PASS unset"
 [[ $spoke_done == yes ]] || speak factory_all_done

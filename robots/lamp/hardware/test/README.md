@@ -151,6 +151,9 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 4. **Every input in one window** (`input-check.py`, below).
 5. **Step 3, the key.**
 6. **4d:** `--gaze`.
+7. **4h:** the arm stress test.
+
+**A check left out is never a pass.** A run with `/home/orangepi/NO_CAMERA_OK` (the camera is out, the rest tested anyway) or with `SERVO_STRESS_MIN=0` (no arm stress) ends as `RESULT_UNSET=PARTLY TESTED: not tested: …`. The Device Tests API gets it as `partial`. Its status starts with `FAIL unset: partly tested`, so nothing follows, resets or ships it as passed. The lamp passes only on a run with nothing left out.
 
 **The servos are let go** whenever the run has stopped lamp-body, which leaves them holding: before the inputs are read, and when the run ends with lamp-body stopped (a failure). `servo-calibrate.py release` turns torque off on all five and reads it back, recorded as `SERVO_RELEASED`; an arm that is not folded is left holding, so that it does not drop.
 
@@ -169,7 +172,7 @@ The person answers nothing: each question is said, then "Starting in five second
   - `HEAD_REST`, `BODY_POSES`;
   - each step's result, `SELFTEST_FAILED`, the build and `steps.sh`'s sha256.
 - `factory-run.log` — everything the steps printed.
-- `factory-run.status` — `RUNNING <step>`, `PASS <mode>` or `FAIL <mode>: <why>`.
+- `factory-run.status` — `RUNNING <step>`, `PASS <mode>` or `FAIL <mode>: <why>` (`FAIL unset: partly tested, not tested: …` when a check was left out).
 - `history/<start>-<mode>-<pass or fail>/` — each run's own copy of the record, its part of the log and the files its steps wrote, so the next run does not write over them.
 
 **The Mac:** each unset lamp is at `192.168.100.1`, so each gets its own `known_hosts` (in `STATE`, default `~/.factory-lamp`), and its hostname is read before anything runs. A re-flashed card's new host key is accepted once, and that hostname check decides. `follow` and `collect` use the bench network first, and a lamp's hotspot only when it is unset.

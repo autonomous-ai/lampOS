@@ -179,7 +179,8 @@ def send_missing(lamp):
         if any(same(e.get("payload")) == same(record) for e in entries):
             continue
         done = last_mode(record)
-        overall = "partial" if not done else "pass" if done[1].startswith("PASS") else "fail"
+        overall = ("partial" if not done or done[1].startswith("PARTLY TESTED")
+                   else "pass" if done[1].startswith("PASS") else "fail")
         env = dict(os.environ, DEVICE_TESTS_MAC=lamp, DEVICE_TESTS_BUILD=record.get("BUILD", ""),
                    DEVICE_TESTS_RECORD=path, DEVICE_TESTS_KEY_FILE=KEY, DEVICE_TESTS_URL=URL)
         at = f"RESULT_{done[0].upper()}_AT" if done else None
@@ -309,7 +310,8 @@ def tests_of(lamp):
             r, at = record.get(f"RESULT_{m.upper()}"), record.get(f"RESULT_{m.upper()}_AT")
             if r:
                 add((m, at), where, at=epoch(at) or 0, what=f"factory {m}", record=record,
-                    overall="pass" if r == "PASS" else "fail", why="" if r == "PASS" else re.sub(r"^FAIL:? *", "", r))
+                    overall="pass" if r == "PASS" else "partial" if r.startswith("PARTLY TESTED") else "fail",
+                    why="" if r == "PASS" else re.sub(r"^FAIL:? *", "", r))
     for e in reversed(kept_entries(lamp)):
         p, note = e.get("payload") or {}, e.get("note") or ""
         done = last_mode(p)
