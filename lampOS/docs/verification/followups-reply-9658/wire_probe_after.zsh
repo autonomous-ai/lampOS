@@ -29,7 +29,8 @@ DIR=/var/tmp/race-probe-$(date +%H%M%S)
 cleanup() { ssh $SSHO $LAMP_SSH "rm -rf $DIR" || print -u2 "REMOVE BY HAND: $DIR on the lamp"; }
 trap cleanup EXIT
 ssh $SSHO $LAMP_SSH "mkdir -m 0755 $DIR"
-scp -q $SSHO $BIN $LAMP_SSH:$DIR/lamp-voice
+# Over ssh, not scp: on Mac 2 only the session's ssh (first on PATH) reaches the lamp.
+ssh $SSHO $LAMP_SSH "cat > $DIR/lamp-voice" < $BIN
 ssh $SSHO $LAMP_SSH "chmod 0755 $DIR/lamp-voice && sha256sum $DIR/lamp-voice" | cut -d' ' -f1 | read -r there
 [[ $there == $VOICE_SHA256 ]] || { print -u2 "the copy on the lamp doesn't match"; exit 2; }
 PROBE="$DIR/lamp-voice probe-cascade /etc/lampOS/voice/provider.json /etc/lampOS/voice/second.json"
