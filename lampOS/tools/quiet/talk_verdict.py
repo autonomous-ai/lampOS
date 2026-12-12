@@ -26,6 +26,11 @@ Two optional columns (Amendments 7 and 8, c7616469517 and c7616508612):
 - held_simple: `voice/turn` held_back lines (the simple call holding a line
   not said to the lamp). Printed per block and per arm, never added to
   replies (c7626148181). Missing = not printed.
+- ours: answers in the window of a lamp-made turn our own tests set (a
+  schedule item a played request created, a timer set in a calls leg),
+  the turn included (c7650307378). Given apart from replies, printed per
+  block and per arm, never added: the room was still listened to, so the
+  minutes stay. Missing = not printed.
 
 Per arm, over its valid blocks:
 - MET: hours >= 1.5 and replies / hours <= 1;
@@ -85,6 +90,11 @@ def simple_held(r):
     return None if v in (None, "") else int(v)
 
 
+def ours(r):
+    v = r.get("ours")
+    return None if v in (None, "") else int(v)
+
+
 def is_sat(r):
     return (r.get("source") or "sat") == "sat"
 
@@ -122,13 +132,16 @@ def main(argv):
                   f"replies={r['replies']} held_back={held(r)} status={r['status']} "
                   f"repeat_minutes={float(r['repeat_minutes']):.3f} "
                   f"source={r.get('source') or 'sat'}"
-                  + (f" held_simple={simple_held(r)}" if simple_held(r) is not None else ""))
+                  + (f" held_simple={simple_held(r)}" if simple_held(r) is not None else "")
+                  + (f" ours={ours(r)}" if ours(r) is not None else ""))
         print(f"ARM {arm} hours={hours:.3f} replies={replies} an_hour={rate} "
               f"upper95={up} verdict={v} "
               f"leans_on_repeat={','.join(leans) or 'no'} void={','.join(voids) or '-'} "
               f"answered={answered} held_back={held_back}"
               + (f" held_simple={sum(simple_held(r) or 0 for r in valid)}"
-                 if any(simple_held(r) is not None for r in valid) else ""))
+                 if any(simple_held(r) is not None for r in valid) else "")
+              + (f" ours={sum(ours(r) or 0 for r in valid)} (not counted)"
+                 if any(ours(r) is not None for r in valid) else ""))
         alone = [r for r in valid if is_sat(r)]
         if len(alone) < len(valid):
             a_h = sum(float(r["minutes"]) for r in alone) / 60

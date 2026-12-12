@@ -112,5 +112,27 @@ class Verdict(unittest.TestCase):
         self.assertAlmostEqual(tv.upper95(2, 1.0), 6.296, places=2)
 
 
+class Ours(unittest.TestCase):
+    def test_answers_in_our_own_lamp_turns_window_are_shown_never_counted(self):
+        head = HEAD + "\tours"
+        rows = [
+            "d\t1\t30.0\t0\tvalid\t0\t0\t13",
+            "d\t2\t30.0\t0\tvalid\t0\t0\t0",
+            "d\t3\t30.0\t1\tvalid\t0\t0\t0",
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "rows.tsv"
+            p.write_text("\n".join([head] + rows) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                tv.main(["talk_verdict.py", str(p)])
+        text = out.getvalue()
+        self.assertIn("BLOCK d 1 minutes=30.000 replies=0", text)
+        self.assertIn(" ours=13", text)
+        self.assertIn("ARM d hours=1.500 replies=1 ", text)
+        self.assertIn("verdict=MET", text)
+        self.assertIn("ours=13 (not counted)", text)
+
+
 if __name__ == "__main__":
     unittest.main()
