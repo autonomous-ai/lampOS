@@ -3141,13 +3141,20 @@ mod tests {
             json!({"op":"exchanges_forget","person":BINH,"about":[["library"]]}),
             later,
         );
-        assert_eq!(binh["removed"], 0, "{binh}");
+        assert_eq!(
+            (&binh["removed"], &binh["retired"]),
+            (&json!(0), &json!(0)),
+            "{binh}"
+        );
         assert_eq!(s.active(fact), Some(false));
         let got = s.ask(
             json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
             later,
         );
-        assert_eq!(got["removed"], 1, "{got}");
+        // No exchange is left to go: `removed` counts exchanges only, so
+        // the voice tells no conversation line; the fact is `retired`.
+        assert_eq!(got["removed"], 0, "{got}");
+        assert_eq!(got["retired"], 1, "{got}");
         assert_eq!(s.active(fact), None, "the retired fact is forgotten");
     }
 
