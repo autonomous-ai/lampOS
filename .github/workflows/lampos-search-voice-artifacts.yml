@@ -1,0 +1,43 @@
+name: Extract the two verified Search trial binaries
+
+on:
+  push:
+    branches: [second/9658-search-artifacts]
+    paths: [.github/workflows/lampos-search-voice-artifacts.yml]
+
+permissions:
+  actions: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - name: hand-check-4ab65ad196
+            source: '16619980486'
+            archive: f665a417853a3bf6dbbd255bd70b7ed2c09416f479001fbc109782023fdfffa7
+            voice: 015a7fb58238823d4bdd72bdcff015aa491c00e37f2fe8e7ea2e674630f35ec3
+          - name: sunday-arm-e24239e487
+            source: '16620537226'
+            archive: 0027de6408c1b80da39fa26ba125d1eba0ad0c95e6e6335c9cc4e509e336567a
+            voice: c6976905bf9555a9f6036c622c013b36abab99ab1d102520820e39e9ffc5ded2
+    steps:
+      - name: Verify the original archive and its lamp-voice member
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: ${{ matrix.source }}
+          ARCHIVE_SHA: ${{ matrix.archive }}
+          VOICE_SHA: ${{ matrix.voice }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ID/zip" > original.zip
+          echo "$ARCHIVE_SHA  original.zip" | sha256sum --check
+          unzip -p original.zip lamp-voice > lamp-voice
+          echo "$VOICE_SHA  lamp-voice" | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamp-voice-${{ matrix.name }}
+          path: lamp-voice
+          if-no-files-found: error
+          retention-days: 7
