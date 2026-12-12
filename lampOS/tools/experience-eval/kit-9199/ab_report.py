@@ -224,7 +224,14 @@ def paired(pair_results):
         out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0, "unpaired": 0}
     for a_result, b_result in pair_results:
         def by_line(result):
-            return {(l["scene"], l.get("i"), l.get("role")): l for l in result.get("lines", [])}
+            # Reviewer 3's P3 on #9784: a line scored "not heard" only because no request reached it
+            # (in_the_calls_request False) is unknown when the block's journal capture is not known complete, as
+            # architecture_report treats "not heard" in an incomplete block.
+            complete = result.get("journal_capture_complete") is True
+            return {(l["scene"], l.get("i"), l.get("role")):
+                    (dict(l, outcome="unknown") if l.get("in_the_calls_request") is False and not complete
+                     and l.get("outcome") == "not heard" else l)
+                    for l in result.get("lines", [])}
         a, b = by_line(a_result), by_line(b_result)
         for key in set(a) | set(b):
             la, lb = a.get(key), b.get(key)

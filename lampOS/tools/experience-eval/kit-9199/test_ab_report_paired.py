@@ -88,6 +88,13 @@ class PairedTests(unittest.TestCase):
         self.assertEqual(r["paired"]["bad"]["n"], 4)
         self.assertEqual((r["paired_no_novelty"]["bad"]["n"], r["paired_no_novelty"]["bad"]["per100_b"]), (2, 0.0))
 
+    def test_a_line_no_request_reached_is_unknown_unless_the_journal_is_complete(self):
+        a = {"lines": [dict(line("G", 0, "not heard", "hold"), in_the_calls_request=False)]}
+        b = {"lines": [line("G", 0, "answered", "hold")]}
+        self.assertEqual(ab_report.paired([(a, b)])["hold"]["unknown"], 1)
+        a["journal_capture_complete"] = True
+        self.assertEqual(ab_report.paired([(a, b)])["hold"]["b_only"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
