@@ -29637,6 +29637,39 @@ mod tests {
         );
     }
 
+    /// #9961: a kept `ask_agent` is told as the call it was, with its
+    /// fixed result (`second_provider::ASKED_AGENT`), before the lamp's
+    /// "Let me check.", never as the ask answered in words alone.
+    #[test]
+    fn a_kept_ask_to_the_agent_is_told_as_its_call() {
+        let call = crate::second_provider::net::ToolCall {
+            id: "kept-4-0".into(),
+            name: crate::agent_asks::TOOL.into(),
+            args: serde_json::json!({"ask": "plan a three-day trip to Hue"}),
+            extra: None,
+        };
+        let trip = crate::thread::Recent {
+            person: "Hey Lamp, plan a three-day trip to Hue for me.".into(),
+            lamp: "Let me check.".into(),
+            calls: vec![crate::thread::KeptCall {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                args: call.args.clone(),
+                result: Some(crate::second_provider::ASKED_AGENT),
+            }],
+            ..crate::thread::Recent::default()
+        };
+        assert_eq!(
+            messages_marked(trip, None),
+            [
+                Message::user("Hey Lamp, plan a three-day trip to Hue for me."),
+                Message::assistant_calls(None, &[call]),
+                Message::tool("kept-4-0", crate::second_provider::ASKED_AGENT),
+                Message::assistant("Let me check."),
+            ]
+        );
+    }
+
     /// The same through the thread and the worker's history: a turn that
     /// ran `volume_down` is told with its call to the next turn of its own
     /// scope, never another's.

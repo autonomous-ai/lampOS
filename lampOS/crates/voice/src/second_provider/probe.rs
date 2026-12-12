@@ -52,6 +52,7 @@ use super::net::{
 };
 use super::worker::{ChatRoute, RouteFlags, relay_routable};
 
+pub mod ask_agent;
 pub mod cache;
 pub mod cut_in;
 pub mod doubt;

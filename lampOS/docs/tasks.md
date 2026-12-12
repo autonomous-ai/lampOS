@@ -2286,6 +2286,52 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     character are as before, byte for byte. Tests:
     `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`,
     `with_ask_agent_offered_the_prompt_says_a_plan_or_research_is_its`.
+  - **A hand-over is kept in the history as its call (#9961).** With
+    `LAMP_HISTORY_KEEPS_CALLS`, an `ask_agent` the lamp's agent took
+    (`handed_to_agent` in its answer) is kept with its request's exchange
+    as the call it was, with its own `ask` while the arguments fit 256 bytes
+    (`thread::KEPT_ARGS_BYTES`, else bare), its result told as
+    `second_provider::ASKED_AGENT` (226 bytes): "(done earlier: handed to
+    the lamp's agent then; the answer told after it is the agent's, for that
+    ask only. A new ask, even in the same words, is handed over again with
+    its own ask_agent call, never answered from that answer.)"
+    (`second_provider::kept_ask`). A refused one is kept as failed then, as
+    any error is. Before, no call with arguments but a few was kept, so each
+    earlier hand-over was told as the ask answered "Let me check." with no
+    call, then the agent's answer as its own exchange; on lamp-52e6
+    (kit-9646, 12 Dec) the same trip ask 20 times ~80 s apart got
+    `ask_agent` 6 of 20, the rest answered by the model itself. The agent's
+    answer's written turn (`say::agent_turn`, "call no tool … only speak")
+    is unchanged: another research ask after it was still handed over.
+    Off (`ask_agent` not offered), nothing changes. Tests:
+    `an_ask_handed_to_the_agent_is_handed_on_as_asked`,
+    `only_an_ask_the_agent_took_is_kept_as_asked`,
+    `a_kept_ask_to_the_agent_is_told_as_its_call`,
+    `the_kept_arm_tells_the_hand_over_as_its_call`.
+
+    **The probe** (`cargo run -p lamp-voice --example probe_ask_agent --
+    PROVIDER SECOND RUNS ARM...`, with `LAMP_HARD_ASKS_TO_AGENT=on` and
+    `LAMP_TASKS_DIR`; `second_provider::probe::ask_agent`): "Hello Lamp,
+    plan a three-day trip to Hue." as a spoken turn's first round, with the
+    character, its note and the functions the route declares, after a
+    history filled through the thread as the route fills it. The agent's
+    answer is a stand-in plan (no real one was kept). On the Mac Studio on
+    13 Dec, DeepSeek through the relay with the product unit's switches, 21
+    functions:
+
+    | Arm | History | `ask_agent` |
+    |---|---|---|
+    | none | none | 20/20 |
+    | same, before | the trip ask answered "Let me check." with no call, then the agent's plan | 0/20, and 1/20 in a second run |
+    | other | the same shape for another research ask (Da Nang's beaches) | 20/20 |
+    | kept, first wording ("the answer told after it came from the agent") | the same with the call kept | 0/20 |
+    | kept, this wording | the same with the call kept | 10/10, then 20/20 |
+    | kept, "what was day two again?" asked | the same with the call kept | 0/10: answered from the plan, as it should |
+
+    So the written turn's "call no tool" was not what held the ask: the same
+    ask with its answer in the history was answered again from it, and a
+    call kept with a result that says so only by where the answer came from
+    did not change that.
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is

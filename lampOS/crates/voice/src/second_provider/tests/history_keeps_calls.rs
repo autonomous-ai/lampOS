@@ -16,6 +16,8 @@ fn told(name: &str) -> Value {
         "remember" => json!({"remembered": false, "note": "Not kept."}),
         "weather" => json!({"error": "the weather couldn't be reached just now"}),
         // A write prepared: its read-back, the person's words in it.
+        // Handed to the lamp's agent (`agent_asks::hand`).
+        "ask_agent" => json!({"handed_to_agent": true, "next": crate::agent_asks::HOLDING_NEXT}),
         "service_write" => json!({
             "read_back": "Send an email from me@home.test to ann@b.test. Subject: \"Hi\". It says: \"Home by 7\". Shall I send it?",
             "send_id": "v17-1",
@@ -564,4 +566,66 @@ fn a_confirm_that_handed_over_is_kept_as_handed_over() {
         ),
         None
     );
+}
+
+/// #9961, lamp-52e6 (kit-9646, 12 Dec): the same trip ask 20 times got
+/// `ask_agent` 6 of 20, each earlier hand-over told as words alone. An
+/// `ask_agent` handed over is handed on with its own arguments, told
+/// [`ASKED_AGENT`]; off, nothing is.
+#[test]
+fn an_ask_handed_to_the_agent_is_handed_on_as_asked() {
+    let ask = json!({"ask": "plan a three-day trip to Hue"});
+    let rounds = || {
+        vec![
+            vec![
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c0",
+                    "ask_agent",
+                    ask.clone(),
+                )])),
+                Ok(ChatEvent::Done),
+            ],
+            saying("Let me check."),
+        ]
+    };
+    let heard = "Hey Lamp, plan a three-day trip to Hue for me.";
+    assert_eq!(
+        handed_on_told(true, heard, rounds()),
+        [(1, "ask_agent".to_owned(), ask.clone(), Some(ASKED_AGENT))]
+    );
+    assert!(handed_on_told(false, heard, rounds()).is_empty());
+}
+
+/// Only an `ask_agent` the lamp's agent took is kept as asked: a refusal
+/// (an error, kept as failed then) or a skill's tool of that name (the
+/// switch off) is not; arguments past the bound are kept bare.
+#[test]
+fn only_an_ask_the_agent_took_is_kept_as_asked() {
+    let handed = json!({"handed_to_agent": true, "next": crate::agent_asks::HOLDING_NEXT});
+    let ask = json!({"ask": "plan a trip"});
+    assert_eq!(
+        kept_ask("ask_agent", &ask, &handed),
+        Some((ask.clone(), Some(ASKED_AGENT)))
+    );
+    assert_eq!(
+        kept_ask(
+            "ask_agent",
+            &json!({"ask": "x".repeat(crate::thread::KEPT_ARGS_BYTES)}),
+            &handed
+        ),
+        Some((json!({}), Some(ASKED_AGENT)))
+    );
+    assert_eq!(
+        kept_ask(
+            "ask_agent",
+            &ask,
+            &json!({"error": crate::agent_asks::BUSY_NEXT})
+        ),
+        None
+    );
+    assert_eq!(kept_ask("ask_agent", &ask, &json!({"ok": true})), None);
+    assert_eq!(kept_ask("start_agent_task", &ask, &handed), None);
+    assert!(ASKED_AGENT.contains(crate::agent_asks::TOOL));
+    assert!(ASKED_AGENT.contains("same words"));
+    assert!(ASKED_AGENT.starts_with('(') && ASKED_AGENT.ends_with(')'));
 }

@@ -672,6 +672,42 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// `check_agent_task` and the old task read back, 3 of 13 tries (#10207).
 pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task. A new ask, even in the same words, needs its own start_agent_task.)";
 
+/// A kept `ask_agent` ([`kept_ask`]), as told in a later turn's history:
+/// the ask went to the lamp's agent then, and the agent's answer told
+/// after it came from that call. On lamp-52e6 (kit-9646, 12 Dec, #9961)
+/// the same trip ask 20 times ~80 s apart got `ask_agent` 6 of 20: each
+/// earlier hand-over was told as the ask answered "Let me check." with no
+/// call, then the agent's answer, so the model answered the next one
+/// itself. "For that ask only … never answered from that answer" is what
+/// holds it: with "the answer told after it came from the agent" in its
+/// place the kept call changed nothing (`probe_ask_agent` on the Studio,
+/// 13 Dec: 0 of 20, then this wording 20 of 20; docs/tasks.md).
+pub(crate) const ASKED_AGENT: &str = "(done earlier: handed to the lamp's agent then; the answer told after it is the agent's, for that ask only. A new ask, even in the same words, is handed over again with its own ask_agent call, never answered from that answer.)";
+
+/// An `ask_agent` call handed over (`handed_to_agent` in its answer
+/// `told`, which only [`crate::agent_asks::hand`] gives, so only while the
+/// function is offered), kept for a later turn's history with its own
+/// arguments while they fit [`crate::thread::KEPT_ARGS_BYTES`], else bare,
+/// as a light's call is kept ([`kept_args`]), told [`ASKED_AGENT`]. A
+/// refused one is kept as failed then, as any error is.
+pub(crate) fn kept_ask(
+    name: &str,
+    args: &serde_json::Value,
+    told: &serde_json::Value,
+) -> Option<(serde_json::Value, Option<&'static str>)> {
+    if !crate::agent_asks::is_tool(name)
+        || told.get("handed_to_agent") != Some(&serde_json::Value::Bool(true))
+    {
+        return None;
+    }
+    let args = if args.to_string().len() <= crate::thread::KEPT_ARGS_BYTES {
+        args.clone()
+    } else {
+        serde_json::Value::Object(serde_json::Map::new())
+    };
+    Some((args, Some(ASKED_AGENT)))
+}
+
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
 pub(crate) const SKILL_RAN_EARLIER: &str = "(done earlier: the skill ran then. The rest of its result was not kept. A new ask for it needs its own call.)";
@@ -30153,7 +30189,8 @@ async fn answer(
                 // words alone were copied as "Done." with no call, and a
                 // timer turn as "Timer set." with none), or a service
                 // write's with its service, action and send id, told its
-                // status ([`kept_result`]).
+                // status ([`kept_result`]), or an `ask_agent` handed over,
+                // told [`ASKED_AGENT`] ([`kept_ask`]).
                 if did
                     && call.name != worker::MORE
                     && let Some(keep) = &shared.keeps_calls
@@ -30161,6 +30198,7 @@ async fn answer(
                         .made_names
                         .as_ref()
                         .and_then(|_| kept_made(&call.name, &answer.told))
+                        .or_else(|| kept_ask(&call.name, &call.args, &answer.told))
                         .or_else(|| {
                             kept_args(&call.name, &call.args)
                                 .map(|args| (args, kept_result(&call.name, &answer.told)))
