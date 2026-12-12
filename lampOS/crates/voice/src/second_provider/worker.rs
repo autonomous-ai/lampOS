@@ -10688,6 +10688,12 @@ struct JudgedLine {
 /// [`HeardCalls::keep_a_refused_bare_call`]'s least hearing: lamp-name's
 /// own bar (`--least 0.9`).
 const BARE_CALL_CARRIES_FROM: f32 = 0.9;
+/// A bare call carries only after this long with no line of words ending
+/// (#9697, the counts helper's c7649304115): every bare call the fresh 100
+/// lost came 24.4 s or more after the last line with words, and the three
+/// room remarks on talk that would have opened came 1.7 to 13.8 s after
+/// one. At 20 s it keeps all of them and opens none of those.
+const BARE_CALL_QUIET_BEFORE_US: u64 = 20_000_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct HeardCalls {
@@ -10823,11 +10829,32 @@ impl HeardCalls {
     /// but the hearing waits as a call no line took, so the next line with
     /// words begun within [`CALL_CARRIES_FOR`] is its question: "Hey Lamp",
     /// a pause, then the question, when the speech to text wrote the call as
-    /// something else.
+    /// something else. Only after a quiet ([`BARE_CALL_QUIET_BEFORE_US`] with
+    /// no line of words ending, [`Self::quiet_before`]): a room's short
+    /// remark follows its talk.
     fn keep_a_refused_bare_call(&mut self, at: u64) {
         if self.cleared_us.is_none_or(|cleared| at > cleared) {
             self.pending = Some(self.pending.map_or(at, |before| before.max(at)));
         }
+    }
+
+    /// Whether no line with words judged before the one begun at `began_us`
+    /// ended within `quiet_us` before it: someone who calls and waits begins
+    /// after a gap, where a remark often follows another line closely
+    /// (#9697, a candidate shape for [`Self::keep_a_refused_bare_call`]).
+    /// History let go within that time is no proof of quiet, so it is not.
+    fn quiet_before(&self, began_us: u64, quiet_us: u64) -> bool {
+        if self
+            .forgotten_us
+            .is_some_and(|forgotten| forgotten.saturating_add(quiet_us) > began_us)
+        {
+            return false;
+        }
+        !self.judged.iter().any(|line| {
+            line.words
+                && line.began_us < began_us
+                && line.ended_us.saturating_add(quiet_us) > began_us
+        })
     }
 
     /// A stop or a privacy change, at `now_us`: no call carries across it.
@@ -15863,6 +15890,10 @@ impl Heeding {
                                 crate::second_provider::name_rule::Class::OkLamp
                                     | crate::second_provider::name_rule::Class::GreetingAnotherName
                             )
+                            // Said after a quiet: a remark follows talk.
+                            && self
+                                .heard_calls
+                                .quiet_before(seen.began_us, BARE_CALL_QUIET_BEFORE_US)
                         {
                             self.heard_calls.keep_a_refused_bare_call(seen.began_us);
                             eprintln!(

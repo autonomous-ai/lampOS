@@ -214,7 +214,11 @@ Một lời gọi trần mà luật chữ đã bác bỏ cũng là một lời g
 khác): một lần nghe từ ngưỡng 0.9 của chính lamp-name
 (`worker::BARE_CALL_CARRIES_FROM`) trên một dòng một hoặc hai chữ, không mở đầu
 bằng "OK Lamp" cũng không bằng lời chào và một tên khác, bị luật bác bỏ
-(`no_path`), thì bản thân dòng đó không được trả lời, nhưng được giữ như một lời
+(`no_path`), và được nói sau một khoảng lặng (không có dòng có chữ nào kết thúc
+trong 20 giây trước nó, `worker::BARE_CALL_QUIET_BEFORE_US`: mọi lời gọi trần
+lượt 100 mới bị lỡ đều đến sau 24,4 giây trở lên, còn ba lời nói trong phòng
+trên các chặng trò chuyện mà lẽ ra sẽ mở thì đến sau 1,7 đến 13,8 giây), thì
+bản thân dòng đó không được trả lời, nhưng được giữ như một lời
 gọi chưa dòng nào nhận (`HeardCalls::keep_a_refused_bare_call`), nên với
 `LAMP_HEARD_CALL_TAKES_NEXT_LINE`, dòng có chữ tiếp theo trong 15 giây là câu
 hỏi của nó. Nhật ký ghi `name words: a bare call refused on its K word(s) at S: …`.
