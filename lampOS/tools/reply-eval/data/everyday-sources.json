@@ -1,0 +1,72 @@
+{
+  "seed": "9695-everyday-v2-2026-12-12",
+  "sources": [
+    {
+      "id": "massive-1.1-en-US",
+      "url": "https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.1.tar.gz",
+      "member": "1.1/data/en-US.jsonl",
+      "sha256": "c70f75c6a543a26e249ec383df67733ad9b1066f6c0406c2e04a3f03356e407e",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset (FitzGerald et al., 2022), Amazon"
+    }
+  ],
+  "kinds": {
+    "quick": {
+      "intents": [
+        "qa_definition",
+        "qa_maths"
+      ],
+      "complete": "\\b(define|definition|definitions|mean|meaning|spell|spelling|plus|minus|times|divided|multiplied|square|root|percent|factorial|sum|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|\\d+)\\b"
+    },
+    "howto": {
+      "intents": [
+        "cooking_recipe"
+      ],
+      "complete": "\\b(how|recipe|make|cook|bake|boil|fry|roast|grill|ingredients|goes into|steps)\\b"
+    }
+  },
+  "filters": {
+    "partition": [
+      "test",
+      "dev"
+    ],
+    "words": [
+      2,
+      18
+    ],
+    "wake": "\\b(olly|alexa|google|siri|cortana)\\b",
+    "personal": "\\b(my|mine|our|we|us)\\b",
+    "live": "\\b(today|tonight|tomorrow|yesterday|now|current|currently|latest|this (week|month|year)|near)\\b",
+    "dangling": "\\b(of|for|a|an|the|to|with|about|and|or|in|on)$"
+  },
+  "unscorable": {
+    "10027": "no dish named (\"instructions to make a meal\")",
+    "12944": "no word to define (\"find a definition\")",
+    "13799": "not a word (\"subjegant\")",
+    "14452": "no word to define (\"definition for object name\")",
+    "14648": "no dish named (\"recipe please\")",
+    "14669": "no word to define (\"define xy\")"
+  },
+  "excluded": {
+    "unscorable": 6,
+    "incomplete": 86,
+    "length": 6,
+    "wake": 10,
+    "dangling": 4,
+    "live": 2,
+    "personal": 1
+  },
+  "counts": {
+    "heldout": 80,
+    "development": 20
+  },
+  "facts_replacement": {
+    "source_ref": "nq-open-dev:line-1368",
+    "prompt": "to aru kagaku no railgun s episode 3",
+    "answers": [
+      "Project Radio Noise"
+    ],
+    "v1_rank": 51
+  }
+}

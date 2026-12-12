@@ -64,7 +64,8 @@ export function summarizeHuman(bundle, votes, receipt) {
   const unrunPairs=Object.values(bundle.data.pairMap).filter(p=>[p.lamp_answer,p.comparator_answer].some(id=>bundle.data.answerMap[id].status==='not_run')).length;
   let wins = 0, reviewed = 0, ties = 0, losses = 0, neither = 0, known = 0, failed = 0;
   const byLamp = {1:{wins:0,reviewed:0,denominator:100},2:{wins:0,reviewed:0,denominator:100}};
-  const byCategory=Object.fromEntries(['facts','context','uncertainty','tools','social'].map(c=>[c,{wins:0,reviewed:0,denominator:40}]));
+  // The corpus's own kinds (v1's five, or v2's), in the order its answers carry them.
+  const byCategory=Object.fromEntries([...new Set(Object.values(bundle.data.answerMap).map(a=>a.category))].map(c=>[c,{wins:0,reviewed:0,denominator:40}]));
   const secondary = [];
   for (const vote of accepted.values()) {
     const pair = bundle.data.pairMap[vote.pair_id];
