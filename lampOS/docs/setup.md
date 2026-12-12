@@ -144,6 +144,10 @@ skills made by voice and kept unconfirmed `/var/lib/lampOS/voice/made-skills`
 turns sent to the account `/var/lib/lampOS/voice/history-marks.json` (#7771;
 not `history-forget.json` beside it, #8125's record of the account's delete
 still owed, which holds no words and is how the voice notices a reset), the
+ids of the kept things brought back to a person
+`/var/lib/lampOS/voice/reopened.json` and `reopened.json.new`
+(`LAMP_MEMORY_REOPEN`,
+#9508), the
 person's light kept across a restart `/var/lib/lampOS/light` (emptied)
 (`LAMP_LIGHT_KEEP`), and the privacy light's look kept there too
 (`privacy.json`, #8696: none there is red), the journal the image keeps on the eMMC

@@ -2222,6 +2222,43 @@ fn the_product_asks_the_note_again_after_a_quiet() {
     }
 }
 
+/// One kept thing brought back (`LAMP_MEMORY_REOPEN`, #9508): on in the
+/// product at Leo's 2AM carry-over (12 Dec), set `=on` exactly once in the
+/// voice's unit and by no other product unit (`LAMP_MEMORY_REOPEN_QUIET` is
+/// another switch). It offers anything only with Days, the rules (where a
+/// boundary is kept), the desk that tells the owner alone, and the second
+/// route, which the unit sets too.
+#[test]
+fn the_product_brings_back_one_kept_thing() {
+    const LINE: &str = "Environment=LAMP_MEMORY_REOPEN=on";
+    for (unit, text) in install::PRODUCT {
+        let set = section(text, "Service")
+            .iter()
+            .filter(|set| set.starts_with("Environment=LAMP_MEMORY_REOPEN="))
+            .count();
+        assert_eq!(set, usize::from(*unit == "lamp-voice.service"), "{unit}");
+    }
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        LINE,
+        "Environment=LAMP_MEMORY_DAYS=on",
+        "Environment=LAMP_MEMORY_RULES=on",
+        "Environment=LAMP_DESK_OWNER_HOLD=on",
+        "Environment=LAMP_VOICE_ROUTE=second",
+    ] {
+        assert_eq!(
+            service.iter().filter(|set| **set == line).count(),
+            1,
+            "the voice lacks {line}"
+        );
+    }
+}
+
 /// A keep the round right after it doubts is taken back in the product
 /// and held for the person's yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37): the
 /// memory owner's call A on 11 Nov, after lamp-06c1 kept "renunctinus"

@@ -1703,6 +1703,9 @@ fn the_product_plan_fits_the_bound_and_wipes_the_voices_marks() {
     for path in [
         "/var/lib/lampOS/voice/marked",
         "/var/lib/lampOS/voice/history-marks.json",
+        // #9508: the ids of kept things brought back, by person.
+        "/var/lib/lampOS/voice/reopened.json",
+        "/var/lib/lampOS/voice/reopened.json.new",
     ] {
         assert!(
             plan.wipe.iter().any(|wiped| wiped == Path::new(path)),
