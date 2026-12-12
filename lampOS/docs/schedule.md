@@ -1374,8 +1374,12 @@ One the ledger already holds, or that can't be read or
 prepared, is said on its own, as before. A late line also waits for a pause
 in the talk (`TalkPause`): nobody's line heard for `TALK_PAUSE_US` (20 s),
 besides the lamp not answering and the room quiet as for any reminder, or
-`TALK_PAUSE_WAIT_US` (3 min) at most, then at the next quiet moment. One
-said on time waits for neither and joins nothing. A line heard after a
+`TALK_PAUSE_WAIT_US` (3 min) at most, then at the next quiet moment. A
+repeat (`Offer::again`: a line cut an attempt after some of its audio) waits
+for that pause too, on time or not, so it does not come back into the talk
+that cut it (#9784: scene D's water timer on Jade, 12 Dec, cut and back at
+the next 1 s quiet, cut again). One said on time waits for neither the first
+time and joins nothing. A line heard after a
 reminder was said is the person's answer: the voice tells the consumer
 (`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every
 completed one is acknowledged. Tests:
