@@ -3023,7 +3023,14 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   the same) of the person's own active kept things and
   observations of category `preference` or `profile`, newest first, no
   app's fact; with `LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's
-  environment, then up to 12 (`summaries::ABOUT_ME_THREAD_LINES`) of their
+  environment, then up to 24 (`summaries::ABOUT_ME_FACT_LINES`) of their
+  active nightly `fact` observations they said with no end day (strength
+  `said`, no `expires`, and the claim's own words read as said by
+  `strength::Strength::of`, as every read path labels a line, checked
+  before the cap: never a `plan`, a `maybe` or a fact valid until a day,
+  which the voice would tell as settled), newest first, with `kind`
+  `fact`,
+  then up to 12 (`summaries::ABOUT_ME_THREAD_LINES`) of their
   active `thread` observations, newest first, no app's fact. One request for an ask about the asker themself. A known
   person's own scope only: the room, a rules scope and an unknown speaker
   are `bad_person`.
