@@ -542,6 +542,8 @@ Environment=LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on
 Environment=LAMP_SECOND_OWN_ECHO_CUT_END=on
 # LAMP_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=LAMP_TOLD_DATES=on
+# LAMP_NEXT_WEEKDAY_NEXT_WEEK: its why and rules are its row in docs/switches.md (#9674).
+Environment=LAMP_NEXT_WEEKDAY_NEXT_WEEK=on
 # A role a seen person gives the lamp lasts until they end it (#5545); second route and Days; needs a same-build lamp-memory.
 Environment=LAMP_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on lamp-voice, as the corpus ON arms ran them

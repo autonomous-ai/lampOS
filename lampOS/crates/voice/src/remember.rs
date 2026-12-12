@@ -4360,13 +4360,18 @@ fn forget_asks_described(mut tools: Vec<Tool>) -> Vec<Tool> {
 }
 
 /// `remember` with `on`, the day a kept fact is about (#1693,
-/// [`EVENTS_ENVIRONMENT`], [`on`]); off, every function as it is.
+/// [`EVENTS_ENVIRONMENT`], [`on`]), and with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`
+/// how "next <weekday>" is read ([`on::NEXT_WEEK_DESCRIBED`]); off, every
+/// function as it is.
 fn dated(mut tools: Vec<Tool>, events: bool) -> Vec<Tool> {
     if !events {
         return tools;
     }
     for tool in tools.iter_mut().filter(|tool| tool.name == REMEMBER) {
         tool.description.push_str(on::DESCRIBED);
+        if dates::next_week_on() {
+            tool.description.push_str(on::NEXT_WEEK_DESCRIBED);
+        }
         if let Some(parameters) = tool.parameters.as_mut() {
             parameters["properties"]["on"] =
                 json!({"type": "string", "description": on::PARAMETER});
@@ -42224,6 +42229,43 @@ mod tests {
             assert_eq!(
                 on[0].description,
                 format!("{}{}", off[0].description, on::DESCRIBED)
+            );
+        }
+    }
+
+    /// `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (pre-review P2 on the next-weekday
+    /// branch): `remember`'s description says how "next <weekday>" is read
+    /// only with the switch, after the events day, so a model `on` and
+    /// `on::names_the_day` agree; with `replaces` too, within the second
+    /// route's bound, the only route the switch reaches
+    /// (`process::next_weekday_worker_environment`).
+    #[test]
+    fn remember_says_how_next_weekday_is_read_only_with_the_switch() {
+        for rules in [false, true] {
+            let off = tools_for(rules, forget_all_on(), forget_about_on());
+            let before = dated(off.clone(), true);
+            assert!(!before[0].description.contains(on::NEXT_WEEK_DESCRIBED));
+            dates::set_next_week_for_test(true);
+            let on = dated(off.clone(), true);
+            let both = dated(replaces_described(tools_with(rules)), true);
+            assert_eq!(dated(off.clone(), false), off);
+            dates::set_next_week_for_test(false);
+            assert_eq!(
+                on[0].description,
+                format!("{}{}", before[0].description, on::NEXT_WEEK_DESCRIBED)
+            );
+            assert_eq!(on[1..], before[1..]);
+            assert!(
+                on[0]
+                    .description
+                    .contains("that weekday in the coming calendar week"),
+                "{}",
+                on[0].description
+            );
+            assert!(
+                both[0]
+                    .validate_within(crate::second_provider::MOST_DESCRIPTION_BYTES)
+                    .is_ok()
             );
         }
     }

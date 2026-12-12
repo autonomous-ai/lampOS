@@ -3051,7 +3051,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
     8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`;
-    `LAMP_TOLD_DATES` on or off); a week is Monday to Sunday.
+    `LAMP_TOLD_DATES` on or off), or with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on`
+    (on in the product unit) the weekday of next week, 1 to 13 days on,
+    as "thứ <weekday> tuần sau" (`dates::next_weekday_ahead`, the one rule
+    for told lines, keeps and a kept fact's `on`); a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
@@ -4691,7 +4694,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   the lamp's local today (`remember::on::names_the_day`, lower-cased whole
   words; one naming that agrees is enough): a weekday (or its plural)
   that `on` falls on, within the next 7 days, or 8 to 14 days on after
-  "next"; today or tonight, `on` is today; tomorrow, today plus one; the
+  "next" (with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on`, on in the product: that
+  weekday in the coming Monday-to-Sunday week, 1 to 13 days on, and
+  `remember`'s description says so, `remember::on::NEXT_WEEK_DESCRIBED`);
+  today or tonight, `on` is today; tomorrow, today plus one; the
   day after tomorrow, today plus two; weekend, a Saturday or Sunday within
   two weeks; this week or next week, `on` within that Monday-to-Sunday
   week; a month name or short form (never "may", "mar", "jun", "jul") with
@@ -4717,7 +4723,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   "coming" …) (`remember::on::day_to_fill`). "My dentist appointment is on
   Friday" said on Wednesday 28 October keeps Friday 30 October,
   "tomorrow" the 29th, "next Tuesday" 10 November (8 to 14 days on, as
-  above). None for today ("on Friday" said on a Friday, "I fed the cat
+  above), or with `LAMP_NEXT_WEEKDAY_NEXT_WEEK=on` 3 November, the Tuesday
+  of the coming week; a "next <weekday>" said on or after that weekday in
+  its week moves a week earlier with the switch, and with it the event's
+  follow-up and event rows. None for today ("on Friday" said on a Friday, "I fed the cat
   today"), several days ("this week"), "I went to the dentist last
   Friday", "I saw my sister on Sunday", or a fact whose own text names no
   day though the line does ("my son starts school on Monday, remember his
