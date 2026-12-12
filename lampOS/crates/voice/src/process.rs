@@ -3967,6 +3967,8 @@ fn second_route_worker_environment(
         crate::second_config::FLUX_ENV,
         // Deepgram's Search phrases, a shadow (#9658/#9697).
         crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
+        // A line's key terms without the stop or skill words (#9658/#9695).
+        crate::stop_words::LINE_TERMS_ENVIRONMENT,
         crate::second_config::OWN_KEYS_ENV,
         // The owner's place for a question that needs one, and cleared
         // with the owner's forget everything (#4333).
@@ -5708,6 +5710,7 @@ mod tests {
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
+                    crate::stop_words::LINE_TERMS_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
                     crate::policy_ask::ENVIRONMENT,
                     crate::world_told::ENVIRONMENT,
@@ -6297,6 +6300,7 @@ mod tests {
                     "LAMP_SECOND_GEMINI_BASE_URL=https://relay.example.invalid/v1beta",
                     "LAMP_SECOND_KEY_TERMS=Hanoi",
                     "LAMP_SECOND_KNOWN_NAMES=on",
+                    "LAMP_SECOND_LINE_KEY_TERMS=on",
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_LOOK_NOTE=on",
                     "LAMP_SECOND_LOOK_WALK=on",
