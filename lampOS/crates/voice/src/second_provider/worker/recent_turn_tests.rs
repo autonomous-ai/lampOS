@@ -23,22 +23,17 @@ fn the_next_model_request_contains_the_passage_tail_and_keeps_scope() {
         Arc::new(Vec::new),
     )
     .unwrap();
-    let mut history = thread_and_history_in(
-        16_384,
-        None,
-        Some("synthetic-a"),
-        None,
-        false,
-        true,
-        |_, _, _| (String::new(), None),
-    )
-    .1;
+    let mut history =
+        thread_and_history_in(16_384, None, Some("synthetic-a"), None, false, |_, _, _| {
+            (String::new(), None)
+        })
+        .1;
     history.push(Message::user("Where is the parcel?"));
     let body = chat.wire(&history).2;
     assert_eq!(body["messages"][0]["content"], passage);
     assert_eq!(body["messages"][2]["content"], "Where is the parcel?");
     for scope in [None, Some("synthetic-b")] {
-        let other = thread_and_history_in(16_384, None, scope, None, true, true, |_, _, _| {
+        let other = thread_and_history_in(16_384, None, scope, None, true, |_, _, _| {
             (String::new(), None)
         })
         .1;
@@ -48,16 +43,11 @@ fn the_next_model_request_contains_the_passage_tail_and_keeps_scope() {
         .lock()
         .unwrap()
         .close_conversation(now);
-    let stopped = thread_and_history_in(
-        16_384,
-        None,
-        Some("synthetic-a"),
-        None,
-        false,
-        true,
-        |_, _, _| (String::new(), None),
-    )
-    .1;
+    let stopped =
+        thread_and_history_in(16_384, None, Some("synthetic-a"), None, false, |_, _, _| {
+            (String::new(), None)
+        })
+        .1;
     assert!(!chat.wire(&stopped).2.to_string().contains("violet"));
     crate::thread::THREAD.lock().unwrap().forget();
 }
@@ -75,17 +65,12 @@ fn recent_turn_assembly_is_bounded_without_io_or_a_model_wait() {
     let mut after = Vec::new();
     for _ in 0..1000 {
         let started = Instant::now();
-        let old = history_told(
-            thread.recent_for(None, now, HISTORY_WITHIN, 12),
-            false,
-            false,
-        );
+        let old = history_told(thread.recent_for(None, now, HISTORY_WITHIN, 12), false);
         std::hint::black_box(serde_json::to_vec(&old).unwrap());
         before.push(started.elapsed().as_nanos());
         let started = Instant::now();
         let new = history_told(
             thread.recent_for_chat(None, now, HISTORY_WITHIN, 12, None, false),
-            false,
             false,
         );
         let bytes = serde_json::to_vec(&new).unwrap();
