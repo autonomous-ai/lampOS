@@ -3229,8 +3229,10 @@ mod tests {
         assert_eq!(binh, 2, "Binh's rows stay");
     }
 
-    /// A current item is never taken here, even with the words and past its
-    /// exchanges: it is the voice's to list and ask which.
+    /// A forget about never starts from a current item, even with the
+    /// words and past its exchanges: it is the voice's to list and ask
+    /// which. (One with the words that an old item's walk reaches goes with
+    /// that one, counted in `retired`.)
     #[test]
     fn a_forget_about_leaves_a_current_item_to_the_voice() {
         let mut s = Scratch::new("current-left");
@@ -3287,6 +3289,18 @@ mod tests {
         let later = NOW + 45 * DAY_MS;
         s.ask(json!({"op":"status","person":MAI}), later);
         assert_eq!(s.active(moved), None);
+        // An older note made from the bakery, without "library" but sharing
+        // "works" with the old fact: nothing reaches it once the bakery's
+        // link to the library fact is gone.
+        let shifts = 3_100_000;
+        note(
+            &mut s,
+            shifts,
+            "Works the early bakery shift.",
+            false,
+            newer,
+            later - 1,
+        );
         let got = s.ask(
             json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
             later,
@@ -3295,6 +3309,11 @@ mod tests {
         assert_eq!(got["retired"], 1, "{got}");
         assert_eq!(s.active(fact), None, "the old version is forgotten");
         assert_eq!(s.active(newer), Some(true), "the bakery has no such word");
+        assert_eq!(
+            s.active(shifts),
+            Some(false),
+            "nothing reached the bakery's note"
+        );
         let history = s.ask(
             json!({"op":"search","person":MAI,"query":"library","history":true}),
             later + 1,
@@ -3370,6 +3389,126 @@ mod tests {
             history["entries"].as_array().unwrap().is_empty(),
             "{history}"
         );
+    }
+
+    /// One of Mai's observations `id` with `text`, made from her row
+    /// `parent` (a `sources` link), written straight to the store at `at`.
+    fn note(s: &mut Scratch, id: u64, text: &str, active: bool, parent: u64, at: u64) {
+        let day = Day::at(at, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let db = &s.1.db;
+        db.execute(
+            "INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,category,used_unix_ms,active) VALUES(?1,?2,'observation',?3,?4,'','',?5,'thread',?3,?6)",
+            params![MAI, id, at, day, text, active],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO search(rowid,body) VALUES(last_insert_rowid(),?1)",
+            [crate::search::text(text)],
+        )
+        .unwrap();
+        let linked = db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?1 AND p.id=?3",
+                params![MAI, id, parent],
+            )
+            .unwrap();
+        assert_eq!(linked, 1);
+    }
+
+    /// The talk an old fact was made from goes with it, even without the
+    /// forget's words (the fact could be made again from it), and is
+    /// counted as talk; the talk its newer version was made from stays.
+    #[test]
+    fn an_old_facts_source_talk_goes_with_it_and_is_counted_as_talk() {
+        let mut s = Scratch::new("old-fact-source-talk");
+        let shelve = s.say(
+            NOW - 2 * DAY_MS,
+            "I shelve history books all day at the city one.",
+            "Nice.",
+        );
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[shelve]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().expect("the library fact");
+        let moved = s.say(NOW - DAY_MS + 1, "I work at the bakery now.", "Nice.");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"Works at the bakery.","cites":[moved],
+                "settle":"update","supersedes":fact}]}),
+            true,
+            NOW + 10,
+        );
+        let newer = got["ids"][0].as_u64().expect("the bakery");
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            NOW + 20 * DAY_MS,
+        );
+        assert_eq!(got["removed"], 1, "{got}");
+        assert_eq!(got["retired"], 1, "{got}");
+        assert_eq!(s.active(fact), None);
+        assert_eq!(s.active(shelve), None, "the talk it was made from");
+        assert_eq!(s.active(newer), Some(true));
+        assert_eq!(s.active(moved), Some(true), "the bakery's own talk stays");
+    }
+
+    /// An old fact's walk reaches, through an older note sharing "city", two
+    /// current notes: the one without "library" stays, the one with it goes
+    /// and is counted with the old fact.
+    #[test]
+    fn a_current_row_an_old_items_walk_reaches_stays_without_the_words() {
+        let mut s = Scratch::new("old-walk-current");
+        let ids = day(&mut s, NOW - 2 * DAY_MS);
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![MAI, fact],
+            )
+            .unwrap();
+        let later = NOW + 45 * DAY_MS;
+        s.ask(json!({"op":"status","person":MAI}), later);
+        let (parks, picnic, reading) = (3_200_000, 3_200_001, 3_200_002);
+        note(&mut s, parks, "City parks visit.", false, fact, later - 3);
+        note(
+            &mut s,
+            picnic,
+            "City picnic on Sunday.",
+            true,
+            parks,
+            later - 2,
+        );
+        note(
+            &mut s,
+            reading,
+            "City library reading group.",
+            true,
+            parks,
+            later - 1,
+        );
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            later,
+        );
+        assert_eq!(s.active(picnic), Some(true), "current, no \"library\"");
+        assert_eq!(got["retired"], 2, "{got}");
+        assert_eq!(s.active(fact), None);
+        assert_eq!(s.active(parks), None, "linked, with \"city\"");
+        assert_eq!(s.active(reading), None, "current, with \"library\"");
     }
 
     /// An item no longer current is matched by what the index holds with

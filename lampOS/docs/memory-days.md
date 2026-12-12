@@ -2696,7 +2696,10 @@ thing settle updated, [memory.md](memory.md), "Nightly settle"),
 which go in the same transaction, each as a selective forget of it by id
 with its link to a newer version dropped first, and any current row's
 source link to it, so nothing current rests on it: a current row without
-the words stays, whatever reached it. Inside the exchanges' 30 days, when
+the words stays, whatever reached it, and one with the words that the walk
+reaches goes and is counted in `retired`. The talk an old item was made
+from goes with it, even without the words, since the item could be made
+again from it, and is counted in `removed`. Inside the exchanges' 30 days, when
 the talk a newer version was made from has the words, that talk is
 forgotten and the newer version with it: what was made from forgotten talk
 goes (#3113). All of them go in one
@@ -2717,8 +2720,8 @@ through, or more than eight matching (the model asks which one). Some removed, t
 (`exchanges`, never their words) and the conversation stops being
 journalled, as after a forgotten kept thing. Only items no longer current
 removed (`retired`, no exchange), the answer is `forgotten: true` with the
-line that an older note about it, already replaced or no longer current,
-is forgotten too, never a line of conversation, and journalling goes on. Sent and not answered (a
+line that older notes about it, already replaced or no longer current, are
+forgotten too, never a line of conversation, and journalling goes on. Sent and not answered (a
 timeout or a lost answer; a refusal removed none), what was said about it
 is not known gone: the model is told `history: "not_reached"` beside the kept things'
 own result, never "forgot nothing". With nothing kept gone, the note says

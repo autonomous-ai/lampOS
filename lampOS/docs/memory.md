@@ -2004,15 +2004,20 @@ current ones never shows them and a `history` search still finds them, even
 once their exchanges are gone. Each goes as the voice's forget of a current
 item by id does, selective (#3613, the first builder's #3504 condition):
 what carries its words goes, not every row it was shown, so an old fact
-never takes unrelated talk with it. Its link to the newer version goes
+never takes unrelated talk with it; but the talk an old item was made from
+goes with it, even without the words, since the item could be made again
+from it. Its link to the newer version goes
 first, and any current row's source link to it (a newer fact may cite the
 one it replaces), so nothing current rests on it: the current one ("Works
-at the bakery.") stays unless it has the words too. Inside the exchanges' 30 days, when the talk the newer one was
+at the bakery.") stays unless it has the words too, whatever reached it; a
+current row with the words that the walk reaches goes with it. Inside the exchanges' 30 days, when the talk the newer one was
 made from has the words ("I left the library for the bakery"), that talk
 goes as a forget about takes any, and the newer one with it: what was made
-from forgotten talk goes (#3113). They are counted as `retired`, never in
-`removed` (the exchanges); the voice tells them as an older note, never as a
-line of conversation. Off, the night runs as before.
+from forgotten talk goes (#3113). The old items, with any current row with
+the words that went with them, are counted as `retired`, told by the voice
+as older notes, never as a line of conversation; the talk an old item was
+made from is counted in `removed`, told as lines of conversation, and
+journalling stops, as for any talk a forget about takes. Off, the night runs as before.
 
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 

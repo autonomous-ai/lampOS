@@ -2353,7 +2353,8 @@ pub(crate) fn records_forgotten(told: (Value, bool), records: Option<u64>) -> (V
 
 /// A forget about's answer `told` with what of the person's went too
 /// (`exchanges_forget`, [`Forgot`]): none, as it was; exchanges, how many;
-/// an item no longer current (an older note a newer one replaced, #9682),
+/// items no longer current (older notes a newer one replaced, #9682, and
+/// any current one with the words that went with them),
 /// said as that, never as a line of conversation. Never their words.
 pub(crate) fn exchanges_forgotten(told: (Value, bool), forgot: Option<Forgot>) -> (Value, bool) {
     let (exchanges, retired) = forgot.unwrap_or((0, 0));
@@ -2369,7 +2370,7 @@ pub(crate) fn exchanges_forgotten(told: (Value, bool), forgot: Option<Forgot>) -
     }
     if retired > 0 {
         let older =
-            "An older note about it, already replaced or no longer current, is forgotten too.";
+            "Older notes about it, already replaced or no longer current, are forgotten too.";
         note = if note.is_empty() {
             older.to_owned()
         } else {
@@ -28835,7 +28836,7 @@ mod tests {
             .as_str()
             .or(told["exchanges_note"].as_str())
             .unwrap_or("");
-        assert!(note.starts_with("An older note about it"), "{told}");
+        assert!(note.starts_with("Older notes about it"), "{told}");
         assert!(!note.contains("conversation"), "{told}");
         assert!(!client.context.lock().unwrap().journal_inhibited, "{told}");
         let served = served.join().unwrap();
