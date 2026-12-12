@@ -4480,10 +4480,10 @@ with the known face's id the eyes keep beside the known file
     - **On the Mac** (M1 Max, busy; `asd_rows_bench looks`, each way's best
       of five, the ways in turn), the look frames at 1280 x 960 with a near
       face of five `--record on` sessions (19,346): 0.96 to 1.18 ms a decode
-      now, 17% to 41% less with `on` (the most where the face is lowest in
-      the picture, 10 Dec's monitor run), every decoded region the same
-      bytes; 40% to 59% less with `tight`; every crop at its look's box the
-      same either way.
+      now, 17% to 41% less time with `on` (the most where the face is lowest
+      in the picture, 10 Dec's monitor run), every decoded region the same
+      bytes; 40% to 59% less time with `tight`; every crop at its look's box
+      the same either way.
     - **9 Dec's capture at 25 a second** (640 x 480, 19,455 frames with a
       face; `lamp-eyes-replay --asd --rows` and `asd_rows_bench crops`): now
       0.46 ms a frame with a face; `on` 0.28 ms, every one of 19,275 crops
