@@ -1921,7 +1921,7 @@ order is kept. A written turn is the same from the chat on.
     gets no extra wait. A call's wait that ran out (`--call-wait-ms`) is
     not held again;
   - **the journal says each held end, counts only**: `lamp-voice: request
-    N: unfinished words (joining|filler) held its end N ms, more speech
+    N: unfinished words (joining|filler|say_trigger) held its end N ms, more speech
     came: yes|no`; the endpoint record has `unfinished_wait_ms`, and its
     `includes_silence_wait_ms` counts the hold.
 
@@ -1944,22 +1944,32 @@ order is kept. A written turn is the same from the chat on.
   "when", "whenever" or "if", then "I say", then at most 3 words
   (`unfinished_words::SAY_PHRASE_MOST`), any words before them ("Hey Lamp,
   when I say ocean,"), are told as class `say_trigger`
-  (`unfinished_words::names_a_phrase`), and the detector holds a due end
-  there by the same wait and bound as above; nothing else changes. A last
-  word with a class of its own keeps it. This is the one rule that reads
-  words before the last, kept behind its own switch for the voice owner
-  (#9961). Why: on 11 Dec 15 of 23 "When I say X, <act>" tries on
-  Finn/Jade/Nova were cut at the comma (a 0.28–0.44 s pause in the clips,
-  which a confident verdict ends at 400 ms), so round 1 and the make saw
-  only the act; with `LAMP_SIMPLE_CALL` the cut words are not joined back.
-  The bound covers that pause about four times over. The 1.06–1.26 s
-  "began N ms after them" in the split note is not the pause (each whole
-  clip is 2.6–3.6 s): it is taken on the worker's clock, from the cut
-  line's end to the next line's start as the worker handles them. A person
-  who really stops after "when I say hello" is answered at most 1.3 s
-  later. Tests:
-  `words_naming_a_phrase_are_unfinished_with_the_switch` and
-  `a_whole_line_with_say_is_finished` in `unfinished_words`.
+  (`unfinished_words::names_a_phrase`, the engine's
+  `Engine::telling_say_trigger`), and the detector holds a due end there by
+  the same wait and bound as above; nothing else changes. A comma inside
+  those words with a word after it means the act has begun ("When I say
+  night, lights off."), and that line is not held. A last word with a class
+  of its own keeps it. The rule is English only. This is the one rule that
+  reads words before the last, kept behind its own switch for the voice
+  owner (#9961). The worker says once at its start that the rule is on.
+  Why: on 11 Dec 15 of 23 phrase-ask tries (f31–f42) were cut at the comma
+  (`kit-10046-report/gap-1211-hermes-rest.md:24`), a pause of 0.28–0.44 s
+  on the say clips measured (s05, s13, f33, w03;
+  `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
+  ends at 400 ms, so round 1 and the make saw only the act; with
+  `LAMP_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
+  bound covers the pause with room to spare is not measured on a lamp. The
+  1.06–1.26 s "began N ms after them" in the split note is not the pause:
+  it is taken on the worker's clock, from the cut line's end to the next
+  line's start as the worker handles them. Its cost: a person who really
+  stops after "when I say hello", a short ask said with no comma ("When I
+  say night lights off."), or an idiom such as "if I say so myself" is
+  answered at most 1.3 s later. Tests:
+  `words_naming_a_phrase_are_unfinished_with_the_switch`,
+  `a_whole_line_with_say_is_finished` and
+  `the_say_trigger_class_is_named_say_trigger` in `unfinished_words`;
+  `words_naming_a_phrase_are_told_only_with_the_say_trigger_switch` on the
+  worker ("When I say" growing to "When I say ocean," told once).
 - **With `LAMP_SECOND_EARLY_FINALIZE=on` a line's words are asked for at a
   pause** (off unless set; the first builder on #1722, 20 Oct 07:20 and
   07:36). On lamp-4ace Deepgram never ends a line itself: the lamp's quiet

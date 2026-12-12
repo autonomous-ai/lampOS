@@ -25,9 +25,14 @@
 //! "when", "whenever" or "if", then "I say", then at most
 //! [`SAY_PHRASE_MOST`] words ("Hey Lamp, when I say ocean,") are unfinished
 //! ([`Trailing::SayTrigger`]): a phrase is being named and what it should do
-//! comes next. On 11 Dec 15 of 23 "When I say X, <act>" tries were cut at the
-//! comma, a pause of 0.28 to 0.44 s in the clips, and the act was asked alone.
-//! A person who did stop there waits the same [`WAIT_BLOCKS`] at most.
+//! comes next. On 11 Dec 15 of 23 phrase-ask tries (f31-f42) were cut at
+//! the comma (kit-10046-report/gap-1211-hermes-rest.md:24), a pause of 0.28
+//! to 0.44 s on the say clips measured (s05, s13, f33, w03;
+//! gap-1211-jade-art.md:39), and the act was asked alone. A comma with a word
+//! after it ends the rule: the act has begun. English words only. A person
+//! who did stop there waits the same [`WAIT_BLOCKS`] at most, and so does a
+//! short ask with no comma ("When I say night lights off.") or an idiom such
+//! as "if I say so myself".
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
@@ -41,12 +46,12 @@ pub fn on() -> bool {
     *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
-/// Only the exact value `on`; read only with [`ENVIRONMENT`] on, since
-/// nothing asks [`trailing`] without it.
+/// Only the exact value `on`; read by the second worker only with
+/// [`ENVIRONMENT`] on, since nothing is told without it.
 pub const SAY_TRIGGER_ENVIRONMENT: &str = "LAMP_SECOND_SAY_TRIGGER_WAIT";
 
 /// Whether the say-trigger rule is on for this process; read once.
-fn say_trigger_on() -> bool {
+pub(crate) fn say_trigger_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var(SAY_TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
@@ -126,12 +131,15 @@ pub const UNFINISHED_WORDS: &[(&str, Trailing)] = &[
 /// formatting and are ignored. Both sides are compared composed (NFC), so a
 /// service's decomposed "và" (a, then the grave accent) is "và". With
 /// `LAMP_SECOND_SAY_TRIGGER_WAIT=on`, words ending on a phrase being named
-/// are [`Trailing::SayTrigger`] when the last word has no class of its own.
+/// are [`Trailing::SayTrigger`] when the last word has no class of its own;
+/// the second route's engine holds that switch and asks [`trailing_with`].
 pub fn trailing(words: &str) -> Option<Trailing> {
     trailing_with(words, say_trigger_on())
 }
 
-fn trailing_with(words: &str, say_trigger: bool) -> Option<Trailing> {
+/// [`trailing`] with the say-trigger rule given, not read from the
+/// environment: the second route's engine holds it.
+pub(crate) fn trailing_with(words: &str, say_trigger: bool) -> Option<Trailing> {
     let last = words.split_whitespace().last()?;
     if last.ends_with(['?', '!']) {
         return None;
@@ -140,15 +148,22 @@ fn trailing_with(words: &str, say_trigger: bool) -> Option<Trailing> {
 }
 
 /// `words` end on "when", "whenever" or "if", "I say", and at most
-/// [`SAY_PHRASE_MOST`] words more; any words may come before it.
+/// [`SAY_PHRASE_MOST`] words more; any words may come before it. A comma
+/// inside those words, with a word after it, means the act has begun
+/// ("When I say night, lights off."): that line is whole. English only.
 fn names_a_phrase(words: &str) -> bool {
-    let words: Vec<String> = words.split_whitespace().map(bare).collect();
+    let said: Vec<&str> = words.split_whitespace().collect();
+    let bare: Vec<String> = said.iter().copied().map(bare).collect();
     (0..=SAY_PHRASE_MOST).any(|after| {
-        words.len() >= after + 3 && {
-            let at = words.len() - after - 3;
-            matches!(words[at].as_str(), "when" | "whenever" | "if")
-                && words[at + 1] == "i"
-                && words[at + 2] == "say"
+        bare.len() >= after + 3 && {
+            let at = bare.len() - after - 3;
+            let phrase = &said[at + 3..];
+            matches!(bare[at].as_str(), "when" | "whenever" | "if")
+                && bare[at + 1] == "i"
+                && bare[at + 2] == "say"
+                && !phrase
+                    .split_last()
+                    .is_some_and(|(_, before)| before.iter().any(|word| word.ends_with(',')))
         }
     })
 }
@@ -331,6 +346,11 @@ mod tests {
             "Whenever I say good night,",
             "If I say lights off now,",
             "Make a skill: when I say desk check",
+            // A short ask with no comma can't be told from a phrase still
+            // being named: held, at most the bound (the rule's cost).
+            "When I say ocean turn blue.",
+            "If I say stop stop.",
+            "When I say night lights off.",
         ] {
             assert_eq!(
                 trailing_with(words, true),
@@ -340,12 +360,17 @@ mod tests {
         }
     }
 
-    /// Whole lines and other sentences with "say" are not held by it.
+    /// Whole lines and other sentences with "say" are not held by it: a
+    /// comma with a word after it within 3 words of "I say" (the act has
+    /// begun), more than 3 words after it, no "when I say", or a last "?".
     #[test]
     fn a_whole_line_with_say_is_finished() {
         for words in [
             "When I say ocean, turn the light blue.",
             "When I say candle, flicker the light orange.",
+            "When I say ocean, turn blue.",
+            "If I say stop, stop.",
+            "When I say night, lights off.",
             "I say hello to you",
             "Say hello",
             "when I say hello to my mom and dad",
@@ -365,6 +390,16 @@ mod tests {
             trailing_with("when I say so.", false),
             Some(Trailing::Joining)
         );
+    }
+
+    /// The class as the worker and the journal write it.
+    #[test]
+    fn the_say_trigger_class_is_named_say_trigger() {
+        assert_eq!(
+            serde_json::to_string(&Trailing::SayTrigger).unwrap(),
+            "\"say_trigger\""
+        );
+        assert_eq!(Trailing::SayTrigger.name(), "say_trigger");
     }
 
     #[test]

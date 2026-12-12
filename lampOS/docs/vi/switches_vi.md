@@ -1152,14 +1152,20 @@ Chỉ `on` mới bật, mặc định tắt, và chỉ có tác dụng khi `LAMP
 (tuyến thứ hai). Khi bật, các từ nghe được đến lúc đó mà kết thúc bằng "when",
 "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ (`unfinished_words::SAY_PHRASE_MOST`;
 phía trước có gì cũng được, ví dụ "Hey Lamp,") được coi là chưa nói xong, loại
-`say_trigger`. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
-(`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
-Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
+`say_trigger`. Luật này chỉ áp dụng cho tiếng Anh. Nếu trong các từ sau "say" có dấu
+phẩy và sau dấu phẩy còn từ khác thì việc cần làm đã được nói ("When I say night,
+lights off."), nên câu không bị giữ. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng
+chờ hiện có (`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm
+giờ mới. Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
+Khi khởi động, worker ghi một dòng journal cho biết luật đang bật.
 
-Lý do: ngày 11/12, 15 trong 23 lần thử "When I say X, <việc>" bị cắt ở dấu phẩy
-(khoảng ngừng 0,28–0,44 s trong clip), nên model và bước tạo skill chỉ thấy nửa sau.
-Đây là luật duy nhất đọc các từ trước từ cuối, nên để sau công tắc riêng cho người
-phụ trách giọng nói (#9961) quyết định. Cái giá: ai thật sự dừng sau "when I say hello"
-sẽ được trả lời chậm hơn tối đa 1,3 s. Journal: `request N: unfinished words (say_trigger)
-held its end N ms, more speech came: yes/no`.
+Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) bị cắt ở dấu phẩy
+(`kit-10046-report/gap-1211-hermes-rest.md:24`), với khoảng ngừng 0,28–0,44 s trên
+các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
+nên model và bước tạo skill chỉ thấy nửa sau. Việc 1,3 s đủ phủ khoảng ngừng đó chưa
+được đo trên đèn. Đây là luật duy nhất đọc các từ trước từ cuối, nên để sau công tắc
+riêng cho người phụ trách giọng nói (#9961) quyết định. Cái giá: ai thật sự dừng sau
+"when I say hello", một câu ngắn nói không có dấu phẩy ("When I say night lights off."),
+hoặc thành ngữ như "if I say so myself" sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
+`request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [switches.md](../switches.md).

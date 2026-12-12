@@ -5269,6 +5269,15 @@ pub fn serve(
             crate::unfinished_words::ENVIRONMENT
         );
         engine = engine.telling_unfinished_words(true);
+        // Words naming a phrase ("when I say ocean,") are unfinished too (#10046).
+        if crate::unfinished_words::say_trigger_on() {
+            eprintln!(
+                "lamp-voice second: words ending on \"when I say\" and up to {} words more are unfinished too ({})",
+                crate::unfinished_words::SAY_PHRASE_MOST,
+                crate::unfinished_words::SAY_TRIGGER_ENVIRONMENT
+            );
+            engine = engine.telling_say_trigger(true);
+        }
     }
     // Each turn's tools in the journal, names and counts only (#2510).
     if crate::remember::days_from_environment()

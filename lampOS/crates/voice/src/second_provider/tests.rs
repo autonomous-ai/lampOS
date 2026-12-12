@@ -24531,6 +24531,67 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
     }
 }
 
+/// #10046 (`LAMP_SECOND_SAY_TRIGGER_WAIT`, with `LAMP_SECOND_UNFINISHED_WAIT`):
+/// words so far growing from "When I say" to "When I say ocean," are told
+/// unfinished (`say_trigger`) once, while the line is heard, and finished
+/// when the act follows; without the say-trigger switch nothing is told.
+#[tokio::test(start_paused = true)]
+async fn words_naming_a_phrase_are_told_only_with_the_say_trigger_switch() {
+    for say in [true, false] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("When I say ocean, turn the light blue.".to_owned())].into()),
+            said: Mutex::new(
+                [vec![
+                    "When I say".to_owned(),
+                    "When I say ocean,".to_owned(),
+                    "When I say ocean, turn the light blue.".to_owned(),
+                ]]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script);
+        let mut engine = engine
+            .telling_unfinished_words(true)
+            .telling_say_trigger(say);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        let mut told = Vec::new();
+        if say {
+            while told.len() < 2 {
+                match tokio::time::timeout(Duration::from_secs(2), engine.next())
+                    .await
+                    .expect("told")
+                {
+                    ProviderOutput::WordsEnd {
+                        request,
+                        unfinished,
+                    } => {
+                        assert_eq!(request, 1);
+                        told.push(unfinished);
+                    }
+                    ProviderOutput::Started { .. } => {}
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
+        engine.submit(end(1));
+        let labels = turn(&mut engine).await;
+        assert!(
+            !labels.iter().any(|label| label.starts_with("words_end:")),
+            "say {say}: {labels:?}"
+        );
+        assert!(labels.contains(&"said:Done.".to_owned()), "{labels:?}");
+        let expected: Vec<Option<crate::unfinished_words::Trailing>> = if say {
+            vec![Some(crate::unfinished_words::Trailing::SayTrigger), None]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(told, expected, "say: {say}");
+    }
+}
+
 /// #3126 (`LAMP_SECOND_UNFINISHED_WAIT`): the service's words keep "um"
 /// with the switch, so a line whose words so far end "eggs, um" is told
 /// unfinished (filler), and its end held; more speech ("and some bread")
