@@ -182,6 +182,33 @@ class FailsClosed(unittest.TestCase):
         self.assertEqual((code, calls), (2, []))
 
 
+class Judged(unittest.TestCase):
+    """A run that overlaps a newer one judges again before it posts (no cancelled runs, the PM, 12 Dec)."""
+
+    def run_judged(self, states, verdicts):
+        saved = (G.gate, G.snapshot)
+        try:
+            calls = iter(verdicts)
+            states = iter(states)
+            G.gate = lambda number: next(calls)
+            G.snapshot = lambda number: next(states)
+            return G.settled(1)
+        finally:
+            G.gate, G.snapshot = saved
+
+    def test_an_unchanged_pull_request_is_judged_once(self):
+        self.assertEqual(self.run_judged(["a", "a"], [(True, "ok", HEAD)]), (True, "ok", HEAD))
+
+    def test_a_change_during_the_judgment_is_judged_again(self):
+        # A HOLD came while the first judgment read the comments: the second one sees it.
+        got = self.run_judged(["a", "b", "b", "b"], [(True, "ok", HEAD), (False, "HOLD", HEAD)])
+        self.assertEqual(got, (False, "HOLD", HEAD))
+
+    def test_the_workflow_cancels_no_run(self):
+        workflow = pathlib.Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
+        self.assertNotIn("cancel-in-progress: true", workflow.read_text())
+
+
 class MergeGroup(unittest.TestCase):
     def test_a_queue_ref_names_its_pull_request(self):
         found = G.QUEUE_REF.search("refs/heads/gh-readonly-queue/lamp-voice/pr-10156-" + HEAD)
