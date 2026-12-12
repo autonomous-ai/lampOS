@@ -13966,7 +13966,9 @@ async fn spoken(
     // no answer to it to keep or say, and no later request begins with it:
     // not its words, nor its sound (dropped at `CountOnly`).
     if marks.count_only.load(Ordering::Acquire) {
-        drop(prepared.take());
+        if prepared.take().is_some() {
+            retired(request, 23);
+        }
         if shared
             .emit(ProviderOutput::Transcript {
                 request: None,
@@ -14005,7 +14007,9 @@ async fn spoken(
         && (worded
             || (!walk_v2_call && text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
     {
-        drop(prepared.take());
+        if prepared.take().is_some() {
+            retired(request, 24);
+        }
         eprintln!(
             "lamp-voice second: request {request}: only the lamp's name, while how_you_sound waits for a call: left to the step, not answered"
         );
@@ -14840,7 +14844,9 @@ async fn spoken(
             .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1)))
         || quiet_run_stop
     {
-        drop(prepared.take());
+        if prepared.take().is_some() {
+            retired(request, 25);
+        }
         // Still a turn for the forget hold (Reviewer-three's P1 on #4004): a
         // held forget is let go and this line asked nothing, as `answer()`
         // does for any line that is not a yes, so a later "Yes." runs nothing.
@@ -18342,17 +18348,36 @@ fn opening_note(
     note.ok()
 }
 
+/// A chat begun on the early words let go before round 1 without one of
+/// its own kept or dropped lines (#9658, 12 Dec: on 11 Dec's lamp-dbda run
+/// 63 begun chats ended with no line). Numbers only, so the journal savers
+/// keep it. Codes: 1 a held forget runs, 2 kept at once, 3 an unseen yes,
+/// 4 a held save runs, 5 a held save dropped, 6 a face to ask, 7 a held
+/// rename runs, 8 a held rename dropped, 9 a rename note, 10 a read-back
+/// named, 11 a skill named, 12 the app's photo, 13 a carried look's still;
+/// 21 the line is a person's (read at its end, person scope), 22 new early
+/// words began another, 23 onboarding's counted sentence, 24 the lamp's name
+/// alone while a step waits, 25 a stop, 26 a forget call ran.
+fn retired(request: u64, code: u8) {
+    eprintln!(
+        "lamp-voice second: request {request}: the chat begun on its early words is retired before round 1, reason {code}"
+    );
+}
+
 /// What a turn's prepared chat is once `said` comes: begun on new early
 /// words, kept on the same, dropped when the person went on.
 fn prepared_on(
     shared: &Shared,
     (request, scope): (u64, Option<&crate::memory_scope::ScopeLease>),
-    prepared: Option<Prepared>,
+    mut prepared: Option<Prepared>,
     said: net::Early,
     (notes, marks): (&[String], &Marks),
 ) -> Option<Prepared> {
     // Onboarding's sentence is never asked of the model, early or late.
     if marks.count_only.load(Ordering::Acquire) {
+        if prepared.is_some() {
+            retired(request, 23);
+        }
         return None;
     }
     // With `LAMP_PERSON_SCOPE_SEEN`, a person's line is not theirs until
@@ -18364,6 +18389,9 @@ fn prepared_on(
             .and_then(|lease| lease.scope())
             .is_some_and(|scope| scope.person().is_some())
     {
+        if prepared.is_some() {
+            retired(request, 21);
+        }
         return None;
     }
     let provisional = matches!(said, net::Early::PauseWords(_) | net::Early::EndWords(_));
@@ -18381,7 +18409,9 @@ fn prepared_on(
             {
                 return prepared;
             }
-            drop(prepared);
+            if prepared.take().is_some() {
+                retired(request, 22);
+            }
             eprintln!(
                 "lamp-voice second: request {request}: its chat is begun on the line's early words"
             );
@@ -24541,25 +24571,33 @@ async fn answer(
     // A chat begun on the early words was asked without the held forget's
     // result, or that its yes did not count, so it does not stand for
     // round 1.
-    let prepared_for = prepared
-        .filter(|_| {
-            held_forget_runs.is_none()
-                && kept_at_once.is_none()
-                && unseen_yes.is_none()
-                && held_save_runs.is_none()
-                && held_save_dropped.is_none()
-                && face_to_ask.is_none()
-                && held_rename_runs.is_none()
-                && held_rename_dropped.is_none()
-                && rename_note.is_none()
-                && read_back_named.is_none()
-                && skill_named.is_none()
-                // Begun without the app's photo, which round 1 now carries.
-                && !attached
-                // Nor the carried look's still (`LAMP_LOOK_CARRIES_STILL`).
-                && carried.is_none()
-        })
-        .map(|prepared| (prepared, said.clone()));
+    // Begun without the app's photo, which round 1 now carries, nor the
+    // carried look's still (`LAMP_LOOK_CARRIES_STILL`). The first that holds
+    // is journalled ([`retired`]).
+    let retire = [
+        held_forget_runs.is_some(),
+        kept_at_once.is_some(),
+        unseen_yes.is_some(),
+        held_save_runs.is_some(),
+        held_save_dropped.is_some(),
+        face_to_ask.is_some(),
+        held_rename_runs.is_some(),
+        held_rename_dropped.is_some(),
+        rename_note.is_some(),
+        read_back_named.is_some(),
+        skill_named.is_some(),
+        attached,
+        carried.is_some(),
+    ]
+    .iter()
+    .position(|&holds| holds);
+    let prepared_for = match (prepared, retire) {
+        (Some(_), Some(at)) => {
+            retired(request, u8::try_from(at + 1).unwrap_or(u8::MAX));
+            None
+        }
+        (prepared, _) => prepared.map(|prepared| (prepared, said.clone())),
+    };
     // Only a note for the model, no one's words (a wordless cut's ask to go
     // on, `LAMP_CUT_IN_WORDLESS_RESUMES`): no message of the person's.
     let only_notes = said.trim().is_empty() && !notes.is_empty();
@@ -29648,7 +29686,9 @@ async fn answer(
                     asked_at = messages.len() - 1;
                     seeing = false;
                     live.unseen();
-                    prepared = None;
+                    if prepared.take().is_some() {
+                        retired(request, 26);
+                    }
                     short_line = None;
                     answered_at_once = false;
                     kept_now = confirmed_other_call;
