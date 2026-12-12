@@ -3815,6 +3815,17 @@ impl Attention {
         self.lamp_asked = asked;
     }
 
+    /// `request`'s line was held by another rule after all (the simple call,
+    /// #9697): it is not to be asked again, so its unclear hold is let go.
+    /// What it was held as unclear for, if it was.
+    pub fn forget_unclear(&mut self, request: u64) -> Option<&'static str> {
+        let why = self.unclear(request);
+        if why.is_some() {
+            self.unclear = None;
+        }
+        why
+    }
+
     /// Why `request` was held as unclear, if it was: then it is to be asked
     /// again.
     pub fn unclear(&self, request: u64) -> Option<&'static str> {

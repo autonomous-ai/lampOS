@@ -6160,6 +6160,11 @@ pub fn serve(
         // or not: the confirm reads the same prints (`services_prints_while`);
         // so does the join with `LAMP_JOIN_SAME_VOICE`.
         let confirms = confirming_where(printing, files.same_voice_confirms);
+        // The same-caller gate reads every line's print too (#9697, Reviewer
+        // 1's P2 on #10372): linked or not, as the confirm and the join do.
+        let gate = heeding
+            .lock()
+            .is_ok_and(|heeding| heeding.gates_by_caller());
         if printing == Printing::ForServices
             && let Some(folder) = services_folder
             && let Ok(mut heeding) = heeding.lock()
@@ -6169,7 +6174,7 @@ pub fn serve(
                 linked_told
                     .clone()
                     .unwrap_or_else(|| crate::services::Linked::new(folder)),
-                confirms.is_some() || join_by_voice,
+                prints_every_line(confirms.is_some(), join_by_voice, gate),
             );
         }
         // What is linked, told to the owner's line, asked again as each line
@@ -6446,7 +6451,10 @@ pub fn serve(
             &heeding,
             hears,
             files.others_answer || files.spoken_stop_ends || declines,
-            matches!(printing, Printing::ForServices | Printing::ForTheJoin),
+            matches!(
+                printing,
+                Printing::ForServices | Printing::ForTheJoin | Printing::ForTheGate
+            ),
         ) {
             engine = engine.hearing(hook);
         }
@@ -9538,6 +9546,9 @@ pub(crate) struct Heeding {
     /// [`Self::for_services`] holds the join's prints alone
     /// ([`Self::checking_the_voice_for_the_join`]).
     join_prints_only: bool,
+    /// The prints are the same-caller gate's alone
+    /// ([`Self::checking_the_voice_for_the_gate`]).
+    gate_prints_only: bool,
     /// #829's conversation check reads [`Self::voices`] only beside
     /// `LAMP_SPOKEN_TO` ([`Self::as_the_only_voice`]); without it the prints
     /// feed only [`Self::someone_else`] (#2428).
@@ -9904,16 +9915,35 @@ fn checking_the_voice_for(
         let Some(model) = model else {
             return Printing::None;
         };
+        // The same-caller gate (#9697 goal 2) reads a print of every line,
+        // the private room or not, services or not (the PM's ruling of 12
+        // Dec, c7648286688; the owner's of 29 Nov: two people at the desk
+        // are told apart by voice): where the services' prints are not made,
+        // a child starts for the gate alone ([`checking_the_voice_for_the_gate`]).
+        let gate = heeding
+            .lock()
+            .is_ok_and(|heeding| heeding.gates_by_caller());
         // The private room (`person::private_room`): no line is held to a
         // voice there (`crate::services::run`), so the services' prints
         // would be made for nothing.
         if crate::person::private_room() {
+            if gate {
+                return checking_the_voice_for_the_gate(
+                    heeding,
+                    model,
+                    "the lamp is a private room (LAMP_PRIVATE_ROOM)",
+                    start,
+                );
+            }
             eprintln!(
                 "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and the lamp is a private room (LAMP_PRIVATE_ROOM): not started, no line printed"
             );
             return Printing::None;
         }
         if !services_on {
+            if gate {
+                return checking_the_voice_for_the_gate(heeding, model, "none are on", start);
+            }
             eprintln!(
                 "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and none are on: not started"
             );
@@ -9961,6 +9991,35 @@ fn checking_the_voice_for(
     }
 }
 
+/// With `LAMP_SAME_VOICE_FOR=services` where the services' prints are not
+/// made (`why`: the private room, or no services on), the same-voice child
+/// started for the same-caller gate alone (#9697): every heard line printed,
+/// read by the gate only ([`Heeding::checking_the_voice_for_the_gate`]).
+fn checking_the_voice_for_the_gate(
+    heeding: &Mutex<Heeding>,
+    model: PathBuf,
+    why: &str,
+    start: impl FnOnce(PathBuf) -> std::io::Result<Box<dyn crate::same_voice::Printer>>,
+) -> Printing {
+    match start(model) {
+        Ok(printer) => {
+            eprintln!(
+                "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and {why}: started for the same-caller gate alone, every heard line printed, read by no other rule (#9697)"
+            );
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.checking_the_voice_for_the_gate(printer);
+            }
+            Printing::ForTheGate
+        }
+        Err(error) => {
+            eprintln!(
+                "lamp-voice second: the same voice is not judged for the same-caller gate: {error}"
+            );
+            Printing::None
+        }
+    }
+}
+
 /// What the second route's same-voice check prints for
 /// ([`checking_the_voice_for`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9975,6 +10034,9 @@ enum Printing {
     /// where the services' prints are not made: the private room, or no
     /// services ([`checking_the_voice_for_the_join`]).
     ForTheJoin,
+    /// For the same-caller gate alone (#9697), where the services' prints
+    /// are not made ([`checking_the_voice_for_the_gate`]).
+    ForTheGate,
 }
 
 /// Whether `LAMP_JOIN_SAME_VOICE=on` takes effect, said once at start: a
@@ -10063,6 +10125,14 @@ fn confirming_where(printing: Printing, confirms: Option<f32>) -> Option<f32> {
 /// recorded and "no other voice" would always hold).
 fn voice_shows_another(printing: Printing, confirms: Option<f32>) -> bool {
     printing == Printing::ForEverything && confirms.is_none()
+}
+
+/// Whether the services' prints are made of every heard line, linked or not
+/// ([`services_prints_while`]): when the confirm reads them (`confirms`),
+/// the join does (`join`), or the same-caller gate does (`gate`, #9697);
+/// otherwise only while a service is linked.
+fn prints_every_line(confirms: bool, join: bool, gate: bool) -> bool {
+    confirms || join || gate
 }
 
 /// The services' prints on `heeding`, made only while `linked` says a
@@ -11364,6 +11434,7 @@ impl Heeding {
             services_linked: None,
             join_reads_services_prints: false,
             join_prints_only: false,
+            gate_prints_only: false,
             voice_ends_going_on: false,
             named_always: false,
             named_faced: None,
@@ -13019,12 +13090,27 @@ impl Heeding {
         self.joining_by_the_services_prints();
     }
 
+    /// The same-voice check by `printer` for the same-caller gate alone
+    /// (#9697), where no services' print is made (the private room, no
+    /// services): kept in [`Self::for_services`]'s place, fed as it is,
+    /// every heard line printed, and read by the gate only
+    /// ([`Self::caller_of`]): the services' judge, the owner's enrolled
+    /// print, a write's wait, the join and the window see none.
+    pub(crate) fn checking_the_voice_for_the_gate(
+        &mut self,
+        printer: Box<dyn crate::same_voice::Printer>,
+    ) {
+        self.checking_the_voice_for_services(printer);
+        self.gate_prints_only = true;
+    }
+
     /// The services' prints, for their judge: none when they are the
-    /// join's alone ([`Self::checking_the_voice_for_the_join`]).
+    /// join's alone ([`Self::checking_the_voice_for_the_join`]) or the
+    /// gate's ([`Self::checking_the_voice_for_the_gate`]).
     fn services_voices(
         &mut self,
     ) -> Option<&mut crate::same_voice::Voices<Box<dyn crate::same_voice::Printer>>> {
-        if self.join_prints_only {
+        if self.join_prints_only || self.gate_prints_only {
             return None;
         }
         self.kept_voices()
@@ -13078,6 +13164,7 @@ impl Heeding {
             over_the_lamps_voice,
         } = heard
             && !self.join_prints_only
+            && !self.gate_prints_only
         {
             self.tell_a_waiting_write(request, over_the_lamps_voice);
         }
@@ -13431,6 +13518,12 @@ impl Heeding {
             before.caller_faces.clear();
             before.caller_faces_from_call = false;
             before.carry_ended();
+        }
+        // Nor the caller's print: a going-on line after a mute or the camera
+        // closed is never gated against a voice heard before it (#9697, the
+        // PM's ruling on Reviewer 1's P2 on #10372).
+        if let Some(voices) = self.kept_voices() {
+            voices.forget_the_caller();
         }
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
@@ -15974,6 +16067,20 @@ impl Heeding {
                     crate::app_tools::ENVIRONMENT
                 );
             }
+            // A line the one rule holds gets no reply of any kind: not the
+            // coordinator's ask-again either, which attention's unclear hold
+            // would ask for though the simple call set that hold aside. A
+            // guard (#9697): today `not_speech::unless_simple` strips
+            // `--ask-unclear` under the simple call, so this never fires on
+            // the product; it keeps the rule if that strip ever goes. A line
+            // let out keeps its record, as before.
+            if matches!(own, crate::attention::Verdict::Hold(_))
+                && let Some(why) = attention.forget_unclear(request)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: held by the one rule, so not asked again though heard as unclear ({why}) (LAMP_SIMPLE_CALL)"
+                );
+            }
             verdict = Some(own);
         }
         let alone = alone && !simple;
@@ -16066,6 +16173,7 @@ impl Heeding {
         // next lines make their print (`crate::owner_voice::offer`); a
         // conversation decision reads none of it.
         if !self.join_prints_only
+            && !self.gate_prints_only
             && let Some(voices) = self.for_services.as_mut()
         {
             crate::owner_voice::offer(request, voices);

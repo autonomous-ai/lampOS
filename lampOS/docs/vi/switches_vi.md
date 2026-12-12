@@ -124,6 +124,15 @@ Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác d
 khi nó nằm trong một câu mà giọng nói đã cắt (không có câu thì không bao giờ
 mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các điều sau:
 
+Với `LAMP_SIMPLE_CALL` và `LAMP_OTHER_LANGUAGE=sorry`, một dòng mà quy tắc duy
+nhất giữ lại thì không bao giờ được hỏi lại: việc giữ vì không rõ của nó được bỏ
+(`Attention::forget_unclear`), nên một dòng không ai gọi đèn sẽ không nhận được
+câu trả lời nào, kể cả "Sorry?"; dòng được cho qua vẫn giữ như trước. Đây là một
+lớp bảo vệ: hôm nay điều này không thể xảy ra, vì `unless_simple` (`not_speech.rs`)
+đã bỏ `--ask-unclear` khi có `LAMP_SIMPLE_CALL`; lớp bảo vệ giữ nguyên như vậy nếu
+điều đó thay đổi (#9697).
+Nhật ký ghi `request N: held by the one rule, so not asked again though heard as unclear (…)`.
+
 - chắc chắn theo âm: điểm từ 0.999 trở lên;
 - chữ của chính câu đó mở đầu bằng hey/hi/hello và Lamp/Lam/Lamb (cho phép một
   từ đệm phía trước), điểm từ 0.1 trở lên;

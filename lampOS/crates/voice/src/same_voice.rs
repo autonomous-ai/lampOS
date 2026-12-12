@@ -1349,6 +1349,14 @@ impl<P: Printer> Voices<P> {
         }
     }
 
+    /// The caller's print let go (a privacy change, #9697): a going-on line
+    /// is not judged against a voice heard before it ([`Self::like_asker`]
+    /// says nothing) until the next conversation begins. The conversation's
+    /// prints, which the linked services read, are as they were.
+    pub fn forget_the_caller(&mut self) {
+        self.asker = None;
+    }
+
     /// A conversation of its own begins: no voice of the one before
     /// counts, a late print from it neither ends this one nor becomes its
     /// voice (Eighth on #829: a late "another voice" from before a named

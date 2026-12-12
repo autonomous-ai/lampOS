@@ -2262,6 +2262,94 @@ mod same_caller {
         assert_eq!(line(&mut heeding, 2, -1, 3.0, false), None);
     }
 
+    /// The PM's ruling (#9697 c7648286688): the gate gets its own prints.
+    /// Under the product's own settings (`LAMP_SAME_VOICE_FOR=services`,
+    /// `LAMP_PRIVATE_ROOM=on`, the simple call, so no join by voice) no child
+    /// was started, every line read "no prints on this lamp", and B going on
+    /// after A's call stood (GOAL-RUN 1 and the A/B on lamp-dbda, 12 Dec).
+    /// Through the worker's own setup, as `serve` calls it: the child starts
+    /// for the gate alone, B is held, A goes on, and no other reader sees a
+    /// print. With services linked and not in the private room: the same.
+    #[test]
+    fn under_the_products_settings_the_gate_has_its_own_prints() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let start =
+            |_: PathBuf| Ok(Box::new(Voice::default()) as Box<dyn crate::same_voice::Printer>);
+        for (private, services_on) in [(true, true), (false, false), (false, true)] {
+            crate::person::set_private_room_for_test(Some(private));
+            let mut checked = heeding(true, Some(5));
+            checked.checking_the_caller();
+            let heeding = Arc::new(Mutex::new(checked));
+            let model = Some(PathBuf::from("/nonexistent/model.onnx"));
+            let printing =
+                checking_the_voice_for(&heeding, model.clone(), true, (true, services_on), start);
+            // Under the simple call the join reads no voice (`join_same_voice`).
+            let printing =
+                checking_the_voice_for_the_join(&heeding, printing, (false, model), start);
+            // Not private with a service on: the services' prints, with
+            // nothing linked; the gate has every line printed all the same
+            // (Reviewer 1's P2 on #10372), as `serve` sets it.
+            if printing == Printing::ForServices {
+                let gate = heeding.lock().unwrap().gates_by_caller();
+                services_prints_while(
+                    &mut heeding.lock().unwrap(),
+                    crate::services::Linked::told(false),
+                    prints_every_line(false, false, gate),
+                );
+            }
+            crate::person::set_private_room_for_test(None);
+            let mut heeding = heeding.lock().unwrap();
+            assert_eq!(
+                line(&mut heeding, 1, 1, 3.0, true),
+                None,
+                "{private} {services_on}: A's call"
+            );
+            assert_eq!(
+                line(&mut heeding, 2, -1, 3.0, false),
+                Some(HELD),
+                "{private} {services_on}: B, going on, is held ({printing:?})"
+            );
+            assert_eq!(
+                line(&mut heeding, 3, 1, 3.0, false),
+                None,
+                "{private} {services_on}: A, going on"
+            );
+            if printing == Printing::ForTheGate {
+                assert!(
+                    heeding.services_voices().is_none(),
+                    "the services' judge sees no print"
+                );
+            }
+            assert!(heeding.voices.is_none(), "no other rule's print");
+        }
+    }
+
+    /// The PM's ruling on Reviewer 1's P2 on #10372: the caller's print does
+    /// not outlive a privacy change. A's call, then a mute or the camera
+    /// closed: B going on after it is not judged against A's voice (no
+    /// caller's print), and a new call begins a caller afresh.
+    #[test]
+    fn a_privacy_change_lets_the_callers_print_go() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), Some(HELD), "B held");
+        heeding.privacy_changed();
+        assert_eq!(
+            heeding
+                .kept_voices()
+                .and_then(|voices| voices.like_asker(2)),
+            None,
+            "no caller's print past it"
+        );
+        assert_eq!(line(&mut heeding, 3, 1, 3.0, true), None, "A calls again");
+        assert_eq!(
+            line(&mut heeding, 4, -1, 3.0, false),
+            Some(HELD),
+            "B held again"
+        );
+    }
+
     #[test]
     fn the_caller_is_checked_with_the_simple_rule_only() {
         let switches = |pairs: &'static [(&'static str, &'static str)]| {
@@ -2279,5 +2367,58 @@ mod same_caller {
         };
         assert!(read(&[("LAMP_SIMPLE_CALL", "on")]));
         assert!(!read(&[]));
+    }
+}
+
+/// #9697, a guard (Core Loop's read on #10380): under `LAMP_SIMPLE_CALL`,
+/// were the lamp asking again on an unclear line (`asking_again`, set by
+/// hand here: the product's `unless_simple` strips `--ask-unclear` under the
+/// simple call today), a line the one rule holds as no call gets no reply of
+/// any kind. Without the guard attention still records it as unclear
+/// (another script, or a number alone) though the simple verdict set that
+/// hold aside, so the route would send `Unclear` and the coordinator would
+/// say "Sorry?". A line let out in the window keeps its record.
+#[test]
+fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_again() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let going_on = || Signs {
+        room: Room::Quiet,
+        going_on: true,
+        lamp_asked: false,
+        turned: None,
+        names: Vec::new(),
+        near: false,
+        continues_from: None,
+        soft_lead_us: 0,
+    };
+    let now = monotonic_us();
+    let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
+    for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
+        // No answer of the lamp's within 20 s: the one rule holds the line.
+        let mut heeding = heeding(true, None);
+        heeding.asking_again(false);
+        assert_eq!(
+            judged_over(&mut heeding, request, said, heard, going_on()),
+            Some(crate::second_provider::SIMPLE_HELD),
+            "{heard:?}"
+        );
+        assert_eq!(
+            heeding.unclear(request),
+            None,
+            "{heard:?}: held by the simple call, so nothing asks again"
+        );
+        // Inside the window (the lamp's words ended 5 s before): let out as
+        // the conversation going on, its unclear record kept, as before.
+        let mut inside = self::heeding(true, Some(5));
+        inside.asking_again(false);
+        assert!(
+            judged_over(&mut inside, request, said, heard, going_on()).is_none(),
+            "{heard:?}: let out in the window"
+        );
+        assert!(
+            inside.unclear(request).is_some(),
+            "{heard:?}: a line let out keeps its unclear record, as before"
+        );
     }
 }
