@@ -7478,6 +7478,9 @@ fn run_for_guarded(
             && never_kept::names_refused(heard_of(asked_in).as_deref(), Instant::now())
         {
             eprintln!("{}", never_kept::LINE);
+            // A final refusal of a forget they asked for: what was said
+            // before it goes from the thread (#10166).
+            crate::second_provider::refused_forget_waits(&call.name);
             return (
                 json!({"forgotten": false, never_kept::FLAG: true, "note": never_kept::NOTE}),
                 true,
@@ -47304,6 +47307,8 @@ mod tests {
     /// Off, the forget asks which, as before. Nothing is sent to the memory.
     #[test]
     fn a_forget_of_a_keep_refused_earlier_is_told_never_kept() {
+        // The drop count and the global thread: no other test of the crate meanwhile.
+        let _thread = crate::provider_worker::tests::one_thread();
         let socket = std::env::temp_dir().join(format!(
             "never-kept-{}-{:?}",
             std::process::id(),
@@ -47328,6 +47333,21 @@ mod tests {
             heard("Remember this test note: my toy boat is called Wren.");
             let (told, answered) = run_for(&socket, &keep, Duration::from_secs(1), None);
             assert!(answered && needs_face::refused(&told), "{told}");
+            // #10166: the never-kept refusal leaves the talk's drop waiting
+            // for the round's end with the drop switch, never without it.
+            for drops in [true, false] {
+                crate::second_provider::set_forget_drops_talk_for_test(Some(drops));
+                let _ = crate::second_provider::take_refused_forget_wait();
+                let (told, _) = forget("Forget only the test note about my toy boat called Wren.");
+                assert_eq!(
+                    crate::second_provider::take_refused_forget_wait(),
+                    drops && on,
+                    "drops={drops}: {told}"
+                );
+                heard("Remember this test note: my toy boat is called Wren.");
+                let _ = run_for(&socket, &keep, Duration::from_secs(1), None);
+            }
+            crate::second_provider::set_forget_drops_talk_for_test(None);
             let (told, answered) =
                 forget("Forget only the test note about my toy boat called Wren.");
             assert!(answered, "{told}");
