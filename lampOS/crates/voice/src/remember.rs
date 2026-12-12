@@ -13790,7 +13790,12 @@ fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
                     || form
                         .as_deref()
                         .zip(its_form.as_deref())
-                        .is_some_and(|(form, its)| inflected(its, form) || inflected(form, its))
+                        .is_some_and(|(form, its)| {
+                            inflected(its, form)
+                                || inflected(form, its)
+                                || one_root(form, its)
+                                || one_root(its, form)
+                        })
                     || form
                         .as_deref()
                         .zip(*verb)
@@ -13866,8 +13871,8 @@ fn root_words(text: &str) -> Vec<String> {
 /// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
 /// "kidding"; "bar", "barring"; "wick", "wicked"; "last", "lasted";
 /// "found", "founded"; "past", "pasted"; "new", "news"), and an irregular form
-/// never does ("buy", "bought"), nor two forms of one root ("comes",
-/// "coming"; "lives", "living"); a word list if the corpus shows one.
+/// never does ("buy", "bought"). Two forms of one root ("comes", "coming";
+/// "lives", "living") are [`one_root`]'s.
 fn inflected(root: &str, word: &str) -> bool {
     let chars: Vec<char> = root.chars().collect();
     let &[.., third, second, last] = chars.as_slice() else {
@@ -13912,6 +13917,34 @@ fn inflected(root: &str, word: &str) -> bool {
     } else {
         after(root).is_some_and(ending)
     }
+}
+
+/// Whether `one` and `other` are both forms of one root ([`inflected`]),
+/// neither of them the root itself: "lives" and "living" of "live",
+/// "comes" and "coming" of "come", "studied" and "studies" of "study". The
+/// roots tried are `one` with an -ing, -ed, -es or -s off, that with an `e`
+/// back, a doubled last letter single, an `i` as `y` or a `y` as `ie`;
+/// [`inflected`] decides each, by spelling (mara-a26, 12 Dec: "how does
+/// Wynn earn a living?" never told "my sister Wynn lives up north, she's a
+/// ferry pilot", which the search ranked 2nd of the 10 ids it answered:
+/// kit-corpus17f/out-rowbatch-0454424352/follow.journal, request 49).
+fn one_root(one: &str, other: &str) -> bool {
+    ["ing", "ed", "es", "s"]
+        .iter()
+        .filter_map(|end| one.strip_suffix(end))
+        .flat_map(|stem| {
+            let mut roots = vec![stem.to_owned(), format!("{stem}e")];
+            roots.extend(stem.strip_suffix('i').map(|cut| format!("{cut}y")));
+            roots.extend(stem.strip_suffix('y').map(|cut| format!("{cut}ie")));
+            let bytes = stem.as_bytes();
+            if let [.., second, last] = bytes
+                && second == last
+            {
+                roots.push(stem[..stem.len() - 1].to_owned());
+            }
+            roots
+        })
+        .any(|root| inflected(&root, one) && inflected(&root, other))
 }
 
 /// Small words that count in [`shares_a_root`] on the line's side, its
@@ -40515,6 +40548,51 @@ mod tests {
     /// pre-review): an ask of no focus word reads the floor as heard, a
     /// time word the span took and a word split off a focus word
     /// ("talk-show") are not in it.
+    /// mara-a26, 12 Dec (te1211c ON, Alex): "so how does Wynn earn a
+    /// living?" was heard as "wind" (its salted terms: earn, living, wind);
+    /// the search ranked "my sister Wynn lives up north, she's a ferry
+    /// pilot." 2nd of 10, after "windy" (kit-corpus17f/out-rowbatch-
+    /// 0454424352/follow.journal, request 49), and the told lines left it out: "lives"
+    /// and "living" are two forms of "live" ([`one_root`]). Told now, in its
+    /// rank.
+    #[test]
+    fn a_ranked_line_with_another_form_of_an_asked_word_is_told() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory("ranked-one-root", 2, |request| {
+            match request["op"].as_str() {
+                Some("kept") => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"entries":[
+                    {"id":60,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"is it going to be windy today?","said":"Okay."},
+                    {"id":59,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"my sister Wynn lives up north, she's a ferry pilot.","said":"Okay."},
+                    {"id":44,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"I'm thinking of getting him a record player.","said":"Okay."}
+                ]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_told_ranked_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_recall_stem_for_test(true);
+        let (_, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "so how does wind earn a living?",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_recall_stem_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_told_ranked_for_test(false);
+        set_hits_told_for_test(false);
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(ids.journal, vec![60, 59]);
+    }
+
     #[test]
     fn the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
         const NOW: u64 = 1_792_000_000_000;
@@ -40796,9 +40874,20 @@ mod tests {
             ("Fields", "fielding"),
             ("Gates", "gated"),
             ("Mars", "marred"),
-            ("burns", "burned"),
-            ("waters", "watered"),
-            ("banks", "banking"),
+            // [`one_root`] never joins a short word to a longer one that
+            // is no form of a shared root.
+            ("bus", "busy"),
+            ("car", "care"),
+            ("win", "wine"),
+            ("rose", "rosy"),
+            ("ring", "rang"),
+            ("rings", "rang"),
+            ("rats", "rated"),
+            ("hops", "hoping"),
+            ("planes", "planned"),
+            ("seed", "seeing"),
+            ("bits", "biting"),
+            ("cars", "caring"),
             ("Rob", "robbed"),
             ("Mark", "marked"),
             ("Sue", "sued"),
@@ -40828,6 +40917,19 @@ mod tests {
             assert!(!matches(asked, line), "{asked} / {line}");
         }
         for (line, asked) in [
+            // Two forms of one root ([`one_root`]), neither the root.
+            (
+                "my sister Wynn lives up north, she's a ferry pilot.",
+                "living",
+            ),
+            ("comes", "coming"),
+            ("lives", "lived"),
+            ("studies", "studied"),
+            ("runs", "running"),
+            ("dies", "dying"),
+            ("burns", "burned"),
+            ("waters", "watered"),
+            ("banks", "banking"),
             ("kid", "kids"),
             ("dog", "dogs"),
             ("run", "running"),

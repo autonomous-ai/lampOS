@@ -2612,8 +2612,10 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
 "long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
-tắc ("buy"/"bought") không bao giờ khớp, hai dạng của cùng một gốc cũng không
-("comes"/"coming", "lives"/"living"). Bên nào khớp thì kể bên đó ("you said"
+tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
+nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12).
+Bên nào khớp thì kể bên đó ("you said"
 cho câu của đèn). Với `LAMP_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
 cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
 dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
