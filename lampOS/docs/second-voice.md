@@ -616,8 +616,9 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   (`BEGIN_WITHIN_AFTER_CUE_LONGER`), 8.5 s from the words, so a slow first
   round still coming is answered rather than dropped (journal at start,
   with the wait sound on: `a spoken turn's first round may begin as late
-  as 7000 ms after the wait's sound`). 7 s is a chosen bound, to be checked
-  by a kit run with the switch on and off. What rides on that bound
+  as 7000 ms after the wait's sound`). 7 s is a chosen bound; the 12 Dec
+  kit rows with it on and off had no unanswered turn in either arm (its row in
+  `switches.md`). What rides on that bound
   stretches too: the deadline from a later `LAMP_SECOND_CUE_AFTER_MS`
   sound, the second try's race, and the own-keys relay's rescue after
   `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
@@ -1733,7 +1734,8 @@ order is kept. A written turn is the same from the chat on.
   is revoked: only before anything has run can nothing happen twice. None goes
   with under 1.5 s of the round's wait left (`second_try::SECOND_TRY_ROOM`), as
   it would have too little time to answer in: with the wait's sound off the wait
-  is 3 s, so none ever goes at 2.5 s, and the product's 4.5 s leaves 2 s. None
+  is 3 s, so none ever goes at 2.5 s; 4.5 s (the sound, switch off) leaves 2 s,
+  and the product's 8.5 s (`LAMP_SECOND_CHAT_WAIT_LONGER` on) leaves 6 s. None
   goes either when the first itself went only at or after its time, as the two
   would go out together. The wait's sound, the turn's limit and the slow line
   stay as they are. It costs one extra chat request in those turns, counted to

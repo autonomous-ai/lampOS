@@ -434,13 +434,12 @@ async fn to_first_word(
 /// connection and never answers would otherwise hold the turn until the
 /// client's read timeout (`net::STALL`, 30 s with no byte, inside the
 /// request's 40 s bound). The same 4 s the person's own voice has for its
-/// first sound (`START_WITHIN`). It frees the link, not the turn: a product
-/// turn waits 4.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE`),
-/// 3 s with no cue clip, so the relay has 0.5 s at most for a first answer
-/// that comes at about 2 s (with `LAMP_SECOND_CHAT_WAIT_LONGER` on, the relay
-/// gets 4.5 s; see the switch's row in `docs/switches.md`), and a hung
-/// endpoint mostly still ends the turn unanswered (Fifth's #8543 P2; #8476's
-/// row times it). Shorter would hand
+/// first sound (`START_WITHIN`). A product turn with the wait sound waits
+/// 8.5 s from the words (`CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE_LONGER`, as
+/// `LAMP_SECOND_CHAT_WAIT_LONGER` is on in the product; see its row in
+/// `docs/switches.md`), so the relay has 4.5 s for a first answer that comes
+/// at about 2 s. With no cue clip the wait is 3 s and a hung endpoint still
+/// ends the turn unanswered (Fifth's #8543 P2; #8476's row times it). Shorter would hand
 /// healthy but slow own models to the relay. A head that comes in time keeps
 /// the answer with the person's model; only its first word's wait is left
 /// to the stream's own bound.
