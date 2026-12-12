@@ -456,6 +456,8 @@ Environment=LAMP_MEMORY_PERSONAL_NEEDS_FACE=on
 # A line that plainly asks the lamp to keep something calls remember in its first round, so the lamp never says
 # it kept what it didn't (lamp-4ace, 25 Oct: "remember that I take my coffee black" got "Noted" and no call).
 Environment=LAMP_MEMORY_KEEP_ASKED=on
+# LAMP_MEMORY_CALLS_KEEP_TALK: its why and rules are its row in docs/switches.md (#10199).
+Environment=LAMP_MEMORY_CALLS_KEEP_TALK=on
 # A timer or reminder with no heard length or time is asked, never set (#8182); same line in lamp-actions.
 Environment=LAMP_TIMER_ASKS_HOW_LONG=on
 # An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
