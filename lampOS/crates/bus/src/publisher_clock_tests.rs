@@ -250,77 +250,11 @@ fn frozen_reads_hold_scans_and_presence_until_the_exact_default_boundaries() {
     assert_eq!(clock.reads(), 9);
 }
 
-// By path (no /proc on a Mac): a send into a root that is no longer a folder is dropped until the look.
-#[cfg(not(target_os = "linux"))]
-#[test]
-fn a_root_obstruction_is_discovered_at_the_real_rescan_boundary_and_recovers() {
-    let root = Root::new();
-    let bus = root.bus();
-    let mut subscriber = bus.subscribe("cadence", "first").unwrap();
-    let start = Instant::now();
-    let clock = Clock::new(start);
-    let mut publisher = bus
-        .publisher_with_cadence_clock("cadence", Kind::Event, "source", clock.reader())
-        .unwrap();
-    assert_eq!(publisher.publish_json(1, &1).unwrap().delivered, 1);
-    take(&mut subscriber, 1, 1);
-    drop(subscriber);
-    let saved = root.0.join("saved");
-    fs::rename(bus.root(), &saved).unwrap();
-    fs::write(bus.root(), b"blocked").unwrap();
-
-    clock.set(start + Duration::from_micros(199_999));
-    assert_eq!(
-        publisher.publish_json(2, &2).unwrap(),
-        Published {
-            delivered: 0,
-            dropped: 1,
-            removed: 0
-        }
-    );
-    assert_eq!(publisher.scanned, Some(start));
-    assert!(!publisher.failing);
-    assert_eq!(fs::read(bus.root()).unwrap(), b"blocked");
-
-    clock.set(start + Duration::from_millis(200));
-    assert!(publisher.publish_json(3, &3).is_err());
-    assert_eq!(publisher.scanned, Some(start + Duration::from_millis(200)));
-    assert!(publisher.failing);
-    clock.set(start + Duration::from_millis(400));
-    assert_eq!(publisher.publish_json(4, &4).unwrap().dropped, 1);
-    assert!(publisher.failing);
-    assert_eq!(fs::read(bus.root()).unwrap(), b"blocked");
-
-    fs::remove_file(bus.root()).unwrap();
-    fs::rename(&saved, bus.root()).unwrap();
-    let mut restored = bus.subscribe("cadence", "restored").unwrap();
-    clock.set(start + Duration::from_millis(600));
-    assert_eq!(publisher.publish_json(5, &5).unwrap().delivered, 1);
-    take(&mut restored, 5, 5);
-    assert!(!publisher.failing);
-    assert_eq!(
-        publisher.totals(),
-        Totals {
-            published: 5,
-            delivered: 2,
-            dropped: 3
-        }
-    );
-
-    drop(restored);
-    fs::rename(bus.root(), &saved).unwrap();
-    fs::write(bus.root(), b"blocked again").unwrap();
-    clock.set(start + Duration::from_millis(800));
-    assert!(publisher.publish_json(6, &6).is_err());
-    assert!(publisher.failing);
-    assert_eq!(fs::read(bus.root()).unwrap(), b"blocked again");
-}
-
-/// On Linux each subscriber is sent to through `subs/`'s handle (`files::Held`): with the root put
-/// aside, a send still reaches the folder it holds, finds the subscriber's socket gone and removes it,
-/// and the look that follows a removal finds the root unusable at once. Once the root is back, the next
-/// look takes the folder again and the newcomer is sent to.
-#[cfg(target_os = "linux")]
+/// Each subscriber is sent to on a socket connected through `subs/`'s handle (`files::Held::connect`):
+/// with the root put aside, a send still reaches the socket it was connected to, finds its subscriber
+/// gone and removes its name through the held folder, and the look that follows a removal finds the
+/// root unusable at once. Once the root is back, the next look takes the folder again and the newcomer
+/// is sent to.
 #[test]
 fn a_root_put_aside_is_found_at_the_first_look_and_recovers() {
     let root = Root::new();

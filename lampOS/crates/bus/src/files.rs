@@ -342,6 +342,91 @@ impl Held {
             done => done.map_err(errno),
         }
     }
+
+    /// What `name` in this folder is, never following a link; `None` when it
+    /// isn't there.
+    pub(crate) fn kind(&self, name: &str) -> io::Result<Option<FileType>> {
+        match rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) => Ok(Some(FileType::from_raw_mode(stat.st_mode))),
+            Err(rustix::io::Errno::NOENT) => Ok(None),
+            Err(error) => Err(errno(error)),
+        }
+    }
+
+    /// The identity (device, inode) of `name` in this folder while it is a
+    /// socket, never following a link; `None` for anything else or nothing.
+    // The casts are needed where `st_dev` and `st_ino` are narrower (macOS's `st_dev` is i32).
+    #[allow(clippy::unnecessary_cast)]
+    pub(crate) fn socket_id(&self, name: &str) -> io::Result<Option<(u64, u64)>> {
+        match rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::Socket => {
+                Ok(Some((stat.st_dev as u64, stat.st_ino as u64)))
+            }
+            Ok(_) | Err(rustix::io::Errno::NOENT) => Ok(None),
+            Err(error) => Err(errno(error)),
+        }
+    }
+
+    /// Connects `socket` to the socket `name` in this folder, through the
+    /// handle: only a socket, never a link, and the same socket before and
+    /// after the connect. Its identity is returned; a name that is no socket
+    /// is `NotFound`, one that changed while it was connected `InvalidData`.
+    pub(crate) fn connect(
+        &self,
+        socket: &std::os::unix::net::UnixDatagram,
+        name: &str,
+    ) -> io::Result<(u64, u64)> {
+        let Some(id) = self.socket_id(name)? else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{name} is not a socket"),
+            ));
+        };
+        socket.connect(self.join(name))?;
+        if self.socket_id(name)? != Some(id) {
+            return Err(invalid(format!("{name} changed while it was connected")));
+        }
+        Ok(id)
+    }
+
+    /// Removes `name` only while it is still the socket `id` (a name a new
+    /// socket has taken since is left to it), through the handle.
+    pub(crate) fn remove_socket(&self, name: &str, id: (u64, u64)) -> io::Result<()> {
+        if self.socket_id(name)? == Some(id) {
+            self.remove(name)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// A datagram socket bound at `name` in this folder, through the handle.
+    /// A name that is there already, a link included, is `AddrInUse`.
+    pub(crate) fn bind(&self, name: &str) -> io::Result<std::os::unix::net::UnixDatagram> {
+        std::os::unix::net::UnixDatagram::bind(self.join(name))
+    }
+
+    /// `to` made another name of the socket `from`, both in this folder, by
+    /// the handle; `from` must still be a socket.
+    pub(crate) fn link_socket(&self, from: &str, to: &str) -> io::Result<()> {
+        if self.socket_id(from)?.is_none() {
+            return Err(invalid(format!("{from} is not a socket")));
+        }
+        rustix::fs::linkat(&self.fd, from, &self.fd, to, AtFlags::empty()).map_err(errno)
+    }
+
+    /// The socket `name`'s mode set, by the handle; `name` must be a socket.
+    pub(crate) fn chmod_socket(&self, name: &str, mode: u32) -> io::Result<()> {
+        if self.socket_id(name)?.is_none() {
+            return Err(invalid(format!("{name} is not a socket")));
+        }
+        rustix::fs::chmodat(
+            &self.fd,
+            name,
+            Mode::from_bits_truncate(mode as _),
+            AtFlags::empty(),
+        )
+        .map_err(errno)
+    }
 }
 
 /// A folder opened by its path, as the caller names it (its own, or one
