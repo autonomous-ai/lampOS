@@ -755,6 +755,26 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
 - **Bounded.** One ask at a time on the look's thread, connected, written and
   answered within 150 ms; in `shadow` the CPU still runs, so a look is the
   CPU's time plus the NPU's (about 3 ms).
+- **With `,asd`, the next look's due (#9157).** `,asd` is lamp-npu's
+  (Light-ASD's encoders on the same socket). With it, each `faces` ask's line
+  also says when the next look is due, `"next_ms"`, in ms from the ask
+  (`npu::NextLook`), so that lamp-npu with `LAMP_NPU_LOOKS_FIRST` runs the
+  encoders between the looks (npu.md, "Looks first"); and while lamp-npu's
+  `faces` answers say `"looks_first":true`, the look loop never begins a
+  look before that due (`npu::may_look`). The due is the cadence in force at
+  the look while one face sits still (500 ms, `--steady-rate on`), and four a
+  second otherwise (250 ms, also while the eyes look less often with nobody
+  there, so someone arriving is looked at as soon as before). A quicker
+  cadence decided after a look (the face moved, a second face, another name,
+  a full look or remember asked) so begins from the look after: at most one
+  look 250 ms later than without `,asd`. The line also says `"shares":true`:
+  while a line is heard, lamp-npu's answer may give Light-ASD's visual run a
+  window (`"next_after_ms":N`, at most once for each of its reads a second),
+  and the next look waits for it, at most `npu::MOST_PUT_OFF_MS` (650 ms)
+  after the answer: about 330 ms later than at four a second, once a
+  second (npu.md, "Looks first"). Without `,asd` the line and the loop
+  are as before; a lamp-npu without looks first reads past the field and
+  says nothing back, and the loop is as before too.
 
 **The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
 after `off`, or alone, is off and said), each face the look meshes (the
@@ -4421,11 +4441,12 @@ with the known face's id the eyes keep beside the known file
     lamp-npu waits, at most 400 ms past due, the camera's frames read
     meanwhile, instead of running on the CPU. A CPU look ran past the
     camera's four buffers at 25 a second, and frames were lost about once a
-    second while a line was heard. Never with lamp-npu's
-    `LAMP_NPU_LOOKS_FIRST` (#9821, 942a51cc8e): the eyes would hold a look
-    while lamp-npu holds Light-ASD for it, each waiting on the other; the
-    attention run kit and #9821's measurement kit refuse the pair. No host
-    test: the wait is the camera loop's own; on lamp-6baf on 9 Dec it left 0
+    second while a line was heard. It stands aside while lamp-npu runs
+    `LAMP_NPU_LOOKS_FIRST` (its `faces` answers say `looks_first`), said once
+    in the journal: the eyes would hold a look while lamp-npu holds
+    Light-ASD for it, each waiting on the other (host test
+    `look_waits_stands_aside_only_while_lamp_npu_says_looks_first`). The
+    wait itself has no host test: it is the camera loop's own; on lamp-6baf on 9 Dec it left 0
     looks on the CPU and the frames at 23.9 a second, against 459 of 3,210
     looks on the CPU and 22.5 a second without it.
   - **Camera reads held off their CPU (`LAMP_EYES_CAMERA_READ_RT`; `21`

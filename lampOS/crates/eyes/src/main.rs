@@ -1633,9 +1633,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // Light-ASD asks lamp-npu waits for it, at most ASD_LOOK_WAIT, instead of
     // falling to the CPU: a slow CPU look stops the frames being read and
     // the camera drops them (9 Dec: 22.5 of 25 a second, gaps a second apart).
+    // While lamp-npu runs looks first (its answers say `looks_first`), it
+    // holds Light-ASD for the look instead, so this one stands aside, said
+    // once (`npu::asd_look_waits`).
     let asd_look_waits = std::env::var("LAMP_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
     const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
     let mut asd_look_waited: u64 = 0;
+    let mut asd_look_waits_aside_said = false;
     // With LAMP_EYES_YAWN=on (#3709): the largest face's yawns, from the
     // look's own mesh and, while its mouth is open wide, a Blendshape V2 read
     // of its points on a thread of its own, so the look never waits (the
@@ -1988,6 +1992,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut asd_fresh = false;
     // The capture time of the frame that look was made on.
     let mut asd_look_us: u64 = 0;
+    // With `,asd` (#9157): the next look's due, said to lamp-npu with each
+    // `faces` ask and kept here: no look begins before it.
+    let next_look = npu.as_ref().and_then(|npu| npu.next_look.clone());
     if who.is_some()
         && let Some(bus) = bus_out.as_mut()
     {
@@ -3566,7 +3573,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         };
         // LAMP_EYES_ASD_LOOK_WAITS: while lamp-npu reads for Light-ASD, a due
         // look waits (frames keep being read), up to ASD_LOOK_WAIT past due.
-        let look_waits = asd_look_waits
+        let look_waits_now = lamp_eyes::npu::asd_look_waits(asd_look_waits, next_look.as_ref());
+        if asd_look_waits && !look_waits_now && !asd_look_waits_aside_said {
+            asd_look_waits_aside_said = true;
+            eprintln!(
+                "lamp-eyes: LAMP_EYES_ASD_LOOK_WAITS=on while lamp-npu runs looks first: a due look no longer waits for Light-ASD's read, as lamp-npu holds that read for the look"
+            );
+        }
+        let look_waits = look_waits_now
             && latest.is_some()
             && looked_at.elapsed() >= every
             && looked_at.elapsed() < every + ASD_LOOK_WAIT
@@ -3577,6 +3591,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(used) = latest
             && looked_at.elapsed() >= every
             && !look_waits
+            && lamp_eyes::npu::may_look(next_look.as_ref(), Instant::now())
         {
             latest = None;
             let frame_us = latest_us;
@@ -3685,6 +3700,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // nobody in it then: nobody in it now either.
                 let faces = if detect {
                     let began = Instant::now();
+                    // With `,asd`: the next look due at this cadence, or at
+                    // four a second if slower (nobody followed: someone
+                    // arriving is looked at as soon as before). A quicker
+                    // one decided after this look begins from the next.
+                    if let Some(next) = next_look.as_ref() {
+                        next.looking(
+                            looked_at,
+                            lamp_eyes::npu::next_due_in(every, halved, LOOK_EVERY),
+                        );
+                    }
                     let faces = match npu.as_mut() {
                         None => detector.find(&picture),
                         Some(npu) => npu.find(&picture, |picture| detector.find(picture)),

@@ -1,0 +1,16 @@
+3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/asd_audio_int16.nb
+20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/asd_head_f32.bin
+d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/asd_visual_conv3d_int16.nb
+b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/lamp-eyes
+1d1234688b8754add1908c7195544f9a9dfa927290851b5e63457f172bcff2ab  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/lamp-eyes-mfcc-standin
+1334aee0575ef473f1f93463c9e4691977c477b7179a7d2c13574892a2d9c56c  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/lamp-npu
+59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b  /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/silero_vad_16k_op15.onnx
+12:45:06 talk10 (577 s) with the test build b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8
+[lamp-npu] LAMP_NPU_LOOKS_FIRST=on: a look goes first; Light-ASD's encoder starts only where the next look waits for it at most 100 ms
+lamp-eyes-mfcc-standin: serving /run/lampos-voice-eyes/mfcc.sock from mic2/audio and voice/activity
+lamp-eyes: LAMP_EYES_NPU ,asd: each look says lamp-npu when the next is due (next_ms), and while lamp-npu runs looks first none comes before it
+running env: LAMP_EYES_ASD_FAST_READS=on LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/asd_head_f32.bin LAMP_EYES_HEARD_ACTIVITY=on LAMP_EYES_NPU=on,mesh,print,asd LAMP_EYES_SPEAKING_ASD=on LAMP_EYES_SPEAKING_HEARD=on LAMP_EYES_SPEAKING=on LAMP_EYES_SPEAKING_SPAN=on LAMP_EYES_SPEAKING_STEADY=on LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/silero_vad_16k_op15.onnx LAMP_EYES_SPEECH_OWN=on
+npu running: /opt/lampOS/eyes/b62df85392fd4ce60b3a9bf907e53e46682d89071740db5669dd3cf91c4149b8/lamp-npu LAMP_EYES_NPU=on,mesh,print,asd
+mfcc stand-in: running; /run/lampos-voice-eyes present
+playing from 12:45:59 for about 577 s
+restart guard: no unit restarted and no lamp-update line during the run

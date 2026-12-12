@@ -183,6 +183,174 @@ fn stand_in(
 }
 
 #[test]
+fn the_faces_line_says_when_the_next_look_is_due_only_when_told() {
+    // `next_ms` (#9157, LAMP_NPU_LOOKS_FIRST): a field the line had not,
+    // which any lamp-npu reads past (`check_ask` names the fields it
+    // checks); unsaid, the line is exactly as before.
+    assert_eq!(ask_line_next(None), ask_line());
+    let mut said = ask_line_next(Some(240));
+    assert_eq!(said[NEXT_MS], 240);
+    assert_eq!(said[SHARES], true);
+    said.as_object_mut().unwrap().remove(NEXT_MS);
+    said.as_object_mut().unwrap().remove(SHARES);
+    assert_eq!(said, ask_line());
+    // Through the socket: the line as it is read.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock()
+                .unwrap()
+                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
+            let (tensors, bytes) = as_npu_sends(&nothing());
+            let mut writer = &stream;
+            writeln!(
+                writer,
+                "{}",
+                json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()})
+            )
+            .unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let picture = picture();
+    assert!(ask_next(&socket, &picture, Duration::from_secs(5), Some(240)).is_ok());
+    assert!(ask(&socket, &picture, Duration::from_secs(5)).is_ok());
+    let lines = lines.lock().unwrap();
+    assert_eq!(lines[0], ask_line_next(Some(240)));
+    assert_eq!(lines[1], ask_line());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_next_look_is_due_where_the_loop_said_and_no_look_comes_before_it() {
+    let next = NextLook::default();
+    let t0 = Instant::now();
+    // None said yet: a look may come, and the line says nothing.
+    assert!(next.reached(t0));
+    assert_eq!(next.next_ms(t0), None);
+    next.looking(t0, Duration::from_millis(500));
+    // Said 5 ms into the look: due 495 ms after the ask.
+    assert_eq!(next.next_ms(t0 + Duration::from_millis(5)), Some(495));
+    // lamp-npu without looks first: the loop is as without `,asd`.
+    assert!(next.reached(t0 + Duration::from_millis(250)));
+    // With it: a quicker cadence after this look (a face moved at 250 ms)
+    // waits for the due said; past it, 0.
+    next.answered(true);
+    assert!(!next.reached(t0 + Duration::from_millis(250)));
+    assert!(!next.reached(t0 + Duration::from_millis(499)));
+    assert!(next.reached(t0 + Duration::from_millis(500)));
+    assert_eq!(next.next_ms(t0 + Duration::from_millis(600)), Some(0));
+    // The asker's copy is the loop's.
+    let asker = next.clone();
+    next.looking(t0 + Duration::from_millis(500), Duration::from_millis(250));
+    assert_eq!(asker.next_ms(t0 + Duration::from_millis(500)), Some(250));
+    asker.answered(false);
+    assert!(next.reached(t0 + Duration::from_millis(501)));
+    // Without `,asd` there is none, and the look loop is as before.
+    let npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), t0);
+    assert!(npu.next_look.is_none());
+}
+
+#[test]
+fn look_waits_stands_aside_only_while_lamp_npu_says_looks_first() {
+    // Not asked: never; asked, without `,asd` or before an answer: as asked.
+    assert!(!asd_look_waits(false, None));
+    assert!(asd_look_waits(true, None));
+    let next = NextLook::default();
+    assert!(asd_look_waits(true, Some(&next)));
+    // lamp-npu says looks first: it holds Light-ASD for the look, so the
+    // look no longer waits for Light-ASD.
+    next.answered(true);
+    assert!(next.kept());
+    assert!(!asd_look_waits(true, Some(&next)));
+    assert!(!asd_look_waits(false, Some(&next)));
+    // It stops saying so (looks first off, or a lamp-npu without it): as asked.
+    next.answered(false);
+    assert!(asd_look_waits(true, Some(&next)));
+}
+
+#[test]
+fn the_look_loop_keeps_the_due_only_with_asd_and_while_lamp_npu_says_looks_first() {
+    let t0 = Instant::now();
+    let ms = Duration::from_millis;
+    // The loop's gate: always without `,asd`.
+    assert!(may_look(None, t0));
+    let next = NextLook::default();
+    next.looking(t0, ms(500));
+    assert!(may_look(Some(&next), t0 + ms(100)));
+    next.answered(true);
+    assert!(!may_look(Some(&next), t0 + ms(100)));
+    assert!(may_look(Some(&next), t0 + ms(500)));
+    // The due the loop says: its cadence while one face sits still, at
+    // most four a second otherwise.
+    assert_eq!(next_due_in(ms(500), true, ms(250)), ms(500));
+    assert_eq!(next_due_in(ms(250), false, ms(250)), ms(250));
+    assert_eq!(next_due_in(ms(600), false, ms(250)), ms(250));
+    // Through the socket: the asker says the due, and keeps it as the
+    // answer says.
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = lines.clone();
+    let says = Arc::new(Mutex::new(true));
+    let saying = says.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut frame = vec![0u8; 245_760];
+            reader.read_exact(&mut frame).unwrap();
+            kept.lock()
+                .unwrap()
+                .push(serde_json::from_str::<Value>(line.trim_end()).unwrap());
+            let (tensors, bytes) = as_npu_sends(&nothing());
+            let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
+            if *saying.lock().unwrap() {
+                answer[LOOKS_FIRST] = json!(true);
+                // A share: the next look no sooner than 520 ms on.
+                answer[NEXT_AFTER_MS] = json!(520);
+            }
+            let mut writer = &stream;
+            writeln!(writer, "{answer}").unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+    });
+    let next = NextLook::default();
+    let mut asker = faces_asker(socket, Some(next.clone()));
+    let picture = picture();
+    let now = Instant::now();
+    next.looking(now, ms(250));
+    assert!(asker(&picture).is_ok());
+    // The share puts the next look past its 250 ms, 520 ms after the
+    // answer.
+    let answered = Instant::now();
+    assert!(!next.reached(now + ms(300)));
+    assert!(!next.reached(answered + ms(500)));
+    assert!(next.reached(answered + ms(530)));
+    *says.lock().unwrap() = false;
+    assert!(asker(&picture).is_ok());
+    assert!(next.reached(Instant::now()));
+    let lines = lines.lock().unwrap();
+    let said = lines[0][NEXT_MS].as_u64().unwrap();
+    assert!((150..=250).contains(&said), "{said}");
+    assert_eq!(lines[0][SHARES], true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_socket_takes_the_pictures_planes_as_bytes_and_its_answer_is_decoded() {
     let dir = tempfile_dir();
     let (socket, frames) = stand_in(&dir, || {

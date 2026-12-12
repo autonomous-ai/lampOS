@@ -1,0 +1,18 @@
+3dc7122c5540f4e053031da54fa898cdb9aa14cc889da8018f220fc1becdd846  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/asd_audio_int16.nb
+20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/asd_head_f32.bin
+d453045d2591532b3bad26d760b358a0e06f621b090de73c608a5d2470d86f8f  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/asd_visual_conv3d_int16.nb
+8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/lamp-eyes
+706e3aa23eb560aeb480f372cd31a99a8c3a32375f56fe42be35e0016efdabca  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/lamp-npu
+59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b  /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/silero_vad_16k_op15.onnx
+[23:27:43] share attention ROW run (#10117, build 3de7667306): lamp-eyes 8cf3b194, lamp-npu 706e3aa2, FAST=0 CARRY=1 MFCC=own DIAG=1 READ_RT=21 LONG_SPAN=0 LOOK_WAITS=1 LOOKS_FIRST=1 BOTH_OK=1 ASD=1 AUDIO_SWITCH=0 EYES_SHA=8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21
+NPU SHARE 8cf3b194/706e3aa2: looks on the NPU 100.00% of faces (2322 of 2322), 99.63% of all ops (faces, mesh, print); face looks 163.9 a minute; Light-ASD 53.9 reads a minute (0 refused, 10 failed); shares 748, 747 used; looks' asks 4585, 2 held, 0 told busy (0 behind a short run); encoder runs 1505, 751 waited for the looks (mean 270 ms), 10 told busy for them; the eyes' turns a look waited 0; lamp-npu minute lines 14; journal from the since read (14 minute lines read after, 14 followed)
+MFCC checks: start line names the eyes' own MFCCs 1; MFCC minute lines 14 (83868 frames); ASD minute lines' MFCC records 83926; stand-in lines at start 0
+share checks: the staged lamp-npu ran 1; looks-first start lines 1; minute lines 14; shares 748; lamp-npu after: /opt/lampOS/npu/7e2abf7e2bb5a0a82d5903f38767fc5da57746d2160ddb55fc3f05b041be2f2e/lamp-npu
+[lamp-npu] LAMP_NPU_LOOKS_FIRST=on: a look goes first; Light-ASD's encoder starts only where the next look waits for it at most 100 ms
+lamp-eyes: LAMP_EYES_NPU ,asd: each look says lamp-npu when the next is due (next_ms), and while lamp-npu runs looks first none comes before it
+lamp-eyes: LAMP_EYES_ASD_MFCC=own: Light-ASD's MFCCs are made from mic2/audio on the eyes' own speech detector's thread while the camera is open and looks are made, in place of the voice's /run/lampos-voice-eyes/mfcc.sock
+lamp-eyes: LAMP_EYES_ASD_LOOK_WAITS=on while lamp-npu runs looks first: a due look no longer waits for Light-ASD's read, as lamp-npu holds that read for the look
+running env: LAMP_EYES_ASD_CARRY=on LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/asd_head_f32.bin LAMP_EYES_ASD_LOOK_WAITS=on LAMP_EYES_ASD_MFCC=own LAMP_EYES_HEARD_ACTIVITY=on LAMP_EYES_NPU=on,mesh,print,asd LAMP_EYES_SPEAKING_ASD=on LAMP_EYES_SPEAKING_HEARD=on LAMP_EYES_SPEAKING=on LAMP_EYES_SPEAKING_SPAN=on LAMP_EYES_SPEAKING_STEADY=on LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/silero_vad_16k_op15.onnx LAMP_EYES_SPEECH_OWN=on
+npu running: /opt/lampOS/eyes/8cf3b1945da48ec857d4645a409b4ee4b6928f9e4609dc6bb129d2bf7833fb21/lamp-npu LAMP_EYES_NPU=on,mesh,print,asd
+playing from 23:29:15 for about 828 s
+restart guard: no unit restarted and no lamp-update line during the run

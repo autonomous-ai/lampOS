@@ -54,6 +54,8 @@ const TICK: Duration = Duration::from_secs(10);
 const APPS_EVERY: Duration = Duration::from_secs(60);
 /// How often the watchdog looks at the NPU's run under way.
 const WATCH_EVERY: Duration = Duration::from_secs(1);
+/// How often looks first's counts are said (`LAMP_NPU_LOOKS_FIRST`).
+const LOOKS_FIRST_EVERY: Duration = Duration::from_secs(60);
 /// The exit status when the NPU's run hung (`EX_SOFTWARE`).
 const HUNG_EXIT: i32 = 70;
 
@@ -291,8 +293,15 @@ fn start_faces(
     from_store: Option<faces::FromStore>,
     conditions: Arc<dyn Fn() -> lamp_npu::service::Conditions + Send + Sync>,
 ) -> Result<Arc<faces::Faces>, String> {
+    // Looks first (#9157): its own switch in lamp-npu's environment.
+    let looks_first = lamp_npu::looks_first::from_switch(
+        std::env::var(lamp_npu::looks_first::SWITCH).ok().as_deref(),
+    );
     let faces = faces::Faces::from_settings(
-        faces::Config::default(),
+        faces::Config {
+            looks_first,
+            ..faces::Config::default()
+        },
         settings,
         Box::new(backend),
         from_store,
@@ -329,6 +338,23 @@ fn start_faces(
                 said(audio)
             ))
     );
+    if let Some(looks) = looks_first {
+        eprintln!(
+            "[lamp-npu] {}=on: a look goes first; Light-ASD's encoder starts only where the next look waits for it at most {} ms",
+            lamp_npu::looks_first::SWITCH,
+            looks.hold.as_millis()
+        );
+        // Its counts, once a minute.
+        let counted = faces.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(LOOKS_FIRST_EVERY);
+                if let Some(line) = counted.looks_first_line() {
+                    eprintln!("[lamp-npu] {line}");
+                }
+            }
+        });
+    }
     let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));
     let serving = faces.clone();
     std::thread::spawn(move || {

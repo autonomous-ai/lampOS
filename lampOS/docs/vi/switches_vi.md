@@ -741,6 +741,53 @@ hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Lần nhìn đi trước trên NPU, có phần chia cho Light-ASD (#9157, `LAMP_NPU_LOOKS_FIRST`)
+
+Tắt trừ khi đặt đúng `on`; không unit nào đặt; chỉ để phát triển, cần `,asd`
+trong `LAMP_EYES_NPU` ở cả hai unit (lamp-npu và lamp-eyes); lamp-npu đọc từ
+môi trường của nó khi khởi động. Khi bật, các lần nhìn khuôn mặt của lamp-eyes
+được ưu tiên trên NPU duy nhất: mỗi lần hỏi `faces` của mắt nói lần nhìn kế
+tiếp đến hạn khi nào (`next_ms`), và bộ mã hóa của Light-ASD chỉ chạy ở khe mà
+lần nhìn đến hạn phải chờ nó tối đa 100 ms, không bao giờ trong lúc một lần
+nhìn đang chạy hay trong 120 ms sau câu trả lời của lần nhìn. Trong lúc đèn
+nghe một câu, mắt nhận một phần chia mỗi giây: câu trả lời của một lần nhìn
+nói lần nhìn kế tiếp đến sau lượt chạy của bộ mã hóa hình (`next_after_ms`,
+tối đa 640 ms), nên lần nhìn đó đến muộn hơn khoảng 330 ms (400 ms với lượt
+chạy 450 ms) nhưng vẫn trên NPU.
+Lượt chạy ngắn (tối đa 25 ms, của bộ mã hóa âm thanh) được chen vào giữa các
+bước của một lần nhìn. Mỗi phút journal của lamp-npu ghi một dòng đếm: lần
+nhìn, lượt chạy, phần chia đã cho và đã dùng, p95 và lâu nhất của mỗi bộ mã
+hóa. Khi lamp-npu trả lời `looks_first`, `LAMP_EYES_ASD_LOOK_WAITS` (bật trong
+unit lamp-eyes của sản phẩm) tự đứng ngoài và journal của mắt ghi một lần, vì
+hai cái sẽ chờ nhau. Phần chia không được cho một lần hỏi không còn kịp chạy
+trong khe trước hạn của nó, và chỉ được đếm là đã dùng khi lượt chạy của chính
+lần hỏi đó kết thúc trong khe. Tắt thì không phần nào của nó chạy: lần nhìn
+gặp bộ mã hóa đang chạy được trả `busy` ngay và bộ mã hóa chạy khi được hỏi,
+như trước.
+
+Số liệu trên lamp-6baf, 10/12 (bản thay thế màn hình: clip AMI trên màn hình
+đèn nhìn vào và từ loa của Mac, không ai ngồi ở bàn; mắt đọc mỗi 1 s, trừ lần
+12:45), đếm từ các dòng journal của lamp-eyes và lamp-npu, có trong
+[verification/npu-share-lamp-6baf-20261210/](../verification/npu-share-lamp-6baf-20261210/)
+cùng bản build và công tắc của từng lần chạy (mục tiêu: 99,9% lần nhìn trên NPU):
+
+- **23:28**, 14 phút, `LAMP_EYES_ASD_LOOK_WAITS` bật như sản phẩm ghép chúng,
+  build tại `3de7667306`: lần nhìn khuôn mặt trên NPU 2.322/2.322; mọi thao tác
+  của lần nhìn 4.622/4.639 (99,63%; phần còn lại là print, 16 trong 17 gần một
+  ngưỡng); Light-ASD đọc 754 giây (53,9 mỗi phút), 10 lần lỗi vì lamp-npu trả
+  `busy`; 748 phần chia, 747 được dùng.
+- **21:26**, 10 phút, `LAMP_EYES_ASD_LOOK_WAITS` tắt, trước cổng theo hạn chót:
+  lần nhìn khuôn mặt trên NPU 1.591/1.591; mọi thao tác 3.261/3.268 (99,79%);
+  Light-ASD đọc 552 giây (55,2 mỗi phút), 7 bị từ chối; 545 phần chia, 544
+  được dùng, theo cách đếm cũ (mọi lượt chạy hình trong 640 ms sau một phần
+  chia); bo mạch tối đa 80,8 °C.
+- **Chỉ ưu tiên lần nhìn, chưa có phần chia** (12:30 và 12:45, mỗi lần 10
+  phút; 12:45 với chế độ đọc nhanh của một bản build đo): lần nhìn khuôn mặt
+  trên NPU 2.326/2.326 và 2.334/2.334, nhưng Light-ASD đọc 0 giây; đó là lý do
+  có phần chia.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [npu.md](../npu.md).
+
 ## Bộ nhớ hằng đêm
 
 | Công tắc | Giá trị và mặc định | Người dùng nhận thấy gì |

@@ -53,6 +53,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -366,6 +367,144 @@ pub fn ask_line() -> Value {
     json!({"op": "faces", "width": WIDTH, "height": HEIGHT, "layout": "bgr_planar", "bytes": 3 * WIDTH * HEIGHT})
 }
 
+/// The `faces` ask's field saying when the eyes' next look is due, in ms
+/// from the ask (`lamp_npu::faces::NEXT_MS`, read by lamp-npu with
+/// `LAMP_NPU_LOOKS_FIRST`; any other lamp-npu reads past it, as past any
+/// field its ask does not name).
+pub const NEXT_MS: &str = "next_ms";
+
+/// The `faces` ask's field saying the eyes take a share (`true`, with
+/// [`NEXT_MS`]): they put their next look where the answer's
+/// [`NEXT_AFTER_MS`] says (`lamp_npu::faces::SHARES`).
+pub const SHARES: &str = "shares";
+/// lamp-npu's `faces` answer's field giving a share while a line is heard:
+/// the next look no sooner than this many ms after the answer, so that
+/// Light-ASD's visual run fits before it (`lamp_npu::faces::NEXT_AFTER_MS`).
+pub const NEXT_AFTER_MS: &str = "next_after_ms";
+
+/// [`ask_line`], saying the next look is due `next_ms` after it, if said,
+/// and then that the eyes take a share.
+pub fn ask_line_next(next_ms: Option<u64>) -> Value {
+    let mut line = ask_line();
+    if let Some(next_ms) = next_ms {
+        line[NEXT_MS] = json!(next_ms);
+        line[SHARES] = json!(true);
+    }
+    line
+}
+
+/// What lamp-npu's `faces` answer said of looks first: whether it runs it,
+/// and a share's next look, in ms after the answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub looks_first: bool,
+    pub next_after_ms: Option<u64>,
+}
+
+/// lamp-npu's `faces` answer's field saying it runs Light-ASD between the
+/// looks (`LAMP_NPU_LOOKS_FIRST`): `true`, or not there.
+pub const LOOKS_FIRST: &str = "looks_first";
+
+/// With `,asd` in the switch (#9157): when the eyes' next look is due,
+/// said to lamp-npu with each `faces` ask ([`NEXT_MS`]) so that with
+/// `LAMP_NPU_LOOKS_FIRST` it runs Light-ASD's encoders between the looks,
+/// never across one; and kept while lamp-npu's last `faces` answer says it
+/// does ([`LOOKS_FIRST`]): the look loop then never looks before it
+/// ([`may_look`]), so a quicker cadence decided after a look (a face that
+/// moved, a second face, a full look or remember asked) begins from the look
+/// after. With lamp-npu's looks first off, the loop is as without `,asd`.
+/// Shared by the look loop and the `faces` asker ([`faces_asker`]).
+#[derive(Clone, Debug, Default)]
+pub struct NextLook(Arc<Mutex<NextDue>>);
+
+#[derive(Debug, Default)]
+struct NextDue {
+    /// The next look's due, from the last look.
+    due: Option<Instant>,
+    /// Whether lamp-npu's last `faces` answer said looks first.
+    kept: bool,
+}
+
+impl NextLook {
+    /// A look begins at `looked_at`, the next due `every` on.
+    pub fn looking(&self, looked_at: Instant, every: Duration) {
+        self.0.lock().expect("next look").due = Some(looked_at + every);
+    }
+
+    /// lamp-npu's `faces` answer said looks first, or did not.
+    pub fn answered(&self, looks_first: bool) {
+        self.0.lock().expect("next look").kept = looks_first;
+    }
+
+    /// A share: the next look no sooner than `at`.
+    pub fn put_off(&self, at: Instant) {
+        let mut next = self.0.lock().expect("next look");
+        next.due = Some(next.due.map_or(at, |due| due.max(at)));
+    }
+
+    /// Whether a look may begin at `now`: lamp-npu runs no looks first, or
+    /// the due said is reached, or none was said.
+    pub fn reached(&self, now: Instant) -> bool {
+        let next = self.0.lock().expect("next look");
+        !next.kept || next.due.is_none_or(|due| now >= due)
+    }
+
+    /// Whether lamp-npu's last `faces` answer said looks first: the due is
+    /// then kept ([`NextLook::reached`]).
+    pub fn kept(&self) -> bool {
+        self.0.lock().expect("next look").kept
+    }
+
+    /// The due in ms from `now`, for the ask's line; none before the first
+    /// look.
+    pub fn next_ms(&self, now: Instant) -> Option<u64> {
+        self.0.lock().expect("next look").due.map(|due| {
+            u64::try_from(due.saturating_duration_since(now).as_millis()).unwrap_or(u64::MAX)
+        })
+    }
+}
+
+/// Whether the look loop may begin a look at `now`: always without `,asd`,
+/// and with it once [`NextLook::reached`].
+pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
+    next_look.is_none_or(|next| next.reached(now))
+}
+
+/// Whether `LAMP_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
+/// Light-ASD's read now: never while lamp-npu runs looks first
+/// ([`NextLook::kept`]), which holds Light-ASD for the look, so the two would
+/// wait on each other; as asked otherwise, so with lamp-npu's looks first
+/// off it is exactly as before.
+pub fn asd_look_waits(asked: bool, next_look: Option<&NextLook>) -> bool {
+    asked && !next_look.is_some_and(NextLook::kept)
+}
+
+/// The next look's due from a look whose cadence is `every`: that cadence
+/// while one face sits still (`halved`), and at most `look_every` (four a
+/// second) otherwise, so someone arriving while the eyes look less often is
+/// looked at as soon as without `,asd`.
+pub fn next_due_in(every: Duration, halved: bool, look_every: Duration) -> Duration {
+    if halved { every } else { every.min(look_every) }
+}
+
+/// The `faces` asker on `socket`: with `next_look`, each ask says the next
+/// look's due and each answer whether lamp-npu keeps it.
+pub fn faces_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
+    Box::new(move |picture| {
+        let next_ms = next_look
+            .as_ref()
+            .and_then(|next| next.next_ms(Instant::now()));
+        let (answer, said) = ask_said(&socket, picture, WAIT, next_ms)?;
+        if let Some(next) = next_look.as_ref() {
+            next.answered(said.looks_first);
+            if let Some(after) = said.next_after_ms.filter(|_| said.looks_first) {
+                next.put_off(Instant::now() + Duration::from_millis(after.min(MOST_PUT_OFF_MS)));
+            }
+        }
+        Ok(answer)
+    })
+}
+
 /// One tensor's numbers from its raw little-endian bytes, through its
 /// quantisation (`q / 2^dfp`, `(q - zero) * scale`, or as they are).
 fn dequantise(described: &Value, raw: &[u8]) -> Result<Vec<f32>, String> {
@@ -606,9 +745,36 @@ fn exchange_gated(
 
 /// Asks the socket at `socket` for one picture's faces, within `wait`.
 pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, Failure> {
+    ask_next(socket, picture, wait, None)
+}
+
+/// [`ask`], saying the next look is due `next_ms` after it, if said
+/// ([`NextLook`]).
+pub fn ask_next(
+    socket: &Path,
+    picture: &Picture,
+    wait: Duration,
+    next_ms: Option<u64>,
+) -> Result<Answer, Failure> {
+    ask_said(socket, picture, wait, next_ms).map(|(answer, _)| answer)
+}
+
+/// The longest a share puts the next look off: lamp-npu's own most
+/// (`LooksFirst::longest_share`: its tail of 150 ms, a run of at most 450 ms
+/// and its margin of 40 ms, 640 ms) and a little more; a test in lamp-npu
+/// fails if the two drift apart.
+pub const MOST_PUT_OFF_MS: u64 = 650;
+
+/// [`ask_next`], and what the answer said of looks first ([`Said`]).
+pub fn ask_said(
+    socket: &Path,
+    picture: &Picture,
+    wait: Duration,
+    next_ms: Option<u64>,
+) -> Result<(Answer, Said), Failure> {
     let began = Instant::now();
     let failed = |why: String| Failure::Failed(why);
-    let (answer, bytes) = exchange(socket, &ask_line(), &frame_bytes(picture), wait)?;
+    let (answer, bytes) = exchange(socket, &ask_line_next(next_ms), &frame_bytes(picture), wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| failed("an answer without tensors".to_owned()))?;
@@ -617,10 +783,16 @@ pub fn ask(socket: &Path, picture: &Picture, wait: Duration) -> Result<Answer, F
     for face in &faces {
         sane_face(face).map_err(failed)?;
     }
-    Ok(Answer {
-        faces,
-        took: began.elapsed(),
-    })
+    Ok((
+        Answer {
+            faces,
+            took: began.elapsed(),
+        },
+        Said {
+            looks_first: answer[LOOKS_FIRST] == true,
+            next_after_ms: answer[NEXT_AFTER_MS].as_u64(),
+        },
+    ))
 }
 
 /// The ask's line for one mesh crop.
@@ -993,6 +1165,9 @@ pub struct Npu {
     /// With `,mesh` and [`MESH_SMALL_SKIP_ENVIRONMENT`]: faces under
     /// [`MESH_LEAST_EYES_PX`] are not meshed ([`Npu::skips_mesh`]).
     skips_small: bool,
+    /// With `,asd`: the next look's due, said with each `faces` ask and
+    /// kept by the look loop ([`NextLook`]).
+    pub next_look: Option<NextLook>,
 }
 
 /// What the eyes say once at start of [`MESH_SMALL_SKIP_ENVIRONMENT`], if
@@ -1041,14 +1216,19 @@ impl Npu {
             }
         );
         let socket = PathBuf::from(SOCKET);
-        let npu = Self::new(
+        // With `,asd`, each `faces` ask says when the next look is due.
+        let next_look = switch.asd.then(NextLook::default);
+        if next_look.is_some() {
+            eprintln!(
+                "lamp-eyes: {ENVIRONMENT} ,asd: each look says lamp-npu when the next is due ({NEXT_MS}), and while lamp-npu runs looks first none comes before it"
+            );
+        }
+        let mut npu = Self::new(
             switch.mode,
-            Box::new({
-                let socket = socket.clone();
-                move |picture| ask(&socket, picture, WAIT)
-            }),
+            faces_asker(socket.clone(), next_look.clone()),
             Instant::now(),
         );
+        npu.next_look = next_look;
         let npu = if switch.mesh {
             if skip_small {
                 eprintln!(
@@ -1096,6 +1276,7 @@ impl Npu {
             mesh_said_at: now,
             print: None,
             skips_small: false,
+            next_look: None,
         }
     }
 
