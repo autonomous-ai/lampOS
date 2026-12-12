@@ -3,9 +3,10 @@
 # request's time goes on the lamp, cold against warm. Run from Mac 2, under the lamp
 # lock, by the helper's drills chain:
 #
-#   zsh -f wire_probe.zsh ENV_FILE OUT_DIR
+#   zsh -f wire_probe.zsh [ENV_FILE [OUT_DIR]]
 #
-# ENV_FILE is sourced for LAMP_SSH only. On the lamp it runs the product's own binary,
+# LAMP_SSH comes from the environment, or from ENV_FILE when one is given (sourced for
+# it only). OUT_DIR defaults to a new ./wire-probe-HHMMSS. On the lamp it runs the product's own binary,
 # read-only: no unit, drop-in or file changed, no sound. 22 chat requests to the relay:
 #   1. 5 runs of `--wire` (10 requests, each on a connection of its own: dns, tcp, tls,
 #      send, first byte, first event, first words);
@@ -17,9 +18,9 @@
 # probe's numbers and labels; any line with an address or a key word is dropped and
 # counted, never shown.
 set -eu
-ENV_FILE=${1:?ENV_FILE} OUT=${2:?OUT_DIR}
-source $ENV_FILE
-: ${LAMP_SSH:?LAMP_SSH not set by ENV_FILE}
+ENV_FILE=${1:-} OUT=${2:-./wire-probe-$(date +%H%M%S)}
+[[ -n $ENV_FILE ]] && source $ENV_FILE
+: ${LAMP_SSH:?LAMP_SSH not set (from the environment or ENV_FILE)}
 [[ -e $OUT ]] && { print -u2 "OUT_DIR exists: give a new one"; exit 2; }
 mkdir -p $OUT
 SSHO=(-o BatchMode=yes -o ConnectTimeout=10)
