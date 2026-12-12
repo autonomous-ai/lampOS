@@ -915,7 +915,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
 - **DeepSeek's text model** (`LAMP_SECOND_CHAT=deepseek`, `Chat::deepseek`):
   `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer
   <key>`, `thinking: {"type": "disabled"}`, set always and never left to
-  DeepSeek's default (on). Pictures as `image_url` parts; a model that takes
+  DeepSeek's default (on). A chat that replies to a person (the three
+  reply chats in `services.rs`, `Chat::replying`) also sends
+  `temperature: 0.3` rather than DeepSeek's default 1.0 (#9695 temp03, 12 Dec:
+  37 of 68 questions good in all three samples at 0.3 against 30 at the
+  default). Memory's observer, summary and nightly passes, a person's own
+  model and the probes send none. Pictures as `image_url` parts; a model that takes
   none (`deepseek-v4-pro`, DeepSeek's pricing page) is never sent one: a
   look asked of it is told it saw nothing (`Services::sees`).
 - **Web search** (`LAMP_SECOND_SEARCH`, `net/search.rs`), declared to the
