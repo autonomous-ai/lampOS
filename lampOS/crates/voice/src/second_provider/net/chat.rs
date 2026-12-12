@@ -501,9 +501,11 @@ impl Chat {
     /// questions whose replies had flipped between good and not, three
     /// samples each, 37 were good in all three at 0.3 against 30 at the
     /// default, paired 12 to 5; no kind did worse by more than one sample).
-    /// Only the reply chats call it (`services.rs`); memory's observer,
-    /// summary and nightly passes, a person's own model and the probes keep
-    /// their default, which temp03 didn't measure.
+    /// Only the reply chats call it (`services.rs`), including replies with
+    /// a person's own DeepSeek key. Memory's observer, summary and nightly
+    /// passes, a person's own model (#8362) and the probes send no temperature.
+    /// The three reply callers use thinking=false; temp03 measured that path.
+    /// Results: https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7641622170
     pub(crate) fn replying(mut self) -> Self {
         self.extra
             .insert("temperature".into(), json!(Self::REPLY_TEMPERATURE));

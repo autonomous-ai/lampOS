@@ -131,7 +131,10 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   observation pass go to the person's endpoint with their key, over
   `LAMP_SECOND_DEEPSEEK_BASE_URL`, `deepseek_base_url` or the voice's own
   default for the company relay; whichever of those it was is kept as the
-  relay a refused key falls back to.
+  relay a refused key falls back to. Replies through this DeepSeek chat send
+  `temperature: 0.3`, with either the person's key or the relay's; memory's
+  observation pass sends no temperature. A person's own model (#8362) keeps
+  its separate configuration and sends no temperature override from this path.
 - `own_deepgram.key` there: speech to text goes straight to Deepgram.
 - Otherwise the relay. One journal line each, naming whose key and the
   host, never the key or a path: `DeepSeek: the person's own key, at
