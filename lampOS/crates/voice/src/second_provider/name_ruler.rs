@@ -543,6 +543,31 @@ impl Ruler {
         }
     }
 
+    /// Whether `request`'s line, begun at `began_us`, whose words came back
+    /// empty, is a call by the words rule, decided as [`Self::rule`]
+    /// decides it once `settle` has waited as it does for any line: its
+    /// start with `LAMP_NAME_WORDS_MORE` as set, and with
+    /// `LAMP_NAME_WORDS_LATE=on` a late hearing that is a call by what is in
+    /// hand. A line of no words opens no call by its own words, so only the
+    /// sure path and the second reads can make it one. Said nowhere and
+    /// changing nothing: the line is ruled, and said, where every line is
+    /// (the Reviewer-lead's P2 on #10280: it decided by the start alone, so
+    /// a wordless line with a late call waited for it, the journal said it
+    /// in hand, and the line was let go as a sound).
+    pub async fn calls_a_line_of_no_words(&self, request: u64, began_us: u64) -> bool {
+        self.settle(request, began_us).await;
+        let none = super::name_rule::opening("");
+        let late = self.late() == LateRule::On;
+        let ruled = self.ruled();
+        ruled.start_calls_now(
+            request,
+            began_us,
+            Some(&none),
+            &self.kept.bars,
+            self.kept.more,
+        ) || (late && ruled.late_calls_now(request, began_us, &self.kept.bars))
+    }
+
     /// The rule on `request`'s line, begun at `began_us`, said in the
     /// journal: the hearing's score and whether it is a call. None when
     /// lamp-name gave no step in the line's window and, with
@@ -1504,6 +1529,61 @@ mod tests {
         ruler.sound_heard_by(&listen, 7, &vec![3; 16_000 * 5], 16_500_000);
         ruler.words(7, line);
         ruler
+    }
+
+    /// The Reviewer-lead's P2 on #10280: a line whose words came back empty
+    /// is decided as `rule` decides it. Play 128's late call (its own read
+    /// "Hey Lamp") is the line's with `LAMP_NAME_WORDS_LATE=on` and no call
+    /// with it off; a sure step past the start's window is the line's with
+    /// `LAMP_NAME_WORDS_MORE=on` and no call with it off; and the rule then
+    /// rules each line as this said.
+    #[tokio::test(start_paused = true)]
+    async fn a_wordless_line_is_decided_with_late_and_more_as_the_rule_decides() {
+        for (late, call) in [(LateRule::On, true), (LateRule::Off, false)] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = late_line(late, fake(Some("Hey Lamp."), 300, &taken), &PLAY_128, "");
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert_eq!(
+                ruler.calls_a_line_of_no_words(7, 10_000_000).await,
+                call,
+                "{late:?}"
+            );
+            assert_eq!(
+                ruler
+                    .rule(7, 10_000_000)
+                    .is_some_and(|(_, ruling)| ruling.is_ok()),
+                call,
+                "{late:?}"
+            );
+        }
+        let sure = [&PLAY_128[..], &[(15_000_000, 1.0)][..]].concat();
+        for (more, call) in [(More::On, true), (More::Off, false)] {
+            let taken = Arc::new(Mutex::new(Vec::new()));
+            let ruler = Ruler::unread_more(Bars::FROZEN, more);
+            for (at, score) in &sure {
+                ruler.step(*at, *score);
+            }
+            ruler.sound_heard_by(
+                fake(Some("Hey Lamp."), 300, &taken),
+                7,
+                &vec![3; 16_000 * 5],
+                16_500_000,
+            );
+            ruler.words(7, "");
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert_eq!(
+                ruler.calls_a_line_of_no_words(7, 10_000_000).await,
+                call,
+                "{more:?}"
+            );
+            assert_eq!(
+                ruler
+                    .rule(7, 10_000_000)
+                    .is_some_and(|(_, ruling)| ruling.is_ok()),
+                call,
+                "{more:?}"
+            );
+        }
     }
 
     /// Play 128's shape. Off, as on the lamp: with no step in the line's

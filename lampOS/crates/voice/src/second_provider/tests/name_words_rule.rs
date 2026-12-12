@@ -228,3 +228,57 @@ async fn a_turn_kept_for_its_coming_name_still_loses_its_second_read_when_retire
         }
     }
 }
+
+/// #9697, 11 Dec (lamp-dbda, DAY yw play 267, request 98: 0.997 in its
+/// window, no words back, no `Called`, and no rule line): a line whose
+/// words came back empty is a call when the words rule makes its hearing
+/// one, by the second read of its wake segment or the sure path only, and
+/// it is asked as the name. A read of no words or of other words, or
+/// nothing heard in its window, leaves it a sound, as before.
+#[tokio::test(start_paused = true)]
+async fn a_line_of_no_words_is_a_call_only_when_the_words_rule_makes_it_one() {
+    for (read, score, called) in [
+        ("Hey Lamp", Some(0.62), true),
+        ("", Some(0.62), false),
+        ("What time is it?", Some(0.62), false),
+        ("", Some(0.9995), true),
+        ("Hey Lamp", None, false),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new(VecDeque::from([Ok(String::new()), Ok(read.to_owned())])),
+            chats: Mutex::new(
+                [vec![text("Yes?"), Ok(ChatEvent::Done)]]
+                    .into_iter()
+                    .collect(),
+            ),
+            ..Script::default()
+        });
+        let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine.ruling_by_name_words(rule.clone());
+        engine.privacy((true, 1, true, 1));
+        engine.submit(start(1));
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        let began = 10_000_000;
+        if let Some(score) = score {
+            rule.step(began + 500_000, score);
+        }
+        for frame in 0..150 {
+            engine.submit(audio_at(1, frame + 1, began + frame * 10_000));
+        }
+        engine.submit(end(1));
+        let heard = turn_within(&mut engine, Duration::from_secs(5)).await;
+        let asked = script.asked.lock().unwrap().clone();
+        let case = format!("read {read:?} at {score:?}: {heard:?}");
+        if called {
+            assert_eq!(asked.len(), 1, "{case}");
+            assert_eq!(
+                asked[0].last(),
+                Some(&Message::user(crate::second_provider::CALLED_WORDS)),
+                "{case}"
+            );
+        } else {
+            assert!(asked.is_empty(), "{case}: {asked:?}");
+        }
+    }
+}
