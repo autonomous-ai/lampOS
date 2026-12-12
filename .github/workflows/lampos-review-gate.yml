@@ -6,8 +6,8 @@ name: lampOS review gate
 # an earlier head with the same patch), every HOLD on it is lifted by its own
 # writer's READ-OK or the PM's recorded lift, and it breaks no README rule
 # (.github/scripts/lampos-review-gate.py says how verdicts are read). The
-# ruleset on lamp-voice requires the status. A PM lift says "HOLD", so it
-# gates the pull request again too.
+# ruleset on lamp-voice requires the status. A PM lift (`PM-LIFT c<id>`) or
+# its retraction (`PM-HOLD-STANDS c<id>`) gates the pull request again too.
 #
 # - A pull request into lamp-voice: gated on each push, edit or draft change.
 # - A comment with a READ-OK or HOLD on a pull request: that pull request is
@@ -47,7 +47,8 @@ jobs:
     if: >-
       github.event_name != 'issue_comment' ||
       (github.event.issue.pull_request &&
-       (contains(github.event.comment.body, 'READ-OK') || contains(github.event.comment.body, 'HOLD')))
+       (contains(github.event.comment.body, 'READ-OK') || contains(github.event.comment.body, 'HOLD') ||
+        contains(github.event.comment.body, 'PM-LIFT')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
