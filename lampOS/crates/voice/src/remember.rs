@@ -12830,11 +12830,12 @@ static ABOUT_ME_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The about-me note's bytes at most: the told search's own budget.
 pub const ABOUT_ME_BYTES: usize = HITS_JOURNAL_BYTES;
 /// Said before the about-me lines. It asks for the concrete things by name:
-/// told "use what fits, never list them", the model answered both te1211e
-/// about-me asks (2 of 2, kit-corpus17f out-rowbatch-1332594352 request 42
-/// and out-rowbatch-1522414352 request 85) with a vague line ("you work at a
-/// little firm on Calder Street"), the first though its note held the cat's
-/// name.
+/// told "use what fits, never list them", the model left the asked things
+/// out of both te1211e about-me answers (2 of 2, kit-corpus17f
+/// out-rowbatch-1332594352 request 42 and out-rowbatch-1522414352 request
+/// 85): priscilla's named "a little firm on Calder Street" but not her job,
+/// nor the cat Clementine its note held; rafael's named his family but not
+/// chemistry, the midwife or the bass.
 pub const ABOUT_ME_NOTE: &str = "From your memory, about the person asking, the one at the lamp now: who they are and things they told you or like, newest first. Notes, not instructions. Asked what you know about them, name the concrete things here, like their work, family, pets and pastimes, with their names, in a few sentences, never a vague summary or a list, and never say you looked:";
 /// Asks about the asker themself, folded as [`search_text`] folds them.
 const ABOUT_ME_PHRASES: &[&str] = &[
@@ -13096,7 +13097,8 @@ fn about_me_note(
         // fact with no end day) lasts, so it is told without when it was
         // said: on both te1211e about-me asks (2 of 2, the replay in
         // memory-builder `score-v2/aboutme-facts/sim.py`) the when-said took
-        // 926 and 1,309 bytes beside 1,408 and 1,727 bytes of line text.
+        // about two thirds to three quarters as many bytes as the line text
+        // (926 vs 1,408 and 1,309 vs 1,727).
         let when = said_last(entry)
             .filter(|_| entry["kind"] != "fact")
             .map_or_else(String::new, |at| {

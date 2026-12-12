@@ -70,14 +70,15 @@ pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// as a profile line: on the 13 about-me asks of the 1208m ON arms, 17 of the
 /// 41 asked lines reached only thread lines; on both te1211e about-me asks
 /// (2 of 2: priscilla, kit-corpus17f out-rowbatch-1332594352 request 42;
-/// rafael, out-rowbatch-1522414352 request 85) 5 of the 6 asked lines (all
-/// but the cat's name) were only in facts and threads past the 12 newest, none
-/// told (a profile line from the same exchange was, for 4), memory-builder
-/// `score-v2/aboutme-facts/sim.py`. Facts first trades thread
-/// lines for facts once a nightly summary fills the note: on the 1208m asks
-/// (every fact counted), 32 of 41 asked lines in 3,594 bytes of room (33 with
-/// threads straight after the 24) but 23 of 41 in 2,094 beside a 1,500-byte
-/// summary (31), memory-builder `score-v2/aboutme14/sim3.py`. Off unless
+/// rafael, out-rowbatch-1522414352 request 85) the note reached 5 of the 6
+/// asked exchanges, 4 of them only through a profile line, and told none of
+/// the asked fact lines; with the facts, 6 of 6 (memory-builder
+/// `score-v2/aboutme-facts/sim.py`). Facts first costs thread lines: on the
+/// 1208m asks (every fact counted, each when-said as the lamp writes it),
+/// 30 of 41 asked lines and all of an ask's lines for 6 of 13 asks in 3,594
+/// bytes of room (33 and 7 with threads straight after the 24), and 22 of 41
+/// and 2 of 13 beside a 1,500-byte summary (25 and 5), memory-builder
+/// `score-v2/aboutme14/sim3b.py`. Off unless
 /// [`Days::enable_about_me_threads`].
 pub const ABOUT_ME_THREADS_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
 /// A summary's input at most: items, and encoded bytes with the previous
