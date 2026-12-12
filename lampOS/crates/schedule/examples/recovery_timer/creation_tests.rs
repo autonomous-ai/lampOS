@@ -5,11 +5,11 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
 };
 
-const GEN: &str = "99999999999999999999999999999999";
-const KEY: &str = "11111111111111111111111111111111";
-const SECOND: &str = "22222222222222222222222222222222";
+pub(super) const GEN: &str = "99999999999999999999999999999999";
+pub(super) const KEY: &str = "11111111111111111111111111111111";
+pub(super) const SECOND: &str = "22222222222222222222222222222222";
 
-fn sample() -> ClockSample {
+pub(super) fn sample() -> ClockSample {
     ClockSample {
         unix_ms: 1_791_964_800_000,
         boot_ms: 0,
@@ -18,7 +18,7 @@ fn sample() -> ClockSample {
     }
 }
 
-fn disk_ledger(stage: &Path) -> Ledger {
+pub(super) fn disk_ledger(stage: &Path) -> Ledger {
     let db = rusqlite::Connection::open_with_flags(
         stage.join("intents/schedule.sqlite3"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -33,16 +33,16 @@ fn disk_ledger(stage: &Path) -> Ledger {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-struct Fixture {
-    root: tempfile::TempDir,
-    stage: std::path::PathBuf,
-    lock: std::path::PathBuf,
-    engine: Engine<Store>,
-    calls: Vec<String>,
+pub(super) struct Fixture {
+    pub(super) root: tempfile::TempDir,
+    pub(super) stage: std::path::PathBuf,
+    pub(super) lock: std::path::PathBuf,
+    pub(super) engine: Engine<Store>,
+    pub(super) calls: Vec<String>,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = tempfile::tempdir_in("/private/tmp")
             .or_else(|_| tempfile::tempdir_in("/tmp"))
             .unwrap();
@@ -67,7 +67,7 @@ impl Fixture {
             calls: Vec::new(),
         }
     }
-    fn run(&mut self, key: &str, lost_reply: bool) -> Result<Observation, Incomplete> {
+    pub(super) fn run(&mut self, key: &str, lost_reply: bool) -> Result<Observation, Incomplete> {
         run_at(&self.stage, &self.lock, GEN, key, |request| {
             self.calls.push(request.name().into());
             let setting = matches!(&request, Request::Set { .. });
@@ -202,11 +202,11 @@ fn links_and_public_stage_or_generation_are_refused() {
 }
 
 #[derive(Default)]
-struct Memory {
-    bytes: Option<Vec<u8>>,
-    commits: usize,
-    fail_on: usize,
-    durable_on_failure: bool,
+pub(super) struct Memory {
+    pub(super) bytes: Option<Vec<u8>>,
+    pub(super) commits: usize,
+    pub(super) fail_on: usize,
+    pub(super) durable_on_failure: bool,
 }
 impl Persistence for Memory {
     fn load(&self) -> io::Result<Option<Vec<u8>>> {

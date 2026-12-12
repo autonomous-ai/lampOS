@@ -8,8 +8,15 @@ sync. It uses the existing kit generation and recovery flock, fixes scene D's
 duration/label and sends one guarded Set after saving its exact guard. This
 replaces neither the live store nor Schedule policy. Commit uncertainty ends
 the invocation; it does not trigger another mutation. Keep the existing
-manager's process bound and generation closure, then integrate ledger
-reconciliation separately. No Python runtime or product protocol is added.
+manager's process bound. The separately invoked restoration mode reuses the
+same flock, generation file, typed Get/Cancel and snapshot observer. It syncs
+generation closure, each cancellation guard, and each completed absence
+revision through the existing filesystem and SQLite interfaces. Repeated
+invocations reconcile retained records; they never create another timer.
+Host tests reuse the real engine and store for uncertain commits and replies,
+concurrent changes, partial completion and retained revision bounds. Manager
+dispatch and the watchdog still require integration. No Python runtime or
+product protocol is added.
 
 Reuse Schedule's typed requests, bounded IPC client, retained request IDs,
 store identity and monotonic revision. The V1 schedule behavior remains the
@@ -24,9 +31,10 @@ The standalone Rust `recovery_timer` example makes a bounded, consistent
 snapshot and returns only a numeric candidate, absent observation or
 incomplete code. It uses retained keys rather than a timer label, nearby
 identifier or latest mutation receipt to associate an active item with the
-recorded intent. It sends no mutation request. A later worker must own durable intent,
-creator closure and fresh guarded cancellation; no new Python runtime or
-product protocol is introduced. Reuse the existing engine and SQLite store
+recorded intent. Observation mode sends no mutation request. The creation and
+restoration modes own durable intent, creator closure and fresh guarded
+cancellation; no new Python runtime or product protocol is introduced.
+Reuse the existing engine and SQLite store
 in host controls; device latency and complete recovery remain unmeasured.
 
 ## Keep the newest admitted turn separately from memory excerpts (#9695, 2026-12-08)
