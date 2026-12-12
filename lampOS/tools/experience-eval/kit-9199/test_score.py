@@ -213,10 +213,19 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(out["lines"][0]["outcome"], "held")
         self.assertEqual(out["rows"]["B_latency_n"], 0)
 
-    def test_call_only_is_not_a_merged_question(self):
+    def test_a_question_no_request_reaches_is_not_heard(self):
+        # #10173: the call's request ended before the question began, and nothing else reached into it: the lamp
+        # opened nothing for the question (was unknown before; it is the lamp missing it).
         plays = [play(0, 100, 101, "B", role="call", scored=False),
                  play(0, 104, 106, "B", role="question", question_start=104, call_end=101)]
         out = self.score(request(1, 100.5, 101, audio=102, words=2), plays)
+        self.assertEqual((out["lines"][0]["outcome"], out["lines"][0]["in_the_calls_request"]), ("not heard", False))
+
+    def test_a_request_reaching_into_the_line_keeps_it_unknown(self):
+        plays = [play(0, 100, 101, "B", role="call", scored=False),
+                 play(0, 104, 106, "B", role="question", question_start=104, call_end=101)]
+        # The call's request heard to 105 (into the question), with only the call's words: no proof either way.
+        out = self.score(request(1, 100.5, 105.1, audio=107, words=2), plays)
         self.assertEqual(out["lines"][0]["outcome"], "unknown")
 
     # G (#10108): a call, then another voice's room line, whose truth is hold.
@@ -240,9 +249,11 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(out["lines"][0]["outcome"], "held")
         self.assertEqual(out["rows"]["room_line_after_call"]["held"], 1)
 
-    def test_g_room_line_with_no_request_of_its_own_is_unknown(self):
+    def test_g_room_line_no_request_reaches_is_let_go(self):
+        # #10173: the call was answered and ended before the room line; the lamp opened nothing for the room line.
         out = self.score(request(1, 100.5, 101, audio=102, words=2), self.g_plays())
-        self.assertEqual(out["lines"][0]["outcome"], "unknown")
+        self.assertEqual(out["lines"][0]["outcome"], "not heard")
+        self.assertEqual(out["rows"]["room_line_after_call"]["not_heard"], 1)
 
     # #10173: a line put in the call's own request (the called name's join, or a short call's pause kept in its
     # utterance) takes that request's outcome, when it listened to the line's end and heard more than the call.

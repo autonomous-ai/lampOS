@@ -301,9 +301,21 @@ def score_played_core(events, plays, offset, uncertainty=DEFAULT_UNCERTAINTY):
             spanning = [q for key, q in reqs.items() if call is not None and owners[key]["owner"] == call["index"]
                         and q["input_end"] is not None and q["input_end"] >= b - uncertainty
                         and q["words"] is not None and q["words"] > call["play"].get("word_count", 99)]
+            # No request reaching into the line at all (none starts in it or its tail, none's input ends in it beyond
+            # the clock's uncertainty): the lamp opened nothing for it, so it was not heard as a request (#10173: on
+            # coreb, 6 of the 15 unknown B/G lines). For a G room line that is the lamp letting room talk go.
+            reaching = [q for q in reqs.values()
+                        if (q["began"] is not None and a - uncertainty <= q["began"] <= b + TAIL_SECONDS)
+                        or (q["input_end"] is not None and q["input_end"] > a + uncertainty
+                            and (q["began"] is None or q["began"] <= b + TAIL_SECONDS))
+                        or (q["began"] is None and q["input_end"] is None and q.get("first") is not None
+                            and a - uncertainty <= q["first"] <= b + TAIL_SECONDS)]
             if spanning and not ambiguous:
                 outcome, first = _verdict(spanning)
                 in_call = True
+            elif not reaching and not ambiguous:
+                outcome, first = "not heard", None
+                in_call = False
             else:
                 outcome = "unknown"
         question_timed = (slot["role"] == "question" and p.get("question_start") == p["t0"]
