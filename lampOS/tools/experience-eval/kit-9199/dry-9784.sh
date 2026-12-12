@@ -277,6 +277,13 @@ check ab-core10285-all-scenes-no-switch 'has "GUARD ab-base: installed build 198
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
 WBUILD=19326 world abc85r lamp-b028; ARM=core10285 abart abc85r lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-core10285-on-19326-refused 'has "GUARD ab-base: installed build 19326, arm B (#10285) is built on build 19817.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
+# core10141 (12 Dec, Core Loop, #10173, the PM's c7649428148): core10285 + #10141 on 19817; no switch; every scene.
+WBUILD=19817 world abc41 lamp-b028; ARM=core10141 abart abc41 lamp-voice; ARM=core10141 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
+check ab-core10141-all-scenes-no-switch 'has "GUARD ab-base: installed build 19817, arm B (#10141) is built on build 19817.s source: the two must match -> pass"' \
+  'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '! grep -q "Environment=LAMP_" "$W/stage-body.txt"' \
+  '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
+WBUILD=19817 world abd41 lamp-b028; ARM=core10141 abart abd41 lamp-voice; ARM=core10141 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
+check ab-core10141-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"'
 # AB_DRILL=1 (the PM's c7640046044): the dead-man's own line at 2 min, no block; it fires (the stub) and the put-back checks.
 WBUILD=19817 world abdr lamp-b028; ARM=core10285 abart abdr lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
 check ab-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"' 'grep -q -- "--on-active=2min" "$W/stage-body.txt"' \
@@ -295,7 +302,7 @@ check ab-goal2b-scene-d-both-switches 'has "GUARD ab-base: installed build 18765
   'grep -q "^scenes D$" "$O/run.txt"' '! grep -qE "(^|[;&|({ ])(rm|rmdir|unlink)( |$)" "$W/back-body.txt" "$W/stage-body.txt" "$W/arm-A-body.txt" "$W/arm-B-body.txt"' 'grep -q "mv -n" "$W/back-body.txt"' 'grep -q "du -sh /var/lib/ee9784-aside" "$W/back-body.txt"' \
   'sh -n "$W/back-body.txt" && sh -n "$W/stage-body.txt" && sh -n "$W/arm-A-body.txt" && sh -n "$W/arm-B-body.txt"'
 world abarm lamp-0001; kit lamp-0001 AB=1 AB_ARM=9999
-check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb, coreb, core19817 or core10285"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
+check ab-unknown-arm-refused 'has "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb, coreb, core19817, core10285 or core10141"' '[[ ! -e $W/ssh.log && ! -e $W/lock.log ]]'
 world abbuild lamp-0001; ABB=18533 kab lamp-0001
 check ab-other-build-refused 'has "GUARD ab-base: installed build 18407, arm B (#9820) is built on build 18533"' 'has "REFUSED row-9784"'
 
