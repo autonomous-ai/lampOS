@@ -1764,7 +1764,10 @@ near-face-only read. With it on, once someone is matched:
   Another person still needs T4's two looks at `SAME_PERSON` (and, with
   `LAMP_FACE_TAKEOVER_SCORE`, the score bar). With nobody held, T7 as above
   (the owner's call on #7933, 20 Nov, after leg 1b on lamp-06c1 switched
-  the held name on a rematch at 0.356).
+  the held name on a rematch at 0.356). With
+  `LAMP_FACE_REMATCH_HELD_ONLY=on`, T7 is only for the held face, seen
+  within the sticky hold, on its own or followed id; any other face needs a
+  match at the bar (below).
 - **The gap line says what the check did.** After a gap, the known hold's
   journal line ends "same face", "kept on its id (sticky)", "followed",
   "a new unknown face away from the one held", "matched" or "let go",
@@ -5309,6 +5312,26 @@ one held still there. Without these, on lamp-6baf (7 Dec) the owner, working
 side-on to the lamp at a monitor with fake faces on it, was let go 12 times
 in 20 minutes ([vision-eval.md](vision-eval.md), "The live row, 7
 December").
+
+**`LAMP_FACE_REMATCH_HELD_ONLY=on`** (off unless set, with
+`LAMP_FACE_STICKY`; switches.md): T7's rematch at 0.30 only for the one
+held, only while their face was seen within the sticky hold's 30 s
+(`Held::keeps_face`), and only on their own or followed passing id
+(`Held::on_held_face`): `identity::rematch_allowed`, read each check and
+said once at start. Any other face needs a match at the bar. So does the
+owner's own after over 30 s unseen, or on a new id that isn't followed:
+0.45 with `LAMP_FACE_STRICT_MATCH`.
+- **Off:** a stranger who sits down on a new id while the owner is still
+  held, or within 10 minutes after, takes their name at 0.30.
+- **Replayed on 42 real strangers** (AMI), with the strict match on:
+  - T7 named a stranger in 6 to 17 of 42 today, by gap;
+  - with the switch, in 0;
+  - the owner's AMI looks named went from 98.6 % to 98.0 %.
+- **Still allowed with the switch:** for up to 30 s from the owner's last
+  sighting, the sticky hold keeps their name while a face is seen away from
+  their place (`Path::Away`). That is T3, not T7, and this switch leaves it
+  as it is ([vision-eval.md](vision-eval.md), "T7's rematch against
+  strangers").
 
 **`LAMP_FACE_STRICT_MATCH=on`** (off unless set, on in the product since 8 Dec; switches.md): a check
 names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
