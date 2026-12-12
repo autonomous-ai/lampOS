@@ -1,6 +1,6 @@
 #!/bin/bash
 # THIS COPY (Core Loop, 11 Dec, #10173): Builder 4's fourth/kit-10108 at 9a4cd7df53, plus the loopb arm only (below), on
-# branch core-loop/kit-loopb; and the nameb, coreb and core19817 arms (#10173).
+# branch core-loop/kit-loopb; and the nameb, coreb, core19817 and core10285 arms (#10173).
 # Builder 4's copy (10 Dec, for #10108's ROW, PM 18:27): Seventh's kit-9199 at 9778200e9c (Sixth's KIT READ-OK
 # 17:53, 5f0625665d68), on branch fourth/kit-10108. The delta against 9778200e9c, and nothing else: the 10108b arm below,
 # and scene G (scenes.CALL_THEN_ROOM: a bare call, then another voice's room line 2 s later, truth hold) in run.py,
@@ -146,9 +146,18 @@ case ${AB_ARM:-9861} in
     ART_PIN=d784321f97286624ecdbbe98207fafd450d87e965455b84371789528699c23fe
     AB_B=( "lamp-voice 4051401024741b4feaa49b1a16fa49e0edc9130ab7479051ea71c9d76774e133" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb, coreb or core19817, not '${AB_ARM:-}'"; exit 64 ;;
+  # core10285 (12 Dec, Core Loop, #10173; Reviewer 1's P3 on #10285, c7626693892): #10230 + #10285 on build 19817's source
+  # (9db582fbbf + #10230's 6 commits + #10285's one): branch core-loop/one-face-19817. Both always on (no switch), so B sets
+  # none. Every scene: G's room line after a call is the P3's case (a second voice in a room not known to be quiet).
+  # It is core19817 plus #10285, so it stands in for it: run it in core19817's place. PAIRS=2 (about 2 h 45 min).
+  core10285) AB_PR=10285 AB_HEAD=3f53f60ee47e6eaaf77669d78c489412c73503a8 AB_BUILD=19817
+    AB_RUN=48845200270 AB_ART_ID=16556886435
+    ART_PIN=dcdc41ec82bbbc584c709e9901581ed31b0883cb9d5d7af7014b38340464d801
+    AB_B=( "lamp-voice 29dcd417014609f67385dfb33414f6ede87d9418ca1701f59e9687cd2ebce521" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb, coreb, core19817 or core10285, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145; 10108b, loopb, coreb: 19326; nameb: 19590; core19817: 19817), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b: 19145; 10108b, loopb, coreb: 19326; nameb: 19590; core19817, core10285: 19817), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
