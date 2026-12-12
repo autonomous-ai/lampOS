@@ -7408,7 +7408,7 @@ impl Onboarding {
                 if self
                     .led
                     .as_ref()
-                    .is_some_and(|led| led.step == Step::WhoYouAre && led.asked_us.is_some())
+                    .is_some_and(|led| led.step == Step::WhoYouAre)
                 {
                     eprintln!(
                         "lamp-voice: onboarding: who_you_are: no name in {} lines: later",
@@ -7494,6 +7494,22 @@ impl Onboarding {
             // Only the step being led, and a measured step only skipped:
             // "where you sit" is done by what the eyes see and "touch" by
             // what Controls feels, never by a word.
+            // "Who you are" answered by the walk's own lines (the name said
+            // back and one yes) before its ask began playing counts as asked:
+            // the name is the step's (lamp-e82d, 12 Dec 10:25: the yes was
+            // refused twice as not asked yet, and the name asked again).
+            if step == Step::WhoYouAre
+                && told.get("by").and_then(Value::as_str) == Some("read_back")
+                && let Some(held) = self
+                    .led
+                    .as_mut()
+                    .filter(|held| held.step == Step::WhoYouAre && held.asked_us.is_none())
+            {
+                held.asked_us = Some(now_us);
+                eprintln!(
+                    "lamp-voice: onboarding: who_you_are answered before its ask played: taken as asked"
+                );
+            }
             let led = self
                 .led
                 .as_ref()
