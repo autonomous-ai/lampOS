@@ -2282,14 +2282,14 @@ mod same_caller {
     }
 }
 
-/// #9697, GOAL-RUN 1's request 483 (Core Loop's c7649697370): under
-/// `LAMP_SIMPLE_CALL`, with the lamp asking again on an unclear line
-/// (`LAMP_OTHER_LANGUAGE=sorry`), a line the one rule holds as no call is
-/// held as no call, and nothing else. Today attention still records it as
-/// unclear (heard in another script, or as a number alone) though the simple
-/// verdict set that hold aside, so the route sends `Unclear` and the
-/// coordinator says "Sorry?" to a meeting nobody called the lamp in. Fails
-/// before the fix (Quiet's or Hear's).
+/// #9697, a guard (Core Loop's read on #10380): under `LAMP_SIMPLE_CALL`,
+/// were the lamp asking again on an unclear line (`asking_again`, set by
+/// hand here: the product's `unless_simple` strips `--ask-unclear` under the
+/// simple call today), a line the one rule holds as no call gets no reply of
+/// any kind. Without the guard attention still records it as unclear
+/// (another script, or a number alone) though the simple verdict set that
+/// hold aside, so the route would send `Unclear` and the coordinator would
+/// say "Sorry?". A line let out in the window keeps its record.
 #[test]
 fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_again() {
     let _one = crate::provider_worker::tests::one_thread();

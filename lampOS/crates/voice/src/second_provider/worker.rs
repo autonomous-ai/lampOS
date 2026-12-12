@@ -15939,11 +15939,11 @@ impl Heeding {
             }
             // A line the one rule holds gets no reply of any kind: not the
             // coordinator's ask-again either, which attention's unclear hold
-            // would ask for though the simple call set that hold aside
-            // (#9697, GOAL-RUN 1's request 483: a meeting line heard in
-            // another script, held, then "Sorry?" said into the meeting,
-            // and the window it opened carried twelve more). A line let out
-            // keeps its record, as before.
+            // would ask for though the simple call set that hold aside. A
+            // guard (#9697): today `not_speech::unless_simple` strips
+            // `--ask-unclear` under the simple call, so this never fires on
+            // the product; it keeps the rule if that strip ever goes. A line
+            // let out keeps its record, as before.
             if matches!(own, crate::attention::Verdict::Hold(_))
                 && let Some(why) = attention.forget_unclear(request)
             {
