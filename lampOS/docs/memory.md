@@ -3029,7 +3029,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::tests` for the observation pass's bare answers, on and off.
 - **A keep's relative day words get their date** (#9377,
   `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
-  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  set, on in the product's voice and memory units, #10033). "Remember I have a doctor's appointment tomorrow" was kept as
   said, so days later the lamp still spoke of "tomorrow". With the switch,
   every `remember`'s text, as `remember::request` sends it (the one place
   a keep's text is written from, on either memory), goes through
@@ -3062,6 +3062,59 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the text is byte for byte as before. With the switch a kept thing is
     shown to the session in its dated words, as the store has it, so a
     correction or a "said again" matches it.
+  - **Matching a dated keep** (#10033): its stored text is read as it is
+    by the memory's search and the other matchers, so a date ask reaches
+    it through the plain words of its date ("Fri", "Dec", "12", "thứ Sáu",
+    "11/12") in the memory's search and recall, and through semantic
+    search. Among a turn's kept hits a word of the written date counts
+    only by root, for a whole English weekday or month asked ("Friday"
+    names "Fri", `dates::names_day`, for an English written date only;
+    not April, May, June or August, which are names too); a Vietnamese
+    one, or those months, reach it by search, recall and meaning. Known
+    limits: the memory's word search alone does not match "Friday" to
+    "Fri"; there is no Vietnamese counterpart of `names_day` (a "thứ sáu"
+    ask relies on the memory's search and on meaning); "march" asked as a
+    verb roots a "(… Mar)" date. The date never makes a false name or root
+    match, nor takes a keep in a forget or a correction (with the switch,
+    `dates::matched` / `lamp_local_time::without_dates`): a kept hit's
+    words of its written date match no other word ("is the sun out", "my
+    friend", a May, June or Thu asked); the told floor's root words
+    (`root_words`), the room-after-forget hold's names (`name_words`), a
+    forget about a thing (`kept_words`: `about_hits`, `names_about`,
+    `text_has_about`, so `one_kept_of` and the store's `forget_about`
+    listing), a correction's old words (`correction_candidates`), a
+    follow-up's words for "asked" (`take_follow_up`), the journal's "already
+    told as a kept thing" check (`journal_told_up_to`) and, in lamp-memory
+    (with `LAMP_KEEP_DATES` in its own unit), the name rank
+    (`search::names_in`), a forget of exchanges about a thing
+    (`exchanges_forget`), the forget walk's words and copies
+    (`selective_rows`, `walk_words`), forget everything's room
+    walk (`room_from_citing`), the correction pull and `newer_first`
+    (`person_lines`) and the query of the nightly settle's similar items
+    (`similar`; the stored side is matched as stored)
+    read past it: "(Thu 10 Dec)" folds to
+    "thu" and "(thứ Ba …)" to "ba", and a forget about Thu, May or Ba
+    never takes a dated keep by them. A forget's copies are found from the
+    forgotten text without its date, as with the switch off, so an
+    unlinked "I have the dentist tomorrow" goes with it. `once` keeps the
+    date. Known limit: the nightly tidy's restatement check
+    (`tidy::restates`) compares the stored words, date included, so an
+    observation that says a dated keep again may be kept beside it; the
+    said-back keep check (`recall_found_words`) reads a found keep's
+    stored words, so a reply naming a number of its date ("12") is backed
+    by it. The said-again check (C81, `heard_agrees`) and recall's source
+    linking (`found_words`, a keep's `says`, `note_words`) read past the
+    date. Off, every matcher reads the text byte for byte as before.
+    Tests: `remember::tests::a_written_date_makes_no_false_name_or_root_match`
+    and `a_forget_about_a_name_takes_no_keep_by_its_written_date` (on and
+    off), `search::date_tests`,
+    `days::origin_walk::a_forget_about_thu_takes_no_line_by_its_written_date`,
+    `days::origin_walk::the_forget_walks_read_past_a_written_date`,
+    `days::origin_walk::a_written_date_links_no_correction`,
+    `days::tests::a_written_date_pulls_no_correction`,
+    `nightly::tests::settle_asks_no_similar_item_by_a_written_date`,
+    `dates::tests::without_dates_takes_out_every_date_put_in`,
+    `lamp_local_time` `without_dates_takes_out_only_a_written_day`.
   - Tests: `remember::dates::tests` (the English and Vietnamese table for
     Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
     lamp's local day against UTC).
