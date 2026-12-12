@@ -3706,6 +3706,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
         // And their lines only meaning found told in free places (#9388).
         crate::remember::TOLD_MEANING_ENVIRONMENT,
+        // And more of them in the places still free.
+        crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
@@ -4344,6 +4346,7 @@ mod tests {
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::TOLD_MEANING_ENVIRONMENT,
+            crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
@@ -5895,6 +5898,7 @@ mod tests {
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_MEANING_ENVIRONMENT
+                    || name == crate::remember::TOLD_MEANING_FILL_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
                     || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
@@ -6221,6 +6225,7 @@ mod tests {
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
                     "LAMP_MEMORY_TOLD_MEANING=on",
+                    "LAMP_MEMORY_TOLD_MEANING_FILL=on",
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
                     "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",

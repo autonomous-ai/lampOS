@@ -2108,6 +2108,27 @@ before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
 `a_recall_with_alias_an_older_memory_refuses_is_asked_again_without_it`;
 `semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
 
+`LAMP_MEMORY_TOLD_MEANING_FILL` (off unless `on`; on in the product's
+lamp-voice unit; the voice's, passed to the second route's worker) acts only
+with `LAMP_MEMORY_TOLD_MEANING`. The asker's own told lines are first placed
+exactly as above: the lines sharing a word, at most 2 marked lines in the
+places they leave, then with `LAMP_MEMORY_HITS_PLACES_20` the extra places'
+lines. The places still free under the cap after all of that (6 with
+`LAMP_MEMORY_LOOKUP_FOCUS`, less the room's lines told) take the next marked
+lines, in the answer's order, told after every other line
+(`remember::journal_told_up_to`). No line told without it is left out or
+moved, theirs or the room's. Why: on 19938's offline bench (memory-builder
+`bench-offline`, model-free, 13 owners of night 1211 and 16 of 1208m), 33
+owner asks had the asked line in their own search with told places left
+free, yet not told, behind the 2 marked lines already told ("what do I feed
+my lizard?" for "he only eats crickets": rank 6, 2 lines told). With it, on
+the Mac Studio (bench numbers, not lamp hardware), the asked line is told in
+204 → 208 of n = 276 owner asks (1211) and 236 → 243 of n = 317 (1208m), none
+lost; over n = 302 / 350 turns, told lines a turn 4.92 → 5.75 / 5.77,
+told-line bytes a turn mean 303 → 347 / 304 → 350, p90 +4 / +10, max
+unchanged. Off, byte for
+byte as before (`remember::tests::told_meaning_fill_tells_more_marked_lines_only_in_places_left`).
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and
