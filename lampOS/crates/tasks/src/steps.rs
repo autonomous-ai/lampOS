@@ -1,6 +1,5 @@
 //! An OpenClaw task's own steps on the bus (`tasks/step`, #7267,
-//! `docs/tasks.md`, "An agent's steps"), read while lamp-peek's monitor
-//! flag is there or with [`SWITCH`] on ([`Steps::wanted`]).
+//! `docs/tasks.md`, "An agent's steps"), read while lamp-peek is in monitor mode or with [`SWITCH`] on ([`Steps::wanted`]).
 //!
 //! While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 //! its session's transcript is read every [`EVERY_MS`], and each tool call,
@@ -44,8 +43,7 @@
 //! #9211: each task's prompt, as lamp-tasks handed it over, is its step 0
 //! (`prompt`), once a run; a reply (the agent's answer) is cut at 4 KB, not
 //! 120 bytes. On the bus a step has no words ([`deliver`]): its arguments,
-//! result, reply and prompt go only to lamp-peek's words socket, while its
-//! monitor flag is there (`lamp_ipc::monitor`).
+//! result, reply and prompt go only to lamp-peek's words socket, while it is in monitor mode (`lamp_ipc::monitor`).
 use crate::direct::RunSeen;
 use crate::engine::Watched;
 use lamp_msgs::{
@@ -62,7 +60,7 @@ use std::{
 
 /// `LAMP_TASKS_STEPS`: `on` exactly reads steps always, a developer's
 /// force-on; off unless set, and off in the product unit. Off, steps are
-/// read only while lamp-peek's monitor flag is there (#9211): their words
+/// read only while lamp-peek is in monitor mode (#9211): their words
 /// go only to its socket, never on the bus.
 pub const SWITCH: &str = "LAMP_TASKS_STEPS";
 /// `LAMP_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
@@ -89,7 +87,7 @@ const MOST_EVENT_BYTES: usize = 256 * 1024;
 const MOST_RUNNING: usize = 64;
 
 /// The reader, forced on by [`SWITCH`]'s value `on` exactly; else it reads
-/// only while lamp-peek's monitor flag is there ([`Steps::wanted`]), and
+/// only while lamp-peek is in monitor mode ([`Steps::wanted`]), and
 /// otherwise nothing, for the work records neither (#7930).
 pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Steps {
     Steps {
@@ -98,8 +96,7 @@ pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Steps {
     }
 }
 
-/// Whether steps are read now: [`SWITCH`] on ([`on`]), or lamp-peek's
-/// monitor flag there (`lamp_ipc::monitor::on`, one `lstat`). The store's
+/// Whether steps are read now: [`SWITCH`] on ([`on`]), or lamp-peek in monitor mode (`lamp_ipc::monitor::on`, one `lstat`). The store's
 /// owner hands the watched tasks over only then.
 pub fn wanted() -> bool {
     on() || lamp_ipc::monitor::on()
@@ -154,7 +151,7 @@ pub fn spawn(
 /// no words ([`TaskStep::without_words`]) to `publish` (`tasks/step`, the
 /// bus any part may read, #9211); the step whole, with its arguments,
 /// result, reply or prompt, to `words` alone: lamp-peek's words socket,
-/// which takes it only while its monitor flag is there
+/// which takes it only while it is in monitor mode
 /// (`lamp_ipc::monitor::send_words`).
 pub fn deliver(
     step: &TaskStep,
@@ -235,8 +232,9 @@ pub struct Steps {
     roots: Vec<PathBuf>,
     /// [`SWITCH`] on: read whatever the flag.
     forced: bool,
-    /// lamp-peek's monitor flag (`lamp_ipc::monitor::FLAG`).
-    flag: PathBuf,
+    /// Whether lamp-peek runs in monitor mode now (`peek/monitor`,
+    /// `lamp_ipc::monitor::on`; once a flag file, #10152).
+    monitoring: Box<dyn Fn() -> bool + Send>,
     /// The lamp's direct OpenClaw session's turns.
     direct: DirectLookup,
     tails: BTreeMap<u64, Tail>,
@@ -254,7 +252,7 @@ impl Steps {
         Self {
             roots,
             forced: false,
-            flag: PathBuf::from(lamp_ipc::monitor::FLAG),
+            monitoring: Box::new(lamp_ipc::monitor::on),
             direct: Box::new(|agent: &str| {
                 crate::direct::lamp_for(crate::harness::EngineKind::Openclaw)?.run_seen(agent)
             }),
@@ -265,12 +263,12 @@ impl Steps {
         }
     }
 
-    /// Whether steps are read now: forced on ([`SWITCH`]), or lamp-peek's
-    /// monitor flag there, looked at again at each [`Self::tick`] and
-    /// [`Self::prompts`] (one `lstat`). Not read, every task is let go and
-    /// nothing is read or published.
+    /// Whether steps are read now: forced on ([`SWITCH`]), or lamp-peek in
+    /// monitor mode (`peek/monitor`), read again at each [`Self::tick`] and
+    /// [`Self::prompts`]. Not read, every task is let go and nothing is read
+    /// or published.
     pub fn wanted(&self) -> bool {
-        self.forced || lamp_ipc::monitor::flag_at(&self.flag)
+        self.forced || (self.monitoring)()
     }
 
     /// Step 0 of each watched OpenClaw task new to this run (#9211): its

@@ -1078,34 +1078,36 @@ fn overlapping_direct_runs_take_no_event_without_a_run_id() {
     assert!(reader.tick(&tasks, 2 * EVERY_MS, WALL).is_empty());
 }
 
-/// #9211: with `LAMP_TASKS_STEPS` off, steps are read only while
-/// lamp-peek's monitor flag is there, looked at again at each tick; gone,
-/// every task is let go and nothing is read or published, prompts neither.
+/// #9211: with `LAMP_TASKS_STEPS` off, steps are read only while lamp-peek
+/// runs in monitor mode (`peek/monitor`, #10152), read again at each tick;
+/// off, every task is let go and nothing is read or published, prompts
+/// neither.
 #[test]
-fn steps_are_read_only_while_peeks_monitor_flag_is_there() {
+fn steps_are_read_only_while_peek_is_in_monitor_mode() {
     let lamp = Lamp::with("");
     let mut reader = switched(None, vec![lamp.state()]);
-    let folder = tempfile::tempdir().unwrap();
-    reader.flag = folder.path().join("monitor");
+    let mode = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let set = |on: bool| mode.store(on, std::sync::atomic::Ordering::Release);
+    reader.monitoring = Box::new({
+        let mode = mode.clone();
+        move || mode.load(std::sync::atomic::Ordering::Acquire)
+    });
     let prompt = |_: u64| Some("find it".to_owned());
     assert!(!reader.wanted());
     assert!(reader.tick(&watched(None), 0, WALL).is_empty());
     assert!(reader.tails.is_empty(), "not even marked");
     assert!(reader.prompts(&watched(None), &prompt, WALL).is_empty());
-    fs::write(&reader.flag, "").unwrap();
+    set(true);
     assert!(reader.wanted());
     assert_eq!(reader.prompts(&watched(None), &prompt, WALL).len(), 1);
     assert!(reader.tick(&watched(None), EVERY_MS, WALL).is_empty());
     lamp.append(&call("c1", "exec", 1));
     assert_eq!(reader.tick(&watched(None), 2 * EVERY_MS, WALL).len(), 1);
-    fs::remove_file(&reader.flag).unwrap();
+    set(false);
     lamp.append(&call("c2", "exec", 2));
     assert!(reader.tick(&watched(None), 3 * EVERY_MS, WALL).is_empty());
     assert!(reader.tails.is_empty());
     assert!(reader.prompts(&watched(None), &prompt, WALL).is_empty());
-    // A folder or a link there is not the flag.
-    fs::create_dir(&reader.flag).unwrap();
-    assert!(!reader.wanted());
 }
 
 /// Reviewer-lead's P2 on #9254: two direct runs back to back, A's end read
