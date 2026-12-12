@@ -19594,7 +19594,10 @@ fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String>
     } && crate::onboarding::under_way_now();
     let language = crate::language::at_start();
     let (yes, no) = crate::onboarding::yes_and_no(language, said);
-    let answer = who_words::answer(open, said, language, yes, no)?;
+    // With the app leading and able to reach the lamp, a name said back is
+    // offered to it to confirm on the phone (`onboarding::name_offer`); a
+    // spoken yes or no settles it, whichever answers first.
+    let answer = crate::onboarding::name_offer::spoken(open, said, language, (yes, no), file.as_deref())?;
     let words = said.split_whitespace().count();
     let (what, line) = match &answer {
         Answer::ReadBack(name) => (

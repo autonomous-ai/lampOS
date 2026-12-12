@@ -3418,6 +3418,20 @@ the photo from the lamp itself over HTTPS.
   reach the lamp. A phone on another network can't fetch the photo: the
   app says "connect to the lamp's Wi-Fi to see the photo", answers `reach`
   false, and the lamp goes on without the app step.
+- **The name confirmed on the phone** (with the voice's
+  `LAMP_ONBOARDING_APP_LEADS` on too, walk v1). As "who you are" says the
+  heard name back, and only when this walk's `face.capture.reach` was true,
+  lamp-cloud pushes **`onboarding.name`** `{"state": "ready", "url":
+  "https://<Wi-Fi IPv4>:8443/name/<offer_id>", "token", "at"}` (the
+  listener opens for it if no face phase holds it). `GET /name/<offer_id>`
+  with that token answers 200 `{"name"}`; `POST` the same with
+  `{"answer": "correct" | "wrong"}` or `{"answer": "typed", "name"}` (1–64
+  characters, trimmed) answers 200 `{"state"}`; 401 wrong token, 404 id
+  never offered, 409 settled, voided or already answered, 400 bad body. The
+  first of the app's answer, a spoken yes or no, or 10 s with neither (the
+  name kept) wins, pushed as `onboarding.name` `{"state": "confirmed" |
+  "asking_again", "by": "app" | "voice" | "timeout", "at"}`. No MQTT
+  message carries the name; unreachable or unknown, the step is voice-only.
 
 Tests: `face_capture::tests` (the pushes field for field and no picture in
 any, the catch-up `get`, `choose` before and after `decide_by`, `reach`,

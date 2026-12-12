@@ -1007,6 +1007,13 @@ impl Lamp for Real {
             .and_then(|pending| pending.face_capture)
     }
 
+    fn name_offers_now(&self) -> (Option<u64>, Vec<lamp_msgs::NameOffered>) {
+        self.latest(lamp_msgs::OnboardingPending::TOPIC)
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
+            .map_or((None, Vec::new()), |pending| (pending.walk_id, pending.name_offers))
+    }
+
     fn face_app_said(&mut self, said: &lamp_msgs::face_angles::FaceApp) -> Result<(), String> {
         crate::face_capture::tell_voice(&crate::face_capture::voice_socket(), said)
     }

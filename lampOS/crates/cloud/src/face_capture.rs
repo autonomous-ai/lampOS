@@ -26,6 +26,7 @@
 //! TLS library and the broker that tells the app the address and token, and
 //! the camera's process stays with no listening socket.
 use lamp_msgs::face_angles::{Angle, Choice, FaceApp, FaceCapture, Offered, capture_id_ok};
+use lamp_msgs::{NameAnswer, NameApp, NameOffered, NameState};
 use serde_json::{Value, json};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
@@ -49,6 +50,17 @@ pub const ERROR_KIND: &str = "face.capture.error";
 /// The photos taken before a name (`pending` on `done`), now kept under the
 /// name "who you are" confirmed, or let go with none.
 pub const SAVED_KIND: &str = "face.capture.saved";
+
+/// "Who you are"'s name said back, offered to the app to confirm on the
+/// phone: `{"state": "ready", "url", "token", "at"}`, then `confirmed` or
+/// `asking_again` with `by` and `at`. Never the name.
+pub const NAME_KIND: &str = "onboarding.name";
+/// The offered name's path on the local listener: `/name/<offer_id>`.
+pub const NAME_PATH: &str = "/name/";
+/// The most bytes of the app's answer's body.
+const MOST_NAME_BODY: usize = 1024;
+/// The most offers' events remembered as told.
+const MOST_NAMES_TOLD: usize = 64;
 
 /// The local HTTPS port the photos are served on, while the face phase runs.
 pub const PORT: u16 = 8443;
@@ -112,6 +124,29 @@ pub struct State {
     ended_told: Vec<(String, String)>,
     done_told: bool,
     local: Option<Local>,
+    /// "Who you are"'s name offers: kept through the face phase's own
+    /// resets.
+    name: Names,
+}
+
+/// The name offers as lamp-cloud serves them.
+#[derive(Debug, Default)]
+struct Names {
+    walk_id: Option<u64>,
+    /// The offer the app may fetch and answer now.
+    live: Option<NameLive>,
+    /// Each offer's events pushed, by id and state.
+    told: Vec<(String, NameState)>,
+    /// The listener is open for a name alone (no face phase holds it).
+    opened: bool,
+}
+
+#[derive(Debug)]
+struct NameLive {
+    id: String,
+    token: String,
+    /// Answered by the app: no second answer is taken.
+    answered: bool,
 }
 
 /// Opens and closes the local listener.
@@ -232,17 +267,28 @@ impl Photos {
         let mut state = self.state();
         let Some(capture) = heartbeat else {
             if state.walk_id.is_some() {
+                let name = std::mem::take(&mut state.name);
+                let local = state.local.take();
                 *state = State::default();
-                drop(state);
-                self.close();
+                state.name = name;
+                // A name offered still holds the listener.
+                if state.name.live.is_some() && local.is_some() {
+                    state.local = local;
+                    state.name.opened = true;
+                } else {
+                    drop(state);
+                    self.close();
+                }
             }
             return pushes;
         };
         if state.walk_id != Some(capture.walk_id) || state.started_at != Some(capture.started_at) {
             let open_before = state.local.is_some();
+            let name = std::mem::take(&mut state.name);
             *state = State {
                 walk_id: Some(capture.walk_id),
                 started_at: Some(capture.started_at),
+                name,
                 ..State::default()
             };
             if open_before {
@@ -277,6 +323,7 @@ impl Photos {
                 let local = self.door().open(self.shared.clone());
                 state = self.state();
                 state.local = local.clone();
+                state.name.opened = false;
                 let mut start = json!({"walk_id": capture.walk_id,
                     "started_at": capture.started_at, "angles_total": Angle::ALL.len()});
                 if let (Some(local), Some(probe)) = (&local, &state.probe_token) {
@@ -381,7 +428,13 @@ impl Photos {
             state.done_told = true;
             state.offer = None;
             state.probe_token = None;
-            state.local = None;
+            // A name offered still holds the listener.
+            let name_holds = state.name.live.is_some() && state.local.is_some();
+            if name_holds {
+                state.name.opened = true;
+            } else {
+                state.local = None;
+            }
             let mut told = json!({"walk_id": capture.walk_id, "angles": done});
             if let Some(saved) = capture.saved {
                 told["saved"] = json!(saved);
@@ -392,6 +445,112 @@ impl Photos {
             }
             state.done = Some(told.clone());
             pushes.push((DONE_KIND, told));
+            drop(state);
+            if !name_holds {
+                self.close();
+            }
+        }
+        pushes
+    }
+
+    /// One look at the voice's name offers (`name_offers` on its heartbeat,
+    /// of walk `walk_id`): what to push, in order. A new offer
+    /// opens the listener if no face phase holds it, gets a token of its
+    /// own and pushes `ready` with its local URL; each settled one pushes
+    /// `confirmed` or `asking_again` and lets its token go, as does an
+    /// offer gone from the heartbeat (voided). No push carries the name.
+    pub fn look_name(
+        &self,
+        walk_id: Option<u64>,
+        offers: &[NameOffered],
+    ) -> Vec<(&'static str, Value)> {
+        let mut pushes = Vec::new();
+        let mut state = self.state();
+        if state.name.walk_id != walk_id {
+            state.name.walk_id = walk_id;
+            state.name.told.clear();
+            state.name.live = None;
+        }
+        for offered in offers {
+            let key = (offered.offer_id.clone(), offered.state);
+            if state.name.told.contains(&key) || !capture_id_ok(&offered.offer_id) {
+                continue;
+            }
+            if state.name.told.len() >= MOST_NAMES_TOLD {
+                state.name.told.remove(0);
+            }
+            state.name.told.push(key);
+            match offered.state {
+                NameState::Ready => {
+                    // Settled already (lamp-cloud restarted): nothing to offer.
+                    if offers.iter().any(|other| {
+                        other.offer_id == offered.offer_id && other.state != NameState::Ready
+                    }) {
+                        continue;
+                    }
+                    if state.local.is_none() {
+                        drop(state);
+                        let local = self.door().open(self.shared.clone());
+                        state = self.state();
+                        state.name.opened = local.is_some();
+                        state.local = local;
+                    }
+                    let token = token();
+                    let Some(local) = state.local.clone().filter(|_| !token.is_empty()) else {
+                        eprintln!(
+                            "lamp-cloud: name offered: no local link, so the app is not offered it"
+                        );
+                        continue;
+                    };
+                    state.name.live = Some(NameLive {
+                        id: offered.offer_id.clone(),
+                        token: token.clone(),
+                        answered: false,
+                    });
+                    eprintln!(
+                        "lamp-cloud: name offered to the app: {}",
+                        offered.offer_id
+                    );
+                    pushes.push((
+                        NAME_KIND,
+                        json!({
+                            "state": "ready",
+                            "url": format!("https://{}:{}{NAME_PATH}{}", local.address, local.port, offered.offer_id),
+                            "token": token,
+                            "at": offered.at,
+                        }),
+                    ));
+                }
+                NameState::Confirmed | NameState::AskingAgain => {
+                    if state
+                        .name
+                        .live
+                        .as_ref()
+                        .is_some_and(|live| live.id == offered.offer_id)
+                    {
+                        state.name.live = None;
+                    }
+                    let mut told = json!({"state": offered.state, "at": offered.at});
+                    if let Some(by) = &offered.by {
+                        told["by"] = json!(by);
+                    }
+                    pushes.push((NAME_KIND, told));
+                }
+            }
+        }
+        // Voided: gone from the heartbeat.
+        if state
+            .name
+            .live
+            .as_ref()
+            .is_some_and(|live| !offers.iter().any(|offered| offered.offer_id == live.id))
+        {
+            state.name.live = None;
+        }
+        // The listener opened for a name alone closes with its last offer.
+        if state.name.live.is_none() && state.name.opened {
+            state.name.opened = false;
+            state.local = None;
             drop(state);
             self.close();
         }
@@ -630,6 +789,8 @@ fn fields(state: &State, now_ms: u64) -> Option<Value> {
 pub struct Response {
     pub status: u16,
     pub body: Vec<u8>,
+    /// The body is JSON (a name's), not a photo.
+    pub json: bool,
 }
 
 impl Response {
@@ -637,6 +798,15 @@ impl Response {
         Self {
             status,
             body: Vec::new(),
+            json: false,
+        }
+    }
+
+    fn json(status: u16, value: &Value) -> Self {
+        Self {
+            status,
+            body: value.to_string().into_bytes(),
+            json: true,
         }
     }
 
@@ -645,7 +815,10 @@ impl Response {
         let reason = match self.status {
             200 => "OK",
             204 => "No Content",
+            400 => "Bad Request",
             401 => "Unauthorized",
+            409 => "Conflict",
+            503 => "Service Unavailable",
             _ => "Not Found",
         };
         let mut head = format!(
@@ -653,7 +826,9 @@ impl Response {
             self.status,
             self.body.len()
         );
-        if self.status == 200 {
+        if self.json {
+            head.push_str("Content-Type: application/json\r\n");
+        } else if self.status == 200 {
             head.push_str("Content-Type: image/jpeg\r\n");
         }
         if self.status == 401 {
@@ -724,7 +899,183 @@ pub fn respond(state: &State, head: &[u8], now_ms: u64) -> Response {
     Response {
         status: 200,
         body: jpeg.clone(),
+        json: false,
     }
+}
+
+/// The request's method, path and bearer token, from its head; `None` for
+/// anything that is no HTTP/1 request.
+fn request_parts(head: &[u8]) -> Option<(&str, &str, &str)> {
+    let head = std::str::from_utf8(head).ok()?;
+    let mut lines = head.split("\r\n");
+    let mut request = lines.next().unwrap_or_default().split(' ');
+    let (Some(method), Some(path), Some(version)) = (request.next(), request.next(), request.next())
+    else {
+        return None;
+    };
+    if !version.starts_with("HTTP/1.") || request.next().is_some() {
+        return None;
+    }
+    let bearer = lines
+        .take_while(|line| !line.is_empty())
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("authorization")
+                .then(|| value.trim().strip_prefix("Bearer ").map(str::trim))
+                .flatten()
+        })
+        .unwrap_or_default();
+    Some((method, path, bearer))
+}
+
+/// Whether the request's head asks for an offered name (`/name/…`).
+pub fn is_name_request(head: &[u8]) -> bool {
+    request_parts(head).is_some_and(|(_, path, _)| path.starts_with(NAME_PATH))
+}
+
+/// The body's length its head says (`Content-Length`), 0 with none.
+fn content_length(head: &[u8]) -> Option<usize> {
+    let head = std::str::from_utf8(head).ok()?;
+    let mut length = 0;
+    for line in head.split("\r\n").skip(1).take_while(|line| !line.is_empty()) {
+        if let Some((name, value)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().ok()?;
+        }
+    }
+    Some(length)
+}
+
+/// The listener's answer to a name's request (`head`, `body`): the offered
+/// name to `GET /name/<id>` with the offer's own token, 200 `{"name"}`;
+/// the app's answer to `POST /name/<id>`, `{"answer": "correct" | "wrong"}`
+/// or `{"answer": "typed", "name"}` (1 to 64 characters, trimmed), 200
+/// `{"state": "confirmed" | "asking_again"}`. 401 to a missing or wrong
+/// token; 404 to an id never offered (or any other method); 409 to an
+/// offer settled, voided or already answered; 400 to a body that is none of
+/// those; 503 when the voice could not be asked. The name and the answer go
+/// to and from the voice on its socket (`ask`), the voice deciding which
+/// answer came first; nothing changes on any refusal.
+pub fn respond_name(
+    shared: &Mutex<State>,
+    head: &[u8],
+    body: &[u8],
+    ask: &mut dyn FnMut(&NameApp) -> Result<Value, String>,
+) -> Response {
+    let Some((method, path, bearer)) = request_parts(head) else {
+        return Response::empty(404);
+    };
+    let Some(id) = path
+        .strip_prefix(NAME_PATH)
+        .filter(|id| capture_id_ok(id))
+        .map(str::to_owned)
+    else {
+        return Response::empty(404);
+    };
+    let lock = || shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    {
+        let state = lock();
+        match state.name.live.as_ref() {
+            Some(live) if live.id == id => {
+                if !same_token(bearer.as_bytes(), &live.token) {
+                    return Response::empty(401);
+                }
+                if live.answered {
+                    return Response::empty(409);
+                }
+            }
+            _ if state.name.told.iter().any(|(told, _)| *told == id) => {
+                return Response::empty(409);
+            }
+            _ => return Response::empty(404),
+        }
+    }
+    match method {
+        "GET" => match ask(&NameApp::NameGet { offer_id: id }) {
+            Ok(answer) => match answer.get("name").and_then(Value::as_str) {
+                Some(name) => Response::json(200, &json!({"name": name})),
+                None => Response::empty(409),
+            },
+            Err(_) => Response::empty(503),
+        },
+        "POST" => {
+            let Ok(asked) = serde_json::from_slice::<Value>(body) else {
+                return Response::empty(400);
+            };
+            let Some(answer) = asked
+                .get("answer")
+                .cloned()
+                .and_then(|answer| serde_json::from_value::<NameAnswer>(answer).ok())
+            else {
+                return Response::empty(400);
+            };
+            let name = match answer {
+                NameAnswer::Typed => {
+                    match asked
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .and_then(lamp_msgs::typed_name)
+                    {
+                        Some(name) => Some(name),
+                        None => return Response::empty(400),
+                    }
+                }
+                _ => None,
+            };
+            // Claimed before the voice is asked: one answer per offer.
+            {
+                let mut state = lock();
+                match state.name.live.as_mut() {
+                    Some(live) if live.id == id && !live.answered => live.answered = true,
+                    _ => return Response::empty(409),
+                }
+            }
+            let said = NameApp::NameAnswer {
+                offer_id: id.clone(),
+                answer,
+                name,
+            };
+            let unclaim = || {
+                if let Some(live) = lock().name.live.as_mut().filter(|live| live.id == id) {
+                    live.answered = false;
+                }
+            };
+            match ask(&said) {
+                Ok(told) => match told.get("state").and_then(Value::as_str) {
+                    Some(state) => Response::json(200, &json!({"state": state})),
+                    None if told.get("error").and_then(Value::as_str) == Some("bad_name") => {
+                        unclaim();
+                        Response::empty(400)
+                    }
+                    None => Response::empty(409),
+                },
+                Err(_) => {
+                    unclaim();
+                    Response::empty(503)
+                }
+            }
+        }
+        _ => Response::empty(404),
+    }
+}
+
+/// Asks the voice at `socket` of an offered name: its answer line within
+/// 2 s, or why not.
+pub fn ask_name(socket: &Path, said: &NameApp) -> Result<Value, String> {
+    const NOT_TOLD: &str = "the lamp could not be told just now";
+    let line = serde_json::to_string(said).map_err(|_| NOT_TOLD.to_owned())?;
+    (|| -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+        writeln!(stream, "{line}")?;
+        let mut reply = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(stream.take(1_024)), &mut reply)?;
+        serde_json::from_str(reply.trim()).map_err(io::Error::other)
+    })()
+    .map_err(|_| NOT_TOLD.to_owned())
 }
 
 /// The lamp's Wi-Fi address, from `/proc/net/route`'s text: the default
@@ -941,7 +1292,31 @@ fn answer_one(
         }
         head.extend_from_slice(&buffer[..read]);
     }
-    let response = {
+    let response = if is_name_request(&head) {
+        // The name's answer has a body: what came after the head, then the
+        // rest of its length, at most [`MOST_NAME_BODY`].
+        let end = head
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+            .map_or(head.len(), |at| at + 4);
+        let mut body = head.split_off(end);
+        match content_length(&head) {
+            Some(length) if length <= MOST_NAME_BODY => {
+                while body.len() < length {
+                    let read = tls.read(&mut buffer)?;
+                    if read == 0 {
+                        return Ok(None);
+                    }
+                    body.extend_from_slice(&buffer[..read]);
+                }
+                body.truncate(length);
+                respond_name(shared, &head, &body, &mut |said| {
+                    ask_name(&voice_socket(), said)
+                })
+            }
+            _ => Response::empty(400),
+        }
+    } else {
         let state = shared
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -967,6 +1342,12 @@ fn request_line(head: &[u8]) -> String {
     {
         Some(id) if capture_id_ok(id) => format!("/face/{id}.jpg"),
         _ if path == PROBE_PATH => PROBE_PATH.to_owned(),
+        _ if path
+            .strip_prefix(NAME_PATH)
+            .is_some_and(capture_id_ok) =>
+        {
+            path.to_owned()
+        }
         _ => "(another path)".to_owned(),
     };
     format!("{method} {path}")
@@ -1561,5 +1942,211 @@ mod tests {
         assert_eq!(mode(&folder.join("key.der")), 0o600);
         let (again, _, kept) = load_or_make(&folder).unwrap();
         assert_eq!((again, kept), (cert, pin));
+    }
+
+    fn name_offered(id: &str, state: NameState, by: Option<&str>, at: u64) -> NameOffered {
+        NameOffered {
+            offer_id: id.into(),
+            state,
+            by: by.map(str::to_owned),
+            at,
+        }
+    }
+
+    fn name_request(method: &str, id: &str, token: Option<&str>, body: &str) -> Vec<u8> {
+        let mut head = format!(
+            "{method} {NAME_PATH}{id} HTTP/1.1\r\nHost: 192.168.1.23\r\nContent-Length: {}\r\n",
+            body.len()
+        );
+        if let Some(token) = token {
+            head.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        }
+        head.push_str("\r\n");
+        head.into_bytes()
+    }
+
+    /// A voice that offers "Lan" for `ID` and takes the first answer.
+    fn voice(asked: &mut Vec<NameApp>) -> impl FnMut(&NameApp) -> Result<Value, String> + '_ {
+        let mut answered = false;
+        move |said| {
+            asked.push(said.clone());
+            Ok(match said {
+                NameApp::NameGet { offer_id } if offer_id == ID && !answered => json!({"name": "Lan"}),
+                NameApp::NameAnswer { offer_id, answer, .. } if offer_id == ID && !answered => {
+                    answered = true;
+                    match answer {
+                        NameAnswer::Wrong => json!({"state": "asking_again"}),
+                        _ => json!({"state": "confirmed"}),
+                    }
+                }
+                _ => json!({"error": "stale"}),
+            })
+        }
+    }
+
+    /// The offer's pushes are the contract's, field for field, with no
+    /// name; with no face phase the listener opens for the name alone and
+    /// closes once it settles.
+    #[test]
+    fn a_name_offer_is_pushed_ready_then_settled_and_carries_no_name() {
+        let (photos, fake) = photos();
+        let ready = photos.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].0, "onboarding.name");
+        let token = ready[0].1["token"].as_str().unwrap().to_owned();
+        assert_eq!(token.len(), 32);
+        assert_eq!(
+            ready[0].1,
+            json!({"state": "ready", "url": format!("https://192.168.1.23:8443/name/{ID}"),
+                "token": token, "at": 7})
+        );
+        assert_eq!(fake.0.lock().unwrap().0, 1);
+        assert!(photos.serving());
+        // Told once.
+        let offers = [
+            name_offered(ID, NameState::Ready, None, 7),
+            name_offered(ID, NameState::Confirmed, Some("app"), 9),
+        ];
+        let settled = photos.look_name(Some(WALK), &offers);
+        assert_eq!(
+            settled,
+            [(NAME_KIND, json!({"state": "confirmed", "by": "app", "at": 9}))]
+        );
+        assert!(photos.look_name(Some(WALK), &offers).is_empty());
+        assert!(!photos.serving());
+        assert_eq!(fake.0.lock().unwrap().1, 1);
+        let asking = photos.look_name(
+            Some(WALK),
+            &[name_offered(NEXT_ID, NameState::AskingAgain, Some("voice"), 11)],
+        );
+        assert_eq!(
+            asking,
+            [(NAME_KIND, json!({"state": "asking_again", "by": "voice", "at": 11}))]
+        );
+        for (_, data) in ready.iter().chain(&settled).chain(&asking) {
+            assert!(!data.to_string().contains("Lan"));
+        }
+        // An offer already settled when first seen is not offered.
+        let (photos, _) = self::photos();
+        let pushes = photos.look_name(Some(WALK), &offers);
+        assert_eq!(pushes.len(), 1);
+        assert_eq!(pushes[0].1["state"], "confirmed");
+    }
+
+    const NEXT_ID: &str = "0123456789abcdef";
+
+    /// The name fetched and answered over the local link by the offer's
+    /// token alone: 200 to its own token, 401 to another, 404 to an id
+    /// never offered, 409 once answered, settled or voided, 400 to a bad
+    /// body; the voice is asked only past those checks.
+    #[test]
+    fn the_name_is_fetched_and_answered_by_token_once() {
+        let (photos, _) = photos();
+        let ready = photos.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        let token = ready[0].1["token"].as_str().unwrap().to_owned();
+        let mut asked = Vec::new();
+        let mut ask = voice(&mut asked);
+        let shared = &photos.shared;
+        let at = |method: &str, id: &str, token: Option<&str>, body: &str, ask: &mut dyn FnMut(&NameApp) -> Result<Value, String>| {
+            respond_name(shared, &name_request(method, id, token, body), body.as_bytes(), ask)
+        };
+        let got = at("GET", ID, Some(&token), "", &mut ask);
+        assert_eq!((got.status, got.json), (200, true));
+        assert_eq!(got.body, br#"{"name":"Lan"}"#);
+        assert!(String::from_utf8_lossy(&got.bytes()).contains("Content-Type: application/json\r\n"));
+        assert_eq!(at("GET", ID, Some(&token[1..]), "", &mut ask).status, 401);
+        assert_eq!(at("GET", ID, None, "", &mut ask).status, 401);
+        assert_eq!(at("GET", NEXT_ID, Some(&token), "", &mut ask).status, 404);
+        assert_eq!(at("GET", "../etc", Some(&token), "", &mut ask).status, 404);
+        assert_eq!(at("POST", ID, Some(&token), "{}", &mut ask).status, 400);
+        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"maybe"}"#, &mut ask).status, 400);
+        assert_eq!(
+            at("POST", ID, Some(&token), r#"{"answer":"typed","name":"  "}"#, &mut ask).status,
+            400
+        );
+        assert_eq!(
+            at("POST", ID, Some(&token), &format!(r#"{{"answer":"typed","name":"{}"}}"#, "a".repeat(65)), &mut ask).status,
+            400
+        );
+        assert_eq!(at("DELETE", ID, Some(&token), "", &mut ask).status, 404);
+        let typed = at("POST", ID, Some(&token), r#"{"answer":"typed","name":" Lan Anh "}"#, &mut ask);
+        assert_eq!(typed.status, 200);
+        assert_eq!(typed.body, br#"{"state":"confirmed"}"#);
+        // Answered: refused before the voice is asked again.
+        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"wrong"}"#, &mut ask).status, 409);
+        assert_eq!(at("GET", ID, Some(&token), "", &mut ask).status, 409);
+        drop(ask);
+        assert_eq!(asked.len(), 2);
+        assert_eq!(
+            asked[1],
+            NameApp::NameAnswer {
+                offer_id: ID.into(),
+                answer: NameAnswer::Typed,
+                name: Some("Lan Anh".into()),
+            }
+        );
+        // Settled: the token is let go; still 409, never 404.
+        photos.look_name(
+            Some(WALK),
+            &[
+                name_offered(ID, NameState::Ready, None, 7),
+                name_offered(ID, NameState::Confirmed, Some("app"), 9),
+            ],
+        );
+        let mut none = |_: &NameApp| -> Result<Value, String> { panic!("the voice is not asked") };
+        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"correct"}"#, &mut none).status, 409);
+    }
+
+    /// A stale offer: the voice settled or voided it first (a spoken yes,
+    /// the wait), so the app's answer is refused with 409 and nothing
+    /// changes; one gone from the heartbeat (the walk stopped) is let go.
+    #[test]
+    fn a_stale_or_voided_offer_is_refused() {
+        let (photos, _) = photos();
+        let ready = photos.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        let token = ready[0].1["token"].as_str().unwrap().to_owned();
+        let mut stale = |_: &NameApp| -> Result<Value, String> { Ok(json!({"error": "stale"})) };
+        let post = name_request("POST", ID, Some(&token), r#"{"answer":"correct"}"#);
+        let body = br#"{"answer":"correct"}"#;
+        assert_eq!(respond_name(&photos.shared, &post, body, &mut stale).status, 409);
+        // A voice not there: 503, the answer may come again.
+        let mut away = |_: &NameApp| -> Result<Value, String> { Err("away".into()) };
+        let fresh = self::photos();
+        let ready = fresh.0.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        let token = ready[0].1["token"].as_str().unwrap().to_owned();
+        let post = name_request("POST", ID, Some(&token), r#"{"answer":"correct"}"#);
+        assert_eq!(respond_name(&fresh.0.shared, &post, body, &mut away).status, 503);
+        let mut taken = |_: &NameApp| -> Result<Value, String> { Ok(json!({"state": "confirmed"})) };
+        assert_eq!(respond_name(&fresh.0.shared, &post, body, &mut taken).status, 200);
+        // Voided: gone from the heartbeat; the listener opened for it closes.
+        assert!(fresh.0.serving());
+        assert!(fresh.0.look_name(Some(WALK), &[]).is_empty());
+        assert!(!fresh.0.serving());
+        let get = name_request("GET", ID, Some(&token), "");
+        assert_eq!(respond_name(&fresh.0.shared, &get, b"", &mut taken).status, 409);
+    }
+
+    /// The face phase's end keeps the listener open while a name is
+    /// offered; the name's settle then closes it.
+    #[test]
+    fn a_name_offered_keeps_the_listener_through_the_faces_end() {
+        let (photos, fake) = photos();
+        let mut beat = heartbeat();
+        photos.look(Some(&beat), WALK, |_| None);
+        photos.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        assert_eq!(fake.0.lock().unwrap().0, 1);
+        beat.done = Some(BTreeMap::from([(Angle::Front, Outcome::Kept)]));
+        photos.look(Some(&beat), WALK + 1, |_| None);
+        assert!(photos.serving());
+        assert_eq!(fake.0.lock().unwrap().1, 0);
+        photos.look_name(
+            Some(WALK),
+            &[
+                name_offered(ID, NameState::Ready, None, 7),
+                name_offered(ID, NameState::AskingAgain, Some("app"), 9),
+            ],
+        );
+        assert!(!photos.serving());
+        assert_eq!(fake.0.lock().unwrap().1, 1);
     }
 }

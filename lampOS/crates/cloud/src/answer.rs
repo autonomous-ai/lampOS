@@ -192,6 +192,13 @@ pub trait Lamp {
         None
     }
 
+    /// "Who you are"'s name offers on the voice's `onboarding/pending`
+    /// heartbeat, with the walk's id: each offer's id and state, never the
+    /// name.
+    fn name_offers_now(&self) -> (Option<u64>, Vec<lamp_msgs::NameOffered>) {
+        (None, Vec::new())
+    }
+
     /// Hands what the app said of the face photos to the voice, on its own
     /// socket, which takes it from lamp-cloud's process alone
     /// (`face_capture::tell_voice`).

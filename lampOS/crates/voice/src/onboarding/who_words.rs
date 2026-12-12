@@ -13,7 +13,6 @@
 //! found, never the words.
 
 use crate::language::Language;
-use std::sync::Mutex;
 
 /// Lines with words and no name (or a no to the name said back) before the
 /// step ends `later`.
@@ -106,7 +105,7 @@ pub enum Answer {
 }
 
 /// The step's state across its lines: the name said back, the tries.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Turns {
     said_back: Option<String>,
     tries: u8,
@@ -136,6 +135,18 @@ impl Turns {
         }
     }
 
+    /// The name said back, if one awaits its yes.
+    pub fn said_back(&self) -> Option<&str> {
+        self.said_back.as_deref()
+    }
+
+    /// The name said back turned down elsewhere (the app's `wrong`): as a
+    /// spoken no, it counts as a try and asks again, or ends `later`.
+    pub fn turned_down(&mut self) -> Answer {
+        self.said_back = None;
+        self.no_name()
+    }
+
     fn no_name(&mut self) -> Answer {
         self.tries = self.tries.saturating_add(1);
         if self.tries >= MOST_TRIES {
@@ -145,20 +156,6 @@ impl Turns {
             Answer::Again
         }
     }
-}
-
-/// The step's state in this process: one walk at a time.
-static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
-
-/// [`Turns::answer`] on the process's state, begun fresh when `open` first
-/// holds; `open` false lets it go and answers nothing.
-pub fn answer(open: bool, line: &str, language: Option<Language>, yes: bool, no: bool) -> Option<Answer> {
-    let mut turns = TURNS.lock().ok()?;
-    if !open {
-        *turns = None;
-        return None;
-    }
-    Some(turns.get_or_insert_with(Turns::default).answer(line, language, yes, no))
 }
 
 /// What leads a name in a line, lower-cased, per language (English always).

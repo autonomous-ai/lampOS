@@ -85,6 +85,14 @@ pub struct OnboardingPending {
     /// voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_walk: Option<AppWalk>,
+    /// The owner's name said back, offered to the app to confirm on the
+    /// phone (`LAMP_FACE_ANGLES` and `LAMP_ONBOARDING_APP_LEADS` on in the
+    /// voice, walk v1, [`NameOffered`]): each offer and how it settled, at
+    /// most [`MOST_NAME_TOLD`], oldest first. lamp-cloud pushes each as
+    /// `onboarding.name`. No name: only ids, states and times. Empty
+    /// otherwise and from an older voice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub name_offers: Vec<NameOffered>,
 }
 
 /// The walk step asked (#8871): its name and when, in Unix ms; for "how
@@ -411,6 +419,7 @@ mod tests {
             asking: None,
             face_capture: None,
             app_walk: None,
+            name_offers: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&old).unwrap(),
@@ -505,4 +514,116 @@ pub struct AppWalk {
 pub struct RedoAsked {
     pub redo: String,
     pub at: u64,
+}
+
+/// How long the lamp waits for the owner's answer to the name it offered
+/// the app, from the offer on: the face photos' wait. With no answer from
+/// the app or by voice within it, the name is kept (`by` `timeout`).
+pub const NAME_DECIDE_MS: u64 = crate::face_angles::DECIDE_MS;
+/// The most offers' events a heartbeat carries.
+pub const MOST_NAME_TOLD: usize = 8;
+/// The longest name the app may type, in characters, once trimmed.
+pub const MOST_TYPED_NAME_CHARS: usize = 64;
+
+/// Where an offer of the heard name stands (`onboarding.name`'s `state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameState {
+    /// Offered: the app may fetch the name and answer.
+    Ready,
+    /// The name is kept: by the app, a spoken yes, or the wait run out.
+    Confirmed,
+    /// The name was wrong: the lamp asks again.
+    AskingAgain,
+}
+
+/// One offer's event on the voice's heartbeat: its id, its state, who
+/// settled it (`app`, `voice` or `timeout`, absent for `ready`) and when,
+/// in the lamp's Unix ms. Never the name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameOffered {
+    pub offer_id: String,
+    pub state: NameState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    pub at: u64,
+}
+
+/// The app's answer to an offered name (`POST /name/<id>`'s `answer`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameAnswer {
+    Correct,
+    Wrong,
+    /// The owner typed the name: `name` holds it.
+    Typed,
+}
+
+/// What lamp-cloud hands the voice of an offered name, one JSON line on
+/// the voice's [`crate::face_angles::APP_SOCKET_NAME`] socket, never a bus
+/// topic: the name of the open offer, for the app's local fetch, or the
+/// app's answer to it. The voice answers `{"name"}` or `{"state"}`, or
+/// `{"error"}` for an offer no longer open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameApp {
+    NameGet {
+        offer_id: String,
+    },
+    NameAnswer {
+        offer_id: String,
+        answer: NameAnswer,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
+/// A typed name as kept: trimmed, 1 to [`MOST_TYPED_NAME_CHARS`]
+/// characters, no control characters; `None` otherwise.
+pub fn typed_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let count = name.chars().count();
+    ((1..=MOST_TYPED_NAME_CHARS).contains(&count) && !name.chars().any(char::is_control))
+        .then(|| name.to_owned())
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn the_name_offers_are_the_contracts_and_carry_no_name() {
+        let ready = NameOffered {
+            offer_id: "f3a9c2d4e5b60718".into(),
+            state: NameState::Ready,
+            by: None,
+            at: 7,
+        };
+        assert_eq!(
+            serde_json::to_string(&ready).unwrap(),
+            r#"{"offer_id":"f3a9c2d4e5b60718","state":"ready","at":7}"#
+        );
+        assert_eq!(
+            serde_json::to_value(NameState::AskingAgain).unwrap(),
+            "asking_again"
+        );
+        let said: NameApp = serde_json::from_str(
+            r#"{"name_answer":{"offer_id":"f3a9c2d4e5b60718","answer":"typed","name":"Lan"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            said,
+            NameApp::NameAnswer {
+                offer_id: "f3a9c2d4e5b60718".into(),
+                answer: NameAnswer::Typed,
+                name: Some("Lan".into()),
+            }
+        );
+        assert_eq!(typed_name("  Lan  ").as_deref(), Some("Lan"));
+        assert_eq!(typed_name("   "), None);
+        assert_eq!(typed_name(&"a".repeat(65)), None);
+        assert_eq!(typed_name(&"a".repeat(64)).map(|n| n.len()), Some(64));
+        assert_eq!(typed_name("La\nn"), None);
+        assert_eq!(NAME_DECIDE_MS, 10_000);
+    }
 }

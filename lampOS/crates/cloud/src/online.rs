@@ -917,7 +917,11 @@ async fn session(
                         // only while connected, best effort, tried once. No
                         // push carries a picture.
                         if let Some(photos) = lamp.face_photos() {
-                            let pushes = photos.look(lamp.face_capture_now().as_ref(), crate::chat::now_ms(), |id| photos.ask_preview(id));
+                            let mut pushes = photos.look(lamp.face_capture_now().as_ref(), crate::chat::now_ms(), |id| photos.ask_preview(id));
+                            // "Who you are"'s name offered to the app
+                            // (`onboarding.name`): ids and states, never the name.
+                            let (walk_id, offers) = lamp.name_offers_now();
+                            pushes.extend(photos.look_name(walk_id, &offers));
                             for (kind, data) in pushes.into_iter().filter(|_| connected) {
                                 let event = me.data(&now(), kind, &Ok(Some(data))).to_string();
                                 let took = handed.publish(&client, account.fd_channel.as_str(), event, None);

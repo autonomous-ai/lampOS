@@ -25,6 +25,7 @@ pub(crate) mod hardware;
 pub(crate) mod harness_line;
 mod in_language;
 pub(crate) mod learn_later;
+pub(crate) mod name_offer;
 #[cfg(test)]
 pub(crate) mod legacy_words;
 pub(crate) mod near;
@@ -3326,6 +3327,9 @@ impl Onboarding {
         // The four-angle face photos (`LAMP_FACE_ANGLES`): what lamp-cloud
         // pushes to the app, while the phase runs and a minute after.
         pending.face_capture = face_angles::heartbeat_now();
+        // "Who you are"'s name offered to the app: each offer's id and how
+        // it settled, never the name.
+        pending.name_offers = name_offer::heartbeat_now();
         // The walk Lamp leads by voice (#8871): its steps, for the app.
         if self.walk_v2 {
             pending.walk_steps = self.walk_steps();
@@ -6444,6 +6448,8 @@ impl Onboarding {
             face_angles::stop(!skipped);
             self.sit_photos = SitPhotos::Idle;
         }
+        // A name offered to the app is void.
+        name_offer::stopped();
         let stopped = cut
             .or(led.map(|led| led.step))
             .filter(|step| !self.desired.steps.contains_key(step.name()))

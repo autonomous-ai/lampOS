@@ -1016,9 +1016,17 @@ pub fn app_line(line: &str, caller: crate::say::Caller) -> Value {
         }
         return crate::onboarding::app_leads::answer_line(walk);
     }
+    // "Who you are"'s name offered to the app: its fetch and its answer.
+    if let Ok(said) = serde_json::from_str::<lamp_msgs::NameApp>(line.trim()) {
+        return super::name_offer::app_line(&said);
+    }
     let Ok(said) = serde_json::from_str::<FaceApp>(line.trim()) else {
         return json!({"error": "not_understood"});
     };
+    // The app's reach is the name offers' too, kept for the walk.
+    if let FaceApp::Reach { walk_id, reachable } = &said {
+        super::name_offer::reach(*walk_id, *reachable);
+    }
     let Ok(mut waiting) = APP_SAID.lock() else {
         return json!({"error": "busy"});
     };
@@ -1043,6 +1051,8 @@ pub fn start_app_socket() {
     if !on() && !crate::onboarding::app_leads::on() {
         return;
     }
+    // "Who you are"'s name offered to the app: its waits and answers.
+    super::name_offer::start();
     // The walk led from the app takes `start` from the voice's start on,
     // not only once the walk's runner ticks (it waits for the slide).
     crate::onboarding::app_leads::set_view_at_start(
@@ -1344,7 +1354,7 @@ fn now_ms() -> u64 {
 }
 
 /// A capture's id: 16 random lower-case hex digits.
-fn mint() -> String {
+pub(crate) fn mint() -> String {
     use std::io::Read as _;
     let mut bytes = [0u8; 8];
     let read = std::fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes));
@@ -1691,6 +1701,12 @@ fn look_back(eyes: &std::path::Path) {
 /// begin and 20 s to play. The service says it in the owner's language
 /// from the speech cache, the countdown with its shutter.
 fn say(line: &'static str) {
+    say_text(line);
+}
+
+/// [`say`] for any exact text: "who you are"'s lines with the name in them
+/// ([`super::name_offer`]), already in the owner's language.
+pub(crate) fn say_text(line: &str) {
     use std::io::{BufRead as _, Write as _};
     let ask = json!({"skill": SKILL, "text": line, "exact": true, "answers": true,
         "expires_in_ms": 30_000});
