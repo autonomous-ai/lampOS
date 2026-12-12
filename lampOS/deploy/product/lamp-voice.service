@@ -601,6 +601,8 @@ Environment=LAMP_MEMORY_NOTICED_IN_RANK=on
 Environment=LAMP_MEMORY_TOLD_LATER_HOLDS=on
 # LAMP_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
 Environment=LAMP_MEMORY_HITS_PLACES_20=on
+# LAMP_MEMORY_TOLD_MOST: its row in docs/switches.md (#9674).
+Environment=LAMP_MEMORY_TOLD_MOST=8
 # LAMP_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=LAMP_SERVICE_RECORDS=on
 # LAMP_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).
