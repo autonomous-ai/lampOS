@@ -427,7 +427,16 @@ note of each scope's conversation:
   a note being made when one came is never kept.
 - **When it fails.** The model failing or taking too long, or giving an
   empty note, is counted (`FAILED`, `EMPTY`) and journalled with sizes and
-  times only; the previous note stays, and the next turn is told it.
+  times only; the previous note stays, and the next turn is told it. A
+  batch the summary's thread has no room for (two already waiting) is
+  dropped, counted (`DROPPED`) and journalled as `conversation summary
+  busy; a note was not updated`, and its exchanges are given back
+  (`Thread::not_given`, #10062): the next batch or the conversation's end
+  gives them, so they still reach the note and the talk note
+  (`conversation_summary::tests::a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note`).
+  A scope still busy at its next batch gives them back again; an exchange
+  the thread drops meanwhile (its oldest, once a scope holds 12) is lost
+  from the note as before.
 
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.

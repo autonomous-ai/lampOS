@@ -329,8 +329,14 @@ impl Queue {
             // to the observation pass, on the memory writer's thread
             // (#9399); a held one is never in a job.
             crate::remember::folded(job.whose.as_deref(), fold_requests(&job));
+            let (whose, given) = (job.whose.clone(), job.exchanges.clone());
             if self.jobs.try_send(Work::Fold(job)).is_err() {
                 DROPPED.fetch_add(1, Ordering::AcqRel);
+                // Given back (#10062): the next batch or the conversation's
+                // end gives them, never lost from the note and the talk note.
+                if let Ok(mut thread) = thread.lock() {
+                    thread.not_given(whose.as_deref(), &given);
+                }
                 eprintln!("lamp-voice second: conversation summary busy; a note was not updated");
             }
         }
