@@ -1556,7 +1556,7 @@ A reminder due an hour or more ago (`reminders::OVERDUE_MS`), or due by an
 amount Schedule cannot give (no `late_by_ms` while the wall clock is not yet
 trusted, as in the first minute after a boot), is not told to an empty room.
 It begins only when someone is at the lamp, as for the news: the eyes'
-presence file says so, or something speech-long was heard within the last
+`eyes/near` says so, or something speech-long was heard within the last
 two minutes (a TV counts, as it does for the news). While it waits it holds
 no skill's ask. It is then said once, gently, as something asked for
 earlier ("You'd asked me to remind you to stretch, earlier."), with no delay

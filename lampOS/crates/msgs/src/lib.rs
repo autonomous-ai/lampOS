@@ -139,6 +139,8 @@ mod account;
 pub use account::*;
 mod peek_monitor;
 pub use peek_monitor::*;
+mod eyes_near;
+pub use eyes_near::*;
 mod energy;
 pub use energy::*;
 mod reports;
@@ -2962,6 +2964,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(reports_topics())
         .chain(account_topics())
         .chain(peek_monitor_topics())
+        .chain(eyes_near_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
         .chain(activity_topics())

@@ -124,6 +124,8 @@ class topics:
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     eyes_camera_closed = Topic("eyes/camera_closed")
     """The eyes' receipt for a camera close the voice asked about (`{'close_receipt':N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f…"""
+    eyes_near = Topic("eyes/near")
+    """The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,…"""
     goals_set = Topic("goals/set")
     """A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at l…"""
     goals_state = Topic("goals/state")
