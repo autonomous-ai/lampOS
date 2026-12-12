@@ -2694,8 +2694,12 @@ kept things a newer row replaced, with those words in their text or topic
 (settle's retire and update, a nightly correction's older version, a kept
 thing settle updated, [memory.md](memory.md), "Nightly settle"),
 which go in the same transaction, each as a selective forget of it by id
-with its link to a newer version dropped first, so a current version
-without the words stays. All of them go in one
+with its link to a newer version dropped first, and any current row's
+source link to it, so nothing current rests on it: a current row without
+the words stays, whatever reached it. Inside the exchanges' 30 days, when
+the talk a newer version was made from has the words, that talk is
+forgotten and the newer version with it: what was made from forgotten talk
+goes (#3113). All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
 took ~15 s at one commit each), and a failure part way removes none. A
@@ -2711,7 +2715,10 @@ any other id is refused `bad_person`); an older memory answers
 were not settled: the memory lost or refusing the listing, too much to look
 through, or more than eight matching (the model asks which one). Some removed, the answer says how many
 (`exchanges`, never their words) and the conversation stops being
-journalled, as after a forgotten kept thing. Sent and not answered (a
+journalled, as after a forgotten kept thing. Only items no longer current
+removed (`retired`, no exchange), the answer is `forgotten: true` with the
+line that an older note about it, already replaced or no longer current,
+is forgotten too, never a line of conversation, and journalling goes on. Sent and not answered (a
 timeout or a lost answer; a refusal removed none), what was said about it
 is not known gone: the model is told `history: "not_reached"` beside the kept things'
 own result, never "forgot nothing". With nothing kept gone, the note says

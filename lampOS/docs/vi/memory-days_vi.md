@@ -2767,7 +2767,9 @@ một hàng mới hơn thay thế, có những từ ấy trong văn bản hay ch
 và update của đối chiếu hằng đêm, phiên bản cũ mà một chỉnh sửa hằng đêm
 thay thế, một điều đã giữ mà đối chiếu đã update), bị xóa trong cùng giao dịch, mỗi item
 như một lệnh quên chọn lọc theo id, liên kết tới phiên bản mới hơn bị bỏ
-trước, nên phiên bản hiện tại không có những từ ấy được giữ. Trong 30 ngày
+trước, cùng liên kết nguồn từ mọi hàng hiện tại tới nó, nên không gì hiện
+tại còn dựa vào nó: hàng hiện tại không có những từ ấy được giữ, dù bị chạm
+tới qua đường nào. Trong 30 ngày
 của các lượt nói, nếu lượt nói tạo ra phiên bản mới có những từ ấy thì lượt
 nói đó bị quên và phiên bản mới đi theo: thứ tạo từ lời nói đã quên thì bị
 xóa (#3113). Tất cả bị xóa trong một giao dịch, lần
@@ -2786,6 +2788,10 @@ khi các điều đã giữ chưa xong: bộ nhớ không trả lời hay từ c
 quá nhiều để xem hết, hoặc hơn tám điều khớp (mô hình hỏi điều nào). Khi có lượt
 bị xóa, câu trả lời nói bao nhiêu (`exchanges`, không bao giờ lời của chúng)
 và cuộc trò chuyện ngừng được ghi nhật ký, như sau khi quên một điều đã giữ.
+Chỉ có item không còn hiệu lực bị xóa (`retired`, không lượt nói nào), câu
+trả lời là `forgotten: true` với dòng nói một ghi chú cũ hơn về nó, đã bị
+thay thế hay không còn hiệu lực, cũng đã bị quên, không bao giờ là một lượt
+nói, và việc ghi nhật ký vẫn tiếp tục.
 Đã gửi mà không được trả lời (hết giờ hay mất câu trả lời; bị từ chối thì
 không xóa gì), thì lời đã nói về nó không được biết là đã mất: mô hình được
 báo `history:
