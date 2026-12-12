@@ -108,7 +108,10 @@ enum Extra {
         meaning_within_ms: Option<u64>,
         /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
         /// ("brother") also asks for the name the person gave it ("my
-        /// brother Soren", `Wider::alias`). Absent, as before.
+        /// brother Soren", `Wider::alias`). A `search` with it also answers
+        /// those names as `aliases` (the voice's `LAMP_MEMORY_TOLD_ALIAS`
+        /// reads them; always present with `alias`, `[]` when none). Absent,
+        /// as before, and no `aliases`.
         #[serde(default)]
         alias: bool,
         /// With `fused`, the voice's `LAMP_MEMORY_TOLD_MEANING` (#9388): an
@@ -168,7 +171,7 @@ enum Extra {
         /// As `search`'s.
         #[serde(default)]
         day_lines: bool,
-        /// As `search`'s.
+        /// As `search`'s, but a recall answers no `aliases`.
         #[serde(default)]
         alias: bool,
     },

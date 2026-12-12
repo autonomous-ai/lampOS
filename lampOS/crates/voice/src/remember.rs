@@ -11790,7 +11790,9 @@ pub(crate) fn set_told_later_holds_for_test(on: bool) {
 /// reads as words asked: "Lorcan's done his elbow in" shares "Lorcan" with
 /// "what was that thing with my darts mate?" and is told. Never the room's
 /// search, never an overall ask's recall. Off, the request and the told
-/// lines byte for byte as before. Read once.
+/// lines byte for byte as before on the voice's side (lamp-memory answers
+/// `aliases` to any search with `alias`, a recall's too; [`days_answer`]
+/// reads past it). Read once.
 pub const TOLD_ALIAS_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_ALIAS";
 static TOLD_ALIAS_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
@@ -38651,6 +38653,49 @@ mod tests {
         assert!(note.contains("Lorcan's done his elbow in"), "{note}");
         assert_eq!(ids, vec![30]);
         assert_eq!(asked["alias"], true, "{asked}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_ALIAS` with the room's search (pre-review P3): the
+    /// room's request never carries `alias`, and an `aliases` in the room's
+    /// answer is not read, so a room line naming only that name is not
+    /// told. Made-up names only.
+    #[test]
+    fn the_told_alias_switch_never_reaches_the_rooms_search() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        fn answer(request: &Value) -> Value {
+            match (request["op"].as_str(), request.get("person")) {
+                (Some("kept"), _) | (_, Some(_)) => json!({"ok":true,"entries":[]}),
+                _ => json!({"ok":true,"aliases":["Lorcan"],"entries":[
+                    {"id":40,"kind":"exchange","at_unix_ms":NOW-2*DAY,
+                        "heard":"Lorcan's done his elbow in, so we're out of the semi final.",
+                        "said":"Oh no."}
+                ]}),
+            }
+        }
+        let (socket, served) = memory("told-alias-room", 3, answer);
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_alias_for_test(true);
+        let (_, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, what was that thing with my darts mate?",
+            NOW,
+            None,
+            &[],
+            Some(&[30]),
+        );
+        set_told_alias_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 3, "kept, theirs, the room's: {asked:?}");
+        assert_eq!(asked[1]["alias"], true, "{}", asked[1]);
+        assert_eq!(asked[2].get("person"), None, "{}", asked[2]);
+        assert_eq!(asked[2].get("alias"), None, "{}", asked[2]);
+        assert!(ids.journal.is_empty(), "{:?}", ids.journal);
     }
 
     /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told

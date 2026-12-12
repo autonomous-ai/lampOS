@@ -926,15 +926,26 @@ trong các dòng của chính họ, tối đa ba tên), lamp-memory trả về c
 `aliases` (chỉ khi được hỏi `alias`), và `remember::journal_told_up_to` coi chúng
 là từ được hỏi, nên dòng nêu tên đó có chung một từ và được kể, dưới cùng giới
 hạn và cùng luật. Lần tìm của căn phòng và lần `recall` của câu hỏi tổng quát không
-bao giờ gửi nó. Replay không gọi model trên 19938 (memory-builder
-`bench-offline/runs/U19938{,a}`, `V19938{,a}`, 12/12): dòng ref được kể từ 204/276
-lên 209/276 trên 13 chủ đèn ON của đêm 1211, từ 236/317 lên 242/317 trên 16 chủ
-đèn của 1208m, không mất dòng nào đang được kể; số dòng kể mỗi lượt 5,06 lên 5,10,
-byte 311 lên 315, thời gian tìm p50/p90 20/22 ms ở cả hai. Chưa phủ: vai không
+bao giờ gửi nó. Replay không gọi model trên bản 19938 (memory-builder
+`bench-offline/runs/U19938` tắt so với `U19938a` bật: 13 chủ đèn ON của đêm 1211,
+n=294 lượt; `V19938` so với `V19938a`: 16 chủ đèn của 1208m, n=340 lượt; 12/12):
+dòng ref được kể từ 204/276 lên 209/276 (U) và từ 236/317 lên 242/317 (V), không
+mất dòng nào đang được kể; số dòng kể mỗi lượt 5,06 lên 5,10 (U, n=294) và 5,06 lên
+5,12 (V, n=340); byte kể mỗi lượt 311 lên 315 (U) và 313 lên 319 (V); thời gian tìm
+p50 20 lên 20 ms và p90 22 xuống 21 ms (U, n=294), p50 20 xuống 19 ms (V, n=340).
+Kho của bench có 75 đến 494 dòng gieo mỗi chủ đèn (`seed.tsv` của mỗi lần chạy),
+nên thời gian trên một kho 180 ngày, nơi lamp-memory còn đọc thêm cho `aliases`
+(tối đa 400 dòng), chưa đo. Chưa phủ: vai không
 dòng nào của họ đặt tên ("my friend" mà không có "my friend X"), loài được gọi khác
 đi ("dog" với "our greyhound Comet"), và dòng không nêu tên ("he only eats
-crickets"). Khi tắt, mọi thứ y như trước. Kiểm thử:
+crickets"). Khi tắt, yêu cầu và các dòng kể của giọng nói y như trước, từng byte.
+lamp-memory không có công tắc: nó nay luôn trả `aliases` cho mọi `search` có
+`alias`, nên "từng byte" chỉ đúng ở phía giọng nói; lần tìm kia có `alias`, của
+`recall` khi bật `LAMP_MEMORY_LOOKUP_FOCUS`, cũng nhận `aliases`, và giọng nói bỏ
+qua nó (`remember::days_answer` dựng câu trả lời cho model chỉ từ `entries`). Kiểm
+thử:
 `remember::tests::a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch`,
+`remember::tests::the_told_alias_switch_never_reaches_the_rooms_search`,
 `days_protocol::tests::an_alias_search_finds_a_line_by_the_name_a_role_stands_for`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
