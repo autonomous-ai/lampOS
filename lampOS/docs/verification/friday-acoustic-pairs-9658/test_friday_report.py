@@ -23,7 +23,7 @@ def inputs(pause_requests):
         for i in range(40):
             n = len(ledger) + 1
             reqs = pause_requests if arm == "pause" else 1
-            ledger.append(dict(attempt=n, arm=arm, played=True,
+            ledger.append(dict(attempt=n, arm=arm, block=f"{arm}{i // 3}", played=True,
                                chat_requests=[{"bytes": 23000}] * reqs,
                                routes={"chat_near": 1, "fallback": 0, "early_begun": 2, "early_kept": 1},
                                chat_usage=[{"first_ms": 700, "prompt_tokens": 6000, "cached_tokens": 5600}],
@@ -64,6 +64,13 @@ class Report(unittest.TestCase):
         counts = fr.ledger_counts(ledger, cases)["end"]
         self.assertEqual((counts["near_route_cases"], counts["speech_near_cases"], counts["route_read"]),
                          (3, 3, 6))
+
+    def test_a_ledger_row_with_routes_but_no_block_is_refused(self):
+        """Reviewer 3's P3 (c7645353312): rows without a block would all count as one."""
+        ledger = [dict(attempt=1, arm="end", block=1, played=True, routes={"chat_near": 1}),
+                  dict(attempt=2, arm="end", played=True, routes={"chat_near": 0})]
+        with self.assertRaisesRegex(ValueError, "1 ledger rows with routes name no block"):
+            fr.ledger_counts(ledger, {"rows": []})
 
     def test_pause_wins_when_every_rule_holds(self):
         text = fr.render(*inputs(pause_requests=2), None)

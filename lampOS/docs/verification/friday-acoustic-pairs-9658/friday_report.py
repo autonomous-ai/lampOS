@@ -41,6 +41,12 @@ def ledger_counts(ledger, cases):
         # The voice writes its routes line at its start and when they change, so in a
         # block (one voice run) only its first case reads it (12 Dec, the PM's
         # c7642513608): a case is near when any case of its block read near.
+        # Every row names its block (Reviewer 3's P3, c7645353312): rows without
+        # one would all count as one block.
+        missing = sum(1 for r in rows if r.get("routes") and r.get("block") is None)
+        if missing:
+            raise ValueError(f"{missing} ledger rows with routes name no block")
+
         def block_reads(key):
             return {r.get("block") for r in rows if (r.get("routes") or {}).get(key, 0) > 0}
         chat_blocks, speech_blocks = block_reads("chat_near"), block_reads("speech_near")
