@@ -33,7 +33,13 @@ impl Place {
 
     /// The eyes' frame written and said, captured `ago_ms` ago.
     fn say(&self, out: &mut Publisher, ago_ms: u64) {
-        fs::write(self.folder.join("camera.jpg"), b"\xff\xd8frame\xff\xd9").unwrap();
+        // As the eyes write it: beside, then renamed over it (a new file).
+        fs::write(self.folder.join("camera.jpg.new"), b"\xff\xd8frame\xff\xd9").unwrap();
+        fs::rename(
+            self.folder.join("camera.jpg.new"),
+            self.folder.join("camera.jpg"),
+        )
+        .unwrap();
         let image = ImageRef {
             path: self.folder.join("camera.jpg").display().to_string(),
             width: 640,
@@ -155,39 +161,94 @@ fn a_file_outside_the_folder_is_refused() {
     assert!(source.poll(&mut Vec::new()).is_err());
 }
 
-/// A sink that counts what it was lent.
+/// A sink that keeps the lineage of each frame it was lent, and how often
+/// sending stopped.
 #[derive(Default)]
 struct Count {
-    frames: usize,
+    lineages: Vec<Lineage>,
     stopped: usize,
 }
 
 impl Sink for Count {
-    fn frame(&mut self, _: u64, _: &Frame, _: &[u8]) {
-        self.frames += 1;
+    fn frame(&mut self, _: u64, frame: &Frame, _: &[u8]) {
+        self.lineages.push(frame.lineage.clone());
     }
     fn stopped(&mut self) {
         self.stopped += 1;
     }
 }
 
+const OPEN: Result<(), Closed> = Ok(());
+
+/// A taker on the place's camera/image with one frame handed at step 2.
+fn handed(place: &Place, out: &mut Publisher) -> (Taker<TopicImage>, Count) {
+    let mut taker = Taker::with_every(place.source(), 0);
+    let mut sink = Count::default();
+    place.say(out, 10);
+    assert_eq!(taker.step(OPEN, 1, &mut sink), Step::Requested);
+    assert_eq!(taker.step(OPEN, 2, &mut sink), Step::Handed);
+    (taker, sink)
+}
+
+/// The camera closed (the eyes removed the file, no new message): the next
+/// step, with no request out, drops everything at once, as a link's close.
+/// A frame after it is under another lineage.
+#[test]
+fn a_close_after_a_frame_drops_everything_at_once() {
+    let place = Place::new("close");
+    let mut out = place.eyes();
+    let (mut taker, mut sink) = handed(&place, &mut out);
+    fs::remove_file(place.folder.join("camera.jpg")).unwrap();
+    assert_eq!(taker.step(OPEN, 3, &mut sink), Step::Lost);
+    assert_eq!(sink.stopped, 1);
+    assert!(!taker.holds_anything());
+    // Opened again: the next frame is handed under a new lineage.
+    place.say(&mut out, 10);
+    let mut step = 4;
+    while sink.lineages.len() < 2 && step < 10 {
+        taker.step(OPEN, step, &mut sink);
+        step += 1;
+    }
+    assert_eq!(sink.lineages.len(), 2, "handed again");
+    assert_ne!(sink.lineages[0], sink.lineages[1]);
+}
+
+/// The messages stopping (the last one expired) is a close too.
+#[test]
+fn the_messages_stopping_is_a_close() {
+    let place = Place::new("stop");
+    let mut out = place.eyes();
+    out.expires_after(Some(Duration::from_millis(100)));
+    let (mut taker, mut sink) = handed(&place, &mut out);
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(taker.step(OPEN, 3, &mut sink), Step::Lost);
+    assert_eq!(sink.stopped, 1);
+}
+
+/// The eyes starting again (a new publisher, a new topic boot) is a close.
 #[test]
 fn the_eyes_beginning_again_drop_everything() {
     let place = Place::new("boot");
-    let mut taker = Taker::with_every(place.source(), 0);
-    let mut sink = Count::default();
-    let open: Result<(), Closed> = Ok(());
     let mut out = place.eyes();
-    place.say(&mut out, 10);
-    assert_eq!(taker.step(open, 1, &mut sink), Step::Requested);
-    assert_eq!(taker.step(open, 2, &mut sink), Step::Handed);
-    // The eyes start again: a new publisher, a new topic boot.
+    let (mut taker, mut sink) = handed(&place, &mut out);
     drop(out);
     let mut again = place.eyes();
     place.say(&mut again, 10);
-    assert_eq!(taker.step(open, 3, &mut sink), Step::Requested);
-    assert_eq!(taker.step(open, 4, &mut sink), Step::GrantChanged);
-    assert_eq!(taker.counts().grant_changed, 1);
-    assert_eq!(sink.frames, 1);
+    assert_eq!(taker.step(OPEN, 3, &mut sink), Step::Lost);
     assert_eq!(sink.stopped, 1);
+    assert_eq!(taker.counts().lost, 1);
+}
+
+/// A newer frame renamed over the file with its own message is the camera
+/// going on, not a close: handed under the same lineage.
+#[test]
+fn a_newer_frame_is_not_a_close() {
+    let place = Place::new("next");
+    let mut out = place.eyes();
+    let (mut taker, mut sink) = handed(&place, &mut out);
+    place.say(&mut out, 10);
+    assert_eq!(taker.step(OPEN, 3, &mut sink), Step::Requested);
+    assert_eq!(taker.step(OPEN, 4, &mut sink), Step::Handed);
+    assert_eq!(sink.stopped, 0);
+    assert_eq!(sink.lineages[0], sink.lineages[1]);
 }

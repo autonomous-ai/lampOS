@@ -16,6 +16,13 @@
 //!   it is dropped and wiped, as a frame under a new grant is. The message's
 //!   topic boot is the frame's [`Lineage`]: the eyes begin again with a new
 //!   one, and the taker drops everything when it changes.
+//! - **A close drops everything at once**, as the link's close does: once a
+//!   frame has been handed in this session, every step checks the camera is
+//!   still open (a good message, the same publisher boot, the file there).
+//!   A gap is said as an error (`ConnectionAborted`), so the taker drops
+//!   everything and says sending stopped, and the session counts on: the next
+//!   frame's lineage differs. A file replaced while its message stands is a
+//!   new frame (the eyes rename each new one over it), not a close.
 //! - **Never through a link**: the folder is opened by its path and the file
 //!   by its name in it, never followed, a regular file only, at most
 //!   [`lamp_camera::MAX_FRAME_BYTES`].
@@ -50,6 +57,9 @@ pub struct Counts {
     pub dropped: u64,
     /// The file was gone when it was opened: the camera closed.
     pub gone: u64,
+    /// Closes of the camera seen after a frame was handed: each dropped
+    /// everything at once.
+    pub closed: u64,
 }
 
 /// The newest good message's frame, its lineage and when it was captured.
@@ -69,6 +79,11 @@ pub struct TopicImage {
     requests: u64,
     clock: Clock,
     counts: Counts,
+    /// One more after each close seen; part of every frame's lineage.
+    session: u64,
+    /// The boot the last frame handed in this session was said under; none
+    /// before the first, and after a close.
+    handed: Option<String>,
     #[cfg(test)]
     pub(crate) after_read: Option<Box<dyn FnMut() + Send>>,
 }
@@ -109,6 +124,8 @@ impl TopicImage {
             requests: 0,
             clock,
             counts: Counts::default(),
+            session: 0,
+            handed: None,
             #[cfg(test)]
             after_read: None,
         }
@@ -143,6 +160,49 @@ impl TopicImage {
             (Some(said), Some(subscriber)) => !said.message.header.expired_by(&subscriber.now()),
             _ => false,
         }
+    }
+
+    /// Whether the camera closed since the last frame handed: no good
+    /// message, another publisher boot, or the newest message's file gone.
+    fn closed_since(&mut self) -> io::Result<bool> {
+        let Some(boot) = self.handed.clone() else {
+            return Ok(false);
+        };
+        self.drain()?;
+        if !self.newest_good() {
+            return Ok(true);
+        }
+        let Some(said) = self.newest.as_ref() else {
+            return Ok(true);
+        };
+        if said.boot != boot {
+            return Ok(true);
+        }
+        let Some(name) = self.name_in_folder(&said.image.path) else {
+            return Ok(true);
+        };
+        let gone = match rustix::fs::statat(
+            rustix::fs::CWD,
+            self.folder.join(name),
+            AtFlags::SYMLINK_NOFOLLOW,
+        ) {
+            Ok(stat) => FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile,
+            Err(rustix::io::Errno::NOENT) => true,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(gone)
+    }
+
+    /// A close seen: everything this source holds goes, the session counts
+    /// on, and the taker is told as a link's close tells it.
+    fn close(&mut self, jpeg: &mut Vec<u8>) -> io::Error {
+        jpeg.zeroize();
+        self.handed = None;
+        self.newest = None;
+        self.outstanding = None;
+        self.session += 1;
+        self.counts.closed = self.counts.closed.saturating_add(1);
+        io::Error::new(io::ErrorKind::ConnectionAborted, "camera/image closed")
     }
 
     /// The file's name, when `path` is a file directly in this source's
@@ -239,6 +299,11 @@ impl Source for TopicImage {
     }
 
     fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>> {
+        // Every step, a request out or not: a close after a frame was handed
+        // drops everything at once.
+        if self.closed_since()? {
+            return Err(self.close(jpeg));
+        }
         let Some((request, max_age_us)) = self.outstanding else {
             return Ok(None);
         };
@@ -273,6 +338,9 @@ impl Source for TopicImage {
         let Some((dir, id)) = read_file(&self.folder, &name, most, jpeg)? else {
             // The camera closed: the eyes removed the file.
             self.counts.gone = self.counts.gone.saturating_add(1);
+            if self.handed.is_some() {
+                return Err(self.close(jpeg));
+            }
             self.newest = None;
             return Ok(None);
         };
@@ -287,15 +355,31 @@ impl Source for TopicImage {
             .newest
             .as_ref()
             .is_some_and(|newest| newest.boot == boot);
-        if identity(&dir, &name) != Some(id) || !self.newest_good() || !same_lineage {
+        let now = identity(&dir, &name);
+        if now.is_none() || !self.newest_good() || !same_lineage {
+            // Closed while it was read.
+            if self.handed.is_some() {
+                return Err(self.close(jpeg));
+            }
+            jpeg.zeroize();
+            self.counts.dropped = self.counts.dropped.saturating_add(1);
+            return Ok(None);
+        }
+        if now != Some(id) {
+            // A newer frame renamed over it while it was read: this one goes,
+            // the next request takes the newer.
             jpeg.zeroize();
             self.counts.dropped = self.counts.dropped.saturating_add(1);
             return Ok(None);
         }
         self.outstanding = None;
+        self.handed = Some(boot.clone());
         Ok(Some(Frame {
             request,
-            lineage: Lineage::Topic { boot },
+            lineage: Lineage::Topic {
+                boot,
+                session: self.session,
+            },
             format: if encoding == "jpeg" { *b"MJPG" } else { [0; 4] },
             width,
             height,
@@ -305,9 +389,12 @@ impl Source for TopicImage {
     }
 
     fn disconnect(&mut self) {
+        // The session is kept: a frame after a disconnect is never under the
+        // lineage of one before a close.
         self.subscriber = None;
         self.newest = None;
         self.outstanding = None;
+        self.handed = None;
     }
 }
 

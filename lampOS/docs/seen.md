@@ -198,8 +198,13 @@ lamp also says once when the opt-in is turned off.
   it is wiped and dropped. The eyes say `camera/image` only while the camera
   is open under its permission and remove the file the moment it closes, so
   a close while the frame is read drops it. The message's topic boot is the
-  frame's lineage, as a `CameraGrant` is on the link: the eyes begin again
-  with a new one, and the taker drops everything when it changes. With
+  frame's lineage, as a `CameraGrant` is on the link. **A close of the
+  camera drops everything at once**, as the link's close does: once a frame
+  has been handed, every step checks that the camera is still open, and the
+  file gone, the messages stopping or the eyes beginning again (a new topic
+  boot) is a close. Everything held goes, sending stops, and the next frame
+  comes under a new lineage. A newer frame put over the file with its own
+  message is the camera going on, not a close. With
   `--frames-socket` or `--frame-link-file` (units from before #10152) the
   frames come from the camera's frame link instead, as below.
 - **The frames** (`frames.rs`). These follow the frame link's rules
