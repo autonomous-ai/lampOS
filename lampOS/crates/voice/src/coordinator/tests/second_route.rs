@@ -160,6 +160,8 @@ enum When {
     /// This many capture frames into the line `speak_again` began, which
     /// lasts 60 (while it is still being said).
     SpokeAgain(u64),
+    /// This many capture frames after the speaker accepted its `.0`th chunk.
+    AfterAccepted(usize, u64),
 }
 
 #[derive(Clone)]
@@ -649,6 +651,8 @@ struct Peers {
     next_write: Instant,
     cursor: u64,
     accepted: usize,
+    /// The capture frame at which each accepted chunk came, in order.
+    accepted_at: Vec<u64>,
     speech_offset: Option<u64>,
     /// Requests by Live Start order.
     live_requests: Vec<u64>,
@@ -786,6 +790,10 @@ impl Peers {
                 When::SpokeAgain(frames) => self
                     .speech_offset
                     .is_some_and(|offset| self.frames >= offset + frames),
+                When::AfterAccepted(count, frames) => count
+                    .checked_sub(1)
+                    .and_then(|index| self.accepted_at.get(index))
+                    .is_some_and(|at| self.frames >= at + frames),
             };
             if due {
                 self.script.speak_again = None;
@@ -801,6 +809,10 @@ impl Peers {
                 When::SpokeAgain(frames) => self
                     .speech_offset
                     .is_some_and(|offset| self.frames >= offset + frames),
+                When::AfterAccepted(count, frames) => count
+                    .checked_sub(1)
+                    .and_then(|index| self.accepted_at.get(index))
+                    .is_some_and(|at| self.frames >= at + frames),
             };
             if due {
                 self.script.murmur = None;
@@ -816,6 +828,10 @@ impl Peers {
                 When::SpokeAgain(frames) => self
                     .speech_offset
                     .is_some_and(|offset| self.frames >= offset + frames),
+                When::AfterAccepted(count, frames) => count
+                    .checked_sub(1)
+                    .and_then(|index| self.accepted_at.get(index))
+                    .is_some_and(|at| self.frames >= at + frames),
             };
             if due {
                 self.script.capture_stall = None;
@@ -832,6 +848,10 @@ impl Peers {
                 When::SpokeAgain(frames) => self
                     .speech_offset
                     .is_some_and(|offset| self.frames >= offset + frames),
+                When::AfterAccepted(count, frames) => count
+                    .checked_sub(1)
+                    .and_then(|index| self.accepted_at.get(index))
+                    .is_some_and(|at| self.frames >= at + frames),
             };
             if due {
                 self.script.push = None;
@@ -1905,6 +1925,7 @@ impl Peers {
             return;
         }
         self.accepted += 1;
+        self.accepted_at.push(self.frames);
         let first = PlaybackCursor {
             epoch: 1,
             frame: self.cursor,
@@ -2232,6 +2253,7 @@ fn run(script: Script) -> Run {
         next_write: crate::scenario_clock::instant(),
         cursor: 0,
         accepted: 0,
+        accepted_at: Vec::new(),
         speech_offset: None,
         live_requests: Vec::new(),
         late_carry: None,
@@ -8633,6 +8655,117 @@ fn a_real_coordinator_transcript_is_projected_before_shared_storage() {
         assert_eq!(shared["turn"], original["turn"]);
         assert_eq!(shared["at_us"], original["at_us"]);
     }
+}
+
+/// #9697 c7650733667: with `LAMP_SIMPLE_CALL=on`, a line the one rule would
+/// hold gets no reply of any kind. With no link, a remark in the room (no
+/// lamp-name hearing, no tap, no conversation going on) is still admitted
+/// as a local-only turn, and the outage's line ("can't reach the internet",
+/// `ProviderUnavailable`) is said for it. Held, it gets nothing. Without the
+/// simple call the same line gets the outage's line, as before: the outage
+/// is real and its line is there to say.
+#[test]
+fn with_simple_call_a_line_with_no_call_heard_offline_gets_no_outage_line() {
+    let _one = super::pilot_faults::one_session();
+    /// `FailureNotices::synthetic_offline`'s outage line, sample by sample.
+    const OFFLINE_LINE: i16 = 123;
+    let offline = |simple_call: bool| {
+        crate::session_lifetime::set_start_offline_for_test(Some(true));
+        TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
+        // No link ever: Gemini is never Ready and there is no second route.
+        // The line begins at 30 s, past the startup budget and the link's
+        // grace, with nothing before it.
+        let run = run(Script {
+            second: false,
+            live_late: Some(None),
+            notices: true,
+            speech_from: 3_000,
+            mute_at_frame: Some(4_500),
+            limit: Duration::from_secs(60),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SIMPLE_CALL.with(|on| on.set(false));
+        crate::session_lifetime::set_start_offline_for_test(None);
+        let said = run
+            .seen
+            .chunks
+            .iter()
+            .filter(|chunk| chunk.accepted && chunk.value == OFFLINE_LINE)
+            .count();
+        let local = run
+            .events("input_admitted")
+            .into_iter()
+            .filter(|event| event["local_only"] == true)
+            .count();
+        (said, local, run.summary())
+    };
+    let (said, local, summary) = offline(false);
+    assert_eq!(local, 1, "the line is a local-only turn: {summary}");
+    assert!(
+        said > 0,
+        "without the simple call, the outage's line: {summary}"
+    );
+    let (said, _, summary) = offline(true);
+    assert_eq!(
+        said, 0,
+        "a line with no call, held by the simple call, gets no outage line: {summary}"
+    );
+}
+
+/// #9697 c7650733667, the other side of the rule: with the simple call and
+/// no link, a line called by the lamp's name at its start is still told the
+/// outage (the owner's ruling of 22 Nov, #8235, holds for the person who
+/// called). And the outage's line opens no 20 s window: a remark begun just
+/// after it, with no call of its own, is held, not taken as going on.
+#[test]
+fn with_simple_call_offline_a_called_line_gets_the_outage_line_and_it_opens_no_window() {
+    let _one = super::pilot_faults::one_session();
+    const OFFLINE_LINE: i16 = 123;
+    crate::session_lifetime::set_start_offline_for_test(Some(true));
+    TEST_SIMPLE_CALL.with(|on| on.set(true));
+    TEST_NAMED_LINES.with(|named| named.set(1));
+    let run = run(Script {
+        second: false,
+        live_late: Some(None),
+        notices: true,
+        speech_from: 3_000,
+        // The second line begins 17 s after the speaker took the outage's
+        // last chunk (30, as the line with no call shows): past the call's
+        // own carry (`CALL_CARRIES_US`, 15 s), inside 20 s of the lamp's
+        // words, where only a window the outage's line opened could take it.
+        speak_again: Some(When::AfterAccepted(30, 1_700)),
+        mute_at_frame: Some(7_500),
+        limit: Duration::from_secs(90),
+        ..Script::question(Live::Answer(12))
+    });
+    TEST_NAMED_LINES.with(|named| named.set(0));
+    TEST_SIMPLE_CALL.with(|on| on.set(false));
+    crate::session_lifetime::set_start_offline_for_test(None);
+    let summary = run.summary();
+    let said = run
+        .seen
+        .chunks
+        .iter()
+        .filter(|chunk| chunk.accepted && chunk.value == OFFLINE_LINE)
+        .count();
+    assert!(said > 0, "the called line is told the outage: {summary}");
+    let local: Vec<u64> = run
+        .events("input_admitted")
+        .into_iter()
+        .filter(|event| event["local_only"] == true)
+        .filter_map(|event| event["turn"].as_u64())
+        .collect();
+    assert_eq!(local.len(), 2, "both lines are local-only turns: {summary}");
+    let held: Vec<u64> = run
+        .events("offline_no_call_no_line")
+        .into_iter()
+        .filter_map(|event| event["turn"].as_u64())
+        .collect();
+    assert_eq!(
+        held,
+        vec![local[1]],
+        "the remark after the outage's line is held, the called one is not: {summary}"
+    );
 }
 
 /// `LAMP_SIGNED_OUT=on`, signed out after the first line was answered: the lamp
