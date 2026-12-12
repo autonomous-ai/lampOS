@@ -1422,11 +1422,12 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', and lamp-seen's, with the
-/// frame link's boots). Every other `RuntimeDirectory=` is
+/// set-aside words and the room, the records', lamp-seen's, with the
+/// frame link's boots, and lamp-controls', with only the touch strip's
+/// device claim). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 9] = [
+pub const VOLATILE: [&str; 10] = [
     "/run/lampos-bus",
     "/run/lampos-apps",
     "/run/lampos-photos",
@@ -1436,6 +1437,7 @@ pub const VOLATILE: [&str; 9] = [
     "/run/lampos-seen",
     "/run/lampos-voice",
     "/run/lamp-records",
+    "/run/lampos-controls",
 ];
 
 pub struct System;

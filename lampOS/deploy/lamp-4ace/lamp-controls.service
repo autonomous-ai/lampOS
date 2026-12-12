@@ -25,6 +25,12 @@ CPUSchedulingPriority=30
 # The strip child keeps RR 30 too: a hand must still be read while the voice is busy.
 NoNewPrivileges=yes
 ProtectSystem=strict
+# The touch strip's device claim (strip_worker::claim_root): a folder of the
+# service's own, never the world-writable /run/lock. Kept across a stop, so
+# calibrate-touch (run with the service stopped) takes the same claim.
+RuntimeDirectory=lampos-controls
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ReadWritePaths=/run/lampos-bus
 ProtectHome=yes
 PrivateTmp=yes
