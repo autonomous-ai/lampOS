@@ -1003,7 +1003,13 @@ A `HOLD` stands until the same reader's later `READ-OK` (it is keyed by the
 reader's account and signed name). A `HOLD <sha>` as the first line of a
 comment on the Queue holds that head too. A HOLD closed in words only is
 lifted by the PM with a line in `holds-lifted.tsv`, noted on the pull
-request.
+request. The review gate reads that note, not the file: a comment that starts
+`PM,` or `PM:` and says `(c<id>) is lifted by the PM`, naming the HOLD's
+comment, with no `not`, `will`, `once` or question in that sentence
+(`.github/scripts/lampos-review-gate.py`). On a shared account the gate tells
+readers apart by their marker, or else by the role signed in a verdict's
+first two lines; a HOLD whose writer it can't tell apart is lifted only by
+the PM.
 
 **A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
 #7570 c7297436629):
