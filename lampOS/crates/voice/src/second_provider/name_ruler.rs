@@ -18,7 +18,7 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, anchored_line,
-    decide_more, more_shadowed, opening, read_ended, read_timed, ruled, ruled_late,
+    decide_more, more_shadowed, opening, read_ended, read_timed, ruled, ruled_late, unread_keeps,
     waits_for_no_late_read,
 };
 use super::net;
@@ -591,12 +591,16 @@ impl Ruler {
                 };
                 whole.and_then(|whole| {
                     let read = first.map_or(Read::None, |(_, _, read)| read);
-                    let theirs = decide_more(
+                    let theirs = unread_keeps(
+                        decide_more(
+                            whole,
+                            line.as_ref(),
+                            read.opening(),
+                            &self.kept.bars,
+                            more.another(),
+                        ),
                         whole,
-                        line.as_ref(),
-                        read.opening(),
-                        &self.kept.bars,
-                        more.another(),
+                        &read,
                     );
                     if more.rules() {
                         Some((whole, theirs, read))
@@ -947,9 +951,11 @@ mod tests {
     }
 
     /// A second read that never answers: the line waits 3.0 s from when it
-    /// was sent and no longer, and is no call; counted late.
+    /// was sent and no longer; counted late. From lamp-name's own bar the
+    /// hearing keeps its call ([`Path::Unread`], Reviewer 3's P2 on #10175);
+    /// under it, no call.
     #[tokio::test(start_paused = true)]
-    async fn a_second_read_that_never_answers_is_waited_for_3_s_and_is_no_call() {
+    async fn a_second_read_that_never_answers_is_waited_for_3_s_and_keeps_lamp_names_bar() {
         let taken = Arc::new(Mutex::new(Vec::new()));
         let ruler = Ruler::unread(Bars::FROZEN);
         let began = tokio::time::Instant::now();
@@ -960,16 +966,18 @@ mod tests {
             waited >= Duration::from_millis(3_000) && waited < Duration::from_millis(3_040),
             "{waited:?}"
         );
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
         assert_eq!(ruler.missed(), (1, 0));
         // Its words coming after all change nothing.
         ruler.with_ruled(|ruled, _| ruled.back(10_500_000, Read::Back(opening("Hey Lamp"))));
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
+        // Under lamp-name's own bar: no call.
+        let ruler = Ruler::unread(Bars::FROZEN);
+        line(&ruler, fake(None, 0, &taken), 0.85, "What time is it?");
+        ruler.settle(7, 10_000_000).await;
         assert_eq!(
             ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
+            Some((0.85, Err(Refused::NoPath)))
         );
     }
 
@@ -987,18 +995,12 @@ mod tests {
             "What time is it?",
         );
         ruler.settle(7, 10_000_000).await;
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
         let sent = taken.lock().unwrap().iter().sum::<usize>();
         // Past the wait, and past when its words came: still late, and no
         // more of its sound was sent.
         tokio::time::sleep(Duration::from_millis(2_000)).await;
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
         assert_eq!(ruler.missed(), (1, 0));
         assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), sent);
     }
@@ -1018,10 +1020,7 @@ mod tests {
             "What time is it?",
         );
         ruler.settle(7, 10_000_000).await;
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
         tokio::time::sleep(Duration::from_millis(3_000)).await;
         assert!(taken.lock().unwrap().is_empty());
         let said = reads_said(&ruler);
@@ -1048,10 +1047,7 @@ mod tests {
             "What time is it?",
         );
         ruler.settle(7, 10_000_000).await;
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
+        assert_eq!(ruler.rule(7, 10_000_000), Some((0.95, Ok(Path::Unread))));
         tokio::time::sleep(Duration::from_millis(1_000)).await;
         ruler.retire(7);
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1083,20 +1079,21 @@ mod tests {
         assert!((500..600).contains(&said_at_ms(&said[0])), "{said:?}");
     }
 
-    /// A stream that cannot be opened: no wait, no call, counted failed.
+    /// A stream that cannot be opened: no wait, counted failed. From
+    /// lamp-name's own bar the hearing keeps its call ([`Path::Unread`]);
+    /// under it, no call.
     #[tokio::test(start_paused = true)]
-    async fn a_second_read_that_fails_is_no_call_and_holds_nothing_up() {
-        let ruler = Ruler::unread(Bars::FROZEN);
-        let began = tokio::time::Instant::now();
+    async fn a_second_read_that_fails_holds_nothing_up_and_keeps_lamp_names_bar() {
         let refused = || -> Listening { Box::pin(async { Err(net::Error::Transport("connect")) }) };
-        line(&ruler, refused, 0.95, "What time is it?");
-        ruler.settle(7, 10_000_000).await;
-        assert!(began.elapsed() < Duration::from_millis(40));
-        assert_eq!(
-            ruler.rule(7, 10_000_000),
-            Some((0.95, Err(Refused::NoPath)))
-        );
-        assert_eq!(ruler.missed(), (0, 1));
+        for (score, ruled) in [(0.95, Ok(Path::Unread)), (0.85, Err(Refused::NoPath))] {
+            let ruler = Ruler::unread(Bars::FROZEN);
+            let began = tokio::time::Instant::now();
+            line(&ruler, refused, score, "What time is it?");
+            ruler.settle(7, 10_000_000).await;
+            assert!(began.elapsed() < Duration::from_millis(40));
+            assert_eq!(ruler.rule(7, 10_000_000), Some((score, ruled)), "{score}");
+            assert_eq!(ruler.missed(), (0, 1));
+        }
     }
 
     /// Sure, and the line's own words, wait for nothing.
