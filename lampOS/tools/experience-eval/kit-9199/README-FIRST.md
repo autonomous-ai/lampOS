@@ -44,11 +44,67 @@ prove that a remote command stopped. The conditional AppleScript read/write is
 not an atomic operating-system compare-and-set; it cannot detect a setting changed
 away and back between observations. It does not yet bind the output-device
 identity, so a device switch with the same values is also unobserved. This
-component is synchronous and does not own playback or recover after runner SIGKILL. An independently supervised speaker owner,
-its generation/lease, and exact playback-stop verification remain required before
-the full recovery drill. No actual speaker setting or playback was changed for
+component is synchronous and does not own playback or recover after runner SIGKILL.
+The separate local owner below still needs runner integration before the full
+recovery drill. No actual speaker setting or playback was changed for
 local validation. `python3.12 -B -m unittest -v test_speaker_state` compiles the
 AppleScript without executing it; dry scenarios use only numeric files and stubs.
+
+### Standalone local speaker owner
+
+`speaker_owner.py` is a separate local-Mac component. `row-9784.sh` and `run.py`
+do not call it yet, and the existing runner pins remain unchanged. Its preflight
+requires output volume **70 and unmuted as found**. It never writes volume, mute
+or output routing. `speaker_device.py` reads the default output ID and a SHA-256
+of its opaque UID; names and the UID itself are not saved. Each snapshot brackets
+the volume/mute read with two identity probes and requires agreement.
+
+An explicit `start ROOT LIFETIME_SECONDS` makes a new private directory, copies
+and hashes its three Python sources, and bootstraps a unique launchd job in
+`user/<uid>` with `LimitLoadToSessionType=Background`. It returns the generation
+only after the job reports active. The job owns its process group and every
+`afplay` child. `AbandonProcessGroup=false` gives launchd the group's cleanup;
+`KeepAlive.SuccessfulExit=false` restarts an unsuccessful owner. A restart closes
+the generation and reports queued requests closed. It does not replay them.
+A persisted old group is checked for existence but never signalled. An existing
+run directory is never adopted. Explicit `unload ROOT GENERATION` removes only
+that job, after a closed receipt with no active clip.
+
+The owner accepts PCM16 mono/stereo WAV clips, 8–96 kHz, at most 30 seconds and
+12 MiB each; the run caps requests at 2,048 and stored clips at 1 GiB. Each clip
+has a generation, unique request key, digest, validated duration and final
+numeric/status receipt. Process start/end timestamps are not acoustic onset/end
+measurements. A player has a duration-plus-five-second owner deadline and a
+bounded terminate/kill wait. Pending clips close when intake closes.
+
+The lease is 600 seconds, with a separate absolute lifetime of at most six hours.
+`sample ROOT GENERATION` returns the Mac's continuous clock, including sleep.
+A future integration must take that sample **before** checking runner liveness,
+then pass the same sample to `renew ROOT GENERATION SAMPLE` only if the runner
+is still alive. Renewal cannot reopen a stale or closed generation. Native reads
+count against the lease before intake. The loop polls at 100 ms; snapshots run
+at most once per second, with each native identity probe isolated behind a
+three-second process timeout and the volume read bounded by 15 seconds.
+Scheduling delay, host sleep and storage stalls are not measured guarantees.
+
+`close ROOT GENERATION` requests closure; its immediate reply is not a completion
+receipt. Read `status ROOT GENERATION` until phase `closed` with `active=null`,
+then inspect `result` and the final snapshot. `unchanged` means the observed
+settings match preflight. `preserved` means settings changed and were left as
+found; the comparison must be void. Unread settings or failed cleanup retain an
+incomplete result. The component observes default routing; it does not bind
+playback to a physical device atomically. Changes between polls, including a
+change away and back, remain unobserved. These limits and runner integration,
+remote transport, full lamp readiness and the exact frozen-kit recovery drill
+remain open; this component does not establish a 15-minute end-to-end guarantee.
+
+Verification uses fixture settings, synthetic WAV data and Python sleep players.
+`python3.12 -B -m unittest -v test_speaker_owner test_speaker_device test_speaker_state`
+also checks mocked CoreAudio ABI/ownership and AppleScript compilation without
+execution. Opting in with `LAMP_TEST_NATIVE_LAUNCHD=1` exercises the same launchd
+supervision keys with a sleep-only backend: kill its owner, check the player is
+gone, observe restart/closure, then boot out its exact job and verify absence.
+No real CoreAudio probe, audio-setting command or playback runs in these tests.
 
 One baseline night run on a team lamp: scenes A-E on the installed build, nothing overridden (`--no-day-zone`, no
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
