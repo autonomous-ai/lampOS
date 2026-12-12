@@ -1725,10 +1725,7 @@ impl RelayEars {
     /// `always` ([`Listen::Always`]), each result's words are given as they
     /// come, interim ones among them, and no stream is asked to finish.
     pub fn start(config: SecondConfig, always: bool) -> io::Result<Self> {
-        let record = std::env::var_os(AUDIO_ENVIRONMENT)
-            .map(std::path::PathBuf::from)
-            .filter(|path| path.is_absolute());
-        Self::with(always, record, counts_path(), move || {
+        Self::with(always, counts_path(), move || {
             let config = config.clone();
             async move {
                 SttStream::connect(&config)
@@ -1742,7 +1739,7 @@ impl RelayEars {
     /// waited sound's words (`crate::wait_words`, #1123): its journal lines
     /// say `wait words`, and nothing it hears is kept or counted.
     pub fn for_waits(config: SecondConfig) -> io::Result<Self> {
-        Self::named("wait words", false, 1, None, None, move || {
+        Self::named("wait words", false, 1, None, move || {
             let config = config.clone();
             async move {
                 SttStream::connect(&config)
@@ -1753,18 +1750,13 @@ impl RelayEars {
     }
 
     /// The same, with streams from `connect`.
-    fn with<C, F>(
-        always: bool,
-        record: Option<std::path::PathBuf>,
-        counts: Option<std::path::PathBuf>,
-        connect: C,
-    ) -> io::Result<Self>
+    fn with<C, F>(always: bool, counts: Option<std::path::PathBuf>, connect: C) -> io::Result<Self>
     where
         C: Fn() -> F + Send + 'static,
         F: Future<Output = Result<SttStream, String>> + Send + 'static,
     {
         let most_ready = if always { 1 } else { MOST_READY_IN_YIELDS };
-        Self::named("stop words", always, most_ready, record, counts, connect)
+        Self::named("stop words", always, most_ready, counts, connect)
     }
 
     /// [`Self::with`], its thread and its journal lines called `name`,
@@ -1774,7 +1766,6 @@ impl RelayEars {
         name: &'static str,
         always: bool,
         most_ready: usize,
-        record: Option<std::path::PathBuf>,
         counts: Option<std::path::PathBuf>,
         connect: C,
     ) -> io::Result<Self>
@@ -1796,7 +1787,7 @@ impl RelayEars {
                 {
                     // Its streams and their tasks go with the runtime.
                     Ok(runtime) => runtime.block_on(serve(
-                        name, connect, always, most_ready, record, counts, queued, said, &shared,
+                        name, connect, always, most_ready, counts, queued, said, &shared,
                     )),
                     Err(error) => {
                         eprintln!("lamp-voice: {name} cannot be heard: {error}");
@@ -1895,10 +1886,11 @@ struct Handed {
     reopened: usize,
 }
 
-/// Where the coordinator reads where to write each reply's last 10 s of
-/// stream audio, as sent, for `lamp-voice stt-check` (#1047, the first
-/// builder at 20:58). An absolute path, written over at each reply's end.
-/// Unset: nothing is kept.
+/// Removed (the owner's 11 Dec "remove all switches", Queue #9075): the
+/// switch that wrote each reply's last 10 s of stop-words stream audio, the
+/// room's sound, to a file (#1047). Nothing reads it now and no audio is
+/// kept; the name stays only for the coordinator's test that no product
+/// unit sets it.
 pub const AUDIO_ENVIRONMENT: &str = "LAMP_STOP_WORDS_AUDIO";
 
 /// With [`Listen::Always`], where each reply's counts are written at its
@@ -1968,38 +1960,6 @@ fn unix_ms() -> u64 {
         .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX))
 }
 
-/// The most kept: 10 s at 16 kHz.
-const MOST_KEPT: usize = 160_000;
-
-/// `samples`, kept at the end of `kept` when `on`, the oldest let go past
-/// [`MOST_KEPT`].
-fn keep(kept: &mut VecDeque<i16>, on: bool, samples: &[i16]) {
-    if !on {
-        return;
-    }
-    kept.extend(samples.iter().copied());
-    while kept.len() > MOST_KEPT {
-        kept.pop_front();
-    }
-}
-
-/// `kept` as a 16 kHz mono 16-bit WAV at `path`.
-fn write_kept(path: &std::path::Path, kept: &VecDeque<i16>) -> Result<(), hound::Error> {
-    let mut writer = hound::WavWriter::create(
-        path,
-        hound::WavSpec {
-            channels: 1,
-            sample_rate: 16_000,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        },
-    )?;
-    for sample in kept {
-        writer.write_sample(*sample)?;
-    }
-    writer.finalize()
-}
-
 impl Handed {
     fn count(&mut self, taken: bool) {
         if taken {
@@ -2048,7 +2008,6 @@ async fn serve<C, F>(
     connect: C,
     always: bool,
     most_ready: usize,
-    record: Option<std::path::PathBuf>,
     counts: Option<std::path::PathBuf>,
     mut queued: queue::Receiver<Command>,
     said: mpsc::Sender<(u64, Said, u64)>,
@@ -2091,9 +2050,6 @@ async fn serve<C, F>(
     // With `always`, the blocks handed to the current stream and those
     // dropped (too old, or a backlog), for the journal at the reply's end.
     let mut handed = Handed::default();
-    // With `LAMP_STOP_WORDS_AUDIO`: the last 10 s of what this reply's
-    // streams were given, exactly as sent, for `stt-check`.
-    let mut kept: VecDeque<i16> = VecDeque::new();
     // What the stream a revocation took away sent back, for the end-of-reply
     // line: a reply's end revokes before its `Rest` comes (#1047, the
     // first builder at 21:02: that line was never written).
@@ -2149,7 +2105,6 @@ async fn serve<C, F>(
                     }
                     Some(Command::Ready) => {
                         wanted = true;
-                        kept.clear();
                     }
                     Some(Command::Hear { of, captured_at_us, samples }) => {
                         if of != live.now() {
@@ -2170,12 +2125,10 @@ async fn serve<C, F>(
                                     let taken = live.hand(of, at, &block, stream);
                                     handed.count(taken);
                                     total += if taken { block.len() as u64 } else { 0 };
-                                    keep(&mut kept, record.is_some() && taken, &block);
                                 }
                                 let taken = live.hand(of, captured_at_us, &samples, stream);
                                 handed.count(taken);
                                 total += if taken { samples.len() as u64 } else { 0 };
-                                keep(&mut kept, record.is_some() && taken, &samples);
                             }
                             None => {
                                 if waiting.len() == MOST_WAITING {
@@ -2253,22 +2206,6 @@ async fn serve<C, F>(
                                 }
                             }
                         }
-                        if let Some(path) = record.as_deref()
-                            && !kept.is_empty()
-                        {
-                            match write_kept(path, &kept) {
-                                Ok(()) => eprintln!(
-                                    "lamp-voice: stop words: the reply's last {:.1} s of stream audio are in {}",
-                                    kept.len() as f64 / 16_000.0,
-                                    path.display()
-                                ),
-                                Err(error) => eprintln!(
-                                    "lamp-voice: stop words: the reply's stream audio could not be written to {}: {error}",
-                                    path.display()
-                                ),
-                            }
-                        }
-                        kept.clear();
                         last_replies = None;
                         handed = Handed::default();
                         wanted = false;
@@ -2304,7 +2241,6 @@ async fn serve<C, F>(
                                 let taken = live.hand(of, at, &block, &stream);
                                 handed.count(taken);
                                 total += if taken { block.len() as u64 } else { 0 };
-                                keep(&mut kept, record.is_some() && taken, &block);
                             }
                             match finalize_waiting.take() {
                                 Some(of) => {
@@ -3423,7 +3359,7 @@ mod tests {
     fn audio_queued_for_a_yield_never_goes_once_it_is_forgotten_rested_or_dropped() {
         for way in ["forget", "rest", "drop"] {
             let service = Service::new(&[]);
-            let mut ears = Some(RelayEars::with(false, None, None, service.connect()).unwrap());
+            let mut ears = Some(RelayEars::with(false, None, service.connect()).unwrap());
             let live = Arc::clone(&ears.as_ref().unwrap().live);
             ears.as_mut().unwrap().ready();
             until("the ready stream and a spare are asked for", || {
@@ -3456,7 +3392,7 @@ mod tests {
         }
         // Too old: captured 4 s ago, it never goes; the block after it does.
         let service = Service::new(&[]);
-        let mut ears = RelayEars::with(false, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(false, None, service.connect()).unwrap();
         ears.live
             .fixture_clock
             .set((600_000_000, std::time::Instant::now()))
@@ -3478,7 +3414,7 @@ mod tests {
     #[test]
     fn words_that_come_for_a_yield_after_it_is_forgotten_are_not_the_next_ones() {
         let service = Service::new(&["Stop.", "Mm-hm."]);
-        let mut ears = RelayEars::with(false, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(false, None, service.connect()).unwrap();
         let live = Arc::clone(&ears.live);
         ears.ready();
         until("the ready stream and a spare are asked for", || {
@@ -3516,7 +3452,7 @@ mod tests {
             delay: Duration::from_millis(700),
             ..Service::new(&["Stop.", "Wait."])
         };
-        let mut ears = RelayEars::with(false, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(false, None, service.connect()).unwrap();
         ears.ready();
         until("the spare is asked for", || service.connections() >= 2);
         std::thread::sleep(Duration::from_millis(900));
@@ -3554,7 +3490,7 @@ mod tests {
             closes_on_open: true,
             ..Service::new(&[])
         };
-        let mut ears = RelayEars::with(false, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(false, None, service.connect()).unwrap();
         ears.ready();
         let began = std::time::Instant::now();
         while began.elapsed() < Duration::from_secs(1) {
@@ -3576,7 +3512,7 @@ mod tests {
     fn no_stream_opens_with_the_switch_off_or_without_a_reply() {
         assert_eq!(listen_for(None), Listen::Off);
         let service = Service::new(&[]);
-        let mut ears = RelayEars::with(false, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(false, None, service.connect()).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(service.connections(), 0);
         ears.ready();
@@ -3933,7 +3869,7 @@ mod tests {
     #[test]
     fn listening_always_gives_the_words_as_they_come_through_the_thread() {
         let service = Service::interim(&["Stop."]);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         until("a stream is asked for", || service.connections() == 1);
         let mut words = None;
@@ -3952,29 +3888,20 @@ mod tests {
     /// #1047, the first builder at 20:58: a service that closes the stream
     /// once it has answered a `Finalize`, as the relay may. The words it
     /// gave are read, the stream is replaced at once, and the reply's audio
-    /// goes on to the new one. With `LAMP_STOP_WORDS_AUDIO`, the reply's
-    /// stream audio, as sent, is written at its end; with
-    /// `LAMP_STOP_WORDS_COUNTS`, the stream's counts beside the reply's
-    /// (the first builder at 02:05).
+    /// goes on to the new one. With `LAMP_STOP_WORDS_COUNTS`, the stream's
+    /// counts beside the reply's (the first builder at 02:05).
     #[test]
-    fn a_stream_closed_after_a_flush_is_replaced_and_its_audio_written() {
+    fn a_stream_closed_after_a_flush_is_replaced_and_its_counts_written() {
         let service = Service::new(&["Stop.", ""]);
-        let path = std::env::temp_dir().join(format!(
-            "lamp-stop-words-{}-{:x}.wav",
+        let counts = std::env::temp_dir().join(format!(
+            "lamp-stop-words-{}-{:x}.json",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .subsec_nanos()
         ));
-        let counts = path.with_extension("json");
-        let mut ears = RelayEars::with(
-            true,
-            Some(path.clone()),
-            Some(counts.clone()),
-            service.connect(),
-        )
-        .unwrap();
+        let mut ears = RelayEars::with(true, Some(counts.clone()), service.connect()).unwrap();
         ears.ready();
         until("a stream is asked for", || service.connections() == 1);
         until("audio reaches the service", || {
@@ -4006,11 +3933,6 @@ mod tests {
         // the stream.
         std::fs::write(&counts, br#"{"reply":{"results":1}}"#).unwrap();
         ears.rest();
-        until("the reply's stream audio is written", || {
-            hound::WavReader::open(&path).is_ok_and(|wav| wav.len() >= 320)
-        });
-        let wav = hound::WavReader::open(&path).unwrap();
-        assert_eq!((wav.spec().sample_rate, wav.spec().channels), (16_000, 1));
         let mut written = serde_json::Value::Null;
         until("the stream's counts are written", || {
             written = std::fs::read(&counts)
@@ -4025,7 +3947,6 @@ mod tests {
             "{written}"
         );
         assert_eq!(written["stream"]["opened_again"], 1, "{written}");
-        let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&counts);
     }
 
@@ -4163,7 +4084,7 @@ mod tests {
     #[test]
     fn only_a_final_ending_after_the_yields_mark_decides_it_through_the_thread() {
         let service = Pushed::new(false, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
         until("the audio before the yield", || service.seconds() >= 1.0);
@@ -4196,7 +4117,7 @@ mod tests {
     #[test]
     fn a_yield_marked_while_the_stream_connects_keeps_its_place_through_the_thread() {
         let service = Pushed::new(false, false);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
         ears.mark();
@@ -4227,7 +4148,7 @@ mod tests {
     #[test]
     fn a_yield_marked_after_the_stream_is_replaced_is_placed_on_the_new_one() {
         let service = Pushed::new(false, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
         until("the first stream's audio", || service.seconds() >= 1.0);
@@ -4258,7 +4179,7 @@ mod tests {
     #[test]
     fn on_flux_only_an_end_of_turn_decides_a_yield_through_the_thread() {
         let service = Pushed::new(true, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         ears.mark();
         hear_for(&mut ears, 1.0);
@@ -4280,7 +4201,7 @@ mod tests {
     #[test]
     fn on_flux_a_keep_alive_before_the_audio_does_not_move_the_yields_mark() {
         let service = Pushed::new(true, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
+        let mut ears = RelayEars::with(true, None, service.connect()).unwrap();
         ears.ready();
         std::thread::sleep(Duration::from_millis(5_200));
         until("one keep-alive", || service.seconds() >= 0.08);
