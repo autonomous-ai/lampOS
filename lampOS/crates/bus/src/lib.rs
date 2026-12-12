@@ -79,8 +79,8 @@ pub use subscribe::{Notice, Statistics, Subscriber};
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
 
 use std::{
-    env, fs, io,
-    os::unix::{fs::FileTypeExt, net::UnixDatagram},
+    env, io,
+    os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -346,7 +346,7 @@ impl Bus {
     /// behind it.
     pub fn subscribers(&self, topic: &str) -> io::Result<Vec<Listener>> {
         name::topic(topic)?;
-        Ok(listeners(&self.root.join(topic).join("subs")))
+        Ok(listeners(&self.root, &self.root.join(topic).join("subs")))
     }
 
     /// Every topic that has a `subs/`, a `pubs/`, a `latest` or a
@@ -363,24 +363,38 @@ impl Bus {
     }
 
     fn look(&self, directory: &Path, prefix: &str, found: &mut Vec<Topic>) -> io::Result<()> {
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            let Ok(part) = entry.file_name().into_string() else {
-                continue;
-            };
+        // Each folder by its handle from the root, never a link
+        // (`files::Held`), and each name's kind as it is, never followed.
+        let held = files::Held::open(&self.root, directory)?;
+        let mut names = held.names()?;
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        for (part, kind) in names {
             let name = format!("{prefix}{part}");
-            if part.contains('/') || name::topic(&name).is_err() || !entry.file_type()?.is_dir() {
+            if part.contains('/')
+                || name::topic(&name).is_err()
+                || kind != files::FileType::Directory
+            {
                 continue;
             }
-            let path = entry.path();
-            let subs = path.join("subs");
-            let latest = path.join("latest").is_file();
+            let path = directory.join(&part);
+            let Ok(topic) = files::Held::open(&self.root, &path) else {
+                continue;
+            };
+            let is = |name: &str, wanted: files::FileType| {
+                topic.kind(name).ok().flatten() == Some(wanted)
+            };
+            let latest = is("latest", files::FileType::RegularFile);
+            let subs = is("subs", files::FileType::Directory);
             if latest
-                || subs.is_dir()
-                || path.join("pubs").is_dir()
-                || path.join("declaration").is_file()
+                || subs
+                || is("pubs", files::FileType::Directory)
+                || is("declaration", files::FileType::RegularFile)
             {
-                let held = listeners(&subs);
+                let held = if subs {
+                    listeners(&self.root, &path.join("subs"))
+                } else {
+                    Vec::new()
+                };
                 let subscribers = held.iter().filter(|held| held.listening).count();
                 let stale = held.len() - subscribers;
                 found.push(Topic {
@@ -399,22 +413,26 @@ impl Bus {
 
 /// The sockets in `subs`, by name, and whether each has somebody behind
 /// it. Connecting asks the kernel without sending anybody anything.
-fn listeners(subs: &Path) -> Vec<Listener> {
-    let Ok(entries) = fs::read_dir(subs) else {
+fn listeners(root: &Path, subs: &Path) -> Vec<Listener> {
+    // `subs/` by its handle, each name's kind as it is: a link is never
+    // probed, nor anything that is not a socket.
+    let Ok(held) = files::Held::open(root, subs) else {
+        return Vec::new();
+    };
+    let Ok(names) = held.names() else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for entry in entries.flatten() {
-        let file = entry.file_name();
+    for (file, kind) in names {
         // A subscriber's socket has its `.sock` name once it can be sent to.
-        let Some(socket) = file.to_str().and_then(|file| file.strip_suffix(".sock")) else {
+        let Some(socket) = file.strip_suffix(".sock") else {
             continue;
         };
-        if !entry.file_type().is_ok_and(|kind| kind.is_socket()) {
+        if kind != files::FileType::Socket {
             continue;
         }
         let refused = UnixDatagram::unbound()
-            .and_then(|probe| probe.connect(entry.path()))
+            .and_then(|probe| probe.connect(held.join(&file)))
             .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
         found.push(Listener {
             socket: socket.into(),
