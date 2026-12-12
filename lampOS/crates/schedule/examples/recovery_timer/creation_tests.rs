@@ -338,21 +338,26 @@ fn bad_commit_readback_keeps_evidence() {
 }
 
 #[test]
-fn changed_store_does_not_start_another_operation() {
-    let mut f = Fixture::new();
-    f.run(KEY, false).unwrap();
-    f.engine = Engine::open(
-        Store::open(&f.root.path().join("replacement")).unwrap(),
-        "Etc/UTC",
-        &sample(),
+fn changed_store_or_regressed_revision_does_not_start_another_operation() {
+    for store_id in [
         "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    )
-    .unwrap();
-    f.calls.clear();
-    assert_eq!(f.run(SECOND, false), Err(Incomplete::Storage));
-    assert_eq!(f.calls, ["status"]);
-    assert_eq!(f.engine.counts(&sample()).0, 0);
-    assert_eq!(disk_ledger(&f.stage).records.len(), 1);
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ] {
+        let mut f = Fixture::new();
+        f.run(KEY, false).unwrap();
+        f.engine = Engine::open(
+            Store::open(&f.root.path().join("replacement")).unwrap(),
+            "Etc/UTC",
+            &sample(),
+            store_id,
+        )
+        .unwrap();
+        f.calls.clear();
+        assert_eq!(f.run(SECOND, false), Err(Incomplete::Storage));
+        assert_eq!(f.calls, ["status"]);
+        assert_eq!(f.engine.counts(&sample()).0, 0);
+        assert_eq!(disk_ledger(&f.stage).records.len(), 1);
+    }
 }
 
 #[test]

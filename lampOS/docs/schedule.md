@@ -82,8 +82,9 @@ SQLite `Store` as an opaque snapshot store. This is separate from the live
 Schedule database. Its schema holds generation, store ID, exact revision,
 operation key, duration and pending/owned numeric outcome, never the label.
 There are at most 64 records and 65536 snapshot bytes. Malformed records,
-another generation/store, a pending operation, a repeated key or a full ledger
-stop creation. Records are retained; archival belongs to explicit staging.
+another generation/store, a regressed revision, a pending operation, a
+repeated key or a full ledger stop creation. Records are retained; archival
+belongs to explicit staging.
 
 Creation reads Status, commits and syncs the pending guard through `Store`,
 and only then sends one guarded Set. It verifies the committed reply and the

@@ -115,7 +115,13 @@ fn create(
         seconds: SECONDS,
     };
     identity(&status, &intent)?;
-    if ledger.records.iter().any(|r| r.store != intent.store) {
+    // Each retained owned operation committed strictly after its saved guard.
+    // A lower/equal current revision cannot belong to that continuing history.
+    if ledger
+        .records
+        .iter()
+        .any(|r| r.store != intent.store || r.revision >= intent.revision)
+    {
         return Err(Incomplete::Storage);
     }
     ledger.records.push(Record {
