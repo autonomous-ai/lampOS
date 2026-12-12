@@ -6866,7 +6866,7 @@ after a take-over, but now for every turn:
         the dedicated reminder input also begins a conversation. The mark
         reaches the gate once the first answer audio is emitted, alongside
         the existing `Did::Spoke` notification. Fixed reminders also emit
-        `Began` on their first audio packet, never on a failed speech stream.
+        `Began` on their first audio packet; failure before any audio sends none.
         Looks, asking again, care replies and resuming a wordless cut keep
         the current caller.
         The optional field defaults to false and is omitted when false;
