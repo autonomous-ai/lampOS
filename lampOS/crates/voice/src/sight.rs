@@ -705,12 +705,18 @@ mod tests {
         assert_eq!(file_still_id(&real), Some(9));
         std::os::unix::fs::symlink(&real, &path).unwrap();
         assert_eq!(file_still_id(&path), None);
-        let look = Look {
+        let look_at = |path: &Path| Look {
             asked: Some((1, 9)),
-            ..Look::new(Some(path.clone()))
+            ..Look::new(Some(path.to_path_buf()))
         };
+        let look = look_at(&path);
         assert!(!look.still());
         std::fs::remove_file(&path).unwrap();
+        // A FIFO holding a whole still's first bytes, from a writer that keeps
+        // it open: read, it would give the id, so only the open's own check
+        // (fstat: not a regular file) can refuse it. The open is made on a
+        // thread of its own and must answer within 2 s: a blocking open would
+        // hang there, and fail the test, not the run.
         assert!(
             std::process::Command::new("mkfifo")
                 .arg(&path)
@@ -718,10 +724,39 @@ mod tests {
                 .unwrap()
                 .success()
         );
-        let began = std::time::Instant::now();
-        assert_eq!(file_still_id(&path), None);
-        assert!(!look.still());
-        assert!(began.elapsed() < Duration::from_secs(1));
+        let (ready, filled) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        let writer = std::thread::spawn({
+            let path = path.clone();
+            move || {
+                use std::io::Write;
+                let mut pipe = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&path)
+                    .unwrap();
+                let mut bytes = still_of(9);
+                bytes.resize(STILL_ID_BYTES * 2, 0x55);
+                pipe.write_all(&bytes).unwrap();
+                ready.send(()).unwrap();
+                let _ = finished.recv_timeout(Duration::from_secs(10));
+            }
+        });
+        filled.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn({
+            let path = path.clone();
+            move || {
+                let _ = answer.send((file_still_id(&path), look_at(&path).still()));
+            }
+        });
+        let got = answered.recv_timeout(Duration::from_secs(2));
+        done.send(()).unwrap();
+        writer.join().unwrap();
+        assert_eq!(
+            got.expect("the still's open waited on a FIFO"),
+            (None, false)
+        );
         std::fs::remove_file(&path).unwrap();
         let mut over = still_of(9);
         over.resize(lamp_gemini::MAX_LOOK_IMAGE_BYTES + 1, 0x55);
