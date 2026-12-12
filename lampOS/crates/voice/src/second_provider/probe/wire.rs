@@ -29,7 +29,7 @@
 //! connection went to, as `address=R/N`: its place among the N the name
 //! resolved to, sorted, never the address (#9658, 12 Dec: the near relay
 //! answered on a ~40 ms or a ~175 ms round trip, by connection). It takes
-//! them in the voice's relay clients' order ([`net::race`]): the first to
+//! them in the voice's clients' order ([`net::race`]): the first to
 //! open in a race first, kept for the name, so `dns_ms` holds a race's
 //! first opening when one runs, and the race's journal line is in the run.
 //!
@@ -638,7 +638,7 @@ pub fn ask(wired: &Wired, tls: Option<Arc<rustls::ClientConfig>>) -> io::Result<
     Ok(times)
 }
 
-/// `host`'s addresses for `port`, in the order the voice's relay clients
+/// `host`'s addresses for `port`, in the order the voice's `net` clients
 /// take them ([`net::race`], #9658): its first to open in a race first, kept
 /// for the name across the run's connections, as the voice keeps it. The
 /// race's journal line goes to the probe's output. An address given as one
@@ -2142,7 +2142,7 @@ mod tests {
     }
 
     /// #9658: an address is taken as it is; a name's addresses come in the
-    /// relay clients' order, each with the port asked for. `localhost`'s
+    /// `net` clients' order, each with the port asked for. `localhost`'s
     /// race on 443 opens nothing here, so its order is the resolver's.
     #[test]
     fn addresses_come_in_the_relay_clients_order_with_the_port_asked_for() {
