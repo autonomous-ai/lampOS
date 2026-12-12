@@ -215,6 +215,13 @@ impl TopicImage {
     }
 }
 
+/// A read file's identity, with both handles held through the name check.
+struct ReadFile {
+    dir: OwnedFd,
+    _file: OwnedFd,
+    id: (u64, u64),
+}
+
 /// The file `name` in `folder`, read whole: never through a link, a regular
 /// file only, at most `most` bytes; with its identity and its descriptor, which
 /// the caller holds until it has checked the name is still that file: while it
@@ -225,7 +232,7 @@ fn read_file(
     name: &std::ffi::OsStr,
     most: u64,
     jpeg: &mut Vec<u8>,
-) -> io::Result<Option<(OwnedFd, OwnedFd, (u64, u64))>> {
+) -> io::Result<Option<ReadFile>> {
     let dir = rustix::fs::open(
         folder,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -263,7 +270,7 @@ fn read_file(
             name.to_string_lossy()
         )));
     }
-    Ok(Some((dir, fd, id)))
+    Ok(Some(ReadFile { dir, _file: fd, id }))
 }
 
 /// The identity of `name` in `dir` now, never through a link.
@@ -337,8 +344,8 @@ impl Source for TopicImage {
             said.image.encoding.clone(),
         );
         let most = lamp_camera::MAX_FRAME_BYTES as u64;
-        // `_open` stays open until the check below, so the file read keeps its inode.
-        let Some((dir, _open, id)) = read_file(&self.folder, &name, most, jpeg)? else {
+        // `read` holds the file open through the check below, keeping its inode.
+        let Some(read) = read_file(&self.folder, &name, most, jpeg)? else {
             // The camera closed: the eyes removed the file.
             self.counts.gone = self.counts.gone.saturating_add(1);
             if self.handed.is_some() {
@@ -358,7 +365,7 @@ impl Source for TopicImage {
             .newest
             .as_ref()
             .is_some_and(|newest| newest.boot == boot);
-        let now = identity(&dir, &name);
+        let now = identity(&read.dir, &name);
         if now.is_none() || !self.newest_good() || !same_lineage {
             // Closed while it was read.
             if self.handed.is_some() {
@@ -368,7 +375,7 @@ impl Source for TopicImage {
             self.counts.dropped = self.counts.dropped.saturating_add(1);
             return Ok(None);
         }
-        if now != Some(id) {
+        if now != Some(read.id) {
             // A newer frame renamed over it while it was read: this one goes,
             // the next request takes the newer.
             jpeg.zeroize();
