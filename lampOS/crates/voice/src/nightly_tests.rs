@@ -671,6 +671,7 @@ fn the_switches_pass_through_and_shape_the_prompt() {
         patterns: true,
         feelings: false,
         settle: false,
+        keep_details: false,
     };
     assert!(matches!(night.step(), Step::Applied(_)));
     let applied = memory.applied();
@@ -688,6 +689,7 @@ fn settle_passes_to_prepare_and_apply_and_shapes_the_prompt() {
     let (mut night, _) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
     night.switches = Switches {
         settle: true,
+        keep_details: false,
         ..Switches::default()
     };
     assert!(matches!(night.step(), Step::Applied(_)));
