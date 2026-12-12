@@ -1621,15 +1621,12 @@ fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)>
 }
 
 fn face_in(path: &Path) -> Option<(String, SystemTime)> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
-    let written = file.metadata().ok()?.modified().ok()?;
+    // As one regular file in the eyes' folder, of at most 64 bytes (`others_file`).
+    let (text, written) = crate::others_file::read_text_with_time(path, 64).ok()??;
     let age = SystemTime::now().duration_since(written).ok()?;
     if age >= crate::known_faces::FRESH {
         return None;
     }
-    let mut text = String::new();
-    file.take(64).read_to_string(&mut text).ok()?;
     let id = text.trim();
     let digits = id.strip_prefix('f')?;
     (!digits.is_empty() && digits.len() <= 10 && digits.bytes().all(|b| b.is_ascii_digit()))

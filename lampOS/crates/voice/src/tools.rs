@@ -1263,16 +1263,22 @@ fn read_catalog(path: &Path) -> Result<Vec<Tool>, String> {
     struct Catalog {
         tools: Vec<Tool>,
     }
-    let Ok(file) = std::fs::File::open(path) else {
-        return Ok(Vec::new());
+    // As one regular file in the tools' folder (`others_file`).
+    let text = match crate::others_file::read_up_to(path, MAX_CATALOG_BYTES) {
+        Ok(None) => return Ok(Vec::new()),
+        Ok(Some(bytes)) if bytes.len() as u64 > MAX_CATALOG_BYTES => {
+            return Err(format!("{CATALOG_FILE} is over {MAX_CATALOG_BYTES} bytes"));
+        }
+        Ok(Some(bytes)) => String::from_utf8(bytes)
+            .map_err(|_| format!("{CATALOG_FILE} could not be read (not UTF-8)"))?,
+        Err(error) => {
+            return Err(format!(
+                "{} could not be read ({})",
+                CATALOG_FILE,
+                error.kind()
+            ));
+        }
     };
-    let mut text = String::new();
-    file.take(MAX_CATALOG_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|error| format!("{} could not be read ({})", CATALOG_FILE, error.kind()))?;
-    if text.len() as u64 > MAX_CATALOG_BYTES {
-        return Err(format!("{CATALOG_FILE} is over {MAX_CATALOG_BYTES} bytes"));
-    }
     let tools = serde_json::from_str::<Catalog>(&text)
         .map_err(|_| format!("{CATALOG_FILE} is not {{\"tools\":[...]}} of functions"))?
         .tools;
@@ -2100,18 +2106,12 @@ pub(crate) fn speech_asks(settings: &Settings) -> Vec<String> {
 fn tools_files(settings: &Settings) -> Vec<Value> {
     let mut files = Vec::new();
     for folder in skills_folders(settings) {
-        let Ok(file) = std::fs::File::open(folder.join(CATALOG_FILE)) else {
+        // As one regular file in the tools' folder, of at most its bound (`others_file`).
+        let Ok(Some(text)) =
+            crate::others_file::read_text(&folder.join(CATALOG_FILE), MAX_CATALOG_BYTES)
+        else {
             continue;
         };
-        let mut text = String::new();
-        if file
-            .take(MAX_CATALOG_BYTES + 1)
-            .read_to_string(&mut text)
-            .is_err()
-            || text.len() as u64 > MAX_CATALOG_BYTES
-        {
-            continue;
-        }
         if let Ok(file) = serde_json::from_str::<Value>(&text) {
             files.push(file);
         }

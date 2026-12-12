@@ -232,7 +232,10 @@ pub fn in_china(region: Option<&str>) -> bool {
 pub fn region_from_file() -> Option<String> {
     let path = std::env::var_os(REGION_FILE_ENVIRONMENT)
         .unwrap_or_else(|| std::ffi::OsString::from(REGION_FILE));
-    std::fs::read_to_string(path).ok()
+    // As one regular file in the cloud's folder, of at most 256 bytes (`others_file`).
+    crate::others_file::read_text(std::path::Path::new(&path), 256)
+        .ok()
+        .flatten()
 }
 
 /// A spoken turn's first-round bounds, without and with the wait's sound:
