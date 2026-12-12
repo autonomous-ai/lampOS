@@ -914,22 +914,43 @@ pub fn stopped(records: &Path, error: &str, now_unix_ms: u64) -> OpenclawInstall
 
 /// The installed package's version, from its `package.json`.
 fn package_version(root: &Path) -> Option<String> {
-    package_version_at(&on(root, PACKAGE_JSON))
+    package_version_at(root, &on(root, PACKAGE_JSON))
 }
 
-fn package_version_at(package: &Path) -> Option<String> {
-    let bytes = fs::read(package).ok()?;
+/// The most of a `package.json` or `node_version.h` read: far over either.
+const MOST_VERSION_FILE_BYTES: u64 = 1 << 20;
+
+/// The small file `path` below root's `/var/lib`, read through each folder's
+/// handle from there, never through a link and never waited on, a regular
+/// file at most `most` bytes ([`lamp_bus::files::read_regular_at`]); `None`
+/// for anything else.
+pub(crate) fn read_below_var_lib(root: &Path, path: &Path, most: u64) -> Option<Vec<u8>> {
+    let lib = on(root, "/var/lib");
+    let mut parts: Vec<&std::ffi::OsStr> = path.strip_prefix(&lib).ok()?.iter().collect();
+    let name = parts.pop()?;
+    let mut dir = lamp_bus::files::dir(&lib).ok()?;
+    for part in parts {
+        dir = lamp_bus::files::dir_at(&dir, part).ok()?;
+    }
+    lamp_bus::files::read_regular_at(&dir, name, most)
+        .ok()
+        .flatten()
+}
+
+fn package_version_at(root: &Path, package: &Path) -> Option<String> {
+    let bytes = read_below_var_lib(root, package, MOST_VERSION_FILE_BYTES)?;
     let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     json.get("version")?.as_str().map(str::to_owned)
 }
 
 /// The unpacked Node's version, from its `node_version.h` (never run).
 fn node_version(root: &Path) -> Option<String> {
-    node_version_at(&on(root, NODE_VERSION_H))
+    node_version_at(root, &on(root, NODE_VERSION_H))
 }
 
-fn node_version_at(header: &Path) -> Option<String> {
-    let text = fs::read_to_string(header).ok()?;
+fn node_version_at(root: &Path, header: &Path) -> Option<String> {
+    let text =
+        String::from_utf8(read_below_var_lib(root, header, MOST_VERSION_FILE_BYTES)?).ok()?;
     let part = |name: &str| {
         text.lines().find_map(|line| {
             let mut words = line.split_whitespace();
@@ -991,7 +1012,7 @@ fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
         Some("the OpenClaw package version differs")
     } else if !holds(root, LOCKFILE_AT, kit.lockfile) {
         Some("the installed npm lockfile differs from this build's pinned tree")
-    } else if package_version_at(&on(root, SEARXNG_DIR).join("package.json")).as_deref()
+    } else if package_version_at(root, &on(root, SEARXNG_DIR).join("package.json")).as_deref()
         != Some(kit.version)
     {
         Some("the pinned SearXNG plugin is missing or its version differs")
