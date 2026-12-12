@@ -2136,7 +2136,7 @@ fn simple_call_a_segment_read_nearly_the_call_opens_one_only_from_the_seventh_ba
 mod same_caller {
     use super::*;
     use crate::second_provider::Heard;
-    use crate::second_provider::same_caller::HELD;
+    use crate::second_provider::same_caller::{HELD, HELD_UNPRINTED};
 
     #[derive(Default)]
     struct Voice(std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>);
@@ -2198,12 +2198,16 @@ mod same_caller {
                 call_at(now),
             )
         } else {
+            // In the going-on window, as the worker passes it for such a line.
             judged(
                 heeding,
                 request,
                 now,
                 "And what about tomorrow?",
-                signs(None, crate::room_told::Room::Unknown, vec![]),
+                Signs {
+                    going_on: true,
+                    ..signs(None, crate::room_told::Room::Unknown, vec![])
+                },
             )
         }
     }
@@ -2219,10 +2223,12 @@ mod same_caller {
             "B, going on"
         );
         assert_eq!(line(&mut heeding, 3, 1, 3.0, false), None, "A, going on");
+        // Quiet's rule (#9697): B was held since the lamp's last answer, so
+        // B in a line too short to print is held too.
         assert_eq!(
             line(&mut heeding, 4, -1, 0.8, false),
-            None,
-            "B in a line too short to print: it stands"
+            Some(HELD_UNPRINTED),
+            "B in a line too short to print, after B was held"
         );
     }
 
@@ -2347,6 +2353,41 @@ mod same_caller {
             line(&mut heeding, 4, -1, 3.0, false),
             Some(HELD),
             "B held again"
+        );
+    }
+
+    /// Quiet's rule (#9697 c7649285046, #9012's design point 2): a line too
+    /// short to print counts as a follow-up only when no other voice has
+    /// been heard since the lamp's last answer. Once the gate has held a
+    /// line as another voice, an unprinted going-on line is held too, until
+    /// the lamp answers again; before any such hold it stands, as before.
+    #[test]
+    fn after_another_voice_is_held_a_line_too_short_to_print_is_held() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        assert_eq!(
+            line(&mut heeding, 2, 1, 0.8, false),
+            None,
+            "A, too short to print, before any other voice: it stands"
+        );
+        assert_eq!(line(&mut heeding, 3, -1, 3.0, false), Some(HELD), "B, held");
+        assert_eq!(
+            line(&mut heeding, 4, -1, 0.8, false),
+            Some(HELD_UNPRINTED),
+            "B again, too short to print, after B was held"
+        );
+        // The lamp answers again: the next unprinted line stands.
+        // Its words end 18 s from now, as an answer's do, so the next line
+        // (at 20 s) is in the window.
+        heeding.lamp_did(crate::second_provider::Did::Said(
+            5,
+            monotonic_us() + 18 * S,
+        ));
+        assert_eq!(
+            line(&mut heeding, 6, 1, 0.8, false),
+            None,
+            "A, too short to print, after the lamp's answer"
         );
     }
 

@@ -13525,6 +13525,9 @@ impl Heeding {
         if let Some(voices) = self.kept_voices() {
             voices.forget_the_caller();
         }
+        if let Some(gate) = self.same_caller.as_mut() {
+            gate.forget();
+        }
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
         self.spoke.clear();
@@ -13819,6 +13822,11 @@ impl Heeding {
                         self.said_by
                             .push_back((request, self.said_until_us, until_us));
                     }
+                }
+                // The lamp answered: another voice held before it no longer
+                // holds an unprinted line after it (Quiet's rule, #9697).
+                if let Some(gate) = self.same_caller.as_mut() {
+                    gate.answered(request);
                 }
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
@@ -15992,11 +16000,11 @@ impl Heeding {
             // cosine, face, length, speech and the lamp's own words, motion
             // and sound before it go to the journal as counts. Calls and
             // lines after a call keep theirs.
-            if let Some(gate) = self.same_caller.as_ref()
+            if let Some(gate) = self.same_caller.as_mut()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
             {
+                let held = gate.judge(caller);
                 let voiced = gate.voiced_of(request);
-                let held = crate::second_provider::same_caller::Gate::holds(caller);
                 let path = SIMPLE_GOING_ON;
                 eprintln!(
                     "{}",
@@ -16017,9 +16025,8 @@ impl Heeding {
                         },
                     )
                 );
-                if held {
-                    own =
-                        crate::attention::Verdict::Hold(crate::second_provider::same_caller::HELD);
+                if let Some(why) = held {
+                    own = crate::attention::Verdict::Hold(why);
                 }
             }
             // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
