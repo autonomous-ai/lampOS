@@ -37,7 +37,7 @@ pub(crate) struct Inner {
 }
 
 impl Sink for Inner {
-    fn frame(&mut self, now_us: u64, _: &FrameMeta, _: &[u8]) {
+    fn frame(&mut self, now_us: u64, _: &Frame, _: &[u8]) {
         self.frames.push_back(now_us);
     }
     fn stopped(&mut self) {
@@ -66,7 +66,7 @@ fn not_ready_until_the_ring_says_it_drew_the_mark() {
 }
 
 /// A frame the camera captured at `at_us`.
-fn captured(at_us: u64) -> FrameMeta {
+fn captured(at_us: u64) -> Frame {
     let mut meta = crate::frames::tests::meta(crate::frames::tests::grant(1));
     meta.dequeue_completed_at_us = at_us;
     meta
@@ -297,7 +297,7 @@ impl Sink for Resting {
     fn ready(&mut self, _: u64) -> bool {
         false
     }
-    fn frame(&mut self, _: u64, _: &FrameMeta, _: &[u8]) {}
+    fn frame(&mut self, _: u64, _: &Frame, _: &[u8]) {}
 }
 
 #[test]

@@ -3,15 +3,15 @@
 # (lampOS/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
 # restarted on a crash and by an update), with LAMP_SEEN_ACTIVITY=on below (#6543's switch-on).
 # Nothing is sent until the owner's yes. Masked or with the switch unset, `serve` idles and touches
-# nothing (no bus, no file, no socket), and `frame-link` removes the frame link's file, so the eyes
-# serve no link and keep no visits.
+# nothing (no bus, no file, no socket), and `visits` removes the eyes' visits file, so the eyes keep no
+# visits. The camera is read from camera/image (#10152), not from a frame link of its own.
 [Unit]
 Description=lampOS seen (lamp-seen)
 PartOf=lampos.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/lampos-setup/done
-# After the voice (its say socket says the opt-in back), and before the eyes, so the frame link's
-# file below is there when the eyes start and read it.
+# After the voice (its say socket says the opt-in back), and before the eyes, so the visits file
+# below is there when the eyes start and read it.
 After=local-fs.target network-online.target lamp-voice.service
 Before=lamp-eyes.service
 StartLimitIntervalSec=600
@@ -29,9 +29,9 @@ Environment=LAMP_SEEN_BREAK_IS_STANDING=on
 # LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
 # lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
 Environment=LAMP_NOTICING_BY_DEFAULT=on
-# As the eyes' user: the eyes take a frame link reader only in a folder of their own user's with no
-# group or other access (/run/lampos-eyes-frames, made by lampos.conf). lampos is also the bus's group
-# and the say socket's (the voice's LAMP_SAY_GROUP=lampos), so no other group is needed.
+# As the eyes' user: camera/image's folder (/run/lampos-eyes-image, made by lampos.conf) is the eyes'
+# user's with no group or other access. lampos is also the bus's group and the say socket's (the
+# voice's LAMP_SAY_GROUP=lampos), so no other group is needed.
 User=lampos
 Group=lampos
 Slice=lampos-parts.slice
@@ -44,17 +44,17 @@ SetCredential=account:\n
 SetCredential=key:\n
 LoadCredential=account:/etc/lampOS/setup/backend.json
 LoadCredential=key:/etc/lampOS/voice/credential
-# The frame link's two boots, made once from /dev/urandom with the switch on and kept until the lamp
-# restarts, for this part and the eyes (lamp-eyes.service reads the same file); removed with it off.
-ExecStartPre=/opt/lampOS/seen/current/lamp-seen frame-link --file /run/lampos-seen/frame-link.env --socket /run/lampos-eyes-frames/camera.frames
+# The eyes' visits file (eyes-visits.env, read by lamp-eyes.service), kept with the switch on and
+# removed with it off; any frame link's file from before #10152 is removed with it.
+ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen
 # The owner's yes, /var/lib/lampOS/consent/seen-activity.json, only read here, as a member of lampos
 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root
 # path; any forget removes it). lamp-seen never writes the consent folder: under ProtectSystem=strict
 # it can't. Its "said once" record goes in its own state folder below.
 # The said-once record, said-back.json, goes in --state-folder, passed as this unit's StateDirectory=.
-# camera/image's folder: only the units that read the camera see it (#10152).
-InaccessiblePaths=-/run/lampos-eyes-image
-ExecStart=/opt/lampOS/seen/current/lamp-seen serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --frame-link-file /run/lampos-seen/frame-link.env --account %d/account --key %d/key
+# camera/image's folder is seen here: lamp-seen reads the camera from it (#10152), the one unit
+# besides the eyes that does.
+ExecStart=/opt/lampOS/seen/current/lamp-seen serve --bus-root /run/lampos-bus --say-socket /run/lampos-say/say.sock --opt-in-folder /var/lib/lampOS/consent --state-folder /var/lib/lampos-seen --camera-image /run/lampos-eyes-image --account %d/account --key %d/key
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -62,16 +62,16 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=lamp-seen
 NoNewPrivileges=yes
-# Its own state, private and writable (the said-back record), and the frame link's
-# file, kept across its own stop and restart so the eyes and it keep one pair of boots.
+# Its own state, private and writable (the said-back record), and the eyes' visits file, kept
+# across its own stop and restart.
 StateDirectory=lampos-seen
 StateDirectoryMode=0700
 RuntimeDirectory=lampos-seen
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 ProtectSystem=strict
-# The bus; nothing else is written, the consent folder least of all. The say and frame link sockets
-# are only connected to.
+# The bus; nothing else is written, the consent folder least of all. The say socket is only
+# connected to, and camera/image's file only read.
 ReadWritePaths=/run/lampos-bus
 # What the eyes keep as the same user (frames, faces, the known name, photos) and lamp-control's
 # owner's yes are not this part's: lamp-eyes and lamp-seen both run as lampos, so without this

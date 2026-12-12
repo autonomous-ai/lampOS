@@ -4434,8 +4434,9 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// `camera/image`'s file (`lamp_eyes::camera_image::PATH`, #10152) is in a
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit but the eyes, which write it, has that folder inaccessible:
-/// only a unit that reads the camera is given it, by its own change. The
-/// eyes' unit empties it after every stop and before a start.
+/// only a unit that reads the camera is given it, by its own change (lamp-seen
+/// since #10152). The eyes' unit empties it after every stop and before a
+/// start.
 #[test]
 fn only_the_eyes_see_camera_images_folder() {
     assert!(
@@ -4461,7 +4462,13 @@ fn only_the_eyes_see_camera_images_folder() {
             .unwrap_or("root");
         let runs_as_a_part =
             user == "lampos" || user == "lampos-memory" || *unit == "lamp-voice.service";
-        if *unit == "lamp-eyes.service" {
+        if *unit == "lamp-seen.service" {
+            // A reader of camera/image (#10152): given the folder by its own change.
+            assert!(
+                !text.contains(hidden),
+                "lamp-seen reads camera/image's file"
+            );
+        } else if *unit == "lamp-eyes.service" {
             assert!(!text.contains(hidden), "the eyes write camera/image's file");
             // No frame outlives the eyes: the folder is tmpfiles', so the unit empties it after every stop (a crash
             // or a kill included) and before a start.
