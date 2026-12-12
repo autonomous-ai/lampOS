@@ -4977,9 +4977,14 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   đèn). Trên Finn ngày 10/12, khi
   có `ask_agent`, "Hello Lamp, plan a three-day trip to Hue." vẫn gọi
   `start_agent_task` với cả agent mặc định Codex lẫn Claude Code. Model vẫn
-  tự phán đoán; không khớp từ nào. Tắt: mọi mô tả và ghi chú giữ nguyên từng
-  byte. Test:
-  `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`.
+  tự phán đoán; không khớp từ nào. Character nói của tuyến thứ hai cũng kết
+  thúc bằng "A plan, research or several steps that make or change nothing:
+  call ask_agent; never answer it yourself." (`agent_asks::CHARACTER_NOTE`,
+  105 byte, `agent_asks::with_note`; phán quyết của Lead ngày 12/12: chỉ với
+  các mô tả, clip chuyến đi bị model tự trả lời, không gọi hàm, 1 trong 9
+  lần). Tắt: mọi mô tả, ghi chú và character giữ nguyên từng byte. Test:
+  `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`,
+  `with_ask_agent_offered_the_prompt_says_a_plan_or_research_is_its`.
 - **Tạo kỹ năng là việc của `make_skill` (#8022 case 2).** Khi
   `make_skill` được khai báo, mô tả của `start_agent_task` kết thúc bằng
   "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, thêm trong

@@ -3855,6 +3855,8 @@ pub fn serve(
                 crate::language::at_start(),
             ),
         );
+        // A plan or research is ask_agent's while it is offered (#9961).
+        let character = crate::agent_asks::with_note(character, tools.tasks.is_some());
         if speech_tags == Some(true) {
             format!("{character}{}", crate::second_provider::speech_tags::NOTE)
         } else {
@@ -40345,6 +40347,26 @@ mod memory_observer {
                 "If it asks for new work, to plan, research, write or make something, it is a new request:"
             )
         );
+        crate::agent_asks::set_on_here(None);
+    }
+
+    /// The Lead's ruling of 12 Dec on #9961: with `ask_agent` offered, the
+    /// spoken character ends with [`crate::agent_asks::CHARACTER_NOTE`] (the
+    /// trip clip was answered with no call 1 in 9). Off, or with no tasks
+    /// part, the character is as before, byte for byte.
+    #[test]
+    fn with_ask_agent_offered_the_prompt_says_a_plan_or_research_is_its() {
+        let note = crate::agent_asks::CHARACTER_NOTE;
+        assert!(note.contains("call ask_agent"), "{note}");
+        let spoken = || super::spoken_character("You are a lamp.", false, true);
+        crate::agent_asks::set_on_here(Some((false, true)));
+        assert_eq!(
+            crate::agent_asks::with_note(spoken(), true),
+            format!("{}{note}", spoken())
+        );
+        assert_eq!(crate::agent_asks::with_note(spoken(), false), spoken());
+        crate::agent_asks::set_on_here(Some((false, false)));
+        assert_eq!(crate::agent_asks::with_note(spoken(), true), spoken());
         crate::agent_asks::set_on_here(None);
     }
 

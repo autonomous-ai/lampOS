@@ -2286,9 +2286,15 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     ([second-voice.md](second-voice.md)). On Finn on 10 Dec, with
     `ask_agent` offered, "Hello Lamp, plan a three-day trip to Hue." called
     `start_agent_task` on both the Codex and the Claude Code default. The
-    model still judges; no word is matched. Off, every description and note
-    is as before, byte for byte. Test:
-    `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`.
+    model still judges; no word is matched. The second route's spoken
+    character also ends with "A plan, research or several steps that make
+    or change nothing: call ask_agent; never answer it yourself."
+    (`agent_asks::CHARACTER_NOTE`, 105 bytes, `agent_asks::with_note`; the
+    Lead's ruling of 12 Dec: with the descriptions alone, the trip clip was
+    answered with no call 1 in 9). Off, every description, note and the
+    character are as before, byte for byte. Tests:
+    `with_ask_agent_offered_an_answer_in_words_is_its_and_a_task_makes_or_changes`,
+    `with_ask_agent_offered_the_prompt_says_a_plan_or_research_is_its`.
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is

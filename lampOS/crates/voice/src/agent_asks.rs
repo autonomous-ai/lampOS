@@ -263,6 +263,24 @@ pub fn tool() -> Tool {
     }
 }
 
+/// Told after the second route's spoken character while [`TOOL`] is
+/// offered (#9961, the Lead's ruling of 12 Dec): with only [`tool`]'s
+/// description, the trip clip "Hey Lamp, plan a three-day trip …" was
+/// answered by the model itself, no call, 1 in 9. The model still judges;
+/// no word is matched.
+pub const CHARACTER_NOTE: &str = " A plan, research or several steps that make or change nothing: call ask_agent; never answer it yourself.";
+
+/// `character` with [`CHARACTER_NOTE`] after it while [`TOOL`] is offered,
+/// as `tools::core_tools` offers it: a tasks part (`tasks`) and
+/// [`hard_on`]. Else as it is, byte for byte.
+pub fn with_note(character: String, tasks: bool) -> String {
+    if tasks && hard_on() {
+        character + CHARACTER_NOTE
+    } else {
+        character
+    }
+}
+
 /// One ask for the agent: the person's words (and what the lamp took
 /// them to ask), a linked service's read grant, and whether its answer
 /// is held to the owner seen alone.
