@@ -3229,6 +3229,12 @@ nên mục chỉ phai khi chính lần dùng đó đã cũ; dấu được ghi k
 chạy ban đêm và khi kho đóng, nên bị tắt ngang hay mất điện chỉ mất tối đa
 dấu của một ngày, không mất mục nào.
 
+Một lượt trao đổi chỉ hết hạn theo chính ngày của nó (#10186): được nối với
+một hàng hết hạn (một lượt trao đổi cũ mà lần nhớ lại đưa ra, một kế hoạch đã
+qua ngày kết thúc, một điều đã ghi nhận mà nguồn của nó đã quá hạn), nó vẫn
+còn, chỉ mối nối mất theo khoá ngoại; việc hết hạn cũng không đi xuyên qua nó
+tới điều đã ghi nhận trong nó. Lệnh quên vẫn đi theo các mối nối đó.
+
 Cũng bỏ qua: câu kết thúc bằng `?`, hay câu tiếng Việt kết thúc bằng `không`,
 `à`, `nhỉ`, `chưa`… («em thích cà phê không»); câu do dự (`maybe`, `might`,
 `think`, `có lẽ`, `chắc`, `hình như`, `có thể`): điều «có lẽ» không bao giờ
