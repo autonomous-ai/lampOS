@@ -123,7 +123,14 @@ case ${AB_ARM:-9861} in
     AB_RUN=48913855665 AB_ART_ID=16589559364
     ART_PIN=75b2edc0bc60179803496b05049f1e71c85f48bee397b34403bbf9e4628d5995
     AB_B=( "lamp-voice -" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, 10141k, asis, surecall, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # plain (12 Dec, goal 2's Sunday measure, the Lead 20:43): as asis, both arms as installed, on the build that ships
+  # Monday: 20165 (gate B, 17058a2d39, with #10141). Any lamp but Kai; all scenes.
+  plain) AB_PR=10141 AB_HEAD=bd25d987a3a46d40409d0ec38da9b33bc3fc8503 AB_BUILD=20165
+    AB_RUN=48913855665 AB_ART_ID=16589559364
+    ART_PIN=75b2edc0bc60179803496b05049f1e71c85f48bee397b34403bbf9e4628d5995
+    AB_B=( "lamp-voice -" )
+    [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, 10141k, asis, plain, surecall, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
 # Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s, surecall: 19565; 10141k: 19938), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
