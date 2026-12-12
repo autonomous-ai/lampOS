@@ -1163,7 +1163,7 @@ Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn
 Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) bị cắt ở dấu phẩy
 (`kit-10046-report/gap-1211-hermes-rest.md:24`), với khoảng ngừng 0,28–0,44 s trên
 các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
-nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS; khoảng ngừng
+nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS (ElevenLabs, kit-10046/clips/render.sh); khoảng ngừng
 của người thật có thể khác, và việc 1,3 s đủ phủ khoảng ngừng chưa được đo trên đèn.
 Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có dấu
 phẩy ("When I say night lights off."), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:

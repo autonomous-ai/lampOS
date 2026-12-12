@@ -1958,8 +1958,10 @@ order is kept. A written turn is the same from the chat on.
   ends at 400 ms, so round 1 and the make saw only the act; with
   `LAMP_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
   bound covers the pause with room to spare is not measured on a lamp, and
-  the kit's clips are a TTS voice: a person's pause may differ. The
-  1.06–1.26 s "began N ms after them" in the split note is not the pause:
+  the kit's clips are a TTS voice (ElevenLabs, kit-10046/clips/render.sh): a
+  person's pause may differ. The 1.06–1.26 s "began N ms after them" in the
+  split note (14 of 16 gaps, one 1900 ms; kit-10046-report/gap-1211-hermes-rest.md:24)
+  is not the pause:
   it is taken on the worker's clock, from the cut line's end to the next
   line's start as the worker handles them. Its cost: a person who really
   stops after "when I say hello", or says a short ask with no comma ("When
