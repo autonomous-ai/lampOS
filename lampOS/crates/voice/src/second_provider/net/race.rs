@@ -1,4 +1,4 @@
-//! A relay name's addresses raced, and the first to open kept first (#9658).
+//! A name's addresses raced, and the first to open kept first (#9658).
 //!
 //! lamp-dbda on 12 Dec 12:52 (the wire probe, #9658 c7645819101): of 14
 //! connections to the near relay, 9 opened on a ~40 ms round trip and 5 on a
@@ -8,7 +8,9 @@
 //! (c7646035553): race the resolved addresses, keep the first to connect,
 //! remember the winner for the name; on in the product, no switch.
 //!
-//! Every relay client ([`super::kept_builder`], [`super::fresh_builder`])
+//! Every client in `net` ([`super::kept_builder`], [`super::fresh_builder`]:
+//! the relay's chat, speech and warm, and Gemini's speech, search, history and
+//! public JSON)
 //! resolves names through [`Race`]. A name with one address is given back as
 //! it is. With more, the first lookup in [`KEPT_FOR`] opens a TCP connection
 //! to each at once ([`RACE_PORT`]), and the first to open is remembered for
@@ -86,7 +88,7 @@ impl Raced {
     fn told(&self) -> String {
         match self.opened.first() {
             Some((place, ms)) => format!(
-                "lamp-voice second: a relay name's {} addresses raced: the one at place {place} opened first in {ms} ms; opened by place {}",
+                "lamp-voice second: a name's {} addresses raced: the one at place {place} opened first in {ms} ms; opened by place {}",
                 self.addresses,
                 self.opened
                     .iter()
@@ -95,7 +97,7 @@ impl Raced {
                     .join(" ")
             ),
             None => format!(
-                "lamp-voice second: a relay name's {} addresses raced: none opened in {} ms; tried in the resolver's order",
+                "lamp-voice second: a name's {} addresses raced: none opened in {} ms; tried in the resolver's order",
                 self.addresses,
                 RACE_WITHIN.as_millis()
             ),
@@ -245,7 +247,7 @@ fn first(mut found: Vec<SocketAddr>, ip: IpAddr) -> Vec<SocketAddr> {
     found
 }
 
-/// The relay clients' resolver: [`Race::order`], its result in the journal,
+/// The `net` clients' resolver: [`Race::order`], its result in the journal,
 /// each address with port 0 so the client puts the URL's port on it.
 #[derive(Clone)]
 pub(crate) struct Resolver(pub(crate) Arc<Race>);
@@ -473,7 +475,7 @@ mod tests {
         .told();
         assert_eq!(
             told,
-            "lamp-voice second: a relay name's 3 addresses raced: the one at place 2 opened first in 41 ms; opened by place 2:41 3:43 1:176"
+            "lamp-voice second: a name's 3 addresses raced: the one at place 2 opened first in 41 ms; opened by place 2:41 3:43 1:176"
         );
         assert!(!told.contains("192.0.2"));
     }
