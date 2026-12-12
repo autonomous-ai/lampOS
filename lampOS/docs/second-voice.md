@@ -5750,9 +5750,14 @@ after a take-over, but now for every turn:
   (`request M: request N's round, kept past its cut, is offered for its
   words (#9697)`), kept where it fits as an early-words round is
   (`Prepared::misfit`: the same words and conversation, and no note beside
-  them it wasn't asked with), else asked again. A round is kept only in the
-  room's scope (no person in its memory scope and nothing read as carried),
-  so no person's memory reaches a line it wasn't asked for. Never a round
+  them it wasn't asked with), else asked again. A round keeps the memory
+  scope it was asked in (the person its lease is for, none for the room's, and
+  whether read as carried: `kept_round::Scope`), and stands only for a line
+  answering its words in that same scope, so no person's memory reaches a line
+  it wasn't asked for. A known face at the desk, the main case, is kept too
+  (the PM's c7627661409 point 3): the line answering a person's cut words in
+  their place answers in their scope. Test: `a round asked in a person's scope
+  is answered in their place from itself`. Never a round
   that asked a function, one begun more than 20 s before
   (`kept_round::KEPT_FOR`), or one a second try races; a forget or the words let go drop it, one is kept
   at a time, and a round whose own answer lets it go before any cut stops
