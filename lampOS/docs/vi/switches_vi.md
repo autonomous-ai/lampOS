@@ -133,13 +133,19 @@ một dòng tên không có chữ (từ gọi của bộ điều phối) không 
 tên mà chữ của chính nó không phải lời gọi ("Life.") thì không đổi gì.
 
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
-mỗi ngưỡng là điểm từ 0.05 đến 1 hoặc `off`; mặc định
-`0.999,0.1,0.5,0.3,off,off`. Hai đường `greeting` và `short` tắt theo mặc
+hoặc bảy với `near` ở cuối, hoặc tám với `high` sau nó; mỗi ngưỡng là điểm từ
+0.05 đến 1 hoặc `off`; mặc định `0.999,0.1,0.5,0.3,off,off`. Sáu hoặc bảy ngưỡng
+để `high` ở 0.99 (`name_rule::HIGH_WORDS_BAR`). `high` là ngưỡng của đường
+`line_high` (bên dưới): `off` bỏ đường đó, một điểm số dời nó (#9697, 12/12:
+trong lượt yw của GOAL-RUN 1, 3 lời gọi nghe ở 0.920 đến 0.963 bị bác vì chữ
+`other`; trên chín bộ trò chuyện, 0.95 không mở dòng nào, như 0.97, và lấy lại
+hai trong số đó; một lần mở lệch nhịp trên trò chuyện thật sẽ đưa nó về 0.99,
+bằng một thiết lập chứ không phải một bản dựng). Hai đường `greeting` và `short` tắt theo mặc
 định: trên bản ghi của chính lamp-dbda ngày 8/12, cả 4 lời gọi mở nhầm trong
 cuộc họp đều đến từ hai đường này.
 
-Cuối cùng, không có ngưỡng riêng: một lần nghe từ 0.99 trở lên
-(`name_rule::HIGH_WORDS_BAR`) là lời gọi khi chính chữ của dòng có từ 3 từ trở
+Cuối cùng, theo ngưỡng thứ tám `high` của `LAMP_NAME_WORDS_BARS` (0.99 nếu không
+đặt, `name_rule::HIGH_WORDS_BAR`): một lần nghe từ ngưỡng đó trở lên là lời gọi khi chính chữ của dòng có từ 3 từ trở
 lên (`HIGH_WORDS_LEAST`, tính cả từ đệm) và không mở đầu bằng lời chào và một
 tên khác, không bằng "OK Lamp", cũng không phải dòng không có chữ (đường
 `line_high`). Đường này được thử sau lần đọc thứ hai, nên "OK Lamp" của lần đọc
