@@ -13,7 +13,8 @@
 //! the one known face it names and the faces the eyes count in view), so
 //! there is no new reader. Held in this process's memory only, never on
 //! disk, and emptied on a privacy change ([`forget`]). By itself it changes
-//! no memory scope: its uses are their own switches (#9373, #9374, #9375).
+//! no memory scope: its uses are their own switches (#9373, #9374, #9375,
+//! and #9508's `LAMP_MEMORY_REOPEN`, by [`owner_alone`]).
 //! Off, nothing is fed or held.
 //!
 //! With [`OWNER_AWAY_ENVIRONMENT`] too (#9374), [`owner_away`] names the
@@ -114,6 +115,8 @@ pub struct Desk {
     people: Vec<(String, Instant)>,
     stranger_seen: Option<Instant>,
     unnamed_seen: Option<Instant>,
+    /// The latest look: when, the known face it named, the faces counted.
+    latest: Option<(Instant, Option<String>, Option<usize>)>,
 }
 
 impl Default for Desk {
@@ -128,6 +131,7 @@ impl Desk {
             people: Vec::new(),
             stranger_seen: None,
             unnamed_seen: None,
+            latest: None,
         }
     }
 
@@ -150,6 +154,9 @@ impl Desk {
         faces_in_view: Option<usize>,
     ) {
         let known = known.filter(|_| !held);
+        // A held name is no naming: the latest look then names nobody, so
+        // `owner_alone` fails closed for it.
+        self.latest = Some((now, known.map(str::to_owned), faces_in_view));
         if let Some(person) = known {
             self.people.retain(|(was, _)| was != person);
             self.people.push((person.to_owned(), now));
@@ -214,6 +221,13 @@ impl Desk {
                 .any(|(person, at)| person != owner && *at >= named)
             && self.unnamed_seen.is_none_or(|at| at < named)
     }
+
+    /// Whether the latest look, within [`STRANGER_FRESH`] of `now`, named
+    /// `owner` and counted one face in view: theirs, alone (#9508).
+    pub fn owner_alone(&self, now: Instant, owner: &str) -> bool {
+        matches!(&self.latest, Some((at, Some(named), Some(1)))
+            if named == owner && now.saturating_duration_since(*at) <= STRANGER_FRESH)
+    }
 }
 
 /// The face cache's refresh saw `known` named (`held`: a name the eyes
@@ -260,6 +274,24 @@ pub fn owner_away() -> Option<String> {
         .unwrap_or_else(|e| e.into_inner())
         .owner_away(Instant::now(), &owner)
         .then_some(owner)
+}
+
+/// Whether `person` is the owner and their face is alone in view now
+/// (`LAMP_MEMORY_REOPEN`, #9508); never with the switch off or no owner.
+pub fn owner_alone(person: &str) -> bool {
+    if !on() {
+        return false;
+    }
+    let Some(owner) = crate::known_faces::owner_snapshot()
+        .map(|owner| crate::known_faces::memory_person(&owner.name))
+    else {
+        return false;
+    };
+    owner == person
+        && DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .owner_alone(Instant::now(), &owner)
 }
 
 #[cfg(test)]
@@ -331,6 +363,61 @@ mod tests {
         // The stranger leaves: a look with no face clears them.
         desk.saw(base + Duration::from_secs(400), None, Some(0));
         assert_eq!(at(&desk, base, 401), AtDesk::Nobody);
+    }
+
+    /// #9508: the owner is alone only while the latest fresh look named
+    /// them and counted one face; a second face, another known face, an
+    /// uncounted look or a stale one is not alone.
+    #[test]
+    fn the_owner_is_alone_only_with_one_face_their_own_in_the_latest_look() {
+        let base = Instant::now();
+        let later = |secs| base + Duration::from_secs(secs);
+        let mut desk = Desk::new();
+        assert!(!desk.owner_alone(base, OWNER));
+        desk.saw(base, Some(OWNER), Some(1));
+        assert!(desk.owner_alone(later(1), OWNER));
+        assert!(!desk.owner_alone(later(1), ELVIS));
+        assert!(!desk.owner_alone(later(31), OWNER));
+        desk.saw(later(2), Some(OWNER), Some(2));
+        assert!(!desk.owner_alone(later(3), OWNER));
+        desk.saw(later(4), Some(ELVIS), Some(1));
+        assert!(!desk.owner_alone(later(5), OWNER));
+        desk.saw(later(6), Some(OWNER), None);
+        assert!(!desk.owner_alone(later(7), OWNER));
+        desk.saw(later(8), None, Some(1));
+        assert!(!desk.owner_alone(later(9), OWNER));
+        // A name the eyes hold, not match, is no naming (S5).
+        desk.saw_marked(later(10), Some(OWNER), true, Some(1));
+        assert!(!desk.owner_alone(later(11), OWNER));
+    }
+
+    /// The real `owner_alone`: the bound owner's memory id against the
+    /// desk the face cache feeds; never another person, a second face, or
+    /// with the switch off (the Reviewer-lead's P3 on #9627).
+    #[test]
+    fn the_owner_alone_is_the_bound_owner_with_one_face_and_the_switch() {
+        let _desk = TEST_DESK.lock().unwrap_or_else(|e| e.into_inner());
+        set_on_for_test(true);
+        forget();
+        crate::known_faces::owner_for_test(Some(Some("Example Owner".into())));
+        let owner = crate::known_faces::memory_person("Example Owner");
+        saw(Some(&owner), false, Some(1));
+        let alone = (owner_alone(&owner), owner_alone(ELVIS));
+        saw(Some(&owner), false, Some(2));
+        let second_face = owner_alone(&owner);
+        saw(Some(&owner), false, Some(1));
+        set_on_for_test(false);
+        let off = owner_alone(&owner);
+        set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(None));
+        let no_owner = owner_alone(&owner);
+        crate::known_faces::owner_for_test(None);
+        forget();
+        set_on_for_test(false);
+        assert_eq!(alone, (true, false));
+        assert!(!second_face);
+        assert!(!off);
+        assert!(!no_owner);
     }
 
     #[test]

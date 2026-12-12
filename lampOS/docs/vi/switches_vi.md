@@ -844,6 +844,43 @@ của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sả
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 
+## Đèn tự nhắc lại một điều đã nhớ (#9508, `LAMP_MEMORY_REOPEN`)
+
+Tắt trừ khi đặt đúng `on`; chỉ có tác dụng cùng bộ nhớ Days và
+`LAMP_MEMORY_RULES`; điều phối chỉ chuyển nó cho worker của tuyến thứ hai; bật
+trong sản phẩm (`lamp-voice.service`, việc 2AM còn lại, Leo 12/12, cùng
+`LAMP_DESK_OWNER_HOLD`). Lấy từ thiết kế memory của 2am: "bản tốt nhất là
+agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt hơn một câu yếu".
+
+- **Mã chọn, không phải mô hình** (`remember::reopen::pick`): khi mở ghi chú
+  đầu phiên, giọng nói hỏi danh sách điều đã nhớ của chính người đó (ngăn
+  `p-`, không bao giờ của căn phòng, không bao giờ một luật), lấy điều mới
+  nhất trong 14 ngày, chưa đưa ra trong 24 giờ, không nói về sức khoẻ, thuốc
+  hay tiền (`remember::private_line`), không chung từ nào với một giới hạn.
+  Không có điều mới trong 30 phút sau lần đưa trước, và không đưa khi ghi chú
+  đã có một việc hẹn hỏi lại: nhiều nhất một điều mỗi cuộc nói.
+- **Chỉ khi owner ngồi một mình** (`at_desk::owner_alone`): phiên gắn với
+  owner, lần nhìn mới nhất (không quá 30 giây) gọi đúng tên owner và đếm đúng
+  một khuôn mặt. Có mặt thứ hai, người quen khác, lần nhìn không đếm được, tên
+  mắt chỉ giữ chứ không khớp, hay phiên không biết ai: không đưa gì. Ở tuyến
+  thứ hai còn kiểm lại lúc lượt nói nhận ghi chú đọc trước.
+- **Không lặp** (`reopen::Ledger`): id đã đưa được ghi theo người cùng thời
+  điểm, cả hai khoảng (30 phút, 24 giờ) được kiểm lại lúc ghi, nên hai ghi chú
+  đọc trước chỉ đưa một lần. Tệp `/var/lib/lampOS/voice/reopened.json` (0600,
+  chỉ id và thời điểm, không có chữ) được ghi trên luồng riêng, ngoài đường
+  trả lời; khởi động lại vẫn giữ.
+- **Giới hạn (Boundary)**: "đừng nhắc chuyện công việc nữa" thành `keep_rule`
+  có `boundary`, được ghim trong luật của mọi ghi chú cùng
+  `rules::BOUNDARY_RULE` (không tự nhắc, nhưng hỏi thì trả lời bình thường).
+  Một luật thường nói "đừng nhắc/đừng nói về X" (cả "stop/avoid/quit …") cũng
+  chặn X. Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
+
+Tắt thì ghi chú, các yêu cầu và khai báo của `keep_rule` giữ y như trước.
+Chưa đo trên đèn: hàng ROW trong #9508 (đếm lần đưa, 0 lặp trong 24 giờ, 0 lần
+đưa điều dưới giới hạn, 0 lần đưa khi có mặt thứ hai hay cho khách) phải có
+trước khi train. Chi tiết: [danh mục tiếng Anh](../switches.md),
+[memory.md](../memory.md).
+
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 
 Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
