@@ -6877,7 +6877,17 @@ after a take-over, but now for every turn:
       that answer's words (`Heeding::said_by`), unless a later answer's words
       moved it on since (#9697, 494 in GOAL-RUN 1's meeting leg: an unplayed
       answer let the room's next line in 21.5 s after the lamp's last heard
-      words; test `an_answer_cut_before_it_sounded_moves_the_window_nothing`). The engine reads the
+      words; test `an_answer_cut_before_it_sounded_moves_the_window_nothing`). And
+      only a reply a verdict let out moves it: a spoken answer tells the rule
+      its words (`Did::Said`) only when the rule judged its line and let it
+      out, or it answers words the rule let out in a held line's place, or it
+      is a care line (`Shared::opens_window`). A spoken line answered that no
+      verdict let out opens and extends no window (#9697, 483 in the same
+      leg: no hearing, no verdict, and the meeting's talk was answered 12
+      more times in two minutes; test
+      `only_a_reply_a_verdict_let_out_opens_the_window`). The lamp's own
+      turns, reminders, fixed lines and a resumed answer's rest keep their
+      window (the owner, 27 Nov; the PM, 12 Dec). The engine reads the
       note as `CONVERSATION_ALONE` at every gate that treats a line as maybe
       people's talk (`worker::may_be_peoples_talk`): round one's words held
       for the decline (`LAMP_DECLINE_SILENT`), "not for me" in words taken
