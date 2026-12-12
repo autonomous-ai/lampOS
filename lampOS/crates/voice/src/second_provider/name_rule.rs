@@ -873,7 +873,8 @@ pub const SEGMENT_WAIT: std::time::Duration = std::time::Duration::from_millis(3
 /// ([`read_timed`]): it is ruled late all the same, and nothing more of its
 /// sound is sent. Why (#9697, 11 Dec): 2 of 80 reads on lamp-dbda's DAY yw
 /// and Thursday's w and w2 were late, one of them a call missed (yw play
-/// 391, 0.939), and no kept line said how late, or what they said, so
+/// 391, 0.939; the counts helper's read of the kept lines, #9697
+/// c7609684639), and no kept line said how late, or what they said, so
 /// whether a longer wait would hear such a call can't be read.
 pub const LATE_READ_MEASURED_FOR: std::time::Duration = std::time::Duration::from_millis(7_000);
 
@@ -900,6 +901,25 @@ pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
     } else {
         format!(
             "lamp-voice second: request {request}: name words second read: {how} at {ms} ms ({ENVIRONMENT})"
+        )
+    }
+}
+
+/// A second read ended before it answered, `ms` after it was asked for:
+/// its turn was over, stopped, muted or made private, or the voice ended.
+/// `late`: it was past [`SEGMENT_WAIT`] already, only being measured. So
+/// every read that is sent says one line, whether it answers or not (the
+/// Reviewer-lead's P2 on #10279: a late read whose turn ended first said
+/// nothing, so the late reads' lines leaned to the turns that stayed).
+pub fn read_ended(request: u64, ms: u64, late: bool) -> String {
+    if late {
+        format!(
+            "lamp-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only ({ENVIRONMENT})",
+            SEGMENT_WAIT.as_millis()
+        )
+    } else {
+        format!(
+            "lamp-voice second: request {request}: name words second read: ended unanswered at {ms} ms ({ENVIRONMENT})"
         )
     }
 }
@@ -2855,6 +2875,14 @@ mod tests {
             );
         }
         assert!(!read_timed(7, &back, 812, false).contains("Lamp,"));
+        assert_eq!(
+            read_ended(7, 4_010, true),
+            "lamp-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only (LAMP_NAME_WORDS)"
+        );
+        assert_eq!(
+            read_ended(7, 520, false),
+            "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms (LAMP_NAME_WORDS)"
+        );
     }
 
     /// #9697: a greeting and another name in the line's own words is a call

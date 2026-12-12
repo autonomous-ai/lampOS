@@ -18,7 +18,8 @@
 
 use super::name_rule::{
     Bars, ENVIRONMENT, LateRule, More, Opening, Path, Read, Refused, Ruled, anchored_line,
-    decide_more, more_shadowed, opening, read_timed, ruled, ruled_late, waits_for_no_late_read,
+    decide_more, more_shadowed, opening, read_ended, read_timed, ruled, ruled_late,
+    waits_for_no_late_read,
 };
 use super::net;
 use super::services::{Listener, Services};
@@ -69,6 +70,9 @@ struct Kept {
     /// ([`Ruler::take_dropped`]): when each line began, and its score. The
     /// newest [`DROPPED_KEPT`].
     dropped: Mutex<Vec<(u64, f32)>>,
+    /// What the rule's own lines said, for a test to read.
+    #[cfg(test)]
+    said: Mutex<Vec<String>>,
 }
 
 /// A line whose rule waits on its second read: its request, when it began,
@@ -89,6 +93,51 @@ const DROPPED_KEPT: usize = 8;
 /// `mutex`'s value, also after a panic elsewhere held it.
 fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Kept {
+    /// One of the rule's own journal lines.
+    fn say(&self, line: String) {
+        eprintln!("{line}");
+        #[cfg(test)]
+        self.said
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(line);
+    }
+}
+
+/// A sent second read's journal line: said once, when it answers, or when
+/// it ends unanswered, also by its task being aborted with its turn
+/// ([`read_ended`]).
+struct ReadSaid {
+    kept: Arc<Kept>,
+    request: u64,
+    asked: tokio::time::Instant,
+    /// Past [`super::name_rule::SEGMENT_WAIT`], only measured now.
+    late: bool,
+    done: bool,
+}
+
+impl ReadSaid {
+    fn ms(&self) -> u64 {
+        u64::try_from(self.asked.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn say(&mut self, read: &Read) {
+        self.done = true;
+        self.kept
+            .say(read_timed(self.request, read, self.ms(), self.late));
+    }
+}
+
+impl Drop for ReadSaid {
+    fn drop(&mut self) {
+        if !self.done {
+            self.kept
+                .say(read_ended(self.request, self.ms(), self.late));
+        }
+    }
 }
 
 /// A second read that was sent: whose turn it is, whether it may still
@@ -160,6 +209,8 @@ impl Ruler {
                 waiting: Mutex::new(None),
                 finishing: Mutex::new(Vec::new()),
                 dropped: Mutex::new(Vec::new()),
+                #[cfg(test)]
+                said: Mutex::new(Vec::new()),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             reader: None,
@@ -237,8 +288,13 @@ impl Ruler {
             let task = tokio::spawn({
                 let live = Arc::clone(&live);
                 async move {
-                    let asked = tokio::time::Instant::now();
-                    let ms = || u64::try_from(asked.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let mut said = ReadSaid {
+                        kept: Arc::clone(&kept),
+                        request,
+                        asked: tokio::time::Instant::now(),
+                        late: false,
+                        done: false,
+                    };
                     let mut reading = Box::pin(second_read(listening, sound, &live));
                     let read = tokio::time::timeout(super::name_rule::SEGMENT_WAIT, &mut reading)
                         .await
@@ -250,20 +306,22 @@ impl Ruler {
                         .unwrap_or_else(|e| e.into_inner())
                         .back(segment, read);
                     if read != Read::Late {
-                        eprintln!("{}", read_timed(request, &read, ms(), false));
+                        said.say(&read);
                         return;
                     }
+                    said.late = true;
                     // Late: ruled so above. It sends no more sound: marked
                     // ended here, a read still sending gives up at its next
                     // block ("given up"); one whose sound all went is still
                     // listened for, only to say how late and as what, and
-                    // its result changes nothing. Its turn ending aborts it.
+                    // its result changes nothing. Its turn ending aborts it,
+                    // and `said` then says it ended unanswered.
                     *live.lock().unwrap_or_else(|e| e.into_inner()) = false;
                     let then =
                         tokio::time::timeout(super::name_rule::LATE_READ_MEASURED_FOR, reading)
                             .await
                             .unwrap_or(Read::Late);
-                    eprintln!("{}", read_timed(request, &then, ms(), true));
+                    said.say(&then);
                 }
             })
             .abort_handle();
@@ -737,10 +795,18 @@ mod tests {
         words: Option<&'static str>,
         after: Duration,
         taken: Arc<Mutex<Vec<usize>>>,
+        /// Its queue is full, refusing every block, until then.
+        full_until: Option<tokio::time::Instant>,
     }
 
     impl Listener for Fake {
         fn send(&self, samples: &[i16]) -> net::Result<()> {
+            if self
+                .full_until
+                .is_some_and(|until| tokio::time::Instant::now() < until)
+            {
+                return Err(net::Error::Protocol("queue full"));
+            }
             self.taken.lock().unwrap().push(samples.len());
             Ok(())
         }
@@ -760,15 +826,50 @@ mod tests {
         after_ms: u64,
         taken: &Arc<Mutex<Vec<usize>>>,
     ) -> impl Fn() -> Listening {
+        fake_full(words, after_ms, None, taken)
+    }
+
+    /// [`fake`], whose queue refuses every block for `full_ms` from when
+    /// the read is asked for.
+    fn fake_full(
+        words: Option<&'static str>,
+        after_ms: u64,
+        full_ms: Option<u64>,
+        taken: &Arc<Mutex<Vec<usize>>>,
+    ) -> impl Fn() -> Listening {
         let taken = Arc::clone(taken);
         move || {
             let listener: Box<dyn Listener> = Box::new(Fake {
                 words,
                 after: Duration::from_millis(after_ms),
                 taken: Arc::clone(&taken),
+                full_until: full_ms
+                    .map(|ms| tokio::time::Instant::now() + Duration::from_millis(ms)),
             });
             Box::pin(async move { Ok(listener) })
         }
+    }
+
+    /// The rule's second-read lines said so far.
+    fn reads_said(ruler: &Ruler) -> Vec<String> {
+        ruler
+            .kept
+            .said
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.contains("second read:"))
+            .cloned()
+            .collect()
+    }
+
+    /// The ms a read line says it ended at.
+    fn said_at_ms(line: &str) -> u64 {
+        line.rsplit(" at ")
+            .next()
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|ms| ms.parse().ok())
+            .unwrap()
     }
 
     /// A line begun at 10.0 s whose name's score rose at 10.5 s to `top`,
@@ -900,6 +1001,86 @@ mod tests {
         );
         assert_eq!(ruler.missed(), (1, 0));
         assert_eq!(taken.lock().unwrap().iter().sum::<usize>(), sent);
+    }
+
+    /// The Reviewer-lead's P2-2 on #10279: a read still sending at its 3 s
+    /// wait (its queue full to 4 s) is marked ended there, so it sends no
+    /// block after, though the queue takes them from 4 s: it gives up, and
+    /// says so.
+    #[tokio::test(start_paused = true)]
+    async fn a_late_read_still_sending_sends_nothing_more_and_says_it_gave_up() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        line(
+            &ruler,
+            fake_full(Some("Hey Lamp"), 0, Some(4_000), &taken),
+            0.95,
+            "What time is it?",
+        );
+        ruler.settle(7, 10_000_000).await;
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        assert!(taken.lock().unwrap().is_empty());
+        let said = reads_said(&ruler);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].contains("late past 3000 ms, then given up at 30"),
+            "{said:?}"
+        );
+    }
+
+    /// The Reviewer-lead's P2-1 on #10279: a read whose turn ends before it
+    /// answers still says a line. Late (asked 3 s before, its words due at
+    /// 6 s, its turn retired at 4 s): late past 3000 ms, then ended
+    /// unanswered at 4000 ms. In time (its words due at 2 s, its turn
+    /// retired at 0.5 s): ended unanswered at 500 ms.
+    #[tokio::test(start_paused = true)]
+    async fn a_read_ended_with_its_turn_still_says_a_line() {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let ruler = Ruler::unread(Bars::FROZEN);
+        line(
+            &ruler,
+            fake(Some("Hey Lamp"), 6_000, &taken),
+            0.95,
+            "What time is it?",
+        );
+        ruler.settle(7, 10_000_000).await;
+        assert_eq!(
+            ruler.rule(7, 10_000_000),
+            Some((0.95, Err(Refused::NoPath)))
+        );
+        tokio::time::sleep(Duration::from_millis(1_000)).await;
+        ruler.retire(7);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let said = reads_said(&ruler);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].contains("late past 3000 ms, then ended unanswered at "),
+            "{said:?}"
+        );
+        assert!((4_000..4_100).contains(&said_at_ms(&said[0])), "{said:?}");
+        // Its words, due at 6 s, say nothing more.
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        assert_eq!(reads_said(&ruler).len(), 1);
+
+        let ruler = Ruler::unread(Bars::FROZEN);
+        line(
+            &ruler,
+            fake(Some("Hey Lamp"), 2_000, &taken),
+            0.95,
+            "What time is it?",
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        ruler.retire(7);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let said = reads_said(&ruler);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains(": ended unanswered at "), "{said:?}");
+        assert!(!said[0].contains("late past"), "{said:?}");
+        assert!((500..600).contains(&said_at_ms(&said[0])), "{said:?}");
     }
 
     /// A stream that cannot be opened: no wait, no call, counted failed.
