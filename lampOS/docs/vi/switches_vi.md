@@ -844,6 +844,39 @@ của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sả
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 
+## Dòng nói ngay sau và lời đổi ý của một dòng được kể (#10404, `LAMP_MEMORY_TOLD_FOLLOW`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), chỉ có
+tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật và lamp-memory cùng bản build; điều phối
+chỉ chuyển nó cho worker của tuyến thứ hai. Đêm 1211 (hàng ON), dòng trả lời thường
+không có chung từ nào với câu hỏi: nó được nói ngay sau dòng có chung từ ("Biscuit
+sợ gì?": "my dog Biscuit is a beagle" lúc 19:10, "he's terrified of thunder" lúc
+19:12), hoặc là lời đổi ý ("scratch the curry, I've booked us a pottery class" sau
+"I'm planning to cook her a mango curry"). Khi bật, lần tìm của chính người hỏi gửi
+`follow_ms` (5 phút, `remember::FOLLOW_WITHIN_MS`) và `changes`; lamp-memory trả
+kèm mỗi lượt trao đổi tìm được dòng kế tiếp của họ nói trong 5 phút (`next`,
+`Days::next_said`) và lời đổi ý mới nhất về sau (`changed_by`, `Days::changed_by`:
+trong 200 lượt sau nó, tối đa 30 ngày, theo `search::changes_what`: luật
+`follows_up` của correction pull, hoặc "scratch the" / "change of plan(s)" có chung
+một từ chủ đề; các cue của correction pull không đổi). Rồi
+`remember::journal_told_up_to` kể lời đổi ý của một dòng được kể (có chung từ) ngay
+trước nó, đánh dấu là cái còn đúng (`remember::TOLD_CURRENT_MARK`), và dòng kế tiếp
+ngay sau nó; dòng có chung từ nhưng bị giới hạn cắt thì lời đổi ý của nó được kể sau
+các dòng kể, cũng được đánh dấu, và được chọn trước mọi dòng kế tiếp; thêm tối đa
+`remember::FOLLOW_MOST` (2) dòng mỗi lượt, mỗi dòng chỉ khi tổng chữ của các dòng kể
+vẫn trong 6 dòng `HIT_CHARS`, nên không dòng nào đang được kể bị đẩy ra. Dòng thêm giữ
+mọi luật của dòng tìm được (cửa sổ ngày, cuộc trò chuyện đang diễn ra, dòng riêng tư
+của chính họ chỉ khi `LAMP_MEMORY_TOLD_OWN_PRIVATE`) và không bao giờ là dòng chứa bí
+mật. Không bao giờ cho lần tìm của căn phòng hay `recall` của câu hỏi tổng quát.
+Replay không gọi model trên lamp-voice eb683ed050 (memory-builder `bench-offline/runs/W0`/`W5`, `X0`/`X5`, `O0`/`O5`, 13/12): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (không mất dòng nào), 235/317 lên 244/317 trên 16 chủ đèn 1208m (mất 1 qua thứ hạng, june-a17.p3: không dòng kể nào bị dòng thêm đẩy ra, chính lần tìm xếp ref thứ 10 thay vì thứ 4 sau khi các lượt trước kể và liên kết thêm dòng), 16/21 lên 17/21 với oswin; trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; số dòng kể mỗi lượt 5,06 lên 6,44, byte 311 lên 377 (tối đa 802, dưới 6 x 160), thời gian tìm p50/p90 20/23 lên 25/31 ms (13 chủ đèn) và 31/43 thành 27/44 ms (16 chủ đèn). Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
+(linus-a09), lời đổi ý của một dòng không nằm trong các dòng có chung từ (wren-a11,
+chưa rõ nguyên nhân), lời đổi ý không có cue. Khi tắt, mọi thứ y như trước. Kiểm thử:
+`remember::tests::a_told_lines_next_line_is_told_after_it_only_with_the_switch`,
+`a_change_of_a_told_line_is_told_before_it_only_with_the_switch`,
+`a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch`,
+`days_protocol::tests::a_search_with_follow_says_their_next_line_said_just_after`,
+`a_search_with_changes_says_a_found_lines_later_change`, `search::changes_what_tests`.
+
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 
 Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
