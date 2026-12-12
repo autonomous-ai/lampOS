@@ -1,0 +1,5 @@
+# The PM's rulings that let a new keep or own entry onto paths.tsv (#10303, the PM's c7648232790):
+# comment<TAB>path<TAB>kind<TAB>what was ruled. Added only with the PM's ruling, read in the pull request that adds it.
+c7643304063	/run/lampos-eyes-image/camera.jpg	keep	camera.jpg is kept until the frame ring lands (the PM, 12 Dec 10:21)
+c7643304063	/run/lampos-eyes-image	own	camera.jpg's own folder, as the PM read it (c7648232790)
+c7643304063	/run/lampos-eyes-image/camera.jpg.new	own	camera.jpg's file written beside it and renamed over it, as the PM read it (c7648232790)
