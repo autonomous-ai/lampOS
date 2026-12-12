@@ -5,13 +5,12 @@
 //! its asleep face, and a tap on the head wakes it.
 //!
 //! Never while onboarding is under way (#3767): the model is told so, and
-//! nothing sleeps. Declared only with `LAMP_SLEEP_ASKED=on`; never a skill.
+//! nothing sleeps. Always declared where a tap can wake it; never a skill.
 use lamp_gemini::Tool;
 use serde_json::{Value, json};
 
-/// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_SLEEP_ASKED";
-/// The provider worker's flag for it.
+/// The provider worker's flag for it: given always, and dropped by the
+/// coordinator where head sleep is off ([`only_with_head_sleep`]).
 pub const FLAG: &str = "--sleep-asked";
 /// The function the model calls.
 pub const NAME: &str = "go_to_sleep";
@@ -42,28 +41,25 @@ pub fn during_onboarding(request: u64) -> bool {
         .is_ok_and(|marked| *marked == Some(request))
 }
 
-/// Whether the switch is on in this process's environment.
+/// Whether a person may put the lamp to sleep by voice: always. Kept while
+/// the coordinator still asks.
 pub fn switched_on() -> bool {
-    std::env::var(ENVIRONMENT).as_deref() == Ok("on")
+    true
 }
 
-/// The provider worker's flag, with the switch `on`.
-pub fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+/// The provider worker's flag.
+pub fn arguments() -> Vec<String> {
+    vec![FLAG.to_owned()]
 }
 
 /// The worker's flag kept only with head sleep (`HandControls::head_sleep`):
 /// without it the lamp would say "Tap my head to wake me" and stay awake
-/// (#3835). Said once in the journal when the switch is on and it is dropped.
+/// (#3835). Said once in the journal when it is dropped.
 pub fn only_with_head_sleep(arguments: &mut Vec<String>, head_sleep: bool) {
     if !head_sleep && arguments.iter().any(|argument| argument == FLAG) {
         arguments.retain(|argument| argument != FLAG);
         eprintln!(
-            "lamp-voice: {ENVIRONMENT}=on, but head sleep is off (LAMP_HEAD_TOUCH and the durable mute): go_to_sleep is not declared"
+            "lamp-voice: head sleep is off (LAMP_HEAD_TOUCH and the durable mute): go_to_sleep is not declared"
         );
     }
 }
@@ -106,11 +102,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_on_declares_it() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for value in [None, Some("off"), Some("ON"), Some("1"), Some("")] {
-            assert!(arguments(value).is_empty(), "{value:?}");
-        }
+    fn it_is_always_declared() {
+        assert_eq!(arguments(), [FLAG]);
+        assert!(switched_on());
     }
 
     #[test]

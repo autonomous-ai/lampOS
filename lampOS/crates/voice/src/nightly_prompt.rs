@@ -1,9 +1,9 @@
-//! The words the nightly pass (`LAMP_MEMORY_NIGHTLY`, [`crate::nightly`])
-//! gives the lamp's model, kept apart so they can be read and tested on
-//! their own: short, with the contract's lenient schema (`docs/memory.md`
-//! "The nightly pass"). Patterns and feelings are asked for only with
-//! their switches on; off, the prompt names neither, and Days drops them
-//! anyway.
+//! The words the nightly pass ([`crate::nightly`]) gives the lamp's model,
+//! kept apart so they can be read and tested on their own: short, with the
+//! contract's lenient schema (`docs/memory.md` "The nightly pass").
+//! Patterns and feelings are asked for as [`Switches`] has them (both, as
+//! the voice starts the pass); without them the prompt names neither, and
+//! Days drops them anyway.
 use crate::nightly::Switches;
 use serde_json::Value;
 
@@ -56,7 +56,7 @@ Rules:
 
 Schema: {\"chapter\":{\"text\":\"at most 600 bytes\",\"cites\":[ID]}}";
 
-/// The weekly chapter's system prompt (`LAMP_MEMORY_WEEKLY_CHAPTERS`).
+/// The weekly chapter's system prompt.
 pub fn chapter_system() -> &'static str {
     CHAPTER
 }

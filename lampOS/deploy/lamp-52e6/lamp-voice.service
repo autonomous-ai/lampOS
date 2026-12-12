@@ -46,8 +46,6 @@ Environment=LAMP_THREAD_FILE=/run/lampos-voice/thread.json
 Environment=LAMP_ATTENTION=busy-near
 # Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
 # with the room microphone 18 dB over its floor during the request is a call (docs/attention.md).
-# A stuffy room is told to the model once, beside a request, in a room that is not busy, at most every 3 h (docs/air.md).
-Environment=LAMP_AIR_FACTS=on
 # The ring as the lamp's eye (task 34, #712; lampOS/docs/ring-choreography.md, "The eye"): listening, it looks toward the
 # nearest face the eyes see; at rest it blinks now and then. Take this line out and the ring is as before.
 Environment=LAMP_RING_EYE=on
@@ -86,8 +84,6 @@ Environment=LAMP_SECOND_LOOK=on
 # Off on 2026-10-14 from 08:15 until the build of a3e36ce93: a note sent in a request that was then given up reached the next request (docs/voice-review-2026-10-14.md). Mended: the note is written just before the end of its request's sound.
 Environment=LAMP_NAME_NOTE=on
 Environment=LAMP_NAME_NOTE_BUSY=face
-# The voice says its timing, the person's speech and its own sound on the bus, for the part that plans what the lamp shows (docs/expression.md). Nothing acts on it yet.
-Environment=LAMP_EXPRESSION_OUT=on
 Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
 Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_FAINT_HOLD_MS=400

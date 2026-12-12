@@ -248,8 +248,7 @@ room lines are told as before, notes with them.
 A reminder said and an agent's answer said as an add-on's quoted line are
 kept as the lamp's own lines too, their words their note (`keep_written`);
 off, a quoted line is kept for no turn, as before (#2675).
-With `LAMP_LAMP_LINES_OWNER` on too (#9373), a line it admits in the
-owner's scope is the owner's own exchange, not the room's: its note is kept
+A line it admits in the owner's scope (#9373) is the owner's own exchange, not the room's: its note is kept
 under the same scope as its answer, it is told to the owner's turn once as
 their own, and to no other turn; a reminder there keeps its note only when
 the owner set it, and one another known person set stays the room's ([memory.md](memory.md), "The lamp's own lines").

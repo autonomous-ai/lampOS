@@ -2203,7 +2203,7 @@ Example values (made up from the type, not from a lamp):
 
 Actual admitted human speech or pause, with session and turn
 
-- **Published by:** the voice, with `LAMP_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
+- **Published by:** the voice (expression.md, "What the voice says, as built")
 - **Listened to by:** Expression
 
 Fields of `PersonActivity` (`crates/msgs/src/expression.rs`):
@@ -2506,7 +2506,7 @@ Example values (made up from the type, not from a lamp):
 
 Committed speaker interval and its level, with cancellation identity
 
-- **Published by:** the voice, with `LAMP_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
+- **Published by:** the voice (expression.md, "What the voice says, as built")
 - **Listened to by:** Expression
 
 Fields of `VoicePlayout` (`crates/msgs/src/expression.rs`):
@@ -2744,7 +2744,7 @@ Example values (made up from the type, not from a lamp):
 
 Explicit voice session/turn/readiness and scheduled/terminal edges
 
-- **Published by:** the voice, with `LAMP_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
+- **Published by:** the voice (expression.md, "What the voice says, as built")
 - **Listened to by:** Expression
 
 Fields of `VoiceTiming` (`crates/msgs/src/expression.rs`):
@@ -3184,7 +3184,7 @@ Example values (made up from the type, not from a lamp):
 
 A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's own light (#940). Said when it is taken hidden, when it loses its place and when what is over it changes, and again after each renewal while it stays hidden. The asker keeps its claim, which is shown by itself once what is over it lapses; nothing is said for what hides every request alike (the privacy switch, a turn's face, a self-test) (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it
 
-- **Published by:** The ring's owner, with `LAMP_LIGHT_REQUESTS=on`; the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on` (ring-choreography.md, "The lamp's own light")
+- **Published by:** The ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** `lamp-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back (skills.md)
 
 Fields of `LightOutranked` (`crates/msgs/src/arbitration.rs`):
@@ -3211,7 +3211,7 @@ Example values (made up from the type, not from a lamp):
 
 A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and the `light` (#1146). Nothing is said inside a turn, whose face never shows the lamp's light, nor for a light never shown that long (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it
 
-- **Published by:** The ring's owner, with `LAMP_LIGHT_REQUESTS=on`; the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on` (ring-choreography.md, "The lamp's own light")
+- **Published by:** The ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** nothing yet; `lamp-skills`, to wait for a skill's light before its look (#1146)
 
 Fields of `LightReached` (`crates/msgs/src/arbitration.rs`):
@@ -3240,10 +3240,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/LightRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; the asker's `clock_id` and `until_us`, at most 30 s ahead, renewed by asking again) and the `light`, and an optional `pattern` (#940 item 3: `kind` `breathe`, `candle` or `pulse`; `period_ms`, 4–12 s for a breath, 1–4 s for a candle's wander, 3–6 s for a pulse's way around; `low`, a breath's floor from 1 to under the light's level, which is the top, unused by a candle, which dips at most a fifth under its level and only at level 3 and up, and by a pulse, which rises over it, at level 2 and up; none for a light that is off), and an optional `fade_ms` (#1677: 1 to 60 s, how slowly the ring rests into the light, as a light going out when nobody is there fades; none, its own quick ease). The ring shows the highest-priority request that holds, the newest claim of equal priority (a renewal keeps its place), and the person's lasting `light/command` once none does, with `LAMP_LIGHT_REQUESTS=on` (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it; optional `pixels`, the ring's 32 pixels as `[red, green, blue]` 0–255, which the ring draws at rest as given under its channel ceiling in place of `light`'s colour, with no pattern (a paired computer's `light` with `rgb` or `pixels`, control.md). A reader without them shows `light`
+A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; the asker's `clock_id` and `until_us`, at most 30 s ahead, renewed by asking again) and the `light`, and an optional `pattern` (#940 item 3: `kind` `breathe`, `candle` or `pulse`; `period_ms`, 4–12 s for a breath, 1–4 s for a candle's wander, 3–6 s for a pulse's way around; `low`, a breath's floor from 1 to under the light's level, which is the top, unused by a candle, which dips at most a fifth under its level and only at level 3 and up, and by a pulse, which rises over it, at level 2 and up; none for a light that is off), and an optional `fade_ms` (#1677: 1 to 60 s, how slowly the ring rests into the light, as a light going out when nobody is there fades; none, its own quick ease). The ring shows the highest-priority request that holds, the newest claim of equal priority (a renewal keeps its place), and the person's lasting `light/command` once none does (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it; optional `pixels`, the ring's 32 pixels as `[red, green, blue]` 0–255, which the ring draws at rest as given under its channel ceiling in place of `light`'s colour, with no pattern (a paired computer's `light` with `rgb` or `pixels`, control.md). A reader without them shows `light`
 
 - **Published by:** Skills and other parts (`lamp-cloud`'s preview, cloud.md); `lamp-skills`, a skill's light, with `LAMP_LIGHT_REQUESTS=on` (skills.md); `lamp-cloud`, the app's preview (cloud.md)
-- **Listened to by:** the voice's ring worker, with `LAMP_LIGHT_REQUESTS=on`
+- **Listened to by:** the voice's ring worker
 
 Fields of `LightRequest` (`crates/msgs/src/arbitration.rs`):
 

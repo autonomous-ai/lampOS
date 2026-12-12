@@ -50,7 +50,7 @@ const OWN_DEEPGRAM_KEY: &str = "own_deepgram.key";
 /// lamp-sim: a developer's `LAMP_*` switches (the product turns many on, a desktop run none: `docs`/K3), every
 /// `LAMPOS_VOICE_*` key, and any other secret their shell holds (a `FOO_TOKEN`). If a real lamp-voice needs another
 /// name, the first real run says so.
-const PASSED_NAMES: [&str; 19] = [
+const PASSED_NAMES: [&str; 18] = [
     "PATH",
     "HOME",
     "USER",
@@ -71,8 +71,6 @@ const PASSED_NAMES: [&str; 19] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
-    // The voice tells lamp-expression its timing only with this on (the virtual lamp sets it where expression runs).
-    "LAMP_EXPRESSION_OUT",
 ];
 /// And the names that start with one of these.
 const PASSED_PREFIXES: [&str; 4] = ["LC_", "PULSE_", "PIPEWIRE_", "ALSA_"];
@@ -509,7 +507,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
+/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`,
 /// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`, `LAMP_SECOND_OWN_ECHO_CUT_END` and
 /// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
@@ -550,14 +548,9 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_STRENGTH", "on"),
     ("LAMP_MEMORY_PROFILE", "on"),
     ("LAMP_MEMORY_NOTE_RICH", "on"),
-    ("LAMP_MEMORY_NIGHTLY", "on"),
-    ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
-    ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
     ("LAMP_MEMORY_TIERS", "shadow"),
     ("LAMP_MEMORY_SEMANTIC", "on"),
-    ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("LAMP_DESK_OWNER_HOLD", "on"),
-    ("LAMP_LAMP_LINES_OWNER", "on"),
     ("LAMP_NIGHTLY_RETRY_ONCE", "on"),
     ("LAMP_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
     ("LAMP_MEMORY_OBSERVE_FOLDS", "on"),
@@ -2127,7 +2120,6 @@ mod tests {
             "LAMP_SAME_VOICE_FOR",
             "LAMP_SERVICES",
             "LAMP_FIRST_OUTPUT",
-            "LAMP_LIGHT_KEEP",
             "LAMP_STALLS",
             "LAMP_TASKS_TOLD",
             "LAMP_VOICE_ROUTE",
@@ -2216,7 +2208,6 @@ mod tests {
             ("XDG_RUNTIME_DIR", "/run/user/1"),
             ("PULSE_SERVER", "unix:/p"),
             ("LAMP_BUS", "off"),
-            ("LAMP_EXPRESSION_OUT", "on"),
             ("LC_CLEAN_PROBE", home.path.to_str().unwrap()),
         ]
         .iter()
@@ -2231,12 +2222,6 @@ mod tests {
             OsString::from("name"),
         ));
         let given = environment(&launch, inherited.into_iter());
-        assert!(
-            given
-                .iter()
-                .any(|(n, v)| n == "LAMP_EXPRESSION_OUT" && v == "on"),
-            "the switch expression's timing needs reaches the voice"
-        );
         assert!(
             given
                 .iter()
@@ -3703,7 +3688,6 @@ mod tests {
                         "LAMP_SESSION_PERSON",
                         "LAMP_SECOND_MEMORY_HITS",
                         "LAMP_DESK_OWNER_HOLD",
-                        "LAMP_LAMP_LINES_OWNER",
                         "LAMP_NIGHTLY_RETRY_ONCE",
                         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "LAMP_SECOND_OWN_ECHO_CUT_END",

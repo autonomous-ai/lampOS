@@ -1810,12 +1810,11 @@ cho bất kỳ ai có mặt. Ngoài ra không gì thay đổi: câu riêng của
 không bao giờ được đưa, bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo
 từng phạm vi.
 
-**Bật cùng `LAMP_LAMP_LINES_OWNER`** (#9373): câu được giữ trong phạm vi của
+**Câu riêng của lamp** (#9373): câu được giữ trong phạm vi của
 chủ lamp không phải của căn phòng, nên là lượt của chính chủ lamp, được kể lại
 cho lượt của chủ lamp đúng một lần như của họ (cả ghi chú và lời), không cho
 lượt của người khác. `worker::keep_written` giữ ghi chú theo đúng phạm vi của
-câu trả lời (`lamp_lines_owner::of`), nên không công tắc nào làm mất ghi chú
-của công tắc kia. Lời nhắc việc do một người quen khác đặt không bao giờ là của
+câu trả lời (`lamp_lines_owner::of`), nên ghi chú luôn đi cùng câu trả lời. Lời nhắc việc do một người quen khác đặt không bao giờ là của
 chủ lamp (#9373): nó vẫn là của căn phòng, chủ lamp chỉ được kể lời đã nói, ghi
 chú chỉ cho người đặt. Lời nhắc việc trong phạm vi chủ lamp chỉ giữ ghi chú khi
 chính chủ lamp đặt nó (`reminder_rows::creator`). Câu trích dẫn của agent vẫn là của căn phòng.
@@ -2678,8 +2677,9 @@ không có lệnh. Tắt: y như trước.
 
 ## Lượt ban đêm B (kế hoạch trích xuất C, bước B, của người phụ trách trí nhớ, 3/11)
 
-Một lượt mô hình mà voice chạy mỗi đêm cho một người đã biết, sau công tắc
-`LAMP_MEMORY_NIGHTLY` (phía voice). Nó ghi vào kho này những gì Tiers đề
+Một lượt mô hình mà voice chạy mỗi đêm cho một người đã biết, luôn bật ở nơi
+voice có kho này và relay của tuyến thứ hai (cùng thói quen và cảm xúc, theo
+quyết định của người phụ trách trí nhớ ngày 5/11). Nó ghi vào kho này những gì Tiers đề
 xuất: các đoạn (episode), sự thật (fact), dòng hồ sơ (profile), thói quen
 lặp lại (pattern), việc sắp tới (ahead) và cảm xúc (feeling)
 (`crates/memory/src/nightly.rs`). Các loại và quy tắc kiểm tra là của Tiers
@@ -2746,7 +2746,7 @@ một đêm trước mà job không đưa ra, và chỉ khi không còn mục n�
 `full`. Không bao giờ phai hay nhường chỗ: mục được một mục còn hiệu lực dẫn
 tới (dòng hồ sơ dựa trên một episode giữ nó lại), và mục dựa trên điều người
 đó đã nhờ giữ, trực tiếp hay qua một mục. Điều đã giữ không bao giờ là mục đêm
-và không bị đụng tới. Tắt `LAMP_MEMORY_NIGHTLY` thì không có mục nào và không
+và không bị đụng tới. Không có lượt ban đêm thì không có mục nào và không
 gì thay đổi. Mục đã bị thay thế hay đã hết hạn là lịch sử và không được tính.
 Một lệnh quên xoá mọi mục dẫn tới thứ bị quên, lan tiếp (dòng hồ sơ dẫn một
 fact bị quên); quên trong lúc lượt đang chạy thì khi áp dụng, các mục dẫn tới
@@ -2841,9 +2841,8 @@ Dòng hồ sơ vào dải sở
 thích của ghi chú phiên (P3, #5043); các loại khác không bao giờ vào ghi chú
 phiên. Không có gì được nói ra hay hiển thị.
 
-`LAMP_MEMORY_NIGHTLY`, cùng `LAMP_MEMORY_NIGHTLY_PATTERNS` và
-`LAMP_MEMORY_NIGHTLY_FEELINGS`, bật trong unit voice của bản sản phẩm từ 5/11,
-theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 06:00 giờ địa
+Lượt ban đêm, cùng thói quen và cảm xúc, luôn bật, theo quyết định ngày 5/11
+của người phụ trách trí nhớ: từ 03:00 đến 06:00 giờ địa
 phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
 mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
@@ -3014,7 +3013,7 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   mục, và một vector làm ra lúc bật không bao giờ được so.
 - **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
-## Chương tuần (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
+## Chương tuần (B2, C109)
 
 Kế hoạch trích xuất của người phụ trách trí nhớ, B2, sau lượt ban đêm B: mỗi
 tuần một lần, một chương ngắn về tuần địa phương (thứ Hai đến Chủ nhật) của
@@ -3022,9 +3021,8 @@ một người đã biết, do cùng luồng ban đêm viết từ những gì l
 và giữ trong tuần đó. Chương không bao giờ đọc một lượt trao đổi; nó dẫn các
 mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice).
 
-- **Khi nào:** `LAMP_MEMORY_WEEKLY_CHAPTERS=on` của voice, cùng với
-  `LAMP_MEMORY_NIGHTLY=on` (tắt nếu không đặt; bật trong unit sản phẩm từ lời
-  đồng ý của chủ sở hữu ngày 16/11). Mỗi người đã biết được nghe
+- **Khi nào:** luôn bật, cùng với lượt ban đêm (lời đồng ý của chủ sở hữu
+  ngày 16/11). Mỗi người đã biết được nghe
   trong một tuần được xếp hàng cho tuần đó (chỉ trong bộ nhớ, như các ngày);
   sau khi các ngày của đêm đó xong, một tuần đã qua được một lần gọi, trong
   cùng giờ, yên lặng, công tắc riêng tư và ngân sách đêm như một ngày. Tuần
@@ -3062,7 +3060,7 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   quy tắc và người lạ là `bad_person` ở cả ba lệnh. Quên bất cứ thứ gì chương
   đã được đưa, dù chương có dẫn hay không, sẽ xoá chương; `forget_all` và `forget_person` xoá mọi chương và
   việc tuần của người đó. Không nói hay hiện gì; nhật ký voice chỉ có số đếm.
-- **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
+- **Không có lượt ban đêm:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. lamp-memory cũ trả lời `unknown_op`.
 
 ## Tóm tắt hằng đêm (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`)
@@ -3075,7 +3073,7 @@ hiện hành của họ, không bao giờ từ một lượt trao đổi
 voice).
 
 - **Khi nào:** `LAMP_MEMORY_NIGHTLY_SUMMARY=on` của voice (bật trong sản phẩm (#9674)), cùng với
-  `LAMP_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
+  lượt ban đêm. Một người có lượt áp dụng ngày giữ được ít nhất
   một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
   lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
   và ngân sách đêm (16 lần gọi, 1 MiB, 200k token), trước mọi chương tuần.

@@ -188,13 +188,13 @@ timeline through both. The product's lamp-controls turns it on (29 Oct,
 Controls'. Tests:
 `crates/controls/tests/it/head_pet.rs`.
 
-**Asked aloud (#3748, `LAMP_SLEEP_ASKED=on`, off unless on; on in the product since #6853).** "Lamp, go
+**Asked aloud (#3748, wherever head sleep works).** "Lamp, go
 to sleep" is the voice's own function `go_to_sleep`, on both routes. The
 model is told to say only "Going to sleep. Tap my head to wake me.". Once
 that turn ends heard whole (as a say's `spoken`), the voice asks the same
 sleep a hand held 3 s asks (`HandControls::ask_sleep`): the durable mute
 with the reason `sleep`, saved, the asleep face on the ring
-(`LAMP_RING_ASLEEP`) and a tap to wake it, as above. If the line is still
+and a tap to wake it, as above. If the line is still
 sounding 8 s after the call, it asks then. The sleep is dropped if the
 person cuts in, if the turn ends with no audio, or if it ends not heard
 whole (`SleepOwed`, #3835). Never while onboarding is under way: the
@@ -279,8 +279,7 @@ hold's 2 s), when the owed sleep lands (ms after the cue ended, or at the
 cap) and when a letting go cuts it. With the switch off, the hold sleeps at
 3 s and cuts the breath, as before.
 
-**Asked aloud, the same line (#3748 part 3, `LAMP_SLEEP_LINE=on` with
-`LAMP_SLEEP_ASKED=on`).** When the model calls `go_to_sleep` and the line
+**Asked aloud, the same line (#3748 part 3, `LAMP_SLEEP_LINE=on`).** When the model calls `go_to_sleep` and the line
 is kept in the speech cache (the same lookup a hold makes,
 `TtsCache::sleep_line`), the voice cuts the model's turn as the shutdown's
 last words cut it (`cut_for_last_words`: the speaker revoked first, as a
@@ -1473,7 +1472,7 @@ Voice's switches are independent and absent by default:
 | `--controls-mute ABS_PRIVATE_RECORD` | Restore the sleep record, take a released hold as sleep and a short press, a tap or the app's `mic.set` as its clear (#9036). The parent directory must already exist, be trusted and private (0700). |
 | `--controls-bus-root ABS_PATH` | Override `LAMP_BUS_ROOT` or `/run/lampos-bus`; this option alone enables nothing. |
 | `LAMP_CONTROLS_WAIT=on` (environment) | The voice's one controls pump waits on its sockets instead of looking every 2 ms (#705): a gesture or touch is read as it arrives, and it wakes for each message on its topics (and about five times a second besides), not every 2 ms. Off unless set. |
-| `LAMP_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 2 s in the attention rule, the window Expression shows (and the ring, when the hum plays), with `LAMP_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). A tap while the lamp waits out a mute or a closed privacy slide shows the asleep face for about a second, where that face is the muted look (not with `LAMP_PRIVACY_CONTROLS=on` or `LAMP_RING_ASLEEP=on`), traced as `head_tap_muted_face` ([ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
+| `LAMP_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 2 s in the attention rule, the window Expression shows (and the ring, when the hum plays), with `LAMP_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). While the lamp waits out a mute or a closed privacy slide the asleep face shows the whole time (not with `LAMP_PRIVACY_CONTROLS=on`), so a tap there has no face of its own (no `head_tap_muted_face`, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
 
 For example, append the selected options to `lamp-voice serve
 PRIVATE_CONFIG.json NEW_OUTPUT`. No controls clock/file read or pump starts
@@ -1950,8 +1949,8 @@ mute, released within the event lifetime), and only makes the clear pending
 for the quiescent owner to save. It needs `LAMP_HEAD_TOUCH=on` too: there is
 no head receiver without it. Since #9036 a tap clears a person's own mute
 too, and any mute without the switch (`HandControls::head_wake_any`); a hand
-kept a second still wakes only a sleep and the guard's mute. With `LAMP_RING_ASLEEP=on` (#1025) the
-wait shows the asleep face, not a dark ring.
+kept a second still wakes only a sleep and the guard's mute. The wait
+shows the asleep face (#1025), not a dark ring.
 
 Saves retain a private `.pending` inode while linking/renaming the replacement
 and syncing file and directory. Removing the pending marker is the final

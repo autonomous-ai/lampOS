@@ -15,7 +15,7 @@
 //! a dash), and never a '?':
 //! - the executive's lines after a light or volume call ([`SAID_LINES`],
 //!   `lamp_actions::SAID_LINES`). Not its line for a colour made ("My light
-//!   is blue now."): with `LAMP_LIGHT_TOLD` it is also how a turn answers
+//!   is blue now."): as the light is told (`light_told`), it is also how a turn answers
 //!   "what colour is the light?", and kept colour calls carry their colour
 //!   since #5101 (the first builder's review of #5215);
 //! - the Schedule's set lines as the second route says them

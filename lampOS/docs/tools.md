@@ -741,7 +741,7 @@ voice's own 34 with these two among them (and `desk_time` since
 `make_skill` since #8008, and lamp-services' three since
 `LAMP_SERVICES` is on in the product, `set_role` and `end_role`
 since `LAMP_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
-since `LAMP_SLEEP_ASKED` is on in the product, #6853, and seen activity's
+since #6853 (wherever head sleep works), and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since `LAMP_SEEN_ACTIVITY` is
 on in the product, #6543; its `offer_desk_noticing` only with
 `LAMP_SEEN_VOICE_OFFER=on`, off in the product), the actions part's

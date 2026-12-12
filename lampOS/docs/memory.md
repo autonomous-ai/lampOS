@@ -891,12 +891,12 @@ as before (#2675). They were said aloud to whoever was there. Nothing else chang
 never told, the room's spoken talk outside their conversation stays as
 above, and the scopes' running summaries and talk notes stay their own.
 
-**With `LAMP_LAMP_LINES_OWNER` too** (#9373, "The lamp's own lines" below):
+**The lamp's own lines** (#9373, below):
 a line it admits in the owner's scope is not the room's, so it is the
 owner's own exchange, told back to the owner's turn once, as their own
 (note and words), and to no other person's turn. `worker::keep_written`
 keeps each note under the one scope its answer has (`lamp_line`, from
-`lamp_lines_owner::of`), so neither switch drops the other's note. A
+`lamp_lines_owner::of`), so the note goes with its answer. A
 reminder another known person set is never the owner's (#9373): it stays
 the room's line above, its words told to the owner and its note to its
 creator alone. One in the owner's scope keeps its note only when the owner
@@ -1896,10 +1896,8 @@ for fields, errors, retries, invalidation and caller responsibilities.
 
 With `--memory-days`, `nightly_prepare` and `nightly_apply` run a nightly
 model pass for one known person (the memory owner's extraction plan C, step
-B, 3 Nov; the voice's `LAMP_MEMORY_NIGHTLY`, with patterns and feelings
-behind `LAMP_MEMORY_NIGHTLY_PATTERNS` and `LAMP_MEMORY_NIGHTLY_FEELINGS`, each off
-unless set, even with it on; all three on in the product by the memory
-owner's call on 5 Nov). It keeps episodes, facts, profile lines, patterns,
+B, 3 Nov; the voice's nightly pass, always on, patterns and feelings
+with it, by the memory owner's call on 5 Nov). It keeps episodes, facts, profile lines, patterns,
 what is ahead and feelings from that person's own records of a day, each
 item checked alone, a bad one dropped and counted: Tiers' kinds and rules
 (memory-tiers, `tiers/recall-adapter`) without its all-or-nothing night.
@@ -1919,9 +1917,8 @@ pass B" and "Forget marks".
 
 ### Weekly chapters
 
-With the voice's `LAMP_MEMORY_WEEKLY_CHAPTERS=on` beside
-`LAMP_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
-owner's yes on 16 Nov, C109), the night thread also writes one
+Always on beside the nightly pass (the owner's yes on 16 Nov, C109), the
+night thread also writes one
 short chapter (at most 600 bytes) of each known person's week, once, the first
 night after the week ends, from the items the nightly pass kept that week
 (`weekly_prepare`, `weekly_apply`). A chapter is never in the session note
@@ -1935,12 +1932,11 @@ the person take it; it closes 90 days after its week. Rules and limits:
 ### Nightly summaries
 
 Leo's proposal #9395, off unless set, on in the product (#9674). With the
-voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` beside the nightly pass,
 the night thread also keeps one short "who this person is" summary per
 known person, rewritten after a day of theirs was applied that night: one
 call, from their last summary and their current nightly items (episodes,
-facts, profile lines, what is ahead; feelings only with
-`LAMP_MEMORY_NIGHTLY_FEELINGS=on`), never from their words
+facts, profile lines, what is ahead and feelings), never from their words
 (`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
 cites the items it rests on, a third of its words are in them, no health,
 money or another person's private matter unless every cited item rests on
@@ -1973,7 +1969,7 @@ note is byte for byte as before. Rules and limits:
 ### Nightly settle
 
 #9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
-voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside the nightly pass,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
 profile lines and kept things of the same person, 32 and 16 KiB in all,
@@ -4929,15 +4925,16 @@ On lamp-06c1 on 30 Oct the lamp answered only 1 to 2 of 15 questions about thing
 
 Off unless set, every reply is byte for byte as before; on in the product (`deploy/product/lamp-voice.service`) by the memory owner's call on 5 Nov, after lamp-06c1 said "I don't remember any holiday plans" that morning without calling `recall` (C56). Tested in `dont_know::tests`, `second_provider::tests::dont_know` (S14's lines), `second_provider::tests::person_scope_seen::a_carried_lines_dont_know_searches_nothing_of_theirs` and `worker::tests::a_dont_know_recalls_only_the_requests_own_persons_kept_things`.
 
-### The nightly pass (`LAMP_MEMORY_NIGHTLY=on`, extraction plan C, step B)
+### The nightly pass (extraction plan C, step B)
 
 The memory owner's extraction plan C, step B (3 Nov): a nightly model pass
-that fills Days with episodes, facts, profile lines and what is ahead (and,
-each behind its own switch, patterns and feelings), from what a known
+that fills Days with episodes, facts, profile lines, what is ahead,
+patterns and feelings, from what a known
 person said in a day. lamp-memory has no network, so the voice runs the
 night (`nightly.rs`), its night runner adapted from the Tiers night (#5000,
-credited) and ported to Days. On in the product, with patterns and feelings, by
-the memory owner's call on 5 Nov. Days checks each item alone: a bad item is
+credited) and ported to Days. Always on wherever the voice has the memory's
+socket, Days (`--memory-days`) and the second route's relay, with patterns
+and feelings, by the memory owner's call on 5 Nov. Days checks each item alone: a bad item is
 dropped and counted, the good ones are kept (where Tiers threw the whole
 night away).
 
@@ -4983,10 +4980,9 @@ night away).
   health or feelings unless stated); the reply, read as one JSON object, goes
   back as `nightly_apply {person, job, patterns, feelings, proposal}`. A day
   with `more:true` is asked again after its last record id.
-- **Switches passed through:** `patterns` is `true` only with
-  `LAMP_MEMORY_NIGHTLY_PATTERNS=on`, `feelings` only with
-  `LAMP_MEMORY_NIGHTLY_FEELINGS=on`; off, the prompt names neither and Days
-  drops them (`off`).
+- **Patterns and feelings:** both always asked for, and `nightly_apply` is
+  sent `patterns:true` and `feelings:true`; Days drops either kind (`off`)
+  when it is sent `false`.
 - **Bounds:** at most 16 calls, 1 MiB of prompt and reply and 200k tokens a
   night (the relay's `usage`, else a token a byte; a call whose reserve
   does not fit is not made), 60 s a call, a reply at most 60 KiB, and an
@@ -6140,7 +6136,7 @@ a guest's face in the owner's place, the owner's name held, was told the
 owner's note and said their kept secret with no call). With
 `LAMP_PRIVATE_ROOM` on (the product, First's ruling on #7570: whoever speaks
 is the owner) it keeps its person's note: S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added. The lamp's own lines
-to its owner (#9373's `LAMP_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
+to its owner (#9373, sticky, no one's face in it) keep the
 owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
 A held line's one round for `reports_stop` (with `LAMP_REPORTS=on`) is told
 for its admitted scope in the same way (`told`), never for the sticky session
@@ -6148,7 +6144,7 @@ owner (Second's P2 on #1925). The unscoped builder is used only for a request
 with no lease, or with this switch off.
 The lamp's answer is kept under the same scope (`Thread::lamp_for`), and a
 written request's note is kept as the room's, as it is admitted (or the
-owner's, for the lamp's own line with `LAMP_LAMP_LINES_OWNER`: "The lamp's
+owner's, for the lamp's own line: "The lamp's
 own lines", below). The
 exchange's journal follows it: at the turn's end `append_linked` is written
 for that scope (`FinishedExchange::whose`), linked only to that scope's
@@ -6300,9 +6296,8 @@ for.
 A line the lamp begins itself, a turn it writes or a due reminder, is
 admitted as the room's (`ScopeSnapshot::room()`, #1794): a skill's say, a
 wellbeing nudge, an agent's task news, a care line. On a personal lamp it is
-said to its owner, yet the owner's thread and memory never had it. With
-`LAMP_LAMP_LINES_OWNER=on` in the voice's unit (#9373, off unless set, on
-in the product with the memory stack, #9390; passed to the second route's worker only), such a line is admitted in the
+said to its owner, yet the owner's thread and memory never had it. Now
+(#9373, #9390; the second route only) such a line is admitted in the
 owner's scope when:
 
 - the lamp has an owner, by the memory id `known_faces::owner_snapshot`
@@ -6330,14 +6325,13 @@ turn's scope (`Engine::memory_scope`, a written turn and a reminder) and the
 thread's note of a written turn (`worker::keep_written`), so the note goes
 with its answer. A reminder is still kept out of the journal; its exchange
 is the owner's in the thread. Telling it to the owner's next turn is #9364's
-("The lamp's own lines" above, with both switches).
+("The lamp's own lines" above, with its switch).
 
 Not covered: the Live route (`LAMP_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
 told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
-`lamp_lines_owner::tests::off_each_kind_is_the_rooms_even_with_an_owner`,
 `lamp_lines_owner::tests::a_turn_going_on_from_a_persons_line_is_never_the_lamps_own`,
 `lamp_lines_owner::tests::someone_else_at_the_desk_keeps_it_the_rooms`,
 `lamp_lines_owner::tests::without_the_desk_hold_each_kind_is_the_rooms`,
@@ -6345,7 +6339,6 @@ told apart from the lamp's own line. Tests:
 `second_provider::tests::the_lamps_own_lines_are_admitted_in_the_owners_scope`
 and
 `second_provider::worker::tests::the_lamps_own_line_is_kept_in_the_owners_thread`.
-Off, every such line is the room's, as before.
 
 ### A known face lost for a moment
 

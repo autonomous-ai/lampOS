@@ -75,8 +75,7 @@ const SERVICES: &str = "services";
 /// `photo_face_yes` and `photo_face_no` since `LAMP_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
 /// `LAMP_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `LAMP_SLEEP_ASKED` is on in the product,
-/// #6853, and `stop_agent_task` since stopping work by voice is always on
+/// sleep's `go_to_sleep`, always on since #6853, and `stop_agent_task` since stopping work by voice is always on
 /// with the tasks part, #8995), the
 /// actions part's 17 and the skills' 1: `use_skill`, which reaches every
 /// skill's function (`LAMP_USE_SKILL=on` since #2826; Dance's `dance`,

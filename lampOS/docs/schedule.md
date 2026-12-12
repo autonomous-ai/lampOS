@@ -1591,8 +1591,7 @@ When they open, it is the first turn the voice's loop may take, said as any
 late reminder is, and resolved `said`; one that waited an hour or more
 follows the one-hour rule above. A timer that waited more than 10 minutes, or
 a reminder more than 2 hours or past midnight, is no longer due when they
-open: Schedule dropped it (#5258, "Too late to mean anything" above). With `LAMP_REMINDER_PULSE=on` (and
-`LAMP_RING_ASLEEP=on`), the asleep face shows one soft pulse a minute while
+open: Schedule dropped it (#5258, "Too late to mean anything" above). With `LAMP_REMINDER_PULSE=on`, the asleep face shows one soft pulse a minute while
 it is owed and the switch or a mute holds the microphones (not asleep), the
 first at its due time, for half an hour from then at most ([ring-choreography.md](ring-choreography.md), "The asleep face"). One cancelled meanwhile is withdrawn and
 never said, and the health stops saying it at once. On lamp-cb94 on 17

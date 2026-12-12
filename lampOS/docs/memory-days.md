@@ -331,8 +331,8 @@ With `habits:true` on `session_open` (the voice's `LAMP_MEMORY_NOTE_HABITS`,
 off unless set to exactly `on`, with the Days client only; sent only on a
 known person's own open, never the room's), a known person's own note (a
 `p-` id) also holds their habits in its own field, `"habits"`
-(`[{id,text}]`, `Days::session_open_habits`): their live nightly patterns
-(`LAMP_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice on at least two
+(`[{id,text}]`, `Days::session_open_habits`): their live nightly patterns,
+each cited at least twice on at least two
 days, most days first, then the most recently used. At most 3
 (`HABITS_MOST`), adding at most 300 bytes (`HABITS_BYTES`), taken from the
 cap before the facts, as the summary is. A pattern naming health, medicine
@@ -2634,9 +2634,9 @@ switch for them, `LAMP_MEMORY_DAYS=on`, went on later: on lamp-4ace on
 
 ## Nightly pass B (the memory owner's extraction plan C, step B, 3 Nov)
 
-A model pass the voice runs once a night for one known person, behind
-`LAMP_MEMORY_NIGHTLY` (voice side; [switches.md](switches.md); on in the
-product, with patterns and feelings, by the memory owner's call on 5 Nov). It fills
+A model pass the voice runs once a night for one known person, always on
+where the voice has this store and the second route's relay (with patterns
+and feelings, by the memory owner's call on 5 Nov). It fills
 this store with what Tiers proposed: episodes, facts, profile lines,
 patterns, what is ahead and feelings (`crates/memory/src/nightly.rs`). The
 kinds and their validation rules are Tiers' (`docs/memory-design.md`, "How
@@ -2801,7 +2801,7 @@ a night's profile allowance in `nightly_nights`. All are created `IF NOT
 EXISTS`, `user_version` stays 1, and an older build passes them over (an
 older build reading an item sees an observation of an unknown category,
 kept as stored, shown as a plain fact; #1680). No row exists until a pass
-runs, so with the switch off nothing changes.
+runs, so without one nothing changes.
 
 **Lifetimes.** An item never expires with its source exchanges' 30 days,
 unlike an observation. `maintain` closes it after its `expires` day: an
@@ -2825,8 +2825,8 @@ either cap, a new item first erases the person's least used fading item
 only with none left is it `full`. Never faded or given way: an item a live
 entry cites (a profile line resting on an episode keeps it), and one
 resting on a kept thing, directly or through an item: the person asked
-for that. Kept things are never nightly items and never touched. With
-`LAMP_MEMORY_NIGHTLY` off there are no items and nothing changes. A superseded item is inactive history, found only with
+for that. Kept things are never nightly items and never touched. Without
+the nightly pass there are no items and nothing changes. A superseded item is inactive history, found only with
 `history:true`.
 
 **Profile.** At most 60 current lines and 2 KiB of their text. A night (one
@@ -2866,7 +2866,7 @@ later leaving the day alone, `forget_last` with nothing kept);
 (`a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines`,
 through the voice's client and the real store).
 
-## Weekly chapters (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
+## Weekly chapters (B2, C109)
 
 The memory owner's extraction plan, B2, after nightly pass B: once a week,
 one short chapter of a known person's local week (Monday to Sunday), written
@@ -2874,9 +2874,8 @@ by the same night thread from what pass B already checked and kept of that
 week. A chapter never reads an exchange; it cites the items it rests on
 (`crates/memory/src/chapters.rs`, the voice's `nightly.rs`).
 
-- **When:** the voice's `LAMP_MEMORY_WEEKLY_CHAPTERS=on`, beside
-  `LAMP_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
-  owner's yes on 16 Nov). Each known person heard in a
+- **When:** always, beside the nightly pass (the owner's yes on 16 Nov).
+  Each known person heard in a
   week is queued for it (held in memory only, like the days); after that
   night's days are done, a week that is over gets one call, in the same
   hours, quiet, slide and night budget as a day. A week is let go after its
@@ -2925,7 +2924,7 @@ week. A chapter never reads an exchange; it cites the items it rests on
   whether the chapter cites it or not;
   `forget_all` and `forget_person` take every chapter and weekly job of the
   person. Nothing is spoken or shown; the voice's journal has counts only.
-- **Off:** no weekly op and no `chapters` op are sent; with no chapter rows,
+- **Without the nightly pass:** no weekly op and no `chapters` op are sent; with no chapter rows,
   every answer is byte for byte as before. An older lamp-memory answers
   `unknown_op`.
 
@@ -2936,7 +2935,7 @@ before or after the apply; it outlives a plan it cites; each drop reason;
 only a week over with two items; never in the session note and closed after
 90 days; input and answers bounded;
 grounding); the voice's `nightly::tests` (one call for a week over, after the
-days, counts only in the journal; the switch off asks nothing; a week not
+days, counts only in the journal; a week not
 over waits; only known drop reasons logged) and `remember::chapter_tests`
 (asked only for a known person's dated recall; told as their own summary).
 
@@ -2951,7 +2950,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
 `nightly_summary.rs`).
 
 - **When:** the voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` (on in the product (#9674)), beside
-  `LAMP_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
+  the nightly pass. A known person whose day's apply kept at least
   one item that night is due; once none of their days waits any more, one
   call for their summary, in the same hours, quiet, slide and night budget
   (16 calls, 1 MiB, 200k tokens) as a day, before any weekly chapter. At
@@ -2966,8 +2965,8 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   With no owner there is no order and no held call.
 - **`summary_prepare`** `{"person","owner","feelings"}` (both off unless
   sent): the person's current episodes, facts, profile lines and ahead
-  items (and feelings with `feelings:true`, which the voice sends as its
-  `LAMP_MEMORY_NIGHTLY_FEELINGS` is), profile lines first, then the newest,
+  items (and feelings with `feelings:true`, which the voice always sends),
+  profile lines first, then the newest,
   at most 64 and 32 KiB with the last summary, as `{"job":"s<n>","person",
   "most_bytes","previous","items":[{"id","kind","day","text",…}]}`;
   `most_bytes` is 4,096 with `owner:true`, else 1,024, and `previous` is

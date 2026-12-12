@@ -47,7 +47,7 @@ cloud.md) does it say to turn it off from the app first and unplug it once it
 is off; without it, it says plainly that pulling the plug is the only way for
 now, and names no app (`lamp-voice`'s `without_a_tool`, the first builder's
 option (b) on #4595). The voice hands the switch to its provider worker as
-`--shutdown-from-app`, as it does `LAMP_SLEEP_ASKED`. It is told this on the
+`--shutdown-from-app`, as it hands it `--sleep-asked`. It is told this on the
 Live route while its session has no `prepare_to_unplug` (on its own or
 through `use_skill`), and on the second route while the skills' catalogs
 offer none; with the tool there it is not told.

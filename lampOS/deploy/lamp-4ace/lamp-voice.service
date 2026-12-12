@@ -64,14 +64,10 @@ Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg
 Environment=LAMP_ATTENTION=busy-near
 # Since 2026-10-14 18:46 (the build of 41d09542f): busy-near is busy, and a name heard at 0.95 or more
 # with the room microphone 18 dB over its floor during the request is a call (docs/attention.md).
-# A stuffy room is told to the model once, beside a request, in a room that is not busy, at most every 3 h (docs/air.md).
-Environment=LAMP_AIR_FACTS=on
 # The ring as the lamp's eye (task 34, #712; lampOS/docs/ring-choreography.md, "The eye"): listening, it looks toward the
 # nearest face the eyes see; at rest it blinks now and then. Take this line out and the ring is as before.
 # The strong eye (2026-10-16): leans sooner and further, notices a person who arrives (docs/ring-choreography.md).
 Environment=LAMP_RING_EYE=strong
-# The asleep face while muted or asleep (#712, #1025, first builder 16 Oct 12:30): a faint warm breath at the bottom of the ring.
-Environment=LAMP_RING_ASLEEP=on
 # Stop words heard all the while the lamp speaks end its answer (#970, #1047 heard-always, fourth; first builder 16 Oct 13:56, to test over its voice).
 Environment=LAMP_STOP_WORDS=heard-always
 # The last 10 s of each reply's stop-word stream audio, as sent, for stt-check (#1047, 16 Oct 21:1x; mine to delete).
@@ -111,7 +107,6 @@ Environment=LAMP_TASK_NEWS_AT_PAUSE=on
 Environment=LAMP_MEMORY_RULES=on
 # Switch group 2, 17 Oct 08:2x: when things go wrong. A skill's light request (#993), the backup voice's line when
 # its chat fails and its sound while it is slow (#754, #1195), and the voice's link on the bus (#830).
-Environment=LAMP_LIGHT_REQUESTS=on
 Environment=LAMP_SECOND_DOWN_LINE=on
 Environment=LAMP_SECOND_WAIT_CUE=on
 Environment=LAMP_VOICE_LINK=on
@@ -172,8 +167,6 @@ Environment=LAMP_SECOND_LOOK=on
 # Off on 2026-10-14 from 08:15 until the build of a3e36ce93: a note sent in a request that was then given up reached the next request (docs/voice-review-2026-10-14.md). Mended: the note is written just before the end of its request's sound.
 Environment=LAMP_NAME_NOTE=on
 Environment=LAMP_NAME_NOTE_BUSY=face
-# The voice says its timing, the person's speech and its own sound on the bus, for the part that plans what the lamp shows (docs/expression.md). Nothing acts on it yet.
-Environment=LAMP_EXPRESSION_OUT=on
 Environment=LAMP_ACTIONS_DIR=/run/lampos-actions
 # Reminders and timers by voice, said when due (#709, #747).
 Environment=LAMP_SCHEDULE_TOOLS=on

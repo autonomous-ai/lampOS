@@ -243,9 +243,9 @@ the shape and what it leaves open:
   open. It asks the relay's DeepSeek (thinking off, the relay's credential,
   as the observation pass does) within 60 s a call and at most 16 calls,
   1 MiB and 200,000 tokens a night for this pass alone (the `nightly`
-  pass keeps its own budget: with `LAMP_MEMORY_NIGHTLY` set too, a night
-  may ask the relay up to twice that; the product sets both, the owner's
-  call of 27 Nov, so both run), and gives the reply back
+  pass keeps its own budget, so a night may ask the relay up to twice
+  that; the product sets this switch, the owner's call of 27 Nov, so both
+  run), and gives the reply back
   (`tiers_sleep_give`). The tiered store's validator checks it; memory also
   checks that every source record is still held by the store and by Days.
   Speech, a line handed on or the slide closing stops a call at once, the

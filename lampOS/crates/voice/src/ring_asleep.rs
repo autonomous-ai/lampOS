@@ -1,4 +1,4 @@
-//! The asleep face while the lamp cannot hear (#712, `LAMP_RING_ASLEEP=on`).
+//! The asleep face while the lamp cannot hear (#712, always on).
 //!
 //! The ring worker lives and dies with each active cycle, and a muted lamp
 //! has none, so its ring was dark: to a person that reads as off, or broken.
@@ -22,8 +22,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch: the asleep face is shown only with `LAMP_RING_ASLEEP=on`.
-pub const SWITCH: &str = "LAMP_RING_ASLEEP";
 /// How long a wait lasts before the face shows. The wait at every cycle's
 /// start, which only checks the privacy switch on the way to listening, is
 /// over long before this, so a lamp that is not muted never shows it.
@@ -194,12 +192,13 @@ pub fn guard_pixels(breath: f32, around: f32) -> [lamp_ring::Rgb; lamp_ring::PIX
     })
 }
 
-/// Whether the switch is on in this process's environment.
+/// Whether the asleep face is shown: always. Kept while the coordinator
+/// still asks.
 pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
+    true
 }
 
-/// Whether the switch's value turns the face on: only `on`.
+/// Whether a switch's value turns it on: only `on`.
 pub fn enabled(value: Option<&str>) -> bool {
     value == Some("on")
 }
@@ -593,8 +592,8 @@ pub fn persons_light(bus: &lamp_bus::Bus) -> Option<crate::ring_face::Lit> {
 /// Whether the person turned their light off (#8634: the app's "Keep a
 /// light on while resting" switch is their light being on): the ring's
 /// last `light/state`, else the light last asked for on the bus, else the
-/// one kept on disk at `kept` ([`crate::ring_light::KEEP_PATH`], with
-/// `LAMP_LIGHT_KEEP=on`), so a restart, which empties the bus, keeps the
+/// one kept on disk at `kept` ([`crate::ring_light::KEEP_PATH`]), so a
+/// restart, which empties the bus, keeps the
 /// choice. Never said anywhere: not off, and the asleep face shows as
 /// before.
 pub fn persons_light_off(bus: Option<&lamp_bus::Bus>, kept: &std::path::Path) -> bool {
@@ -1007,7 +1006,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_off_unless_set_to_on() {
+    fn a_switch_is_off_unless_set_to_on() {
         assert!(enabled(Some("on")));
         for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
             assert!(!enabled(value), "{value:?}");

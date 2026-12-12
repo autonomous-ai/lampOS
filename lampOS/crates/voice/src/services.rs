@@ -2652,7 +2652,7 @@ pub struct Linked {
     folder: PathBuf,
     linked: std::sync::atomic::AtomicBool,
     /// The services linked when `lamp-services` last said, by name
-    /// (`LAMP_SERVICES_TOLD`, `crate::services_told`).
+    /// (`crate::services_told`).
     names: std::sync::Mutex<Vec<String>>,
     /// When it was last asked, and whether that ask is still going.
     asked: std::sync::Mutex<(Option<Instant>, bool)>,
@@ -2777,7 +2777,7 @@ fn any_linked(told: &Value) -> Option<bool> {
     )
 }
 
-/// The names told after an ask (`LAMP_SERVICES_TOLD`): the answer's list,
+/// The names told after an ask (`crate::services_told`): the answer's list,
 /// [`names_in`], and none when it gives no list (an error, busy, no
 /// socket), so a link just removed is never told while `lamp-services`
 /// can't say (#5598).

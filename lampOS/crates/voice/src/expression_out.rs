@@ -15,8 +15,7 @@
 //!
 //! Nothing here decides anything. The rules for what is said are in
 //! [`Timing`], which has no bus and takes its clock from the caller;
-//! [`ExpressionOut`] puts what it says on the bus. Off unless the voice's
-//! environment says `on`.
+//! [`ExpressionOut`] puts what it says on the bus. Always on.
 
 use crate::ring_wire::RingPhase;
 use lamp_bus::{Bus, Publisher};
@@ -46,9 +45,6 @@ pub fn session_named(base: &str, n: u64) -> String {
         format!("{base}-{n}")
     }
 }
-
-/// `on` for the three to be published. Anything else: nothing.
-pub const ENVIRONMENT: &str = "LAMP_EXPRESSION_OUT";
 
 /// A state that has not changed is said again this often. The topics
 /// promise one every 100 ms.
@@ -647,13 +643,9 @@ pub struct ExpressionOut {
 const AHEAD_AT_FIRST_US: u64 = 30_000;
 
 impl ExpressionOut {
-    /// The publishers, if the environment says `on` and both the bus and
-    /// this machine's boot identity can be had. Otherwise it is said once
-    /// and the voice goes on without.
+    /// The publishers, if both the bus and this machine's boot identity can
+    /// be had. Otherwise it is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-            return None;
-        }
         let made = Bus::from_environment().and_then(|bus| {
             let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
             let base = std::env::var("INVOCATION_ID").unwrap_or_else(|_| {
