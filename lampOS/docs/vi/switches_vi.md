@@ -844,6 +844,31 @@ của kit (`LAMP_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sả
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 
+## Tên của một vai được hỏi và được kể theo nó (#9674, `LAMP_MEMORY_TOLD_ALIAS`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), chỉ có
+tác dụng khi `LAMP_MEMORY_LOOKUP_FOCUS` và `LAMP_MEMORY_HITS_TOLD` cùng bật; điều
+phối chỉ chuyển nó cho worker của tuyến thứ hai. Đêm 1211 (hàng ON), câu hỏi gọi
+một người theo vai ("chuyện với bạn chơi phi tiêu của tôi là gì?", "anh tôi có
+thích món tôi mua không?") không được kể dòng trả lời, vì dòng đó chỉ nêu tên
+("Lorcan's done his elbow in"): lần tìm kể không gửi `alias`. Khi bật, lần tìm của
+chính người hỏi gửi `alias` (`search::alias_names` của lamp-memory: một từ chỉ vai
+được hỏi thì hỏi luôn cái tên mà họ đặt sau "my"/"our" hoặc trước "named"/"called"
+trong các dòng của chính họ, tối đa ba tên), lamp-memory trả về các tên đó trong
+`aliases` (chỉ khi được hỏi `alias`), và `remember::journal_told_up_to` coi chúng
+là từ được hỏi, nên dòng nêu tên đó có chung một từ và được kể, dưới cùng giới
+hạn và cùng luật. Lần tìm của căn phòng và lần `recall` của câu hỏi tổng quát không
+bao giờ gửi nó. Replay không gọi model trên 19938 (memory-builder
+`bench-offline/runs/U19938{,a}`, `V19938{,a}`, 12/12): dòng ref được kể từ 204/276
+lên 209/276 trên 13 chủ đèn ON của đêm 1211, từ 236/317 lên 242/317 trên 16 chủ
+đèn của 1208m, không mất dòng nào đang được kể; số dòng kể mỗi lượt 5,06 lên 5,10,
+byte 311 lên 315, thời gian tìm p50/p90 20/22 ms ở cả hai. Chưa phủ: vai không
+dòng nào của họ đặt tên ("my friend" mà không có "my friend X"), loài được gọi khác
+đi ("dog" với "our greyhound Comet"), và dòng không nêu tên ("he only eats
+crickets"). Khi tắt, mọi thứ y như trước. Kiểm thử:
+`remember::tests::a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch`,
+`days_protocol::tests::an_alias_search_finds_a_line_by_the_name_a_role_stands_for`.
+
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`, `LAMP_LOOK_ANSWER_OUTLASTS`)
 
 Cả ba tắt trừ khi đặt đúng `on`, và được bật trong unit sản phẩm
