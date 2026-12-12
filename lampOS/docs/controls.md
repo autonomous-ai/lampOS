@@ -658,8 +658,10 @@ group or other, the user's own, or any such folder for root). The file is mode
 **never unlinked**; a still-blocked child retains ownership even if its parent
 dies. A claim made by `calibrate-touch` run as root stays root's, and the
 service can't open it until it is removed, as before. The service user needs
-access to `/dev/i2c-0`. A lock or spawn failure leaves GPIO working
-and strip state unavailable. A GPIO open failure on Linux similarly leaves
+access to `/dev/i2c-0`. The product bridge unit includes
+`InaccessiblePaths=-/run/lampos-controls` in its runtime-folder list. Its start
+order follows Controls through Voice and Eyes. A lock or spawn failure leaves
+GPIO working and strip state unavailable. A GPIO open failure on Linux similarly leaves
 the configured strip working. The lock excludes cooperating Controls owners,
 not arbitrary external I²C tools: First must stop the prior reader first.
 
