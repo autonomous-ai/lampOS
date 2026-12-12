@@ -138,6 +138,24 @@ class Cases(unittest.TestCase):
                 else:
                     self.assertEqual(got, {"off": None, "end": None, "pause": None})
 
+    def test_a_timed_case_splits_at_the_line_end_on_the_lamps_clock(self):
+        """12 Dec (the PM's c7641533823): the goal's clock less the stages' sum. A timed
+        case splits at its stage's line-end decision: the last voiced frame to it, and it
+        to the answer's playout start; beside them the stage's own first answer audio."""
+        stage = lambda r: [dict(turn=1, decided_at_us=MONO + 4_400_000 - 870_000, cue_ms=None,
+                                first_answer_audio_ms=1400)]
+        self.without_exchange(stage)
+        r = fc.report(self.run_dir, BASE)
+        rows = [x for x in r["rows"] if x.get("last_voiced_to_answer_start_ms") is not None]
+        self.assertTrue(rows)
+        for x in rows:
+            self.assertAlmostEqual(x["last_voiced_to_line_end_ms"] + x["line_end_to_answer_start_ms"],
+                                   x["last_voiced_to_answer_start_ms"], places=3)
+            self.assertEqual(x["stage_first_answer_audio_ms"], 1400)
+        for a in fc.ARMS:
+            self.assertIn("line_end_to_answer_start", r["arms"][a])
+            self.assertIn("last_voiced_to_line_end", r["arms"][a])
+
     def test_one_segment_missing_exchange_is_missing_not_another_measure(self):
         # Pipeline's HOLD: a run whose other segments have voice_exchange
         # never mixes a first-sound case into the same medians.
