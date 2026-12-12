@@ -8295,21 +8295,22 @@ the same code for both writers.
   - the line heard is English words with no unit: no letter outside ASCII,
     no "dollar", "cent", "point", "hundred" and the like, no fraction
     ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
-    and not the mark's digits run together ("over 220": speech to text
-    already chose the scale);
+    no number with one digit or three after its point or comma ("2.2":
+    "two point two" with its "point" dropped), and not the mark's digits
+    run together ("over 220": speech to text already chose the scale);
   - the mark is more than 10 times off that price either way
     (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
     "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
     shape) is within it, and that reading would not tell at once
     (a "below $220" watch with the price at $25 is left);
-  - a line with a `$` or a number written with its point or comma ("2.2",
-    "2,20") only when the mark, as written, would tell at once: speech to
+  - a line with a `$` or a number with exactly two digits after its point
+    or comma ("2.20", "2,20") only when the mark, as written, would tell at once: speech to
     text writes a spoken "two twenty" as "$2.20" (Nova and Finn f18, 10 and
     11 Dec: the early search's query of the line was 53 characters, the
     line with "$2.20", where "two twenty" is 58), so it no longer says the
     person said a unit. "Under $1.50" heard as "$1.50" at $300 is left.
 
-  Then the request is told that reading. Every make with the switch on
+  Then the request is told that reading. Every spoken make with the switch on
   journals either "a watch mark far off the live price is read at its
   plausible scale" or "the make's request is left as asked: <reason>", the
   reason one fixed phrase per exit (`watch_mark::request_at_scale`'s `Err`),

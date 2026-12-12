@@ -7861,7 +7861,8 @@ async fn run_call(
     // A spoken watch's `$` mark far off the price the line's early search
     // already found is told at its plausible scale ("two twenty" near $184
     // is $220), before any make or queue reads it (`LAMP_WATCH_MARK_SCALE`,
-    // #10046). Every make journals which way it went, by its reason alone.
+    // #10046). Every spoken make journals which way it went, by its reason
+    // alone.
     if made && heard && crate::watch_mark::on() {
         match crate::watch_mark::request_at_scale(
             true,
