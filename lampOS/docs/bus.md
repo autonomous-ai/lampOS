@@ -61,6 +61,10 @@ not fit, and removes every file nobody is bound to. So a dead subscriber
 never takes a place under the cap of 64, and the sockets a voice leaves at
 each restart go at the next publish, however seldom the topic is published
 (#8272).
+Both reach `subs/` through its handle, and only a name that is a socket.
+A publisher connects to each subscriber's socket once and sends on that
+connection. A file is removed only while its name is still the socket that
+was found, so a subscriber that has taken the name since keeps it.
 
 A publisher's entry in `pubs/` is a file whose time says when the
 publisher last showed that it was alive. It is empty unless the publisher
