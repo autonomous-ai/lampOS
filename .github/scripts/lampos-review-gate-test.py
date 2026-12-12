@@ -100,6 +100,50 @@ class Verdicts(unittest.TestCase):
                                                          association="MEMBER")]
         self.assertIsNone(self.check(notes))
 
+    def test_one_accounts_unmarked_roles_are_told_apart(self):
+        # The Reviewer-lead's P1-1 on #10318: Builder 4's HOLD isn't lifted by Third's READ-OK on the same account.
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}`, Builder 4"), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK at `{HEAD[:10]}`** (Third, Builder #3)")]
+        self.assertIn("HOLD", self.check(notes))
+        self.assertIsNone(self.check(notes + [note(4, f"**READ-OK at `{HEAD[:10]}`**, Builder 4")]))
+
+    def test_the_reviewer_leads_hold_is_not_lifted_by_another_role_on_that_account(self):
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}\nReviewer-lead, 12:05", **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"READ-OK at {HEAD[:10]} (memory owner)", **lead)]
+        self.assertIn("HOLD", self.check(notes))
+        self.assertIsNone(self.check(notes + [note(4, f"READ-OK {HEAD}\nReviewer-lead, 12:40", **lead)]))
+
+    def test_an_unsigned_hold_is_lifted_only_by_the_pm(self):
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}` until the run lands", id=4242424),
+                 note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK** at `{HEAD[:10]}`, looks fine now")]
+        self.assertIn("HOLD (c4242424)", self.check(notes))
+        lift = "PM, 09:40: **the HOLD at `a1b2c3d4e5` (c4242424) is lifted by the PM,** its points met."
+        self.assertIsNone(self.check(notes + [note(4, lift)]))
+
+    def test_a_read_ok_quoted_below_the_first_line_lifts_nothing(self):
+        # P2-1: a later line naming an old read is no lift.
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}", **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"Note on the rebase:\nREAD-OK {OLD} was my read at the old head; HOLD stands", **lead)]
+        self.assertIn("HOLD", self.check(notes))
+
+    def test_negated_future_asked_or_marked_pm_lifts_lift_nothing(self):
+        # P1-2: each of these left the HOLD standing in the Reviewer-lead's probe, as it must.
+        hold = note(1, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=1111111)
+        read = note(2, f"READ-OK {HEAD}\n{THEIRS}")
+        for text in ("PM: the HOLD (c1111111) is not lifted by the PM.",
+                     "PM: the HOLD (c1111111) will be lifted by the PM once the run lands.",
+                     "PM asks: should the HOLD (c1111111) be lifted by the PM?",
+                     "PMs note: hold (c1111111) can be lifted by the pm later",
+                     f"PM watch: the HOLD (c1111111) was NOT lifted by the PM\n{THIRD}",
+                     f"PM, 09:00: the HOLD (c1111111) is lifted by the PM.\n{THIRD}",
+                     "PM, 09:00: is the HOLD (c1111111) is lifted by the PM?",
+                     "pm, 09:00: the HOLD (c1111111) is lifted by the PM."):
+            self.assertIn("HOLD (c1111111)", self.check([hold, read, note(3, text)]), text)
+        self.assertIsNone(self.check([hold, read, note(3, "PM, 09:00: the HOLD (c1111111) is lifted by the PM.")]))
+
     def test_a_pm_lift_naming_another_hold_lifts_nothing(self):
         notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
                  note(2, f"READ-OK {HEAD}\n{THEIRS}"),
