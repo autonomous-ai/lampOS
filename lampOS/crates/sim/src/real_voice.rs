@@ -582,6 +582,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_OVERALL_SPAN", "on"),
     ("LAMP_MEMORY_HITS_MEANING", "on"),
+    ("LAMP_MEMORY_HITS_MEANING_SENTENCE", "on"),
     ("LAMP_MEMORY_TOLD_MEANING", "on"),
     ("LAMP_MEMORY_TOLD_MEANING_FILL", "on"),
     ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),

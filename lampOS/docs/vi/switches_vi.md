@@ -677,6 +677,27 @@ không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏ
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
 `score-v2/R6-1208j.md`:25-29). Nhánh ON của kit ban đêm đã chạy nó, và chỉ p90 tiếng đầu tiên ON−OFF trên đồng hồ nghe được mới gồm cái giá này (đồng hồ của kit bắt đầu sau lần tìm gợi ý, memory-builder `score-v2/HEARD-P90.md`:15): thước đo cố định, HEARD p90 ON−OFF của `night_report.py` ở 1208h, là corpus4 +358 ms (n 135/132) và corpus5 +224 ms (n 136/133) (`score-v2/HEARD-P90.md`:87-88), cả hai dưới ngưỡng phát hành +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo 10 Dec). Bảng B của cùng file có các ô corpus4 vượt ngưỡng đó: không khớp thời gian +825 ms (n 113/109, :71) và khớp thời gian +2713 ms (n 42/68, :72; 3 cặp, chỉ buổi sáng); corpus5 khớp thời gian là +237 ms, hoặc +385 ms với các cặp n≥5 (:74-75). Mỗi nhánh ON mang mọi công tắc ON, không riêng `LAMP_MEMORY_HITS_MEANING`.
 
+`LAMP_MEMORY_HITS_MEANING_SENTENCE` (tắt trừ khi đặt đúng `on`; unit
+lamp-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ
+có tác dụng cùng `LAMP_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
+trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
+`"meaning_query"`, và lamp-memory hỏi tìm theo nghĩa bằng câu đó thay cho
+`query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn. Trí nhớ từ chối
+trường này thì được hỏi lại không có nó. Lý do: câu nói khác chữ gần với cả câu
+hỏi hơn là với vài từ trọng tâm ("was the big performance alright?" xếp
+"Teodor's play was tonight" hạng 4; "big performance alright" xếp hạng 20).
+Trên Mac Studio (số của bench, không phải phần cứng đèn; memory-builder
+`bench-offline/sentence/`, không gọi mô hình, cùng một binary tắt và bật, mọi
+chủ ở cả hai nhánh, mỗi nhánh chạy hai lần): dòng được hỏi được kể ở 204 → 214
+trên n = 276 câu (1211) và 236 → 250 trên n = 317 câu (1208m) ở cả hai lần,
+không mất câu nào (các dòng kể được xếp lại, không chỉ nối thêm, ở 504 trên 652
+lượt; hai lần chạy khi tắt khác nhau ở 1 trên 652 lượt, không câu nào đổi kết
+quả); số dòng và byte kể mỗi lượt không đổi. Lần tìm của chính người đó, tắt →
+bật, mất p50 17-26 → 18-29 ms và p90 18-39 → 19-49 ms qua hai lần (n = 302 và
+350 lượt mỗi lần), tối đa 104 ms, không lần tìm theo nghĩa nào bị cắt. Chưa đo trên đèn, nơi câu dài hơn tốn thêm thời gian
+nhúng. Tắt thì yêu cầu như trước, từng byte.
+
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
 `LAMP_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm

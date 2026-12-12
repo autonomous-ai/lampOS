@@ -2987,6 +2987,15 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   mới mà trả ngay kết quả theo từ, journal ghi `lamp-memory: hits meaning
   embed busy, none started` trước dòng cắt. Không có
   `meaning_within_ms` (một recall) thì chờ tìm theo nghĩa trọn vẹn, như trước.
+- **Câu hỏi theo nghĩa là cả câu nghe được (`meaning_query`, tức
+  `LAMP_MEMORY_HITS_MEANING_SENTENCE` của giọng nói).** Một `search` gộp có
+  thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
+  thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
+  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
+  giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
+  Một trí nhớ cũ hơn từ chối trường này (`bad_request`,
+  `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
+  có nó.
 - **Dòng chỉ tìm thấy theo nghĩa, được đánh dấu (`meant`, tức
   `LAMP_MEMORY_TOLD_MEANING` của giọng nói, #9388).** Một `search` gộp hỏi
   thêm `"meant":true` thì mỗi mục mà danh sách gộp có nhờ nghĩa, không nhờ kết

@@ -573,6 +573,8 @@ Environment=LAMP_MEMORY_OVERALL_SPAN=on
 # HITS_MEANING, TOLD_MEANING (#9388, docs/switches.md): act with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
 # (#9933) and a same-build lamp-memory.
 Environment=LAMP_MEMORY_HITS_MEANING=on
+# LAMP_MEMORY_HITS_MEANING_SENTENCE: its row in docs/switches.md.
+Environment=LAMP_MEMORY_HITS_MEANING_SENTENCE=on
 Environment=LAMP_MEMORY_TOLD_MEANING=on
 # LAMP_MEMORY_TOLD_MEANING_FILL: its row in docs/switches.md.
 Environment=LAMP_MEMORY_TOLD_MEANING_FILL=on

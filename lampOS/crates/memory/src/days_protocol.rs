@@ -106,6 +106,13 @@ enum Extra {
         /// waited on (`Wider::meaning_within`). Absent, waited on whole.
         #[serde(default)]
         meaning_within_ms: Option<u64>,
+        /// With `fused`, the voice's `LAMP_MEMORY_HITS_MEANING_SENTENCE`:
+        /// the meaning search's question in place of `query` (the words
+        /// heard, where `query` holds only the words that name something;
+        /// `Wider::meaning_query`). Keywords and names still read `query`.
+        /// Absent or blank, `query` as before.
+        #[serde(default)]
+        meaning_query: Option<String>,
         /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
@@ -1119,6 +1126,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             fused,
             meaning_within_ms,
+            meaning_query,
             alias,
             meant,
             also,
@@ -1144,6 +1152,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 fused,
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
+                meaning_query: meaning_query.as_deref(),
                 alias,
             };
             let also = also_words(also);
@@ -1306,6 +1315,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 day_lines,
                 fused: false,
                 meaning_within: None,
+                meaning_query: None,
                 alias,
             };
             let (entries, more) = store.recall_wider_more(
