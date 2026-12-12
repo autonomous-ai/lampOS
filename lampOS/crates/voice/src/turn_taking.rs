@@ -206,6 +206,31 @@ pub fn cut_in_stale_onset() -> bool {
         == Some("on")
 }
 
+/// Where the image says which board it is (`scripts/imager`'s
+/// `apply-overrides.py`, as lamp-update reads it: `update::image::PROFILE`).
+pub const HARDWARE_PROFILE: &str = "/etc/autonomous/hardware-profile";
+
+/// The HAT v2 board's profile, with the ReSpeaker Lite.
+pub const RESPEAKER_PROFILE: &str = "pro-respeaker-lite";
+
+/// Whether stale onsets count ([`CUT_IN_STALE_ONSET_ENVIRONMENT`]), by the
+/// switch (`switched`) and the board (`profile`, [`HARDWARE_PROFILE`]'s
+/// text): never on the ReSpeaker's board (#9865, the PM's decision of 12 Dec):
+/// there the lamp heard its own voice as a person starting and stopped inside
+/// its own answers, on lamp-c08a 5 times in a run and on lamp-9e5f at least 12
+/// in 4 answers, and none with it off, a person's cut-in still working. Set by
+/// the board, so a lamp of another board keeps it as before.
+pub fn stale_onset_counts(switched: bool, profile: Option<&str>) -> bool {
+    switched && profile.map(str::trim) != Some(RESPEAKER_PROFILE)
+}
+
+/// [`HARDWARE_PROFILE`]'s text, read once: none when it can't be read.
+pub fn hardware_profile() -> Option<&'static str> {
+    static READ: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    READ.get_or_init(|| std::fs::read_to_string(HARDWARE_PROFILE).ok())
+        .as_deref()
+}
+
 /// What one yield's evidence window held, with [`PlaybackMask::count_real_cut_ins`].
 /// The window is bounded: the consecutive `Over` blocks that made the yield
 /// (its onset run, 7 or 10 blocks) and every block heard while the yield is
@@ -1631,6 +1656,24 @@ fn invalid(message: &'static str) -> io::Error {
 
 #[cfg(test)]
 mod tests {
+    /// #9865: stale onsets count with the switch on, but never on the
+    /// ReSpeaker's board, whatever space the profile file carries; another
+    /// board, or none known, keeps the switch.
+    #[test]
+    fn stale_onsets_never_count_on_the_respeakers_board() {
+        assert!(super::stale_onset_counts(true, None));
+        assert!(super::stale_onset_counts(true, Some("pro")));
+        assert!(super::stale_onset_counts(true, Some("pro-xvf3800\n")));
+        assert!(super::stale_onset_counts(true, Some("standard")));
+        assert!(!super::stale_onset_counts(true, Some("pro-respeaker-lite")));
+        assert!(!super::stale_onset_counts(
+            true,
+            Some("pro-respeaker-lite\n")
+        ));
+        assert!(!super::stale_onset_counts(false, Some("pro")));
+        assert!(!super::stale_onset_counts(false, None));
+    }
+
     use super::*;
     use crate::stop_words::Listen;
     /// A tie is not the lamp's own voice, and `Clear` is a person

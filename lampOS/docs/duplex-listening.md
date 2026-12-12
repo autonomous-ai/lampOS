@@ -581,6 +581,19 @@ person's words with the switch and not without it. Nothing changes at a
 reply's start or after a resume, nor for `Over` before the lamp's own sound
 is matched (`MATCHED_BLOCKS`), which reaches the yield as `Under`.
 
+**Never on the HAT v2 board with the ReSpeaker Lite** (#9865, decided 12 Dec):
+where `/etc/autonomous/hardware-profile` says `pro-respeaker-lite`, stale
+onsets don't count, whatever the switch says
+(`turn_taking::stale_onset_counts`; the journal says so once at start: "stale
+onsets don't count on this board"). There the lamp heard its own voice as a
+person starting and stopped inside its own answers: on lamp-c08a the 740 ms
+pauses went from 5 to 0 with it off, and on lamp-9e5f the stops from at least
+12 in 4 answers to 0 in 7, a person's cut-in still working on both. The board
+decides it, not a setting, so a lamp of any other board keeps it as before.
+The root (whether the voice reads the ReSpeaker's processed channel, and
+whether the lamp's sound goes out through the ReSpeaker, its echo canceller's
+reference) is still open on #9865.
+
 **With the switch, too, a reply going on after a pause in which its sound
 fell still (`Still`, the render quiet 30 blocks) has begun again for the
 onset**, as one going on after a resume has: 10 in a row
