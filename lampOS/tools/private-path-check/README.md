@@ -26,6 +26,12 @@ pull request it also fails when the list gains an entry, or an entry changes
 kind other than to `moved`: the list may only shrink. It prints the goal's
 number, `moved / (move + moved)`, with the keep count beside it.
 
+One exception, the PM's alone: a new `keep` or `own` entry passes when its
+reason cites `ruled c<comment id>` and `rulings.tsv` lists that comment for
+that path and that kind. A row goes onto `rulings.tsv` only with the PM's
+ruling, read in the pull request that adds it (#10303, the PM's
+c7648232790).
+
 Limits: a path built at run time from parts (`format!`) isn't seen, and a
 reader that uses another crate's constant isn't counted as a reader; the
 first list (12 Dec) was sorted by hand from which programs name each path.
