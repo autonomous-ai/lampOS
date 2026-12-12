@@ -380,6 +380,10 @@ pub struct Days {
     /// [`CORRECTION_PULL_SWITCH`]: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
+    /// `LAMP_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
+    /// [`crate::summaries::ABOUT_ME_MORE_LINES`]. Off unless
+    /// [`Self::enable_about_me_more`].
+    pub(crate) about_me_more: bool,
     /// Each forget about a thing of a person's service records
     /// ([`crate::service_records`]): whose, its subjects and when, so a
     /// record asked before it that matches it is refused. Never on disk,
@@ -512,6 +516,7 @@ impl Days {
             unsent: None,
             rank_match_first: false,
             fused_interleave: false,
+            about_me_more: false,
             epoch: String::new(),
             taste_rules: false,
             recall_fused: false,
@@ -685,6 +690,12 @@ impl Days {
     /// same limit and bytes, cut from the tail.
     pub fn enable_correction_pull(&mut self) {
         self.correction_pull = true;
+    }
+
+    /// Switches `LAMP_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
+    /// up to [`crate::summaries::ABOUT_ME_MORE_LINES`].
+    pub fn enable_about_me_more(&mut self) {
+        self.about_me_more = true;
     }
 
     /// The kind a rule-kept observation carries (`preference` or
