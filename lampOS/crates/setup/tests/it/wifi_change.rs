@@ -920,9 +920,10 @@ fn the_helpers_units_are_its_own_one_change_at_a_time() {
     for line in [
         "NoNewPrivileges=yes\n",
         "ProtectSystem=strict\n",
-        "ReadWritePaths=/etc /run /tmp\n",
+        // lamp-setup asks wpa_supplicant from its own folder in /run, never the shared /tmp (#10396).
+        "ReadWritePaths=/etc /run\n",
         "ProtectHome=yes\n",
-        "PrivateTmp=no\n",
+        "PrivateTmp=yes\n",
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n",
     ] {
         assert!(unit.contains(line), "{line}");
