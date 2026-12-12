@@ -20,6 +20,12 @@ The recordings are in `lamp-vision-evals` on the builders' Mac
 | 20,692 | `.../run-20261209-002341/attn-mon-1796750634453/frames25.bin`, 9 Dec's capture at 25 a second | 640 x 480, 4:2:2 | 40 |
 | 3 | one each in `two-person`, `live-fix` and `dryrun` | no frame header: broken frames, which the cut refuses ("not a JPEG") and the eyes decode as before | — |
 
+Two of them were taken at 25 a second, the rate the camera always runs at
+since #10152 (12 Dec): 10 Dec's monitor run, with Light-ASD on (its
+`run.log` start line: "the camera at 25 a second"), 1,613 frames at
+1280 x 960 with `DRI` 80, and 9 Dec's `frames25.bin`, 20,692 at 640 x 480
+with `DRI` 40. The one rate changes no interval.
+
 ## 1280 x 960: the look frames
 
 `cargo run --release -p lamp-eyes --example asd_rows_bench -- looks DIR` on
