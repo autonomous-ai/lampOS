@@ -112,6 +112,7 @@ pub const ANOTHER_BAR: f32 = 0.95;
 /// 100 and 8 Dec's 400 non-call plays, 1.63 h of talk), and Thursday's
 /// misses gain nothing. Fitted on those rows, so the next legs are its
 /// first fresh read.
+/// It is [`Bars::high`] unless `LAMP_NAME_WORDS_BARS` gives an eighth bar.
 pub const HIGH_WORDS_BAR: f32 = 0.99;
 /// [`HIGH_WORDS_BAR`]'s least words in the line's own read, fillers too.
 pub const HIGH_WORDS_LEAST: usize = 3;
@@ -200,6 +201,16 @@ pub struct Bars {
     /// read, or at lower bars, it opens plays of another name after a
     /// greeting (up to 39 more), so neither is offered.
     pub near: Option<f32>,
+    /// [`Path::LineHigh`]'s: a line of [`HIGH_WORDS_LEAST`] words or more,
+    /// not of another name, from this score. The eighth bar: unless given,
+    /// [`HIGH_WORDS_BAR`]; `off` takes the path away.
+    ///
+    /// Why settable (#9697, 12 Dec): on GOAL-RUN 1's yw, 3 calls heard at
+    /// 0.920 to 0.963 were refused on `other` words. On nine talk sets 0.95
+    /// opens no line, as 0.97 does, and brings back two of them (the PM's
+    /// c7643221012, on Quiet's c7643154773). A live off-rhythm open on talk
+    /// sends it back to 0.99: a setting, not a build.
+    pub high: Option<f32>,
 }
 
 impl Bars {
@@ -212,6 +223,7 @@ impl Bars {
         greeting: Some(0.7),
         short: Some(0.8),
         near: None,
+        high: Some(HIGH_WORDS_BAR),
     };
 
     /// The bars unless set: the frozen ones without the second read's two
@@ -228,9 +240,10 @@ impl Bars {
 
     /// The bars from [`BARS_ENVIRONMENT`]'s value: six of them,
     /// `sure,line,vowel,segment,greeting,short`, or seven with `near` last,
-    /// each a score from 0.05 to 1 or `off`. Six leave `near` off, as
-    /// before it was a bar. Unset: [`Self::DEFAULT`]. Anything else is
-    /// refused whole, and the default ones stand.
+    /// or eight with `high` after it, each a score from 0.05 to 1 or `off`.
+    /// Six leave `near` off, as before it was a bar; six or seven leave
+    /// `high` at [`HIGH_WORDS_BAR`]. Unset: [`Self::DEFAULT`]. Anything else
+    /// is refused whole, and the default ones stand.
     pub fn from(value: Option<&str>) -> Result<Self, &'static str> {
         let Some(value) = value else {
             return Ok(Self::DEFAULT);
@@ -247,12 +260,13 @@ impl Bars {
                     .ok_or("a bar is a score from 0.05 to 1, or off"),
             })
             .collect::<Result<_, _>>()?;
-        let (six, near) = match bars[..] {
-            [.., near] if bars.len() == 7 => (&bars[..6], near),
-            _ => (&bars[..], None),
+        let (six, near, high) = match bars.len() {
+            8 => (&bars[..6], bars[6], bars[7]),
+            7 => (&bars[..6], bars[6], Some(HIGH_WORDS_BAR)),
+            _ => (&bars[..], None, Some(HIGH_WORDS_BAR)),
         };
         let [sure, line, vowel, segment, greeting, short] = six[..] else {
-            return Err("not six bars, or seven");
+            return Err("not six bars, seven or eight");
         };
         Ok(Self {
             sure,
@@ -262,6 +276,7 @@ impl Bars {
             greeting,
             short,
             near,
+            high,
         })
     }
 
@@ -278,14 +293,15 @@ impl Bars {
     pub fn told(&self) -> String {
         let told = |bar: Option<f32>| bar.map_or("off".to_owned(), |score| score.to_string());
         format!(
-            "sure={} line={} vowel={} segment={} greeting={} short={} near={}",
+            "sure={} line={} vowel={} segment={} greeting={} short={} near={} high={}",
             told(self.sure),
             told(self.line),
             told(self.vowel),
             told(self.segment),
             told(self.greeting),
             told(self.short),
-            told(self.near)
+            told(self.near),
+            told(self.high)
         )
     }
 }
@@ -618,7 +634,7 @@ pub fn decide(
     }
     // Last, the line's own words again: many of them, high, and not of
     // another name. After the second read, so its "OK Lamp" still refuses.
-    if line.is_some_and(|line| high_words(score, line)) {
+    if line.is_some_and(|line| high_words(score, line, bars)) {
         return Ok(Path::LineHigh);
     }
     Err(Refused::NoPath)
@@ -701,11 +717,11 @@ pub fn decided_by_the_line(
     None
 }
 
-/// Whether `score` and `line` hold [`Path::LineHigh`]: from
-/// [`HIGH_WORDS_BAR`], [`HIGH_WORDS_LEAST`] words or more, and not a
+/// Whether `score` and `line` hold [`Path::LineHigh`]: from [`Bars::high`]
+/// ([`HIGH_WORDS_BAR`] unless set), [`HIGH_WORDS_LEAST`] words or more, and not a
 /// greeting and another name (nor "OK Lamp", ruled before it).
-fn high_words(score: f32, line: &Opening) -> bool {
-    score >= HIGH_WORDS_BAR
+fn high_words(score: f32, line: &Opening, bars: &Bars) -> bool {
+    at(score, bars.high)
         && line.words >= HIGH_WORDS_LEAST
         && !matches!(
             line.class,
@@ -1773,7 +1789,7 @@ mod tests {
         );
         assert_eq!(
             Bars::DEFAULT.told(),
-            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=off"
+            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=off high=0.99"
         );
         let set = Bars::from(Some("0.99, 0.2,0.6,0.4,0.75,0.85")).unwrap();
         assert_eq!(
@@ -1813,7 +1829,8 @@ mod tests {
             "on",
             "0.999",
             "0.999,0.1,0.5,0.3,0.7",
-            "1,1,1,1,1,1,1,1",
+            // Eight is `high` too (#9697, 12 Dec); nine is none.
+            "1,1,1,1,1,1,1,1,1",
         ] {
             assert!(Bars::from(Some(not)).is_err(), "{not:?}");
         }
@@ -2651,7 +2668,7 @@ mod tests {
         assert_eq!(off, Bars::DEFAULT);
         assert_eq!(
             seven.told(),
-            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=0.9"
+            "sure=0.999 line=0.1 vowel=0.5 segment=0.3 greeting=off short=off near=0.9 high=0.99"
         );
         // The bar reads no score under the segment's, so `--steps` is as it was.
         assert_eq!(seven.lowest(), Some(0.1));
@@ -2775,6 +2792,53 @@ mod tests {
             assert_eq!(More::from(off), More::Off, "{off:?}");
         }
         assert_eq!(Path::LineAnother.as_str(), "line_another");
+    }
+
+    /// #9697, 12 Dec (GOAL-RUN 1's yw, plays 159 and 175 at 0.962 and
+    /// 0.963 on `other` lines): `line_high`'s bar is the eighth of
+    /// `LAMP_NAME_WORDS_BARS`. Unless given it is 0.99, as before; given,
+    /// the path calls from it, never under it; `off` takes the path away.
+    /// What it never takes stays untaken at any bar.
+    #[test]
+    fn line_highs_bar_is_the_eighth_and_settable() {
+        let seven = Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap();
+        assert_eq!(seven.high, Some(HIGH_WORDS_BAR));
+        assert_eq!(Bars::DEFAULT.high, Some(HIGH_WORDS_BAR));
+        let low = Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9,0.95")).unwrap();
+        assert_eq!((low.near, low.high), (Some(0.9), Some(0.95)));
+        let off = Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9,off")).unwrap();
+        assert_eq!(off.high, None);
+        assert!(Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9,0.95,0.9")).is_err());
+        assert!(Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9,0.01")).is_err());
+        assert!(low.told().ends_with(" near=0.9 high=0.95"));
+
+        let long = opening("Okay so what time is it now");
+        for (bars, score, ruled) in [
+            (&seven, 0.962, Err(Refused::NoPath)),
+            (&low, 0.962, Ok(Path::LineHigh)),
+            (&low, 0.95, Ok(Path::LineHigh)),
+            (&low, 0.949, Err(Refused::NoPath)),
+            (&off, 0.998, Err(Refused::NoPath)),
+        ] {
+            assert_eq!(
+                decide(score, Some(&long), None, bars),
+                ruled,
+                "{score} {:?}",
+                bars.high
+            );
+        }
+        // Never by it, at any bar: two words, another name, "OK Lamp".
+        for (words, ruled) in [
+            ("Okay then", Err(Refused::NoPath)),
+            ("Hey Sam, what time is it?", Err(Refused::NoPath)),
+            ("OK Lamp, what time is it?", Err(Refused::OkLamp)),
+        ] {
+            assert_eq!(
+                decide(0.97, Some(&opening(words)), None, &low),
+                ruled,
+                "{words}"
+            );
+        }
     }
 
     /// #9697, 11 Dec (DAY yw's plays 14 and 161): a high hearing on a
