@@ -97,8 +97,8 @@ pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
 pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
-/// Settle (#9682; in no product unit until Reviewer-three's two post-merge
-/// P2s on #9772 are fixed): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
+/// Settle (#9682, on in the product since #10078 fixed Reviewer-three's two
+/// post-merge P2s on #9772): `on` only, and only with [`ENVIRONMENT`] on. A day's prepare also gives the person's older facts, profile lines
 /// and kept things like its records (`similar`), in the same call, and
 /// each new fact or profile line says how it settles against them: add,
 /// update (the old one superseded), retire (superseded, nothing new) or

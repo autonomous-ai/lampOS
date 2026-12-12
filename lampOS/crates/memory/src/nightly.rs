@@ -1421,24 +1421,29 @@ fn write(
             [person.as_str()],
             |r| r.get(0),
         )?;
-        let old: u64 = match item.supersedes {
-            Some(old) => tx.query_row(
-                "SELECT length(CAST(text AS BLOB)) FROM entries WHERE person=? AND id=?",
-                params![person.as_str(), old],
-                |r| r.get(0),
-            )?,
-            None => 0,
+        // Only a current profile line's place is changed: settle's update
+        // of a kept thing (#9682) is a new line, counted and capped as an
+        // add, and the kept text is no part of the profile's bytes.
+        let old: Option<u64> = match item.supersedes {
+            Some(old) => tx
+                .query_row(
+                    "SELECT length(CAST(e.text AS BLOB)) FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND n.kind='profile' AND e.active=1 AND e.id=?2",
+                    params![person.as_str(), old],
+                    |r| r.get(0),
+                )
+                .optional()?,
+            None => None,
         };
-        let within = if item.supersedes.is_some() {
+        let within = if old.is_some() {
             changes > 0
         } else {
             adds > 0 && lines < PROFILE_LINES as u64
         };
-        if !within || bytes - old + item.text.len() as u64 > PROFILE_BYTES as u64 {
+        if !within || bytes - old.unwrap_or(0) + item.text.len() as u64 > PROFILE_BYTES as u64 {
             return Ok(Err("profile_cap"));
         }
         tx.execute(
-            if item.supersedes.is_some() {
+            if old.is_some() {
                 "UPDATE nightly_nights SET changed=changed+1 WHERE person=? AND day=?"
             } else {
                 "UPDATE nightly_nights SET added=added+1 WHERE person=? AND day=?"
@@ -2968,6 +2973,108 @@ mod tests {
         assert!(bytes <= SETTLE_BYTES, "{bytes}");
         assert_eq!(input["input"]["records"].as_array().unwrap().len(), 1);
         assert!(input["input"].to_string().len() <= MAX_INPUT_BYTES);
+    }
+
+    /// `n` current profile lines of Mai's, `text` each, written straight
+    /// to the store.
+    fn profile(s: &mut Scratch, n: u64, text: &str) {
+        let day = Day::at(NOW - 3 * DAY_MS, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        for k in 0..n {
+            s.1.db
+                .execute(
+                    "INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,category,used_unix_ms,active) VALUES(?1,?2,'observation',?3,?4,'','',?5,'profile',?3,1)",
+                    params![MAI, 2_000_000 + k, NOW - 3 * DAY_MS, day, text],
+                )
+                .unwrap();
+            let rid = s.1.db.last_insert_rowid();
+            s.1.db
+                .execute(
+                    "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) VALUES(?1,?2,'profile',?3,NULL,'{}')",
+                    params![rid, MAI, day],
+                )
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn settle_update_of_a_kept_thing_into_the_profile_is_a_capped_add() {
+        let lines = |s: &Scratch| profile_lines(&s.1.db, &Person::new(MAI).unwrap()).unwrap();
+        let update = |s: &mut Scratch, old: u64, said: u64| {
+            let input = settle_prepare(s, NOW - DAY_MS, NOW, true);
+            settle_apply(
+                s,
+                &input,
+                json!({"profile":[{"kind":"work","text":"Apprentice: Minh.","cites":[said],
+                    "settle":"update","supersedes":old}]}),
+                true,
+                NOW + 10,
+            )
+        };
+        // Four short lines, under the kept text's bytes: an add, not a
+        // change of a line, so nothing is taken off the profile's bytes
+        // (Reviewer-three's P2 on #9772: an unsigned underflow).
+        let mut s = Scratch::new("settle-profile-add");
+        let (old, said) = apprentices(&mut s);
+        profile(&mut s, 4, "Ok.");
+        let got = update(&mut s, old, said);
+        assert_eq!(got["accepted"]["profile"], 1, "{got}");
+        assert_eq!(lines(&s), 5);
+        assert_eq!(s.active(old), Some(false), "the kept thing is superseded");
+        // A full profile takes no new line, a kept thing's update too.
+        let mut s = Scratch::new("settle-profile-full");
+        let (old, said) = apprentices(&mut s);
+        profile(&mut s, PROFILE_LINES as u64, "Ok.");
+        let got = update(&mut s, old, said);
+        assert_eq!(got["reasons"], json!({"profile_cap":1}), "{got}");
+        assert_eq!(lines(&s), PROFILE_LINES as u64);
+        assert_eq!(s.active(old), Some(true));
+    }
+
+    #[test]
+    fn settle_retired_fact_goes_with_a_forget_about_its_words_after_its_lines_expire() {
+        let mut s = Scratch::new("settle-retire-forget");
+        let ids = day(&mut s, NOW - 2 * DAY_MS);
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().unwrap();
+        let quit = s.say(NOW - DAY_MS + 1, "I quit the city library job.", "Okay.");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"Quit the city library job.","cites":[quit],
+                "settle":"retire","supersedes":fact}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"]["retire"], 1, "{got}");
+        // Past the exchanges' 30 days: the lines are gone, the retired
+        // fact is history.
+        let later = NOW + 45 * DAY_MS;
+        s.ask(json!({"op":"status","person":MAI}), later);
+        assert_eq!(s.active(ids[0]), None);
+        assert_eq!(s.active(quit), None);
+        assert_eq!(s.active(fact), Some(false));
+        // Another person's forget about the same words never reaches it.
+        let binh = s.ask(
+            json!({"op":"exchanges_forget","person":BINH,"about":[["library"]]}),
+            later,
+        );
+        assert_eq!(binh["removed"], 0, "{binh}");
+        assert_eq!(s.active(fact), Some(false));
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            later,
+        );
+        assert_eq!(got["removed"], 1, "{got}");
+        assert_eq!(s.active(fact), None, "the retired fact is forgotten");
     }
 
     #[test]
