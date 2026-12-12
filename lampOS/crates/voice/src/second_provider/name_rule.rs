@@ -1342,6 +1342,13 @@ impl Ruled {
             })
     }
 
+    /// Whether `request`'s line, begun at `began_us`, has a late hearing
+    /// that is a call by what is in hand, changing nothing
+    /// ([`Self::late_call_in_hand`]).
+    pub fn late_calls_now(&self, request: u64, began_us: u64, bars: &Bars) -> bool {
+        self.late_call_in_hand(request, began_us, bars).is_some()
+    }
+
     /// A late call in hand on `request`'s line, begun at `began_us`, while
     /// other late reads are still out: its path and how many reads it ends
     /// the wait for. None with no call in hand or no read out. Said in the

@@ -171,15 +171,19 @@ unanswered at N ms`, hoặc `late past 3000 ms, then ended unanswered at N ms,
 measured only` nếu nó đã trễ; như vậy mọi lần đọc đã gửi đều ghi đúng một dòng.
 
 Một dòng mà chữ trả về rỗng và bộ điều phối không gọi cũng được luật chữ quyết
-(`Ruler::calls_a_line_of_no_words`): khi lần đọc thứ hai đã về hoặc hết thời gian
-chờ, dòng đó là lời gọi chỉ theo đường chắc chắn hoặc theo lần đọc ấy (không
+(`Ruler::calls_a_line_of_no_words`): sau khi `settle` đã chờ như với mọi dòng,
+dòng đó được quyết như `Ruler::rule` quyết mọi dòng: phần đầu của nó, với
+`LAMP_NAME_WORDS_MORE` theo giá trị đã đặt, và khi `LAMP_NAME_WORDS_LATE=on`
+thì cả một lần nghe muộn đã là lời gọi theo những gì đang có. Vì vậy chỉ đường
+chắc chắn và các lần đọc thứ hai mới có thể làm nó thành lời gọi (không
 bao giờ theo chữ của chính nó, vì nó không có chữ), và khi đó được hỏi như tên
 gọi, như lời gọi của bộ điều phối; nếu không, nó vẫn là một âm thanh như trước.
 Không áp dụng cho dòng bắt đầu khi đèn đang nói hoặc trong đuôi tiếng vọng của
 nó, cũng như dòng có thể được nói tiếp theo một tên gọi ngay trước. Lý do: trong
 lượt DAY trên lamp-dbda (11/12, lượt phát 267, #9697), một lời gọi nghe được ở
 0.997 có chữ trả về rỗng và không bao giờ được quyết. Một dòng như vậy, với lần
-nghe từ ngưỡng `segment`, giờ chờ lần đọc của nó (tối đa 3 giây) trước khi được
+nghe từ ngưỡng `segment`, giờ chờ lần đọc của nó (tối đa 3 giây; khi `LAMP_NAME_WORDS_LATE=on` thì chờ
+cả các lần đọc của những lần nghe muộn, như mọi dòng) trước khi được
 bỏ qua như một âm thanh.
 
 `LAMP_NAME_WORDS_BARS` đặt sáu ngưỡng `sure,line,vowel,segment,greeting,short`,
