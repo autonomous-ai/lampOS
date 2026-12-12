@@ -237,14 +237,26 @@ impl Shadow {
         for (at, hit) in search.iter().enumerate() {
             match hit {
                 Some((confidence, start)) => told.push_str(&format!(
-                    "; search {}: best {confidence:.2} at {start:.2} s",
-                    at + 1
+                    "; search {}: best {} at {} s",
+                    at + 1,
+                    search_decimal(*confidence),
+                    search_decimal(*start)
                 )),
                 None => told.push_str(&format!("; search {}: no hit", at + 1)),
             }
         }
         told
     }
+}
+
+/// Keep the parsed value across the journal boundary. Integer hits still
+/// need a decimal point for the holder's numeric-only summary filter.
+fn search_decimal(value: f64) -> String {
+    let mut decimal = value.to_string();
+    if !decimal.contains('.') {
+        decimal.push_str(".0");
+    }
+    decimal
 }
 
 /// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
@@ -1912,6 +1924,31 @@ mod tests {
             Shadow::default().told(2),
             "words 0, under 0.65: 0; search 1: no hit; search 2: no hit"
         );
+    }
+
+    #[test]
+    fn search_cutoffs_and_start_windows_survive_the_journal() {
+        // The holder reads decimal fields, including a fractional digit for
+        // whole numbers. Each reported value must survive the trip unchanged.
+        for (confidence, start) in [
+            ("0.499", "2.8001"),
+            ("0.699", "2.8"),
+            ("0.899", "2.7999"),
+            ("0.5", "0.0"),
+            ("0.7", "1.0"),
+            ("0.9", "0.0000001"),
+            ("1.0", "2.800000000000001"),
+        ] {
+            let message = format!(
+                r#"{{"is_final":true,"channel":{{"search":[{{"hits":[{{"confidence":{confidence},"start":{start}}}]}}]}}}}"#
+            );
+            let mut shadow = Shadow::default();
+            shadow.take(&message, 1);
+            assert_eq!(
+                shadow.told(1),
+                format!("words 0, under 0.65: 0; search 1: best {confidence} at {start} s")
+            );
+        }
     }
 
     /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
