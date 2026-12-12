@@ -118,6 +118,13 @@ pub fn keep(state: &Path, which: &str, names: &BTreeSet<String>) -> io::Result<(
 /// copied once into the folder only root writes, for each one not there yet; the old file is then never read.
 /// What it did, for the journal.
 pub fn move_once(state: &Path) -> io::Result<String> {
+    // The folder first, whatever the old files hold: the manage helper can't make it later (`/var/lib` is read-only
+    // to it under `ProtectSystem=strict`), so an old file refused below must not leave the yes with nowhere to be
+    // kept (Reviewer 1's P3 on #10354).
+    let folder = folder_beside(state);
+    if !folder_ok(&folder)? {
+        fs::DirBuilder::new().mode(0o755).create(&folder)?;
+    }
     let mut said = Vec::new();
     for which in [crate::CAMERA_FILE, crate::SEEN_MORE_FILE] {
         if folder_ok(&folder_beside(state))? && fs::symlink_metadata(file(state, which)).is_ok() {
@@ -231,6 +238,10 @@ mod tests {
         assert!(move_once(&state).is_err());
         assert!(began.elapsed() < std::time::Duration::from_secs(1));
         assert!(!file(&state, crate::CAMERA_FILE).exists());
+        // The folder is made all the same, so the helper can keep a new yes there.
+        assert!(folder_ok(&folder_beside(&state)).unwrap());
+        keep(&state, crate::CAMERA_FILE, &names(&["eyes"])).unwrap();
+        fs::remove_file(file(&state, crate::CAMERA_FILE)).unwrap();
         fs::remove_file(&old).unwrap();
         fs::write(&old, "a\n".repeat((MOST_BYTES as usize) / 2 + 1)).unwrap();
         assert!(move_once(&state).is_err());

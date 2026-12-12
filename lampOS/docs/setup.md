@@ -126,6 +126,7 @@ people file (`/var/lib/lampos-eyes/eval-people.json`, with
 it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/lampos-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/lampos-skills-state` (daily routine claims included),
+the owner's yeses to a skill's camera and seen_more `/var/lib/lampos-skills-consent`,
 the pushed skills and the owner's yes to them `/var/lib/lampOS/skills-dev`, the
 lasting light and volume limits `/var/lib/lampos-output-caps`, schedule `/var/lib/lampos-schedule/store`, voice sessions
 `/var/lib/lampOS/voice/sessions`, reminder delivery
@@ -1630,7 +1631,8 @@ the backend's link, the answer on reports and the own keys: those are best effor
 reset plan (`reset-plan-product.json`) also wipes the person's stores
 (memory, faces, a labelled session's face reads (`seems.log`) and the glance log (`glance.log`), tasks and Harness's sign-in, schedule, the Policy's and
 `lamp-cloud`'s folders, the voice's sessions). It also empties
-`/var/lib/lampos-skills-state` (including daily routine claims) and
+`/var/lib/lampos-skills-state` (including daily routine claims), the owner's
+yeses to skills' camera and seen_more (`/var/lib/lampos-skills-consent`) and
 `/var/lib/lampos-output-caps` (durable light and volume restrictions), even
 when those features are switched off. These stores belong to the previous
 owner; the private service directories remain for the next start. The zone
