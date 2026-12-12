@@ -422,6 +422,9 @@ Environment=LAMP_SKILL_SECRETS=on
 Environment=LAMP_TASK_NET=on
 # On OpenClaw too (#7742): a make may write its own code granted net; passed to the provider and second routes.
 Environment=LAMP_TASK_NET_GATEWAY=on
+# A spoken watch's $ mark more than 10x off the price its line's search found is read at its other scale
+# ("two twenty" near $184 is $220), never one whose unit word is left in the line heard (#10046, docs/switches.md).
+Environment=LAMP_WATCH_MARK_SCALE=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in lamp-skills and lamp-skills-manage@.

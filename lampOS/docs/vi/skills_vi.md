@@ -4328,6 +4328,61 @@ cả hai người viết.
   mục `made.json`; dòng do mô hình viết bị bỏ, như `made_by`, dù bật hay
   tắt. Tắt: mọi lần tạo giữ nguyên từng byte như trước. Kiểm thử: như bản
   tiếng Anh.
+- **Mốc của một watch lệch xa giá hiện tại được đọc ở thang hợp lý
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, tắt nếu không đặt, bật trong
+  unit sản phẩm).** "Tell me if Bitcoin Cash goes over two twenty" bị tạo
+  thành watch ở mốc $2.20 khi đồng coin quanh $184 (Hermes và Kai, f18,
+  10/12): mô hình giọng nói viết cách nói tắt thành đô la và xu. Bỏ sót một
+  lần đọc thì an toàn, đọc sai thì không, nên mọi trường hợp nghi ngờ đều giữ
+  mốc như mô hình viết. Khi bật, một `make_skill` nói ra được đọc lại, trước
+  khi lần tạo hay hàng đợi đọc nó, chỉ khi tất cả các điều sau đều đúng:
+  - `request` chứa đúng một mốc `$`, và từ ngay trước nó là một ngưỡng
+    (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
+    below, hoặc "than" sau more, higher, greater, above, less,
+    lower, cheaper hay below); không bao giờ là mức thay đổi ("drops by
+    $2.50", "rises $2.50", hoặc có "in", "per", "within" hay "a" trong 2 từ
+    sau mốc: "$2.50 in a day"), mốc vượt theo chiều nào cũng được ("hits",
+    "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
+    hay một khoản tiền ("pay $2.20 rent");
+  - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
+    ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
+    ("Bitcoin Cash"), và giá là số
+    `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
+    đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
+    nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
+    184). Lần tìm là của cùng request
+    (`second_provider::worker::Early::answered`): lần tìm bắt đầu từ lời
+    nghe được khi đã có kết quả, hoặc khi chính `web_search` của mô hình đã
+    lấy nó hay tự tìm câu hỏi riêng, một bản sao chỉ đọc của kết quả đó
+    (`Early::keep`, Kai f18, chỉ giữ khi công tắc bật); không tìm kiếm mới,
+    lần tạo không bao giờ chờ;
+  - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
+    ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
+    không có phân số ("half", "quarter", "third(s)", "fifth(s)": "two and a
+    half" là $2.50), không có số có một hoặc ba chữ số sau dấu chấm hay dấu
+    phẩy ("2.2": "two point two" bị mất chữ "point"), và không có các chữ số của mốc
+    viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
+  - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
+    cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
+    không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
+    trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
+    $220" khi giá đang $25 thì giữ nguyên);
+  - lời nghe được có `$` hoặc số có đúng hai chữ số sau dấu chấm hay dấu
+    phẩy ("2.20", "2,20") chỉ được đọc lại khi mốc, như đã viết, làm watch báo ngay:
+    chuyển giọng nói thành chữ viết "two twenty" thành "$2.20" (Nova và
+    Finn f18, 10 và 11/12: câu tìm sớm từ lời nghe được dài 53 ký tự, đúng
+    với "$2.20", còn "two twenty" là 58), nên nó không còn cho biết người
+    nói đã nói đơn vị. "Under $1.50" nghe thành "$1.50" khi giá $300 thì giữ.
+
+  Khi đó request được thay bằng cách đọc kia. Mỗi lần tạo bằng lời nói khi công tắc bật
+  đều ghi journal "a watch mark far off the live price is read at its
+  plausible scale" hoặc "the make's request is left as asked: <lý do>", lý
+  do là một cụm cố định cho mỗi lối ra (`Err` của
+  `watch_mark::request_at_scale`), không bao giờ có lời của dòng nghe được
+  hay của request. Tắt: request như mô hình viết.
+  Kiểm thử: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (qua `run_call`, bật và tắt, có `web_search` trước lần tạo, theo lời nghe
+  được hoặc câu hỏi riêng của mô hình).
 - **Một `say` là dấu của chính lần tạo không bao giờ được giữ (lamp-9adf,
   18/11: `zorbo-coin-price`, đọc to "internet: current price of Zorbo
   coin").** Một `say` có lời bắt đầu, không phân biệt hoa thường sau khi bỏ

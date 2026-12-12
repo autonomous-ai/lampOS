@@ -8264,6 +8264,60 @@ the same code for both writers.
   `made_with_is_the_lamps_line_for_each_engine_and_the_models_is_dropped`,
   and lamp-skills' `a_guarded_nudge_made_by_the_agent_passes_both_caps_with_its_maker`
   (the real checker and the manage helper).
+- **A watch's mark far off the live price is read at its plausible scale
+  (#10046, gap U3; `LAMP_WATCH_MARK_SCALE`, off unless set, on in the
+  product unit).** "Tell me if Bitcoin Cash goes over two twenty" was made a
+  watch on $2.20 with the coin near $184 (Hermes and Kai, f18, 10 Dec): the
+  voice model wrote the spoken shorthand as dollars and cents. A missed
+  reading is safe and a wrong one is not, so every doubt leaves the mark as
+  the model wrote it. With the switch on, a spoken `make_skill` is read,
+  before any make or queue reads it, only when all of these hold:
+  - its `request` carries exactly one `$` mark, and the word just before it
+    is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
+    exceed(s), under, below, or "than" after more, higher,
+    greater, above, less, lower, cheaper or below); never a change ("drops
+    by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
+    words after the mark: "$2.50 in a day"), a mark crossed either way
+    ("hits", "reaches": every reading has a direction for the check below)
+    or a sum ("pay $2.20 rent");
+  - the words before the threshold name an asset, at most its 3 nearest
+    words read back up to "if", "when", "me", "and", "of" and the like
+    ("Bitcoin Cash"), and the
+    price is the middle `$` figure of only the search results whose title
+    names every word of it (`watch_mark::price_in`), never one in thousands
+    to trillions ("$3.5T", "$3.6B.", "$45.6M,", "$12k" or the word; "$184
+    by" is 184). The search is one of the same request
+    (`second_provider::worker::Early::answered`): the one begun from the
+    line's words once it has come, or, when the model's own `web_search`
+    took it or searched its own query, a read-only copy of that answer
+    (`Early::keep`, Kai f18, kept only with the switch on); no new search,
+    and the make never waits;
+  - the line heard is English words with no unit: no letter outside ASCII,
+    no "dollar", "cent", "point", "hundred" and the like, no fraction
+    ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
+    no number with one digit or three after its point or comma ("2.2":
+    "two point two" with its "point" dropped), and not the mark's digits
+    run together ("over 220": speech to text already chose the scale);
+  - the mark is more than 10 times off that price either way
+    (`watch_mark::FAR`), its other reading ("$2.20" as 220, a 3 or 4 digit
+    "$220" as 2.20; never one ending in 00, such as "$2200", nor any other
+    shape) is within it, and that reading would not tell at once
+    (a "below $220" watch with the price at $25 is left);
+  - a line with a `$` or a number with exactly two digits after its point
+    or comma ("2.20", "2,20") only when the mark, as written, would tell at once: speech to
+    text writes a spoken "two twenty" as "$2.20" (Nova and Finn f18, 10 and
+    11 Dec: the early search's query of the line was 53 characters, the
+    line with "$2.20", where "two twenty" is 58), so it no longer says the
+    person said a unit. "Under $1.50" heard as "$1.50" at $300 is left.
+
+  Then the request is told that reading. Every spoken make with the switch on
+  journals either "a watch mark far off the live price is read at its
+  plausible scale" or "the make's request is left as asked: <reason>", the
+  reason one fixed phrase per exit (`watch_mark::request_at_scale`'s `Err`),
+  never the line's or the request's words. Off: the request as the model wrote
+  it. Tests: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
+  (through `run_call`, switch on and off, a `web_search` before the make, as
+  heard or of the model's own query).
 - **A say of the make's own marker is never kept (lamp-9adf, 18 Nov:
   `zorbo-coin-price`, a say of "internet: current price of Zorbo coin"
   read aloud).** A `say` whose text begins, in any case after trimming,

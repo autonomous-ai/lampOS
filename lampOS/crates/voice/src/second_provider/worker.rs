@@ -2134,6 +2134,9 @@ pub(crate) fn with_look(tools: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool>
 #[derive(Default)]
 pub(crate) struct Early {
     begun: Mutex<Option<EarlySearch>>,
+    /// The last `web_search` answer of a request, a read-only copy for
+    /// [`Self::answered`] once a search took the one begun.
+    kept: Mutex<Option<(u64, serde_json::Value)>>,
 }
 
 /// One search begun early: its request, its query, when, and its answer to
@@ -2182,6 +2185,35 @@ impl Early {
                 None
             }
         }
+    }
+
+    /// Keep a copy of `request`'s `web_search` answer `told` for
+    /// [`Self::answered`], in place of any earlier one.
+    pub(crate) fn keep(&self, request: u64, told: &serde_json::Value) {
+        if let Ok(mut kept) = self.kept.lock() {
+            *kept = Some((request, told.clone()));
+        }
+    }
+
+    /// A search's answer for `request`, never waited for or taken
+    /// (`LAMP_WATCH_MARK_SCALE`, [`crate::watch_mark`]): the one begun from
+    /// its words once it has come, else its last `web_search` answer
+    /// ([`Self::keep`]).
+    pub(crate) fn answered(&self, request: u64) -> Option<serde_json::Value> {
+        let begun = self
+            .begun
+            .lock()
+            .ok()
+            .and_then(|begun| match begun.as_ref() {
+                Some((of, _, _, answer)) if *of == request => answer.peek().cloned(),
+                _ => None,
+            });
+        begun.or_else(|| {
+            let kept = self.kept.lock().ok()?;
+            kept.as_ref()
+                .filter(|(of, _)| *of == request)
+                .map(|(_, told)| told.clone())
+        })
     }
 }
 
@@ -7728,6 +7760,35 @@ pub(crate) fn skill_call(settings: crate::tools::Settings) -> crate::second_prov
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The arguments of the last `make_skill` [`run_call`] went on with on
+    /// this test's thread, after `LAMP_WATCH_MARK_SCALE`'s read.
+    pub(crate) static MAKE_ASKED_HERE: std::cell::RefCell<Option<serde_json::Value>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The line heard for [`heard_for_mark`] on this test's thread, never
+    /// the shared thread other tests write to.
+    pub(crate) static HEARD_FOR_MARK_HERE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The words of `request`'s own line, which `LAMP_WATCH_MARK_SCALE` reads
+/// a mark's unit in.
+fn heard_for_mark(request: u64) -> Option<String> {
+    #[cfg(test)]
+    if let Some(heard) = HEARD_FOR_MARK_HERE.with(|heard| heard.borrow().clone()) {
+        return Some(heard);
+    }
+    crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.heard_in_own_line(request))
+}
+
 /// One call of the model's, as all spoken runners run it.
 async fn run_call(
     settings: crate::tools::Settings,
@@ -7761,8 +7822,10 @@ async fn run_call(
     if let Some(search) = search.filter(|search| search.answers(&call.name)) {
         // The request's first search takes the one begun from its
         // words, if any (#1712).
-        if call.name == crate::second_provider::net::search::NAME
-            && let Some(taken) = early.and_then(|early| {
+        let searched = call.name == crate::second_provider::net::search::NAME;
+        let mut told = None;
+        if searched
+            && let Some(taken) = early.as_ref().and_then(|early| {
                 early.take(request, call.args["query"].as_str().unwrap_or_default())
             })
         {
@@ -7772,16 +7835,59 @@ async fn run_call(
                         "lamp-voice second: request {request} web_search answered by the search begun {} ms before the call",
                         begun.elapsed().as_millis()
                     );
-                    return ToolAnswer::plain(answer.await);
+                    told = Some(answer.await);
                 }
                 Err(added) => eprintln!(
                     "lamp-voice second: request {request} web_search asks {added} words the search begun from its words did not: searched as asked"
                 ),
             }
         }
-        return ToolAnswer::plain(search.answer(&call.name, &call.args).await);
+        let told = match told {
+            Some(told) => told,
+            None => search.answer(&call.name, &call.args).await,
+        };
+        // A make later in the turn reads the price it found
+        // (`LAMP_WATCH_MARK_SCALE`, #10046: Kai f18 searched first).
+        if searched
+            && crate::watch_mark::on()
+            && let Some(early) = early.as_ref()
+        {
+            early.keep(request, &told);
+        }
+        return ToolAnswer::plain(told);
     }
     let made = call.name == crate::made_skill::MAKE;
+    let mut call = call;
+    // A spoken watch's `$` mark far off the price the line's early search
+    // already found is told at its plausible scale ("two twenty" near $184
+    // is $220), before any make or queue reads it (`LAMP_WATCH_MARK_SCALE`,
+    // #10046). Every spoken make journals which way it went, by its reason
+    // alone.
+    if made && heard && crate::watch_mark::on() {
+        match crate::watch_mark::request_at_scale(
+            true,
+            call.args["request"].as_str().unwrap_or_default(),
+            heard_for_mark(request).as_deref(),
+            early
+                .as_ref()
+                .and_then(|early| early.answered(request))
+                .as_ref(),
+        ) {
+            Ok(scaled) => {
+                eprintln!(
+                    "lamp-voice second: request {request}: a watch mark far off the live price is read at its plausible scale (LAMP_WATCH_MARK_SCALE)"
+                );
+                call.args["request"] = serde_json::Value::String(scaled);
+            }
+            Err(why) => eprintln!(
+                "lamp-voice second: request {request}: the make's request is left as asked: {why} (LAMP_WATCH_MARK_SCALE)"
+            ),
+        }
+    }
+    #[cfg(test)]
+    if made {
+        MAKE_ASKED_HERE.with(|asked| *asked.borrow_mut() = Some(call.args.clone()));
+    }
     // `LAMP_MAKE_QUEUE` (#7679): a new make while another is made waits its
     // turn, told at once; a drop of a waiting one is answered here. Off, or
     // any other use of the function, as before.
@@ -41482,3 +41588,7 @@ mod memory_first_tests {
         assert!(!told.after.unwrap_or_default().contains("coffee"));
     }
 }
+
+#[cfg(test)]
+#[path = "worker/watch_mark_tests.rs"]
+mod watch_mark_tests;
