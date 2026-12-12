@@ -1540,18 +1540,22 @@ impl Faces {
         }
         loop {
             // The NPU first, each time round: a wake missed costs nothing.
-            match self.npu.try_lock() {
-                Ok(gate) => {
-                    let held = u64::try_from(from.elapsed().as_micros()).unwrap_or(u64::MAX);
-                    self.counts.looks_held.fetch_add(1, Ordering::Relaxed);
-                    self.counts.looks_held_us.fetch_add(held, Ordering::Relaxed);
-                    self.counts
-                        .looks_held_most_us
-                        .fetch_max(held, Ordering::Relaxed);
-                    return Ok(gate);
-                }
-                Err(TryLockError::WouldBlock) => {}
-                Err(TryLockError::Poisoned(_)) => panic!("npu"),
+            let gate = match self.npu.try_lock() {
+                Ok(gate) => Some(gate),
+                Err(TryLockError::WouldBlock) => None,
+                // As at the look's first try: a gate left by an encoder's
+                // run that panicked is free, and taken as is, never a panic
+                // on the socket's thread.
+                Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+            };
+            if let Some(gate) = gate {
+                let held = u64::try_from(from.elapsed().as_micros()).unwrap_or(u64::MAX);
+                self.counts.looks_held.fetch_add(1, Ordering::Relaxed);
+                self.counts.looks_held_us.fetch_add(held, Ordering::Relaxed);
+                self.counts
+                    .looks_held_most_us
+                    .fetch_max(held, Ordering::Relaxed);
+                return Ok(gate);
             }
             let now = Instant::now();
             match looks.plan_look(&turns, arrived, now) {
