@@ -14,7 +14,7 @@
 //! goes, like the kept value, until the lamp restarts or somebody removes it.
 use crate::{FILE_MODE, name, wire::Kind};
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::Path, time::Duration};
+use std::{io, path::Path, time::Duration};
 
 /// More than any declaration is: a file that is not one could be any size.
 const MOST_BYTES: u64 = 4_096;
@@ -177,7 +177,7 @@ pub(crate) fn write(
         match put() {
             // The first of a topic nobody has subscribed to.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                crate::make_directory(directory, directory_mode)?;
+                crate::make_directory(root, directory, directory_mode)?;
                 put()?;
             }
             done => done?,
@@ -189,7 +189,7 @@ pub(crate) fn write(
         // fails where a rename would replace: of two publishers that start
         // at once and disagree, one is told.
         let linked = crate::files::link(root, &writing, &path);
-        let _ = fs::remove_file(&writing);
+        let _ = crate::files::remove(root, &writing);
         match linked {
             Ok(()) => return Ok(()),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

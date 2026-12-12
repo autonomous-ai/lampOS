@@ -16,7 +16,7 @@
 //! back.
 use crate::{FILE_MODE, name};
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
     process,
     time::{Duration, SystemTime},
@@ -90,7 +90,7 @@ pub(crate) fn write(root: &Path, path: &Path, beside: &Path, said: &[u8]) -> io:
     let written = crate::files::write_new(root, beside, said, FILE_MODE)
         .and_then(|()| crate::files::rename(root, beside, path));
     if written.is_err() {
-        let _ = fs::remove_file(beside);
+        let _ = crate::files::remove(root, beside);
     }
     written
 }
@@ -98,9 +98,9 @@ pub(crate) fn write(root: &Path, path: &Path, beside: &Path, said: &[u8]) -> io:
 /// What each live publisher in `pubs` says it could not give a subscriber:
 /// one line `<subscriber> <count>` for each that it dropped for. A line
 /// that is not one is passed over.
-pub(crate) fn drops(pubs: &Path, lease: Duration) -> io::Result<Vec<Drops>> {
+pub(crate) fn drops(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Drops>> {
     let mut found = Vec::new();
-    for publisher in list(pubs, lease)? {
+    for publisher in list(root, pubs, lease)? {
         let file = pubs.join(format!(
             "{}.{}.{}",
             publisher.name, publisher.pid, publisher.boot
@@ -136,23 +136,23 @@ pub(crate) fn drops(pubs: &Path, lease: Duration) -> io::Result<Vec<Drops>> {
 /// An entry older than that is removed, and so is one with a time further
 /// ahead than the lease, which only a clock set back can leave: its
 /// publisher, if it lives, puts it back within a second.
-pub(crate) fn list(pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
-    let entries = match fs::read_dir(pubs) {
-        Ok(entries) => entries,
+/// `pubs` below the bus `root` is read, and a stale entry removed, through
+/// its folder's handle (`files`).
+pub(crate) fn list(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
+    let held = match crate::files::Held::open(root, pubs) {
+        Ok(held) => held,
         // Nobody has published yet.
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
     let now = SystemTime::now();
     let mut found = Vec::new();
-    for entry in entries {
-        let entry = entry?;
-        let file = entry.file_name();
-        let Some((source, pid, boot)) = file.to_str().and_then(parts) else {
+    for (file, _) in held.names()? {
+        let Some((source, pid, boot)) = parts(&file) else {
             continue;
         };
         // An entry that went while the directory was read is nobody's.
-        let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
+        let Ok(modified) = held.modified(&file) else {
             continue;
         };
         let age = match now.duration_since(modified) {
@@ -161,7 +161,7 @@ pub(crate) fn list(pubs: &Path, lease: Duration) -> io::Result<Vec<Source>> {
             Err(_) => Duration::MAX,
         };
         if age > lease {
-            let _ = fs::remove_file(entry.path());
+            let _ = held.remove(&file);
             continue;
         }
         found.push(Source {
