@@ -127,6 +127,10 @@ Environment=LAMP_SECOND_SKILL_LOOK=on
 # Each turn told and kept for the person (or the room) admitted with its request, not the session's owner: the lead's
 # decision of 21 Oct on #1711, after the two-person run on lamp-52e6 (11 of 12, nothing crossed; #1895, #2233).
 Environment=LAMP_SECOND_SCOPED_CONTEXT=on
+# The chat begun on speech to text's last interim at the line's end, kept only if the final words are those
+# (#1712, #9658: the three-arm run's end arm on lamp-dbda). Their rows in docs/switches.md.
+Environment=LAMP_SECOND_PREPARED=on
+Environment=LAMP_SECOND_PAUSE_CHAT=end
 Environment=LAMP_SECOND_CHAT_WARM=on
 # LAMP_SECOND_CHAT_GZIP: its why and rules are its row in docs/switches.md (#9658).
 Environment=LAMP_SECOND_CHAT_GZIP=on
