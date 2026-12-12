@@ -1709,7 +1709,7 @@ mod tests {
     /// switches they need; LATE stays off; and lamp-name says its steps from
     /// the rule's lowest bar or under, or the rule hears no step at all.
     #[test]
-    fn the_product_runs_the_words_rule_as_profile_4a() {
+    fn the_product_runs_the_words_rule_as_profile_4a_with_late_on() {
         let voice = include_str!("../../../../deploy/product/lamp-voice.service");
         let name = include_str!("../../../../deploy/product/lamp-name.service");
         let set = |key: &str| {
@@ -1731,7 +1731,12 @@ mod tests {
         ] {
             assert_eq!(set(key), [value], "{key}");
         }
-        assert!(set(LATE_ENVIRONMENT).is_empty(), "C1 runs with LATE off");
+        // SEQ step 2a (#9697): late hearings are ruled and act.
+        assert_eq!(set(LATE_ENVIRONMENT), ["on"], "{LATE_ENVIRONMENT}");
+        assert_eq!(
+            LateRule::from(set(LATE_ENVIRONMENT).first().map(String::as_str)),
+            LateRule::On
+        );
         let bars = Bars::from(set(BARS_ENVIRONMENT).first().map(String::as_str)).unwrap();
         crate::name_bright::QuietBars::from(
             set(crate::name_bright::QUIET_BARS_ENVIRONMENT)

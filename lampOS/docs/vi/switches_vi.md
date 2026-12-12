@@ -256,6 +256,15 @@ như vậy không được luật nào xét: lượt phát 128 trên lamp-dbda n
 gọi 0.914 ở giây thứ 3,5 của một dòng bắt đầu trước nó 1,6 giây, bị giữ mà
 không có dòng nào của luật.
 
+Trong unit sản phẩm, `LAMP_NAME_WORDS_LATE=on` (bước 2a của SEQ v2, #9697),
+chỉ khi đêm C1 thứ Sáu giữ nó theo luật của SEQ (b − c ≥ 2 trên t, không thêm
+lần mở nào trong d, m và p). Lý do: trên w (các clip ngày 8/12, đêm 10–11/12),
+5 trong 11 lời gọi C1 bỏ lỡ bắt đầu bên trong một dòng bị giữ vẫn còn mở lúc
+lời gọi bắt đầu, so với 4 trong 116 lời gọi nghe được (Fisher p = 0,0002); lần
+nghe rơi sau cửa sổ 2,5 giây. Bóng của LATE gọi được 1 trong số đó, và 2 lời
+gọi nữa có lần đọc muộn chưa về, thứ chỉ `on` mới chờ (tối đa 3 giây, chỉ với
+dòng mà phần đầu chưa thành lời gọi).
+
 Có thể thêm ngưỡng thứ bảy, `near` (mặc định tắt; sáu ngưỡng vẫn có nghĩa
 như cũ): trong một câu giọng nói đã cắt, lần nghe tên đạt ngưỡng này là lời
 gọi khi lần đọc thứ hai của đoạn chứa tên mở đầu gần giống lời gọi: ghép chữ
