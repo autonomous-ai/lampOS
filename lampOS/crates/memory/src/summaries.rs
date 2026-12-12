@@ -62,7 +62,8 @@ pub const ABOUT_ME_THREAD_LINES: usize = 12;
 pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// `LAMP_MEMORY_ABOUT_ME_THREADS` (#9774, 1208m ids dumps): `about_me` also
 /// answers up to [`ABOUT_ME_FACT_LINES`] of the person's own nightly `fact`
-/// observations (kind `fact`), then up to [`ABOUT_ME_THREAD_LINES`] of their
+/// observations they said, with no end day (never a `plan` or `maybe`; kind
+/// `fact`), then up to [`ABOUT_ME_THREAD_LINES`] of their
 /// `thread` observations, each newest first, after its other lines, so the
 /// voice's byte cut takes the threads first, then the facts. The night files
 /// much of what a person told about themselves as a thread or a fact, never
@@ -305,7 +306,8 @@ impl Days {
     /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
     /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
     /// answer; with [`ABOUT_ME_THREADS_SWITCH`], then up to
-    /// [`ABOUT_ME_FACT_LINES`] of their fact observations (kind `fact`), then
+    /// [`ABOUT_ME_FACT_LINES`] of their said fact observations with no end
+    /// day (kind `fact`), then
     /// up to [`ABOUT_ME_THREAD_LINES`] of their thread observations, each
     /// newest first.
     /// Only their own scope: the room, a rules scope and an unknown speaker
@@ -327,13 +329,20 @@ impl Days {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         if self.about_me_threads {
-            // A fact is told without when it was said (the voice reads the
-            // kind), so it carries its own kind.
-            for (kind, category, most) in [
-                ("'fact'", "fact", ABOUT_ME_FACT_LINES),
-                ("kind", "thread", ABOUT_ME_THREAD_LINES),
+            // A fact is told without when it was said and without a strength
+            // label (the voice reads the kind), so it carries its own kind and
+            // is only one the person said, with no end day: never a `plan`
+            // (it ends in 14 days), a `maybe` or a fact valid until a day.
+            for (kind, category, only, most) in [
+                (
+                    "'fact'",
+                    "fact",
+                    " AND rid IN (SELECT rid FROM nightly_items WHERE kind='fact' AND expires IS NULL AND json_extract(detail,'$.strength')='said')",
+                    ABOUT_ME_FACT_LINES,
+                ),
+                ("kind", "thread", "", ABOUT_ME_THREAD_LINES),
             ] {
-                let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?3 AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2"))?;
+                let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?3{only} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2"))?;
                 let more = statement
                     .query_map(params![person.as_str(), most as i64, category], |r| {
                         Ok(
@@ -1345,8 +1354,9 @@ mod tests {
     /// `LAMP_MEMORY_ABOUT_ME_THREADS` (te1211e about-me ROW): off, no fact
     /// line; on, the person's own fact lines, kind `fact`, after the others
     /// and before the thread lines, newest first, at most
-    /// [`ABOUT_ME_FACT_LINES`], never another person's, an inactive one or an
-    /// app's fact.
+    /// [`ABOUT_ME_FACT_LINES`], never another person's, an inactive one, an
+    /// app's fact, a `maybe`, a `plan` or a fact with an end day (told
+    /// without a label or a when-said, it would read as settled).
     #[test]
     fn about_me_threads_adds_the_persons_newest_fact_lines_before_the_threads() {
         let mut s = Scratch::new("about-me-facts");
@@ -1357,6 +1367,9 @@ mod tests {
             (MAI, "Mai old fact.".to_owned(), NOW + 1),
             (MAI, "Mai gone fact.".to_owned(), NOW + 43),
             (MAI, "Mai app fact.".to_owned(), NOW + 44),
+            (MAI, "Mai maybe fact.".to_owned(), NOW + 45),
+            (MAI, "Mai plan fact.".to_owned(), NOW + 46),
+            (MAI, "Mai until fact.".to_owned(), NOW + 47),
         ]
         .into_iter()
         .chain((0..26).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
@@ -1370,6 +1383,12 @@ mod tests {
         s.1.db
             .execute(
                 "UPDATE entries SET kind='observation',category='fact' WHERE text LIKE '% fact%'",
+                [],
+            )
+            .unwrap();
+        s.1.db
+            .execute(
+                "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) SELECT rid,person,'fact','2026-10-13',CASE WHEN text LIKE '%plan%' OR text LIKE '%until%' THEN '2026-10-27' END,CASE WHEN text LIKE '%maybe%' THEN '{\"strength\":\"maybe\"}' WHEN text LIKE '%plan%' THEN '{\"strength\":\"plan\"}' ELSE '{\"strength\":\"said\"}' END FROM entries WHERE category='fact'",
                 [],
             )
             .unwrap();
@@ -1411,6 +1430,12 @@ mod tests {
         let on = lines(&mut s);
         assert_eq!(on.len(), 1 + ABOUT_ME_FACT_LINES + 1, "{on:?}");
         assert_eq!(on[0], off[0]);
+        for unsaid in ["Mai maybe fact.", "Mai plan fact.", "Mai until fact."] {
+            assert!(
+                on.iter().all(|(text, _)| text != unsaid),
+                "{unsaid}: {on:?}"
+            );
+        }
         assert_eq!(on[1], ("Mai fact 25.".to_owned(), "fact".to_owned()));
         assert_eq!(
             on[ABOUT_ME_FACT_LINES],

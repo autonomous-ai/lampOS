@@ -12399,8 +12399,8 @@ fn turn_hits_searched(
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
 /// preferences and profile lines (24 with lamp-memory's
-/// `LAMP_MEMORY_ABOUT_ME_MORE`, then up to 12 thread lines with its
-/// `LAMP_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
+/// `LAMP_MEMORY_ABOUT_ME_MORE`, then up to 24 fact and 12 thread lines with
+/// its `LAMP_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
 /// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
@@ -12668,9 +12668,10 @@ fn about_me_note(
             continue;
         };
         let text: String = text.chars().take(HIT_CHARS).collect();
-        // A fact (lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS`) lasts, so it
-        // is told without when it was said: on the te1211e about-me asks the
-        // when-said took about as many bytes as the line itself.
+        // A fact (lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS`: only a said
+        // fact with no end day) lasts, so it is told without when it was
+        // said: on the te1211e about-me asks the when-said took about as many
+        // bytes as the line itself.
         let when = said_last(entry)
             .filter(|_| entry["kind"] != "fact")
             .map_or_else(String::new, |at| {
