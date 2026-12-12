@@ -1,0 +1,42 @@
+{
+ "schema": "temp03-result/1",
+ "experiment_sha256": "c4f0d413b6db321ca35e6d34e7eb8eea3456aa3a0333ed3b5c5ab9720ae748db",
+ "questions": 68,
+ "social_questions": 16,
+ "arms": {
+  "off": {
+   "stable": 30,
+   "goods": 126,
+   "agree": 42,
+   "no_reply": 3,
+   "by_kind": {
+    "context": 20,
+    "facts": 33,
+    "social": 28,
+    "tools": 12,
+    "uncertainty": 33
+   },
+   "social_same": 1
+  },
+  "on": {
+   "stable": 37,
+   "goods": 139,
+   "agree": 51,
+   "no_reply": 2,
+   "by_kind": {
+    "context": 19,
+    "facts": 32,
+    "social": 40,
+    "tools": 15,
+    "uncertainty": 33
+   },
+   "social_same": 1
+  }
+ },
+ "stable_paired": {
+  "on_only": 12,
+  "off_only": 5
+ },
+ "guards": true,
+ "verdict": "ON_SHIPS"
+}
