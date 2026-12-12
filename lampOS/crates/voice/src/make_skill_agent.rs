@@ -541,7 +541,11 @@ fn hermes_has_no_provider() -> bool {
         .unwrap_or_else(|| PathBuf::from(HERMES_SETTINGS));
     #[cfg(not(test))]
     let path = PathBuf::from(HERMES_SETTINGS);
-    std::fs::read_to_string(path).is_ok_and(|text| names_no_provider(&text))
+    // As one regular file in Hermes's folder, of at most 1 MiB (`others_file`).
+    crate::others_file::read_text(&path, 1 << 20)
+        .ok()
+        .flatten()
+        .is_some_and(|text| names_no_provider(&text))
 }
 
 /// The rules of a make run: `system` and `brief`; for a repair, the
