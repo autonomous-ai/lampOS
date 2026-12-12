@@ -2425,10 +2425,7 @@ fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_agai
         let mut inside = self::heeding(true, Some(5));
         inside.asking_again(false);
         assert!(
-            matches!(
-                judged_over(&mut inside, request, said, heard, going_on()),
-                None
-            ),
+            judged_over(&mut inside, request, said, heard, going_on()).is_none(),
             "{heard:?}: let out in the window"
         );
         assert!(

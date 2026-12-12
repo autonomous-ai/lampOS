@@ -101,6 +101,14 @@ Tắt trừ khi đặt đúng `on`; không có trong unit nào; chỉ có tác d
 khi nó nằm trong một câu mà giọng nói đã cắt (không có câu thì không bao giờ
 mở lời gọi, ở bất kỳ điểm số nào) và thỏa một trong các điều sau:
 
+Với `LAMP_SIMPLE_CALL` và `LAMP_OTHER_LANGUAGE=sorry`, một dòng mà quy tắc duy
+nhất giữ lại thì không bao giờ được hỏi lại: việc giữ vì không rõ của nó được bỏ
+(`Attention::forget_unclear`), nên một dòng không ai gọi đèn sẽ không nhận được
+câu trả lời nào, kể cả "Sorry?"; dòng được cho qua vẫn giữ như trước (#9697:
+yêu cầu 483 của GOAL-RUN 1, một dòng trong cuộc họp nghe ra chữ viết khác, bị
+giữ, rồi được hỏi lại, và cửa sổ mở ra đã mang theo thêm mười hai câu trả lời).
+Nhật ký ghi `request N: held by the one rule, so not asked again though heard as unclear (…)`.
+
 - chắc chắn theo âm: điểm từ 0.999 trở lên;
 - chữ của chính câu đó mở đầu bằng hey/hi/hello và Lamp/Lam/Lamb (cho phép một
   từ đệm phía trước), điểm từ 0.1 trở lên;
