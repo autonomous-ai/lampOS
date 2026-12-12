@@ -213,6 +213,45 @@ fn only_the_voices_named_call_runs_a_task_and_is_handed_over_marked() {
     );
 }
 
+/// #10046 (the pre-review's P1 on 7d286cf7dc): the voice's call of the
+/// owner's newest make, taken as named (`just_made`, its `spoken_ask`
+/// false), runs and is handed over on its declared grants, but never marked
+/// `asked_aloud`: lamp-control then names no run to lamp-services, which
+/// holds its send for its own yes even when the voice's record of spoken
+/// asks names the skill from an earlier named ask
+/// (`serve::tests::only_the_asked_runs_write_is_sent_with_no_yes`, its
+/// fresh record with no mark held). A `just_made` in the model's own args
+/// is never the voice's word. Fails on a lamp-skills that read
+/// `just_made` as a named ask, or that refused it.
+#[test]
+fn the_voices_just_made_call_runs_a_task_unmarked() {
+    let (_dir, socket, _running, lines) = start(true);
+    let in_args = call(
+        &socket,
+        &json!({"op": "call", "name": "fruit_check", "args": {"just_made": true}, "spoken_ask": false}),
+    );
+    assert_eq!(in_args["ok"], false, "{in_args}");
+    assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
+    let just_made = call(
+        &socket,
+        &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": true}),
+    );
+    assert_eq!(just_made["ok"], true, "{just_made}");
+    let handed = lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the just-made call's run handed over");
+    assert_eq!(handed["skill"], "pear-probe", "{handed}");
+    assert_eq!(handed["grants"], json!(["light"]), "{handed}");
+    assert!(
+        handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
+        "{handed}"
+    );
+    assert!(
+        lines.recv_timeout(Duration::from_millis(500)).is_err(),
+        "one run handed over"
+    );
+}
+
 /// A fresh privacy lease that permits capture, renewed every 10 ms as the
 /// voice does, while it is kept: another program's call is served only on
 /// one (#6128, as `requested_audio.rs`' own).
