@@ -16,6 +16,8 @@ Group=lampos
 Slice=lampos-parts.slice
 Nice=10
 DeviceAllow=/dev/i2c-0 rw
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/air/current/lamp-air --bus-number 0 --bus-root /run/lampos-bus
 Restart=on-failure
 RestartSec=10s

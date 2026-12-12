@@ -39,6 +39,8 @@ Nice=10
 # build's pinned SHA-256, and kept in /var/lib/lampos-npu/models/ (docs/npu.md, "faces").
 # `,asd`: Light-ASD's two encoders, from the Store's asd_visual/ and asd_audio/ folders (#9821, #9157).
 Environment=LAMP_EYES_NPU=on,mesh,print,asd
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/npu/current/lamp-npu serve --socket /run/lampos-npu/npu.sock --state /var/lib/lampos-npu --bus-root /run/lampos-bus --apps /opt/lampOS/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/lampos-npu/faces.sock
 Restart=on-failure
 RestartSec=5s

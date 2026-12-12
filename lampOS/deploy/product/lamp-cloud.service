@@ -230,6 +230,8 @@ LoadCredential=own_deepseek.checked:/etc/lampOS/voice/own/deepseek.checked
 # the cloud-facing part can mint pairing codes and revoke pairings. It is gated by the owner's
 # developer setting: with developer access off the socket isn't there, and nothing is listed or
 # answered.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/cloud/current/lamp-cloud --bus-root /run/lampos-bus --control-admin-socket /run/lampos-control/admin.sock
 Restart=on-failure
 RestartSec=5s
