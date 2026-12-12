@@ -247,6 +247,19 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(value['rows'][1]['unknown_count'], 1)
             self.assertIsNone(value['rows'][1]['rate_per_hour'])
 
+    def test_owned_diagnostic_uses_receipt_times_without_direct_playback(self):
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            self.mock_execution(stack)
+            stack.enter_context(patch.object(diagnostics.runner.speaker_client, 'enabled', return_value=True))
+            played = stack.enter_context(patch.object(diagnostics.runner, 'say', return_value=(100,101)))
+            def block(r, offset):
+                r.say('PRIVATE_CANARY')
+                raise RuntimeError('fixture ends after one play')
+            stack.enter_context(patch.object(diagnostics, 'no_call_block', side_effect=block))
+            value = diagnostics.execute(Path(directory)/'out.json')
+            self.assertEqual(value['playback_attempts'], [dict(t0=100,t1=101,word_count=1,complete=True)])
+            played.assert_called_once_with('PRIVATE_CANARY', None)
+
     def test_failed_playback_keeps_count_only_attempt_and_restores_function(self):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             self.mock_execution(stack)

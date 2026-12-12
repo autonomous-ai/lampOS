@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import time
+import threading
 import uuid
 import wave
 
@@ -283,6 +284,26 @@ def stop_player(player):
         player.wait(timeout=3)
 
 
+def watch_player(player):
+    observed = {'done': threading.Event(), 't1': None}
+    def wait_for_exit():
+        try:
+            player.wait()
+            observed['t1'] = time.time()
+        finally:
+            observed['done'].set()
+    # One waiter for the one active child. Settings probes do not delay its timestamp.
+    thread = threading.Thread(target=wait_for_exit, daemon=True)
+    thread.start()
+    return observed
+
+
+def completed_at(observed):
+    if not observed['done'].wait(timeout=1) or observed['t1'] is None:
+        raise Incomplete()
+    return observed['t1']
+
+
 def respond(root, key, status, **fields):
     if not token(key):
         raise Incomplete()
@@ -336,6 +357,7 @@ def serve(root, generation, backend=None):
             mark_incomplete(root, generation, 'startup_incomplete')
             return
         player, active, started, deadline, checked = None, None, None, None, 0
+        observed = None
         try:
             while True:
                 with locked(root):
@@ -369,7 +391,7 @@ def serve(root, generation, backend=None):
                         timed_out = player.poll() is None
                         stop_player(player)
                         status = 'ok' if not timed_out and player.returncode == 0 else 'failed'
-                        respond(root, active, status, t0=started, t1=time.time())
+                        respond(root, active, status, t0=started, t1=completed_at(observed))
                         player, active = None, None
                         current['active'] = None
                         if status != 'ok':
@@ -396,6 +418,7 @@ def serve(root, generation, backend=None):
                             save(root / 'state.json', current)  # Intent and owner group precede the fork.
                             started = time.time()
                             player = backend.play(clip, job['duration'])
+                            observed = watch_player(player)
                             deadline = clock() + job['duration'] + 5
                             break
                 time.sleep(.1)

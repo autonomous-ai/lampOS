@@ -398,5 +398,35 @@ PY
 )
 check capture-10108-one-face-not-joined 'has "counts one-face 1 joined 0 carried 0"'
 
+# Local owner mode uses a numeric helper fixture, never launchd or audio.
+world owned lamp-0001; echo 70 >"$W/macvol"; abart owned
+kab lamp-0001 SPEAKER_OWNER=1 DRY_OWNER_BLOCK_S=1
+check owned-local-blocks 'has "RESULT: DONE: AB scored"' 'has "speaker-Mac unchanged"' \
+  '[[ $(wc -l <"$W/owner-blocks") -eq 4 ]]' 'logs owner.log start' 'logs owner.log renew' 'logs owner.log finish' \
+  '! logs osascript.log "set volume"' 'logs lock.log release'
+world ownerlow lamp-0001; abart ownerlow
+kab lamp-0001 SPEAKER_OWNER=1
+check owned-volume-as-found 'has "GUARD speaker-owner: .*REFUSE"' '! logs lock.log " try "' '[[ ! -e $W/owner.log ]]'
+world ownerremote lamp-361f; abart ownerremote
+kab lamp-361f SPEAKER_OWNER=1
+check owned-local-only 'has "REFUSED: SPEAKER_OWNER=1 needs local speaker"' '[[ ! -e $W/owner.log ]]'
+world ownerstart lamp-0001; echo 70 >"$W/macvol"; abart ownerstart; touch "$W/owner-start-fail"
+kab lamp-0001 SPEAKER_OWNER=1
+check owned-start-incomplete 'has "lock KEPT"' 'has "speaker owner closure incomplete"' \
+  '! logs lock.log release' 'logs owner.log finish' '[[ ! -e $W/owner-blocks ]]' '! logs osascript.log "set volume"'
+world ownerclose lamp-0001; echo 70 >"$W/macvol"; abart ownerclose; touch "$W/owner-close-fail"
+kab lamp-0001 SPEAKER_OWNER=1
+check owned-close-incomplete 'has "lock KEPT"' '! logs lock.log release' 'grep -q "^PUTBACK-STOP" "$T"'
+world ownerpreserved lamp-0001; echo 70 >"$W/macvol"; abart ownerpreserved; touch "$W/owner-preserved"
+kab lamp-0001 SPEAKER_OWNER=1
+check owned-settings-preserved 'has "VOID: speaker Mac settings changed"' 'has "speaker-Mac preserved"' \
+  'logs lock.log release' '! logs osascript.log "set volume"'
+world ownerinactive lamp-0001; echo 70 >"$W/macvol"; abart ownerinactive; touch "$W/owner-inactive"
+kab lamp-0001 SPEAKER_OWNER=1
+check owned-block-state 'has "VOID: speaker owner inactive in block"' '[[ $(wc -l <"$W/owner-blocks") -eq 1 ]]'
+world ownerrenew lamp-0001; echo 70 >"$W/macvol"; abart ownerrenew; touch "$W/owner-renew-fail"
+kab lamp-0001 SPEAKER_OWNER=1 DRY_OWNER_BLOCK_S=4
+check owned-renewal-incomplete 'has "STOPPED: the lock was lost"' 'logs owner.log renew' 'logs owner.log finish'
+
 echo "DRY $P/$N PASS" | tee -a "$OUTF"
 [[ $P == "$N" ]]

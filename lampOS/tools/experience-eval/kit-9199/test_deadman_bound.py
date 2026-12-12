@@ -458,5 +458,44 @@ class Deadman(unittest.TestCase):
             p.wait()
 
 
+    def test_runner_dies_inside_speaker_sample_no_renewal_after_return(self):
+        lock = self.bin / 'lock'
+        lock.write_text('#!/bin/sh\nexit 0\n')
+        # Use real touch: our narrow GNU-touch adapter handles heartbeat only.
+        lock.write_text(lock.read_text().replace('touch ', '/usr/bin/touch '))
+        lock.chmod(0o755)
+        runner = self.w / 'runner.sh'
+        runner.write_text(f'OUT={shlex.quote(str(self.w))} AB=1 SPEAKER_OWNER=1 SROOT=/fixture SGEN=fixture RENEW_S=.05 RUN_CAP_MIN=90 LOCK={lock} LAMP=x HOLDER=h SESSION=s\n'
+                          f'heartbeat_sh() {{ echo beat; }}\nq() {{ cat >{self.w}/beats; }}\n'
+                          f'ownerctl() {{ if [[ $1 == sample ]]; then /usr/bin/touch {self.w}/renew-started; sleep .8; echo 1000; else echo renew >{self.w}/speaker-renewed; fi; }}\n'
+                          + RENEWER + '\nwait "$RENEWER"\n')
+        p = subprocess.Popen(['bash', str(runner)], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            deadline = time.monotonic() + 3
+            while not (self.w / 'renew-started').exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue((self.w / 'renew-started').exists())
+            killed = time.monotonic()
+            p.kill()
+            p.wait()
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                receipt = self.w / 'lock-lost'
+                if receipt.exists() and 'gone after speaker sample' in receipt.read_text():
+                    break
+                time.sleep(.01)
+            print(f'death during speaker sampling -> detection: {time.monotonic() - killed:.3f}s', flush=True)
+            self.assertIn('gone after speaker sample', (self.w / 'lock-lost').read_text())
+            self.assertFalse((self.w / 'beats').exists())
+            self.assertFalse((self.w / 'speaker-renewed').exists())
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

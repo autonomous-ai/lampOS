@@ -202,6 +202,10 @@ LOCK=${LOCK_CMD:-$HOME/seventh-watch/lamp-lock-keep.sh}
 YESF=$KIT_HOME/KIT9784-YES-$HEX POSTS=$KIT_HOME/posts.txt
 RENEW_S=${RENEW_S:-240} RUN_CAP_MIN=${RUN_CAP_MIN:-90}
 PLAYAT=${PLAYAT_CMD:-$HOME/lamp-rows/v2/play-at.sh}
+SPEAKER_OWNER=${SPEAKER_OWNER:-0}
+unset EVAL_SPEAKER_ROOT EVAL_SPEAKER_GENERATION
+[[ $SPEAKER_OWNER == 0 || $SPEAKER_OWNER == 1 ]] || { echo "REFUSED: SPEAKER_OWNER is 0 or 1"; exit 64; }
+[[ $SPEAKER_OWNER == 0 || ( $LSPEAKER == - && ${AB:-} == 1 ) ]] || { echo "REFUSED: SPEAKER_OWNER=1 needs local speaker and AB=1"; exit 64; }
 AB=${AB:-} PAIRS=${PAIRS:-2} RUNPY=$HERE/run.py AB_POLL_S=2
 [[ -n ${AB_DRILL:-} && -z $AB ]] && { echo "REFUSED: AB_DRILL=1 drills an A/B arm's dead-man: it needs AB=1 and AB_ARM"; exit 64; }
 [[ -z $AB || $AB == 1 ]] || { echo "REFUSED: AB=$AB: only 1 or unset"; exit 64; }
@@ -235,6 +239,10 @@ if [[ -n $AB ]]; then
     DM_STALE_S=$((DM_MIN * 60))   # a drill touches no heartbeat: it is a runner that died at its start
     DRILL_POLL_S=${DRILL_POLL_S:-10}; [[ $DRILL_POLL_S =~ ^[0-9]{1,2}$ ]] || { echo "REFUSED: DRILL_POLL_S is 0 to 99, not '$DRILL_POLL_S'"; exit 64; }; }
 fi
+ownerctl() {
+  if [[ $MODE == dry ]]; then python3 -B "$DRY_BIN/../speaker-owner-stub.py" "$@"
+  else python3 -B -I "$HERE/speaker_client.py" "$@"; fi
+}
 if [[ $LSPEAKER == - ]]; then SPK="this Mac"
   macvol() { python3 -B -I "$HERE/speaker_state.py" "$@"; }
 else
@@ -506,6 +514,10 @@ M0=$(macvol get); V0=
 guard mac-volume "$SPK at ${V0:-unread (unreachable?)}, set to $MACVOL for the run, put back after" "$([[ -n $V0 ]] && echo pass || echo REFUSE)"
 guard mac-mute "$SPK: $M0" "$([[ $M0 == "STATE $V0 false" ]] && echo pass || echo REFUSE)"
 printf '%s\n' "$M0" >"$OUT/speaker-mac-before.txt"
+if [[ $SPEAKER_OWNER == 1 ]]; then
+  guard speaker-owner "local volume 70 as found, hard lifetime within six hours" \
+    "$([[ $M0 == 'STATE 70 false' && -z ${PLAY_AT:-} && $RUN_CAP_MIN =~ ^[0-9]{1,3}$ && $RUN_CAP_MIN -ge 1 && $RUN_CAP_MIN -le 360 ]] && echo pass || echo REFUSE)"
+fi
 if [[ $LSPEAKER != - && $V0 =~ ^[0-9]+$ ]]; then   # a second read times one ssh round trip on the now-open master
   a=$(python3 -c 'import time; print(time.time())'); macvol get >/dev/null; b=$(python3 -c 'import time; print(time.time())')
   export PLAY_AT_RTT_S=$(python3 -c "print(round($b - $a, 3))")
@@ -545,11 +557,19 @@ if [[ $TURN == write ]]; then
   { echo "$NAME (seventh) $LNAME: $WHAT"; tail -n +2 "$TURNF" 2>/dev/null; } >"$TURNF.ee9784" && mv "$TURNF.ee9784" "$TURNF"; log "turn: line 1 written"; fi
 "$LOCK" "$LAMP" try "$HOLDER" "$SESSION" "$WHAT" >>"$OUT/log.txt" 2>&1 || { turn_clear; echo "RESULT: REFUSED $NAME on $LAMP: the lock was not taken; out $OUT"; exit 2; }
 log "lock taken: $HOLDER $SESSION"
-RES= PY= RENEWER= STOPREQ= STAGED= AB_PB= PBSTOP= VINTENT= VUNCERTAIN= MREC=untouched
+RES= PY= RENEWER= STOPREQ= STAGED= AB_PB= PBSTOP= SROOT= SGEN= OINTENT= VINTENT= VUNCERTAIN= MREC=untouched
 stop_py() { [[ -n $PY ]] && kill -0 "$PY" 2>/dev/null && { pkill -TERM -P "$PY"; kill -TERM "$PY"; }; return 0; }
 finish() { local pb= x
   trap - EXIT INT TERM
   [[ -n $RENEWER ]] && kill "$RENEWER" 2>/dev/null; stop_py; wait 2>/dev/null
+  if [[ -n $OINTENT ]]; then
+    x=$(ownerctl finish "$SROOT" ${SGEN:+"$SGEN"}) || x=INCOMPLETE; printf '%s\n' "$x" >"$OUT/speaker-owner-finish.txt"
+    case $x in
+      UNCHANGED) MREC=unchanged ;;
+      PRESERVED) MREC=preserved; RES="VOID: speaker Mac settings changed; ${RES:-ended}" ;;
+      *) MREC=incomplete; pb="$pb; speaker owner closure incomplete" ;;
+    esac
+  fi
   [[ -n $STAGED ]] && { ab_back; pb="$pb$AB_PB"; }
   if [[ -n $VINTENT ]]; then
     x=$(macvol set "$MACVOL" "$V0"); printf '%s\n' "$x" >"$OUT/speaker-mac-after.txt"
@@ -581,12 +601,19 @@ finish() { local pb= x
   [[ -s $OUT/playing.txt ]] && log "$(head -n 1 "$OUT/playing.txt")"
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
+if [[ $SPEAKER_OWNER == 1 ]]; then
+  OINTENT=1; SROOT=$OUT/speaker-owner
+  SGEN=$(ownerctl start "$SROOT" "$((RUN_CAP_MIN * 60))") || SGEN=
+  [[ $SGEN =~ ^[0-9a-f]{32}$ ]] || { SGEN=; RES="VOID: speaker owner startup incomplete"; exit 1; }
+  export SPEAKER_OWNER EVAL_SPEAKER_ROOT=$SROOT EVAL_SPEAKER_GENERATION=$SGEN
+else
 VINTENT=1
 printf '%s\n' "$V0 false -> $MACVOL false" >"$OUT/speaker-mac-intent.txt"
 v=$(macvol set "$V0" "$MACVOL"); printf '%s\n' "$v" >"$OUT/speaker-mac-set.txt"
 if [[ $v != "SET $MACVOL false" ]]; then
   if [[ $v =~ ^KEPT\ [0-9]{1,3}\ (true|false)$ ]]; then VINTENT=; else VUNCERTAIN=1; fi
   RES="VOID: speaker Mac setup not confirmed ($v)"; exit 1
+fi
 fi
 post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fires at $DM_MIN min, no block), about $((DM_MIN + 3))" || echo "about $([[ -n $AB ]] && echo $((PAIRS * 2 * 40)) || echo 50)") min$([[ ${DAYTIME_OK:-} == 1 ]] && echo ", DAYTIME_OK=1 (a day slot by V2's YES)")"
 ( t0=$SECONDS; while sleep "$RENEW_S"; do
@@ -596,6 +623,11 @@ post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fi
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     # Renew may block while the runner dies; check again before sampling the lamp clock.
     kill -0 $$ 2>/dev/null || { echo "runner $$ gone after renew $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+    if [[ ${SPEAKER_OWNER:-0} == 1 ]]; then
+      sampled=$(ownerctl sample "$SROOT" "$SGEN") || { echo "speaker sample failed" >"$OUT/lock-lost"; break; }
+      kill -0 $$ 2>/dev/null || { echo "runner $$ gone after speaker sample" >"$OUT/lock-lost"; break; }
+      ownerctl renew "$SROOT" "$SGEN" "$sampled" >/dev/null || { echo "speaker renewal failed" >"$OUT/lock-lost"; break; }
+    fi
     # Never heartbeat in a drill. A failure ends the run, leaving the device timer as fallback.
     if [[ -n $AB && -z ${AB_DRILL:-} ]]; then
       sampled=$(Q_TIMEOUT_S=30 q 'date +%s' 2>/dev/null) || { echo "heartbeat sample failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
@@ -648,6 +680,10 @@ if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.
     [[ $RC == 0 ]] || { RES="$(rc_res $RC) in block $a$p"; exit 1; }
     # V2 9 Dec: the bedtime cap (skills/bedtime-morning, raw 35 from 21:00 to 06:00) moves the speaker with no log line;
     # a block it moved is not comparable, so the pair is VOID and the put-back leaves the speaker as the cap set it
+    if [[ $SPEAKER_OWNER == 1 ]]; then
+      v=$(ownerctl check "$SROOT" "$SGEN") || v=INCOMPLETE
+      [[ $v == ACTIVE ]] || { RES="VOID: speaker owner inactive in block $a$p"; exit 1; }
+    fi
     v=$(macvol get)
     [[ $v == "STATE $MACVOL false" ]] || { RES="VOID: speaker Mac settings changed in block $a$p ($v)"; exit 1; }
     va=$(spk); [[ $va == "$vb" ]] || { echo "block $a$p: $vb-> $va" >"$OUT/speaker-moved"

@@ -19,6 +19,12 @@ ap.add_argument("--switches")
 ap.add_argument("--scenes")
 ap.add_argument("--no-day-zone", action="store_true")
 args = ap.parse_args()
+if os.environ.get('SPEAKER_OWNER') == '1':
+    root = os.environ['EVAL_SPEAKER_ROOT']
+    assert json.loads(open(os.path.join(root, 'config.json')).read())['generation'] == os.environ['EVAL_SPEAKER_GENERATION']
+    with open(os.path.join(os.environ['DRY_WORLD_DIR'], 'owner-blocks'), 'a') as stream:
+        stream.write(args.label+'\n')
+    time.sleep(float(os.environ.get('DRY_OWNER_BLOCK_S', '0')))
 arm = args.label.split("-")[1][0]
 out = os.environ["EVAL_RESULTS"]
 os.makedirs(out, exist_ok=True)

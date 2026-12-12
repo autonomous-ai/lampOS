@@ -46,6 +46,8 @@ import speaker_owner as owner
 root, settings = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[4])
 class Backend:
     def snapshot(self):
+        if (root/"fixture-slow-snapshot").exists() and (root/"fixture-player-pid").exists():
+            time.sleep(1.5)
         return json.loads(settings.read_text())
     def play(self, path, duration):
         player = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep('+sys.argv[5]+')'],
@@ -454,6 +456,19 @@ except Exception:
         finally:
             # Test cleanup remains exact even if a regression fails an assertion.
             owner.stop_job(self.generation)
+
+    def test_exit_timestamp_is_independent_of_slow_snapshot(self):
+        (self.root/'fixture-slow-snapshot').touch()
+        p = self.launch('1.2')
+        key = owner.enqueue(self.root, self.generation, self.wav)
+        path = self.root/'replies'/(key+'.json')
+        self.wait_for(path.exists, seconds=7)
+        value = owner.read(path)
+        self.assertEqual(value['status'], 'ok')
+        self.assertLess(value['t1'], time.time()-.5)
+        self.assertLess(value['t1']-value['t0'], 2)
+        owner.close(self.root, self.generation)
+        self.assertEqual(p.wait(timeout=5), 0)
 
     def test_wrong_generation_and_tampered_clip_are_incomplete(self):
         p = self.launch('30')

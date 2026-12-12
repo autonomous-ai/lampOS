@@ -14,6 +14,7 @@ QUIET_WAIT_MIN = 40
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenes, score  # noqa: E402
 import journal_counts
+import speaker_client
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # user@host from the team's lamp table (lamphost.sh, set by run.sh / row-9784.sh); no lamp is kept in the repo.
@@ -225,7 +226,15 @@ def say_remote(text, voice):
 
 def say(text, voice=None):
     global LAST_SYNTHETIC_PLAY, LAST_SAID
-    if PLAY_AT:
+    if speaker_client.enabled():
+        try:
+            if PLAY_AT:
+                raise RuntimeError('owned_remote_conflict')
+            t0, t1 = speaker_client.say(text, voice)
+        except Exception:
+            log('PLAY-FAIL: local owner receipt incomplete; comparison stopped')
+            raise SystemExit(5)
+    elif PLAY_AT:
         t0, t1 = say_remote(text, voice)
     else:
         t0 = now()
@@ -243,6 +252,8 @@ def record_play(plays, scene, i, text, t0, t1, *, role="line", scored=True, name
               "utterance_id": f"utterance-{len(plays)}", "t0": t0, "t1": t1,
               "word_count": len(text.split()),
               "expect": "hold" if scene in ("D", "G") else "answer"}
+    if speaker_client.enabled():
+        record["timing_source"] = "local_owner_process"
     if named:
         record["named"] = True   # C: a follow-up said as a fresh call after a miss (#10173)
     # The kit's synthetic voice that said it (a macOS voice name, never a person), for the split by voice (#10173).

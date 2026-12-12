@@ -147,11 +147,15 @@ def execute(output):
         value['playback_attempts'].append(attempt)
         runner.write_json(str(output), value)
         try:
-            subprocess.run(['say'] + (['-v', voice] if voice else []) + [text],
-                           check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if runner.speaker_client.enabled():
+                attempt['t0'], attempt['t1'] = original_say(text, voice)
+            else:
+                subprocess.run(['say'] + (['-v', voice] if voice else []) + [text],
+                               check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             attempt['complete'] = True
         finally:
-            attempt['t1'] = runner.now()
+            if attempt['t1'] is None:
+                attempt['t1'] = runner.now()
             runner.write_json(str(output), value)
         return attempt['t0'], attempt['t1']
     runner.say = checked_say

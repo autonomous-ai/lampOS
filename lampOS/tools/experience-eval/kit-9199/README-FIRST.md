@@ -45,15 +45,19 @@ not an atomic operating-system compare-and-set; it cannot detect a setting chang
 away and back between observations. It does not yet bind the output-device
 identity, so a device switch with the same values is also unobserved. This
 component is synchronous and does not own playback or recover after runner SIGKILL.
-The separate local owner below still needs runner integration before the full
-recovery drill. No actual speaker setting or playback was changed for
+The opt-in local owner below has a separate runner path that still needs its
+review and the full recovery drill. No actual speaker setting or playback was changed for
 local validation. `python3.12 -B -m unittest -v test_speaker_state` compiles the
 AppleScript without executing it; dry scenarios use only numeric files and stubs.
 
-### Standalone local speaker owner
+### Opt-in local speaker owner
 
-`speaker_owner.py` is a separate local-Mac component. `row-9784.sh` and `run.py`
-do not call it yet, and the existing runner pins remain unchanged. Its preflight
+`SPEAKER_OWNER=1` selects the supervised local-Mac path in `row-9784.sh` for
+**A/B runs only**. Remote-speaker and baseline rows refuse this option. An approved
+detached runner must select it explicitly; the existing scheduled runner pins
+remain unchanged. Preflight reads only and requires a local speaker, no `PLAY_AT`,
+and a run cap from 1 through 360 minutes. The owner lifetime is that run cap.
+The default synchronous path above remains available. The owner preflight
 requires output volume **70 and unmuted as found**. It never writes volume, mute
 or output routing. `speaker_device.py` reads the default output ID and a SHA-256
 of its opaque UID; names and the UID itself are not saved. Each snapshot brackets
@@ -86,14 +90,19 @@ The owner accepts PCM16 mono/stereo WAV clips, 8–96 kHz, at most 30 seconds an
 12 MiB each; the run caps requests at 2,048 and stored clips at 1 GiB. Each clip
 has a generation, unique request key, digest, validated duration and final
 numeric/status receipt. Process start/end timestamps are not acoustic onset/end
-measurements. A player has a duration-plus-five-second owner deadline and a
+measurements. A dedicated waiter timestamps the owned player's exit while the
+main loop reads settings, so a slow settings snapshot does not move the recorded
+exit boundary. One active player has one waiter; the waiter ends with the child.
+A player has a duration-plus-five-second owner deadline and a
 bounded terminate/kill wait. Pending clips close when intake closes.
 
 The lease is 600 seconds, with a separate absolute lifetime of at most six hours.
 `sample ROOT GENERATION` returns the Mac's continuous clock, including sleep.
-A future integration must take that sample **before** checking runner liveness,
-then pass the same sample to `renew ROOT GENERATION SAMPLE` only if the runner
-is still alive. Renewal cannot reopen a stale or closed generation. Native reads
+The row renewer takes that sample **before** checking runner liveness, then
+passes that same sample to `renew ROOT GENERATION SAMPLE` only if the runner
+is still alive. A failed sample or renewal ends the row. The lamp heartbeat keeps
+its separate sampled-clock protocol. An owner check after every block must still
+report an active generation. Renewal cannot reopen a stale or closed generation. Native reads
 count against the lease before intake. The loop polls at 100 ms; snapshots run
 at most once per second, with each native identity probe isolated behind a
 three-second process timeout and the volume read bounded by 15 seconds.
@@ -112,12 +121,39 @@ settings match preflight. `preserved` means settings changed and were left as
 found; the comparison must be void. Unread settings or failed cleanup retain an
 incomplete result. The component observes default routing; it does not bind
 playback to a physical device atomically. Changes between polls, including a
-change away and back, remain unobserved. These limits and runner integration,
-remote transport, full lamp readiness and the exact frozen-kit recovery drill
+change away and back, remain unobserved. These limits and remote transport,
+full native audio-path validation, full lamp readiness and the exact frozen-kit recovery drill
 remain open; this component does not establish a 15-minute end-to-end guarantee.
 
+The row starts its owner after installing cleanup and before staging the lamp.
+It exports only that run's root and generation to `run.py`; inherited owner
+references are cleared first. It skips the synchronous volume write/restoration.
+`speaker_client.py` renders each line to a private file with `say -o`, converts it
+to PCM16 WAV, and submits it to the owner. Both rendering commands have 30-second
+timeouts and produce files only. The owner alone plays sound. Each line rechecks
+the lease after rendering and requires an `ok` receipt with finite ordered
+process timestamps; play records label their `timing_source` as `local_owner_process`.
+Partial owner configuration, a remote-path conflict, render
+failure or a missing/failed receipt exits with PLAY-FAIL; there is no direct-speech
+fallback. Diagnostic speech also uses the selected owner path when configured.
+
+On exit, the row stops its children and renewer, requests owner closure, waits for
+the closed receipt and removes the exact job before lamp restoration/handback.
+`UNCHANGED` permits normal handback; `PRESERVED` voids the comparison and retains
+the observed settings; `INCOMPLETE` keeps the hold and PUTBACK-STOP. Client receipt
+waiting is 75 seconds and closure polling is 90 seconds; lock waits and final
+job removal have their separately documented bounds. These are local control
+limits, not an end-to-end recovery measurement. Setup failure also goes through
+this closure path using the generation in its private root when needed.
+
+The local fixture target is under two seconds for mocked rendering through a
+one-second-WAV request played by a short sleep child; it measured 0.240 seconds.
+Real first-use and repeated TTS/render/playback latency, acoustic boundaries and
+host load remain unmeasured. Both A and B must use the same selected playback path;
+older direct-speech timings cannot establish equivalence with this path.
+
 Verification uses fixture settings, synthetic WAV data and Python sleep players.
-`python3.12 -B -m unittest -v test_speaker_owner test_speaker_device test_speaker_state`
+`python3.12 -B -m unittest -v test_speaker_owner test_speaker_client test_speaker_device test_speaker_state`
 also checks mocked CoreAudio ABI/ownership and AppleScript compilation without
 execution. Opting in with `LAMP_TEST_NATIVE_LAUNCHD=1` exercises the same launchd
 supervision keys with a sleep-only backend: kill its owner, check the player is
@@ -125,7 +161,11 @@ gone, observe restart/closure, then boot out its exact job and verify absence.
 A second native fixture changes a frozen file after preparation and verifies that
 `start` fails with an incomplete receipt and an absent job. Mocked failures cover
 unread state and unsuccessful or indeterminate job-removal results.
-No real CoreAudio probe, audio-setting command or playback runs in these tests.
+The row dry suite uses a numeric owner-helper fixture and stub blocks; it checks
+startup, renewal, block checks, closure, preserved settings and incomplete cleanup.
+A separate real-process test kills the runner during the speaker clock sample and
+checks that neither lease receives a later renewal. No real CoreAudio probe,
+audio-setting command or playback runs in these tests.
 
 One baseline night run on a team lamp: scenes A-E on the installed build, nothing overridden (`--no-day-zone`, no
 `--judge-answers`: the Mac's microphone is never opened, answer correctness stays unknown), played with `say` from the
