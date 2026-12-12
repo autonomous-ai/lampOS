@@ -224,7 +224,11 @@ fn output(result: Result<Observation, Incomplete>) -> (Value, i32) {
 }
 
 fn main() {
-    let result = arguments(&std::env::args().skip(1).collect::<Vec<_>>()).and_then(|intent| {
+    let args: Result<Vec<_>, _> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| Incomplete::Input))
+        .collect();
+    let result = args.and_then(|args| arguments(&args)).and_then(|intent| {
         if !cfg!(target_os = "linux") {
             return Err(Incomplete::Platform);
         }
