@@ -1666,6 +1666,15 @@ order is kept. A written turn is the same from the chat on.
   - **With none kept, a line's warm is due at once**, whatever the clock
     says. With one kept, it waits for `WARM_AFTER` (or `WARM_AFTER_KEPT`) as
     before.
+  - **An answer dropped before its `Done` warms the connection at once**, on
+    a chat whose warm is in use (`Chat::warm` has run on it), so the final
+    chat after a retired early chat finds a connection opened ahead. The
+    journal says `the chat's connection opened ahead in T ms (HTTP S), after
+    an answer dropped before its end`.
+  - **A first try posted while an answer's body's end is still being read
+    waits for it up to 40 ms** (`chat::AFTER_DONE_HANDOFF`, as #9834 did),
+    and only then: a tool round right after round 1's `Done` takes round 1's
+    connection.
 - **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
   connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the
