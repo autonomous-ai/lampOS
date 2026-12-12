@@ -11444,6 +11444,56 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
     HITS_PLACES_20_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (#9674, night 1211's ON misses: mara-a09,
+/// priscilla-a55, thaddeus-a55, linus-a09): with [`HITS_TOLD_ENVIRONMENT`],
+/// a placed person's own told search asks lamp-memory for each found
+/// exchange's next one of theirs said within [`FOLLOW_WITHIN_MS`]
+/// (`follow_ms`, its `next`), and [`journal_told_up_to`] tells that next
+/// line right after a told line sharing a word with the ask, at most
+/// [`FOLLOW_MOST`] of them, each cut to [`HIT_CHARS`] and only while all
+/// told lines' text stays within the cap's own bound (`most` lines of
+/// [`HIT_CHARS`]), so no line told without the switch gives way. "what
+/// is Biscuit scared of?" tells "my dog Biscuit is a beagle" and now also
+/// "he's terrified of thunder", said two minutes after it. Their own side
+/// only, by the same window, conversation-going-on, privacy and secret
+/// rules as a found line; never the room's search, never an overall ask's
+/// recall. Also (U2: wren-a11, linus-a11, oswin-a11): the search asks
+/// `changes`, lamp-memory says each found exchange's newest later change
+/// (`changed_by`, `Days::changed_by`: its correction-pull rule, or a
+/// "scratch the" / "change of plan(s)" cue sharing a topic word), and a
+/// told line's change is told just before it, a cap-cut line's (one
+/// sharing a word) after the told lines, each marked as what holds now
+/// ([`TOLD_CURRENT_MARK`]), changes chosen before next lines, within the
+/// same [`FOLLOW_MOST`] and bound. Off, the request and the told lines
+/// byte for byte as before. Read once.
+pub const TOLD_FOLLOW_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_FOLLOW";
+static TOLD_FOLLOW_SWITCH: OnceLock<bool> = OnceLock::new();
+/// A next line follows a told one when said at most this long after it.
+pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
+/// The most next lines one turn's own told lines gain.
+pub const FOLLOW_MOST: usize = 2;
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_FOLLOW_ENVIRONMENT`] for one test's own thread.
+    static TOLD_FOLLOW_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_FOLLOW_ENVIRONMENT`] is on in this process.
+pub fn told_follow_on() -> bool {
+    #[cfg(test)]
+    if TOLD_FOLLOW_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_FOLLOW_SWITCH
+        .get_or_init(|| std::env::var(TOLD_FOLLOW_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_follow_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_follow_for_test(on: bool) {
+    TOLD_FOLLOW_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
 /// counted in `entries`, the wider answer's: up to [`HITS_JOURNAL_ASKED`],
 /// or [`RECALL_STEM_ENTRIES`] with [`recall_stem_on`] ([`stem_fields`]),
@@ -12409,7 +12459,7 @@ fn recall_entries() -> usize {
 }
 
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem`, `not_ids`, `alias` or `meant` sends it once more without
+/// its `stem`, `not_ids`, `alias`, `meant`, `also`, `follow_ms` or `changes` sends it once more without
 /// them, as before the switch ([`send_with_selective`]'s way).
 fn send_with_stem(
     line: &Value,
@@ -12432,7 +12482,9 @@ fn send_with_stem(
     let meant = fields.remove("meant").is_some();
     // #9773: an older memory refuses `also` too (RL's P3 on #9923).
     let also = fields.remove("also").is_some();
-    if !(stem || not_ids || alias || meant || also) {
+    // And `follow_ms` and `changes` ([`TOLD_FOLLOW_ENVIRONMENT`]).
+    let follow = fields.remove("follow_ms").is_some() | fields.remove("changes").is_some();
+    if !(stem || not_ids || alias || meant || also || follow) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -13055,6 +13107,12 @@ fn hits_with_journal_told(
         if focus && told_alias_on() && overall.is_none() {
             own["alias"] = json!(true);
         }
+        // [`TOLD_FOLLOW_ENVIRONMENT`]: each found line's next one of theirs,
+        // theirs only (the room's below asks `search` as it is).
+        if told_on && told_follow_on() && overall.is_none() {
+            own["follow_ms"] = json!(FOLLOW_WITHIN_MS);
+            own["changes"] = json!(true);
+        }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
         // A recall's lines come oldest first: an overall ask's newest first.
@@ -13320,6 +13378,16 @@ fn journal_told_up_to(
     // The tuple ends with the found line's place in the answer, first
     // place 0 (`LAMP_MEMORY_HITS_PLACES_20`).
     type Found<'a> = (bool, u64, String, &'a str, i64, bool, bool, usize);
+    // [`TOLD_FOLLOW_ENVIRONMENT`]: every entry, for a change's older line
+    // and a told line's next.
+    let follow_on = told_follow_on();
+    let all = answer["entries"].as_array().map_or(&[][..], Vec::as_slice);
+    // Each change the answer says (`changed_by`): the change and the older
+    // line it changes.
+    let changes: Vec<(u64, u64)> = all
+        .iter()
+        .filter_map(|entry| Some((entry["changed_by"]["id"].as_u64()?, entry["id"].as_u64()?)))
+        .collect();
     let mut found: Vec<Found<'_>> = answer
         .get("entries")?
         .as_array()?
@@ -13476,6 +13544,13 @@ fn journal_told_up_to(
             told < OVERALL_PER_DAY
         });
     }
+    // [`TOLD_FOLLOW_ENVIRONMENT`]: their lines sharing a word, told or cut
+    // by the cap below, whose change may still be told.
+    let sharing: Vec<u64> = found
+        .iter()
+        .filter(|line| line.6 && !line.0)
+        .map(|line| line.1)
+        .collect();
     // [`TOLD_MEANING_ENVIRONMENT`]: a meant line only in a place the lines
     // sharing a word leave free under `most`; noticed things count as
     // sharing, and an overall ask's lines all share, so none is dropped.
@@ -13511,6 +13586,106 @@ fn journal_told_up_to(
     if in_rank {
         found.sort_by_key(|(noticed, ..)| !noticed);
     }
+    // [`TOLD_FOLLOW_ENVIRONMENT`], never an overall ask's: a told line of
+    // theirs sharing a word brings its newest change (`changed_by`) just
+    // before it, marked as what holds now ([`TOLD_CURRENT_MARK`]; a change
+    // already told below it moves up), and its `next` (their line said just
+    // after it) right after it; at most [`FOLLOW_MOST`] lines added, each
+    // only while the told lines' text stays within `most` lines of
+    // [`HIT_CHARS`], so no line told without the switch gives way.
+    let mut current: Vec<u64> = vec![];
+    if follow_on && person.is_some() && !every {
+        let entry_of = |id: u64| all.iter().find(|entry| entry["id"].as_u64() == Some(id));
+        // A linked line as a told one of theirs, by a found line's rules.
+        let linked = |line: &Value, told: &[u64]| -> Option<(u64, String, i64, bool)> {
+            let id = line["id"].as_u64()?;
+            let at = line["at_unix_ms"].as_u64()?;
+            let day = local_day(at, zone);
+            if line["kind"] != "exchange"
+                || told.contains(&id)
+                || thread.contains(&id)
+                || today - day >= window
+            {
+                return None;
+            }
+            let sides = ["heard", "said"].map(|side| line[side].as_str().unwrap_or("").trim());
+            // Never a secret (not asked about, so stricter than a found
+            // line), and an own private line only with
+            // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], as a found line.
+            let private = told_on && sides.iter().any(|side| private_line(side));
+            if sides.iter().any(|side| secret_line(side)) || (private && !told_own_private_on()) {
+                return None;
+            }
+            let text: String = sides[0].chars().take(HIT_CHARS).collect();
+            let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
+            (!text.is_empty()).then_some((id, text, day, private))
+        };
+        // A change already told after its older line moves just before it.
+        for (newer, older) in &changes {
+            let (Some(at_newer), Some(at_older)) = (
+                found.iter().position(|line| line.1 == *newer),
+                found.iter().position(|line| line.1 == *older),
+            ) else {
+                continue;
+            };
+            if at_newer > at_older {
+                let line = found.remove(at_newer);
+                found.insert(at_older, line);
+            }
+            current.push(*newer);
+        }
+        let room = most * HIT_CHARS;
+        let mut bytes: usize = found.iter().map(|line| line.2.len()).sum();
+        let mut told: Vec<u64> = found.iter().map(|line| line.1).collect();
+        let mut added = 0;
+        // A change of a line sharing a word that the cap cut goes after
+        // the told lines; chosen first, so next lines never crowd it out.
+        let mut cut: Vec<Found<'_>> = vec![];
+        for (_, older) in &changes {
+            if added >= FOLLOW_MOST || !sharing.contains(older) || told.contains(older) {
+                continue;
+            }
+            let Some(place) = all
+                .iter()
+                .position(|entry| entry["id"].as_u64() == Some(*older))
+            else {
+                continue;
+            };
+            let Some((id, text, day, private)) = linked(&all[place]["changed_by"], &told) else {
+                continue;
+            };
+            if bytes + text.len() > room {
+                continue;
+            }
+            added += 1;
+            bytes += text.len();
+            told.push(id);
+            current.push(id);
+            cut.push((false, id, text, "they said", day, private, true, place));
+        }
+        let mut with: Vec<Found<'_>> = Vec::with_capacity(found.len() + FOLLOW_MOST);
+        for line in found {
+            let entry = (line.6 && !line.0).then(|| entry_of(line.1)).flatten();
+            let mut take = |link: &str, told: &mut Vec<u64>, bytes: &mut usize| {
+                let (id, text, day, private) = linked(&entry?[link], told)?;
+                (added < FOLLOW_MOST && *bytes + text.len() <= room).then(|| {
+                    added += 1;
+                    *bytes += text.len();
+                    told.push(id);
+                    (false, id, text, "they said", day, private, true, line.7)
+                })
+            };
+            if let Some(change) = take("changed_by", &mut told, &mut bytes) {
+                current.push(change.1);
+                with.push(change);
+            }
+            let next = take("next", &mut told, &mut bytes);
+            with.push(line);
+            with.extend(next);
+        }
+        with.extend(cut);
+        found = with;
+    }
     let lines: Vec<String> = found
         .into_iter()
         .map(|(_, id, text, who, day, private, _, _)| {
@@ -13520,7 +13695,15 @@ fn journal_told_up_to(
             if told_on {
                 // Only an own private line told back is private here.
                 let mark = if private { TOLD_OWN_PRIVATE_MARK } else { "" };
-                format!("- {text} ({who} earlier on {}){mark}", said_on(today, day))
+                let now = if current.contains(&id) {
+                    TOLD_CURRENT_MARK
+                } else {
+                    ""
+                };
+                format!(
+                    "- {text} ({who} earlier on {}){mark}{now}",
+                    said_on(today, day)
+                )
             } else {
                 format!("- {text} ({who} {})", when_said(today, day))
             }
@@ -13528,6 +13711,10 @@ fn journal_told_up_to(
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
 }
+
+/// Marks a told change of an earlier line, told just before that line
+/// when it is told too ([`TOLD_FOLLOW_ENVIRONMENT`]).
+const TOLD_CURRENT_MARK: &str = " [a change of an earlier line: this one holds now]";
 
 /// Marks a line told back through [`TOLD_OWN_PRIVATE_ENVIRONMENT`]: theirs
 /// and private, to be used discreetly (RL P3 on #9921).
@@ -38735,6 +38922,210 @@ mod tests {
         assert_eq!(asked[2].get("person"), None, "{}", asked[2]);
         assert_eq!(asked[2].get("alias"), None, "{}", asked[2]);
         assert!(ids.journal.is_empty(), "{:?}", ids.journal);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (night 1211, mara-a09): their own told
+    /// search asks `follow_ms`, and a told line sharing a word brings its
+    /// `next` right after it, within the cap's bytes and pushing no line
+    /// out, never a secret one; off, no `follow_ms` and the lines as
+    /// before. Made-up names only.
+    #[test]
+    fn a_told_lines_next_line_is_told_after_it_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let told = |follow: bool| {
+            let (socket, served) = memory(
+                if follow {
+                    "told-follow-on"
+                } else {
+                    "told-follow-off"
+                },
+                2,
+                |request| match request["op"].as_str() {
+                    Some("kept") => json!({"ok":true,"entries":[]}),
+                    _ => {
+                        let at = NOW - 2 * DAY;
+                        let mut entries = vec![json!({"id":71,"kind":"exchange","at_unix_ms":at,
+                            "heard":"my dog Biscuit is a beagle, he turns six next month.","said":"Lovely."})];
+                        for id in 73..=77 {
+                            entries.push(json!({"id":id,"kind":"exchange","at_unix_ms":at - id * 60_000,
+                                "heard":format!("Biscuit went to the park, trip {id}."),"said":"Nice."}));
+                        }
+                        if request.get("follow_ms").is_some() {
+                            entries[0]["next"] = json!({"id":72,"kind":"exchange","at_unix_ms":at + 120_000,
+                                "heard":"he's terrified of thunder, so he hides under the bed.","said":"Poor thing."});
+                            entries[1]["next"] = json!({"id":78,"kind":"exchange","at_unix_ms":at,
+                                "heard":"the door code is 4419 by the way.","said":"Okay."});
+                        }
+                        json!({"ok":true,"entries":entries})
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_follow_for_test(follow);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what is Biscuit scared of?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_follow_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (
+                note.map(|(note, _)| note).unwrap_or_default(),
+                ids.journal,
+                asked,
+            )
+        };
+        let (note, ids, asked) = told(false);
+        assert_eq!(ids, vec![71, 73, 74, 75, 76, 77]);
+        assert!(!note.contains("thunder"), "{note}");
+        assert_eq!(asked.get("follow_ms"), None, "{asked}");
+        let (note, ids, asked) = told(true);
+        assert_eq!(ids, vec![71, 72, 73, 74, 75, 76, 77]);
+        assert!(note.contains("he's terrified of thunder"), "{note}");
+        assert!(!note.contains("4419"), "{note}");
+        assert_eq!(asked["follow_ms"], FOLLOW_WITHIN_MS, "{asked}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, wren-a11): a change of
+    /// an earlier found line (`changes`) borrows its words, so it is told
+    /// though it shares none with the ask, just before the older line and
+    /// marked as what holds now; off, it is not told. Made-up names only.
+    #[test]
+    fn a_change_of_a_told_line_is_told_before_it_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        // `found`: the change is in the answer too (below its older line),
+        // or only as the older line's `changed_by`.
+        let told = |follow: bool, found: bool| {
+            let (socket, served) = memory(
+                match (follow, found) {
+                    (false, _) => "told-change-off",
+                    (true, true) => "told-change-found",
+                    (true, false) => "told-change-reached",
+                },
+                2,
+                if found {
+                    |request: &Value| changed_answer(request, true)
+                } else {
+                    |request: &Value| changed_answer(request, false)
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_follow_for_test(follow);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what's the birthday plan for Isadora now?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_follow_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (
+                note.map(|(note, _)| note).unwrap_or_default(),
+                ids.journal,
+                asked,
+            )
+        };
+        fn changed_answer(request: &Value, found: bool) -> Value {
+            if request["op"] == "kept" {
+                return json!({"ok":true,"entries":[]});
+            }
+            let change = json!({"id":48,"kind":"exchange","at_unix_ms":NOW - 3 * DAY,
+                "heard":"scratch the curry, I've booked us a pottery class instead.","said":"Fun."});
+            let mut older = json!({"id":47,"kind":"exchange","at_unix_ms":NOW - 9 * DAY,
+                "heard":"I'm cooking her a mango curry for her birthday.","said":"Yum."});
+            if request["changes"] == true {
+                older["changed_by"] = change.clone();
+            }
+            let entries = if found {
+                vec![older, change]
+            } else {
+                vec![older]
+            };
+            json!({"ok":true,"entries":entries})
+        }
+        let (note, ids, asked) = told(false, true);
+        assert_eq!(ids, vec![47]);
+        assert!(!note.contains("pottery"), "{note}");
+        assert_eq!(asked.get("changes"), None, "{asked}");
+        for found in [true, false] {
+            let (note, ids, asked) = told(true, found);
+            assert_eq!(ids, vec![48, 47], "found {found}");
+            assert!(
+                note.contains("pottery class instead. (they said earlier on"),
+                "{note}"
+            );
+            assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+            assert!(
+                note.find("pottery").unwrap() < note.find("mango").unwrap(),
+                "{note}"
+            );
+            assert_eq!(asked["changes"], true, "{asked}");
+        }
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, linus-a11): the line a
+    /// change changes shares a word but the cap cuts it; its change is told
+    /// after the six lines, marked, and none of them gives way.
+    #[test]
+    fn a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let (socket, _served) = memory("told-change-cut", 2, |request| {
+            if request["op"] == "kept" {
+                return json!({"ok":true,"entries":[]});
+            }
+            let mut entries: Vec<Value> = (1..=6)
+                .map(|id| {
+                    json!({"id":id,"kind":"exchange","at_unix_ms":NOW - id * DAY,
+                        "heard":format!("the pitch notes, take {id}."),"said":"Okay."})
+                })
+                .collect();
+            entries.push(json!({"id":20,"kind":"exchange","at_unix_ms":NOW - 9 * DAY,
+                "heard":"I'm planning to pitch them a folk score.","said":"Nice.",
+                "changed_by":{"id":21,"kind":"exchange","at_unix_ms":NOW - 3 * DAY,
+                    "heard":"scratch the folk score, they want synthwave.","said":"Okay."}}));
+            json!({"ok":true,"entries":entries})
+        });
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_follow_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, what pitch am I doing now?",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_told_follow_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let note = note.unwrap().0;
+        assert_eq!(ids.journal, vec![1, 2, 3, 4, 5, 6, 21]);
+        assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+        assert!(
+            note.contains("they want synthwave. (they said earlier on"),
+            "{note}"
+        );
     }
 
     /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told

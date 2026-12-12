@@ -3700,6 +3700,8 @@ fn second_route_worker_environment(
         crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
         // And a role word's name asked and told by it (12 Dec).
         crate::remember::TOLD_ALIAS_ENVIRONMENT,
+        // And a told line's next one, said just after it (12 Dec).
+        crate::remember::TOLD_FOLLOW_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
@@ -4354,6 +4356,7 @@ mod tests {
             crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
             crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
             crate::remember::TOLD_ALIAS_ENVIRONMENT,
+            crate::remember::TOLD_FOLLOW_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
@@ -5919,6 +5922,7 @@ mod tests {
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
                     || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
                     || name == crate::remember::TOLD_ALIAS_ENVIRONMENT
+                    || name == crate::remember::TOLD_FOLLOW_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
@@ -6246,6 +6250,7 @@ mod tests {
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
                     "LAMP_MEMORY_TOLD_ALIAS=on",
+                    "LAMP_MEMORY_TOLD_FOLLOW=on",
                     "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
                     "LAMP_MEMORY_TOLD_MEANING=on",
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",

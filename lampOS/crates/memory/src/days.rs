@@ -1661,6 +1661,81 @@ impl Days {
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
+    /// `person`'s next active exchange after their exchange `id` (said at
+    /// `at_unix_ms`), when it was said at most `within_ms` after it: the
+    /// line that goes on from it ("my dog Biscuit is a beagle", then "he's
+    /// terrified of thunder"). The next by id, as lines are added in the
+    /// order they are said; none when that one is later or none follows.
+    /// A search's `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`).
+    pub(crate) fn next_said(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        within_ms: u64,
+    ) -> Result<Option<Record>> {
+        let next: Option<(u64, u64)> = self
+            .db
+            .query_row(
+                "SELECT id,at_unix_ms FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT 1",
+                params![person.as_str(), id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        match next {
+            Some((next, at)) if at >= at_unix_ms && at - at_unix_ms <= within_ms => {
+                self.record(person, next)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `person`'s newest exchange that changes their exchange `id` (said
+    /// at `at_unix_ms`, `heard`) by the correction pull's own rule or a
+    /// "scratch the" / "change of plans" cue ([`search::changes_what`]),
+    /// said at most [`PULL_WITHIN_MS`] after it,
+    /// read from the [`PULL_SCAN_MOST`] exchanges added after it: "scratch
+    /// the hurdy gurdy, they want synthwave" for "I'm planning to pitch them
+    /// a folk score with a hurdy gurdy". Each found line's own scan, so a
+    /// change the pull's one scan from the answer's oldest line does not
+    /// reach is still found. A search's `changes` (the voice's
+    /// `LAMP_MEMORY_TOLD_FOLLOW`).
+    pub(crate) fn changed_by(
+        &self,
+        person: &Person,
+        id: u64,
+        at_unix_ms: u64,
+        heard: &str,
+    ) -> Result<Option<Record>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT id,at_unix_ms,heard FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 AND active=1 ORDER BY id LIMIT ?3",
+        )?;
+        // Lines are added in the order they are said: the scan ends at the
+        // first one past the bound, and the last change found is the newest.
+        let mut newest = None;
+        let rows =
+            statement.query_map(params![person.as_str(), id, PULL_SCAN_MOST as i64], |row| {
+                Ok((
+                    row.get::<_, u64>(0)?,
+                    row.get::<_, u64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+        for row in rows {
+            let (newer, at, said) = row?;
+            if at > at_unix_ms.saturating_add(PULL_WITHIN_MS) {
+                break;
+            }
+            if at > at_unix_ms && search::changes_what(heard, &said) {
+                newest = Some(newer);
+            }
+        }
+        match newest {
+            Some(newer) => self.record(person, newer),
+            None => Ok(None),
+        }
+    }
+
     /// The names `query`'s role words stand for in `person`'s own lines
     /// ([`search::alias_names`]), from their lines saying "my", "our",
     /// "named" or "called". ponytail: reads up to 400 such lines per

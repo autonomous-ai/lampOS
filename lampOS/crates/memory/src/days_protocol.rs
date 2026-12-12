@@ -125,6 +125,16 @@ enum Extra {
         /// ones. Absent or empty, as before.
         #[serde(default)]
         also: Vec<String>,
+        /// The voice's `LAMP_MEMORY_TOLD_FOLLOW`: each exchange found also
+        /// says the same person's next exchange said within this many ms
+        /// after it (`next`, [`Days::next_said`]). Absent, as before.
+        #[serde(default)]
+        follow_ms: Option<u64>,
+        /// The voice's `LAMP_MEMORY_TOLD_FOLLOW` too: each exchange found
+        /// also says its newest later change (`changed_by`,
+        /// [`Days::changed_by`]). Absent, as before.
+        #[serde(default)]
+        changes: bool,
     },
     /// The legacy `recall` with any of #2176's fields: a span of days
     /// (`day_from`, `day_to`) or `recall_v2`. Without them a recall is the
@@ -1112,6 +1122,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             alias,
             meant,
             also,
+            follow_ms,
+            changes,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1156,6 +1168,29 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                     said_by_guest(entry, &guests, record.id);
                     if meant && meant_only.contains(&record.id) {
                         entry["meant"] = json!(true);
+                    }
+                    // `changes`: a known person's own line's newest change.
+                    if changes
+                        && person.as_str() != Person::EVERYONE
+                        && record.kind == "exchange"
+                        && let Some(newer) = store.changed_by(
+                            &person,
+                            record.id,
+                            record.at_unix_ms,
+                            &record.heard,
+                        )?
+                    {
+                        entry["changed_by"] =
+                            serde_json::to_value(&newer).expect("records are JSON values only");
+                    }
+                    // `follow_ms`: their next line, said just after it.
+                    if let Some(within) = follow_ms
+                        && record.kind == "exchange"
+                        && let Some(next) =
+                            store.next_said(&person, record.id, record.at_unix_ms, within)?
+                    {
+                        entry["next"] =
+                            serde_json::to_value(&next).expect("records are JSON values only");
                     }
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
@@ -4102,6 +4137,137 @@ mod tests {
         };
         assert_eq!(send(&mut store, search(true))["aliases"], json!(["Soren"]));
         assert_eq!(send(&mut store, search(false)).get("aliases"), None);
+    }
+
+    /// `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`): a found
+    /// exchange says the same person's next one said within the bound
+    /// (`next`); not one said later, not another person's, and nothing
+    /// without the field.
+    #[test]
+    fn a_search_with_follow_says_their_next_line_said_just_after() {
+        let (_scratch, mut store) = Scratch::new("follow");
+        let person = "p-0123456789abcdef";
+        let other = "p-fedcba9876543210";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let add = |store: &mut Days, who: &str, at: u64, heard: &str| -> u64 {
+            send(
+                store,
+                json!({"op":"append","person":who,"at_unix_ms":at,"heard":heard,"said":"okay"}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        add(&mut store, person, start, "my dog Biscuit is a beagle");
+        add(&mut store, other, start + MINUTE, "the kettle is broken");
+        let next = add(
+            &mut store,
+            person,
+            start + 2 * MINUTE,
+            "he's terrified of thunder",
+        );
+        add(
+            &mut store,
+            person,
+            start + 20 * MINUTE,
+            "Biscuit's lead is by the door",
+        );
+        add(
+            &mut store,
+            person,
+            start + 40 * MINUTE,
+            "the vet is on Friday",
+        );
+        let search = |follow: bool| {
+            let mut request = json!({"op":"search","person":person,"query":"Biscuit"});
+            if follow {
+                request["follow_ms"] = json!(5 * MINUTE);
+            }
+            request
+        };
+        let found = send(&mut store, search(true));
+        assert_eq!(found["ok"], true, "{found}");
+        let entries = found["entries"].as_array().unwrap();
+        let first = entries
+            .iter()
+            .find(|e| e["heard"] == "my dog Biscuit is a beagle")
+            .unwrap();
+        assert_eq!(first["next"]["id"], next, "{first}");
+        assert_eq!(first["next"]["heard"], "he's terrified of thunder");
+        // Its next line was said 20 minutes later: none.
+        let lead = entries
+            .iter()
+            .find(|e| e["heard"] == "Biscuit's lead is by the door")
+            .unwrap();
+        assert_eq!(lead.get("next"), None, "{lead}");
+        let plain = send(&mut store, search(false));
+        assert!(
+            plain["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("next").is_none()),
+            "{plain}"
+        );
+    }
+
+    /// `changes` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`): a found line says
+    /// its later change, by the correction pull's rule, though the change
+    /// shares no word asked; nothing without the field.
+    #[test]
+    fn a_search_with_changes_says_a_found_lines_later_change() {
+        let (_scratch, mut store) = Scratch::new("changes");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut ids = vec![];
+        for (days, heard) in [
+            (9, "I'm planning to cook her a mango curry for her birthday"),
+            (
+                3,
+                "scratch the curry, I've booked us a pottery class instead",
+            ),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":NOW - days * 86_400_000,
+                    "heard":heard,"said":"okay"}),
+            );
+            ids.push(added["id"].as_u64().unwrap());
+        }
+        let search = |changes: bool| {
+            let mut request = json!({"op":"search","person":person,"query":"mango"});
+            if changes {
+                request["changes"] = json!(true);
+            }
+            request
+        };
+        let found = send(&mut store, search(true));
+        let older = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == ids[0])
+            .unwrap()
+            .clone();
+        assert_eq!(older["changed_by"]["id"], ids[1], "{found}");
+        assert_eq!(
+            older["changed_by"]["heard"],
+            "scratch the curry, I've booked us a pottery class instead"
+        );
+        let plain = send(&mut store, search(false));
+        assert!(
+            plain["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("changed_by").is_none()),
+            "{plain}"
+        );
     }
 
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so
