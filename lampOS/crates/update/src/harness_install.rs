@@ -138,6 +138,8 @@ After=network-online.target
 Type=oneshot
 User=root
 Group=root
+# Its own PATH, the system's folders only: every command the install names by itself is the system's.
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # The folder of the namespace scripts and the SDK is made before the sandbox, by \"+\" (no sandbox for this line): the
 # \"-\" of ReadWritePaths skips a folder that is missing, and a lamp that took lamp-update from the channel never
 # ran the installer that makes it (#6507).
