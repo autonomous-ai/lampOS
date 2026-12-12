@@ -30,13 +30,13 @@ StandardError=journal
 SyslogIdentifier=lamp-setup-recover
 # As setup's Wi-Fi helper (lamp-setup-wifi@.service), which moves the radio the same way (the
 # Reviewer-lead's P3 on #3024). /etc: the Wi-Fi file and V1's device-sta-mode and device-ap-mode, which
-# edit files in /etc. /run: wpa_supplicant's socket, systemctl, its own runtime folder. /tmp: wpa_cli's
-# reply socket, which wpa_supplicant must reach, so the real /tmp.
+# edit files in /etc. /run: wpa_supplicant's socket and lamp-setup's own client socket to it
+# (/run/lampos-setup-wpa), systemctl, its own runtime folder. No wpa_cli runs here, so a private /tmp.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/etc /run /tmp
+ReadWritePaths=/etc /run
 ProtectHome=yes
-PrivateTmp=no
+PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
