@@ -68,9 +68,17 @@ pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// voice's byte cut takes the threads first, then the facts. The night files
 /// much of what a person told about themselves as a thread or a fact, never
 /// as a profile line: on the 13 about-me asks of the 1208m ON arms, 17 of the
-/// 41 asked lines reached only thread lines; on the te1211e about-me asks
-/// (priscilla, rafael) the job, family and band lines were only in facts, or
-/// in threads past the 12 newest. Off unless [`Days::enable_about_me_threads`].
+/// 41 asked lines reached only thread lines; on both te1211e about-me asks
+/// (2 of 2: priscilla, kit-corpus17f out-rowbatch-1332594352 request 42;
+/// rafael, out-rowbatch-1522414352 request 85) 5 of the 6 asked lines (all
+/// but the cat's name) were only in facts and threads past the 12 newest, none
+/// told (a profile line from the same exchange was, for 4), memory-builder
+/// `score-v2/aboutme-facts/sim.py`. Facts first trades thread
+/// lines for facts once a nightly summary fills the note: on the 1208m asks
+/// (every fact counted), 32 of 41 asked lines in 3,594 bytes of room (33 with
+/// threads straight after the 24) but 23 of 41 in 2,094 beside a 1,500-byte
+/// summary (31), memory-builder `score-v2/aboutme14/sim3.py`. Off unless
+/// [`Days::enable_about_me_threads`].
 pub const ABOUT_ME_THREADS_SWITCH: &str = "LAMP_MEMORY_ABOUT_ME_THREADS";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
