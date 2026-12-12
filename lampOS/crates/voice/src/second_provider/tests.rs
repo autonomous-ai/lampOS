@@ -28678,3 +28678,115 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
         "the look's turn took its parked ask and its picture: {turn}"
     );
 }
+
+/// #9697, GOAL-RUN 1's request 483 (the PM's c7646297919): on the
+/// product's own settings (`LAMP_SIMPLE_CALL`, the words rule off), a line
+/// the rule holds is talk nobody said to the lamp, and a later request with
+/// no words of its own never answers that held line's words: not when it
+/// begins after the held line's verdict, and not when it cuts the held line
+/// short. The PM's ruling over #1712's carry: a held line's words are never
+/// answered by a later request.
+#[tokio::test]
+async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordless_request() {
+    const TALK: &str = "We should move the budget review to next week then.";
+    for cut in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(TALK.to_owned()), Ok(String::new())].into()),
+            chats: Mutex::new([vec![text("Sure, next week."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine
+            .taking_simple_calls()
+            // In talk the rule holds every line: neither is a call, and no
+            // conversation is going on.
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+            }))
+            .judging_kept_lines(Arc::new(|_, _, _| false));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        if cut {
+            // The next line begins before the held line's turn is over.
+            engine.submit(start(2));
+            engine.retire_through(1);
+        } else {
+            loop {
+                let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                    .await
+                    .expect("the held line's turn ends");
+                if matches!(event, ProviderOutput::TurnComplete { request: 1, .. }) {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(1_200)).await;
+            engine.submit(start(2));
+        }
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                .await
+                .expect("the wordless line's turn ends");
+            if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+                break;
+            }
+        }
+        let asked = script.asked.lock().unwrap().clone();
+        assert!(
+            asked.is_empty(),
+            "cut {cut}: a later request answered the held line's words: {asked:?}"
+        );
+    }
+}
+
+/// The PM's ruling over #1712's carry (c7646297919): a held line's words
+/// are never answered by a later request. Here the later request, with no
+/// words of its own, cuts the held line short and is let out (a call, a
+/// tap): today the kept-sound carry gives it the held line's sound first
+/// ("goes on from request 1"), its words come back as the held line's, and
+/// they are answered. It is asked only its own words: none. Fails before
+/// the fix (Quiet's).
+#[tokio::test]
+async fn with_simple_call_a_line_let_out_never_answers_a_held_lines_words_it_cut() {
+    const TALK: &str = "We should move the budget review to next week then.";
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(TALK.to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("Sure, next week."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        // The first line is held as talk; the second is let out.
+        .heeding(Arc::new(|request, _, _, _, _| {
+            (request == 1)
+                .then_some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+        }))
+        .judging_kept_lines(Arc::new(|_, _, _| false));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let asked = script.asked.lock().unwrap().clone();
+    assert!(
+        asked.iter().flatten().all(|message| message
+            .content
+            .as_ref()
+            .and_then(|content| content.as_str())
+            != Some(TALK)),
+        "the held line's words were answered by a later request: {asked:?}"
+    );
+}
