@@ -541,6 +541,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_REPLACES", "on"),
     ("LAMP_MEMORY_FORGET_ABOUT", "on"),
     ("LAMP_MEMORY_FORGET_JUST_KEPT", "on"),
+    ("LAMP_MEMORY_FORGET_DROPS_TALK", "on"),
     ("LAMP_MEMORY_RECALL_V2", "on"),
     ("LAMP_MEMORY_RECALL_ALSO", "on"),
     ("LAMP_MEMORY_DAY_LINES_NO_WORD", "on"),

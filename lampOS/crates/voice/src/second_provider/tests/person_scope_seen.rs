@@ -4017,6 +4017,67 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
     assert!(!refused_by_one_face(&got));
 }
 
+/// #10166, `LAMP_MEMORY_FORGET_DROPS_TALK`: "forget my coffee" asked on a
+/// line the one-face rule refuses drops the conversation's thread once the
+/// round's calls are answered, with the switch; off, it keeps it. A forget
+/// their mouth was read saying still runs in their scope with the switch on,
+/// as before, and drops nothing here (the memory's own run drops it).
+#[tokio::test]
+async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
+    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
+    let a = crate::remember::person_id("A");
+    for on in [false, true] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        let what = if on {
+            "drops-talk-on"
+        } else {
+            "drops-talk-off"
+        };
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        let got = one_face_reading(
+            what,
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", false)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
+        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - before,
+            u64::from(on),
+            "{what}"
+        );
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        let got = one_face_reading(
+            "drops-talk-seen",
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", true)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert_eq!(got.calls, [Some(a.clone())], "{what}: runs in A's scope");
+        assert_eq!(
+            got.ran,
+            [(
+                crate::remember::FORGET.to_owned(),
+                json!({"source_id": null})
+            )],
+            "{what}: the model's call, run once"
+        );
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire),
+            before,
+            "{what}"
+        );
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
 const ASKS_UMBRELLA: &str = "Shall I forget that your umbrella is blue?";
 /// The kept thing the one-face forget names ([`FORGET_TARGET`]): its id,

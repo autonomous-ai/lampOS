@@ -1490,6 +1490,44 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// `on` and nothing else (#10166): a forget their own words asked for
+/// (`remember::forget_may_run`) that the one-face rule refuses before the
+/// memory ([`one_face_refused`]) drops the conversation's thread and running
+/// notes once the round's calls are answered (`thread::Thread::forget`), as a
+/// forget that reaches the memory already does. A forget held for their yes,
+/// asked about once, or called unasked drops nothing. Off, as before: the
+/// refused forget leaves what was said before it in the next turns' chat.
+pub const FORGET_DROPS_TALK_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_DROPS_TALK";
+static FORGET_DROPS_TALK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`FORGET_DROPS_TALK_ENVIRONMENT`] for one test's own thread.
+    static FORGET_DROPS_TALK_FOR_TEST: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Whether [`FORGET_DROPS_TALK_ENVIRONMENT`] is on in this process, read once.
+pub fn forget_drops_talk() -> bool {
+    #[cfg(test)]
+    if let Some(on) = FORGET_DROPS_TALK_FOR_TEST.with(std::cell::Cell::get) {
+        return on;
+    }
+    *FORGET_DROPS_TALK
+        .get_or_init(|| std::env::var(FORGET_DROPS_TALK_ENVIRONMENT).as_deref() == Ok("on"))
+}
+
+/// [`FORGET_DROPS_TALK_ENVIRONMENT`] on or off for the calling test's thread
+/// alone; `None` reads the environment again.
+#[cfg(test)]
+pub(crate) fn set_forget_drops_talk_for_test(on: Option<bool>) {
+    FORGET_DROPS_TALK_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// Talks dropped by a refused forget they asked for
+/// ([`FORGET_DROPS_TALK_ENVIRONMENT`]), for the journal's count and tests.
+pub static REFUSED_FORGET_TALK_DROPS: AtomicU64 = AtomicU64::new(0);
+
 /// What each call of a round is answered when the person's words named an
 /// agent for the work and the round called the lamp's own tools instead of
 /// handing it over (#6547, V2's P1 on 12587): none was run.
@@ -28668,6 +28706,11 @@ async fn answer(
                 reasoning.take(),
             ));
             let mut forgot_this_round = false;
+            // A forget they asked for, refused before the memory
+            // (`LAMP_MEMORY_FORGET_DROPS_TALK`, #10166): the thread goes
+            // once every call of the round is answered, never before, so no
+            // call of it loses the line it was heard in.
+            let mut refused_forget_drops_talk = false;
             // Their yes to the one-face forget held, as the model judged
             // it: its `forget` naming nothing else runs the held call
             // exactly, by its kept id and words, never the raw call; one
@@ -28929,6 +28972,9 @@ async fn answer(
                         "lamp-voice second: request {request} chat round {round}: {} not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)",
                         call.name
                     );
+                    refused_forget_drops_talk |= crate::remember::is_forget(&call.name)
+                        && forget_may_run
+                        && forget_drops_talk();
                     messages.push(Message::tool(
                         call.id.clone(),
                         serde_json::json!({ "error": ONE_FACE_FORGET }).to_string(),
@@ -29878,6 +29924,19 @@ async fn answer(
             // A send answered within its turn goes with the round, never
             // again on its own ([`sent_with_words`]).
             drop_sent_write(shared, Some(request));
+            // A refused forget they asked for: what was said before it is
+            // never told to a later turn (#10166). The reply this turn still
+            // gives is recorded after, so the thread keeps it.
+            if refused_forget_drops_talk {
+                crate::thread::THREAD
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .forget();
+                REFUSED_FORGET_TALK_DROPS.fetch_add(1, Ordering::AcqRel);
+                eprintln!(
+                    "lamp-voice second: request {request} chat round {round}: a forget they asked for was refused; the conversation's thread is dropped (LAMP_MEMORY_FORGET_DROPS_TALK)"
+                );
+            }
             if forgot_this_round {
                 drop_carried_rounds(shared, request);
             } else {
