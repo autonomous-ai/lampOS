@@ -15203,35 +15203,6 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
-            // Their round 1, kept past the cut (#9697): it stands for this
-            // answer's where it fits, so a sound that cut it costs no round.
-            // Only a line with no words of its own: one with words has
-            // something of its own to tell beside them, and asks again.
-            let offered = if empty {
-                kept_round::take_for(
-                    &shared,
-                    carried.request,
-                    &kept_round::Scope::of(scope.as_ref()),
-                )
-            } else {
-                Err("this line has words of its own")
-            };
-            let in_place = match offered {
-                Ok(prepared) => {
-                    eprintln!(
-                        "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
-                        carried.request
-                    );
-                    Some(prepared)
-                }
-                Err(why) => {
-                    eprintln!(
-                        "lamp-voice second: request {request}: request {}'s round is not offered for its words: {why} (#9697)",
-                        carried.request
-                    );
-                    None
-                }
-            };
             let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
@@ -15274,6 +15245,39 @@ async fn spoken(
                     "lamp-voice second: request {request}: no words of its own, it answers words their own face was seen saying: told and kept as theirs (LAMP_HELD_WORDS_SEEN)"
                 );
             }
+            // Their round 1, kept past the cut (#9697): it stands for this
+            // answer's where it fits, so a sound that cut it costs no round.
+            // Only a line with no words of its own: one with words has
+            // something of its own to tell beside them, and asks again.
+            // Taken only here, once the lease is settled (a 0-word line
+            // answering words A's own face was seen saying is moved into A's
+            // scope just above): its scope is compared as the answer will be
+            // asked in it (Reviewer-lead's P2 on #10315).
+            let offered = if empty {
+                kept_round::take_for(
+                    &shared,
+                    carried.request,
+                    &kept_round::Scope::of(lease.as_ref()),
+                )
+            } else {
+                Err("this line has words of its own")
+            };
+            let in_place = match offered {
+                Ok(prepared) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round, kept past its cut, is offered for its words (#9697)",
+                        carried.request
+                    );
+                    Some(prepared)
+                }
+                Err(why) => {
+                    eprintln!(
+                        "lamp-voice second: request {request}: request {}'s round is not offered for its words: {why} (#9697)",
+                        carried.request
+                    );
+                    None
+                }
+            };
             // Another person's words the carried ones kept, cut short in
             // their pause's grace (`LAMP_ENDPOINT_PAUSE_JOIN`): told first,
             // and the line's keep is the room's (Seventh on #4916).

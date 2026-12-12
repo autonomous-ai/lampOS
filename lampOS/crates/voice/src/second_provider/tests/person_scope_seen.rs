@@ -120,6 +120,9 @@ thread_local! {
     /// ([`Engine::reading_carried_where_heard`]) for the next
     /// [`lines_known`] on this thread, once.
     static CARRIED_UNHEARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// `LAMP_HELD_WORDS_SEEN` ([`Engine::answering_held_words_seen`]) for
+    /// the next [`lines_known`] on this thread, once.
+    static HELD_SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The murmured line's mouths the next [`lines_known`] on this thread
     /// reads in place of [`S4_OPENING_MOUTHS`], once.
     static MURMUR_MOUTHS: std::cell::Cell<Option<&'static [lamp_msgs::SpeakingState]>> =
@@ -820,7 +823,8 @@ async fn lines_known(
         .carrying_own_track(OWN_TRACK.with(|on| on.replace(false)))
         .holding_sticky(STICKY.with(|on| on.replace(false)))
         .keeping_session_person(session_on)
-        .reading_carried_where_heard(!CARRIED_UNHEARD.with(|unheard| unheard.replace(false)));
+        .reading_carried_where_heard(!CARRIED_UNHEARD.with(|unheard| unheard.replace(false)))
+        .answering_held_words_seen(HELD_SEEN.with(|on| on.replace(false)));
     if let Some(found) = DONT_KNOW_FOUND.with(|found| found.borrow_mut().take()) {
         engine = engine.recalling_before_a_dont_know(found);
     }
@@ -6452,6 +6456,56 @@ async fn with_carried_memory_cut_words_answered_by_a_0_word_line_stay_theirs() {
 /// Cut before its answer played by a 0-word line, that line answers it in
 /// its place in A's scope too, so it is answered from that round, not from a
 /// round of its own: one round asked in all, in A's context.
+/// The main case (Reviewer-lead's P2 on #10315): A's own face seen saying
+/// line 1, cut before its answer played by a 0-word line, with the
+/// product's carried read and `LAMP_HELD_WORDS_SEEN` on. The held line
+/// first reads as carried, then answers A's seen words in A's own scope,
+/// the scope line 1 was asked in: line 1's kept round answers in its place,
+/// one round in all, in A's context.
+#[tokio::test]
+async fn a_seen_persons_round_cut_by_a_0_word_line_answers_in_their_place_from_itself() {
+    let a = crate::remember::person_id("A");
+    CARRIED_MEMORY.with(|on| on.set(true));
+    HELD_SEEN.with(|on| on.set(true));
+    CUT_FIRST.with(|cut| cut.set(Some(("Let me look.", false))));
+    let chats = std::iter::once(vec![text("Let me look."), Ok(ChatEvent::Done)])
+        .chain(recall_doctor())
+        .collect();
+    let got = lines_past_silent(
+        "ps-kept-seen",
+        vec![
+            (
+                "Lamp, what did I say about my doctor?".to_owned(),
+                vec![("f1", true)],
+                0,
+            ),
+            (String::new(), vec![("f1", false)], 0),
+        ],
+        chats,
+        BOOT,
+        true,
+        true,
+        None,
+        Some(true),
+        true,
+        true,
+        None,
+        Voice::Judged,
+    )
+    .await;
+    assert_eq!(
+        got.rounds.len(),
+        1,
+        "line 1's round answers in the 0-word line's place: {} rounds asked",
+        got.rounds.len()
+    );
+    assert_eq!(
+        got.asked.last(),
+        Some(&Message::system(format!("for {:?}", Some(a.as_str())))),
+        "A's context"
+    );
+}
+
 #[tokio::test]
 async fn a_round_asked_in_a_persons_scope_is_answered_in_their_place_from_itself() {
     let a = crate::remember::person_id("A");

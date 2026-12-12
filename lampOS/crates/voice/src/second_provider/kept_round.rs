@@ -49,7 +49,11 @@ pub(super) struct Begun {
 /// the room's) and whether it is read as carried. A kept round stands only
 /// for a line answering its words in the same scope (#9697, the PM's
 /// c7627661409 point 3: a known face at the desk, the main case), so no
-/// person's memory ever reaches another person's or the room's line.
+/// person's memory ever reaches another person's or the room's line. Only
+/// the person and the carried read are compared here: a held, sticky or
+/// eyes-held scope differs in its context, and [`Prepared::misfit`]'s
+/// "conversation changed" (the same base messages) is the second guard for
+/// those (Reviewer-lead's P3 on #10315).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Scope {
     person: Option<String>,
