@@ -152,6 +152,192 @@ pub(crate) fn touch(root: &Path, path: &Path, mode: u32) -> io::Result<()> {
     file.set_modified(SystemTime::now())
 }
 
+/// Removes `path` below the bus `root`, through its folder's handle. One
+/// already gone is no error.
+pub(crate) fn remove(root: &Path, path: &Path) -> io::Result<()> {
+    let (below, name) = place(root, path)?;
+    let dir = folder(root, below)?;
+    match rustix::fs::unlinkat(&dir, name, AtFlags::empty()) {
+        Err(rustix::io::Errno::NOENT) => Ok(()),
+        done => done.map_err(errno),
+    }
+}
+
+/// Makes the folder `path` below the bus `root`, and each folder above it
+/// that isn't there, one name at a time through its parent's handle, none
+/// followed if it is a link: mode `mode`, and its parent's shared-group bit
+/// when the parent has one. The root is made by its path if it isn't there:
+/// the bus's, as the caller named it.
+pub(crate) fn make_folders(root: &Path, path: &Path, mode: u32) -> io::Result<()> {
+    const SET_GROUP_ID: u32 = 0o2000;
+    let below = path.strip_prefix(root).map_err(|_| {
+        invalid(format!(
+            "{} is not below {}",
+            path.display(),
+            root.display()
+        ))
+    })?;
+    if !root.is_dir() {
+        make_root(root, mode)?;
+    }
+    let mut dir = folder(root, Path::new(""))?;
+    for part in below.components() {
+        let name = match part {
+            Component::Normal(name) => name,
+            Component::CurDir => continue,
+            _ => return Err(invalid(format!("{} is not below the bus", below.display()))),
+        };
+        let open = |dir: &OwnedFd| {
+            rustix::fs::openat(
+                dir,
+                name,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+        };
+        dir = match open(&dir) {
+            Ok(next) => next,
+            Err(rustix::io::Errno::NOENT) => {
+                let made = rustix::fs::mkdirat(&dir, name, Mode::from_bits_truncate(mode as _));
+                match made {
+                    // Another process made it first: it is opened as found.
+                    Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                    Err(error) => return Err(errno(error)),
+                }
+                let next = open(&dir).map_err(errno)?;
+                if made.is_ok() {
+                    // The umask may have taken bits away.
+                    let parent = rustix::fs::fstat(&dir).map_err(errno)?.st_mode as u32;
+                    let wanted = mode | (parent & SET_GROUP_ID);
+                    rustix::fs::fchmod(&next, Mode::from_bits_truncate(wanted as _))
+                        .map_err(errno)?;
+                }
+                next
+            }
+            Err(error) => return Err(errno(error)),
+        };
+    }
+    Ok(())
+}
+
+/// The bus root, and whatever is missing above it, by its path (the bus's,
+/// as the caller named it), each with `mode` and its parent's shared-group
+/// bit when the parent has one.
+fn make_root(path: &Path, mode: u32) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    const SET_GROUP_ID: u32 = 0o2000;
+    let create = || match std::fs::DirBuilder::new().mode(mode).create(path) {
+        // The umask may have taken bits away.
+        Ok(()) => {
+            let shared = path
+                .parent()
+                .and_then(|parent| std::fs::metadata(parent).ok())
+                .map_or(0, |parent| parent.permissions().mode() & SET_GROUP_ID);
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | shared))
+        }
+        // Another process made it first.
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+        Err(error) => Err(error),
+    };
+    match create() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => match path.parent() {
+            Some(parent) => {
+                make_root(parent, mode)?;
+                create()
+            }
+            None => Err(error),
+        },
+        done => done,
+    }
+}
+
+/// A folder below the bus root, held open by its handle: names in it are
+/// reached through the handle ([`Held::join`] on Linux, as
+/// `/proc/self/fd/<handle>/<name>`), listed and removed by it, so a folder
+/// put in its place later is never gone through.
+pub(crate) struct Held {
+    fd: OwnedFd,
+    id: (u64, u64),
+    base: std::path::PathBuf,
+}
+
+impl Held {
+    /// The folder `path` below the bus `root`, opened through each
+    /// folder's handle ([`folder`]).
+    pub(crate) fn open(root: &Path, path: &Path) -> io::Result<Self> {
+        let below = path.strip_prefix(root).map_err(|_| {
+            invalid(format!(
+                "{} is not below {}",
+                path.display(),
+                root.display()
+            ))
+        })?;
+        let fd = folder(root, below)?;
+        let stat = rustix::fs::fstat(&fd).map_err(errno)?;
+        let base = if cfg!(target_os = "linux") {
+            use std::os::fd::AsRawFd;
+            std::path::PathBuf::from(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+        } else {
+            // No /proc: by its path, as before (development machines only).
+            path.to_path_buf()
+        };
+        Ok(Self {
+            fd,
+            id: (stat.st_dev as u64, stat.st_ino as u64),
+            base,
+        })
+    }
+
+    /// Whether `other` is the same folder as this one.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+
+    /// The path of `name` in this folder, through its handle.
+    pub(crate) fn join(&self, name: &str) -> std::path::PathBuf {
+        self.base.join(name)
+    }
+
+    /// The names in this folder with their kinds, never following a link.
+    pub(crate) fn names(&self) -> io::Result<Vec<(String, FileType)>> {
+        let mut dir = rustix::fs::Dir::read_from(&self.fd).map_err(errno)?;
+        let mut found = Vec::new();
+        while let Some(entry) = dir.read() {
+            let entry = entry.map_err(errno)?;
+            let Ok(name) = entry.file_name().to_str() else {
+                continue;
+            };
+            if name == "." || name == ".." {
+                continue;
+            }
+            let kind = match entry.file_type() {
+                FileType::Unknown => rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW)
+                    .map(|stat| FileType::from_raw_mode(stat.st_mode))
+                    .unwrap_or(FileType::Unknown),
+                kind => kind,
+            };
+            found.push((name.to_owned(), kind));
+        }
+        Ok(found)
+    }
+
+    /// When `name` in this folder was last changed, never through a link.
+    pub(crate) fn modified(&self, name: &str) -> io::Result<SystemTime> {
+        let stat = rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW).map_err(errno)?;
+        Ok(SystemTime::UNIX_EPOCH
+            + std::time::Duration::new(stat.st_mtime as u64, stat.st_mtime_nsec as u32))
+    }
+
+    /// Removes `name` from this folder, through its handle. One already
+    /// gone is no error.
+    pub(crate) fn remove(&self, name: &str) -> io::Result<()> {
+        match rustix::fs::unlinkat(&self.fd, name, AtFlags::empty()) {
+            Err(rustix::io::Errno::NOENT) => Ok(()),
+            done => done.map_err(errno),
+        }
+    }
+}
+
 /// Whether `file` is a regular file, as an error naming `path` if not.
 fn regular(file: &File, path: &Path) -> io::Result<()> {
     let stat = rustix::fs::fstat(file).map_err(errno)?;

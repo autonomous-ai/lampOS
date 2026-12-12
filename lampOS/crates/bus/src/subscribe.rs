@@ -172,6 +172,8 @@ pub struct Subscriber {
     declared: Option<Declaration>,
     learned: Option<Instant>,
     pubs: PathBuf,
+    /// The bus's root: `pubs` is read through each folder's handle below it.
+    root: PathBuf,
     lease: Duration,
     began: Instant,
     /// When a datagram of the topic last came, handed over or not.
@@ -276,7 +278,7 @@ impl Subscriber {
                 ));
             }
             if !made {
-                crate::make_directory(&subs, bus.directory_mode)?;
+                crate::make_directory(&bus.root, &subs, bus.directory_mode)?;
                 made = true;
             }
             // A socket's file can be seen a moment before the socket can be
@@ -353,6 +355,7 @@ impl Subscriber {
                 declared,
                 learned: Some(now),
                 pubs: directory.join("pubs"),
+                root: bus.root.clone(),
                 lease: bus.lease,
                 began: now,
                 spoke: None,
@@ -444,7 +447,7 @@ impl Subscriber {
     /// the lease, as `pubs/` has them now. Looking removes the entry of one
     /// that has not.
     pub fn sources(&self) -> io::Result<Vec<Source>> {
-        live::list(&self.pubs, self.lease)
+        live::list(&self.root, &self.pubs, self.lease)
     }
 
     /// What this subscriber's clocks say now: to judge a header by as
@@ -554,7 +557,8 @@ impl Subscriber {
             .is_none_or(|at| now.saturating_duration_since(at) >= self.look_every)
         {
             self.sought = Some(now);
-            self.found = live::list(&self.pubs, self.lease).is_ok_and(|found| !found.is_empty());
+            self.found =
+                live::list(&self.root, &self.pubs, self.lease).is_ok_and(|found| !found.is_empty());
         }
         self.found
     }
@@ -1438,7 +1442,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let subs = root.join("update/check/subs");
-        crate::make_directory(&subs, 0o755).unwrap();
+        crate::make_directory(&root, &subs, 0o755).unwrap();
         // Every name this process's next subscribers can take is already
         // there, as after an exec that kept the pid (#7439). Other tests
         // count up too, so this covers far more than the next eight.
