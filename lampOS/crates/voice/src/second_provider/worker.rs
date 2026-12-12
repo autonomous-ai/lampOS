@@ -9568,6 +9568,12 @@ pub(crate) struct Heeding {
     chain: Vec<u64>,
     /// [`Self::said_until_us`] but for the words of answers to `chain`.
     said_until_free_us: Option<u64>,
+    /// The newest requests whose words were told ([`Did::Said`]): each with
+    /// [`Self::said_until_us`] as it stood before its first words, and the
+    /// end its own words reached. An answer never heard
+    /// ([`crate::second_provider::Did::Unheard`]) takes the window back to
+    /// the first, if nothing since moved it past the second.
+    said_by: std::collections::VecDeque<(u64, Option<u64>, u64)>,
     /// `LAMP_UNTIED_GOING_ON=on` ([`Self::not_renewing_untied`]).
     untied: bool,
     /// `LAMP_UNTIED_GOING_ON=held` ([`Self::holding_untied`]).
@@ -9797,6 +9803,9 @@ pub(crate) struct Heeding {
 /// lamp, so it began none (#3945). Its own words told
 /// ([`crate::second_provider::Did::Said`]) are left out of the times kept
 /// here; another request's still count.
+/// How many requests' told words [`Heeding::said_by`] keeps.
+const SAID_BY_KEPT: usize = 8;
+
 struct BeforeLetOut {
     request: u64,
     called_at: Option<Instant>,
@@ -11365,6 +11374,7 @@ impl Heeding {
             not_own: false,
             chain: Vec::new(),
             said_until_free_us: None,
+            said_by: std::collections::VecDeque::new(),
             untied: false,
             untied_held: false,
             answer_grace: false,
@@ -13708,6 +13718,16 @@ impl Heeding {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
             crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
             crate::second_provider::Did::Said(request, until_us) => {
+                match self.said_by.back_mut() {
+                    Some((of, _, own)) if *of == request => *own = (*own).max(until_us),
+                    _ => {
+                        if self.said_by.len() == SAID_BY_KEPT {
+                            self.said_by.pop_front();
+                        }
+                        self.said_by
+                            .push_back((request, self.said_until_us, until_us));
+                    }
+                }
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
                 if self.carries && self.carrying && !self.chain.contains(&request) {
@@ -13770,6 +13790,24 @@ impl Heeding {
             // moved on, so a later line never starts a fresh 20 s
             // (Reviewer-three's P2 on #8892). Nothing else changes: a turn
             // over is no stop.
+            // `LAMP_SIMPLE_CALL`: an answer cut before any of it was heard
+            // moves the window nothing: back to where it stood before its
+            // words, unless a later answer's words have moved it on since
+            // (#9697, 494 on gd, 12 Dec: an unplayed answer kept the window
+            // open and let the room's next line in 21.5 s after the lamp's
+            // last heard words).
+            crate::second_provider::Did::Unheard(request) => {
+                if self.simple_call
+                    && let Some(&(_, before, own)) =
+                        self.said_by.iter().rev().find(|(of, _, _)| *of == request)
+                    && self.said_until_us == Some(own)
+                {
+                    eprintln!(
+                        "lamp-voice second: request {request}: its answer cut before any of it was heard: the conversation's window stays where it was (LAMP_SIMPLE_CALL)"
+                    );
+                    self.said_until_us = before;
+                }
+            }
             crate::second_provider::Did::WentQuiet(at_us) => {
                 if self.simple_call {
                     self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));

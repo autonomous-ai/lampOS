@@ -6885,7 +6885,15 @@ after a take-over, but now for every turn:
       cut-in note (`LAMP_CUT_IN_TOLD`) told beside it holds only for a line
       said to it. Declined, it says nothing and renews nothing: the lamp's
       words end where the line cut them (`words_cut_now`), so the talk's
-      next line more than 20 s after the cut is held. The engine reads the
+      next line more than 20 s after the cut is held. An answer cut before any
+      of it reached the speaker (the cutting line's `heard_of_cut` says 0
+      samples handed) was never heard, so it moves the window nothing: the
+      route tells `Did::Unheard`, its own end of the lamp's words comes back
+      to now, and the rule takes its window back to where it stood before
+      that answer's words (`Heeding::said_by`), unless a later answer's words
+      moved it on since (#9697, 494 in GOAL-RUN 1's meeting leg: an unplayed
+      answer let the room's next line in 21.5 s after the lamp's last heard
+      words; test `an_answer_cut_before_it_sounded_moves_the_window_nothing`). The engine reads the
       note as `CONVERSATION_ALONE` at every gate that treats a line as maybe
       people's talk (`worker::may_be_peoples_talk`): round one's words held
       for the decline (`LAMP_DECLINE_SILENT`), "not for me" in words taken
