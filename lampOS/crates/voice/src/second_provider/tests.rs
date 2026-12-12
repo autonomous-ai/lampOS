@@ -24531,64 +24531,64 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
     }
 }
 
-/// #10046 (`LAMP_SECOND_SAY_TRIGGER_WAIT`, with `LAMP_SECOND_UNFINISHED_WAIT`):
-/// words so far growing from "When I say" to "When I say ocean," are told
-/// unfinished (`say_trigger`) once, while the line is heard, and finished
-/// when the act follows; without the say-trigger switch nothing is told.
+/// #10046 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far growing from "When
+/// I say" to "When I say ocean," are told unfinished (`say_trigger`) once,
+/// while the line is heard, and finished when the act follows. An ask that
+/// says the act first and ends on "when I say party" is never told.
 #[tokio::test(start_paused = true)]
-async fn words_naming_a_phrase_are_told_only_with_the_say_trigger_switch() {
-    for say in [true, false] {
+async fn words_naming_a_phrase_are_told_only_when_they_open_the_line() {
+    for (said, heard, expected) in [
+        (
+            vec![
+                "When I say",
+                "When I say ocean,",
+                "When I say ocean, turn the light blue.",
+            ],
+            "When I say ocean, turn the light blue.",
+            vec![Some(crate::unfinished_words::Trailing::SayTrigger), None],
+        ),
+        (
+            vec!["Flash the light", "Flash the light when I say party."],
+            "Flash the light when I say party.",
+            Vec::new(),
+        ),
+    ] {
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("When I say ocean, turn the light blue.".to_owned())].into()),
-            said: Mutex::new(
-                [vec![
-                    "When I say".to_owned(),
-                    "When I say ocean,".to_owned(),
-                    "When I say ocean, turn the light blue.".to_owned(),
-                ]]
-                .into(),
-            ),
+            heard: Mutex::new([Ok(heard.to_owned())].into()),
+            said: Mutex::new([said.into_iter().map(str::to_owned).collect()].into()),
             chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
         let (engine, _, _) = scripted(script);
-        let mut engine = engine
-            .telling_unfinished_words(true)
-            .telling_say_trigger(say);
+        let mut engine = engine.telling_unfinished_words(true);
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         let mut told = Vec::new();
-        if say {
-            while told.len() < 2 {
-                match tokio::time::timeout(Duration::from_secs(2), engine.next())
-                    .await
-                    .expect("told")
-                {
-                    ProviderOutput::WordsEnd {
-                        request,
-                        unfinished,
-                    } => {
-                        assert_eq!(request, 1);
-                        told.push(unfinished);
-                    }
-                    ProviderOutput::Started { .. } => {}
-                    other => panic!("{other:?}"),
+        while told.len() < expected.len() {
+            match tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("told")
+            {
+                ProviderOutput::WordsEnd {
+                    request,
+                    unfinished,
+                } => {
+                    assert_eq!(request, 1);
+                    told.push(unfinished);
                 }
+                ProviderOutput::Started { .. } => {}
+                other => panic!("{other:?}"),
             }
         }
         engine.submit(end(1));
         let labels = turn(&mut engine).await;
+        // Nothing more told: for the ask ending on the clause, nothing at all.
         assert!(
             !labels.iter().any(|label| label.starts_with("words_end:")),
-            "say {say}: {labels:?}"
+            "{heard}: {labels:?}"
         );
         assert!(labels.contains(&"said:Done.".to_owned()), "{labels:?}");
-        let expected: Vec<Option<crate::unfinished_words::Trailing>> = if say {
-            vec![Some(crate::unfinished_words::Trailing::SayTrigger), None]
-        } else {
-            Vec::new()
-        };
-        assert_eq!(told, expected, "say: {say}");
+        assert_eq!(told, expected, "{heard}");
     }
 }
 

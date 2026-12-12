@@ -1146,26 +1146,26 @@ kit kiểm thử. Khi bật, journal ghi:
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
 
-## Chờ phần còn lại sau "When I say X," (#10046, `LAMP_SECOND_SAY_TRIGGER_WAIT`)
+## Chờ phần còn lại sau "When I say X," (#10046, thuộc `LAMP_SECOND_UNFINISHED_WAIT`)
 
-Chỉ `on` mới bật, mặc định tắt, và chỉ có tác dụng khi `LAMP_SECOND_UNFINISHED_WAIT=on`
-(tuyến thứ hai). Khi bật, các từ nghe được đến lúc đó mà kết thúc bằng "when",
-"whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ (`unfinished_words::SAY_PHRASE_MOST`;
-phía trước có gì cũng được, ví dụ "Hey Lamp,") được coi là chưa nói xong, loại
-`say_trigger`. Luật này chỉ áp dụng cho tiếng Anh. Nếu trong các từ sau "say" có dấu
-phẩy và sau dấu phẩy còn từ khác thì việc cần làm đã được nói ("When I say night,
-lights off."), nên câu không bị giữ. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng
-chờ hiện có (`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm
-giờ mới. Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
-Khi khởi động, worker ghi một dòng journal cho biết luật đang bật.
+Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy
+mỗi khi `LAMP_SECOND_UNFINISHED_WAIT=on` (bật trong sản phẩm). Các từ nghe được đến lúc
+đó mà MỞ ĐẦU câu bằng "when", "whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ
+(`unfinished_words::SAY_PHRASE_MOST`), phía trước chỉ có lời chào, tên đèn hoặc từ đệm
+(ví dụ "Hey Lamp, when I say ocean,"), được coi là chưa nói xong, loại `say_trigger`.
+Câu nói việc cần làm trước ("Flash the light when I say party.") là câu đủ, không chờ
+thêm. Nếu trong các từ sau "say" có dấu phẩy và sau dấu phẩy còn từ khác thì việc cần
+làm đã được nói ("When I say night, lights off."), nên câu không bị giữ. Luật chỉ áp
+dụng cho tiếng Anh. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
+(`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
+Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
 
 Lý do: ngày 11/12, 15 trong 23 lần thử câu đặt cụm từ (f31–f42) bị cắt ở dấu phẩy
 (`kit-10046-report/gap-1211-hermes-rest.md:24`), với khoảng ngừng 0,28–0,44 s trên
 các clip "say" đã đo (s05, s13, f33, w03; `kit-10046-report/gap-1211-jade-art.md:39`),
-nên model và bước tạo skill chỉ thấy nửa sau. Việc 1,3 s đủ phủ khoảng ngừng đó chưa
-được đo trên đèn. Đây là luật duy nhất đọc các từ trước từ cuối, nên để sau công tắc
-riêng cho người phụ trách giọng nói (#9961) quyết định. Cái giá: ai thật sự dừng sau
-"when I say hello", một câu ngắn nói không có dấu phẩy ("When I say night lights off."),
-hoặc thành ngữ như "if I say so myself" sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
+nên model và bước tạo skill chỉ thấy nửa sau. Clip của kit là giọng TTS; khoảng ngừng
+của người thật có thể khác, và việc 1,3 s đủ phủ khoảng ngừng chưa được đo trên đèn.
+Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu ngắn không có dấu
+phẩy ("When I say night lights off."), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
-Bản đầy đủ: [switches.md](../switches.md).
+Bản đầy đủ: [switches.md](../switches.md), dòng `LAMP_SECOND_UNFINISHED_WAIT`.

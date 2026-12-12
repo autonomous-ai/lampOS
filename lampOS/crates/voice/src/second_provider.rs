@@ -2762,9 +2762,6 @@ struct Shared {
     /// The coordinator is told whether a line's words so far end unfinished
     /// ([`Engine::telling_unfinished_words`]).
     unfinished_words: bool,
-    /// With it, words naming a phrase ("when I say ocean,") are unfinished
-    /// too ([`Engine::telling_say_trigger`], #10046).
-    say_trigger: bool,
     /// Each turn's journal line on its tools ([`Engine::noting_turn_tools`],
     /// `LAMP_MEMORY_REPLACES`, #2510).
     note_tools: bool,
@@ -6575,7 +6572,6 @@ impl Engine {
                 search_pushed: None,
                 prepare: false,
                 unfinished_words: false,
-                say_trigger: false,
                 note_tools: false,
                 #[cfg(test)]
                 tools_journal: None,
@@ -8335,16 +8331,6 @@ impl Engine {
     pub fn telling_unfinished_words(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.unfinished_words = on;
-        }
-        self
-    }
-
-    /// With [`Engine::telling_unfinished_words`], words so far ending on
-    /// "when I say" and a few words are told unfinished too
-    /// (`LAMP_SECOND_SAY_TRIGGER_WAIT=on`, #10046). Before any turn only.
-    pub fn telling_say_trigger(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.say_trigger = on;
         }
         self
     }
@@ -12914,8 +12900,7 @@ async fn spoken(
                     add_line_words(&mut line_words, &words);
                 }
                 if shared.unfinished_words {
-                    let unfinished =
-                        crate::unfinished_words::trailing_with(&words, shared.say_trigger);
+                    let unfinished = crate::unfinished_words::trailing(&words);
                     if unfinished != told_unfinished {
                         told_unfinished = unfinished;
                         shared.emit(ProviderOutput::WordsEnd { request, unfinished }).await;

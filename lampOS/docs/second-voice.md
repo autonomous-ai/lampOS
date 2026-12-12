@@ -1938,38 +1938,39 @@ order is kept. A written turn is the same from the chat on.
   the query; `a_filler_ended_line_is_held_and_joined_with_what_follows` on
   the detector; `words_end_holds_the_lines_end_only_with_the_switch`
   through the coordinator.
-- **With `LAMP_SECOND_SAY_TRIGGER_WAIT=on` too, words naming a phrase
-  are unfinished** (off unless set; only with
-  `LAMP_SECOND_UNFINISHED_WAIT=on`; #10046 U1/A). Words so far that end on
-  "when", "whenever" or "if", then "I say", then at most 3 words
-  (`unfinished_words::SAY_PHRASE_MOST`), any words before them ("Hey Lamp,
-  when I say ocean,"), are told as class `say_trigger`
-  (`unfinished_words::names_a_phrase`, the engine's
-  `Engine::telling_say_trigger`), and the detector holds a due end there by
-  the same wait and bound as above; nothing else changes. A comma inside
-  those words with a word after it means the act has begun ("When I say
-  night, lights off."), and that line is not held. A last word with a class
-  of its own keeps it. The rule is English only. This is the one rule that
-  reads words before the last, kept behind its own switch for the voice
-  owner (#9961). The worker says once at its start that the rule is on.
+- **With `LAMP_SECOND_UNFINISHED_WAIT=on`, a line that opens by naming a
+  phrase is unfinished too** (#10046, no switch of its own: the product
+  owner's yes on #9961). Words so far that open the line with "when",
+  "whenever" or "if", then "I say", then at most 3 words
+  (`unfinished_words::SAY_PHRASE_MOST`), with only a greeting, the lamp's
+  name or a filler before them ("Hey Lamp, when I say ocean,"), are told as
+  class `say_trigger` (`unfinished_words::names_a_phrase`), and the
+  detector holds a due end there by the same wait and bound as above;
+  nothing else changes. An ask that says the act first ("Flash the light
+  when I say party.") is whole and waits no longer, and so is one with a
+  comma inside the phrase's words and a word after it ("When I say night,
+  lights off."). A last word with a class of its own keeps it. The rule is
+  English only, and the one rule here that reads more than the last word.
   Why: on 11 Dec 15 of 23 phrase-ask tries (f31–f42) were cut at the comma
   (`kit-10046-report/gap-1211-hermes-rest.md:24`), a pause of 0.28–0.44 s
   on the say clips measured (s05, s13, f33, w03;
   `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
   ends at 400 ms, so round 1 and the make saw only the act; with
   `LAMP_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
-  bound covers the pause with room to spare is not measured on a lamp. The
+  bound covers the pause with room to spare is not measured on a lamp, and
+  the kit's clips are a TTS voice: a person's pause may differ. The
   1.06–1.26 s "began N ms after them" in the split note is not the pause:
   it is taken on the worker's clock, from the cut line's end to the next
   line's start as the worker handles them. Its cost: a person who really
-  stops after "when I say hello", a short ask said with no comma ("When I
-  say night lights off."), or an idiom such as "if I say so myself" is
-  answered at most 1.3 s later. Tests:
-  `words_naming_a_phrase_are_unfinished_with_the_switch`,
-  `a_whole_line_with_say_is_finished` and
+  stops after "when I say hello", or says a short ask with no comma ("When
+  I say night lights off."), is answered at most 1.3 s later. Tests:
+  `a_line_opened_by_naming_a_phrase_is_unfinished` (the 23 corpus asks'
+  first halves), `an_ask_ending_on_the_clause_is_finished` (20 asks that
+  end on the clause), `a_whole_line_with_say_is_finished` and
   `the_say_trigger_class_is_named_say_trigger` in `unfinished_words`;
-  `words_naming_a_phrase_are_told_only_with_the_say_trigger_switch` on the
-  worker ("When I say" growing to "When I say ocean," told once).
+  `words_naming_a_phrase_are_told_only_when_they_open_the_line` on the
+  worker ("When I say" growing to "When I say ocean," told once; "Flash
+  the light when I say party." never told).
 - **With `LAMP_SECOND_EARLY_FINALIZE=on` a line's words are asked for at a
   pause** (off unless set; the first builder on #1722, 20 Oct 07:20 and
   07:36). On lamp-4ace Deepgram never ends a line itself: the lamp's quiet
