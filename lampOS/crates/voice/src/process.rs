@@ -3964,6 +3964,8 @@ fn second_route_worker_environment(
         // A held rename's short yes, with it (#7419).
         crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT,
         crate::second_config::FLUX_ENV,
+        // Deepgram's Search phrases, a shadow (#9658/#9697).
+        crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
         crate::second_config::OWN_KEYS_ENV,
         // The owner's place for a question that needs one, and cleared
         // with the owner's forget everything (#4333).
@@ -5703,6 +5705,7 @@ mod tests {
                     crate::quiet_pace::EVIDENCE_ENVIRONMENT,
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
+                    crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
                     crate::policy_ask::ENVIRONMENT,
                     crate::world_told::ENVIRONMENT,
@@ -6314,6 +6317,7 @@ mod tests {
                     "LAMP_SECOND_SPEECH_WARM=on",
                     "LAMP_SECOND_SPEECH_WARM_SOON=on",
                     "LAMP_SECOND_STAGE_CLOCKS=on",
+                    "LAMP_SECOND_STT_SEARCH=on",
                     "LAMP_SECOND_UNFINISHED_WAIT=on",
                     "LAMP_SECOND_WEATHER=on",
                     "LAMP_SECOND_WHILE_THEY_APPLY=on",
