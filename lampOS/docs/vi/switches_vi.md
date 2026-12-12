@@ -1625,7 +1625,11 @@ lamp-memory tự đọc từ môi trường của nó lúc khởi động (`abou
 trong journal), giọng nói không chuyển gì. `about_me` trả thêm tối đa 24
 (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu lực
 mà chính người đó đã nói và không có ngày hết hạn (strength `said`, không có
-`expires`; không bao giờ là `plan`, `maybe` hay fact chỉ đúng tới một ngày;
+`expires`, và chính lời của fact cũng đọc ra là `said` theo
+`strength::Strength::of`, như mọi đường đọc gắn nhãn một dòng, kiểm trước
+giới hạn 24, nên một fact ban đêm xếp `said` mà đọc ra "might move to Hue" hay
+"will start piano" cũng bị bỏ; không bao giờ là `plan`, `maybe` hay fact chỉ
+đúng tới một ngày;
 kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
 (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
 họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
