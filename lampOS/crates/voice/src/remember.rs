@@ -3770,9 +3770,12 @@ fn about_someone(text: &str) -> bool {
 }
 
 /// The words of a text for [`names_them`]: NFC, lowercased, split at
-/// anything that is not a letter or a digit.
+/// anything that is not a letter or a digit; with `LAMP_KEEP_DATES`, never
+/// a word of a date it put in ([`dates::matched`]): "(Thu 10 Dec)" names
+/// no Thu.
 fn name_words(text: &str) -> Vec<String> {
-    text.nfc()
+    dates::matched(text)
+        .nfc()
         .collect::<String>()
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -3983,6 +3986,15 @@ pub const OBSERVE_KEPT: &str = " \"kept\" is what this person already keeps, eac
 /// [`observations_for_memory`] and [`job_replacing`]; never sent to the
 /// memory.
 const PROPOSED_REPLACES: &str = "proposed_replaces";
+
+/// Whether the line heard with a said-again keep names no number, or only
+/// the kept thing's (C81): with `LAMP_KEEP_DATES`, the kept text read past
+/// the date it put in ([`dates::matched`]), so "Dentist at 3 tomorrow" said
+/// again agrees with "Dentist at 3 tomorrow (Fri 11 Dec)".
+fn heard_agrees(heard: Option<&str>, text: &str) -> bool {
+    heard
+        .is_none_or(|heard| numbers(heard).is_empty() || same_numbers(heard, &dates::matched(text)))
+}
 
 /// Whether `said` and `kept` name the same numbers, in order
 /// ([`numbers`]). A fact check for `again` (C81, Twelve's P2 on #8023),
@@ -4600,9 +4612,13 @@ fn words_of(text: &str) -> Vec<String> {
     words
 }
 
-/// The words of a kept text, folded ([`about_fold`]).
+/// The words of a kept text, folded ([`about_fold`]); with
+/// `LAMP_KEEP_DATES`, never a word of a date it put in
+/// ([`dates::matched`]): "(Thu 10 Dec)" folds to "thu", "(thứ Năm 10/12)"
+/// to "thu nam", "(Tue …)" or "(thứ Ba …)" to "ba", and a forget about Thu,
+/// May or Ba must never take a dated keep by them.
 fn kept_words(text: &str) -> Vec<String> {
-    words_of(&about_fold(text))
+    words_of(&about_fold(&dates::matched(text)))
 }
 
 /// The key words of `about`: its words, accents kept, without
@@ -8964,14 +8980,16 @@ fn take_follow_up(
     context.shown_as(Some(person), id, text);
     let said = context.include(Some(person), &[id]);
     if linking {
-        context.says(Some(person), id, content_words(text));
+        context.says(Some(person), id, content_words(&dates::matched(text)));
     }
     // Held for the lamp to ask when given until asked, and a dated one on
     // its last offer too, which the memory records as given (no
     // `"until_asked"`): the session's first line decides it all the same,
     // and a request takes it back (reviewer-two's P2 on #3059).
+    // Its words for "asked", never a date `LAMP_KEEP_DATES` put in: "Have
+    // you sat down yet?" never asks "(Sat 12 Dec)".
     if until_asked || event {
-        context.offered(person, id, content_words(text), dated);
+        context.offered(person, id, content_words(&dates::matched(text)), dated);
     }
     // A dated one's line for the session's first line (the first builder
     // on #2805, 22 Oct 20:28, and on #2602, 22 Oct 22:17), with the note's
@@ -12917,7 +12935,9 @@ fn journal_told_up_to(
     });
     let kept: Vec<(Vec<String>, Vec<String>)> = kept
         .iter()
-        .map(|text| (hit_words(text), says_no(text)))
+        // Its said words only, with `LAMP_KEEP_DATES`: the exchange it was
+        // kept from has no written date ([`dates::matched`]).
+        .map(|text| (hit_words(&dates::matched(text)), says_no(text)))
         .filter(|(words, _)| !words.is_empty())
         .collect();
     let meant_on = person.is_some() && meant > 0;
@@ -13214,9 +13234,13 @@ fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'stat
 
 /// The words of `text` as [`root_tokens`] reads them: composed, a curly
 /// apostrophe straight, split at anything but a letter, digit or
-/// apostrophe, a possessive's `'s` off.
+/// apostrophe, a possessive's `'s` off; with `LAMP_KEEP_DATES`, never a
+/// word of a date it put in ([`dates::matched`]).
 fn root_words(text: &str) -> Vec<String> {
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
+    let text: String = dates::matched(text)
+        .nfc()
+        .collect::<String>()
+        .replace('\u{2019}', "'");
     text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .map(|word| word.trim_matches('\''))
         .map(|word| word.strip_suffix("'s").unwrap_or(word))
@@ -14192,7 +14216,8 @@ fn correction_candidates(
         .iter()
         .filter(|(whose, id, text)| {
             whose.as_deref() == person && shown.contains(id) && {
-                let old = content_words(text);
+                // A correction never takes a keep by its written date.
+                let old = content_words(&dates::matched(text));
                 denied.iter().all(|word| old.contains(word))
             }
         })
@@ -14607,9 +14632,21 @@ fn hits_told(
                 .and_then(|on| day_it_is_about(on, today));
             // `LAMP_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
             let focus = hits_told_on() && lookup_focus_on();
+            // With `LAMP_KEEP_DATES`, a word only its written date has
+            // ("fri", "dec") matches by root alone, and only a whole weekday
+            // or month asked ([`dates::names_day`]): "Friday" finds "(Fri 11
+            // Dec)", "the sun", "my friend" or a "May" never do. Off, every
+            // word as before.
+            let said = dates::on().then(|| hit_words(&dates::matched(text)));
             let shared = hit_words(text)
                 .iter()
                 .filter(|word| {
+                    if said.as_ref().is_some_and(|said| !said.contains(word)) {
+                        return focus
+                            && wanted
+                                .iter()
+                                .any(|asked| dates::names_day(asked, word, text));
+                    }
                     wanted.contains(word)
                         || (focus && wanted.iter().any(|asked| same_root(asked, word)))
                 })
@@ -16008,8 +16045,7 @@ impl DaysClient {
             // thing's numbers, and the line heard must name none other: a
             // bare "Yes." to the lamp's ask names none.
             let sent = request["text"].as_str().unwrap_or_default();
-            let heard_agrees =
-                heard.is_none_or(|heard| numbers(&heard).is_empty() || same_numbers(&heard, &text));
+            let heard_agrees = heard_agrees(heard.as_deref(), &text);
             if same_numbers(sent, &text) && heard_agrees {
                 eprintln!("lamp-voice provider: remember: said again, kept id {old} (C81)");
                 request["text"] = json!(text);
@@ -16608,12 +16644,16 @@ impl DaysClient {
             // A kept thing's words, switch or not: a room line that carries
             // them cites it ([`keeper_cited`]).
             if !linking && call.name == REMEMBER {
-                let says = request_text.as_deref().map(content_words);
+                let says = request_text
+                    .as_deref()
+                    .map(|text| content_words(&dates::matched(text)));
                 context.says(whose.as_deref(), id, says.unwrap_or_default());
             }
             if linking {
                 let says = match call.name.as_str() {
-                    REMEMBER => request_text.as_deref().map(content_words),
+                    REMEMBER => request_text
+                        .as_deref()
+                        .map(|text| content_words(&dates::matched(text))),
                     _ => told["found"].get(at).map(found_words),
                 };
                 context.says(whose.as_deref(), id, says.unwrap_or_default());
@@ -18907,7 +18947,12 @@ fn note_words(snapshot: &Value) -> Vec<(u64, Vec<String>)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|fact| Some((fact["id"].as_u64()?, content_words(fact["text"].as_str()?))))
+        .filter_map(|fact| {
+            Some((
+                fact["id"].as_u64()?,
+                content_words(&dates::matched(fact["text"].as_str()?)),
+            ))
+        })
         .collect()
 }
 
@@ -18949,6 +18994,8 @@ fn found_words(item: &Value) -> Vec<String> {
         Some(
             if matches!(*field, "heard" | "you_said") && dates::told_on() {
                 dates::undated(text)
+            } else if *field == "asked_to_remember" {
+                dates::matched(text)
             } else {
                 std::borrow::Cow::Borrowed(text)
             },
@@ -21746,6 +21793,146 @@ fn owner_forgets_rows_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With `LAMP_KEEP_DATES`, a forget about Thu, May or Ba (a name, or a
+    /// word "(Tue …)" / "(thứ Ba …)" folds to) never takes a dated keep by
+    /// its written date, while a real topic word still finds it; a
+    /// correction never takes one by it either. Off, every matcher reads
+    /// the text as before (#10033).
+    #[test]
+    fn a_forget_about_a_name_takes_no_keep_by_its_written_date() {
+        let thu = "Call the bank tomorrow (Thu 10 Dec)";
+        let may = "Lunch tomorrow (Fri 1 May)";
+        let ba = "Họp ngày mai (thứ Ba 15/12)";
+        let dentist = "Dentist tomorrow (Fri 11 Dec)";
+        let about = |want: &str| ForgetWant::About(want.to_owned());
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(names_about(thu, "Thu"), !on, "{on}");
+            assert_eq!(names_about(ba, "Ba"), !on, "{on}");
+            assert!(!on || !names_about(may, "May"));
+            assert!(names_about(dentist, "dentist"));
+            let entries = vec![
+                (1, thu.to_owned()),
+                (2, "Thu's birthday is in March".to_owned()),
+            ];
+            assert_eq!(one_kept_of(&entries, &about("Thu")).is_ok(), on, "{on}");
+            if on {
+                assert_eq!(one_kept_of(&entries, &about("Thu")).unwrap().0, 2);
+                assert!(one_kept_of(&[(1, may.to_owned())], &about("May")).is_err());
+                assert!(one_kept_of(&[(1, ba.to_owned())], &about("Ba")).is_err());
+            }
+            let dated = vec![(1, dentist.to_owned()), (2, thu.to_owned())];
+            assert_eq!(one_kept_of(&dated, &about("dentist")).unwrap().0, 1);
+            // A correction never takes a keep by its written date.
+            let mut context = DaysContext::default();
+            context.shown_as(Some("p-1"), 7, thu);
+            assert_eq!(
+                correction_candidates(&context, Some("p-1"), "I meet Ana now, not Thu", &[7])
+                    .is_empty(),
+                on,
+                "{on}"
+            );
+            // C81: the line heard said again agrees with the dated keep.
+            assert_eq!(
+                heard_agrees(
+                    Some("Dentist at 3 tomorrow, remember"),
+                    "Dentist at 3 tomorrow (Fri 11 Dec)"
+                ),
+                on,
+                "{on}"
+            );
+            // The journal's "already told as a kept thing" check: the
+            // exchange a dated keep was kept from is not told again.
+            let answer = json!({"ok":true,"entries":[
+                {"id":1,"kind":"exchange","at_unix_ms":NOW - 86_400_000,"heard":"My dentist is tomorrow at nine","said":"Got it."}
+            ]});
+            let told = journal_told(
+                &answer,
+                "when is my dentist",
+                Some("p-1"),
+                local_day(NOW, None),
+                None,
+                &[],
+                &["My dentist is tomorrow at nine (Fri 11 Dec)".to_owned()],
+                HITS_JOURNAL,
+                false,
+            );
+            assert_eq!(told.is_none(), on, "{on}");
+            // A follow-up's words for "asked" carry no date either.
+            let mut context = DaysContext::default();
+            let follow_up = FollowUp {
+                id: 9,
+                text: "Dentist appointment (Sat 12 Dec)".to_owned(),
+                until_asked: true,
+                dated: true,
+                event: false,
+                told: String::new(),
+            };
+            let _ = take_follow_up(&mut context, "p-1", &follow_up, false);
+            assert_eq!(context.asking[0].2.contains(&"sat".to_owned()), !on, "{on}");
+        }
+        dates::set_on_for_test(false);
+    }
+
+    /// With `LAMP_KEEP_DATES`, a date the voice wrote makes no false name
+    /// or root match: no hit for "is the sun out", "my friend", a May, June
+    /// or Thu; no told-floor root for "sun"; no name for the room's hold. A
+    /// whole weekday asked still finds its dated keep by root ("Friday"
+    /// names "Fri"). Off, every matcher reads the text as before.
+    #[test]
+    fn a_written_date_makes_no_false_name_or_root_match() {
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let found = |kept: &str, asked: &str| {
+            let answer = json!({"ok":true,"entries":[{"id":4,"at_unix_ms":NOW,"text":kept}]});
+            hits_told(&answer, asked, NOW, None, false).is_some()
+        };
+        let sun = "Dentist tomorrow (Sun 13 Dec)";
+        for on in [true, false] {
+            dates::set_on_for_test(on);
+            assert_eq!(found(sun, "is the sun out"), !on, "{on}");
+            assert_eq!(
+                found("Dentist tomorrow (Fri 11 Dec)", "how is my friend"),
+                !on,
+                "{on}"
+            );
+            assert_eq!(found("Lunch tomorrow (Fri 1 May)", "what did May say"), !on);
+            assert_eq!(
+                found("Call the bank tomorrow (Thu 10 Dec)", "what did Thu say"),
+                !on
+            );
+            assert_eq!(found("Trip tomorrow (Mon 1 Jun)", "what did June say"), !on);
+            assert_eq!(
+                found("Trip tomorrow (Mon 3 Aug)", "what did August say"),
+                !on
+            );
+            assert!(found(
+                "Dentist tomorrow (Fri 11 Dec)",
+                "what do I have on Friday"
+            ));
+            // A Vietnamese written date is no English weekday's: "thứ"
+            // folds to "thu", which "Thursday" must not take. (Off, the
+            // root rule reads it as before.)
+            assert_eq!(
+                found("Khám răng ngày mai (thứ Sáu 11/12)", "what's on Thursday"),
+                !on,
+                "{on}"
+            );
+            assert_eq!(
+                shares_a_root(&["Your dentist is tomorrow (Sun 13 Dec).", ""], "sun").is_some(),
+                !on
+            );
+            assert_eq!(
+                names_them("Call the bank tomorrow (Thu 10 Dec)", "Thu"),
+                !on
+            );
+            assert!(names_them("Thu calls tomorrow (Fri 11 Dec)", "Thu"));
+        }
+        dates::set_on_for_test(false);
+        set_hits_told_for_test(false);
+        set_lookup_focus_for_test(false);
+    }
 
     /// Unset, `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` is off: the code's default;
     /// the product's `lamp-voice.service` sets it on with the rest of the
