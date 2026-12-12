@@ -1,0 +1,3 @@
+no face (black)   16.5% of a core (p50 17.2, p90 19.9; 14 samples of 2 s)
+alone             41.1% of a core (p50 41.1, p90 47.3; 278 samples of 2 s)
+tv                43.2% of a core (p50 43.2, p90 47.3; 98 samples of 2 s)

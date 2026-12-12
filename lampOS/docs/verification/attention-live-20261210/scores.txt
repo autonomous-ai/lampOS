@@ -1,0 +1,160 @@
+capture lamp-vision-evals/data/attention-live-20261209/monitor-quiet/run-20261210-223043: 2564 looks, 756 step seconds; mapping flashes (rate 1.000042)
+
+== heard = all lines (as heard): 55 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)      108/228    47.4%    39/332    11.7%   17/196    8.7%
+#9796 HEARD                 107/228    46.9%    27/332     8.1%   20/196   10.2%
+HEARD + ONE_FACE            123/228    53.9%    37/332    11.1%   78/196   39.8%
+HEARD_SPAN exact            185/228    81.1%    13/332     3.9%  170/196   86.7%
+HEARD_SPAN live window      194/228    85.1%    47/332    14.2%  187/196   95.4%
+test build live (bus)       201/228    88.2%    23/332     6.9%   10/196    5.1%
+  same, at the looks' frames  206/228    90.4%    18/332     5.4%   12/196    6.1%   (bus stamp after the frame: median 107 ms)
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 771 reads):
+    last1s V=-2.0    alone caught 182/228 79.8%  alone silent false 10/332 3.0%  tv false 38/196 19.4%
+    run V=-1.75      alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 12/196 6.1%
+    last1s V=-1.75   alone caught 180/228 78.9%  alone silent false 10/332 3.0%  tv false 26/196 13.3%
+    run V=-2.0       alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 13/196 6.6%
+    last1s V=-0.5    alone caught 164/228 71.9%  alone silent false 4/332 1.2%  tv false 10/196 5.1%
+    run V=-0.5       alone caught 170/228 74.6%  alone silent false 8/332 2.4%  tv false 2/196 1.0%
+    last1s V=0.0     alone caught 154/228 67.5%  alone silent false 4/332 1.2%  tv false 7/196 3.6%
+    run V=0.0        alone caught 157/228 68.9%  alone silent false 6/332 1.8%  tv false 1/196 0.5%
+    seconds with an ASD read: 98%
+  HEARD_SPAN exact + Light-ASD veto (asd-all-lampmic; 771 reads):
+    last1s V=-2.0    alone caught 178/228 78.1%  alone silent false 10/332 3.0%  tv false 29/196 14.8%
+    run V=-1.75      alone caught 185/228 81.1%  alone silent false 11/332 3.3%  tv false 9/196 4.6%
+    last1s V=-1.75   alone caught 177/228 77.6%  alone silent false 10/332 3.0%  tv false 21/196 10.7%
+    run V=-2.0       alone caught 185/228 81.1%  alone silent false 12/332 3.6%  tv false 14/196 7.1%
+    last1s V=-0.5    alone caught 162/228 71.1%  alone silent false 4/332 1.2%  tv false 9/196 4.6%
+    run V=-0.5       alone caught 166/228 72.8%  alone silent false 8/332 2.4%  tv false 2/196 1.0%
+    last1s V=0.0     alone caught 153/228 67.1%  alone silent false 4/332 1.2%  tv false 7/196 3.6%
+    run V=0.0        alone caught 153/228 67.1%  alone silent false 6/332 1.8%  tv false 1/196 0.5%
+    seconds with an ASD read: 98%
+
+== heard = lines on played sound only: 55 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)      108/228    47.4%    39/332    11.7%   17/196    8.7%
+#9796 HEARD                 107/228    46.9%    27/332     8.1%   20/196   10.2%
+HEARD + ONE_FACE            123/228    53.9%    37/332    11.1%   78/196   39.8%
+HEARD_SPAN exact            185/228    81.1%    13/332     3.9%  170/196   86.7%
+HEARD_SPAN live window      194/228    85.1%    47/332    14.2%  187/196   95.4%
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 771 reads):
+    last1s V=-2.0    alone caught 182/228 79.8%  alone silent false 10/332 3.0%  tv false 38/196 19.4%
+    run V=-1.75      alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 12/196 6.1%
+    last1s V=-1.75   alone caught 180/228 78.9%  alone silent false 10/332 3.0%  tv false 26/196 13.3%
+    run V=-2.0       alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 13/196 6.6%
+    last1s V=-0.5    alone caught 164/228 71.9%  alone silent false 4/332 1.2%  tv false 10/196 5.1%
+    run V=-0.5       alone caught 170/228 74.6%  alone silent false 8/332 2.4%  tv false 2/196 1.0%
+    last1s V=0.0     alone caught 154/228 67.5%  alone silent false 4/332 1.2%  tv false 7/196 3.6%
+    run V=0.0        alone caught 157/228 68.9%  alone silent false 6/332 1.8%  tv false 1/196 0.5%
+    seconds with an ASD read: 98%
+  HEARD_SPAN exact + Light-ASD veto (asd-all-lampmic; 771 reads):
+    last1s V=-2.0    alone caught 178/228 78.1%  alone silent false 10/332 3.0%  tv false 29/196 14.8%
+    run V=-1.75      alone caught 185/228 81.1%  alone silent false 11/332 3.3%  tv false 9/196 4.6%
+    last1s V=-1.75   alone caught 177/228 77.6%  alone silent false 10/332 3.0%  tv false 21/196 10.7%
+    run V=-2.0       alone caught 185/228 81.1%  alone silent false 12/332 3.6%  tv false 14/196 7.1%
+    last1s V=-0.5    alone caught 162/228 71.1%  alone silent false 4/332 1.2%  tv false 9/196 4.6%
+    run V=-0.5       alone caught 166/228 72.8%  alone silent false 8/332 2.4%  tv false 2/196 1.0%
+    last1s V=0.0     alone caught 153/228 67.1%  alone silent false 4/332 1.2%  tv false 7/196 3.6%
+    run V=0.0        alone caught 153/228 67.1%  alone silent false 6/332 1.8%  tv false 1/196 0.5%
+    seconds with an ASD read: 98%
+
+== heard = oracle: the played talk as lines: 51 lines
+rule                          alone talk caught   alone silent false         tv false
+product today (replay)      108/228    47.4%    39/332    11.7%   17/196    8.7%
+#9796 HEARD                 124/228    54.4%    33/332     9.9%   22/196   11.2%
+HEARD + ONE_FACE            142/228    62.3%    45/332    13.6%   84/196   42.9%
+HEARD_SPAN exact            224/228    98.2%     4/332     1.2%  195/196   99.5%
+HEARD_SPAN live window      214/228    93.9%    59/332    17.8%  196/196  100.0%
+  left out, no face in half the looks: {}
+  HEARD_SPAN exact + Light-ASD veto (asd-all; 771 reads):
+    last1s V=-2.0    alone caught 221/228 96.9%  alone silent false 4/332 1.2%  tv false 46/196 23.5%
+    run V=-1.75      alone caught 224/228 98.2%  alone silent false 4/332 1.2%  tv false 10/196 5.1%
+    last1s V=-1.75   alone caught 219/228 96.1%  alone silent false 3/332 0.9%  tv false 32/196 16.3%
+    run V=-2.0       alone caught 224/228 98.2%  alone silent false 4/332 1.2%  tv false 19/196 9.7%
+    last1s V=-0.5    alone caught 199/228 87.3%  alone silent false 1/332 0.3%  tv false 13/196 6.6%
+    run V=-0.5       alone caught 213/228 93.4%  alone silent false 2/332 0.6%  tv false 0/196 0.0%
+    last1s V=0.0     alone caught 186/228 81.6%  alone silent false 1/332 0.3%  tv false 9/196 4.6%
+    run V=0.0        alone caught 203/228 89.0%  alone silent false 2/332 0.6%  tv false 0/196 0.0%
+    seconds with an ASD read: 98%
+  HEARD_SPAN exact + Light-ASD veto (asd-all-lampmic; 771 reads):
+    last1s V=-2.0    alone caught 217/228 95.2%  alone silent false 3/332 0.9%  tv false 34/196 17.3%
+    run V=-1.75      alone caught 224/228 98.2%  alone silent false 3/332 0.9%  tv false 6/196 3.1%
+    last1s V=-1.75   alone caught 215/228 94.3%  alone silent false 3/332 0.9%  tv false 25/196 12.8%
+    run V=-2.0       alone caught 224/228 98.2%  alone silent false 3/332 0.9%  tv false 15/196 7.7%
+    last1s V=-0.5    alone caught 196/228 86.0%  alone silent false 1/332 0.3%  tv false 11/196 5.6%
+    run V=-0.5       alone caught 210/228 92.1%  alone silent false 2/332 0.6%  tv false 0/196 0.0%
+    last1s V=0.0     alone caught 183/228 80.3%  alone silent false 1/332 0.3%  tv false 8/196 4.1%
+    run V=0.0        alone caught 188/228 82.5%  alone silent false 1/332 0.3%  tv false 0/196 0.0%
+    seconds with an ASD read: 98%
+
+== exact line, causal veto: HEARD_SPAN 185/228 81.1%  silent 13/332 3.9%  tv 170/196 86.7%
+    + ASD veto             asd-all (reads land 0.5 s late): alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 19/196 9.7%
+    + ASD veto + long-span asd-all (reads land 0.5 s late): alone caught 183/228 80.3%  alone silent false 13/332 3.9%  tv false 19/196 9.7%
+    + ASD veto             asd-all (reads land 1.0 s late): alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 24/196 12.2%
+    + ASD veto + long-span asd-all (reads land 1.0 s late): alone caught 183/228 80.3%  alone silent false 13/332 3.9%  tv false 24/196 12.2%
+    + ASD veto             asd-all (reads land 1.5 s late): alone caught 185/228 81.1%  alone silent false 13/332 3.9%  tv false 30/196 15.3%
+    + ASD veto + long-span asd-all (reads land 1.5 s late): alone caught 183/228 80.3%  alone silent false 13/332 3.9%  tv false 30/196 15.3%
+    + ASD veto             asd-all-lampmic (reads land 0.5 s late): alone caught 182/228 79.8%  alone silent false 13/332 3.9%  tv false 17/196 8.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 0.5 s late): alone caught 180/228 78.9%  alone silent false 13/332 3.9%  tv false 17/196 8.7%
+    + ASD veto             asd-all-lampmic (reads land 1.0 s late): alone caught 183/228 80.3%  alone silent false 13/332 3.9%  tv false 24/196 12.2%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.0 s late): alone caught 181/228 79.4%  alone silent false 13/332 3.9%  tv false 24/196 12.2%
+    + ASD veto             asd-all-lampmic (reads land 1.5 s late): alone caught 182/228 79.8%  alone silent false 13/332 3.9%  tv false 30/196 15.3%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.5 s late): alone caught 180/228 78.9%  alone silent false 13/332 3.9%  tv false 30/196 15.3%
+
+== live line (parts + 0.15 s), causal veto: HEARD_SPAN 177/228 77.6%  silent 12/332 3.6%  tv 153/196 78.1%
+    + ASD veto             asd-all (reads land 0.5 s late): alone caught 177/228 77.6%  alone silent false 12/332 3.6%  tv false 18/196 9.2%
+    + ASD veto + long-span asd-all (reads land 0.5 s late): alone caught 176/228 77.2%  alone silent false 12/332 3.6%  tv false 18/196 9.2%
+    + ASD veto             asd-all (reads land 1.0 s late): alone caught 177/228 77.6%  alone silent false 12/332 3.6%  tv false 24/196 12.2%
+    + ASD veto + long-span asd-all (reads land 1.0 s late): alone caught 176/228 77.2%  alone silent false 12/332 3.6%  tv false 24/196 12.2%
+    + ASD veto             asd-all (reads land 1.5 s late): alone caught 177/228 77.6%  alone silent false 12/332 3.6%  tv false 28/196 14.3%
+    + ASD veto + long-span asd-all (reads land 1.5 s late): alone caught 175/228 76.8%  alone silent false 12/332 3.6%  tv false 28/196 14.3%
+    + ASD veto             asd-all-lampmic (reads land 0.5 s late): alone caught 174/228 76.3%  alone silent false 12/332 3.6%  tv false 16/196 8.2%
+    + ASD veto + long-span asd-all-lampmic (reads land 0.5 s late): alone caught 171/228 75.0%  alone silent false 12/332 3.6%  tv false 16/196 8.2%
+    + ASD veto             asd-all-lampmic (reads land 1.0 s late): alone caught 175/228 76.8%  alone silent false 12/332 3.6%  tv false 23/196 11.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.0 s late): alone caught 173/228 75.9%  alone silent false 12/332 3.6%  tv false 23/196 11.7%
+    + ASD veto             asd-all-lampmic (reads land 1.5 s late): alone caught 174/228 76.3%  alone silent false 12/332 3.6%  tv false 28/196 14.3%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.5 s late): alone caught 172/228 75.4%  alone silent false 12/332 3.6%  tv false 28/196 14.3%
+
+== live line (parts + 0.25 s), causal veto: HEARD_SPAN 181/228 79.4%  silent 12/332 3.6%  tv 162/196 82.7%
+    + ASD veto             asd-all (reads land 0.5 s late): alone caught 181/228 79.4%  alone silent false 12/332 3.6%  tv false 20/196 10.2%
+    + ASD veto + long-span asd-all (reads land 0.5 s late): alone caught 180/228 78.9%  alone silent false 12/332 3.6%  tv false 20/196 10.2%
+    + ASD veto             asd-all (reads land 1.0 s late): alone caught 181/228 79.4%  alone silent false 12/332 3.6%  tv false 25/196 12.8%
+    + ASD veto + long-span asd-all (reads land 1.0 s late): alone caught 180/228 78.9%  alone silent false 12/332 3.6%  tv false 25/196 12.8%
+    + ASD veto             asd-all (reads land 1.5 s late): alone caught 181/228 79.4%  alone silent false 12/332 3.6%  tv false 30/196 15.3%
+    + ASD veto + long-span asd-all (reads land 1.5 s late): alone caught 179/228 78.5%  alone silent false 12/332 3.6%  tv false 30/196 15.3%
+    + ASD veto             asd-all-lampmic (reads land 0.5 s late): alone caught 178/228 78.1%  alone silent false 12/332 3.6%  tv false 17/196 8.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 0.5 s late): alone caught 175/228 76.8%  alone silent false 12/332 3.6%  tv false 17/196 8.7%
+    + ASD veto             asd-all-lampmic (reads land 1.0 s late): alone caught 179/228 78.5%  alone silent false 12/332 3.6%  tv false 23/196 11.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.0 s late): alone caught 177/228 77.6%  alone silent false 12/332 3.6%  tv false 23/196 11.7%
+    + ASD veto             asd-all-lampmic (reads land 1.5 s late): alone caught 178/228 78.1%  alone silent false 12/332 3.6%  tv false 29/196 14.8%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.5 s late): alone caught 176/228 77.2%  alone silent false 12/332 3.6%  tv false 29/196 14.8%
+
+== live line (parts + 0.5 s), causal veto: HEARD_SPAN 190/228 83.3%  silent 17/332 5.1%  tv 170/196 86.7%
+    + ASD veto             asd-all (reads land 0.5 s late): alone caught 190/228 83.3%  alone silent false 17/332 5.1%  tv false 20/196 10.2%
+    + ASD veto + long-span asd-all (reads land 0.5 s late): alone caught 188/228 82.5%  alone silent false 17/332 5.1%  tv false 20/196 10.2%
+    + ASD veto             asd-all (reads land 1.0 s late): alone caught 190/228 83.3%  alone silent false 17/332 5.1%  tv false 26/196 13.3%
+    + ASD veto + long-span asd-all (reads land 1.0 s late): alone caught 188/228 82.5%  alone silent false 17/332 5.1%  tv false 26/196 13.3%
+    + ASD veto             asd-all (reads land 1.5 s late): alone caught 190/228 83.3%  alone silent false 17/332 5.1%  tv false 32/196 16.3%
+    + ASD veto + long-span asd-all (reads land 1.5 s late): alone caught 187/228 82.0%  alone silent false 17/332 5.1%  tv false 32/196 16.3%
+    + ASD veto             asd-all-lampmic (reads land 0.5 s late): alone caught 187/228 82.0%  alone silent false 17/332 5.1%  tv false 17/196 8.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 0.5 s late): alone caught 185/228 81.1%  alone silent false 17/332 5.1%  tv false 17/196 8.7%
+    + ASD veto             asd-all-lampmic (reads land 1.0 s late): alone caught 188/228 82.5%  alone silent false 17/332 5.1%  tv false 24/196 12.2%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.0 s late): alone caught 186/228 81.6%  alone silent false 17/332 5.1%  tv false 24/196 12.2%
+    + ASD veto             asd-all-lampmic (reads land 1.5 s late): alone caught 187/228 82.0%  alone silent false 17/332 5.1%  tv false 30/196 15.3%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.5 s late): alone caught 185/228 81.1%  alone silent false 17/332 5.1%  tv false 30/196 15.3%
+
+== detector's own spans (final), causal veto: HEARD_SPAN 206/228 90.4%  silent 41/332 12.3%  tv 181/196 92.3%
+    + ASD veto             asd-all (reads land 0.5 s late): alone caught 205/228 89.9%  alone silent false 35/332 10.5%  tv false 24/196 12.2%
+    + ASD veto + long-span asd-all (reads land 0.5 s late): alone caught 205/228 89.9%  alone silent false 35/332 10.5%  tv false 24/196 12.2%
+    + ASD veto             asd-all (reads land 1.0 s late): alone caught 205/228 89.9%  alone silent false 37/332 11.1%  tv false 39/196 19.9%
+    + ASD veto + long-span asd-all (reads land 1.0 s late): alone caught 205/228 89.9%  alone silent false 37/332 11.1%  tv false 39/196 19.9%
+    + ASD veto             asd-all (reads land 1.5 s late): alone caught 205/228 89.9%  alone silent false 40/332 12.0%  tv false 49/196 25.0%
+    + ASD veto + long-span asd-all (reads land 1.5 s late): alone caught 205/228 89.9%  alone silent false 40/332 12.0%  tv false 49/196 25.0%
+    + ASD veto             asd-all-lampmic (reads land 0.5 s late): alone caught 201/228 88.2%  alone silent false 34/332 10.2%  tv false 23/196 11.7%
+    + ASD veto + long-span asd-all-lampmic (reads land 0.5 s late): alone caught 201/228 88.2%  alone silent false 34/332 10.2%  tv false 23/196 11.7%
+    + ASD veto             asd-all-lampmic (reads land 1.0 s late): alone caught 202/228 88.6%  alone silent false 37/332 11.1%  tv false 39/196 19.9%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.0 s late): alone caught 202/228 88.6%  alone silent false 37/332 11.1%  tv false 39/196 19.9%
+    + ASD veto             asd-all-lampmic (reads land 1.5 s late): alone caught 201/228 88.2%  alone silent false 40/332 12.0%  tv false 48/196 24.5%
+    + ASD veto + long-span asd-all-lampmic (reads land 1.5 s late): alone caught 201/228 88.2%  alone silent false 40/332 12.0%  tv false 48/196 24.5%

@@ -90,8 +90,9 @@ ways (`faces::Settings`):
   the Store as `pose`'s does ("When the model is fetched", below). With the
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
-  units, `lamp-npu.service` and `lamp-eyes.service`: `on,mesh,print` in both
-  since #9746 ("The product unit", below).
+  units, `lamp-npu.service` and `lamp-eyes.service`: `on,mesh,print,asd` in
+  both (`on,mesh,print` since #9746, `,asd` since #9157's switch-on; "The
+  product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/lampOS/npu/models/`; then the flags alone decide, as
@@ -309,7 +310,7 @@ loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
-### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, off unless set)
+### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, on in the product since its switch-on)
 
 With `,asd` in `LAMP_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
 line), the two models from the Store as the others come, each in its own
@@ -322,8 +323,11 @@ The eyes ask them once a second of a heard line, the visual one for each of
 up to two near faces, and run the model's GRUs and classifier on the CPU
 (the contract between lamp-npu, lamp-voice and lamp-eyes:
 `data/attention-climb-20261208/ASD-CONTRACT.md` in the vision evals; the
-design and its measures beside it, `ASD-NPU.md`). Until the Store publishes
-them, only a development lamp runs them, by path.
+design and its measures beside it, `ASD-NPU.md`). The product's units ask
+them from the Store (`,asd` in both); **the Store's `asd_visual/` and
+`asd_audio/` must be published before the switch-on is promoted.** Without
+them lamp-npu backs off, the eyes' reads fail, and the eyes' SPAN reads as
+without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
   inside; `training/npu-yunet/convert_asd.sh`). Their weights are Light-ASD's AVA
@@ -686,12 +690,13 @@ drop-in that clears it), `serve` idles and touches nothing: no socket, no
 file, no NPU, no network.
 
 Since #8964's delivery it also gives `--faces-socket /run/lampos-npu/faces.sock`
-and no model by path, and since #9746 both units set
-`Environment=LAMP_EYES_NPU=on,mesh,print`, the same line
+and no model by path, and both units set
+`Environment=LAMP_EYES_NPU=on,mesh,print,asd`, the same line (`on,mesh,print`
+since #9746, `,asd` since #9157's switch-on)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): lamp-npu fetches the pinned models from the
-Store's `faces/`, `mesh/` and `print/` folders and serves the socket, and the
-eyes ask it. A drop-in with `LAMP_EYES_NPU=off` (or the line cleared) in both
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/` and `asd_audio/` folders
+and serves the socket, and the eyes ask it. A drop-in with `LAMP_EYES_NPU=off` (or the line cleared) in both
 units turns it off: no second socket, no fetch, no file. Off in lamp-eyes
 alone, nobody asks the socket; off in lamp-npu alone, the eyes find no socket
 and use the CPU, counted. On a lamp that has never fetched them, or with the

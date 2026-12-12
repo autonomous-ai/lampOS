@@ -1,0 +1,31 @@
+# The originals, on the vision builder's Mac under lamp-vision-evals/data/attention-live-20261209/
+# (run = monitor-quiet/run-20261211-054747, mon = run/attn-mon-1796942910736, rec = run/1796942901758).
+# sha256 of each original.
+
+# Copied unchanged (the committed file has the same sha256)
+466114f3ac2d334e2f524e5b650bb21ddab5936267748907714f49095e313695  run/cpu.txt -> cpu.txt
+df01c11eb500c48512375692f4fb9be6e67c4c835cb55d34fa7a8dc1970af2e1  run/session-start.txt -> session-start.txt
+1a5bddb79b376712d925a71a6fb74810fd9bb26bfbe11db11cf5a888a5dc98f4  mon/eyes-cpu.txt -> eyes-cpu.txt
+efcdd9df9b73c8116e604660cd096306c0fc974c2fabdfe199912e660e67f65d  mon/clock-pairs.txt -> clock-pairs.txt
+
+# Copied with one change: line 1's absolute path on the Mac cut to start at lamp-vision-evals/
+# (the original's sha256, then the committed file's)
+f1df49e699d37b8d3740d8c290df0c691f9b8ae5e7227f7fca38efb2dfcb83de  run/scores-live-only.txt -> scores-live-only.txt (720781f0de944d8adf2a95ef8f8a42a2b30c129a93020c8cec0c26fc44dbc9c9)
+
+# Extract: only lamp-eyes' counter lines (NPU 10 s and minute lines, SPEECH_OWN, SPEAKING_ASD, ASD_MFCC minute
+# lines, and "N frames, looked at N" lines); no lamp-voice line, no face line
+2da0c860ba7a02b33ccfab3d804671943b60cd0bd4731ec552fe3258d8055973  mon/journal-mono.txt -> journal-counters.txt
+
+# Derived by the scorers' own functions (score_monitor_live_only.py over score_monitor_build.py), counts only:
+# seconds.tsv and steps.json
+f65cfe6efcf692bd0938b820d2b5c20a8b1e9e4f0e5e16d7ea8b1cb4d9d97474  run/lines.json
+476a6a40464b10afc48944450357efd4d200a331daddf0ecf15c40db1f6b51eb  mon/bus/humans_faces_tracked.jsonl
+6320f5082920eaa9aaadfb11a3da29c940d2f67cad2b236ab6b1f99d7847541c  rec/looks.jsonl
+8f17f005092e9e0b1700d9cd6c9dbb977dc1a0f39f6afd2bec911892219284b4  scripts/score_monitor_live_only.py
+244ffe8acd600e2d7385c62b78993cfc1329eaea84afdd15030600b562a24239  scripts/score_monitor_build.py (the same as 22:30's)
+c2ea6eec090baed43e827edd95bd3ad8221c983b6777c54cad1458163a386c8b  scripts/cpu_phases.py
+
+# The build staged on the lamp (the Mac's build folder; lamp-eyes' hash is also read on the lamp in
+# session-start.txt, lamp-npu's is not)
+62397eb801e2e07932ab5ae4dc36bfc7121dbcbf0d4a913806109063ab2e3ca7  builds/62397eb8/lamp-eyes
+d9392e045d2b76240846d49b87c738948fa9a67daa6fcc90b190c2db90d58f1f  builds/62397eb8/lamp-npu
