@@ -235,6 +235,64 @@ pub(crate) fn follows_up(older: &str, newer: &str) -> bool {
     }
 }
 
+/// Cues a change is also said with ("scratch the curry, ...", "change of
+/// plans, ..."), read only by [`changes_what`]: the correction pull's own
+/// [`CORRECTION_CUES`] stay as they are.
+const CHANGE_CUES: &[&[&str]] = &[
+    &["scratch", "the"],
+    &["change", "of", "plan"],
+    &["change", "of", "plans"],
+];
+
+/// [`follows_up`], or `newer` says one of [`CHANGE_CUES`] and shares one of
+/// `older`'s [`topic_words`] past the cue's own words: "scratch the hurdy
+/// gurdy, they want synthwave" changes "I'm planning to pitch them a folk
+/// score with a hurdy gurdy". The voice's `LAMP_MEMORY_TOLD_FOLLOW`
+/// (`Days::changed_by`) only.
+pub(crate) fn changes_what(older: &str, newer: &str) -> bool {
+    if follows_up(older, newer) {
+        return true;
+    }
+    let normalized = text(newer);
+    let words: Vec<&str> = normalized
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let cued = CHANGE_CUES
+        .iter()
+        .any(|cue| words.windows(cue.len()).any(|run| run == *cue));
+    cued && {
+        let older = topic_words(older);
+        topic_words(newer).iter().any(|word| {
+            !CHANGE_CUES.iter().any(|cue| cue.contains(&word.as_str())) && older.contains(word)
+        })
+    }
+}
+
+#[cfg(test)]
+mod changes_what_tests {
+    use super::changes_what;
+
+    #[test]
+    fn a_scratch_or_change_of_plan_line_changes_the_line_it_shares_a_topic_with() {
+        let older = "I'm planning to pitch them a folk score with a hurdy gurdy.";
+        assert!(changes_what(
+            older,
+            "scratch the hurdy gurdy, Kestrel Forge want synthwave, so I'm going all analog."
+        ));
+        assert!(changes_what(
+            "Dinner with Reg on Wednesday at the Fox",
+            "change of plans, Reg can only do Thursday"
+        ));
+        // The cue's own words are no shared topic ("from scratch").
+        assert!(!changes_what(
+            "I made a ramen broth from scratch.",
+            "scratch the hurdy gurdy, they want synthwave."
+        ));
+        assert!(!changes_what(older, "the hurdy gurdy sounds lovely today."));
+    }
+}
+
 /// Whether `value`, in [`text`]'s form, may have a character the search
 /// index keeps inside a word where [`content_words`] ends one: a combining
 /// mark that is no letter ("İ" lower-cased is "i" and a dot above, so the
