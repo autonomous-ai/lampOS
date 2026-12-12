@@ -197,8 +197,7 @@ impl DecisionOut {
 /// (`voice/exchange`, #9211): on the bus with no words, ever (its calls'
 /// names and its stages' times), since any lamp part may subscribe there;
 /// its words, for a turn the lamp answered only, handed to `words`:
-/// lamp-peek's words socket, which takes them only while its monitor flag
-/// is there and only for a listener the kernel names lamp-peek
+/// lamp-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names lamp-peek
 /// (`lamp_ipc::monitor::send_words`).
 pub struct ExchangeOut {
     exchange: Publisher,
@@ -1809,26 +1808,26 @@ mod tests {
 
     /// #9211: a turn's exchange goes on the bus with no words, ever; its
     /// words go to lamp-peek's words socket only for a turn the lamp
-    /// answered and only while the monitor flag is there: a held line's
-    /// never, even with the flag, and a flag removed mid-turn stops the
-    /// next hand-over.
+    /// answered and only while lamp-peek is in monitor mode (`peek/monitor`):
+    /// a held line's never, even in it, and the mode ended mid-turn stops
+    /// the next hand-over.
     #[test]
     fn an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek() {
-        use lamp_ipc::monitor::{FLAG_NAME, WORDS_SOCKET_NAME, line, send_from};
+        use lamp_ipc::monitor::{WORDS_SOCKET_NAME, line, send_when};
         use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
         use std::io::Read;
         let (bus, root) = bus("exchange");
         let peek = root.join("peek");
         std::fs::create_dir_all(&peek).unwrap();
-        let (flag, socket) = (peek.join(FLAG_NAME), peek.join(WORDS_SOCKET_NAME));
+        let socket = peek.join(WORDS_SOCKET_NAME);
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         listener.set_nonblocking(true).unwrap();
-        std::fs::write(&flag, b"").unwrap();
-        let (looked, sent_to) = (flag.clone(), socket.clone());
+        let mode = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (looked, sent_to) = (mode.clone(), socket.clone());
         let mut out = ExchangeOut::with_words(&root, move |exchange| {
             let message = serde_json::to_value(exchange).unwrap();
-            send_from(
-                &looked,
+            send_when(
+                &|| looked.load(std::sync::atomic::Ordering::Acquire),
                 &sent_to,
                 &line(VoiceExchange::TOPIC, &message),
                 |_| true,
@@ -1872,7 +1871,7 @@ mod tests {
             stream.read_to_string(&mut text).unwrap();
             Some(serde_json::from_str::<serde_json::Value>(&text).unwrap())
         };
-        // Answered, with the flag: the words to lamp-peek alone.
+        // Answered, in monitor mode: the words to lamp-peek alone.
         out.tell(exchange.clone(), true, 1);
         assert_eq!(on_the_bus(&mut watch, 3), exchange.clone().without_words());
         let got = handed(&listener).expect("handed to lamp-peek");
@@ -1882,7 +1881,7 @@ mod tests {
             got["message"]["calls"][0]["result"]["text"],
             "Clear and warm"
         );
-        // Held (not answered), the flag still there: no words anywhere.
+        // Held (not answered), still in monitor mode: no words anywhere.
         out.tell(
             VoiceExchange {
                 request: 4,
@@ -1893,8 +1892,8 @@ mod tests {
         );
         on_the_bus(&mut watch, 4);
         assert!(handed(&listener).is_none(), "a held line's words went out");
-        // The flag removed mid-turn: the next answered turn hands nothing.
-        std::fs::remove_file(&flag).unwrap();
+        // Monitor mode ended mid-turn: the next answered turn hands nothing.
+        mode.store(false, std::sync::atomic::Ordering::Release);
         out.tell(
             VoiceExchange {
                 request: 5,

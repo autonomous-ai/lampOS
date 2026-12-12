@@ -32,6 +32,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/tasks`](#topic-skills-tasks), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`lamp/did`](#topic-lamp-did), [`lamp/health`](#topic-lamp-health), [`lamp/online`](#topic-lamp-online), [`lamp/pause`](#topic-lamp-pause), [`lamp/selftest`](#topic-lamp-selftest), [`lamp/shutdown_request`](#topic-lamp-shutdown_request), [`logs`](#topic-logs), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
+- **[Other](#other)**: [`peek/monitor`](#topic-peek-monitor)
 
 ## Body
 
@@ -2314,7 +2315,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceExchange` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while its monitor flag is there, to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
+A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while it is in monitor mode (`peek/monitor`), to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
 
 - **Published by:** The second voice, with the bus on
 - **Listened to by:** not said in docs/bus.md
@@ -4697,9 +4698,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/TaskStep` v2 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
+One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
 
-- **Published by:** `lamp-tasks serve` while lamp-peek's monitor flag is there, or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read (tasks.md, "An agent's steps", #7267)
+- **Published by:** `lamp-tasks serve` while lamp-peek is in monitor mode (`peek/monitor`), or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read (tasks.md, "An agent's steps", #7267)
 - **Listened to by:** `lamp-peek`, in every mode. Never words on the bus since #9211: a step's arguments, result, reply (the agent's answer, up to 4,096 bytes) and prompt (up to 4,096) go only to lamp-peek's words socket in monitor mode, as `voice/exchange`'s do
 
 Fields of `TaskStep` (`crates/msgs/src/tasks.rs`):
@@ -5336,6 +5337,36 @@ Example values (made up from the type, not from a lamp):
     "reason": "example",
     "at_unix_ms": 1
   }
+}
+```
+
+## Other
+
+Topics no group above takes.
+
+| Topic | Type | Kind | Rate | Seen | What it is |
+|---|---|---|---|---|---|
+| [`peek/monitor`](#topic-peek-monitor) | `lamp_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and… |
+
+<a id="topic-peek-monitor"></a>
+
+### `peek/monitor`
+
+**Type** `lamp_msgs/PeekMonitor` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** not seen on the lamp read
+
+Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and lamp-tasks before each hand-over of a turn's words to lamp-peek's own socket, and by lamp-tasks for whether it reads its tasks' steps (peek.md, "Words in monitor mode"). Only the mode is on the bus, never a word. Past its lifespan or absent means off. A flag file beside the words socket until 12 Dec (#10152)
+
+Fields of `PeekMonitor` (`crates/msgs/src/peek_monitor.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `on` | boolean | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "on": true
 }
 ```
 
