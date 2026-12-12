@@ -752,6 +752,7 @@ impl Net {
                 false,
             )
             .ok()?
+            .replying()
             .on_the_relay(crate::second_provider::net::chat_gzip_on());
             if let Some(force) = &self.force {
                 chat.forcing(force.clone());
@@ -837,6 +838,7 @@ impl Net {
                     self.declare.clone(),
                     false,
                 )?
+                .replying()
                 .on_the_relay(crate::second_provider::net::chat_gzip_on()),
             ),
             told,
@@ -928,6 +930,7 @@ impl Net {
                 self.declare.clone(),
                 false,
             )?
+            .replying()
             .on_the_relay(
                 key == self.config.llm_key.expose()
                     && crate::second_config::on_company_relay(&base)
