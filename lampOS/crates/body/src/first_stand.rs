@@ -310,9 +310,6 @@ impl SpokenYes {
 pub const NEAR_SHARE: f32 = 0.12;
 /// Someone is near for this long before the lamp asks: not a person passing.
 pub const NEAR_FOR_US: u64 = 5_000_000;
-/// A presence file older than this is no one there (the eyes keep it fresh
-/// several times a second while there is a face).
-pub const PRESENCE_FRESH_US: u64 = 2_000_000;
 /// The yes: a touch held this long.
 pub const HOLD_US: u64 = 1_000_000;
 /// How long the lamp waits for the yes after the ask.
@@ -466,15 +463,11 @@ pub fn touched(state: &lamp_msgs::ControlsState) -> Option<bool> {
         .then(|| state.head_active || state.buttons.iter().any(|button| button.pressed))
 }
 
-/// Whether the presence file says someone is near: its one number, the near
-/// face's height as a share of the picture's, written within
-/// [`PRESENCE_FRESH_US`].
-pub fn near(text: &str, age_us: u64) -> bool {
-    age_us <= PRESENCE_FRESH_US
-        && text
-            .trim()
-            .parse::<f32>()
-            .is_ok_and(|share| share >= NEAR_SHARE)
+/// Whether the eyes say someone is near: `eyes/near`'s size, the near face's
+/// height as a share of the picture's, said and not run out
+/// ([`lamp_msgs::EyesNear::size_in`]; a file until #10152).
+pub fn near(size: Option<f32>) -> bool {
+    size.is_some_and(|share| share >= NEAR_SHARE)
 }
 
 /// Where the arm stopped standing, from the body's lines: the last one at
@@ -619,7 +612,6 @@ pub struct Options {
     pub lock_directory: PathBuf,
     pub body_user: String,
     pub bus_root: PathBuf,
-    pub presence_file: PathBuf,
     pub say_socket: PathBuf,
     pub lamp_env: PathBuf,
     pub record: PathBuf,
@@ -687,15 +679,11 @@ mod run {
     }
 
     fn near_now(options: &Options) -> bool {
-        let Ok(meta) = fs::metadata(&options.presence_file) else {
-            return false;
-        };
-        let age_us = meta
-            .modified()
+        let said = lamp_bus::Bus::new(&options.bus_root)
+            .and_then(|bus| bus.latest(lamp_msgs::EyesNear::TOPIC))
             .ok()
-            .and_then(|at| at.elapsed().ok())
-            .map_or(u64::MAX, |age| age.as_micros() as u64);
-        fs::read_to_string(&options.presence_file).is_ok_and(|text| near(&text, age_us))
+            .flatten();
+        near(lamp_msgs::EyesNear::size_in(said.as_ref()))
     }
 
     /// Wait until someone has been near for [`NEAR_FOR_US`].
@@ -1714,10 +1702,9 @@ mod tests {
 
     #[test]
     fn near_is_a_fresh_face_big_enough() {
-        assert!(near("0.245\n", 100_000));
-        assert!(!near("0.05\n", 100_000));
-        assert!(!near("0.245\n", PRESENCE_FRESH_US + 1));
-        assert!(!near("", 0));
+        assert!(near(Some(0.245)));
+        assert!(!near(Some(0.05)));
+        assert!(!near(None), "unsaid or run out");
     }
 
     #[test]

@@ -3362,7 +3362,7 @@ first builder on #1711, 21 Oct). `lamp-body-measure first-stand`
 as root) is how a seated lamp gets its standing file without the factory:
 
 - **The ask.** Once a face at least 0.12 of the picture's height has been in
-  the eyes' presence file for 5 s, the lamp says "I'd like to stretch for
+  `eyes/near` (the eyes' near face) for 5 s, the lamp says "I'd like to stretch for
   the first time. When you're ready, say yes, or rest your hand on my
   head." through the
   voice's say service (`LAMP_SAY=on` in the generic voice unit). The say
