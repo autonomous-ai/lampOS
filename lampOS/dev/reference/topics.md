@@ -25,7 +25,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 ## Index
 
 - **[Body](#body)**: [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
-- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
+- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
@@ -712,6 +712,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
 | [`eyes/camera_closed`](#topic-eyes-camera_closed) | `lamp_msgs/CameraClosed` | latest | as it happens | none in 4 s | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… |
+| [`eyes/near`](#topic-eyes-near) | `lamp_msgs/EyesNear` | latest | at least every 600 ms; each good for 1.5 s | not seen on the lamp read | The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… |
 | [`mic1/audio`](#topic-mic1-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. |
@@ -1334,6 +1335,28 @@ Example values (made up from the type, not from a lamp):
 {
   "close": 1,
   "released": true
+}
+```
+
+<a id="topic-eyes-near"></a>
+
+### `eyes/near`
+
+**Type** `lamp_msgs/EyesNear` v1 · **Kind** latest · **Rate** at least every 600 ms; each good for 1.5 s · **Seen** not seen on the lamp read
+
+The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp, `speak_up`) and lamp-body's first stand (speaking-first.md). Past its lifespan or absent means nobody seen. A file in the eyes' runtime folder until 12 Dec (#10152)
+
+Fields of `EyesNear` (`crates/msgs/src/eyes_near.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `size` | number | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "size": 0.5
 }
 ```
 
