@@ -43,7 +43,7 @@
 /run/lampos-eyes/known	move	who
 /run/lampos-eyes/look.jpg	move	camera
 /run/lampos-eyes/permit.sock	move	who
-/run/lampos-eyes/present	move	who
+/run/lampos-eyes/present	moved	who: eyes/near (#10353)
 /run/lampos-eyes/request.sock	move	who
 /run/lampos-eyes/sight.jpg	move	camera
 /run/lampos-eyes/who.sock	move	who
