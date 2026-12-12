@@ -6640,3 +6640,59 @@ fn the_search_merge_wait_ends_once_the_load_path_is_in() {
     );
     assert!(lines.is_empty());
 }
+
+/// The installed versions are read through each folder's handle from root's
+/// `/var/lib`: a link at the file or at a folder on the way, or a pipe where
+/// the file is, gives no version, at once, and nothing it points to is read.
+#[test]
+fn the_version_files_are_read_only_as_themselves() {
+    let lamp = Lamp::new();
+    let outside = lamp.at("/etc/kept.json");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "{\"version\": \"9.9.9\"}").unwrap();
+    let package = lamp.at(PACKAGE_JSON);
+    fs::create_dir_all(package.parent().unwrap()).unwrap();
+    // As written: read.
+    fs::write(&package, "{\"version\": \"1.2.3\"}").unwrap();
+    assert_eq!(package_version(lamp.root()).as_deref(), Some("1.2.3"));
+    // A link at the file: not read through.
+    fs::remove_file(&package).unwrap();
+    symlink(&outside, &package).unwrap();
+    assert_eq!(package_version(lamp.root()), None);
+    // A pipe at the file: no version, and no wait for a writer.
+    fs::remove_file(&package).unwrap();
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&package)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let began = std::time::Instant::now();
+    assert_eq!(package_version(lamp.root()), None);
+    assert!(began.elapsed() < Duration::from_secs(1));
+    // A folder on the way put in another's place: not gone through.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(away.join("openclaw")).unwrap();
+    fs::write(
+        away.join("openclaw/package.json"),
+        "{\"version\": \"9.9.9\"}",
+    )
+    .unwrap();
+    let modules = package.parent().unwrap().parent().unwrap().to_path_buf();
+    fs::remove_dir_all(&modules).unwrap();
+    symlink(&away, &modules).unwrap();
+    assert_eq!(package_version(lamp.root()), None);
+    // Node's header the same way.
+    let header = lamp.at(NODE_VERSION_H);
+    fs::create_dir_all(header.parent().unwrap()).unwrap();
+    fs::write(
+        &header,
+        "#define NODE_MAJOR_VERSION 24\n#define NODE_MINOR_VERSION 16\n#define NODE_PATCH_VERSION 0\n",
+    )
+    .unwrap();
+    assert_eq!(node_version(lamp.root()).as_deref(), Some("24.16.0"));
+    fs::remove_file(&header).unwrap();
+    symlink(&outside, &header).unwrap();
+    assert_eq!(node_version(lamp.root()), None);
+}
