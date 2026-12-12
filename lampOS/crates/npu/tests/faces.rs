@@ -2986,6 +2986,116 @@ fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_are_una
     assert!(faces.counts.asd_stopped.load(Ordering::SeqCst) >= 1);
 }
 
+/// A stand-in visual encoder whose first run takes `delay` and answers,
+/// and whose next run takes `delay` and then panics, the NPU's gate held.
+struct PanicsSecond {
+    runs: Arc<std::sync::atomic::AtomicUsize>,
+    delay: Duration,
+}
+
+impl Net for PanicsSecond {
+    fn input(&self) -> Input {
+        ASD_VISUAL_INPUT
+    }
+
+    fn run(&mut self, _: &[u8]) -> Result<(Vec<Tensor>, lamp_npu::engine::RunMs), String> {
+        let runs = self.runs.fetch_add(1, Ordering::SeqCst) + 1;
+        std::thread::sleep(self.delay);
+        assert!(
+            runs < 2,
+            "a stand-in visual encoder that panics on its second run"
+        );
+        Ok((asd_visual_outputs(), lamp_npu::engine::RunMs::default()))
+    }
+}
+
+/// Loads its file as [`PanicsSecond`], any other as `others` does.
+struct PanicsSecondOn(PathBuf, Arc<std::sync::atomic::AtomicUsize>, ByPath);
+
+impl Backend for PanicsSecondOn {
+    fn load(&self, model: &Path) -> Result<Box<dyn Net>, LoadError> {
+        if model == self.0 {
+            Ok(Box::new(PanicsSecond {
+                runs: self.1.clone(),
+                delay: Duration::from_millis(60),
+            }))
+        } else {
+            self.2.load(model)
+        }
+    }
+}
+
+#[test]
+fn with_looks_first_a_look_held_behind_a_run_that_panics_takes_the_npu() {
+    // Looks first: a look held for an encoder's run that then panics with
+    // the NPU's gate held takes the gate as is, as a look's first try does,
+    // and is answered on the NPU; the socket's thread serves on.
+    let dir = tempfile::tempdir().unwrap();
+    let (path, base) = model(dir.path());
+    let visual = dir.path().join("asd_visual.nb");
+    let audio = dir.path().join("asd_audio.nb");
+    let (visual_bytes, audio_bytes) = (
+        b"a visual encoder that panics on its second run".to_vec(),
+        b"an audio encoder".to_vec(),
+    );
+    std::fs::write(&visual, &visual_bytes).unwrap();
+    std::fs::write(&audio, &audio_bytes).unwrap();
+    let config = looks_first(LooksFirst::default())(Config {
+        asd_visual_bytes: visual_bytes.len() as u64,
+        asd_visual_sha256: sha256(&visual_bytes),
+        asd_audio_bytes: audio_bytes.len() as u64,
+        asd_audio_sha256: sha256(&audio_bytes),
+        ..base
+    });
+    let detector = fake();
+    let visual_runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let faces = Faces::with_asd(
+        config,
+        path.clone(),
+        Some((visual.clone(), audio.clone())),
+        Box::new(PanicsSecondOn(
+            visual,
+            visual_runs.clone(),
+            ByPath(vec![
+                (path, detector.clone()),
+                (audio, Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs())),
+            ]),
+        )),
+    );
+    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    // The first run answers and times the encoder (60 ms).
+    let (warm, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    assert_eq!(warm["ok"], true, "{warm}");
+    let (look, _) = ask(&socket, &faces::ask_line_next(1000), &frame()).unwrap();
+    assert_eq!(look["ok"], true, "{look}");
+    assert_eq!(look[faces::LOOKS_FIRST], true, "{look}");
+    // The second run, after the look's burst, panics 60 ms in: no answer.
+    let visual_socket = socket.clone();
+    let visual_ask = std::thread::spawn(move || {
+        ask_within(&visual_socket, &faces::asd_visual_ask_line(), &asd_crops())
+    });
+    let started = Instant::now();
+    while visual_runs.load(Ordering::SeqCst) < 2 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(visual_runs.load(Ordering::SeqCst), 2, "no second run");
+    // A look during that run is held, then takes the gate the run left.
+    let (look, bytes) =
+        ask_within(&socket, &faces::ask_line_next(1000), &frame()).expect("the socket serves on");
+    assert_eq!(look["ok"], true, "{look}");
+    assert!(!bytes.is_empty());
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 2);
+    assert_eq!(visual_ask.join().unwrap(), None);
+    let line = faces.looks_first_line().unwrap();
+    assert!(line.contains(" 1 held behind"), "{line}");
+    // And the next look too.
+    std::thread::sleep(Duration::from_millis(110));
+    let (look, _) =
+        ask_within(&socket, &faces::ask_line_next(1000), &frame()).expect("the socket serves on");
+    assert_eq!(look["ok"], true, "{look}");
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 3);
+}
+
 #[test]
 fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
     // A look's whole ask, its line and its frame, has one `wait` from when
