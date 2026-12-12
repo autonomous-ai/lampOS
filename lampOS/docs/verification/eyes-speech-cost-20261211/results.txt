@@ -1,0 +1,115 @@
+# lamp-eyes' speech detector, cheaper on the CPU (LAMP_EYES_SPEECH_GATE, LAMP_EYES_SPEECH_BURST): the numbers, 11 Dec 2026
+# Numbers only. Sources under lamp-vision-evals data/ (README.md here names each with its SHA-256).
+
+## 1. The study's scores, one window at a time (npu-silero-20261211/scores-variants.txt, the rows used)
+# alone talk seconds caught / alone silent seconds read speaking / TV seconds read speaking; union with the voice's parts, today's veto
+loud:base                    union caught 177/222 silent 56/323 tv 17/178 | own alone 177/222 43/323 18/178
+loud:g50k20                  union caught 180/222 silent 60/323 tv 17/178 | own alone 176/222 44/323 18/178
+quiet:base                   union caught 193/221 silent 26/324 tv 12/183 | own alone 170/221 20/324 13/183
+quiet:g50k20                 union caught 193/221 silent 26/324 tv 12/183 | own alone 172/221 20/324 13/183
+
+## 2. The study's scores in bursts (npu-silero-20261211/scores-batched.txt; first block of each room: base, second: g50k20)
+quiet B=1 (spans up to 0 ms later): union 193/221 26/324 12/183 | own alone 170/221 20/324 13/183
+quiet B=2 (spans up to 32 ms later): union 193/221 26/324 12/183 | own alone 169/221 20/324 13/183
+quiet B=3 (spans up to 64 ms later): union 192/221 26/324 12/183 | own alone 170/221 20/324 13/183
+quiet B=4 (spans up to 96 ms later): union 192/221 24/324 12/183 | own alone 166/221 18/324 13/183
+quiet B=6 (spans up to 160 ms later): union 192/221 24/324 11/183 | own alone 170/221 20/324 12/183
+quiet B=8 (spans up to 224 ms later): union 192/221 25/324 12/183 | own alone 164/221 19/324 13/183
+quiet B=1 (spans up to 0 ms later): union 193/221 26/324 12/183 | own alone 172/221 20/324 13/183
+quiet B=2 (spans up to 32 ms later): union 193/221 26/324 12/183 | own alone 171/221 20/324 13/183
+quiet B=3 (spans up to 64 ms later): union 192/221 26/324 12/183 | own alone 173/221 20/324 13/183
+quiet B=4 (spans up to 96 ms later): union 192/221 25/324 12/183 | own alone 168/221 19/324 13/183
+quiet B=6 (spans up to 160 ms later): union 192/221 25/324 11/183 | own alone 172/221 21/324 12/183
+quiet B=8 (spans up to 224 ms later): union 192/221 26/324 12/183 | own alone 166/221 21/324 13/183
+loud B=1 (spans up to 0 ms later): union 177/222 56/323 17/178 | own alone 177/222 43/323 18/178
+loud B=2 (spans up to 32 ms later): union 176/222 55/323 17/178 | own alone 177/222 41/323 18/178
+loud B=3 (spans up to 64 ms later): union 176/222 54/323 17/178 | own alone 176/222 42/323 17/178
+loud B=4 (spans up to 96 ms later): union 176/222 55/323 17/178 | own alone 177/222 37/323 18/178
+loud B=6 (spans up to 160 ms later): union 176/222 55/323 18/178 | own alone 175/222 40/323 19/178
+loud B=8 (spans up to 224 ms later): union 174/222 53/323 18/178 | own alone 173/222 41/323 20/178
+loud B=1 (spans up to 0 ms later): union 180/222 60/323 17/178 | own alone 176/222 44/323 18/178
+loud B=2 (spans up to 32 ms later): union 179/222 59/323 17/178 | own alone 176/222 42/323 18/178
+loud B=3 (spans up to 64 ms later): union 179/222 59/323 17/178 | own alone 175/222 44/323 17/178
+loud B=4 (spans up to 96 ms later): union 178/222 59/323 17/178 | own alone 175/222 39/323 18/178
+loud B=6 (spans up to 160 ms later): union 179/222 60/323 18/178 | own alone 175/222 42/323 19/178
+loud B=8 (spans up to 224 ms later): union 175/222 60/323 18/178 | own alone 171/222 46/323 20/178
+
+## 3. The study's windows read by the gate g50k20 (npu-silero-20261211/gen-1210.log, gen-1211.log, gen-loud.log)
+run-20261210-223043: 26500 windows, 2359 held; dBFS p10/50/90 of read windows -77.9/-56.7/-14.2
+  g50k20   ran 16264/24141 (67.4%); |p-base| max 0.769, windows flipping at 0.98 274, at 0.05 214
+run-20261209-151413: 26505 windows, 1598 held; dBFS p10/50/90 of read windows -75.2/-49.1/-16.7
+  g50k20   ran 21044/24907 (84.5%); |p-base| max 0.896, windows flipping at 0.98 378, at 0.05 706
+run-20261211-054747: 26476 windows, 2290 held; dBFS p10/50/90 of read windows -76.6/-66.8/-14.1
+  g50k20   ran 15106/24186 (62.5%); |p-base| max 0.936, windows flipping at 0.98 316, at 0.05 220
+
+## 4. Per-window cost under tract, an arm64 Linux container on the Mac, three runs (npu-silero-20261211/bench/linux-arm64-container-3runs.txt, the rows used)
+paced         400 windows: 0.5621 ms a window (last p 0.000, sweep 0)
+burst4        400 windows: 0.4415 ms a window (last p 0.000, sweep 0)
+paced         400 windows: 0.6264 ms a window (last p 0.000, sweep 0)
+burst4        400 windows: 0.4338 ms a window (last p 0.000, sweep 0)
+paced         400 windows: 0.6517 ms a window (last p 0.000, sweep 0)
+burst4        400 windows: 0.4619 ms a window (last p 0.000, sweep 0)
+
+## 5. lamp-6baf's own minute lines with LAMP_EYES_SPEECH_OWN, savers off: windows and ms each, per minute
+run-20261209-151413: 1830@3.036 1874@3.257 1847@3.117 1875@3.371 1562@3.249 1455@3.190 1875@3.214 1852@3.465 1875@3.477 1875@3.616 1875@3.596 1854@3.325 1472@3.221 1545@3.601 
+run-20261209-151413: 14 minutes, 24666 windows, 82408 ms, 3.34 ms a window
+talk10-20261210-002917: 1833@2.781 1875@3.203 1875@3.166 1375@3.171 1393@2.977 1438@2.808 1874@3.066 1876@3.367 1875@2.925 1830@2.871 
+talk10-20261210-002917: 10 minutes, 17244 windows, 52385 ms, 3.04 ms a window
+run-20261210-102755: 1796@3.287 1875@4.751 1875@4.063 1875@4.108 1875@4.607 1875@4.274 1875@3.851 1875@4.246 1875@4.117 1875@4.431 1875@3.225 1875@3.134 1875@3.151 1875@3.312 
+run-20261210-102755: 14 minutes, 26171 windows, 102035 ms, 3.90 ms a window
+run-20261211-000210: 1347@2.637 1654@3.002 822@2.918 851@2.888 1151@3.207 
+run-20261211-000210: 5 minutes, 5825 windows, 17065 ms, 2.93 ms a window
+
+## 6. This branch's detector (own_speech::Feed, tract) on the same recordings (npu-silero-20261211/branch-check/results.txt)
+run-20261209-204504: 26524 windows, 5437 held, 21087 read
+  off          windows 21087, left unread by the gate 0 (0.0%), model ran 21087 (100.0%), bursts 0
+  gate         windows 21087, left unread by the gate 4571 (21.7%), model ran 16516 (78.3%), bursts 0
+  gate-burst4  windows 21087, left unread by the gate 4571 (21.7%), model ran 16516 (78.3%), bursts 5263
+  bursts of 4 against one at a time, gate on: probabilities bit-identical: True
+  ours off against the study's base (ONNX Runtime): |p diff| max 3.16e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  ours gate against the study's g50k20 (ONNX Runtime): |p diff| max 3.52e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  quiet:study-base             union caught 193/221 silent 26/324 tv 12/183 | own alone 170/221 20/324 13/183
+  quiet:branch-off             union caught 193/221 silent 26/324 tv 12/183 | own alone 170/221 20/324 13/183
+  quiet:study-g50k20           union caught 193/221 silent 26/324 tv 12/183 | own alone 172/221 20/324 13/183
+  quiet:branch-gate            union caught 193/221 silent 26/324 tv 12/183 | own alone 172/221 20/324 13/183
+  quiet:branch-gate-burst4     union caught 193/221 silent 26/324 tv 12/183 | own alone 172/221 20/324 13/183
+  quiet:voice-only             caught 174/221 silent 21/324 tv 23/183
+  branch-off quiet B=1 (spans up to 0 ms later): union 193/221 26/324 12/183 | own alone 170/221 20/324 13/183
+  branch-off quiet B=4 (spans up to 96 ms later): union 192/221 24/324 12/183 | own alone 166/221 18/324 13/183
+  branch-gate quiet B=1 (spans up to 0 ms later): union 193/221 26/324 12/183 | own alone 172/221 20/324 13/183
+  branch-gate quiet B=4 (spans up to 96 ms later): union 192/221 25/324 12/183 | own alone 168/221 19/324 13/183
+  20 ms blocks, gate on: 55 spans, the same in bursts of 4; each opened later by 0 to 100 ms, mean 50.9, median 60; model time one at a time 1.043 s, bursts 1.032 s for 849 s of sound (this Mac)
+run-20261209-151413: 26505 windows, 1598 held, 24907 read
+  off          windows 24907, left unread by the gate 0 (0.0%), model ran 24907 (100.0%), bursts 0
+  gate         windows 24907, left unread by the gate 3863 (15.5%), model ran 21044 (84.5%), bursts 0
+  gate-burst4  windows 24907, left unread by the gate 3863 (15.5%), model ran 21044 (84.5%), bursts 6224
+  bursts of 4 against one at a time, gate on: probabilities bit-identical: True
+  ours off against the study's base (ONNX Runtime): |p diff| max 5.42e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  ours gate against the study's g50k20 (ONNX Runtime): |p diff| max 5.22e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  loud:study-base              union caught 177/222 silent 56/323 tv 17/178 | own alone 177/222 43/323 18/178
+  loud:branch-off              union caught 177/222 silent 56/323 tv 17/178 | own alone 177/222 43/323 18/178
+  loud:study-g50k20            union caught 180/222 silent 60/323 tv 17/178 | own alone 176/222 44/323 18/178
+  loud:branch-gate             union caught 180/222 silent 60/323 tv 17/178 | own alone 176/222 44/323 18/178
+  loud:branch-gate-burst4      union caught 180/222 silent 60/323 tv 17/178 | own alone 176/222 44/323 18/178
+  loud:voice-only              caught 165/222 silent 51/323 tv 23/178
+  branch-off loud B=1 (spans up to 0 ms later): union 177/222 56/323 17/178 | own alone 177/222 43/323 18/178
+  branch-off loud B=4 (spans up to 96 ms later): union 176/222 55/323 17/178 | own alone 177/222 37/323 18/178
+  branch-gate loud B=1 (spans up to 0 ms later): union 180/222 60/323 17/178 | own alone 176/222 44/323 18/178
+  branch-gate loud B=4 (spans up to 96 ms later): union 178/222 59/323 17/178 | own alone 175/222 39/323 18/178
+  20 ms blocks, gate on: 61 spans, the same in bursts of 4; each opened later by 0 to 100 ms, mean 47.2, median 40; model time one at a time 1.149 s, bursts 1.144 s for 848 s of sound (this Mac)
+run-20261210-223043: 26500 windows, 2359 held, 24141 read
+  off          windows 24141, left unread by the gate 0 (0.0%), model ran 24141 (100.0%), bursts 0
+  gate         windows 24141, left unread by the gate 7877 (32.6%), model ran 16264 (67.4%), bursts 0
+  gate-burst4  windows 24141, left unread by the gate 7877 (32.6%), model ran 16264 (67.4%), bursts 6034
+  bursts of 4 against one at a time, gate on: probabilities bit-identical: True
+  ours off against the study's base (ONNX Runtime): |p diff| max 1.20e-05, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  ours gate against the study's g50k20 (ONNX Runtime): |p diff| max 2.92e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  20 ms blocks, gate on: 57 spans, the same in bursts of 4; each opened later by 0 to 100 ms, mean 50.2, median 60; model time one at a time 0.926 s, bursts 0.929 s for 848 s of sound (this Mac)
+run-20261211-054747: 26476 windows, 2290 held, 24186 read
+  off          windows 24186, left unread by the gate 0 (0.0%), model ran 24186 (100.0%), bursts 0
+  gate         windows 24186, left unread by the gate 9080 (37.5%), model ran 15106 (62.5%), bursts 0
+  gate-burst4  windows 24186, left unread by the gate 9080 (37.5%), model ran 15106 (62.5%), bursts 6045
+  bursts of 4 against one at a time, gate on: probabilities bit-identical: True
+  ours off against the study's base (ONNX Runtime): |p diff| max 2.62e-05, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  ours gate against the study's g50k20 (ONNX Runtime): |p diff| max 2.09e-06, windows flipping at 0.98 0, at 0.05 0, read by one and not the other 0
+  20 ms blocks, gate on: 58 spans, the same in bursts of 4; each opened later by 0 to 100 ms, mean 41.4, median 40; model time one at a time 1.002 s, bursts 1.059 s for 847 s of sound (this Mac)

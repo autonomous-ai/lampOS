@@ -4594,6 +4594,78 @@ with the known face's id the eyes keep beside the known file
   24,144 windows (772.6 s of sound, 9.2%) and 69.8 s for 24,274 (776.8 s,
   9.0%), 2.59 to 3.46 ms a 32 ms window by minute. A person talking at
   the desk is in no lamp run yet.
+  - **Cheaper on the CPU (`LAMP_EYES_SPEECH_GATE=on`,
+    `LAMP_EYES_SPEECH_BURST`; each off unless set, only with
+    `LAMP_EYES_SPEECH_OWN` in force).** On lamp-6baf a window costs the
+    detector 3.44 ms (its minute lines, 73,906 windows over four runs of
+    9-11 Dec, 2.93 to 3.90 ms by run), about a tenth of a core's time at 31
+    windows a second, mostly a cold call on a waking core: the model itself
+    is about 0.68 M multiply-adds. Two savers from the vision builder's study
+    (lamp-vision-evals `data/npu-silero-20261211/`; every count in
+    [verification/eyes-speech-cost-20261211](verification/eyes-speech-cost-20261211/README.md)),
+    `own_speech::Cost`:
+    - **The gate** (`LAMP_EYES_SPEECH_GATE=on`): a window under -50 dBFS
+      (10 log10 of its mean square) is not given to the model unless a
+      window it read reached 0.05 within the 20 before it (640 ms); it counts
+      as probability 0, the model's state stays as it was and the next
+      window's context is its end; a break ends the hold. This is the
+      study's variant `g50k20` exactly: on lamp-6baf's microphone it leaves
+      unread 21.7% of the windows read in the quiet room 20:45 (4571 of
+      21087), 32.6% and 37.5% in 10 and 11 Dec's quiet runs (7877 of 24141,
+      9080 of 24186) and 15.5% in the loud office 15:14 (3863 of 24907).
+      Scored as the attention read is (alone talk caught, alone silent read
+      speaking, TV read speaking, with the voice's parts and today's veto):
+      the quiet room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud
+      office 180 of 222, 60 of 323, 17 of 178, against 177, 56 and 17 off.
+    - **Bursts** (`LAMP_EYES_SPEECH_BURST`, `on` for 4 or a count from 1 to 6;
+      7 or more is one window at a time): the windows wait until that many
+      have come and are read back to back, each into the spans at its own
+      time, and each timed as one at a time times it (from the block its first
+      sample came in, though the timing's base moves). The probabilities and
+      the spans' times are the same; they are known later. In fours a window's
+      probability comes 0 to 96 ms of sound later, at most 100 ms in the
+      voice's 20 ms blocks (48 ms on average over a steady stream); in sixes
+      at most 160 ms (80 on average). On the four recordings, in fours, the
+      231 spans opened 0 to 100 ms later, 41 to 51 ms on average by recording.
+      A break reads the whole windows waiting before it (a mute: when it is
+      seen, 0.2 s after the last block). With either saver on, the model runs
+      with the spans' lock free, taken for each window's push alone, so a look
+      never waits for a burst; both off, the lock is held across each block,
+      the model's call too, as before the savers. Light-ASD's sound
+      (`LAMP_EYES_ASD_MFCC=own`) is made from each block as it comes, not from
+      the windows, and SPAN's veto begins at the span's own start, so neither
+      moves. **What moves is the line, both ways:** it opens up to that much
+      later, and it also lasts up to that much longer into a pause, until the
+      pause's first window is read (never past 0.2 s after the last speech
+      window, `GAP_US`). In steady talk the newest window read is at most 188
+      ms behind the newest block with 6, inside those 0.2 s, so a look
+      mid-talk still reads the line; with 7 it could be 220 ms behind and
+      looks would be dropped, hence the cap. 6 is only the cap; 4 (`on`) is
+      the setting the lamp check measures. The 12 ms margin (200 less 188)
+      assumes no audio jitter and a look at its block's own time, as the host
+      test asks; on the lamp a look, made a frame's latency after its frame,
+      asks about the frame's capture time, and the newest block may then be up
+      to 20 ms old, so there the margin is the frame's latency less 8 ms less
+      the audio's jitter. Scored with each window's probability coming with
+      its burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
+      talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
+      with the gate too, 192, 25 and 12, and 178, 59 and 17. Under tract one
+      window each 32 ms took 0.56 to 0.65 ms against 0.43 to 0.46 in fours,
+      27% less (three runs in an arm64 Linux container on the Mac, not a lamp;
+      the Mac's own cores show no saving, as they do not sleep).
+    - This branch's detector reproduces the study: on the four recordings
+      its gate reads exactly the windows the study's did, every score above
+      is the same, and bursts give the same probabilities bit for bit
+      (`npu-silero-20261211/branch-check/`, through the `own_speech_wav`
+      example). Both off, every window is read as it comes and the minute
+      line is as before; with either on it adds the windows left unread,
+      those the model read and their mean time, the bursts and the time of
+      all windows. Host tests (`own_speech::cost_tests`); not run on a lamp.
+      Owed before either is turned on: on a lamp with
+      `LAMP_EYES_SPEECH_OWN`, 10 minutes of quiet room and talk with the
+      savers off and 10 with them on, the minute lines' time for all windows
+      against each other, and a quiet-room monitor run with them on scored as
+      9 Dec's.
 - **Light-ASD while a line is heard (`LAMP_EYES_SPEAKING_ASD=on`; off unless
   set, only with `LAMP_EYES_SPEAKING_HEARD`; on in the product since #9157's
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
