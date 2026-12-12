@@ -684,6 +684,14 @@ prints for the services alone:
   while the linked services are on (its worker is given the services'
   folder): then the child starts whatever `LAMP_SPOKEN_TO` and the other
   rules say. With no services it is not started, and the journal says so.
+- **The same-caller gate's own prints** (#9697, the PM's ruling of 12
+  Dec). With `LAMP_SIMPLE_CALL`, where the services' child is not started
+  (the private room, or no service on), a child starts for the same-caller
+  gate alone (`Printing::ForTheGate`): every heard line is printed and only
+  the gate reads the prints (`Heeding::gate_prints_only`). The services'
+  judge, the owner's enrolled print, a write's wait, the join and the
+  window see none, as before. Nothing is kept past the process: no print is
+  offered to the owner's enrolment.
   The Live route, which has no services' judge, starts none. The
   coordinator passes it as `--same-voice-for-services`, right after the
   model's path.
