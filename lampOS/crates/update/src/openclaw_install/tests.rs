@@ -604,8 +604,6 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
         format!("-C {}/node --strip-components=1", staged::STAGE),
         format!("install -d -o lampos -g lampos -m 0700 {PLACE}"),
         format!("install -d -o lampos -g lampos -m 0700 {STATE}"),
-        format!("chown -h lampos:lampos {GATEWAY_TOKEN}"),
-        format!("chown -h lampos:lampos {CONFIG}"),
         format!("systemctl start {UNIT}"),
         "systemctl try-restart lamp-tasks.service".to_owned(),
     ] {
@@ -1991,7 +1989,16 @@ fn the_gateway_block_is_set_in_a_config_that_lacks_it_and_other_keys_are_kept() 
         !runs.lines().iter().any(|line| line.contains(GATEWAY_TOKEN)),
         "a kept token is not given again"
     );
-    runs.position(&format!("chown -h lampos:lampos {CONFIG}"));
+    // `lampos`'s, set on its own handle: no chown by path in OpenClaw's folders.
+    assert!(
+        !runs.lines().iter().any(|line| line.starts_with("chown")),
+        "{:#?}",
+        runs.lines()
+    );
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::uid(&fs::metadata(lamp.at(CONFIG)).unwrap()),
+        own_ids().0.parse::<u32>().unwrap()
+    );
 
     // A config lamp-update cannot read as an object: left as it is.
     fs::write(lamp.at(CONFIG), "{ json5: 'not json', }").unwrap();
@@ -2045,10 +2052,52 @@ fn a_gateway_block_openclaws_own_check_refuses_never_lands() {
     assert_eq!(config["models"], serde_json::json!({"mode": "merge"}));
     assert_eq!(config["gateway"]["port"], 18789);
     assert_eq!(fs::read_dir(lamp.at(STATE)).unwrap().count(), 1);
+    taking.position("config validate --json");
+    assert!(!taking.lines().iter().any(|line| line.starts_with("chown")));
+}
+
+/// OpenClaw's folders are `lampos`'s and the install runs as root (#10152's follow-up): the config and the
+/// token are reached by their folder's handle from `/var/lib`, read only as regular files of the folder's
+/// owner, and written new with their owner set on the new file. A link where the token or the config is, or
+/// a `state` folder put in another's place, is refused, and nothing it points to is read or changed.
+#[test]
+fn links_in_openclaws_folders_are_never_followed() {
+    use std::os::unix::fs::symlink;
+    let lamp = Lamp::new();
+    fs::create_dir_all(lamp.at(STATE)).unwrap();
+    let outside = lamp.at("/etc/kept");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "{\"kept\": true}\n").unwrap();
+    // A link at the token: no token read through it; a new one is made in its place, and the file is kept.
+    symlink(&outside, lamp.at(GATEWAY_TOKEN)).unwrap();
+    assert_eq!(kept_token(lamp.root()), None);
+    let runs = Runs::new(&lamp);
+    gateway_config(lamp.root(), &mut runs.runner(), &mut quiet()).unwrap();
     assert!(
-        taking.position("config validate --json")
-            < taking.position(&format!("chown -h lampos:lampos {CONFIG}"))
+        fs::symlink_metadata(lamp.at(GATEWAY_TOKEN))
+            .unwrap()
+            .file_type()
+            .is_file()
     );
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "{\"kept\": true}\n");
+    // A link at the config: not read, left as it is, and what it points to unchanged.
+    fs::remove_file(lamp.at(CONFIG)).unwrap();
+    symlink(&outside, lamp.at(CONFIG)).unwrap();
+    assert!(!gateway_config(lamp.root(), &mut Runs::new(&lamp).runner(), &mut quiet()).unwrap());
+    assert!(
+        fs::symlink_metadata(lamp.at(CONFIG))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "{\"kept\": true}\n");
+    // `state` put in another folder's place: refused, nothing written there.
+    let away = lamp.at("/etc/away");
+    fs::create_dir_all(&away).unwrap();
+    fs::remove_dir_all(lamp.at(STATE)).unwrap();
+    symlink(&away, lamp.at(STATE)).unwrap();
+    assert!(gateway_config(lamp.root(), &mut Runs::new(&lamp).runner(), &mut quiet()).is_err());
+    assert_eq!(fs::read_dir(&away).unwrap().count(), 0);
 }
 
 /// Whether `folder`'s lock (an exclusive `flock` on the folder) is held
@@ -4025,7 +4074,9 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
     // The writer, and (#7868) a round's read-only check of the `gateway`
     // block, and the install's look for lamp-tasks' search merge, which
     // write nothing.
-    assert_eq!(code.matches("on(root, CONFIG)").count(), 3);
+    // All by OpenClaw's state folder's handle: the one reader ([`read_config`]) and the writer.
+    assert_eq!(code.matches("on(root, CONFIG)").count(), 0);
+    assert_eq!(code.matches("read_config(root)").count(), 2);
     let merge_look = code
         .split_once("fn names_searxng(")
         .unwrap()
@@ -4033,7 +4084,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(merge_look.contains("fs::read(on(root, CONFIG))"));
+    assert!(merge_look.contains("read_config(root)"));
     assert!(!merge_look.contains("write") && !merge_look.contains("replace"));
     let reader = code
         .split_once("fn gateway_block_due(")
@@ -4042,7 +4093,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(reader.contains("fs::read(on(root, CONFIG))"));
+    assert!(reader.contains("read_config(root)"));
     assert!(!reader.contains("write") && !reader.contains("replace"));
     let writer = code
         .split_once("fn gateway_config(")
@@ -4051,7 +4102,7 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
         .split_once("\n}\n")
         .unwrap()
         .0;
-    assert!(writer.contains("on(root, CONFIG)"));
+    assert!(writer.contains("named(CONFIG)"));
     assert!(!writer.contains("Shown"));
     assert!(
         !code.contains("CONFIG, "),

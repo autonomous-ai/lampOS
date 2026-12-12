@@ -38,7 +38,7 @@ pub const LOCK_WITHIN: Duration = Duration::from_secs(90);
 pub fn hold(folder: &Path, within: Duration) -> io::Result<OwnedFd> {
     let dir = rustix::fs::open(
         folder,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
     lock(dir.as_fd(), within)?;
@@ -167,7 +167,7 @@ pub fn replace_checked(
         .ok_or_else(|| io::Error::other("no file name"))?;
     let dir = rustix::fs::open(
         folder,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
     replace_checked_in(dir.as_fd(), folder, name, bytes, mode, None, check)
