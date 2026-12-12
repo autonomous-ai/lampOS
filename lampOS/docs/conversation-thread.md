@@ -473,7 +473,11 @@ as that conversation's **talk note** (`talk_note`, memory-days.md):
   memory for the store, in the conversation's own scope, the room's
   included, linked to every exchange of the conversation and dated by the
   last. A conversation too short to have a note keeps none: its exchanges
-  can be recalled themselves. Nothing is kept after a forget since the
+  can be recalled themselves. An end with no note is never silent: its
+  journal line says whether more than 4 exchanges wait for a fold due or
+  still to come, or the conversation is too short for one (#10199; with
+  `LAMP_MEMORY_CALLS_KEEP_TALK`, memory-days.md, slow `remember` turns no
+  longer bring the end before the first fold). Nothing is kept after a forget since the
   conversation began, and nothing for a conversation every exchange of
   which was forgotten, or one that overflowed the 64 sources or lost an
   exchange. With `LAMP_MEMORY_PERSONAL_NEEDS_FACE=on` a room conversation

@@ -520,6 +520,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_DAYS", "on"),
     ("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on"),
     ("LAMP_MEMORY_KEEP_ASKED", "on"),
+    ("LAMP_MEMORY_CALLS_KEEP_TALK", "on"),
     ("LAMP_MEMORY_OBSERVE", "on"),
     ("LAMP_MEMORY_EVENTS", "on"),
     ("LAMP_MEMORY_THREADS", "on"),
