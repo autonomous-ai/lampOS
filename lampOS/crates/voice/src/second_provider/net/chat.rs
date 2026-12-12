@@ -2503,6 +2503,125 @@ data: [DONE]
         assert_eq!(connections(None).await, 2);
     }
 
+    /// #9658 (Backend3's finding, the PM's c7643686302): a follow-up chat
+    /// reuses the connection the last one came back on. The service sends the
+    /// answer's events and `data: [DONE]`, and only 50 ms later the body's
+    /// end (the last chunk), as a real relay may. Two chats in a row on one
+    /// `Chat` must open one connection, not one each.
+    #[tokio::test]
+    async fn a_follow_up_chat_reuses_the_connection_when_the_body_ends_after_done() {
+        // Both clients: the default, and the product's kept one
+        // (`LAMP_SECOND_CHAT_KEPT=on`, idle 25 s).
+        // The control is the body's end with the events, as today's tests send it.
+        let mut got = Vec::new();
+        for kept in [false, true] {
+            for end_after in [0, 50] {
+                let opened =
+                    follow_ups_open(std::time::Duration::from_millis(end_after), kept).await;
+                got.push((kept, end_after, opened));
+            }
+        }
+        assert_eq!(
+            got,
+            [
+                (false, 0, (1, 1)),
+                (false, 50, (1, 1)),
+                (true, 0, (1, 1)),
+                (true, 50, (1, 1)),
+            ],
+            "(kept, the body's end in ms after [DONE], (openings, accepted)): two chats in a row must open one connection"
+        );
+    }
+
+    /// Two chats in a row on one `Chat` against a service that ends each
+    /// answer's body `end_after` its `data: [DONE]`: (the chat's openings,
+    /// the connections the service accepted).
+    async fn follow_ups_open(end_after: std::time::Duration, kept: bool) -> (u64, usize) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = accepted.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut pending = Vec::new();
+                    let mut buffer = [0; 4096];
+                    loop {
+                        // One whole request: its head, then its body by content-length.
+                        let (head, length) = loop {
+                            if let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
+                                let head = String::from_utf8_lossy(&pending[..end]).to_ascii_lowercase();
+                                let length: usize = head
+                                    .lines()
+                                    .find_map(|line| line.strip_prefix("content-length:").and_then(|n| n.trim().parse().ok()))
+                                    .unwrap_or(0);
+                                break (end + 4, length);
+                            }
+                            match socket.read(&mut buffer).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => pending.extend_from_slice(&buffer[..n]),
+                            }
+                        };
+                        while pending.len() < head + length {
+                            match socket.read(&mut buffer).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => pending.extend_from_slice(&buffer[..n]),
+                            }
+                        }
+                        pending.drain(..head + length);
+                        let events = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\ndata: [DONE]\n\n";
+                        let answer = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n{events}\r\n",
+                            events.len()
+                        );
+                        if socket.write_all(answer.as_bytes()).await.is_err() {
+                            return;
+                        }
+                        let _ = socket.flush().await;
+                        // The body's end comes after the answer's last event.
+                        if !end_after.is_zero() {
+                            tokio::time::sleep(end_after).await;
+                        }
+                        if socket.write_all(b"0\r\n\r\n").await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        let mut chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        if kept {
+            chat.client = super::super::kept_builder(Some(crate::second_provider::net::CHAT_POOL_IDLE))
+                .unwrap()
+                .connector_layer(chat.opens.clone())
+                .build()
+                .unwrap();
+        }
+        for _ in 0..2 {
+            let mut stream = chat.send(&[Message::user("hello")]).await.unwrap();
+            let mut got = Vec::new();
+            while let Some(event) = stream.next().await.unwrap() {
+                got.push(event);
+            }
+            assert_eq!(got, [ChatEvent::Text("Hi.".into()), ChatEvent::Done]);
+            drop(stream);
+            // A follow-up comes later than the body's end.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
+        server.abort();
+        (chat.opens.began(), accepted)
+    }
+
     /// A local plain HTTP server sends a recorded stream in two pieces.
     #[tokio::test]
     async fn a_streamed_reply_is_read_over_http() {
