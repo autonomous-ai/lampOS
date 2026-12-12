@@ -6224,9 +6224,11 @@ fn call_stands(text: &str) -> bool {
 /// attention passes over ([`crate::attention::GREETINGS`]), the name (or
 /// "Lamb"), then 1 to [`NAME_FIRST_MORE`] words, set off as a call
 /// ([`crate::attention::begins_with_the_name`]), never a stop
-/// ([`crate::spoken_stop::is_stop_request`]) nor a line whole as it is
-/// ([`whole_already`]). Its words past the name, which begin the line let
-/// out within the call's carry.
+/// ([`crate::spoken_stop::is_stop_request`], [`crate::stop_words::stop_phrase`]:
+/// "Hey Lamp, hold on"), nor a line whole as it is ([`whole_already`]), nor
+/// a reply ("Lamp, yes.", "Hey Lamp, thanks.": one word ended as said, or a
+/// plain yes or no). Its words past the name, which begin the line let out
+/// within the call's carry.
 fn sure_call_shape(text: &str) -> Option<String> {
     let words: Vec<&str> = text
         .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
@@ -6244,7 +6246,11 @@ fn sure_call_shape(text: &str) -> Option<String> {
         && (1..=NAME_FIRST_MORE).contains(&past.len())
         && crate::attention::begins_with_the_name(text)
         && !whole_already(text)
-        && !crate::spoken_stop::is_stop_request(text))
+        && !crate::spoken_stop::is_stop_request(text)
+        && !crate::stop_words::stop_phrase(&past.join(" "))
+        && !(past.len() == 1 && text.trim_end().ends_with(['.', '!']))
+        && !crate::services::plain_yes(&past.join(" "))
+        && !crate::services::plain_no(&past.join(" ")))
     .then(|| past.join(" "))
 }
 
@@ -8220,15 +8226,16 @@ impl Engine {
     /// a call lamp-name heard at [`crate::attention::SURE_SCORE`] or more in
     /// its line ([`Self::knowing_the_name_in_a_line`]), whose words are a
     /// greeting and the name with at most [`NAME_FIRST_MORE`] words after it
-    /// ([`sure_call_shape`]: "Hey Lamp what", "Hi Lamp. How") and no stop,
-    /// stands as a call though [`call_stands`] would judge it by its words:
-    /// held with the look as the name alone is, and its words past the name
-    /// begin the line let out within the call's carry ("what" + "time is
-    /// it?"). Speech to text often takes the question's first word into
-    /// the call's line: Nova, 11 Dec, scene B, 6 of 20 calls judged by their
-    /// words and answered, each answer over the question (the voice team's
-    /// three bounds on #9697: a sure hearing, the words carried, stops
-    /// stay stops). Without it, or under the bar, as before.
+    /// ([`sure_call_shape`]: "Hey Lamp what", "Hi Lamp. How"), never a stop
+    /// or a reply, stands as a call by day though [`call_stands`] would
+    /// judge it by its words: held with the look as the name alone is, and
+    /// its words past the name begin the line let out within the call's
+    /// carry ("what" + "time is it?"); with nothing after it, it is judged
+    /// by its words. By the code, speech to text can take the question's
+    /// first word into the call's line, which is then answered over the
+    /// question (the voice team's three bounds on #9697: a sure hearing,
+    /// the words carried, stops stay stops). Without it, or under the bar,
+    /// as before.
     pub fn standing_sure_calls(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.sure_call_stands = on;
@@ -14161,8 +14168,10 @@ async fn spoken(
     // stands, and those words begin the line let out after it.
     let mut sure_call_words = None;
     let called = if called && shared.call_words_over_wait && !call_stands(&text) {
+        // By day only: at night the look's hold is the night's rest, and
+        // the words would go nowhere.
         let sure = shared.sure_call_stands
-            && shared.name_alone_looks
+            && name_alone_held(&shared) == Some(NAME_LOOKS_HELD)
             && shared.name_in_line.as_ref().is_some_and(|best| {
                 best(said.lock().map_or((0, 0), |said| *said))
                     .is_some_and(|score| score >= crate::attention::SURE_SCORE)
@@ -14458,6 +14467,26 @@ async fn spoken(
     // 25 Oct: the name heard in "Nice. And what was my sister's name
     // again?" was told as a call, and the model answered "May.").
     let called = called && !whole_already(&text);
+    // A sure call nothing came after: its words were no question's first,
+    // so it is judged by them as without the switch, never held with the
+    // look and lost (the Reviewer-lead's P1 on #10258: "Lamp, yes.").
+    let called = match sure_call_words
+        .as_ref()
+        .filter(|_| name_waits && name_of.is_none())
+    {
+        Some(_) => {
+            eprintln!(
+                "lamp-voice second: request {request}: a sure call nothing came after: judged by its words (LAMP_SURE_CALL_STANDS)"
+            );
+            if let Ok(mut held) = shared.held_call.lock()
+                && let Some((_, _, kept)) = held.as_mut()
+            {
+                kept.clear();
+            }
+            false
+        }
+        None => called,
+    };
     // Its words end before a name: answered no sooner than
     // [`OPEN_NAME_WITHIN`] after the line's end, so the name said next goes
     // on from it (`LAMP_SECOND_OPEN_NAME`). A newer line drops this request,
@@ -14767,13 +14796,21 @@ async fn spoken(
     // answered and let out (Alex, 10 Dec, scene B: 5 of 40 answered with
     // the switch against 26 without).
     // A sure call's own words past the name begin that line
-    // ([`Engine::standing_sure_calls`]): "what" + "time is it?".
+    // ([`Engine::standing_sure_calls`]): "what" + "time is it?". A line
+    // joined to the name has them already, so none are kept for the next
+    // (the Reviewer-lead's P2-3 on #10258).
+    if name_of.is_some()
+        && let Ok(mut held) = shared.held_call.lock()
+        && let Some((_, _, kept)) = held.as_mut()
+    {
+        kept.clear();
+    }
     let mut call_words = None;
     if heeded == Some(SIMPLE_HELD)
         && shared.name_alone_looks
         && name_of.is_none()
-        && let Some(words) = shared.held_call.lock().ok().and_then(|held| {
-            held.as_ref()
+        && let Some(words) = shared.held_call.lock().ok().and_then(|mut held| {
+            held.as_mut()
                 .filter(|(at, wait_end_us, _)| {
                     // From the line's first sound, as the rule's carry after
                     // a call (`after_the_call`), since its Start comes
@@ -14791,7 +14828,7 @@ async fn spoken(
                             <= crate::second_provider::worker::CALL_CARRIES_FOR
                     }
                 })
-                .map(|(_, _, words)| words.clone())
+                .map(|(_, _, words)| std::mem::take(words))
         })
     {
         eprintln!(
@@ -14806,11 +14843,6 @@ async fn spoken(
                 "lamp-voice second: request {request}: the sure call's {} words past the name begin it (LAMP_SURE_CALL_STANDS)",
                 words.split_whitespace().count()
             );
-            if let Ok(mut held) = shared.held_call.lock()
-                && let Some((_, kept)) = held.as_mut()
-            {
-                kept.clear();
-            }
             format!("{words} {}", text.trim())
         }
         None => text,
@@ -17542,6 +17574,14 @@ async fn said_by_the_name(
     // Not one person only for want of a sign, with no sign of a second
     // (`LAMP_CALLED_NAME_JOINS`, below).
     let no_sign = said.for_want_of_a_sign();
+    // Told apart, two people: a sure call's words are the caller's, never
+    // put before another's line (the Reviewer-lead's P2-2 on #10258).
+    if said.told_apart()
+        && let Ok(mut held) = shared.held_call.lock()
+        && let Some((_, _, kept)) = held.as_mut()
+    {
+        kept.clear();
+    }
     let why = match said {
         Joined::Same(why) => Ok(why.to_owned()),
         Joined::NoSecond(why) => Ok(why),
