@@ -50,6 +50,31 @@ class Pick(unittest.TestCase):
         picked = paused_pick.pick(paused_pick.read(table(missed, uncut)))
         self.assertFalse({row["n"] for row in picked} & (missed | uncut))
 
+    def test_a_lopsided_pool_still_fills_and_balances_the_pauses_by_level(self):
+        # The counts helper's case (c7644664434): one way's pool mostly of
+        # one level, and many clips without a cut. The sweep repeats, so
+        # all 40 are picked, and within each level the pauses stay even.
+        lines = ["n\tway\tlevel\tvoice\theard\tcut_ms"]
+        for n in range(1, 132):
+            way = WAYS[n % 6]
+            level = "0.5" if (way == "excited" and n % 5) or n % 3 == 0 else "1.0"
+            cut = "" if n % 7 == 0 else str(600 + n)
+            lines.append(f"{n}\t{way}\t{level}\tv{n % 23}\t1\t{cut}")
+        rows = paused_pick.read(io.StringIO("\n".join(lines) + "\n"))
+        # Over many seeds, so the orders that defeat a single sweep come up.
+        for seed in range(1, 80):
+            picked = paused_pick.pick(rows, seed)
+            self.assertEqual(len(picked), 40, seed)
+            for level in ("0.5", "1.0"):
+                pauses = [row["pause_ms"] for row in picked if row["level"] == level]
+                self.assertLessEqual(abs(pauses.count(2000) - pauses.count(4000)), 3, (seed, level))
+                # Within each way, each level's pauses differ by one at most.
+                for way in WAYS:
+                    inside = [row["pause_ms"] for row in picked if row["level"] == level and row["way"] == way]
+                    self.assertLessEqual(
+                        abs(inside.count(2000) - inside.count(4000)), 1, (seed, way, level, inside)
+                    )
+
     def test_the_seed_fixes_the_pick(self):
         rows = paused_pick.read(table())
         self.assertEqual(paused_pick.pick(rows, 1212), paused_pick.pick(rows, 1212))

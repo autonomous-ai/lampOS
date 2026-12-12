@@ -62,6 +62,7 @@ def read(lines):
 def pick(rows, seed=1212, count=40):
     pool = [row for row in rows if row["heard"] and row["cut_ms"] is not None]
     ways = sorted({row["way"] for row in pool})
+    all_levels = sorted({row["level"] for row in pool})
     if not ways:
         return []
     base, extra = divmod(count, len(ways))
@@ -75,32 +76,39 @@ def pick(rows, seed=1212, count=40):
         levels = sorted({row["level"] for row in candidates})
         taken = []
         # Two passes: a voice not yet used first, then any, so a small pool
-        # still fills its quota.
+        # still fills its quota. Each pass sweeps again while it takes
+        # something: a row passed over because the other level was due is
+        # looked at again (the counts helper's fix, c7644664434).
         for fresh_only in (True, False):
-            for row in candidates:
-                if len(taken) == quota[way]:
-                    break
-                if row in taken or (fresh_only and row["voice"] in voices):
-                    continue
-                # Alternate the levels: take this level only if it is the
-                # one due, unless no row of the due level is left.
-                due = levels[len(taken) % len(levels)] if levels else row["level"]
-                if row["level"] != due and any(
-                    other["level"] == due
-                    and other not in taken
-                    and (not fresh_only or other["voice"] not in voices)
-                    for other in candidates
-                ):
-                    continue
-                taken.append(row)
-                voices.add(row["voice"])
-        # The pauses alternate within each level of the way, so neither
-        # pause holds one level only.
+            progress = True
+            while progress and len(taken) < quota[way]:
+                progress = False
+                for row in candidates:
+                    if len(taken) == quota[way]:
+                        break
+                    if row in taken or (fresh_only and row["voice"] in voices):
+                        continue
+                    # Alternate the levels: take this level only if it is
+                    # the one due, unless no row of the due level is left.
+                    due = levels[len(taken) % len(levels)] if levels else row["level"]
+                    if row["level"] != due and any(
+                        other["level"] == due
+                        and other not in taken
+                        and (not fresh_only or other["voice"] not in voices)
+                        for other in candidates
+                    ):
+                        continue
+                    taken.append(row)
+                    voices.add(row["voice"])
+                    progress = True
+        # The pauses alternate within each level of the way, starting apart
+        # per level and per way, so neither pause holds one level only.
         seen = {}
         for row in taken:
             index = seen.get(row["level"], 0)
             seen[row["level"]] = index + 1
-            picked.append({**row, "pause_ms": PAUSES_MS[(index + len(seen)) % 2]})
+            start = all_levels.index(row["level"]) + ways.index(way)
+            picked.append({**row, "pause_ms": PAUSES_MS[(index + start) % 2]})
     return sorted(picked, key=lambda row: row["n"])
 
 
