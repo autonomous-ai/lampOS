@@ -6857,12 +6857,26 @@ after a take-over, but now for every turn:
         its own, so it set no caller's print, and the room's talk filled its
         window (GOAL-RUN 1's meeting leg: a scheduled reminder, then 12
         replies to the meeting). Now, with the gate on, the lamp's own turn
-        (`Did::Spoke`) begins the conversation afresh (`Voices::lamp_turn`),
+        (`Did::Began`) begins the conversation afresh (`Voices::lamp_turn`),
         and the first line let out after it with a print, or one to come,
         begins it as a call's line would (`Voices::decided`): its print is
         the caller's, and the rest of the window is compared with that voice.
-        A line with no print leaves it to the next. Its cost: two people
-        answering one reminder in turn, the second held. Test
+        A line with no print leaves it to the next. Only `schedule_reminder`,
+        `lamp_tells_news` and `skill_says` set `ProviderInput::Written.begins`;
+        the dedicated reminder input also begins a conversation. The mark
+        reaches the gate once the first answer audio is emitted, alongside
+        the existing `Did::Spoke` notification. Fixed reminders also emit
+        `Began` on their first audio packet, never on a failed speech stream.
+        Looks, asking again, care replies and resuming a wordless cut keep
+        the current caller.
+        The optional field defaults to false and is omitted when false;
+        true requires the matching worker, launched from the coordinator's
+        own executable. The change adds no I/O, polling or wait before
+        feedback; device response latency has not been measured for it.
+        Tests `a_written_reply_keeps_the_callers_voice` and
+        `written_turns_mark_only_conversation_starters` cover the distinction.
+        Its cost: two people answering one reminder in turn, the second
+        held. Test
         `after_a_lamp_made_turn_the_first_line_to_answer_it_is_the_caller`. On 10–11
         Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
         printable follow-ups of the goal's 72 pairs (lowest 0.42; the other

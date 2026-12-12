@@ -553,6 +553,7 @@ fn paused(request: u64) -> ProviderInput {
 }
 fn written(request: u64, words: &str) -> ProviderInput {
     ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -5886,6 +5887,7 @@ async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
     });
     let (mut engine, _, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -5928,6 +5930,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
         }
     }));
     let look = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -5969,6 +5972,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
 async fn a_look_s_picture_goes_once_and_never_otherwise() {
     let eye = || -> Look { Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])) };
     let look = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -7449,6 +7453,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
         let (engine, _, _) = scripted(script);
         let mut engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
         engine.submit(ProviderInput::Written {
+            begins: false,
             search: false,
             request: 1,
             session: 1,
@@ -7514,6 +7519,7 @@ async fn look_turn_said(
         .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
         .waiting_longer_for_looks(on);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -7583,6 +7589,7 @@ async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
         .fixed_clips
         .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -7757,6 +7764,7 @@ async fn a_look_that_never_began_is_said_in_the_owners_language() {
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine.in_language(Some(Language::Korean));
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -7791,6 +7799,7 @@ async fn a_full_look_without_its_still_still_says_it_could_not_look() {
     });
     let (mut engine, _, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -7907,6 +7916,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
     let (mut engine, _, _) = scripted(script);
     crate::onboarding::set_under_way(false);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -9642,6 +9652,7 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
         seen.lock().unwrap().push(match did {
             Did::Worked(_) => "worked",
             Did::Spoke(_) => "spoke",
+            Did::Began(_) => "began",
             // The words' end, told with each packet: tested on its own.
             Did::Said(..)
             | Did::Declined(_)
@@ -10288,6 +10299,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
     );
     let mut engine = skill_looking(script.clone(), &answer);
     let look = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -10363,6 +10375,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     });
     let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#);
     let look = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -10429,6 +10442,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
     let mut engine =
         skill_looking(script.clone(), r#"{"ok":true}"#).saying_cant_tell_on_looks(true);
     let look = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -10558,6 +10572,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             crate::known_faces::FaceObservation::read(&path),
         );
         let look = |request| ProviderInput::Written {
+            begins: false,
             search: false,
             request,
             session: 1,
@@ -10739,6 +10754,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
     engine.stop_through(9201);
     engine.retire_through(9201);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 9202,
         session: 1,
@@ -21345,6 +21361,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
         .looking_by_call()
         .looking_for_skills(Arc::new(|name| name == "look_for"));
         engine.submit(ProviderInput::Written {
+            begins: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21446,6 +21463,7 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
         }
         // The search's look turn, its picture taken before the push.
         engine.submit(ProviderInput::Written {
+            begins: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21525,6 +21543,7 @@ async fn a_walked_search_past_two_minutes_since_its_own_look_still_takes_a_push(
             .looked(1, "look_for", &json!({"place": "desk"}), long_ago);
         // A walk step's look turn, which the coordinator asked itself.
         engine.submit(ProviderInput::Written {
+            begins: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21649,6 +21668,7 @@ async fn a_looks_answer_with_no_call_is_told_to_the_coordinator() {
         let (engine, _, _) = scripted(script);
         let mut engine = engine.noting_looks(on).walking_looks(walk);
         engine.submit(ProviderInput::Written {
+            begins: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21716,6 +21736,7 @@ async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
             text: line.clone(),
             look: false,
             quoted: is_quoted,
+            begins: false,
             look_of: None,
         });
         turn(&mut engine).await;
@@ -21760,6 +21781,7 @@ async fn a_made_skills_words_are_asked_with_no_functions_and_run_no_call() {
     });
     let (mut engine, calls, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -21810,6 +21832,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         "{chat:?}"
     );
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 2,
         session: 1,
@@ -21861,6 +21884,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
         let mut engine = engine.announcing(false);
         let asked = tokio::time::Instant::now();
         engine.submit(ProviderInput::Written {
+            begins: false,
             search: false,
             request: 1,
             session: 1,
@@ -25441,6 +25465,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
         let _ = look_and_words(&mut engine).await;
         engine.retire_through(9202);
         engine.submit(ProviderInput::Written {
+            begins: false,
             search: false,
             request: 9203,
             session: 1,
@@ -27328,6 +27353,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
         // The look turn, its picture sent: its task has not yet run when
         // the newer owner and its line come.
         let look_turn = |request| ProviderInput::Written {
+            begins: false,
             search: false,
             request,
             session: 1,
@@ -27415,6 +27441,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
         assert_eq!(look_and_words(&mut engine).await.0, Some((9501, 1, None)));
         engine.stop_through(9501);
         engine.submit(ProviderInput::Written {
+            begins: false,
             search: false,
             request: 9502,
             session: 1,
@@ -27537,6 +27564,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
             .parking_cut_look_answers(parking)
             .announcing(false);
         let look_turn = |request| ProviderInput::Written {
+            begins: false,
             search: true,
             request,
             session: 1,
@@ -27646,6 +27674,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             .parking_cut_look_answers(true)
             .announcing(false);
         let look_turn = |request| ProviderInput::Written {
+            begins: false,
             search: false,
             request,
             session: 1,
@@ -27769,6 +27798,7 @@ async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
         .parking_cut_look_answers(true)
         .announcing(false);
     let look_turn = |request, look_of| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -27895,6 +27925,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
             .parking_cut_look_answers(true)
             .announcing(false);
         let look_turn = |request, look_of| ProviderInput::Written {
+            begins: false,
             search: false,
             request,
             session: 1,
@@ -28008,6 +28039,7 @@ async fn a_cut_skill_look_s_note_alone_is_let_go_once_kept_too_long() {
     assert_eq!(look_and_words(&mut engine).await.0, Some((9611, 1, None)));
     engine.stop_through(9611);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: true,
         request: 9612,
         session: 1,
@@ -28054,6 +28086,7 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
         .parking_cut_look_answers(true)
         .announcing(false);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 9922,
         session: 1,
@@ -28234,6 +28267,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
     let (engine, _, _) = scripted(script);
     let mut engine = engine.telling_spoken_turns(spoken);
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,
@@ -28359,6 +28393,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     // The look's turn, its picture sent: its task has not yet run when the
     // newer owner and its line come.
     let look_turn = |request| ProviderInput::Written {
+        begins: false,
         search: false,
         request,
         session: 1,
@@ -28696,6 +28731,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
     engine.retire_through(9633);
     // The coordinator sends the look on as its own turn.
     engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 9634,
         session: 1,
@@ -28913,4 +28949,75 @@ async fn with_simple_call_a_called_lines_sound_still_goes_first() {
         2 * lamp_audio::CAPTURE_SAMPLES,
         "the called line's sound went first"
     );
+}
+
+/// The initiation mark reaches the gate only once audio is actually
+/// emitted, and only for initiating written turns and dedicated reminders.
+#[tokio::test]
+async fn only_initiating_turns_tell_the_gate_they_began() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (kind, audible, expected) in [
+        (0, true, vec!["spoke"]),
+        (1, true, vec!["spoke", "began"]),
+        (2, true, vec!["spoke", "began"]),
+        (3, true, vec!["began"]),
+        (1, false, vec![]),
+        (3, false, vec![]),
+    ] {
+        let script = Arc::new(Script {
+            chats: Mutex::new(
+                [if audible {
+                    vec![text("A synthetic answer."), Ok(ChatEvent::Done)]
+                } else {
+                    vec![Ok(ChatEvent::Done)]
+                }]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let seen: Arc<Mutex<Vec<&str>>> = Arc::default();
+        let events = seen.clone();
+        let mut engine = engine
+            .announcing(false)
+            .saying_reminders(true)
+            .saying_reminders_fixed(kind == 3)
+            .telling_what_it_did(Arc::new(move |did| match did {
+                Did::Spoke(_) => events.lock().unwrap().push("spoke"),
+                Did::Began(_) => events.lock().unwrap().push("began"),
+                _ => {}
+            }));
+        let mut input = if kind >= 2 {
+            reminder(
+                1,
+                if audible {
+                    "A synthetic reminder."
+                } else {
+                    "FAIL"
+                },
+            )
+        } else {
+            written(1, "A synthetic written turn.")
+        };
+        if kind == 1
+            && let ProviderInput::Written { begins, .. } = &mut input
+        {
+            *begins = true;
+        }
+        if kind == 3
+            && let ProviderInput::Reminder { late_by_ms, .. } = &mut input
+        {
+            *late_by_ms = Some(0);
+        }
+        engine.submit(input);
+        let _ = turn(&mut engine).await;
+        if kind == 3 {
+            assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
+        }
+        assert_eq!(
+            *seen.lock().unwrap(),
+            expected,
+            "kind {kind}, audible {audible}"
+        );
+    }
 }

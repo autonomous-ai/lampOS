@@ -19491,6 +19491,10 @@ fn commit_written_turn(
             "boundary":"no sound was heard: a written note stands in for speech"}),
     )?;
     provider_queue.push_back(ProviderInput::Written {
+        begins: matches!(
+            basis,
+            "schedule_reminder" | "lamp_tells_news" | "skill_says"
+        ),
         request: turn.turn(),
         session: provider_session,
         privacy_generation: snapshot.microphone_generation(),
@@ -25507,6 +25511,7 @@ mod tests {
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
         let mut queue = VecDeque::from([ProviderInput::Written {
+            begins: false,
             request,
             session: 1,
             privacy_generation: 1,

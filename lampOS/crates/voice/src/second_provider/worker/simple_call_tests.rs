@@ -2354,6 +2354,17 @@ mod same_caller {
         );
     }
 
+    #[test]
+    fn a_written_reply_keeps_the_callers_voice() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        // A look or an ask-again answers A inside the same conversation.
+        heeding.lamp_did(crate::second_provider::Did::Spoke(monotonic_us()));
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), Some(HELD), "B held");
+        assert_eq!(line(&mut heeding, 3, 1, 3.0, false), None, "A goes on");
+    }
+
     /// Quiet's rule (#9697 c7650156771; the PM's ruling c7650242421): a
     /// lamp-made turn (a reminder, news, a skill's line) has no line of its
     /// own, so it set no caller's print, and the room's talk filled its
@@ -2369,6 +2380,7 @@ mod same_caller {
         assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
         // The lamp's own turn, a reminder, begins to be heard.
         heeding.lamp_did(crate::second_provider::Did::Spoke(monotonic_us()));
+        heeding.lamp_did(crate::second_provider::Did::Began(monotonic_us()));
         assert_eq!(
             line(&mut heeding, 2, -1, 3.0, false),
             None,
@@ -2384,6 +2396,7 @@ mod same_caller {
         let mut heeding = checked(true);
         heeding.lamp_did(crate::second_provider::Did::Said(1, monotonic_us() + 5 * S));
         heeding.lamp_did(crate::second_provider::Did::Spoke(monotonic_us()));
+        heeding.lamp_did(crate::second_provider::Did::Began(monotonic_us()));
         assert_eq!(
             line(&mut heeding, 2, -1, 3.0, false),
             None,

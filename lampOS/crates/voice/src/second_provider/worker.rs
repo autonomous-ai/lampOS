@@ -13808,8 +13808,8 @@ impl Heeding {
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
-            crate::second_provider::Did::Spoke(at_us) => {
-                self.attention.news_told(at_us);
+            crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
+            crate::second_provider::Did::Began(_) => {
                 // With the same-caller gate, the lamp's own turn begins the
                 // conversation afresh: its first answerer is the caller
                 // (#9697, Quiet's rule; the PM's ruling c7650242421).
@@ -28660,6 +28660,7 @@ mod tests {
             Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
         );
         let written = |request: u64, text: String| ProviderInput::Written {
+            begins: false,
             request,
             session: 1,
             privacy_generation: 1,
@@ -28830,6 +28831,7 @@ mod tests {
         let other = crate::remember::person_id("Other Ann");
         let t0 = Instant::now() - Duration::from_secs(200);
         let written = |request: u64, text: &str| ProviderInput::Written {
+            begins: false,
             request,
             session: 1,
             privacy_generation: 0,
@@ -29790,6 +29792,7 @@ mod tests {
             timer: false,
         };
         let quoted = ProviderInput::Written {
+            begins: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -29860,6 +29863,7 @@ mod tests {
         let now = std::time::Instant::now();
         let owner = "p-owner";
         let nudge = ProviderInput::Written {
+            begins: false,
             request: 3,
             session: 1,
             privacy_generation: 1,
@@ -29935,6 +29939,7 @@ mod tests {
             timer: false,
         };
         let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            begins: false,
             request,
             session: 1,
             privacy_generation: 1,

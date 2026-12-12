@@ -1009,6 +1009,11 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         text: String,
+        /// This turn starts a conversation (reminders, news or a skill's
+        /// line), rather than answering someone already talking. Omitted
+        /// for ordinary written replies and false for older senders.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        begins: bool,
         /// The lamp is taking a look: the eyes' newest frame goes with the
         /// note, if they are open and this worker was told where it is.
         #[serde(default)]
@@ -7603,6 +7608,7 @@ pub(crate) mod tests {
                 handoff
                     .submit(
                         ProviderInput::Written {
+                            begins: false,
                             request,
                             session: 1,
                             privacy_generation: generation(&handoff),

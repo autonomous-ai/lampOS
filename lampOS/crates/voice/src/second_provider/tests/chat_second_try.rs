@@ -964,6 +964,7 @@ async fn a_look_never_gets_a_second_try() {
     let server = Server::saying(vec![Says::Words(AFTER * 3, "A desk.")], None).await;
     let mut lamp = Lamp::on(&server, "look", Some(AFTER));
     lamp.engine.submit(ProviderInput::Written {
+        begins: false,
         search: false,
         request: 1,
         session: 1,

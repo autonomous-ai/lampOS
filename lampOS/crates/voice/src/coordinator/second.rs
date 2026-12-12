@@ -1744,6 +1744,7 @@ mod tests {
 
     fn written(request: u64) -> ProviderInput {
         ProviderInput::Written {
+            begins: false,
             request,
             session: 1,
             privacy_generation: 1,

@@ -2223,6 +2223,10 @@ pub enum Did {
     /// Its own turn (news, a reminder) began to be heard at this time: a
     /// reply to it is for it (`attention::news_told`).
     Spoke(u64),
+    /// A turn the lamp initiated began to be heard. Unlike `Spoke`, this
+    /// excludes written replies inside an existing conversation, such as
+    /// a look or asking the caller to repeat an unclear line.
+    Began(u64),
     /// Its words sent so far will have been played by this time, as if the
     /// audio plays as it is sent, each packet after the one before: a
     /// conversation goes on from the end of what it said, not from when its
@@ -5107,6 +5111,7 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
         (&line, None, most),
         why,
         true,
+        true,
     )
     .await
     .is_some()
@@ -5149,6 +5154,7 @@ async fn play_fixed(
         (line, kept, DOWN_LINE_MOST_SAMPLES),
         why,
         kept_words,
+        false,
     )
     .await
     {
@@ -5174,6 +5180,7 @@ async fn play_words(
     (line, kept, most): (&str, Option<Vec<i16>>, usize),
     why: &str,
     kept_words: bool,
+    begins: bool,
 ) -> Option<(usize, Option<Vec<i16>>)> {
     if !shared
         .emit(ProviderOutput::Transcript {
@@ -5216,6 +5223,12 @@ async fn play_words(
             }
             shared.said_samples(request, part.len());
             shared.fixed_words_sent(request, part.len());
+            if begins
+                && played == 0
+                && let Some(did) = &shared.did
+            {
+                did(Did::Began(monotonic_us()));
+            }
             played += part.len();
         }
     } else {
@@ -5237,6 +5250,12 @@ async fn play_words(
                     }
                     shared.said_samples(request, part.len());
                     shared.fixed_words_sent(request, part.len());
+                    if begins
+                        && played == 0
+                        && let Some(did) = &shared.did
+                    {
+                        did(Did::Began(monotonic_us()));
+                    }
                     played += part.len();
                 }
                 clip.extend(packet);
@@ -5820,6 +5839,7 @@ async fn say_wordless(
                 (request, scope),
                 String::new(),
                 Asker::Written {
+                    begins: false,
                     looking: false,
                     search: false,
                     quoted: false,
@@ -11150,6 +11170,7 @@ impl Engine {
                 request,
                 session,
                 text,
+                begins,
                 look,
                 search,
                 quoted,
@@ -11400,6 +11421,7 @@ impl Engine {
                         (request, lease),
                         text,
                         Asker::Written {
+                            begins,
                             looking,
                             search,
                             quoted,
@@ -18698,6 +18720,7 @@ enum Asker {
     /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
     /// line, asked with no functions and running none (#2530 part 2).
     Written {
+        begins: bool,
         looking: bool,
         search: bool,
         quoted: bool,
@@ -24711,7 +24734,8 @@ async fn answer(
         Asker::Written {
             looking: false,
             search: false,
-            quoted: false
+            quoted: false,
+            ..
         }
     );
     let mut fixed = written
@@ -30600,7 +30624,14 @@ async fn answer(
                         if asked != Asker::Spoken
                             && let Some(did) = &shared.did
                         {
-                            did(Did::Spoke(monotonic_us()));
+                            let at = monotonic_us();
+                            did(Did::Spoke(at));
+                            if matches!(
+                                asked,
+                                Asker::Written { begins: true, .. } | Asker::Reminder { .. }
+                            ) {
+                                did(Did::Began(at));
+                            }
                         }
                         reached(&times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();
@@ -30727,6 +30758,7 @@ async fn answer(
             (&line, care.clip(&line), crate::care_line::MOST_SAMPLES),
             "the care line, LAMP_CARE_LINE",
             true,
+            false,
         )
         .await
     {
@@ -31524,6 +31556,7 @@ mod requested_audio_tests {
             observe("admitted-face");
             if written {
                 engine.submit(ProviderInput::Written {
+                    begins: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
@@ -31727,6 +31760,7 @@ mod requested_audio_tests {
             }
             if mode == "written" {
                 engine.submit(ProviderInput::Written {
+                    begins: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,

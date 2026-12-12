@@ -6830,6 +6830,7 @@ fn a_computers_end_and_the_persons_stop_close_the_conversation() {
 #[test]
 fn only_the_lamps_own_words_queued_count_as_it_speaking() {
     let written = ProviderInput::Written {
+        begins: false,
         request: 1,
         session: 1,
         privacy_generation: 1,

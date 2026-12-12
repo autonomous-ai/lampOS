@@ -129,6 +129,7 @@ mod tests {
 
     fn written(text: &str) -> ProviderInput {
         ProviderInput::Written {
+            begins: false,
             request: 3,
             session: 1,
             privacy_generation: 1,

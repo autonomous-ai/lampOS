@@ -2607,3 +2607,60 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
     assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
     assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }
+
+/// The coordinator preserves the caller for written replies, and marks
+/// only the three approved conversation starters at the provider boundary.
+#[test]
+fn written_turns_mark_only_conversation_starters() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (basis, expected) in [
+        ("schedule_reminder", true),
+        ("lamp_tells_news", true),
+        ("skill_says", true),
+        ("lamp_looks", false),
+        ("lamp_looks_again", false),
+        ("asked_again", false),
+        ("care_still_here", false),
+        ("long_make_told", false),
+        ("run_write_read_back", false),
+        ("continued_after_early_end", false),
+        ("fixture_at_ms", false),
+    ] {
+        let mut owner = resting_owner();
+        let mut reply = None;
+        let mut queue = VecDeque::new();
+        let mut trace = SessionState::default();
+        commit_written_turn(
+            &mut owner,
+            &mut reply,
+            &mut queue,
+            "A synthetic test turn.",
+            basis == "lamp_looks" || basis == "lamp_looks_again",
+            basis,
+            1,
+            PlayoutStart::default(),
+            &mut trace,
+            |_| Ok(()),
+        )
+        .unwrap();
+        let input = queue.pop_front().unwrap();
+        assert!(
+            matches!(input, ProviderInput::Written { begins, .. } if begins == expected),
+            "{basis}"
+        );
+        let mut wire = serde_json::to_value(&input).unwrap();
+        assert_eq!(
+            wire.get("begins"),
+            expected.then_some(&serde_json::Value::Bool(true)),
+            "{basis}"
+        );
+        wire.as_object_mut().unwrap().remove("begins");
+        assert!(
+            matches!(
+                serde_json::from_value::<ProviderInput>(wire).unwrap(),
+                ProviderInput::Written { begins: false, .. }
+            ),
+            "an older sender preserves the caller: {basis}"
+        );
+    }
+}
