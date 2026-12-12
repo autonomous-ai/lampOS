@@ -262,11 +262,12 @@ check ab-core19817-all-scenes-no-switch 'has "GUARD ab-base: installed build 198
   'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '! grep -q "Environment=LAMP_" "$W/stage-body.txt"' \
   '[[ $(shasum -a 256 "$W/upload-lamp-voice" | cut -d" " -f1) == "$ABSHA" ]]' 'grep -q "^scenes F,A,B,C,D,E,G$" "$O/run.txt"'
 WBUILD=19817 world abc19o lamp-b028; ARM=core19817 abart abc19o lamp-voice; ORDER=BA ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
-check ab-order-b-first 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'grep -q "^pair 1 BA$" "$O/order.txt"' \
+check ab-order-b-first 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' 'has "every pair drew BA: the order is not told apart from the arm"' 'grep -q "^pair 1 BA$" "$O/order.txt"' \
   '[[ $(grep -n "block B1" "$O/log.txt" | head -1 | cut -d: -f1) -lt $(grep -n "block A1" "$O/log.txt" | head -1 | cut -d: -f1) ]]' \
   'grep -q "^paired per line, lines meant for an answer, answered: both [0-9]" "$O/ab-report.txt"'
 WBUILD=19817 world abc19r2 lamp-b028; ARM=core19817 abart abc19r2 lamp-voice; ORDER= ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028; O=$(outd)
-check ab-order-drawn 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '[[ $(grep -cE "^pair [12] (AB|BA)$" "$O/order.txt") == 2 ]]'
+check ab-order-drawn 'has "RESULT: DONE: AB scored, 2 pairs, rc 0"' '[[ $(grep -cE "^pair [12] (AB|BA)$" "$O/order.txt") == 2 ]]' \
+  '[[ $(cut -d" " -f3 "$O/order.txt" | sort -u | grep -c .) == 2 ]] || has "the order is not told apart from the arm"'
 WBUILD=19326 world abc19r lamp-b028; ARM=core19817 abart abc19r lamp-voice; ARM=core19817 ABB= DRY_HOUR=23 kab lamp-b028
 check ab-core19817-on-19326-refused 'has "GUARD ab-base: installed build 19326, arm B (#10230) is built on build 19817.s source: the two must match -> REFUSE"' 'has "RESULT: REFUSED"'
 # core10285 (12 Dec, Core Loop, #10173): 19817 + #10230 + #10285; no switch staged (always on); every scene by default.

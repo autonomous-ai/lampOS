@@ -507,7 +507,9 @@ if [[ -n $AB ]]; then   # ---- AB=1: stage once, then A, B, A, B ... each a run.
     va=$(spk); [[ $va == "$vb" ]] || { echo "block $a$p: $vb-> $va" >"$OUT/speaker-moved"
       RES="VOID: the speaker moved in block $a$p ($vb-> $va): the bedtime cap or a person, this pair does not count"; exit 1; }; done; done
   python3 -B -I "$HERE/ab_report.py" "$OUT/blocks" >"$OUT/ab-report.txt" 2>&1; RC=$?
-  RES="$([[ $RC == 0 ]] && echo DONE || echo VOID): AB scored, $PAIRS pairs, rc $RC ($OUT/ab-report.txt: $(grep '^compare' "$OUT/ab-report.txt" | cut -c1-200))"
+  # Reviewer 3's note (c7640407737): every pair drawn in one order cannot tell the order from the arm, so it is said.
+  ONE_ORDER=; [[ $PAIRS -gt 1 && $(cut -d' ' -f3 "$OUT/order.txt" | sort -u | grep -c .) == 1 ]] && ONE_ORDER="; every pair drew $(cut -d' ' -f3 "$OUT/order.txt" | head -n 1): the order is not told apart from the arm"
+  RES="$([[ $RC == 0 ]] && echo DONE || echo VOID): AB scored, $PAIRS pairs, rc $RC ($OUT/ab-report.txt: $(grep '^compare' "$OUT/ab-report.txt" | cut -c1-200))$ONE_ORDER"
   log "ab_report rc $RC"; exit 0
 fi
 EVAL_RESULTS=$OUT nice -n 5 python3 -B -I "$HERE/run.py" --label baseline --no-day-zone ${SCENES:+--scenes "$SCENES"} >>"$OUT/run.txt" 2>&1 &
