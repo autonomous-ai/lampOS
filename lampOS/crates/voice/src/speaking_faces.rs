@@ -6,9 +6,9 @@
 //! someone else's, and its scope narrows to the room: nobody's memory goes to
 //! a stranger, and the answer is not held up. Two faces speaking, one of them
 //! theirs, narrow it too (Third on #2008: at worst their own line loses their
-//! context once). With no face speaking, nothing changes. It needs
-//! `LAMP_SECOND_SCOPED_CONTEXT=on`, which tells and files each turn for its
-//! lease (Second on #2008); without it, it stays off.
+//! context once). With no face speaking, nothing changes. It needs each
+//! turn told and filed for its lease, as every lamp's is (Second on #2008);
+//! without it, it stays off.
 //!
 //! Nothing new is kept: the looks are passing ids (`f3`) and whether each
 //! reads speaking, in memory only and dropped after [`KEPT`], and the

@@ -1536,9 +1536,8 @@ impl ScopeLease {
 
     /// Whether this line is read as its carried person's
     /// ([`Self::read_carried`]), while current and no narrow came after: its
-    /// exchange is still kept out of every summary, and out of the journal
-    /// unless `LAMP_FACE_STICKY` is on, which journals it in their record
-    /// (the sticky plan's T9, `worker::keep_out_scoped`).
+    /// exchange is still kept out of every summary, and journalled in their
+    /// record (the sticky plan's T9, `worker::keep_out_scoped`).
     pub fn reads_carried(&self) -> bool {
         self.is_current()
             && !self.context.narrowed.load(Ordering::Acquire)

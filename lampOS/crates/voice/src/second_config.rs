@@ -327,7 +327,7 @@ pub struct SecondConfig {
     pub search: Option<SearchService>,
     pub hosted: Hosted,
     /// Which services' addresses the voice unit's environment gave: the
-    /// relay's near addresses never go over them (`LAMP_RELAY_ROUTES`, #2882).
+    /// relay's near addresses never go over them (#2882).
     pub pinned: Pinned,
 }
 

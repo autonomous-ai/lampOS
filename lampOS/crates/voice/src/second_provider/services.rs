@@ -144,7 +144,7 @@ pub trait Services: Send + Sync + 'static {
         let _ = request;
     }
     /// A turn begins: what its chat and speech use is settled now, and kept
-    /// to its end (`LAMP_RELAY_ROUTES`, #2882); nothing for services that
+    /// to its end (the relay's near addresses, #2882); nothing for services that
     /// route nothing.
     fn turn_begins(&self) {}
     /// A service host answers again after the link was down: nothing,
@@ -230,11 +230,11 @@ pub struct Net {
     /// piece it can't (not ready, stopped, failed).
     phonon: Option<Arc<net::PhononTts>>,
     declare: net::Declare,
-    /// `LAMP_SECOND_CHAT_WARM=on`: the chat's connection is opened as a line
-    /// begins ([`Chat::warm`]).
+    /// The chat's connection is opened as a line begins ([`Chat::warm`]):
+    /// always on a lamp.
     warm_chat: bool,
-    /// `LAMP_SECOND_SPEECH_WARM=on`: the configured voice's connection is
-    /// opened as a line begins ([`Tts::warm`]).
+    /// The configured voice's connection is opened as a line begins
+    /// ([`Tts::warm`]): always on a lamp.
     warm_speech: bool,
     /// `LAMP_SECOND_SPEECH_SOCKET=on`: a speech socket is opened as each
     /// answer begins, for its first piece ([`Tts::open_ahead`]).
@@ -247,8 +247,8 @@ pub struct Net {
     /// near chat made later (#2882).
     force: Option<net::Force>,
     narrow: Option<net::Narrow>,
-    /// `LAMP_RELAY_ROUTES=on`: the relay's near addresses, for the services
-    /// [`Routable`] lets them take (#2882).
+    /// The relay's near addresses, for the services [`Routable`] lets them
+    /// take (#2882): always on a lamp.
     near: Option<Arc<Near>>,
     /// The Gemini the route calls, for a near one made later (#2882): its
     /// key, and its chat's model or its voice's model and voice, as
@@ -532,15 +532,6 @@ pub fn gives_way(error: &net::Error) -> u16 {
     }
 }
 
-/// Where the worker reads whether the chat's connection is opened as a line
-/// begins: `on`, and nothing else.
-pub const CHAT_WARM_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WARM";
-/// Where the worker reads whether the relay's near addresses go over the
-/// second route's chat, speech and listening (#2882): `on`, and nothing else.
-pub const RELAY_ROUTES_ENVIRONMENT: &str = "LAMP_RELAY_ROUTES";
-/// Where the worker reads whether the configured voice's connection is
-/// opened as a line begins: `on`, and nothing else.
-pub const SPEECH_WARM_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_WARM";
 /// Where the worker reads whether that warm comes after chat's 20 s with
 /// nothing sent, not 60 s (#9658): `on`, and nothing else.
 pub const SPEECH_WARM_SOON_ENVIRONMENT: &str = "LAMP_SECOND_SPEECH_WARM_SOON";
@@ -593,7 +584,7 @@ impl Net {
     }
 
     /// The chat's connection is opened ahead as a line begins, when it has
-    /// been idle ([`Chat::warm`], `LAMP_SECOND_CHAT_WARM=on`, #1712: the
+    /// been idle ([`Chat::warm`], #1712: the
     /// chat's first event came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the
     /// probe).
     pub fn warming_the_chat(mut self, on: bool) -> Self {
@@ -602,7 +593,7 @@ impl Net {
     }
 
     /// The configured voice's connection is opened ahead as a line begins,
-    /// when it has been idle ([`Tts::warm`], `LAMP_SECOND_SPEECH_WARM=on`,
+    /// when it has been idle ([`Tts::warm`],
     /// #1712: `eleven_v4_turbo`'s first sound came about 690 ms after its
     /// first piece went on lamp-4ace at 19:41; Flash 306 ms from the probe).
     /// Gemini's voice is warmed whenever it is the lamp's.
@@ -663,7 +654,7 @@ impl Net {
     }
 
     /// The relay's near addresses go over the services' own for those
-    /// `routable` names (`LAMP_RELAY_ROUTES=on`, #2882), once
+    /// `routable` names (#2882), once
     /// [`Self::routes_task`] has read them: chat and speech from a turn's
     /// beginning to its end, listening at each utterance. A near service
     /// that fails on the link, with a 5xx or a 401 goes to its own address

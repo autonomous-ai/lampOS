@@ -97,8 +97,7 @@ pub mod worker;
 pub const STAGE_CLOCKS_ENVIRONMENT: &str = "LAMP_SECOND_STAGE_CLOCKS";
 pub use second_try::{CHAT_SECOND_TRY_ENVIRONMENT, ChatTold, SECOND_TRY_AFTER, second_try_on};
 pub use services::{
-    CHAT_WARM_ENVIRONMENT, Listener, Net, RELAY_ROUTES_ENVIRONMENT, Routable,
-    SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT, SPEECH_WARM_ENVIRONMENT,
+    Listener, Net, Routable, SPEECH_SOCKET_ENVIRONMENT, SPEECH_SOCKET_MODEL_ENVIRONMENT,
     SPEECH_WARM_SOON_ENVIRONMENT, Services,
 };
 
@@ -173,13 +172,13 @@ pub(crate) const APP_TOOK_THE_TURN: &str = "not run: an app took the turn";
 /// done has to be said, or the person asks again and it is done twice
 /// (Second on #1049).
 pub const BEGIN_WITHIN: Duration = Duration::from_secs(3);
-/// With `LAMP_SECOND_WAIT_CUE=on` (sixth-P3, #754): a spoken turn whose
+/// The wait's sound (sixth-P3, #754): a spoken turn whose
 /// first round has not begun this long after the words makes one soft
 /// sound, and then waits another [`BEGIN_WITHIN_AFTER_CUE`]: a "hmm" followed
 /// by silence is the worst of both (the first builder, 15:43). On lamp-4ace
 /// on 2026-10-16, 9 of 10 backup turns waited past 1.5 s.
 pub const CUE_AFTER: Duration = Duration::from_millis(1_500);
-/// With `LAMP_SECOND_WAIT_CUE=on` (#8615 item 2, a customer: "speech
+/// With the wait's sound (#8615 item 2, a customer: "speech
 /// pauses at random"): a spoken turn that has said a lead-in and asked a
 /// further chat round (its calls running, or a round asked), and whose
 /// next audio has not begun this long after the lead-in's audio ended,
@@ -457,7 +456,7 @@ pub fn first_words_for(value: Option<&str>, gemini_speech: bool) -> Option<usize
         _ => Some(CONFIGURED_FIRST_WORDS),
     }
 }
-/// With `LAMP_SECOND_DOWN_LINE=on`: what the lamp says when a turn's first
+/// What the lamp says when a turn's first
 /// round has not begun within its bound, rather than nothing (the first
 /// builder, 2026-10-17 02:48: the relay's chat stopped answering at 02:29
 /// and the backup voice went silent). Said as a slow moment, never a fault:
@@ -2880,7 +2879,7 @@ struct Shared {
     /// The request begun last, with its session, for a look asked by a call.
     begun: Mutex<Option<(u64, u64)>>,
     /// The request whose only sound so far is its wait sound
-    /// (`LAMP_SECOND_WAIT_CUE`): a line begun over it is begun in the clear
+    /// ([`CUE_AFTER`]): a line begun over it is begun in the clear
     /// ([`Shared::only_its_wait_sound`]).
     wait_sound_only: Mutex<Option<u64>>,
     /// What goes after the look turn's question, with the session the look
@@ -6096,7 +6095,7 @@ struct Marks {
     /// ([`Engine::holding_own_echo`]).
     over_the_lamps_voice: bool,
     /// The request whose answer it cut as it began (`Start`'s
-    /// `heard_of_cut`): its echo has no end run (`LAMP_SECOND_OWN_ECHO_CUT_END`).
+    /// `heard_of_cut`): its echo has no end run (#8570, S6).
     cut_of: Option<u64>,
     /// When it began by the engine's clock, or, folded, when the line it
     /// began with did ([`KeptSound::began`]); none for a line not spoken.
@@ -7281,7 +7280,7 @@ impl Engine {
     ) -> Option<crate::memory_scope::RequestScope> {
         self.memory.as_ref().map(|(worker, cache)| {
             // A heard line with the camera allowed, its turn told and kept
-            // by its own scope (`LAMP_SECOND_SCOPED_CONTEXT`): admitted as
+            // by its own scope (as every turn is on a lamp): admitted as
             // the room's, its keeper is decided at its end (#2807,
             // `ScopeLease::face_at_end`), armed only if the face cache was
             // cold at its start or went cold before its end plus
@@ -7313,8 +7312,8 @@ impl Engine {
                     );
                 }
                 // A line held only by a gap is never journalled, whether or
-                // not its exchange is filed by its scope
-                // (`LAMP_SECOND_SCOPED_CONTEXT`): kept out as it is admitted,
+                // not its exchange is filed by its scope (as every turn is on
+                // a lamp): kept out as it is admitted,
                 // before any of its words or its end (the reviewer's P2 on
                 // #2616).
                 if scope.held() {
@@ -7351,7 +7350,7 @@ impl Engine {
     /// through is told and kept as the room's (`LAMP_SECOND_SPEAKING_FACE=on`,
     /// [`crate::speaking_faces`]): `known` is the eyes' known file, with its
     /// face beside it. Only after [`Self::with_memory_scope`] with a scoped
-    /// builder (`LAMP_SECOND_SCOPED_CONTEXT=on`); refused otherwise.
+    /// builder, as every lamp's is; refused otherwise (a test's).
     pub fn seeing_who_speaks(
         mut self,
         eyes: Arc<crate::speaking_faces::SpeakingFaces>,
@@ -7363,7 +7362,7 @@ impl Engine {
         // carry their memory and history (Second on #2008): refused.
         if shared.scoped_system.is_none() {
             eprintln!(
-                "lamp-voice second: seeing who speaks is not on: it needs LAMP_SECOND_SCOPED_CONTEXT=on"
+                "lamp-voice second: seeing who speaks is not on: it needs each turn told by its own scope"
             );
             return self;
         }
@@ -7477,7 +7476,7 @@ impl Engine {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         if shared.speaking.is_none() {
             eprintln!(
-                "lamp-voice second: LAMP_SESSION_PERSON is on, but not acted on: it needs LAMP_SECOND_SPEAKING_FACE, LAMP_EYES_SPEAKING and LAMP_SECOND_SCOPED_CONTEXT"
+                "lamp-voice second: LAMP_SESSION_PERSON is on, but not acted on: it needs LAMP_SECOND_SPEAKING_FACE and LAMP_EYES_SPEAKING"
             );
             return self;
         }
@@ -10065,7 +10064,7 @@ impl Engine {
     }
 
     /// A spoken turn whose first round is slow makes one soft sound
-    /// (`LAMP_SECOND_WAIT_CUE=on`, sixth-P3). Before any turn only.
+    /// (sixth-P3; always on a lamp). Before any turn only.
     pub fn waiting_with_a_sound(mut self, on: bool) -> Self {
         if on {
             let shared = Arc::get_mut(&mut self.shared);
@@ -10118,7 +10117,7 @@ impl Engine {
     }
 
     /// A turn whose first round has not begun within its bound says
-    /// [`DOWN_LINE`] (`LAMP_SECOND_DOWN_LINE=on`). Before any turn only.
+    /// [`DOWN_LINE`] (always on a lamp). Before any turn only.
     pub fn saying_when_down(mut self, on: bool) -> Self {
         if on {
             let shared = Arc::get_mut(&mut self.shared);
@@ -17789,10 +17788,6 @@ pub const FIRST_SECONDS_QUIET_ENVIRONMENT: &str = "LAMP_FIRST_SECONDS_QUIET";
 /// Where the worker reads [`Engine::holding_own_echo`] (#2997): `on`, and
 /// nothing else.
 pub const OWN_ECHO_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO";
-
-/// Where the worker reads [`own_echo::CUT_END_ENVIRONMENT`] (#8570): `on`,
-/// and nothing else.
-pub const OWN_ECHO_CUT_END_ENVIRONMENT: &str = own_echo::CUT_END_ENVIRONMENT;
 
 /// Round 1 of a spoken turn's chat begun on the line's early words
 /// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02: the route's

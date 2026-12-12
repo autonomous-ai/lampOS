@@ -436,8 +436,8 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Lad mig tænke.",
         ],
     ),
-    // Its down lines (`LAMP_SECOND_DOWN_LINE`) and a look that never began
-    // (`LAMP_SECOND_LOOK`), both on in the product: said in the owner's
+    // Its down lines (always on) and a look that never began
+    // (`LAMP_SECOND_LOOK`, on in the product): said in the owner's
     // language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,

@@ -1,5 +1,33 @@
 # Các công tắc
 
+## Các công tắc đã bỏ ngày 11/12/2026
+
+Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm
+thì bỏ công tắc. Hành vi đó luôn bật, biến môi trường không còn, nên dòng của
+nó trong `docs/switches.md` cũng được xoá. Hôm đó, mười một công tắc của
+tiến trình tuyến thứ hai được bỏ:
+
+- âm thanh chờ: một tiếng "Hm." khẽ khi vòng đầu của một lượt chậm, và một
+  lần mỗi câu trả lời khi một vòng chat tiếp theo chậm sau câu dẫn;
+- câu báo đang chậm: "Sorry, my thoughts are slow just now. Ask me again in
+  a moment." khi chat của một lượt không bắt đầu được (cờ `--wait-cue` và
+  `--down-line` của tiến trình nay luôn được truyền);
+- mỗi lượt được nói và lưu cho người (hoặc cả phòng) được nhận cùng yêu cầu
+  đó, không bao giờ cho chủ phiên (ngữ cảnh theo phạm vi);
+- sau mười phút yên lặng, lượt tiếp theo hỏi lại ghi chú của bộ nhớ (khi có
+  bộ nhớ Days);
+- câu nói được mang theo, khi được đọc là của người đó, được ghi vào nhật ký
+  của chính họ (bước T9 của kế hoạch giữ danh tính);
+- địa chỉ gần của relay cho chat, giọng nói và phần nghe, được hỏi ở nền,
+  không bao giờ chặn đường của một lượt;
+- kết nối của chat được mở sẵn khi một câu bắt đầu;
+- kết nối của giọng nói đã cấu hình được mở sẵn khi một câu bắt đầu;
+- kết nối chat đang rảnh được giữ tối đa 25 s (`CHAT_POOL_IDLE`), và việc
+  mở sẵn đến sau 20 s;
+- hàm `weather` cho thời tiết ở mọi nơi, mọi ngày, chỉ tra khi được hỏi;
+- một câu cắt ngang câu trả lời của đèn ngay khi nó bắt đầu thì giữ các từ
+  cuối là của người nói, không bị bỏ đi như tiếng vọng của chính đèn.
+
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
 `LAMP_SECOND_PAUSE_CHAT` mặc định tắt. Khi bật `LAMP_SECOND_PREPARED=on`,

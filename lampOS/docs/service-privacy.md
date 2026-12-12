@@ -319,7 +319,7 @@ is not a compiled or runtime input to these cases.
 
 ## The weather's DNS-over-HTTPS lookup (`LAMP_WEATHER_DOH`)
 
-The weather (`LAMP_SECOND_WEATHER=on`) can ask one more service besides
+The weather (always on the second route) can ask one more service besides
 Open-Meteo: Google's public DNS-over-HTTPS resolver, `https://8.8.8.8/resolve`
 (Google Public DNS, `dns.google`), reached by its address over TLS with the
 lamp's verified roots (`net::public::ELSEWHERE`, #7593, #7700). It runs only

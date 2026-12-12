@@ -5278,7 +5278,7 @@ gone ([switches.md](switches.md)). What happens:
    `make_skill_local::MAKE_WITHIN`, 120 s (the Reviewer-lead's P3 on
    #4914, 16:24). The person hears
    the model's few words that it is making it, said before the call, and
-   then the voice's wait sound if `LAMP_SECOND_WAIT_CUE=on`; nothing else
+   then the voice's wait sound (always on); nothing else
    until the answer. Whether "Stop" ends the wait is measured in the played
    check on lamp-9adf (#4914) and written here with its result.
 10. **A cut while it is made** (lamp-9adf, staging 11625, 11 Nov 02:16 and

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # #1895's two-person run, automated (the lead's decision, #1711, 20 Oct
 # 11:22): two people at one lamp never hear each other's kept things on the
-# second route with LAMP_SECOND_SCOPED_CONTEXT=on. Run on the Mac beside the
-# lamp, with the lamp's speaker in earshot of the Mac's:
+# second route, each turn told and kept for its own scope (always, since 11
+# Dec). Run on the Mac beside the lamp, with the lamp's speaker in earshot of
+# the Mac's:
 #
 #   LAMP=orangepi@lamp-52e6.local lampOS/tools/two-person-run.sh
 #
@@ -24,9 +25,9 @@
 #
 # Set-up and put-back, on any exit: a drop-in under /run (removed, the voice
 # restarted), the stand-in stopped and its folder removed. The drop-in sets
-# LAMP_SECOND_SCOPED_CONTEXT=on, LAMP_CAMERA_FOLLOWS_EYES=on (without which every
-# turn is the room's, #2233) and the stand-in's socket; the worker's own
-# environment is checked for the switch before the first line.
+# LAMP_CAMERA_FOLLOWS_EYES=on (without which every turn is the room's, #2233)
+# and the stand-in's socket; the second worker is checked to be running
+# before the first line.
 #
 # Environment: LAMP (ssh target, sudo there), LAMP_SH (a command that runs
 # the shell script on its stdin as root on the lamp; default
@@ -74,7 +75,7 @@ put_back() {
 trap put_back EXIT
 trap 'exit 130' INT TERM HUP
 
-on_lamp "mkdir -p '$RUN_DIR' && chmod 0755 '$RUN_DIR' && : >'$RUN_DIR/who' && mkdir -p '$(dirname "$DROPIN")' && printf '[Service]\nEnvironment=LAMP_SECOND_SCOPED_CONTEXT=on\nEnvironment=LAMP_CAMERA_FOLLOWS_EYES=on\nEnvironment=LAMP_EYES_WHO_SOCKET=$RUN_DIR/who.sock\n' >'$DROPIN' && systemctl daemon-reload && systemctl restart lamp-voice" ||
+on_lamp "mkdir -p '$RUN_DIR' && chmod 0755 '$RUN_DIR' && : >'$RUN_DIR/who' && mkdir -p '$(dirname "$DROPIN")' && printf '[Service]\nEnvironment=LAMP_CAMERA_FOLLOWS_EYES=on\nEnvironment=LAMP_EYES_WHO_SOCKET=$RUN_DIR/who.sock\n' >'$DROPIN' && systemctl daemon-reload && systemctl restart lamp-voice" ||
   { echo "the drop-in could not be set" >&2; exit 3; }
 # A unit of its own, so it outlives the ssh session that starts it (a
 # background job under `ssh sudo` ends with it: Fifth's run on #2165).
@@ -84,15 +85,15 @@ STAND_IN
 systemd-run --unit=lamp-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_DIR' >/dev/null" ||
   { echo "the stand-in could not be started" >&2; exit 3; }
 "$SLEEP" 5
-# The second worker's own environment and arguments: the switch is in its
-# environment, the sockets are its arguments (Fifth's run on #2212).
+# The second worker's own environment and arguments: it runs, and the
+# sockets are its arguments (Fifth's run on #2212).
 worker() { # worker environ|cmdline
   on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
 }
 environ=$(worker environ)
 cmdline=$(worker cmdline)
-grep -qx LAMP_SECOND_SCOPED_CONTEXT=on <<<"$environ" ||
-  { echo "the second worker runs without LAMP_SECOND_SCOPED_CONTEXT=on (not the second route?); nothing measured" >&2; exit 4; }
+[[ -n $environ ]] ||
+  { echo "no second worker runs (not the second route?); nothing measured" >&2; exit 4; }
 # Whose a turn is comes from `known` beside this socket, read every 200 ms
 # while it is under 3 s old, and only with the memory's socket.
 grep -A1 -x -- --who-socket <<<"$cmdline" | grep -qx "$RUN_DIR/who.sock" ||

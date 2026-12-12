@@ -284,7 +284,7 @@ internet, not the relay, and nothing in #830 depends on the relay.
   a relay outage never say no internet (El on #1247). Off unless set.
 - **What answers during a relay outage then:** only the second route. With
   `LAMP_VOICE_SECOND_CONFIG` set the backup voice answers, and its down line
-  (`LAMP_SECOND_DOWN_LINE=on`) when that fails too. **Without the second
+  (always on) when that fails too. **Without the second
   route, speech while the link is down and the probe says online is dropped
   without a word or a breath** (`accepted_without_cloud`, trace
   `input_not_submitted`), unless `LAMP_SERVICE_DOWN_LINE=on` (below). So a unit
