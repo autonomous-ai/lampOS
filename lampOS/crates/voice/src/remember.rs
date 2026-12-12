@@ -11247,6 +11247,9 @@ fn hits_note_ids(
 pub struct ToldIds {
     pub journal: Vec<u64>,
     pub kept: Vec<u64>,
+    /// Their own search's entries the told lines left out, each with the
+    /// rule that left it out ([`journal_told_traced`]).
+    pub dropped: Vec<(u64, &'static str)>,
 }
 
 /// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, the line naming the ids a turn's
@@ -11255,6 +11258,23 @@ pub struct ToldIds {
 pub fn told_ids_line(request: impl std::fmt::Display, ids: &ToldIds) -> Option<String> {
     (std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() == Some("on"))
         .then(|| told_ids_text(request, ids))
+}
+
+/// With [`LOOKUP_DEBUG_ENVIRONMENT`] on, one line per entry the turn's
+/// search found and its told lines left out, naming the rule that left it
+/// out: ids and rule names only, never an entry's text.
+pub fn told_drop_lines(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
+    if std::env::var(LOOKUP_DEBUG_ENVIRONMENT).ok().as_deref() != Some("on") {
+        return vec![];
+    }
+    told_drop_texts(request, ids)
+}
+
+fn told_drop_texts(request: impl std::fmt::Display, ids: &ToldIds) -> Vec<String> {
+    ids.dropped
+        .iter()
+        .map(|(id, rule)| format!("request {request}: told drop id={id} rule={rule}"))
+        .collect()
 }
 
 fn told_ids_text(request: impl std::fmt::Display, ids: &ToldIds) -> String {
@@ -12564,6 +12584,7 @@ fn turn_hits_searched(
         let ids = ToldIds {
             journal: vec![],
             kept,
+            dropped: vec![],
         };
         return (Some((note, count)), None, ids);
     }
@@ -13106,6 +13127,7 @@ fn hits_with_journal_told(
     let mut ids = ToldIds {
         journal: vec![],
         kept: kept_ids,
+        dropped: vec![],
     };
     // [`HITS_PLACES_20_ENVIRONMENT`]: their answer's first places alone,
     // which decide the room's places as without the switch.
@@ -13117,9 +13139,14 @@ fn hits_with_journal_told(
         }
         answer
     });
+    // What the last pass over their answer left out, and why: the last
+    // pass is the one whose lines are told.
+    let own_dropped = std::cell::RefCell::new(vec![]);
     let own_told_in = |journal: Option<&Value>, most, meant| {
         journal.and_then(|answer| {
-            journal_told_up_to(
+            let mut dropped = own_dropped.borrow_mut();
+            dropped.clear();
+            journal_told_traced(
                 answer,
                 heard,
                 person,
@@ -13130,6 +13157,7 @@ fn hits_with_journal_told(
                 most,
                 overall.is_some(),
                 meant,
+                &mut dropped,
             )
         })
     };
@@ -13203,6 +13231,8 @@ fn hits_with_journal_told(
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
     }
+    // Theirs only: the room's answer is told as before, untraced.
+    ids.dropped = own_dropped.take();
     let mut journal_count = lines
         .as_ref()
         .map(|(_, count, _)| *count)
@@ -13303,6 +13333,43 @@ fn journal_told_up_to(
     every: bool,
     meant: usize,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
+    journal_told_traced(
+        answer,
+        heard,
+        person,
+        today,
+        zone,
+        thread,
+        kept,
+        most,
+        every,
+        meant,
+        &mut vec![],
+    )
+}
+
+/// [`journal_told_up_to`], with each entry of the answer it leaves out
+/// pushed to `dropped` with the rule that left it out ([`told_drop_lines`]):
+/// "kind" (not an exchange, nor a noticed promise, thread or preference),
+/// "noticed-no-word", "noticed-private", "conversation-going-on",
+/// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
+/// says a kept thing told above), "no-shared-word", "empty", "per-day"
+/// (an overall ask's day full), "meant-no-free-place" and "cap" (past
+/// `most`). An entry with no id or time is left out unnamed.
+#[allow(clippy::too_many_arguments)]
+fn journal_told_traced(
+    answer: &Value,
+    heard: &str,
+    person: Option<&str>,
+    today: i64,
+    zone: Option<&LocalTime>,
+    thread: &[u64],
+    kept: &[String],
+    most: usize,
+    every: bool,
+    meant: usize,
+    dropped: &mut Vec<(u64, &'static str)>,
+) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
         return None;
     }
@@ -13376,6 +13443,13 @@ fn journal_told_up_to(
             let id = entry.get("id")?.as_u64()?;
             let at = entry.get("at_unix_ms")?.as_u64()?;
             let day = local_day(at, zone);
+            // Left out, named for [`told_drop_lines`].
+            macro_rules! drop_as {
+                ($rule:expr) => {{
+                    dropped.push((id, $rule));
+                    return None;
+                }};
+            }
             // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
@@ -13396,28 +13470,38 @@ fn journal_told_up_to(
                 } else {
                     "noticed here"
                 };
-                return (shared && !private_line(text)).then(|| {
-                    (
-                        true,
-                        id,
-                        text.chars().take(HIT_CHARS).collect(),
-                        who,
-                        day,
-                        false,
-                        true,
-                        place,
-                    )
-                });
+                if !shared {
+                    drop_as!("noticed-no-word");
+                }
+                if private_line(text) {
+                    drop_as!("noticed-private");
+                }
+                return Some((
+                    true,
+                    id,
+                    text.chars().take(HIT_CHARS).collect(),
+                    who,
+                    day,
+                    false,
+                    true,
+                    place,
+                ));
             }
-            if entry["kind"] != "exchange" || thread.contains(&id) || today - day >= window {
-                return None;
+            if entry["kind"] != "exchange" {
+                drop_as!("kind");
+            }
+            if thread.contains(&id) {
+                drop_as!("conversation-going-on");
+            }
+            if today - day >= window {
+                drop_as!("keep-window");
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
             // `every`: the person's questions (a line ending in "?") tell
             // nothing, nor a line holding a secret ([`secret_line`]), private
             // or not: an overall ask names none.
             if every && (sides[0].ends_with('?') || sides.iter().any(|side| secret_line(side))) {
-                return None;
+                drop_as!("overall-question-or-secret");
             }
             // Only with the switch: off, the week's lines as before. With
             // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], the asker's own line is
@@ -13428,7 +13512,7 @@ fn journal_told_up_to(
                     && told_own_private_on()
                     && !sides.iter().any(|side| secret_line(side)))
             {
-                return None;
+                drop_as!("private");
             }
             let mut words = sides.map(hit_words);
             // `LAMP_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
@@ -13441,7 +13525,7 @@ fn journal_told_up_to(
                 }
             }
             if repeats_kept(&kept, &words, &sides.map(says_no)) {
-                return None;
+                drop_as!("kept-told");
             }
             let shared = words.each_ref().map(|side| {
                 side.iter()
@@ -13472,7 +13556,7 @@ fn journal_told_up_to(
                 } else if meant_on && entry["meant"] == true {
                     (false, false)
                 } else {
-                    return None;
+                    drop_as!("no-shared-word");
                 }
             };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
@@ -13488,7 +13572,7 @@ fn journal_told_up_to(
                 (false, None) => "someone here said",
             };
             if !shares && text.is_empty() {
-                return None;
+                drop_as!("empty");
             }
             Some((false, id, text, who, day, private, shares, place))
         })
@@ -13506,9 +13590,12 @@ fn journal_told_up_to(
         // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`),
         // whether it shares a word (`TOLD_MEANING`) and its place
         // (`HITS_PLACES_20`): the day is before them.
-        found.retain(|(.., day, _, _, _)| {
+        found.retain(|(_, id, .., day, _, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
+            if told >= OVERALL_PER_DAY {
+                dropped.push((*id, "per-day"));
+            }
             told < OVERALL_PER_DAY
         });
     }
@@ -13539,6 +13626,9 @@ fn journal_told_up_to(
     // own [`OVERALL_ASKED`] places): the first places' lines are told
     // first, free places and all, exactly as without the switch; the extra
     // places' lines, by the same rule, only in what that leaves.
+    // Each line found, and whether it shares a word, for what the places
+    // below leave out.
+    let placing: Vec<(u64, bool)> = found.iter().map(|line| (line.1, line.6)).collect();
     let first = (hits_places_20_on() && !every)
         .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
     let (found, extra): (Vec<_>, Vec<_>) = found
@@ -13551,6 +13641,11 @@ fn journal_told_up_to(
         most.saturating_sub(found.len()),
         meant.saturating_sub(meant_told),
     ));
+    for (id, shares) in placing {
+        if !found.iter().any(|line| line.1 == id) {
+            dropped.push((id, if shares { "cap" } else { "meant-no-free-place" }));
+        }
+    }
     if in_rank {
         found.sort_by_key(|(noticed, ..)| !noticed);
     }
@@ -36099,13 +36194,31 @@ mod tests {
             ids,
             ToldIds {
                 journal: vec![12, 13, 16],
-                kept: vec![1]
+                kept: vec![1],
+                // Each entry found and left out, with its rule: the kept
+                // thing's own exchange, the conversation going on, a line
+                // past the week, one sharing no word, and one past the cap.
+                dropped: vec![
+                    (10, "kept-told"),
+                    (11, "conversation-going-on"),
+                    (14, "keep-window"),
+                    (15, "no-shared-word"),
+                    (17, "cap"),
+                ],
             }
         );
         assert_eq!(
             told_ids_text(7, &ids),
             "request 7: told ids journal=[12,13,16] kept=[1]"
         );
+        assert_eq!(
+            told_drop_texts(7, &ids)[..2],
+            [
+                "request 7: told drop id=10 rule=kept-told",
+                "request 7: told drop id=11 rule=conversation-going-on",
+            ]
+        );
+        assert!(told_drop_texts(8, &ToldIds::default()).is_empty());
         assert_eq!(
             told_ids_text(8, &ToldIds::default()),
             "request 8: told ids journal=[] kept=[]"
