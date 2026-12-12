@@ -1145,3 +1145,21 @@ kit kiểm thử. Khi bật, journal ghi:
 
 Chỉ id, không bao giờ có nội dung mục hay id người. Tắt thì không ghi thêm gì.
 Bản đầy đủ: [switches.md](../switches.md).
+
+## Chờ phần còn lại sau "When I say X," (#10046, `LAMP_SECOND_SAY_TRIGGER_WAIT`)
+
+Chỉ `on` mới bật, mặc định tắt, và chỉ có tác dụng khi `LAMP_SECOND_UNFINISHED_WAIT=on`
+(tuyến thứ hai). Khi bật, các từ nghe được đến lúc đó mà kết thúc bằng "when",
+"whenever" hoặc "if", rồi "I say", rồi tối đa 3 từ (`unfinished_words::SAY_PHRASE_MOST`;
+phía trước có gì cũng được, ví dụ "Hey Lamp,") được coi là chưa nói xong, loại
+`say_trigger`. Đèn giữ điểm kết thúc lượt nói bằng đúng khoảng chờ hiện có
+(`unfinished_words::WAIT_BLOCKS`, tối đa 1,3 s mỗi câu), không thêm bộ đếm giờ mới.
+Từ cuối đã có loại riêng thì giữ loại đó ("when I say so" vẫn là `joining`).
+
+Lý do: ngày 11/12, 15 trong 23 lần thử "When I say X, <việc>" bị cắt ở dấu phẩy
+(khoảng ngừng 0,28–0,44 s trong clip), nên model và bước tạo skill chỉ thấy nửa sau.
+Đây là luật duy nhất đọc các từ trước từ cuối, nên để sau công tắc riêng cho người
+phụ trách giọng nói (#9961) quyết định. Cái giá: ai thật sự dừng sau "when I say hello"
+sẽ được trả lời chậm hơn tối đa 1,3 s. Journal: `request N: unfinished words (say_trigger)
+held its end N ms, more speech came: yes/no`.
+Bản đầy đủ: [switches.md](../switches.md).
