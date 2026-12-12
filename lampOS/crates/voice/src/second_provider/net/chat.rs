@@ -493,6 +493,25 @@ impl Chat {
         )
     }
 
+    /// The temperature a reply to a person is asked at ([`Self::replying`]).
+    pub(crate) const REPLY_TEMPERATURE: f64 = 0.3;
+
+    /// A chat that answers a person: asked at [`Self::REPLY_TEMPERATURE`]
+    /// rather than DeepSeek's default 1.0 (#9695 temp03, 12 Dec: on 68 v9
+    /// questions whose replies had flipped between good and not, three
+    /// samples each, 37 were good in all three at 0.3 against 30 at the
+    /// default, paired 12 to 5; no kind did worse by more than one sample).
+    /// Only the reply chats call it (`services.rs`), including replies with
+    /// a person's own DeepSeek key. Memory's observer, summary and nightly
+    /// passes, a person's own model (#8362) and the probes send no temperature.
+    /// The three reply callers use thinking=false; temp03 measured that path.
+    /// Results: https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7641622170
+    pub(crate) fn replying(mut self) -> Self {
+        self.extra
+            .insert("temperature".into(), json!(Self::REPLY_TEMPERATURE));
+        self
+    }
+
     pub(crate) fn deepseek_at(
         base_url: &str,
         model: &str,
@@ -2275,9 +2294,20 @@ data: [DONE]
         assert_eq!(body["model"], "deepseek-flash");
         assert_eq!(body["thinking"], json!({"type": "disabled"}));
         assert_eq!(body["stream_options"], json!({"include_usage": true}));
+        assert_eq!(
+            body.get("temperature"),
+            None,
+            "only a reply chat is asked at 0.3"
+        );
+        assert_eq!(
+            off.replying().body(&[Message::user("Hi.")])["temperature"],
+            json!(0.3)
+        );
+        let off = Chat::deepseek("deepseek-flash", "ds-key", Arc::new(Vec::new), false).unwrap();
         assert!(off.sees());
         let on = Chat::deepseek("deepseek-v4-pro", "ds-key", Arc::new(Vec::new), true).unwrap();
         assert_eq!(on.body(&[])["thinking"], json!({"type": "enabled"}));
+        assert_eq!(on.body(&[]).get("temperature"), None);
         assert!(!on.sees());
     }
 
