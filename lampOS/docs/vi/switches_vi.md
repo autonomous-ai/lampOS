@@ -1328,7 +1328,9 @@ kit kiểm thử. Khi bật, journal ghi:
   các id mục bộ nhớ đã đưa cho model;
 - sau dòng đó, mỗi mục mà lượt tìm tìm thấy nhưng không kể cho model một dòng
   `lamp-voice second: request N: told drop id=… rule=…`, nêu luật đã bỏ nó
-  (`remember::told_drop_lines`; vd `no-shared-word`, `cap`, `kind`);
+  (`remember::told_drop_lines`; vd `no-shared-word`, `cap`, `kind`); chỉ
+  lượt tìm của chính người hỏi, không có lượt tìm của phòng; một mục rốt cuộc
+  vẫn được kể (qua dòng của phòng) không bao giờ bị ghi là bỏ;
 - mỗi lần mở ghi chú phiên vào ngữ cảnh: `lamp-voice provider: note ids room=[…] theirs=[…]`
   (ghi chú của phòng, rồi của người; `remember::note_ids_line`), để bộ chấm
   tính câu trả lời lấy từ ghi chú là có căn cứ.
