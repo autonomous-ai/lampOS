@@ -300,6 +300,12 @@ type Kept = Arc<std::sync::atomic::AtomicBool>;
 const AFTER_DONE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 const AFTER_DONE_BYTES: usize = 64 << 10;
 
+/// A first try waits this long at most for an answer's body's end still being
+/// read (#9658, Builder 2's P3 on #10327, as #9834 did): a tool round posted
+/// right after round 1's `Done` takes the connection round 1 is giving back.
+/// Never longer, and only while that read runs.
+const AFTER_DONE_HANDOFF: std::time::Duration = std::time::Duration::from_millis(40);
+
 pub struct Chat {
     client: reqwest::Client,
     url: String,
@@ -317,7 +323,7 @@ pub struct Chat {
     /// When the last request went, for the journal: a connection idle past
     /// the client's pool keep (`chat_client`: 90 s, or 25 s with
     /// `LAMP_SECOND_CHAT_KEPT=on`) is made anew.
-    last_sent: std::sync::Mutex<Option<std::time::Instant>>,
+    last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// When an answer or a warm on this client last ended, for the journal:
     /// what a connection kept since then has been idle. A second try's never
     /// counts, its connection not being kept.
@@ -325,6 +331,13 @@ pub struct Chat {
     /// Whether a connection is kept for the next request ([`Kept`]): with
     /// none, a line's warm is due whatever the clock says ([`Chat::warm`]).
     kept: Kept,
+    /// Held while an answer's body's end is read ([`read_to_its_end`]), for
+    /// [`AFTER_DONE_HANDOFF`].
+    reading: Arc<tokio::sync::Semaphore>,
+    /// The chat's warm is in use: [`Chat::warm`] has run on it
+    /// (`LAMP_SECOND_CHAT_WARM`). Then an answer dropped before its `Done`
+    /// warms the connection at once ([`Rewarm`], #9658).
+    warm_on: Arc<std::sync::atomic::AtomicBool>,
     /// The client's connector, watched: whether a request opened a new
     /// connection or took one kept.
     opens: Opens,
@@ -537,31 +550,29 @@ impl Chat {
     /// connection already made. Its status and how long it took; `None`
     /// when not due, or when it failed (the chat then connects as before).
     pub async fn warm(&self) -> Option<(u16, std::time::Duration)> {
-        let models = self.url.replacen("/chat/completions", "/models", 1);
+        self.warm_on
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.rewarm().warm(self.warm_after).await
+    }
+
+    /// What a warm needs, to be done without the chat ([`Rewarm`]).
+    fn rewarm(&self) -> Rewarm {
         let key = self.auth.strip_prefix("Bearer ").unwrap_or_default();
-        let headers: &[(&'static str, &str)] = if self.anthropic {
-            &[("x-api-key", key), ("anthropic-version", ANTHROPIC_VERSION)]
-        } else {
-            &[("authorization", &self.auth)]
-        };
-        let after = if self.kept.load(std::sync::atomic::Ordering::Acquire) {
-            self.warm_after
-        } else {
-            std::time::Duration::ZERO
-        };
-        let (status, took, _, ended, keeps) = super::warm_get(
-            &self.client,
-            &self.last_sent,
-            after,
-            &models,
-            headers,
-            WARM_BYTES,
-        )
-        .await?;
-        told_ended(&self.last_ended);
-        self.kept
-            .store(ended && keeps, std::sync::atomic::Ordering::Release);
-        Some((status, took))
+        Rewarm {
+            client: self.client.clone(),
+            models: self.url.replacen("/chat/completions", "/models", 1),
+            headers: if self.anthropic {
+                vec![
+                    ("x-api-key", key.to_owned()),
+                    ("anthropic-version", ANTHROPIC_VERSION.to_owned()),
+                ]
+            } else {
+                vec![("authorization", self.auth.clone())]
+            },
+            last_sent: self.last_sent.clone(),
+            kept: self.kept.clone(),
+            last_ended: self.last_ended.clone(),
+        }
     }
 
     /// Its requests are given only the tools `narrow` keeps of those
@@ -598,6 +609,8 @@ impl Chat {
             opens,
             last_ended: LastEnded::default(),
             kept: Kept::default(),
+            reading: Arc::new(tokio::sync::Semaphore::new(1)),
+            warm_on: Arc::default(),
             warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
             key_400: false,
             gzip: None,
@@ -610,7 +623,7 @@ impl Chat {
             declare,
             narrow: std::sync::OnceLock::new(),
             force: std::sync::OnceLock::new(),
-            last_sent: std::sync::Mutex::new(None),
+            last_sent: Arc::default(),
             last_prefix: std::sync::Mutex::new(None),
         })
     }
@@ -770,6 +783,25 @@ impl Chat {
             None => (&self.client, &self.opens),
         };
         let second = own.is_some();
+        // A first try right after an answer's `Done` waits briefly for its
+        // body's end, so it takes that connection (#9658). Said with its
+        // outcome, and before `asked`, so the service's own time to begin is
+        // told apart (the Reviewer-lead's P3-a on #10339).
+        if !second && self.reading.available_permits() == 0 {
+            let waited = std::time::Instant::now();
+            let ended = tokio::time::timeout(AFTER_DONE_HANDOFF, self.reading.acquire())
+                .await
+                .is_ok_and(|permit| permit.is_ok());
+            eprintln!(
+                "lamp-voice second: chat: waited {} ms for the last answer's end: {}",
+                waited.elapsed().as_millis(),
+                if ended {
+                    "ended, its connection back"
+                } else {
+                    "not yet, the chat goes on without it"
+                }
+            );
+        }
         let asked = std::time::Instant::now();
         let before = self
             .last_sent
@@ -836,6 +868,9 @@ impl Chat {
             response: Some(response),
             body_ended: false,
             kept: (!second).then(|| self.kept.clone()),
+            reading: (!second).then(|| self.reading.clone()),
+            rewarm: (!second && self.warm_on.load(std::sync::atomic::Ordering::Acquire))
+                .then(|| self.rewarm()),
             lines: Lines::default(),
             deltas: Deltas::default(),
             ready: Vec::new(),
@@ -978,6 +1013,11 @@ pub struct ChatStream {
     /// The chat's [`Kept`], told whether the connection went back to the
     /// pool. A second try's never counts, its connection not being kept.
     kept: Option<Kept>,
+    /// The chat's read in flight, held by [`read_to_its_end`].
+    reading: Option<Arc<tokio::sync::Semaphore>>,
+    /// With the chat's warm in use: the warm an answer dropped before its
+    /// `Done` starts (#9658).
+    rewarm: Option<Rewarm>,
     lines: Lines,
     deltas: Deltas,
     /// Decoded events not yet handed out, newest last.
@@ -1055,7 +1095,12 @@ impl ChatStream {
                 // The body's end, read off the answer's path, so its connection
                 // goes back to the pool for the next chat (#9658).
                 if let Some(response) = self.response.take() {
-                    read_to_its_end(response, self.body_ended, self.kept.clone());
+                    read_to_its_end(
+                        response,
+                        self.body_ended,
+                        self.kept.clone(),
+                        self.reading.clone(),
+                    );
                 }
                 if let Some(last_ended) = &self.last_ended {
                     told_ended(last_ended);
@@ -1080,7 +1125,62 @@ impl Drop for ChatStream {
             && let Some(kept) = &self.kept
         {
             kept.store(false, std::sync::atomic::Ordering::Release);
+            // The next chat (a retired early chat's final one, the PM's
+            // c7644067392) finds a connection opened ahead (#9658).
+            if let Some(rewarm) = self.rewarm.take()
+                && let Ok(runtime) = tokio::runtime::Handle::try_current()
+            {
+                runtime.spawn(async move {
+                    if let Some((status, took)) = rewarm.warm(std::time::Duration::ZERO).await {
+                        eprintln!(
+                            "lamp-voice second: the chat's connection opened ahead in {} ms (HTTP {status}), after an answer dropped before its end",
+                            took.as_millis()
+                        );
+                    }
+                });
+            }
         }
+    }
+}
+
+/// What a chat's warm needs, cheap to copy, so an answer dropped before its
+/// `Done` can warm the connection without its chat ([`ChatStream`]'s `Drop`).
+struct Rewarm {
+    client: reqwest::Client,
+    models: String,
+    headers: Vec<(&'static str, String)>,
+    last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    kept: Kept,
+    last_ended: LastEnded,
+}
+
+impl Rewarm {
+    /// The warm ([`Chat::warm`]): due after `after` with a connection kept,
+    /// at once with none. Read whole, it keeps one.
+    async fn warm(&self, after: std::time::Duration) -> Option<(u16, std::time::Duration)> {
+        let after = if self.kept.load(std::sync::atomic::Ordering::Acquire) {
+            after
+        } else {
+            std::time::Duration::ZERO
+        };
+        let headers: Vec<(&'static str, &str)> = self
+            .headers
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        let (status, took, _, ended, keeps) = super::warm_get(
+            &self.client,
+            &self.last_sent,
+            after,
+            &self.models,
+            &headers,
+            WARM_BYTES,
+        )
+        .await?;
+        told_ended(&self.last_ended);
+        self.kept
+            .store(ended && keeps, std::sync::atomic::Ordering::Release);
+        Some((status, took))
     }
 }
 
@@ -1088,8 +1188,17 @@ impl Drop for ChatStream {
 /// bounded by [`AFTER_DONE_WAIT`] and [`AFTER_DONE_BYTES`], so the connection
 /// returns to the client's pool and the next chat takes it, with nothing
 /// waiting on it (#9658). Whether it did goes to `kept`.
-fn read_to_its_end(mut response: reqwest::Response, ended: bool, kept: Option<Kept>) {
+fn read_to_its_end(
+    mut response: reqwest::Response,
+    ended: bool,
+    kept: Option<Kept>,
+    reading: Option<Arc<tokio::sync::Semaphore>>,
+) {
+    // A response that closes its connection keeps none, read whole or not
+    // (Reviewer 3's P3 on #10327).
+    let keeps = super::keeps_its_connection(&response);
     let tell = move |back: bool| {
+        let back = back && keeps;
         if let Some(kept) = kept {
             kept.store(back, std::sync::atomic::Ordering::Release);
         }
@@ -1102,6 +1211,11 @@ fn read_to_its_end(mut response: reqwest::Response, ended: bool, kept: Option<Ke
         tell(false);
         return;
     };
+    // Taken here, before the task runs, so a chat posted at once waits for it.
+    // An older read still holding it (up to 2 s) leaves this one unwaited for
+    // (the Reviewer-lead's P3-b on #10339): rare, and it costs only a new
+    // connection.
+    let held = reading.and_then(|reading| reading.try_acquire_owned().ok());
     runtime.spawn(async move {
         let back = tokio::time::timeout(AFTER_DONE_WAIT, async {
             let mut read = 0;
@@ -1120,7 +1234,10 @@ fn read_to_its_end(mut response: reqwest::Response, ended: bool, kept: Option<Ke
         })
         .await
         .unwrap_or(false);
+        // The connection is back in the pool once the response is dropped.
+        drop(response);
         tell(back);
+        drop(held);
     });
 }
 
@@ -2643,6 +2760,20 @@ data: [DONE]
         Arc<std::sync::atomic::AtomicUsize>,
         tokio::task::JoinHandle<()>,
     ) {
+        chunked_service_closing(end_after, done_after, false).await
+    }
+
+    /// [`chunked_service`], each answer saying `connection: close` when
+    /// `close`.
+    async fn chunked_service_closing(
+        end_after: std::time::Duration,
+        done_after: std::time::Duration,
+        close: bool,
+    ) -> (
+        std::net::SocketAddr,
+        Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -2685,7 +2816,11 @@ data: [DONE]
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi.\"}}]}\n\n";
                         let done = "data: [DONE]\n\n";
                         let chunk = |events: &str| format!("{:x}\r\n{events}\r\n", events.len());
-                        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
+                        let head = if close {
+                            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\ntransfer-encoding: chunked\r\n\r\n"
+                        } else {
+                            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n"
+                        };
                         // `done_after` zero: the words and `[DONE]` in one chunk.
                         let first = if done_after.is_zero() {
                             format!("{head}{}", chunk(&format!("{words}{done}")))
@@ -2751,6 +2886,137 @@ data: [DONE]
         let accepted = accepted.load(std::sync::atomic::Ordering::SeqCst);
         server.abort();
         (chat.opens.began(), accepted)
+    }
+
+    /// #9658 (the PM's c7644067392): with the chat's warm in use, an early
+    /// answer dropped before its `Done` warms the connection at once, so the
+    /// final chat that follows opens none of its own on its path.
+    #[tokio::test]
+    async fn an_answer_dropped_before_its_end_warms_the_connection_for_the_next_chat() {
+        let (address, accepted, server) = chunked_service(
+            std::time::Duration::from_millis(50),
+            std::time::Duration::from_millis(300),
+        )
+        .await;
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        chat.warm().await.expect("the line's warm");
+        // The early chat, dropped at its first words.
+        let mut early = chat.send(&[Message::user("hello")]).await.unwrap();
+        assert_eq!(
+            early.next().await.unwrap(),
+            Some(ChatEvent::Text("Hi.".into()))
+        );
+        drop(early);
+        // The rewarm's GET takes this test service's whole slow answer (about
+        // 350 ms); a real `models` answers at once.
+        tokio::time::sleep(std::time::Duration::from_millis(1_000)).await;
+        // The final chat.
+        let before = chat.opens.began();
+        let mut last = chat.send(&[Message::user("hello there")]).await.unwrap();
+        while last.next().await.unwrap().is_some() {}
+        assert_eq!(
+            chat.opens.began(),
+            before,
+            "the final chat opened no connection on its path"
+        );
+        assert_eq!(
+            accepted.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "the line's warm, then the rewarm"
+        );
+        server.abort();
+    }
+
+    /// #9658 (Builder 2's P3 on #10327): a tool round posted the instant
+    /// round 1 is `Done` waits up to `AFTER_DONE_HANDOFF` for round 1's body's
+    /// end, and takes its connection.
+    #[tokio::test]
+    async fn a_tool_round_right_after_done_takes_the_connection_being_given_back() {
+        let (address, accepted, server) = chunked_service(
+            std::time::Duration::from_millis(20),
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        for _ in 0..2 {
+            let mut round = chat.send(&[Message::user("hello")]).await.unwrap();
+            while round.next().await.unwrap().is_some() {}
+            // No pause: the next round goes at once.
+        }
+        assert_eq!(
+            (
+                chat.opens.began(),
+                accepted.load(std::sync::atomic::Ordering::SeqCst)
+            ),
+            (1, 1)
+        );
+        server.abort();
+    }
+
+    /// The wait is bounded (the Reviewer-lead's P3-d on #10339): with the
+    /// body's end 300 ms after `[DONE]`, the next round goes after about
+    /// `AFTER_DONE_HANDOFF`, on a connection of its own, not after the end.
+    #[tokio::test]
+    async fn a_tool_round_waits_no_longer_than_the_handoff_for_a_late_end() {
+        let (address, accepted, server) = chunked_service(
+            std::time::Duration::from_millis(300),
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        let mut round = chat.send(&[Message::user("hello")]).await.unwrap();
+        while round.next().await.unwrap().is_some() {}
+        let done = std::time::Instant::now();
+        let mut round = chat.send(&[Message::user("hello")]).await.unwrap();
+        let waited = done.elapsed();
+        while round.next().await.unwrap().is_some() {}
+        assert!(
+            waited >= AFTER_DONE_HANDOFF && waited < std::time::Duration::from_millis(250),
+            "the next round went {waited:?} after Done"
+        );
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+    }
+
+    /// Reviewer 3's P3 on #10327: an answer whose response says
+    /// `connection: close` keeps no connection though its body was read to
+    /// its end, so the line's warm is due at once.
+    #[tokio::test]
+    async fn an_answer_that_closes_its_connection_keeps_none() {
+        let (address, _, server) =
+            chunked_service_closing(std::time::Duration::ZERO, std::time::Duration::ZERO, true)
+                .await;
+        let chat = Chat::with(
+            &format!("http://{address}/v1/"),
+            "m",
+            "k",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        let mut round = chat.send(&[Message::user("hello")]).await.unwrap();
+        while round.next().await.unwrap().is_some() {}
+        drop(round);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!chat.kept.load(std::sync::atomic::Ordering::Acquire));
+        server.abort();
     }
 
     /// #9658: with no connection known to be kept, a line's warm is due at

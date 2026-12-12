@@ -504,7 +504,14 @@ lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_befo
   sound tells nothing.
 
 **How it is read** (offline, per call, by its request number):
-- **The anchored ruling** comes from the request's anchored line: the second route's ruling less `saved_ms`.
+- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `lamp-voice second: request N:
+  anchored check: … saved_ms=S …`). That line carries no clock of its own, and is said when the line's own ruling
+  is made, so on the journal's clock **the anchored ruling is that line's time less `saved_ms`**. A `saved_ms=none`
+  (a read given up) has no anchored ruling.
+- **The join:** the two lines share the request number `N`, and both times are the journal's. The speech spans sit at
+  this line's journal time less each span's `spans_ms_before`. Its `at_us` is for the trace's records
+  (`answer_first_audio`), on the coordinator's monotonic clock, which the anchored line doesn't carry (Reviewer 3's
+  P3 on #10306).
 - **Spoke over:** the speech in the spans after the anchored ruling is what an answer begun then would have been said
   over. That's the kit's "spoke over a person".
 - **The question's end:** the first pause after the anchored ruling is where the caller's question likely ended.
