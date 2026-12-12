@@ -2255,16 +2255,31 @@ impl Days {
     /// found the talk about it (lamp-06c1, 11 Nov: "forget the recheck
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
-    /// for the night first, found or not ([`Self::forget_mark`]). How many
-    /// exchanges went.
-    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
+    /// for the night first, found or not ([`Self::forget_mark`]). Their
+    /// nightly items no longer current (settle's retire or update, #9682,
+    /// or any nightly correction), and their kept things a newer row
+    /// replaced (settle's update of one), with the same words go too
+    /// ([`Self::retired_about`]): the voice's listing has only current
+    /// ones, `history` search still finds these, and their exchanges may be
+    /// gone. Each goes as the voice's forget of a current item by id does,
+    /// `selective` (#3613/#3504): what carries its words, not all it was
+    /// shown. Its link to the item that replaced it goes first, so that
+    /// newer one stays unless it has the words too (inside the exchanges'
+    /// 30 days the evidence walk takes it with them anyway). How many
+    /// exchanges went, and how many items no longer current.
+    pub fn exchanges_forget(
+        &mut self,
+        person: &Person,
+        about: &[Vec<String>],
+    ) -> Result<(u64, u64)> {
         crate::service_records::owner_only(person)?;
         let subjects = crate::service_records::subjects_of(about);
         if subjects.is_empty() {
-            return Ok(0);
+            return Ok((0, 0));
         }
         self.forget_mark(person)?;
-        let matching = self.exchanges_about(person, &subjects)?;
+        let exchanges = self.exchanges_about(person, &subjects)?;
+        let retired = self.retired_about(person, &subjects)?;
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2273,13 +2288,35 @@ impl Days {
         // The sources kept as `origins` once for the lot, not once a turn:
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
-        let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
-        for id in matching {
-            if let Some((count, took, kept)) =
-                forget_in(&tx, person, id, false, self.unsent_asked, &self.epoch, true)?
-            {
+        let (mut counts, mut gone, mut unsent) = ([0u64; 2], Vec::new(), None);
+        let turns = exchanges.into_iter().map(|id| (id, false));
+        for (id, selective) in turns.chain(retired.into_iter().map(|id| (id, true))) {
+            // An item no longer current: nothing current rests on it any
+            // more (its newer version, or a current row citing it), and no
+            // current row without the words goes with it (`spare`).
+            if selective {
+                tx.execute(
+                    "DELETE FROM replacements WHERE older=(SELECT rid FROM entries WHERE person=?1 AND id=?2)",
+                    params![person.as_str(), id],
+                )?;
+                tx.execute(
+                    "DELETE FROM sources WHERE parent=(SELECT rid FROM entries WHERE person=?1 AND id=?2) AND child IN (SELECT rid FROM entries WHERE active=1)",
+                    params![person.as_str(), id],
+                )?;
+            }
+            let spare = selective.then_some(subjects.as_slice());
+            if let Some((count, took, kept)) = forget_in(
+                &tx,
+                person,
+                id,
+                selective,
+                self.unsent_asked,
+                &self.epoch,
+                true,
+                spare,
+            )? {
                 if count > 0 {
-                    removed += 1;
+                    counts[usize::from(selective)] += 1;
                 }
                 gone.extend(took);
                 unsent = crate::history_unsent::joined(unsent, kept);
@@ -2288,10 +2325,10 @@ impl Days {
         tx.commit()?;
         self.told(gone);
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
-        if removed > 0 {
+        if counts != [0, 0] {
             self.forget_set_aside()?;
         }
-        Ok(removed)
+        Ok((counts[0], counts[1]))
     }
 
     /// `person`'s own exchanges with every key word of any of `subjects`,
@@ -2317,6 +2354,28 @@ impl Days {
             .collect())
     }
 
+    /// `person`'s own nightly items that are no longer current, and their
+    /// kept things a newer row replaced (settle's `update` of a kept thing
+    /// leaves one, #9682), with every key word of any of `subjects` in
+    /// their text or in what the index holds with it (an episode's topic,
+    /// `nightly::write`) ([`Self::exchanges_forget`]): settle's `retire`
+    /// and `update`, a nightly correction's older version, and an item
+    /// whose newer one was erased at a cap (`nightly::give_way`).
+    fn retired_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
+        let mut statement = self.db.prepare(
+            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.person=?1 AND e.active=0 AND (e.rid IN (SELECT rid FROM nightly_items WHERE person=?1) OR (e.kind='kept' AND e.rid IN (SELECT older FROM replacements))) ORDER BY e.id",
+        )?;
+        Ok(statement
+            .query_map([person.as_str()], |r| {
+                Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(_, text)| crate::service_records::about_any(subjects, text))
+            .map(|(id, _)| id)
+            .collect())
+    }
+
     fn forget_here(&mut self, person: &Person, id: u64, selective: bool) -> Result<u64> {
         let tx = self.db.transaction()?;
         let Some((count, gone, unsent)) = forget_in(
@@ -2327,6 +2386,7 @@ impl Days {
             self.unsent_asked,
             &self.epoch,
             false,
+            None,
         )?
         else {
             return Ok(0);
@@ -4522,7 +4582,12 @@ type Forgotten = (u64, Vec<(String, u64)>, Option<(u64, u64)>);
 /// and the rows kept for the account's history (`asked`, under `epoch`).
 /// `None` for a record not there (never, or already gone in `tx`).
 /// `origins_kept`: [`keep_origins`] already ran in `tx` (one of
-/// [`Days::exchanges_forget`]'s turns).
+/// [`Days::exchanges_forget`]'s turns). `spare`: a forget about these
+/// subjects of an item no longer current ([`Days::exchanges_forget`]): a
+/// current row other than an exchange that has none of their words stays,
+/// whatever reached it; talk with the words went in the exchanges' own
+/// forget, taking what was made from it.
+#[allow(clippy::too_many_arguments)]
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -4531,6 +4596,7 @@ fn forget_in(
     asked: bool,
     epoch: &str,
     origins_kept: bool,
+    spare: Option<&[Vec<String>]>,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -4599,6 +4665,17 @@ fn forget_in(
     talk_from_doomed(tx)?;
     // Nightly pass B: what rests on anything going goes too.
     crate::nightly::with_doomed(tx)?;
+    if let Some(subjects) = spare {
+        let current: Vec<(i64, String)> = tx
+            .prepare("SELECT e.rid,e.heard||' '||e.said||' '||e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.rid IN (SELECT rid FROM doomed) AND e.active=1 AND e.kind!='exchange'")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (rid, text) in current {
+            if !crate::service_records::about_any(subjects, &text) {
+                tx.execute("DELETE FROM doomed WHERE rid=?1", [rid])?;
+            }
+        }
+    }
     said_again_with_doomed(tx)?;
     let gone = doomed_exchanges(tx)?;
     let unsent = crate::history_unsent::keep(tx, asked, epoch, &gone, None)?;
@@ -7857,7 +7934,7 @@ mod origin_walk {
             };
             let said_before = count(&a.db, "SELECT count(*) FROM said_again");
             let oracle = per_turn(&mut a, &person, &about).unwrap();
-            let walked = b.exchanges_forget(&person, &about).unwrap();
+            let walked = b.exchanges_forget(&person, &about).unwrap().0;
             assert_eq!(walked, oracle, "seed {seed}: removed");
             assert_eq!(b.take_forgot(), a.take_forgot(), "seed {seed}: told");
             assert_eq!(
@@ -8082,7 +8159,7 @@ mod origin_walk {
                 }
             }
             let started = std::time::Instant::now();
-            assert_eq!(store.exchanges_forget(&person, &about).unwrap(), 100);
+            assert_eq!(store.exchanges_forget(&person, &about).unwrap(), (100, 0));
             started.elapsed()
         };
         let first = round(&mut store, 100);

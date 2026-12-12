@@ -1972,7 +1972,7 @@ note is byte for byte as before. Rules and limits:
 
 ### Nightly settle
 
-#9682, off unless set, in no product unit until Reviewer-three's two post-merge P2s on #9772 are fixed. With the
+#9682, off unless set, on in the product's lamp-voice unit since #10078 fixed Reviewer-three's two post-merge P2s on #9772. With the
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
@@ -1992,8 +1992,27 @@ thing stays. A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A
-forget of what the new item rests on takes it and restores nothing. Off,
-the night runs as before.
+forget of what the new item rests on takes it and restores nothing. A
+profile line that updates a kept thing is a new line: it counts against the
+night's adds and the 60-line cap, and the kept text is not taken off the
+profile's bytes. A forget about a thing (`exchanges_forget`) also takes the
+person's nightly items no longer current that have its words (in the text,
+or an episode's topic): retired ones, and the older version settle's update
+or any nightly correction replaced, settle on or off, and a kept thing a
+newer row replaced (settle's update of a kept thing leaves one inactive). The voice's listing of
+current ones never shows them and a `history` search still finds them, even
+once their exchanges are gone. Each goes as the voice's forget of a current
+item by id does, selective (#3613, the first builder's #3504 condition):
+what carries its words goes, not every row it was shown, so an old fact
+never takes unrelated talk with it. Its link to the newer version goes
+first, and any current row's source link to it (a newer fact may cite the
+one it replaces), so nothing current rests on it: the current one ("Works
+at the bakery.") stays unless it has the words too. Inside the exchanges' 30 days, when the talk the newer one was
+made from has the words ("I left the library for the bakery"), that talk
+goes as a forget about takes any, and the newer one with it: what was made
+from forgotten talk goes (#3113). They are counted as `retired`, never in
+`removed` (the exchanges); the voice tells them as an older note, never as a
+line of conversation. Off, the night runs as before.
 
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 
