@@ -1587,7 +1587,22 @@ Their journal lines keep their old tags, which the experience kit counts.
   a line begun within 5 s (`NIGHT_NAME_CARRIES_FOR`) is said by the name.
   Why: on Finn the reply to the name at 2.5 s landed on the question said
   after a pause, 10 of B-9820's 102 known bad moments in 2.792 scene-hours
-  (3.58 an hour, #9784 c7537861290).
+  (3.58 an hour, #9784 c7537861290). By day a called name held with the
+  look also keeps the call's carry (`worker::CALL_CARRIES_FOR`, 15 s from
+  its wait's end to the line's start, set when the name is held; a stop,
+  by hand, head or spoken, ends it; never at night): a line in it that is
+  not joined to the name, begun inside the wait or after it, is let out as
+  the call's under `LAMP_SIMPLE_CALL`, as after a call answered (journal
+  `after a called name held with the look, within the call's carry: the
+  call's line, let out`; #10141). Why: Nova, 11 Dec, scene B: set only at
+  the wait's end, it missed the question begun 2.6 s into a 4.6 s wait, 4
+  of 20 answered against 11 without the look
+  (~/lamp-rows/seventh-9784/out-74ff-1211-130520-live, a VOID run with 2
+  complete pairs); Alex, 10 Dec: 5 of 40 against 26
+  (out-9adf-1210-172337-live/ab-report.txt). Tests:
+  `name_carries::looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined`,
+  `looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls`,
+  `looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry`.
 - **The called name's join** (was `LAMP_CALLED_NAME_JOINS`, #10108): under
   `LAMP_SIMPLE_CALL`, a line begun in the wait of a name the rule lets out
   as a call, and kept apart from it only for want of a sign
