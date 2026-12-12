@@ -609,7 +609,8 @@ fn a_made_skill_never_takes_the_place_of_one_put_on_another_way() {
     // camera for takes that yes away (#3504's piece C).
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
-    let camera = state.join(lamp_skills::CAMERA_FILE);
+    let camera = lamp_skills::consent::file(&state, lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     lamp_skills::keep_names(&camera, &["evening-dim".to_owned()].into()).unwrap();
     let replaced = install_made(
         &skills,

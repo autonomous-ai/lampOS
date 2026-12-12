@@ -107,8 +107,9 @@ fn skills(dir: &Path) -> PathBuf {
     copy(&skills_root().join("dance"), &skills.join("dance"));
     let state = skills.with_extension("state");
     fs::create_dir_all(&state).unwrap();
-    lamp_skills::keep_names(
-        &state.join(lamp_skills::CAMERA_FILE),
+    lamp_skills::consent::keep(
+        &state,
+        lamp_skills::CAMERA_FILE,
         &["desk-tutor".to_owned()].into(),
     )
     .unwrap();
@@ -440,9 +441,9 @@ fn a_package_signed_with_the_store_key_installs_and_is_listed() {
 fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&skills.with_extension("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     fs::remove_file(&camera).unwrap();
     let channel = key(1);
     let key_file = key_file(dir.path(), &channel);
@@ -504,9 +505,9 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
 fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&skills.with_extension("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     // Desk tutor pushed from the kit, as its install leaves it, and its yes kept.
     let dev = dir.path().join("skills-dev");
     let kit = tutor(&dev);
@@ -581,9 +582,9 @@ fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name(
 fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&skills.with_extension("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     // Desk tutor pushed from the kit, as its install leaves it, its yes kept.
     let dev = dir.path().join("skills-dev");
     let kit = tutor(&dev);
@@ -658,9 +659,9 @@ fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
 fn a_store_package_never_replaces_a_skill_of_the_owners_with_its_name() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&skills.with_extension("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     let channel = key(1);
     let key_file = key_file(dir.path(), &channel);
     let bytes = packed(dir.path(), Some(&channel));
@@ -716,9 +717,9 @@ fn a_store_package_never_replaces_a_skill_of_the_owners_with_its_name() {
 fn a_format_2_presence_package_installs_with_no_camera_yes() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&skills.with_extension("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     fs::remove_file(&camera).unwrap();
     let source = dir.path().join("src").join("presence");
     fs::create_dir_all(&source).unwrap();

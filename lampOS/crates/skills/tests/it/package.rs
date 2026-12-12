@@ -1491,7 +1491,8 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
     let state = dir.path().join("state");
     fs::create_dir_all(&skills).unwrap();
     fs::create_dir_all(&state).unwrap();
-    let camera = state.join(lamp_skills::CAMERA_FILE);
+    let camera = lamp_skills::consent::file(&state, lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     lamp_skills::keep_names(
         &camera,
         &["desk-tutor".to_owned(), "other".to_owned()].into(),
@@ -1555,7 +1556,8 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
             ok,
         )
     };
-    let camera = state.join(lamp_skills::CAMERA_FILE);
+    let camera = lamp_skills::consent::file(&state, lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     let (loaded, _) = lamp_skills::load_all(&skills);
     let mut running = lamp_skills::Engine::new(loaded, true);
     running.keep_off_in(&state).unwrap();
@@ -1648,7 +1650,8 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
         running.keep_off_in(&state).unwrap();
         running
     };
-    let kept = state.join(lamp_skills::SEEN_MORE_FILE);
+    let kept = lamp_skills::consent::file(&state, lamp_skills::SEEN_MORE_FILE);
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
     assert!(!started().hears_more("desk-tutor"), "no yes, none given");
 
     let (answer, ok) = ask("{\"seen_more\": \"desk-tutor\"}\n");
@@ -1664,7 +1667,7 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
         "desk-tutor\nnot-here-yet\n"
     );
     // The camera's yes is its own file, untouched.
-    assert!(!state.join(lamp_skills::CAMERA_FILE).exists());
+    assert!(!lamp_skills::consent::file(&state, lamp_skills::CAMERA_FILE).exists());
     // A program started again reads it.
     assert!(started().hears_more("desk-tutor"));
 

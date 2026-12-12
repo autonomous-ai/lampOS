@@ -54,6 +54,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      lamp-skills environment [--units DIR]\n       \
                      lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
+                     lamp-skills consent-move [--state-dir DIR]\n       \
                      lamp-skills list [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
@@ -219,7 +220,7 @@ fn main() -> ExitCode {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
-        Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
+        Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "consent-move")) => {
             return manage(command, &given[1..]);
         }
         _ => {}
@@ -514,7 +515,9 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         let flag = match word.as_str() {
             "--dir" if command != "pack" => &mut dir,
             "--out" if command == "pack" => &mut out,
-            "--state-dir" if matches!(command, "asked" | "remove" | "install") => &mut state,
+            "--state-dir" if matches!(command, "asked" | "remove" | "install" | "consent-move") => {
+                &mut state
+            }
             "--kit-dir" if command == "asked" => &mut kit_dir,
             "--kit-flag" if command == "asked" => {
                 let Some(value) = given.next() else {
@@ -570,6 +573,12 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     let done = match (command, named.as_slice()) {
         ("install", [from]) => package::install(&dir, Some(&state), Path::new(from)),
         ("remove", [name]) => package::remove(&dir, Some(&state), name),
+        // The owner's yeses kept before in the state folder (`lampos`'s), copied once into the folder only root
+        // writes beside it (`lamp_skills::consent`), as `lamp-skills.service` starts (its `ExecStartPre=+`, run
+        // as root). Each one already kept there is left as it is.
+        ("consent-move", []) => lamp_skills::consent::move_once(&state)
+            .map(|said| format!("the owner's yeses kept by root: {said}"))
+            .map_err(|error| format!("the owner's yeses not moved: {error}")),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
         // answer on the standard output, as systemd hands it a connection

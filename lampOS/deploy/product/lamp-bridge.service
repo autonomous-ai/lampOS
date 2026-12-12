@@ -52,6 +52,7 @@ InaccessiblePaths=-%S/lampos-eyes -/var/lib/lampos-body -/var/lib/lampos-cloud -
 InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-npu -/var/lib/lampos-output-caps -/var/lib/lampos-peek -/var/lib/lampos-phonon
 InaccessiblePaths=-/var/lib/lampos-policy -/var/lib/lampos-schedule -/var/lib/lampos-seen -/var/lib/lampos-services
 InaccessiblePaths=-/var/lib/lampos-setup -/var/lib/lampos-skills-state -/var/lib/lampos-tasks -/var/lib/lampos-update
+InaccessiblePaths=-/var/lib/lampos-skills-consent
 InaccessiblePaths=-/var/lib/lamp-selftest -/var/lib/lampos-apps-state -/var/lib/lampos-apps-staging -/var/lib/private
 InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/lampOS/voice -/var/lib/lampOS/consent -/var/lib/lampOS/light
 # The lamp's agents: their homes and their gateways' keys.

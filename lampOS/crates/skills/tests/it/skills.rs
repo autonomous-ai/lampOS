@@ -8785,8 +8785,12 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
     ))
     .unwrap();
     let skills = vec![resting, noticing, plain];
-    let state = tempfile::tempdir().unwrap();
-    let kept = state.path().join(lamp_skills::SEEN_MORE_FILE);
+    // The state folder one down, so the yeses' folder beside it is this test's own.
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let kept = lamp_skills::consent::file(&state, lamp_skills::SEEN_MORE_FILE);
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
     let keep = |names: &[&str]| {
         let names = names.iter().map(|name| (*name).to_owned()).collect();
         lamp_skills::keep_names(&kept, &names).unwrap();
@@ -8811,7 +8815,7 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
     // Another skill's yes only: nothing from it.
     keep(&["someone-else"]);
     let mut engine = Engine::new(skills.clone(), true);
-    engine.keep_off_in(state.path()).unwrap();
+    engine.keep_off_in(&state).unwrap();
     engine.observe("room/activity", 0, br#"{"sitting_s":60}"#, None);
     assert!(!engine.hears_more("rest-now"));
     assert_eq!(tired_now(&mut engine, 0), (false, false));
@@ -8848,7 +8852,7 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
     // Kept across a restart.
     keep(&["rest-now"]);
     let mut started = Engine::new(skills, true);
-    started.keep_off_in(state.path()).unwrap();
+    started.keep_off_in(&state).unwrap();
     assert!(started.hears_more("rest-now") && !started.hears_more("tired-glow"));
     assert_eq!(tired_now(&mut started, 1), (false, true));
 }
@@ -8857,11 +8861,14 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
 /// as the app's `skills.seen_more` keeps it (#6543), and read by `engine`:
 /// the folder, to be kept while the engine runs.
 pub(crate) fn seen_more_yes(engine: &mut Engine, names: &[&str]) -> tempfile::TempDir {
-    let state = tempfile::tempdir().unwrap();
+    // The state folder one down, so the yeses' folder beside it is this test's own, not a shared /tmp's.
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state");
+    fs::create_dir_all(&state).unwrap();
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    lamp_skills::keep_names(&state.path().join(lamp_skills::SEEN_MORE_FILE), &names).unwrap();
-    engine.keep_off_in(state.path()).unwrap();
-    state
+    lamp_skills::consent::keep(&state, lamp_skills::SEEN_MORE_FILE, &names).unwrap();
+    engine.keep_off_in(&state).unwrap();
+    root
 }
 
 /// A state folder in `root` with the owner's yes to `names`' camera kept,
@@ -8871,7 +8878,7 @@ fn camera_yes(root: &Path, names: &[&str]) -> PathBuf {
     let state = root.join("state");
     fs::create_dir_all(&state).unwrap();
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    lamp_skills::keep_names(&state.join(lamp_skills::CAMERA_FILE), &names).unwrap();
+    lamp_skills::consent::keep(&state, lamp_skills::CAMERA_FILE, &names).unwrap();
     state
 }
 
@@ -10353,11 +10360,9 @@ fn a_format_2_presence_skill_needs_no_camera_yes() {
     let toml = "format = 2\ntool = \"glow\"\n[[do]]\nlight = { colour = \"white\", for = \"1s\" }\n\
                 [permissions]\nlook = true\nlight = true\n";
     let program = ToolProgram::with("glow", toml, &[]);
-    let camera = program
-        ._dir
-        .path()
-        .join("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&program._dir.path().join("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     lamp_skills::keep_names(&camera, &Default::default()).unwrap();
     let skill = load(&program._dir.path().join("skills").join("glow")).unwrap();
     assert!(skill.permissions.look && !skill.permissions.sees_picture());
@@ -10373,11 +10378,9 @@ fn a_format_2_presence_skill_needs_no_camera_yes() {
 /// the owner's yes, looking with it, refused again once it is taken back.
 fn picture_waits_for_the_yes(toml: &str) {
     let program = ToolProgram::with("look", toml, &[]);
-    let camera = program
-        ._dir
-        .path()
-        .join("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera =
+        lamp_skills::consent::file(&program._dir.path().join("state"), lamp_skills::CAMERA_FILE);
+    std::fs::create_dir_all(camera.parent().unwrap()).unwrap();
     let desk = r#"{"level":0,"mood":"reading"}"#;
     let refused = |answer: serde_json::Value| {
         assert_eq!(answer["ok"], false, "{answer}");

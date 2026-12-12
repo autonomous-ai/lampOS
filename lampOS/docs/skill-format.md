@@ -385,9 +385,9 @@ for the first builder on #3504, 27 Oct, from Ten's proposal there):
   sees when the skill runs (a `look = true` step). It is its own grant.
   - The app and the Store show it apart, with a strong warning.
   - It is never given by default, and the owner can take it back.
-  - On the lamp, the owner's yes is kept by name in `lamp-skills`'
-    state folder (`/var/lib/lampos-skills-state/camera`, written by the
-    manage helper at the app's `skills.camera`; #3504's piece C,
+  - On the lamp, the owner's yes is kept by name in a folder only root
+    writes (`/var/lib/lampos-skills-consent/camera`,
+    written only by the manage helper at the app's `skills.camera`; #3504's piece C,
     [skills.md](skills.md), "The manage helper"). A skill that is not core
     gets the picture only while its name is there, read at each call, and
     the Store installs a package that asks `camera` only once it is.
