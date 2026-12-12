@@ -1463,9 +1463,13 @@ or I/O to Voice's audio path.
 
 One child, started by Voice's internal `schedule-consumer` entry, owns all Bus,
 Schedule socket and ledger work. It survives mute/unmute audio cycles. A fixed
-per-UID claim `/run/lock/lampos-schedule-consumer-<uid>.lock` is opened without
-following links, validated as private and locked without waiting. Provision
-permission to create that file for the service user. It is never unlinked. The
+per-UID claim `lampos-schedule-consumer-<uid>.lock` lives in Voice's own runtime
+folder (`$RUNTIME_DIRECTORY`, `/run/lampos-voice`: `RuntimeDirectory=lampos-voice`,
+root's, 0700), never the world-writable `/run/lock`, so no other user can take
+its name first or put a link there. The folder is checked to be the service's
+alone (a folder, its owner, no group or other write); the claim is opened
+without following links, validated as private and locked without waiting. It
+is never unlinked. The
 child transfers the same locked descriptor over an inherited private datagram
 socket; Voice retains it even after child failure. This excludes a second
 cooperating consumer with a different ledger on the same host and UID. Different

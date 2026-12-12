@@ -328,15 +328,47 @@ impl WorkerTransport {
     }
 }
 
+/// The voice's own runtime folder (`RuntimeDirectory=lampos-voice`, root's,
+/// 0700): systemd names it in `RUNTIME_DIRECTORY`. Only the service can write
+/// there, so no other user can take the claim's name first or put a link in
+/// its place, as in the world-writable `/run/lock`.
+#[cfg(target_os = "linux")]
+fn claim_root() -> PathBuf {
+    runtime_root(std::env::var_os("RUNTIME_DIRECTORY"))
+}
+/// The first folder `RUNTIME_DIRECTORY` names, when it is absolute; else the
+/// voice's (`/run/lampos-voice`).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn runtime_root(set: Option<std::ffi::OsString>) -> PathBuf {
+    set.and_then(|set| {
+        std::env::split_paths(&set)
+            .next()
+            .filter(|first| first.is_absolute())
+    })
+    .unwrap_or_else(|| PathBuf::from("/run/lampos-voice"))
+}
+#[cfg(not(target_os = "linux"))]
+fn claim_root() -> PathBuf {
+    PathBuf::from("/private/tmp")
+}
 fn claim_path() -> PathBuf {
-    #[cfg(target_os = "linux")]
-    let root = "/run/lock";
-    #[cfg(not(target_os = "linux"))]
-    let root = "/private/tmp";
-    Path::new(root).join(format!(
+    claim_root().join(format!(
         "lampos-schedule-consumer-{}.lock",
         geteuid().as_raw()
     ))
+}
+/// Whether `folder` is this process's alone: a folder (never a link), owned
+/// by its user, writable by no group or other. A claim in a folder another
+/// user can write could be taken first or swapped for a link.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn folder_is_ours(folder: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(folder)?;
+    if !meta.file_type().is_dir() || meta.uid() != geteuid().as_raw() || meta.mode() & 0o022 != 0 {
+        return Err(invalid(
+            "consumer claim's folder is not the service's alone",
+        ));
+    }
+    Ok(())
 }
 fn acquire_claim(path: &Path) -> io::Result<File> {
     if !path.is_absolute() || path.file_name().is_none() {
@@ -345,6 +377,10 @@ fn acquire_claim(path: &Path) -> io::Result<File> {
             "consumer claim needs an absolute file path",
         ));
     }
+    // The folder first (on Linux, where the claim is in the service's own
+    // runtime folder; macOS's /private/tmp is a development stand-in).
+    #[cfg(target_os = "linux")]
+    folder_is_ours(path.parent().unwrap_or(Path::new("/")))?;
     use rustix::fs::{Mode, OFlags, open};
     // NONBLOCK prevents a substituted FIFO from stalling before fstat rejects
     // it. Never unlink or replace an existing claim inode, including on exit.
@@ -704,6 +740,56 @@ mod tests {
         assert!(transport.receive::<Value>().is_err());
         assert!(!transport.claim_held());
         transport.exited = true;
+    }
+
+    /// Audit item: the claim is in the service's own runtime folder, never
+    /// the world-writable `/run/lock`.
+    #[test]
+    fn the_claim_is_in_the_services_own_runtime_folder() {
+        assert_eq!(runtime_root(None), PathBuf::from("/run/lampos-voice"));
+        assert_eq!(
+            runtime_root(Some("/run/lampos-voice:/run/other".into())),
+            PathBuf::from("/run/lampos-voice")
+        );
+        assert_eq!(
+            runtime_root(Some("relative".into())),
+            PathBuf::from("/run/lampos-voice")
+        );
+        #[cfg(target_os = "linux")]
+        assert!(claim_path().starts_with(claim_root()) && !claim_path().starts_with("/run/lock"));
+    }
+
+    /// A folder another user could write, or a link in the folder's place, is
+    /// refused before anything in it is opened.
+    #[test]
+    fn a_claim_folder_not_the_services_alone_is_refused() {
+        let scratch = Scratch::new();
+        assert!(folder_is_ours(&scratch.0).is_ok());
+        let link = scratch.0.with_extension("link");
+        std::os::unix::fs::symlink(&scratch.0, &link).unwrap();
+        assert!(folder_is_ours(&link).is_err());
+        fs::remove_file(&link).unwrap();
+        fs::set_permissions(&scratch.0, fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(folder_is_ours(&scratch.0).is_err());
+        fs::set_permissions(&scratch.0, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    /// A file placed first at the claim's name, or a link there, is refused
+    /// without being followed, taken or changed.
+    #[test]
+    fn a_pre_placed_file_or_link_at_the_claims_name_is_refused_unfollowed() {
+        let scratch = Scratch::new();
+        fs::write(scratch.claim(), "someone's").unwrap();
+        fs::set_permissions(scratch.claim(), fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(acquire_claim(&scratch.claim()).is_err());
+        assert_eq!(fs::read_to_string(scratch.claim()).unwrap(), "someone's");
+        fs::remove_file(scratch.claim()).unwrap();
+        let target = scratch.0.join("elsewhere");
+        std::os::unix::fs::symlink(&target, scratch.claim()).unwrap();
+        assert!(acquire_claim(&scratch.claim()).is_err());
+        assert!(!target.exists(), "nothing made through the link");
+        fs::remove_file(scratch.claim()).unwrap();
+        assert!(acquire_claim(&scratch.claim()).is_ok());
     }
 
     #[test]
