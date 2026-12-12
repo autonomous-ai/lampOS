@@ -7856,6 +7856,7 @@ pub(crate) fn answer_for(
             },
             _ => {
                 let today = local_day(now_unix_ms, zone);
+                let mut dated = false;
                 let found: Vec<Value> = answer
                     .get("entries")?
                     .as_array()?
@@ -7864,7 +7865,11 @@ pub(crate) fn answer_for(
                         let when = when_said(today, local_day(said_last(entry)?, zone));
                         let mut item = match entry.get("kind")?.as_str()? {
                             "kept" => json!({"when": when, "asked_to_remember": entry.get("text")?}),
-                            _ => json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?}),
+                            _ => {
+                                let item = json!({"when": when, "heard": told_dated(entry, "heard", zone)?, "you_said": told_dated(entry, "said", zone)?});
+                                dated |= item_dated(&item, entry);
+                                item
+                            }
                         };
                         if entry["theirs"] == true {
                             item["theirs"] = json!(true);
@@ -7875,7 +7880,9 @@ pub(crate) fn answer_for(
                 if found.is_empty() {
                     json!({"found": [], "note": "Nothing about that in what I remember."})
                 } else {
-                    json!({"found": found})
+                    let mut told = json!({"found": found});
+                    recall_dates_note(&mut told, dated);
+                    told
                 }
             }
         };
@@ -11913,10 +11920,89 @@ pub(crate) fn set_told_alias_for_test(on: bool) {
     TOLD_ALIAS_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with `LAMP_TOLD_DATES` ([`dates::told_on`]):
+/// the said-day notes' rule for a time in a told line
+/// ([`TOLD_SAID_DAY_TIME`], with [`TOLD_SAID_DAY_ENVIRONMENT`]) reads
+/// [`TOLD_DATED_DAY_TIME`] instead, and a recall answer that dated a time
+/// word carries [`TOLD_DATED_RECALL_NOTE`] ([`recall_dates_note`]): the
+/// day in brackets after a time word is the day it meant, counted from
+/// the day it was said, not to be counted again. With `LAMP_TOLD_DATES`, a
+/// told "yesterday" already reads "yesterday (Fri 4 Dec)", and the old
+/// rule had the model count it from the day it was said once more.
+///
+/// Night 11-12 Dec's ON arm (art te1211c): the 10 owner "when" asks the
+/// night's missclass put in RETRIEVED-NOT-TOLD
+/// (~/lamp-rows/memory-builder/score-v2/night1211-miss-on.json) had the
+/// ref line told: 9 in the turn's told lines, june-a43.p2 only through
+/// recall (its request 72). missclass gates derived_strict's told check
+/// on the word verdict, so the two disagree on every ask whose words
+/// failed. Each ref held a dated time word: linus-a43.p1 and june-a43.p2
+/// answered "Thursday the third" for "yesterday (Fri 4 Dec)" said on
+/// Saturday 5 December, wren-a43.p1 gave the day it was said, and
+/// beatrix-a43.p1 answered "Yesterday, on the seafront — Saturday the
+/// fifth." eamon-a42.p1 and oswin-a42.p1 were told a wrong bracket
+/// ("next W" 8 to 14 days on; `dates::next_weekday_ahead`), so this note
+/// can reach at most 8 of the 10: 7 on the told lines, june-a43.p2
+/// through recall. A bracket is only as right as `LAMP_TOLD_DATES`'s rule
+/// (#9959: week phrases), so the note says the day meant, a span as a
+/// span, and today or tomorrow as such ([`FACT_DAY_RULE`] stays). A note
+/// only: which lines are told, their text and order are unchanged. Off,
+/// or without `LAMP_TOLD_DATES`, every note and answer byte for byte as
+/// before. Read once.
+pub const TOLD_DATED_DAY_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_DATED_DAY";
+static TOLD_DATED_DAY_SWITCH: OnceLock<bool> = OnceLock::new();
+/// The said-day notes' rule for a time in a told line, as each of the
+/// three says it.
+const TOLD_SAID_DAY_TIME: &str =
+    "a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today.";
+/// [`TOLD_SAID_DAY_TIME`] with [`TOLD_DATED_DAY_ENVIRONMENT`] on.
+pub const TOLD_DATED_DAY_TIME: &str = "a time in it (yesterday, tomorrow, next Friday) may be followed in brackets by the day it meant, counted from the day it was said: that is the day meant, not the line's own time word, and it is not counted again (a span in brackets is that span; if it is today or tomorrow, say so); a time with no day after it counts from the day it was said, not today.";
+/// Beside a recall answer whose `heard` or `you_said` had a time word
+/// dated ([`recall_dates_note`]), with [`TOLD_DATED_DAY_ENVIRONMENT`] on.
+pub const TOLD_DATED_RECALL_NOTE: &str = "A day in brackets after a time word in heard or you_said (yesterday, tomorrow, next Friday) is the day it meant, counted from when it was said: that is the day meant, not the time word, and it is not counted again (a span in brackets is that span; if it is today or tomorrow, say so).";
+
+/// A recall answer `told` with [`TOLD_DATED_RECALL_NOTE`] as its `dates`
+/// when `dated` (a `heard` or `you_said` read back with a date put in),
+/// [`told_dated_day_on`] and `LAMP_TOLD_DATES` ([`dates::told_on`]); else
+/// as it is.
+fn recall_dates_note(told: &mut Value, dated: bool) {
+    if dated && told_dated_day_on() && dates::told_on() {
+        told["dates"] = json!(TOLD_DATED_RECALL_NOTE);
+    }
+}
+
+/// Whether recall's item for an exchange read `heard` or `you_said` back
+/// with a date put in ([`told_dated`]).
+fn item_dated(item: &Value, entry: &Value) -> bool {
+    item["heard"] != entry["heard"] || item["you_said"] != entry["said"]
+}
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_DATED_DAY_ENVIRONMENT`] for one test's own thread.
+    static TOLD_DATED_DAY_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_DATED_DAY_ENVIRONMENT`] is on in this process.
+pub fn told_dated_day_on() -> bool {
+    #[cfg(test)]
+    if TOLD_DATED_DAY_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_DATED_DAY_SWITCH
+        .get_or_init(|| std::env::var(TOLD_DATED_DAY_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_dated_day_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_dated_day_for_test(on: bool) {
+    TOLD_DATED_DAY_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The note said before the told lines: the told window's (`focus`: with
 /// [`LOOKUP_FOCUS_ENVIRONMENT`]) or the week's, with the said-day words
-/// when [`told_said_day_on`], and the later line holding when
-/// [`told_later_holds_on`].
+/// when [`told_said_day_on`] (their time rule [`TOLD_DATED_DAY_TIME`]
+/// when [`told_dated_day_on`] and told lines are dated), and the later
+/// line holding when [`told_later_holds_on`].
 fn told_lines_note(told_on: bool, focus: bool) -> String {
     let note = match (told_on, focus, told_said_day_on()) {
         (true, true, false) => HITS_TOLD_FOCUS_NOTE,
@@ -11926,8 +12012,13 @@ fn told_lines_note(told_on: bool, focus: bool) -> String {
         (false, _, false) => HITS_JOURNAL_NOTE,
         (false, _, true) => HITS_JOURNAL_SAID_DAY_NOTE,
     };
+    let note = if told_dated_day_on() && dates::told_on() {
+        note.replace(TOLD_SAID_DAY_TIME, TOLD_DATED_DAY_TIME)
+    } else {
+        note.to_owned()
+    };
     if !told_later_holds_on() {
-        return note.to_owned();
+        return note;
     }
     // Just before the closing words: [`TOLD_NOTE_END`], or the focus
     // notes' [`TOLD_FOCUS_NOTE_END`] (art 1208m: the product's turns have
@@ -20070,6 +20161,7 @@ fn days_answer(
     }
     let mut found = vec![];
     let mut sources = vec![];
+    let mut dated_words = false;
     for entry in entries {
         let id = entry
             .get("id")?
@@ -20117,7 +20209,9 @@ fn days_answer(
             "exchange" => {
                 entry.get("heard")?.as_str()?;
                 entry.get("said")?.as_str()?;
-                json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?})
+                let item = json!({"source_id":id,"when":when,"heard":told_dated(entry, "heard", zone)?,"you_said":told_dated(entry, "said", zone)?});
+                dated_words |= item_dated(&item, entry);
+                item
             }
             "observation" => {
                 let category = category?;
@@ -20165,6 +20259,7 @@ fn days_answer(
     if sources.is_empty() {
         told["note"] = json!("Nothing about that in what I remember.");
     }
+    recall_dates_note(&mut told, dated_words);
     Some((told, sources))
 }
 
@@ -36080,6 +36175,93 @@ mod tests {
                 )
             );
         }
+    }
+
+    /// `LAMP_MEMORY_TOLD_DATED_DAY` (night 11-12 Dec: "yesterday (Fri 4
+    /// Dec)" told, said on Saturday 5 December, answered "Thursday the
+    /// third"): off, or on without `LAMP_TOLD_DATES`, all six told lines'
+    /// notes byte for byte as before; on with it, each of the three
+    /// said-day notes has its time rule say the bracketed day is the day
+    /// meant, the rest of it unchanged, and the three notes without the
+    /// said day are as before.
+    #[test]
+    fn the_said_day_notes_take_a_bracketed_day_as_meant_only_with_the_switch_and_told_dates() {
+        let notes = || {
+            let mut notes = vec![];
+            for said_day in [false, true] {
+                set_told_said_day_for_test(said_day);
+                for (told_on, focus) in [(true, false), (false, false), (true, true)] {
+                    notes.push(told_lines_note(told_on, focus));
+                }
+            }
+            set_told_said_day_for_test(false);
+            notes
+        };
+        let before = notes();
+        dates::set_told_for_test(true);
+        let dates_only = notes();
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(true);
+        let switch_only = notes();
+        dates::set_told_for_test(true);
+        let on = notes();
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(false);
+        assert_eq!(dates_only, before);
+        assert_eq!(switch_only, before);
+        let said_day: Vec<_> = before
+            .iter()
+            .filter(|note| note.contains(TOLD_SAID_DAY_TIME))
+            .collect();
+        assert_eq!(said_day.len(), 3, "{before:?}");
+        for (before, on) in before.iter().zip(&on) {
+            if before.contains(TOLD_SAID_DAY_TIME) {
+                assert_eq!(*on, before.replace(TOLD_SAID_DAY_TIME, TOLD_DATED_DAY_TIME));
+                assert!(
+                    on.contains("followed in brackets by the day it meant"),
+                    "{on}"
+                );
+                assert!(!on.contains(TOLD_SAID_DAY_TIME), "{on}");
+            } else {
+                assert_eq!(on, before);
+            }
+        }
+    }
+
+    /// `LAMP_MEMORY_TOLD_DATED_DAY` on recall (june-a43.p2, night 11-12
+    /// Dec: its ref came only through recall): an answer whose `heard` or
+    /// `you_said` had a time word dated carries the dates note, on both
+    /// recall paths (`answer_for`, `days_answer`), only with the switch and
+    /// `LAMP_TOLD_DATES` both on; an answer with nothing dated never does.
+    #[test]
+    fn a_recall_answer_says_a_dated_day_is_meant_only_with_both_switches() {
+        let zone = Some(&LocalTime::Offset(7 * 60));
+        let day = crate::local_time::day_of("2026-12-05").unwrap() as u64;
+        let at = (day * 86_400 + 3 * 3_600) * 1_000;
+        let now = at + 6 * 86_400 * 1_000;
+        let answer = |heard: &str| json!({"ok": true, "entries": [{"id": 7, "kind": "exchange", "heard": heard, "said": "Nice.", "at_unix_ms": at}]});
+        let notes = |heard: &str| {
+            let old = answer_for("recall", &answer(heard), now, zone, Some("p-1")).unwrap();
+            let days = days_answer(&answer(heard), now, zone, None).unwrap().0;
+            [old["dates"].clone(), days["dates"].clone()]
+        };
+        let dated = "I bumped into Tess at the market yesterday.";
+        for (told_dates, switch) in [(false, false), (true, false), (false, true), (true, true)] {
+            dates::set_told_for_test(told_dates);
+            set_told_dated_day_for_test(switch);
+            let want = if told_dates && switch {
+                json!(TOLD_DATED_RECALL_NOTE)
+            } else {
+                Value::Null
+            };
+            assert_eq!(notes(dated), [want.clone(), want], "{told_dates} {switch}");
+            assert_eq!(
+                notes("I bumped into Tess at the market."),
+                [Value::Null, Value::Null]
+            );
+        }
+        dates::set_told_for_test(false);
+        set_told_dated_day_for_test(false);
     }
 
     /// #9390: with `LAMP_MEMORY_HITS_JOURNAL`, the kept things come first

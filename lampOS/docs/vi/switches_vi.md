@@ -561,6 +561,43 @@ về cùng việc, và mô hình trả lời theo dòng kia.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
+## Ngày trong ngoặc là ngày được nói tới (#9674, `LAMP_MEMORY_TOLD_DATED_DAY`)
+
+Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`lamp-voice.service`), nhưng
+chỉ có tác dụng khi `LAMP_TOLD_DATES` bật; bộ điều phối chỉ chuyển nó cho worker
+của tuyến thoại thứ hai. Với `LAMP_MEMORY_TOLD_SAID_DAY` (cùng
+`LAMP_MEMORY_HITS_TOLD` hoặc `LAMP_MEMORY_HITS_JOURNAL`), ba ghi chú "ngày đã nói"
+đứng trước các dòng đã kể thay quy tắc "mốc thời gian trong dòng tính từ ngày
+nói" bằng `remember::TOLD_DATED_DAY_TIME`: sau mốc thời gian có thể có ngày nó
+chỉ tới trong ngoặc (`LAMP_TOLD_DATES` đặt vào: "yesterday (Fri 4 Dec)"), đã tính
+từ ngày nói; đó là ngày được nói tới, không phải từ chỉ thời gian của dòng, và
+không tính lùi thêm lần nữa; khoảng ngày trong ngoặc là khoảng đó; nếu là hôm
+nay hay ngày mai thì nói vậy (`FACT_DAY_RULE` giữ nguyên); mốc không có ngày
+trong ngoặc vẫn tính từ ngày nói. Câu trả lời của `recall` (`answer_for`,
+`days_answer`) có `heard` hoặc `you_said` được ghi ngày thì kèm `dates`:
+`remember::TOLD_DATED_RECALL_NOTE`, cùng quy tắc. Chỉ là ghi chú: dòng nào được
+kể, chữ, thứ tự và giới hạn không đổi. Ngày trong ngoặc chỉ đúng như cách
+`LAMP_TOLD_DATES` đọc; các chỗ đã biết là sai: cụm tuần vẫn theo #9377 (#9959:
+"a week tomorrow" thành ngày mai, sớm 7 ngày; "a fortnight on Friday" thành thứ
+Sáu sắp tới; "two weeks today" thành hôm nay), và "next <thứ>" nói vào đúng thứ
+đó hoặc sau đó trong tuần thành 8 đến 14 ngày sau, trừ khi bật
+`LAMP_NEXT_WEEKDAY_NEXT_WEEK`. Tắt, hoặc thiếu `LAMP_TOLD_DATES`, mọi ghi chú và
+câu trả lời recall giống hệt trước.
+
+Số liệu (đêm 11-12/12, nhánh ON, art te1211c): 10 câu hỏi "khi nào" của chủ mà
+missclass xếp RETRIEVED-NOT-TOLD
+(~/lamp-rows/memory-builder/score-v2/night1211-miss-on.json; missclass chỉ xét
+"đã kể" khi lời trả lời đúng chữ, nên lệch với derived_strict ở các câu sai
+chữ) đều đã được kể dòng tham chiếu: 9 câu trong các dòng đã kể của lượt,
+june-a43.p2 chỉ qua `recall` (request 72). linus-a43.p1 và june-a43.p2 trả lời
+"Thursday the third" cho "yesterday (Fri 4 Dec)" nói hôm thứ Bảy 5/12,
+wren-a43.p1 trả lời ngày nói, beatrix-a43.p1 trả lời "Yesterday, on the seafront
+— Saturday the fifth." eamon-a42.p1 và oswin-a42.p1 có ngày trong ngoặc sai
+("next <thứ>"), nên ghi chú này với tới nhiều nhất 8 trên 10 (7 qua dòng đã kể,
+1 qua recall).
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
+
 ## Chỉ quay khi giọng mở dòng (#9784, `LAMP_BODY_CALL_NEEDS_LINE`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; lamp-body đọc khi chạy với
