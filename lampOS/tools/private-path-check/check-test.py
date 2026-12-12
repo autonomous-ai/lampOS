@@ -40,14 +40,31 @@ class Check(unittest.TestCase):
         why = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base)
         self.assertTrue(any("new entry" in line for line in why))
 
-    def test_a_new_keep_or_own_entry_needs_the_pms_ruling(self):
+    def test_a_new_keep_or_own_entry_needs_a_listed_ruling_for_that_path(self):
         base = listed((SOCK, "move", "body"))
-        ruled = listed((SOCK, "move", "body"), (FILE, "keep", "the file a message points to (ruled c7643304063)"))
-        self.assertEqual(C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, ruled, base), [])
-        for kind, why in (("keep", "no ruling"), ("move", "ruled c7643304063"), ("own", "ruled c12")):
+        ruled = C.rulings("# comment\nc7643304063\t" + FILE + "\tkeep\tkept until the ring\n")
+        head = listed((SOCK, "move", "body"), (FILE, "keep", "the file a message points to (ruled c7643304063)"))
+        self.assertEqual(C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base, ruled), [])
+        cases = (
+            ("keep", "the file (ruled c7643304063)", set()),                       # cited, but not on the list
+            ("own", "the file (ruled c7643304063)", ruled),                         # listed for keep, not own
+            ("keep", "no ruling cited", ruled),                                     # listed, but not cited
+            ("keep", "the file (ruled c1234567)", ruled),                           # another comment
+            ("move", "the file (ruled c7643304063)", ruled),                        # never a new move
+        )
+        for kind, why, rules in cases:
             head = listed((SOCK, "move", "body"), (FILE, kind, why))
-            found = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base)
-            self.assertTrue(any("new entry" in line for line in found), (kind, why))
+            found = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base, rules)
+            self.assertTrue(any("new entry" in line for line in found), (kind, why, rules))
+        other = C.rulings("c7643304063\t/run/lampos-other/x\tkeep\tanother path\n")
+        head = listed((SOCK, "move", "body"), (FILE, "keep", "the file (ruled c7643304063)"))
+        self.assertTrue(any("new entry" in line for line in C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base, other)))
+
+    def test_a_bad_ruling_line_is_an_error(self):
+        for line in ("7643304063\t/run/lampos-x\tkeep\tno c", "c7643304063\t/run/lampos-x\tmove\tnot keep or own",
+                     "c7643304063\t/run/lampos-x\tkeep"):
+            with self.assertRaises(ValueError):
+                C.rulings(line + "\n")
 
     def test_an_entry_may_become_moved_and_nothing_else(self):
         base = listed((SOCK, "move", "body"))

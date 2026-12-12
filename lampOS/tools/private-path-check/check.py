@@ -16,8 +16,8 @@ It fails when the code names a path the list doesn't have, when a moved one is n
 (move, keep, own) is no longer named: mark it moved, or take it off if it was own. With --base REF (the pull
 request's base) it also fails when the list gained an entry the base's list didn't have, or an entry changed kind
 other than to moved: the list may only shrink. One exception, for the PM alone: a new keep or own entry whose why
-cites the PM's ruling as `ruled c<comment id>` (a kept file moved to another place, as the PM's keep list ruled for
-camera.jpg). It prints the goal's number: moved / (move + moved), with keep beside.
+cites the PM's ruling as `ruled c<comment id>`, where rulings.tsv beside this script lists that comment for that
+path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
 """
 import argparse
@@ -29,9 +29,23 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 LIST = HERE / "paths.tsv"
 LIST_IN_REPO = "lampOS/tools/private-path-check/paths.tsv"
+RULINGS = HERE / "rulings.tsv"
 PATH = re.compile(r"/run/lampos[a-z0-9._/-]*")
 KINDS = ("move", "moved", "keep", "own")
-RULED = re.compile(r"\bruled c[0-9]{6,}\b")
+RULED = re.compile(r"\bruled (c[0-9]{6,})\b")
+
+
+def rulings(text):
+    """rulings.tsv's rows as {(comment, path, kind)}; a bad line raises ValueError."""
+    found = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 4 or not re.fullmatch(r"c[0-9]{6,}", fields[0]) or fields[2] not in ("keep", "own"):
+            raise ValueError(f"rulings.tsv line {number}: want comment<TAB>path<TAB>keep|own<TAB>what: {line!r}")
+        found.add((fields[0], fields[1], fields[2]))
+    return found
 SCANNED = (".rs", ".service", ".socket", ".path", ".timer", ".conf", ".toml", ".sh", ".py", ".json")
 
 
@@ -73,7 +87,7 @@ def parse(text):
     return entries
 
 
-def problems(found, entries, base=None):
+def problems(found, entries, base=None, ruled=frozenset()):
     """What fails: the code against the list, and, with the base's list, the list against the base's."""
     why = []
     for path in sorted(found):
@@ -90,7 +104,8 @@ def problems(found, entries, base=None):
         for path, (kind, _) in sorted(entries.items()):
             if path not in base:
                 # Only a keep or own entry the PM ruled on, by its comment: never a new path between programs.
-                if kind in ("keep", "own") and RULED.search(entries[path][1]):
+                cited = RULED.search(entries[path][1])
+                if kind in ("keep", "own") and cited and (cited.group(1), path, kind) in ruled:
                     continue
                 why.append(f"{path}: a new entry ({kind}); the list may only shrink")
             elif kind != base[path][0] and kind != "moved":
@@ -118,7 +133,8 @@ def main():
             shown = subprocess.run(["git", "-C", args.repo, "show", f"{args.base}:{LIST_IN_REPO}"],
                                    capture_output=True, text=True)
             base = parse(shown.stdout) if shown.returncode == 0 else None   # no list at the base yet: nothing to shrink
-        why = problems(named(args.repo), entries, base)
+        ruled = rulings(RULINGS.read_text(encoding="utf-8")) if RULINGS.exists() else set()
+        why = problems(named(args.repo), entries, base, ruled)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"private-path-check: {error}", file=sys.stderr)
         return 2
