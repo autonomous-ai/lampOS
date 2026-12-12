@@ -689,7 +689,7 @@ before the quality-50-first order). That is six and a half times 1280 by
 320 by 240 a look takes 64 to 81 ms on lamp-52e6, so expect several hundred
 ms a look on the lamp, fewer looks a second while a face is followed, and
 more heat. Still to be measured on lamp-52e6: the rate the camera gives at
-3264x2448 (the eyes ask for 10 a second), a look's ms and the eyes'
+3264x2448 (the eyes ask for 25 a second, their one rate since #10152), a look's ms and the eyes'
 processor time at 1280x960 and 3264x2448, and how long the still takes. A
 still that takes longer than the voice service's `STILL_WAIT` (2.6 s from
 the ask, with up to 2 s of it settling) goes unsent. If the large size is
@@ -3135,7 +3135,7 @@ off nothing is declared, written or said. Code:
 
 - **The file.** While the camera is open, its newest frame, as the camera
   made it (MJPEG, never decoded or encoded for this), replaces
-  `/run/lampos-eyes/camera.jpg` at most every 66 ms: written beside it
+  `/run/lampos-eyes/camera.jpg` with every frame the camera makes: written beside it
   (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
   or the one before, never part of one. Mode 0640, set whatever the umask:
   the eyes' user and the `lampos` group may read it, nobody else. It is the
@@ -3152,10 +3152,14 @@ off nothing is declared, written or said. Code:
   the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
   captured it: the driver's monotonic timestamp taken onto the wall clock,
   in seconds since 1970). Each message is good for 2 s, as the faces' are.
-  At most about fifteen a second (66 ms apart, since 11 Dec, #10152: for
-  the app's live view and Mirror), bounded by the camera's own rate: every
-  frame at the product's ten a second, fifteen of twenty-five while
-  Light-ASD or a frames reader keeps the camera fast. Each is the camera's
+  Every frame the camera makes, at its one rate of 25 a second (#10152:
+  for the app's live view and Mirror, and so a reader gets every frame the
+  eyes read). The camera opens at 25 whoever reads it: the eyes, Light-ASD,
+  a frames reader and this topic alike. Until 12 Dec it ran at 10 unless
+  Light-ASD or a frames reader asked for 25, and the topic was gated at
+  66 ms, which gave it 12.5 a second at 25. Only a frame captured no later
+  than the last one said is refused, so a capture stamp's jitter never
+  costs a frame. Each is the camera's
   own frame at its own size (1280 by 960 in the product), not a smaller
   copy. One comes well within the declared 500 ms unless a look between
   two reads runs long (the frames are read on the look's thread). The
@@ -4791,7 +4795,7 @@ with the known face's id the eyes keep beside the known file
   read is at the NPU, a timestamp's jitter that keeps each frame in its slot,
   and crops and MFCCs gone 2 s after they were taken); not run on a lamp.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
-  350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
+  350 ms on the 10 fps camera (`main.rs`; 25 fps since #10152), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
   window, under the 5 the score needs, so in practice `unknown` (below).
 - **How fast it answers** (looks every 250 to 350 ms): `yes` on the first

@@ -182,22 +182,22 @@ fn opened_at(full_look: Option<(u32, u32)>, failures: u32) -> (u32, u32) {
 }
 
 /// Whether a frames reader that came or went needs the camera reopened: the
-/// camera as opened (its size, whether for a reader, whether at 25 fps with
-/// the fast buffers), the reader's size if one is connected, the eyes' own
-/// size, and whether Light-ASD keeps the camera at 25 fps. A reader is served
-/// in the mode the camera already runs if it is the one asked for, and the
-/// eyes keep a reader's mode once it goes if it is their own: a reopen blinds
-/// them for about a second and clears Light-ASD's read (#9157).
+/// camera as opened (its size, and whether for a reader), the reader's size
+/// if one is connected, and the eyes' own size. The camera runs at one rate,
+/// [`lamp_eyes::tap::FAST_FPS`], whoever reads it (#10152), so only a size
+/// reopens it: a reader is served in the mode the camera already runs if it
+/// is the size asked for, and the eyes keep a reader's mode once it goes if
+/// it is their own: a reopen blinds them for about a second and clears
+/// Light-ASD's read (#9157).
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn reopen_for_reader(
-    opened_as: Option<((u32, u32), bool, bool)>,
+    opened_as: Option<((u32, u32), bool)>,
     reader: Option<(u32, u32)>,
     own: (u32, u32),
-    asd: bool,
 ) -> bool {
     match (opened_as, reader) {
-        (Some((size, _, fast)), Some(want)) => size != want || !fast,
-        (Some((size, true, fast)), None) => size != own || fast != asd,
+        (Some((size, _)), Some(want)) => size != want,
+        (Some((size, true)), None) => size != own,
         _ => false,
     }
 }
@@ -1873,9 +1873,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         ),
         None => None,
     };
-    // The camera's size as opened, whether for a frames reader, and whether
-    // at 25 fps with the fast buffers (a reader's or Light-ASD's).
-    let mut opened_as: Option<((u32, u32), bool, bool)> = None;
+    // The camera's size as opened, and whether for a frames reader. It is
+    // always opened at its one rate, 25 fps with the fast buffers (#10152).
+    let mut opened_as: Option<((u32, u32), bool)> = None;
     // The camera's private frame link for lamp-seen (`--frame-link`, #6543):
     // checked here, bound only while the camera is permitted.
     // Its boots come from a private file, never argv; no file, no link.
@@ -3137,25 +3137,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     source,
                     width,
                     height,
+                    // One rate whoever reads it (#10152, c7630024261 point
+                    // 2): camera/image says every frame, Light-ASD crops
+                    // every frame of a line heard, and a frames reader gets
+                    // every frame, all at 25 a second. It was 10 unless a
+                    // reader or Light-ASD asked for 25, which capped the
+                    // topic at 10 in the product.
                     interval: Some(
-                        FrameInterval::new(
-                            1,
-                            // A frames reader, or Light-ASD's read, which
-                            // crops every frame of a line heard.
-                            if fast.is_some() || asd.is_some() {
-                                lamp_eyes::tap::FAST_FPS
-                            } else {
-                                10
-                            },
-                        )
-                        .map_err(|error| format!("{error:?}"))?,
+                        FrameInterval::new(1, lamp_eyes::tap::FAST_FPS)
+                            .map_err(|error| format!("{error:?}"))?,
                     ),
                     max_frame_bytes: MAX_FRAME_BYTES,
-                    buffers: if fast.is_some() || asd.is_some() {
-                        lamp_eyes::tap::FAST_BUFFERS
-                    } else {
-                        2
-                    },
+                    buffers: lamp_eyes::tap::FAST_BUFFERS,
                 },
                 CaptureId {
                     worker,
@@ -3198,11 +3191,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     if let Some(full) = arguments.full_look {
                         upgrade.opened((mode.width, mode.height) == full, lamp_ipc::monotonic_us());
                     }
-                    opened_as = Some((
-                        (width, height),
-                        fast.is_some(),
-                        fast.is_some() || asd.is_some(),
-                    ));
+                    opened_as = Some(((width, height), fast.is_some()));
                     opened_mode = (mode.width, mode.height);
                     port = Some(opening);
                     camera = lamp_eyes::bus_out::Camera::Open;
@@ -3304,7 +3293,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // gave the topic about 6.9 a second with a turn's
                         // newest alone (lamp-dbda, 11 Dec, #10152). As the
                         // camera made it, never decoded or encoded for this,
-                        // at most every camera_image::EVERY, and only under
+                        // every frame at the camera's one rate, only under
                         // the hold it was read under, checked again before
                         // its write, its rename and its message (#9426).
                         if let Some(hold) = image_hold
@@ -3509,23 +3498,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             continue;
         }
         // A reader of the frames come or gone: the camera reopened at the
-        // reader's size and 25 fps, or at its own again.
+        // reader's size, or at its own again (25 fps either way).
         if let Some(tap) = tap.as_mut()
             && let Some(said) = tap.accept()
         {
             eprintln!("lamp-eyes: {said}");
         }
         let fast_wanted = tap.as_ref().and_then(lamp_eyes::tap::Tap::size);
-        // Reopened only for a mode the camera isn't in: a reader asking the
-        // size and 25 fps it already runs at (Light-ASD's own, at the
-        // product's size) leaves it as it is, and so does that reader going
-        // when its mode is the eyes' own: a reopen blinds the eyes for about a
-        // second, clears Light-ASD's read and loses a full look under way.
+        // Reopened only for a size the camera isn't at (it runs at one rate,
+        // 25 fps): a reader asking the size it already runs at leaves it as
+        // it is, and so does that reader going when its size is the eyes'
+        // own: a reopen blinds the eyes for about a second, clears
+        // Light-ASD's read and loses a full look under way.
         if reopen_for_reader(
             opened_as,
             fast_wanted,
             opened_at(arguments.full_look, failures),
-            asd.is_some(),
         ) && let Some(mut open) = port.take()
         {
             eprintln!(
@@ -4702,22 +4690,19 @@ mod tests {
         use super::reopen_for_reader as reopen;
         const FULL: (u32, u32) = (1_280, 960);
         const SMALL: (u32, u32) = (640, 480);
-        // Light-ASD on, the camera at the product's size and 25 fps: a reader
-        // at that size comes and goes with no reopen.
-        assert!(!reopen(Some((FULL, false, true)), Some(FULL), FULL, true));
-        assert!(!reopen(Some((FULL, true, true)), None, FULL, true));
-        // Another size, or the eyes' own 10 fps: reopened for the reader.
-        assert!(reopen(Some((FULL, false, true)), Some(SMALL), FULL, true));
-        assert!(reopen(Some((FULL, false, false)), Some(FULL), FULL, false));
-        // The reader gone: back to the eyes' own size or rate when it differs.
-        assert!(reopen(Some((SMALL, true, true)), None, FULL, true));
-        assert!(reopen(Some((FULL, true, true)), None, FULL, false));
+        // The camera at the product's size (always 25 fps): a reader at
+        // that size comes and goes with no reopen.
+        assert!(!reopen(Some((FULL, false)), Some(FULL), FULL));
+        assert!(!reopen(Some((FULL, true)), None, FULL));
+        // Another size: reopened for the reader.
+        assert!(reopen(Some((FULL, false)), Some(SMALL), FULL));
+        // The reader gone: back to the eyes' own size when it differs.
+        assert!(reopen(Some((SMALL, true)), None, FULL));
         // No reader ever: never reopened here, also at the working size for
         // want of the full one (the full size's own retry does that).
-        assert!(!reopen(Some((SMALL, false, false)), None, FULL, false));
-        assert!(!reopen(Some((SMALL, false, true)), None, FULL, true));
+        assert!(!reopen(Some((SMALL, false)), None, FULL));
         // A closed camera: nothing to reopen.
-        assert!(!reopen(None, Some(FULL), FULL, true));
+        assert!(!reopen(None, Some(FULL), FULL));
     }
 
     use super::*;
