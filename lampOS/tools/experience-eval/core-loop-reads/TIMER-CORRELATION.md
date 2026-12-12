@@ -9,8 +9,17 @@ creation receipt as incomplete. This note changes no experiment or runner pin.
 Scene D in `kit-9199/run.py` creates a relative timer as a fixture before
 playing its room-talk lines. That setup calls Actions `set_timer`; the
 measured scene then observes the reminder during talk. The fixture is not
-created by a spoken request. Whether the scene must also cover the Actions
-setup path is a measurement-scope decision for the PM before a new kit seal.
+created by a spoken request. The PM approved direct guarded Schedule setup
+in [#9697 comment 7659692379](https://github.com/autonomous-ai/lampOS/issues/9697#issuecomment-7659692379):
+scene D measures the timer during room talk and the answers afterwards;
+Actions setup coverage belongs to the spoken-request scenes. A new kit seal
+is required, and old and new scene-D rows must not be pooled.
+
+Before sealing, compare the resulting item with the spoken path, field by
+field, including ownership, room scope, label, kind and delivery. Any
+difference affecting what fires or whom it is for must be reported before
+the seal. Host source evidence is recorded below; the exact installed source
+still needs that comparison when selected.
 
 Source checked: kit `2247daa6d7` and product `be66b6f4e9`.
 
@@ -84,6 +93,23 @@ version-compatibility tests and product release. It is larger than this
 fixture-only path and remains a proposal here.
 
 ## Required controls and evidence
+
+The source comparison at `24200da98c` on `core-loop/timer-fixture-parity`
+adds four host tests in `crates/actions/tests/it/schedule_fixture.rs`, based
+on product source `518dda3de5`. Real Actions and Schedule services use private
+SQLite stores and an injected clock. The direct room fixture and both the
+existing kit caller and a spoken-call envelope without a known setter have
+identical stored items and public views apart from their request keys. The
+published due notice and acknowledgement behavior match. Known-person
+timers retain their setter and are outside this room-fixture equivalence.
+The comparison table is in `docs/actions.md` on that branch.
+
+The same tests establish committed-key readback after loss of the creation
+reply and replacement of `last_receipt`, paged lookup, and the equal/advanced
+revision boundary. All 183 Actions tests pass (two existing ignored), as do
+formatting and strict Mac/Linux ARM64 Clippy. Linux C dependencies were
+cross-compiled with Zig; tests executed only on the Mac. This is evidence
+for the worker's design, not an implementation of its recovery algorithm.
 
 Test with the real Schedule engine/store and an isolated fake manager:
 normal create; reply loss after commit; creator exit before send and after
