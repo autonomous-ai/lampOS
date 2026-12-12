@@ -2284,7 +2284,8 @@ fn the_product_forgets_what_was_just_kept() {
 
 /// A forget asked drops what the conversation said before it in the product
 /// (#10166): on lamp-9adf, 11 Dec, two forgets that never reached the memory
-/// left a code said a minute before in the thread, and it was told back.
+/// left a code said a minute before in the thread, and it was likely told back
+/// from it (not proven: the lamp's journal no longer has the run).
 #[test]
 fn the_product_forget_drops_the_talk() {
     let voice = install::PRODUCT

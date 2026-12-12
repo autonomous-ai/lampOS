@@ -2594,6 +2594,9 @@ fn run_call_with_scope(
                             eprintln!(
                                 "lamp-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
                             );
+                            // Past the round's checks, so asked for: its
+                            // talk goes at the round's end (#10166).
+                            crate::second_provider::refused_forget_waits(&model.name);
                             return (
                                 serde_json::json!({
                                     "forgotten": false,

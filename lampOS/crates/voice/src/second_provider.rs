@@ -1533,6 +1533,35 @@ pub static REFUSED_FORGET_TALK_DROPS: AtomicU64 = AtomicU64::new(0);
 /// notes go (`thread::Thread::forget_talk`, never the waiting service write),
 /// so what was said before it is never told to a later turn. `why`: the
 /// refusal, for the journal.
+/// Whether a refused `forget` or `forget_everything` drops the talk: one
+/// they `asked` for (their words on this line, or their own turn just
+/// before), with [`FORGET_DROPS_TALK_ENVIRONMENT`].
+pub(crate) fn refused_forget_drops(name: &str, asked: bool) -> bool {
+    matches!(
+        name,
+        crate::remember::FORGET | crate::remember::FORGET_EVERYTHING
+    ) && asked
+        && forget_drops_talk()
+}
+
+/// A forget refused past the round's own checks (the late look in
+/// `tools`, a held forget's run, the never-kept note): it ran only because
+/// it was asked for, or their yes ran it. The drop waits for the round's
+/// calls to be answered, or the turn's end, never mid-call.
+static REFUSED_FORGET_WAITS: AtomicBool = AtomicBool::new(false);
+
+/// [`REFUSED_FORGET_WAITS`] set for `name`'s refusal, with the switch.
+pub(crate) fn refused_forget_waits(name: &str) {
+    if refused_forget_drops(name, true) {
+        REFUSED_FORGET_WAITS.store(true, Ordering::Release);
+    }
+}
+
+/// A waiting refusal taken: whether one waited.
+pub(crate) fn take_refused_forget_wait() -> bool {
+    REFUSED_FORGET_WAITS.swap(false, Ordering::AcqRel)
+}
+
 pub(crate) fn drop_refused_forget_talk(why: &str) {
     crate::thread::THREAD
         .lock()
@@ -23263,6 +23292,8 @@ async fn run_tool_in_context(
             "lamp-voice second: request {request}: {} not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)",
             call.name
         );
+        // A held forget their yes ran, refused here: its talk goes (#10166).
+        refused_forget_waits(&call.name);
         return serde_json::json!({ "error": ONE_FACE_FORGET });
     }
     // A send runs to its answer even if a newer line cuts the turn, its
@@ -28988,11 +29019,8 @@ async fn answer(
                         "lamp-voice second: request {request} chat round {round}: {} not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)",
                         call.name
                     );
-                    refused_forget_drops_talk |= matches!(
-                        call.name.as_str(),
-                        crate::remember::FORGET | crate::remember::FORGET_EVERYTHING
-                    ) && forget_may_run
-                        && forget_drops_talk();
+                    refused_forget_drops_talk |=
+                        refused_forget_drops(&call.name, forget_may_run || asked_just_before);
                     messages.push(Message::tool(
                         call.id.clone(),
                         serde_json::json!({ "error": ONE_FACE_FORGET }).to_string(),
@@ -29922,6 +29950,12 @@ async fn answer(
                     dispatched.store(true, Ordering::Relaxed);
                 }
             }
+            // A refused forget they asked for: what was said before it is
+            // never told to a later turn (#10166). The reply this turn still
+            // gives is recorded after, so the thread keeps it.
+            if take_refused_forget_wait() || refused_forget_drops_talk {
+                drop_refused_forget_talk("before the memory");
+            }
             // An app took the line in this round: every call the loop came
             // to is answered; any it did not come to (a forget after the
             // start stops the batch) is journalled, and the request ends.
@@ -29942,12 +29976,6 @@ async fn answer(
             // A send answered within its turn goes with the round, never
             // again on its own ([`sent_with_words`]).
             drop_sent_write(shared, Some(request));
-            // A refused forget they asked for: what was said before it is
-            // never told to a later turn (#10166). The reply this turn still
-            // gives is recorded after, so the thread keeps it.
-            if refused_forget_drops_talk {
-                drop_refused_forget_talk("nothing saw the mouth say it");
-            }
             if forgot_this_round {
                 drop_carried_rounds(shared, request);
             } else {

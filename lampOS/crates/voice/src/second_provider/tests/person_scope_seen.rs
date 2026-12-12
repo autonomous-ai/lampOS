@@ -4096,6 +4096,34 @@ async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
     crate::second_provider::set_forget_drops_talk_for_test(None);
 }
 
+/// #10166 (the reviewer-lead's P2-1): a forget their own turn just before
+/// asked for counts as asked, as the round's `asked_just_before` lets it
+/// run; unasked, or another call, or the switch off, drops nothing. A
+/// refusal past the round's checks waits for the round's end, once.
+#[test]
+fn a_refused_forget_asked_just_before_drops_and_a_late_refusal_waits() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::{
+        refused_forget_drops, refused_forget_waits, take_refused_forget_wait,
+    };
+    for on in [true, false] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        let forget_may_run = false;
+        let asked_just_before = true;
+        assert_eq!(
+            refused_forget_drops(crate::remember::FORGET, forget_may_run || asked_just_before),
+            on
+        );
+        assert!(!refused_forget_drops(crate::remember::FORGET, false));
+        assert!(!refused_forget_drops(crate::known_faces::FORGET, true));
+        let _ = take_refused_forget_wait();
+        refused_forget_waits(crate::remember::FORGET);
+        assert_eq!(take_refused_forget_wait(), on);
+        assert!(!take_refused_forget_wait(), "taken once");
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
 const ASKS_UMBRELLA: &str = "Shall I forget that your umbrella is blue?";
 /// The kept thing the one-face forget names ([`FORGET_TARGET`]): its id,

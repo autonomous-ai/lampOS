@@ -408,8 +408,9 @@ gì, nên một câu «không, giữ lại» vẫn giữ cuộc trò chuyện. C
 không bị xoá. Không xoá gì trong bộ nhớ. Tắt thì như hiện nay.
 
 Lý do: trên lamp-9adf ngày 11/12 (bản 19565), hai lệnh quên không tới được bộ
-nhớ đã để lại trong mạch mã khoá xe vừa nói một phút trước, và câu hỏi tiếp theo
-được trả lời bằng chính mã ấy.
+nhớ đã để lại trong mạch mã khoá xe vừa nói một phút trước, và nhiều khả năng
+câu hỏi tiếp theo được trả lời bằng mã ấy từ mạch; chưa chứng minh được, nhật ký
+của đèn không còn giữ lần chạy ấy.
 
 Mặc định đề xuất cho sản phẩm: bật.
 
