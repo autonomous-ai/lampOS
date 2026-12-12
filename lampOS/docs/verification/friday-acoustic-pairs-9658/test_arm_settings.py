@@ -143,6 +143,23 @@ class Settings(unittest.TestCase):
                     sample[key] = value
                 arm.compare(self.digest, *rows)
 
+    def test_the_per_start_sessions_folder_leaves_the_hash_unchanged(self):
+        """12 Dec: the unit starts the voice with .../voice/sessions/${INVOCATION_ID},
+        new at every start, so the hash cuts that one argument to its folder."""
+        def argv(folder):
+            return (b"/opt/lampOS/voice/current/lamp-voice\0serve\0/etc/lampOS/voice/provider.json\0"
+                    + folder + b"\0--microphone\0mic2\0")
+        one = b"/var/lib/lampOS/voice/sessions/" + b"a" * 32
+        two = b"/var/lib/lampOS/voice/sessions/" + b"0123456789abcdef" * 2
+        _, base = arm.settings(self.flags, argv(one))
+        self.assertEqual(base, arm.settings(self.flags, argv(two))[1])
+        for other in (b"/var/lib/lampOS/voice/other/" + b"a" * 32,
+                      b"/var/lib/lampOS/voice/sessions/" + b"a" * 31,
+                      b"/var/lib/lampOS/voice/sessions/fixed"):
+            with self.subTest(other=other):
+                self.assertNotEqual(base, arm.settings(self.flags, argv(other))[1])
+        self.assertNotEqual(base, arm.settings(self.flags, argv(one).replace(b"mic2", b"mic1"))[1])
+
     def test_hash_changes_with_other_settings_and_arguments(self):
         _, base = arm.settings(self.flags, b"voice\0")
         for env, argv in (
