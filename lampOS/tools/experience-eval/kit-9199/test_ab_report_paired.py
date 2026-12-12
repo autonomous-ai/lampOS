@@ -78,6 +78,16 @@ class PairedTests(unittest.TestCase):
         self.assertEqual(ab_report.arm_summary([(None, "B1", result, [])])["by_voice"],
                          {"Fred": {"held": 1, "answered": 1}, "Samantha": {"held": 1}})
 
+    def test_the_goal_is_also_given_without_the_novelty_voices_after_the_full_one(self):
+        def block(outcomes):
+            return {"lines": [dict(line("A", i, o), voice=v) for i, (o, v) in enumerate(outcomes)]}
+        a = block([("held", "Albert"), ("held", "Junior"), ("held", "Fred"), ("held", "Karen")])
+        b = block([("held", "Albert"), ("held", "Junior"), ("answered", "Fred"), ("answered", "Karen")])
+        r = {"paired": ab_report.paired([(a, b)]),
+             "paired_no_novelty": ab_report.paired([({"lines": a["lines"][2:]}, {"lines": b["lines"][2:]})])}
+        self.assertEqual(r["paired"]["bad"]["n"], 4)
+        self.assertEqual((r["paired_no_novelty"]["bad"]["n"], r["paired_no_novelty"]["bad"]["per100_b"]), (2, 0.0))
+
 
 if __name__ == "__main__":
     unittest.main()

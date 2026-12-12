@@ -255,7 +255,10 @@ def paired(pair_results):
     return out
 
 
-GOAL_RATIO = 0.86   # #10173: 25.0 against 29.0 (-14%), kept as a ratio of the two arms in one session
+GOAL_RATIO = 0.86
+# macOS novelty voices among the kit's ten: the goal's number is also given without their lines, beside the full one
+# (#10173 c7642176705: STT's name words fail on them far more than on the rest). Never in its place.
+NOVELTY_VOICES = ("Albert", "Junior")   # #10173: 25.0 against 29.0 (-14%), kept as a ratio of the two arms in one session
 
 
 def goal(row):
@@ -290,6 +293,11 @@ def report(folder):
     out["compare"] = bad_moments.compare([arms["A"][p][2]["bad_moments"] for p in pairs],
                                          [arms["B"][p][2]["bad_moments"] for p in pairs])
     out["paired"] = paired([(arms["A"][p][2], arms["B"][p][2]) for p in pairs])
+
+    def no_novelty(result):
+        return {**result, "lines": [l for l in result.get("lines", []) if l.get("voice") not in NOVELTY_VOICES]}
+    if any(l.get("voice") for p in pairs for l in arms["A"][p][2].get("lines", [])):
+        out["paired_no_novelty"] = paired([(no_novelty(arms["A"][p][2]), no_novelty(arms["B"][p][2])) for p in pairs])
     out["installed"] = installed_build(folder)
     for arm, shas in arm_exes(folder).items():
         out[arm]["body_exe"] = shas
@@ -354,6 +362,11 @@ def text(r):
     if g:
         lines.append(f"goal #10173, bad moments per 100 paired lines: A {g['per100_a']}, B {g['per100_b']}, B/A {g['ratio']}"
                      f" (target <= {GOAL_RATIO}); bad in A only {g['a_only']}, B only {g['b_only']}, sign test p {g['p']};"
+                     f" {'MET' if g['met'] else 'not met'} (n {g['n']}, unknown {g['unknown']}, unpaired {g['unpaired']})")
+    g = (r.get("paired_no_novelty") or {}).get("bad")
+    if g:
+        lines.append(f"goal #10173 without {' and '.join(NOVELTY_VOICES)} (beside, not instead): A {g['per100_a']},"
+                     f" B {g['per100_b']}, B/A {g['ratio']}; A only {g['a_only']}, B only {g['b_only']}, p {g['p']};"
                      f" {'MET' if g['met'] else 'not met'} (n {g['n']}, unknown {g['unknown']}, unpaired {g['unpaired']})")
     return "\n".join(lines)
 
