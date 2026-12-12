@@ -41,6 +41,13 @@ Each answer is one of:
   request 483): as a NO as new_path, and kept apart so builds compare.
 - lamp_turn: shown, not deciding. A `continuation` is no answer of its own
   and is left out.
+An orphan or a lamp turn opens a chain like a call: a follow-up after an
+orphan is the orphan's cost (a NO), and one after the lamp's own turn is a
+person answering the lamp, wanted (#9697 c7646332549), so it is shown as
+`lamp_turn`, not deciding. Meant, not an accident (Reviewer 3's P3 on
+#10370).
+All times in one run must be one form, seconds or ISO stamps: a mix would
+compare two clocks, and is refused.
 A follow-up (going_on, after_call) takes the class of the call that opened
 its chain (the last call in the same leg before it); with none, it is
 new_path when the window was opened by nothing this table holds.
@@ -67,6 +74,18 @@ def secs(value):
         return float(value)
     except ValueError:
         return datetime.datetime.fromisoformat(value).timestamp()
+
+
+def one_form(values):
+    """Whether every time is the same form: all numbers, or all stamps."""
+    forms = set()
+    for value in values:
+        try:
+            float(value)
+            forms.add("seconds")
+        except ValueError:
+            forms.add("stamp")
+    return len(forms) <= 1
 
 
 def in_legs(t, spans):
@@ -111,6 +130,13 @@ def main(argv):
     foreign = None
     if len(argv) == 3:
         foreign = [(secs(r["start"]), secs(r["end"])) for r in read_tsv(argv[2])]
+    times = [v for r in read_tsv(argv[0]) for v in (r["start"], r["end"])]
+    times += [r["t"] for r in read_tsv(argv[1])]
+    if len(argv) == 3:
+        times += [v for r in read_tsv(argv[2]) for v in (r["start"], r["end"])]
+    if not one_form(times):
+        sys.stderr.write("times mix seconds and ISO stamps: two clocks; refused\n")
+        return 2
     answers = [
         r
         for r in read_tsv(argv[1])

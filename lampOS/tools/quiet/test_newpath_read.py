@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import contextlib
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -108,6 +109,22 @@ class NewPathRead(unittest.TestCase):
             with redirect_stdout(out):
                 newpath_read.main(paths)
         self.assertIn("LEG\tgd\tvalid_min=30.14\tnew_path=0\torphan=1", out.getvalue())
+
+    def test_a_mix_of_seconds_and_stamps_is_refused(self):
+        legs = "leg\tstart\tend\ngd\t0\t1800\n"
+        answers = HEAD + "2026-12-12T11:22:34.333+07:00\tgd\torphan\t-\t0\n"
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, text in (("legs", legs), ("answers", answers)):
+                p = os.path.join(d, name + ".tsv")
+                with open(p, "w") as f:
+                    f.write(text)
+                paths.append(p)
+            out = io.StringIO()
+            with redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = newpath_read.main(paths)
+        self.assertEqual(code, 2)
+        self.assertNotIn("VERDICT", out.getvalue())
 
     def test_answers_outside_the_valid_spans_are_not_read(self):
         out = run(HEAD + "1900\tgd\tcalled\tline_high\t0\n", "start\tend\n")

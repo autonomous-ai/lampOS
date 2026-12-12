@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+import contextlib
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -70,6 +71,31 @@ class Bars9012(unittest.TestCase):
         self.assertIn("G\tbar1_left_alone\t1/1\t100.0%", out)
         self.assertIn("G\tbar2_answered\t1/1\t100.0%", out)
         self.assertIn("G\tBOTH\tPASS", out)
+
+    def test_a_follow_up_never_cut_as_a_line_is_not_answered(self):
+        # Reviewer 3's P2 on #10370: F2's follow-up has no line at all.
+        trials = (
+            TH
+            + "P\t1\tF\t0\t5\t7\t10\n"
+            + "P\t2\tF\t100\t105\t107\t110\n"
+            + "P\t3\tO\t200\t205\t207\t210\n"
+        )
+        lines = LH + "P\t7.5\tanswered\ty\t0.7\nP\t208\theld\ty\t0.1\n"
+        out = run(trials, lines)
+        self.assertIn("P\tbar2_answered\t1/2\t50.0%", out)
+        self.assertIn("P\tBOTH\tFAIL", out)
+
+    def test_a_follow_up_cut_in_two_lines_is_one_trial(self):
+        trials = TH + "G\t1\tF\t0\t5\t7\t11\n"
+        lines = LH + "G\t7.2\theld\tn\t-\nG\t9\tanswered\ty\t0.6\n"
+        self.assertIn("G\tbar2_answered\t1/1\t100.0%", run(trials, lines))
+
+    def test_a_mix_of_seconds_and_stamps_is_refused(self):
+        trials = TH + "G\t1\tO\t0\t5\t7\t10\n"
+        lines = LH + "G\t2026-12-12T11:22:34+07:00\theld\ty\t0.1\n"
+        with contextlib.redirect_stderr(io.StringIO()):
+            out = run(trials, lines)
+        self.assertEqual(out, "")
 
     def test_s_trials_are_shown_never_barred(self):
         trials = TH + "G\t1\tS\t0\t5\t7\t10\n"

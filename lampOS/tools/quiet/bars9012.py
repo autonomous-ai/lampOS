@@ -19,6 +19,8 @@ TRIALS.tsv (header, tab-separated; times as seconds or ISO 8601 stamps):
   got none: the trial is void and not read.
 - room_start, room_end: the played room talk (O, S) or the follow-up (F).
 
+All times in one run are one form; a mix is refused.
+
 LINES.tsv (header): `build  t  outcome  printed  cosine`, every line the
 coordinator cut on the card, answered or not.
 - outcome: `answered` (it spoke), `held`, or `orphan` (spoke with no verdict,
@@ -26,8 +28,11 @@ coordinator cut on the card, answered or not.
 - printed: y or n (no print: under 1.5 s or begun over the lamp's voice);
   cosine: the gate's caller cosine, or - .
 
-A line belongs to the trial whose room span [room_start, room_end + 2 s)
-holds its start. In O and S a trial's later answer before the next call
+Bar 1 counts room lines: a line belongs to the trial whose room span
+[room_start, room_end + 2 s) holds its start. Bar 2 counts follow-ups, one
+per F trial: answered when any line in its span spoke, and not answered when
+none did, a follow-up never cut as a line included (Reviewer 3's P2 on
+#10370). Its unprinted row is the trials whose lines all had no print. In O and S a trial's later answer before the next call
 counts against it too: one answered line is enough to say not left alone
 for that line, and the chain's lines are room lines as well.
 The point estimate decides, as #9012 states; the 95% Wilson interval and n
@@ -49,6 +54,20 @@ def secs(value):
         return float(value)
     except ValueError:
         return datetime.datetime.fromisoformat(value).timestamp()
+
+
+def one_form(values):
+    """Whether every time is the same form: all numbers, or all stamps."""
+    forms = set()
+    for value in values:
+        if value == "-":
+            continue
+        try:
+            float(value)
+            forms.add("seconds")
+        except ValueError:
+            forms.add("stamp")
+    return len(forms) <= 1
 
 
 def read_tsv(path):
@@ -83,7 +102,8 @@ def lines_of(trial, lines, next_call):
 
 def tally(trials, lines):
     """Per build and kind: (good, total, unprinted good, unprinted total).
-    Good is left alone for O and S, answered for F."""
+    For O and S, per room line, good being left alone; for F, per trial,
+    good being answered."""
     out = {}
     for build in sorted({t["build"] for t in trials}):
         mine = [ln for ln in lines if ln["build"] == build]
@@ -94,9 +114,17 @@ def tally(trials, lines):
             next_call = secs(ts[i + 1]["call_start"]) if i + 1 < len(ts) else math.inf
             kind = trial["kind"]
             row = out.setdefault((build, kind), [0, 0, 0, 0])
-            for ln in lines_of(trial, mine, next_call):
-                spoke = ln["outcome"] in SPOKE
-                good = spoke if kind == "F" else not spoke
+            own = lines_of(trial, mine, next_call)
+            if kind == "F":
+                spoke = any(ln["outcome"] in SPOKE for ln in own)
+                row[0] += spoke
+                row[1] += 1
+                if own and all(ln["printed"] != "y" for ln in own):
+                    row[2] += spoke
+                    row[3] += 1
+                continue
+            for ln in own:
+                good = ln["outcome"] not in SPOKE
                 row[0] += good
                 row[1] += 1
                 if ln["printed"] != "y":
@@ -110,6 +138,10 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     trials, lines = read_tsv(argv[0]), read_tsv(argv[1])
+    times = [t[k] for t in trials for k in ("call_start", "said_end", "room_start", "room_end")]
+    if not one_form(times + [ln["t"] for ln in lines]):
+        sys.stderr.write("times mix seconds and ISO stamps: two clocks; refused\n")
+        return 2
     out = tally(trials, lines)
     names = {"O": ("bar1_left_alone", BAR_ALONE), "F": ("bar2_answered", BAR_ANSWERED), "S": ("s_left_alone", None)}
     for (build, kind), (good, n, ugood, un) in sorted(out.items()):

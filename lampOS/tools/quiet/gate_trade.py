@@ -7,7 +7,8 @@ Word-free: it reads only codes, lengths and gaps.
 
     python3 -I gate_trade.py LINES.tsv
 
-LINES.tsv (header, tab-separated), one row per answered `going_on` line:
+LINES.tsv (header, tab-separated), one row per `going_on` line, answered or
+held:
     side  gate  len_ms  face  gap_ms
 - side: `room` (an answer to talk nobody said to the lamp: the bed, a
   meeting) or `wanted` (a follow-up the caller said).
