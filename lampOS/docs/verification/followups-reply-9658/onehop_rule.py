@@ -33,6 +33,14 @@ the nearest rank (the lower middle for an even count): the median on s, the
 median s >= 100 ms, p90 d <= 200 ms, and one hop answering no more than one
 fewer of its 40 plays than ordinary. Under 20 counted pairs: inconclusive.
 
+Two cycles ("cycles": 2 in the manifest; #9658 c7650262080, set before Sunday's
+run): blocks b5..b8 are a second off, on, on, off cycle of the same 20 clips,
+in place of the fifth block. Pairs 41..80 are scene k-40 in b5 and b6 (k-40 <= 20)
+and in b8 and b7 (k-40 > 20), each counted by the same conditions. The rule is
+the same, with 'one fewer of its 40 plays' read as one fewer per cycle: one hop
+answering no more than two fewer of its 80 plays than ordinary. Still >= 20
+counted pairs; under 20: inconclusive.
+
     python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
 """
 
@@ -45,6 +53,8 @@ ARMS = {"b1": "off", "b2": "on", "b3": "on", "b4": "off"}
 # An optional fifth block, one hop on (A0..A19 again; #9422 c7582106649): it counts
 # only in the one-hop arm's median and timed count, never in the pairs or the rule.
 EXTRA = {"b5": "on"}
+# A second cycle, with "cycles": 2 (in place of the fifth block).
+CYCLE2 = {"b5": "off", "b6": "on", "b7": "on", "b8": "off"}
 MATCH_US = 30_000_000
 TIMED = "last_voiced_to_answer_start_ms"
 NOT_ANSWERED = ("no_answer", "no_run")
@@ -76,11 +86,22 @@ def plays(block):
 
 
 def decide(manifest):
-    if not set(ARMS) <= set(manifest) <= set(ARMS) | set(EXTRA):
-        raise ValueError("the manifest needs b1, b2, b3 and b4, and may add b5")
-    every = {b: a for b, a in {**ARMS, **EXTRA}.items() if b in manifest}
+    manifest = dict(manifest)
+    cycles = manifest.pop("cycles", 1)
+    if cycles == 2:
+        if set(manifest) != set(ARMS) | set(CYCLE2):
+            raise ValueError("two cycles need b1..b8, and no fifth block")
+        paired = {**ARMS, **CYCLE2}
+        every = dict(paired)
+    elif cycles == 1:
+        if not set(ARMS) <= set(manifest) <= set(ARMS) | set(EXTRA):
+            raise ValueError("the manifest needs b1, b2, b3 and b4, and may add b5")
+        paired = dict(ARMS)
+        every = {b: a for b, a in {**ARMS, **EXTRA}.items() if b in manifest}
+    else:
+        raise ValueError("cycles is 1 or 2")
     fifth = None
-    if "b5" in manifest:
+    if cycles == 1 and "b5" in manifest:
         b5, b3 = manifest["b5"], manifest["b3"]
         fifth = ("release" if not b5.get("release") or b5.get("release") != b3.get("release") else
                  "speech_config" if not b5.get("speech_config") or b5.get("speech_config") != b3.get("speech_config") else
@@ -89,9 +110,12 @@ def decide(manifest):
     blocks = {b: read[b][0] for b in every}
     replays = {b: read[b][1] for b in every}
     pairs = []
-    for k in range(1, 41):
-        off_b, on_b = ("b1", "b2") if k <= 20 else ("b4", "b3")
-        clip = f"A{(k - 1) % 20}"
+    for k in range(1, 40 * cycles + 1):
+        cycle, kk = divmod(k - 1, 40)
+        first = 1 + 4 * cycle
+        off_b, on_b = ((f"b{first}", f"b{first + 1}") if kk < 20
+                       else (f"b{first + 3}", f"b{first + 2}"))
+        clip = f"A{kk % 20}"
         off, on = blocks[off_b].get(clip), blocks[on_b].get(clip)
         why = None
         rel_off, rel_on = manifest[off_b].get("release"), manifest[on_b].get("release")
@@ -117,13 +141,13 @@ def decide(manifest):
     counted = [p for p in pairs if p["counted"]]
     s = [p["saving_ms"] for p in counted]
     d = [-x for x in s]
-    answered = {arm: sum(1 for b, a in ARMS.items() if a == arm for row in blocks[b].values()
+    answered = {arm: sum(1 for b, a in paired.items() if a == arm for row in blocks[b].values()
                          if row.get("basis") not in NOT_ANSWERED) for arm in ("off", "on")}
     # The arm stats (outside the rule) take the fifth block too.
     median_s, p90_d = nearest(s, 0.5), nearest(d, 0.9)
     if len(counted) < 20:
         verdict = "inconclusive"
-    elif median_s >= 100 and p90_d <= 200 and answered["on"] >= answered["off"] - 1:
+    elif median_s >= 100 and p90_d <= 200 and answered["on"] >= answered["off"] - cycles:
         verdict = "one hop better"
     else:
         verdict = "ordinary stands"
@@ -131,14 +155,14 @@ def decide(manifest):
     for arm in ("off", "on"):
         timed = [row[TIMED] for b, a in every.items() if a == arm for row in blocks[b].values()
                  if row.get(TIMED) is not None
-                 and (b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
+                 and (cycles == 2 or b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
                          answered=answered[arm], at_least_30=len(timed) >= 30)
     reasons = {}
     for p in pairs:
         if not p["counted"]:
             reasons[p["why"]] = reasons.get(p["why"], 0) + 1
-    return dict(verdict=verdict, counted_pairs=len(counted), not_counted=reasons, replays=replays,
+    return dict(verdict=verdict, cycles=cycles, counted_pairs=len(counted), not_counted=reasons, replays=replays,
                 fifth_block=fifth,
                 median_saving_ms=median_s, p90_slowdown_ms=p90_d, arms=arms, pairs=pairs)
 

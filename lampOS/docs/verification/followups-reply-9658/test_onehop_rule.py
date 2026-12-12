@@ -41,6 +41,17 @@ def manifest(tmp, on_ms, off_ms=2600.0, on_route="all_relay", off_routes=False, 
     return out
 
 
+def two_cycles(tmp, first, second):
+    """b1..b4 from manifest(**first), b5..b8 from manifest(**second): one cycle each."""
+    a, b = Path(tmp) / "c1", Path(tmp) / "c2"
+    a.mkdir(), b.mkdir()
+    out = dict(manifest(str(a), **first))
+    for old, new in zip(("b1", "b2", "b3", "b4"), ("b5", "b6", "b7", "b8")):
+        out[new] = manifest(str(b), **second)[old]
+    out["cycles"] = 2
+    return out
+
+
 class OneHopRule(unittest.TestCase):
     def test_the_median_is_read_on_the_saving(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,6 +132,44 @@ class OneHopRule(unittest.TestCase):
                                 (dict(near_reads=None), "near_route")):
                 got = r.decide(dict(m, b5=dict(b5, **change)))
                 self.assertEqual((got["fifth_block"], got["arms"]["on"]["timed"]), (why, 40), change)
+
+    def test_two_cycles_pair_80_scenes_by_the_same_rule(self):
+        """#9658 c7650262080: Sunday's two ABBA cycles, b5..b8 paired as b1..b4."""
+        with tempfile.TemporaryDirectory() as tmp:
+            got = r.decide(two_cycles(tmp, dict(on_ms=[2490.0] * 40), dict(on_ms=[2480.0] * 40)))
+        self.assertEqual((got["cycles"], got["counted_pairs"], got["verdict"]), (2, 80, "one hop better"))
+        self.assertEqual(got["pairs"][40]["clip"], "A0")
+        self.assertEqual(got["pairs"][60]["clip"], "A0")
+        self.assertEqual(got["median_saving_ms"], 110)
+        self.assertEqual(got["arms"]["on"]["timed"], 80)
+
+    def test_two_cycles_count_pairs_from_either_cycle_toward_the_20(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Cycle 1 on another release: none of its pairs counts; cycle 2 gives 40.
+            got = r.decide(two_cycles(tmp, dict(on_ms=[2490.0] * 40, release=("x", "y", "y", "x")),
+                                      dict(on_ms=[2490.0] * 40)))
+        self.assertEqual((got["counted_pairs"], got["not_counted"], got["verdict"]),
+                         (40, {"release": 40}, "one hop better"))
+
+    def test_two_cycles_allow_one_fewer_answered_per_cycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            two = r.decide(two_cycles(tmp + "", dict(on_ms=[2490.0] * 40, unanswered_on=1),
+                                      dict(on_ms=[2490.0] * 40, unanswered_on=1)))
+        self.assertEqual((two["arms"]["on"]["answered"], two["arms"]["off"]["answered"]), (78, 80))
+        self.assertEqual(two["verdict"], "one hop better")
+        with tempfile.TemporaryDirectory() as tmp:
+            three = r.decide(two_cycles(tmp, dict(on_ms=[2490.0] * 40, unanswered_on=2),
+                                        dict(on_ms=[2490.0] * 40, unanswered_on=1)))
+        self.assertEqual(three["verdict"], "ordinary stands")
+
+    def test_two_cycles_need_all_eight_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = two_cycles(tmp, dict(on_ms=[2490.0] * 40), dict(on_ms=[2490.0] * 40))
+        del m["b8"]
+        with self.assertRaisesRegex(ValueError, "two cycles need b1..b8"):
+            r.decide(m)
+        with self.assertRaisesRegex(ValueError, "cycles is 1 or 2"):
+            r.decide({**m, "cycles": 3})
 
     def test_a_replayed_clip_is_taken_at_its_first_play(self):
         with tempfile.TemporaryDirectory() as tmp:
