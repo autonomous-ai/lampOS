@@ -1,4 +1,4 @@
-//! Numeric fixture observation and separately invoked manager-owned creation.
+//! Numeric fixture observation, manager-owned creation and ledger restoration.
 use lamp_schedule::{client, engine::MAX_ITEMS, protocol::Request};
 use serde_json::{Value, json};
 use std::{
@@ -29,7 +29,7 @@ struct Intent {
     seconds: u64,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 struct Candidate {
     id: u64,
     delivery: u64,
@@ -234,6 +234,9 @@ fn main() {
     let result = args.and_then(|args| {
         if args.first().map(String::as_str) == Some("create") {
             return creation::run(&args[1..]);
+        }
+        if args.first().map(String::as_str) == Some("restore") {
+            return creation::restoration::run(&args[1..]);
         }
         arguments(&args).and_then(|intent| {
             if !cfg!(target_os = "linux") {
