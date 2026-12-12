@@ -3057,7 +3057,10 @@ voice).
   thật nào của ứng dụng; với `LAMP_MEMORY_ABOUT_ME_THREADS=on` trong môi
   trường của lamp-memory, sau đó thêm tối đa 24
   (`summaries::ABOUT_ME_FACT_LINES`) quan sát hằng đêm loại `fact` còn hiệu
-  lực của họ, mới nhất trước, với `kind` là `fact`, rồi tối đa 12
+  lực mà chính họ đã nói và không có ngày hết hạn (strength `said`, không có
+  `expires`: không bao giờ là `plan`, `maybe` hay một fact chỉ đúng tới một
+  ngày, vì giọng nói sẽ kể chúng như điều đã chắc), mới nhất trước, với `kind`
+  là `fact`, rồi tối đa 12
   (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
   họ, mới nhất trước, không có sự thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
   phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
