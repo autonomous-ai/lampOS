@@ -74,6 +74,26 @@ class NewPathRead(unittest.TestCase):
         lines = [ln for ln in out.splitlines() if ln.startswith("ANSWER")]
         self.assertEqual([ln.split("class=")[1] for ln in lines], ["room_call", "room_call", "new_path", "new_path"])
 
+    def test_an_orphan_and_its_chain_are_a_no_kept_apart(self):
+        # GOAL-RUN 1's gd: request 483 spoke with no verdict, and the
+        # meeting's talk carried on in its window (c7646063347).
+        out = run(
+            HEAD + "334\tgd\torphan\t-\t-\n338\tgd\tgoing_on\t-\t-\n350\tgd\tgoing_on\t-\t-\n",
+            "start\tend\n",
+        )
+        self.assertEqual(out.count("class=orphan"), 3)
+        self.assertIn("LEG\tgd\tvalid_min=30.00\tnew_path=0\torphan=3", out)
+        self.assertIn("VERDICT\tNO", out)
+
+    def test_a_named_lamp_turn_is_shown_and_a_continuation_left_out(self):
+        out = run(
+            HEAD + "100\tgd\tlamp_turn\t-\t-\n200\tgd\tcalled\tline\t1\n201\tgd\tcontinuation\t-\t-\n",
+            "start\tend\n",
+        )
+        self.assertIn("class=lamp_turn", out)
+        self.assertNotIn("why=continuation", out)
+        self.assertIn("VERDICT\tYES", out)
+
     def test_answers_outside_the_valid_spans_are_not_read(self):
         out = run(HEAD + "1900\tgd\tcalled\tline_high\t0\n", "start\tend\n")
         self.assertNotIn("ANSWER", out)

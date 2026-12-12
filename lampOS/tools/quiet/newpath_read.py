@@ -13,7 +13,11 @@ LEGS.tsv (header, tab-separated; seconds on one clock):
 
 ANSWERS.tsv (header): `t  leg  why  path  c0`
 - t: the start of the answered line; leg: which talk leg it fell in.
-- why: the reason (called, going_on, after_call, ...).
+- why: the reason (called, going_on, after_call, ...), or for a request that
+  spoke with no verdict of its own (the Counts helper's ORPHAN rows,
+  c7646011030): `orphan`, `continuation` (a later piece of an answer
+  counted already), or `lamp_turn` (a turn whose kind the journal names: a
+  timer, reminder, notice or the lamp's news). Ruled in c7646063347.
 - path: the rule's path for a call (`line`, `line_high`, `segment`, `late`,
   `more_whole`, ...), or - for a follow-up.
 - c0: 1 if the product's stand-in would have called the line (a hearing of
@@ -32,6 +36,10 @@ Each answer is one of:
   of these is a NO.
 - unplaced: a would-be new_path when no FOREIGN table was given; the
   verdict is then given both ways.
+- orphan: a reply no verdict let out and no kind names (GOAL-RUN 1's
+  request 483): as a NO as new_path, and kept apart so builds compare.
+- lamp_turn: shown, not deciding. A `continuation` is no answer of its own
+  and is left out.
 A follow-up (going_on, after_call) takes the class of the call that opened
 its chain (the last call in the same leg before it); with none, it is
 new_path when the window was opened by nothing this table holds.
@@ -42,6 +50,7 @@ import sys
 BEFORE_S = 0.5
 AFTER_S = 2.5
 FOLLOW = {"going_on", "after_call"}
+CONTINUATION = "continuation"
 
 
 def read_tsv(path):
@@ -62,6 +71,10 @@ def classify(answers, foreign):
         t = float(row["t"])
         if row["why"] in FOLLOW:
             cls = opener.get(row["leg"], "new_path")
+        elif row["why"] == "orphan":
+            cls = "orphan"
+        elif row["why"] == "lamp_turn":
+            cls = "lamp_turn"
         elif foreign is not None and any(
             s - BEFORE_S <= t <= e + AFTER_S for s, e in foreign
         ):
@@ -89,9 +102,11 @@ def main(argv):
     if len(argv) == 3:
         foreign = [(float(r["start"]), float(r["end"])) for r in read_tsv(argv[2])]
     answers = [
-        r for r in read_tsv(argv[1]) if r["leg"] in spans and in_legs(float(r["t"]), spans[r["leg"]])
+        r
+        for r in read_tsv(argv[1])
+        if r["why"] != CONTINUATION and r["leg"] in spans and in_legs(float(r["t"]), spans[r["leg"]])
     ]
-    classes = ("new_path", "unplaced", "product", "room_call")
+    classes = ("new_path", "orphan", "unplaced", "product", "room_call", "lamp_turn")
     counts = {leg: dict.fromkeys(classes, 0) for leg in spans}
     for row, cls in classify(answers, foreign):
         counts[row["leg"]][cls] += 1
@@ -102,8 +117,8 @@ def main(argv):
         print(f"LEG\t{leg}\tvalid_min={mins:.2f}\t" + "\t".join(f"{k}={c[k]}" for k in classes))
     total = {k: sum(c[k] for c in counts.values()) for k in classes}
     print("ALL\t" + "\t".join(f"{k}={total[k]}" for k in classes))
-    if total["new_path"]:
-        print("VERDICT\tNO: an answer by a path the product lacks")
+    if total["new_path"] or total["orphan"]:
+        print("VERDICT\tNO: an answer by a path the product lacks, or by none")
     elif total["unplaced"]:
         print(f"VERDICT\tYES if the {total['unplaced']} unplaced are another rig's calls; NO if not")
     else:
