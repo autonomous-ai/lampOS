@@ -2356,25 +2356,16 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut publishing = Publishing::on(&bus, None).unwrap();
         publishing.step(&glimpse(0), false, Instant::now());
-        let boot = bus.latest(JointState::TOPIC).unwrap().unwrap().header.boot;
-        let fifo = root
-            .join(JointState::TOPIC)
-            .join(format!(".latest.{boot}.new"));
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(&fifo)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let reader = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(250));
-            let _ = std::fs::read(&fifo);
-        });
+        // The bus makes each file it writes new (`lamp_bus::files`), so nothing put at its name can
+        // hold a write up any more: the step begins 1.15 s back instead, as one that began 900 ms back
+        // and then waited 250 ms on its joints write did.
         let mut pushed = glimpse(EVERY_STEPS);
         pushed.hand = true;
-        publishing.step(&pushed, false, Instant::now() - Duration::from_millis(900));
-        reader.join().unwrap();
+        publishing.step(
+            &pushed,
+            false,
+            Instant::now() - Duration::from_millis(1_150),
+        );
         let said: Hand = bus.latest(Hand::TOPIC).unwrap().unwrap().parse().unwrap();
         assert!(!said.pushed, "a push 1.15 s old is not said as fresh");
         drop(publishing);
