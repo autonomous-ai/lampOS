@@ -509,7 +509,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
 }
 
 /// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
-/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`,
+/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `LAMP_DESK_OWNER_HOLD`, `LAMP_LAMP_LINES_OWNER`, `LAMP_KEEP_DATES`,
 /// `LAMP_NIGHTLY_RETRY_ONCE`, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`, `LAMP_SECOND_OWN_ECHO_CUT_END` and
 /// `LAMP_TOLD_DATES`), the same values, for a virtual lamp that runs the product's own lamp-memory
 /// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
@@ -560,6 +560,7 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
     ("LAMP_DESK_OWNER_HOLD", "on"),
     ("LAMP_LAMP_LINES_OWNER", "on"),
+    ("LAMP_KEEP_DATES", "on"),
     ("LAMP_NIGHTLY_RETRY_ONCE", "on"),
     ("LAMP_REFUSED_KEEP_KEEPS_EXCHANGE", "on"),
     ("LAMP_MEMORY_OBSERVE_FOLDS", "on"),
@@ -3707,6 +3708,7 @@ mod tests {
                         "LAMP_SECOND_MEMORY_HITS",
                         "LAMP_DESK_OWNER_HOLD",
                         "LAMP_LAMP_LINES_OWNER",
+                        "LAMP_KEEP_DATES",
                         "LAMP_NIGHTLY_RETRY_ONCE",
                         "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE",
                         "LAMP_SECOND_OWN_ECHO_CUT_END",
