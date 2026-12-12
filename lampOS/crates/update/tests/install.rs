@@ -2249,7 +2249,7 @@ fn the_product_memory_unit_turns_about_me_more_on() {
     }
 }
 
-/// `about_me` answers thread lines too (`LAMP_MEMORY_ABOUT_ME_THREADS`, #9774): set
+/// `about_me` answers fact and thread lines too (`LAMP_MEMORY_ABOUT_ME_THREADS`, #9774): set
 /// `=on` exactly once in lamp-memory's unit, which reads it from its own
 /// environment, and named by no other product unit (the voice passes
 /// nothing).
