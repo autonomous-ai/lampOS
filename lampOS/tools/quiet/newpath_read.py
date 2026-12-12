@@ -7,7 +7,8 @@ Word-free: it reads only times, reason codes and path codes.
 
     python3 -I newpath_read.py LEGS.tsv ANSWERS.tsv [FOREIGN.tsv]
 
-LEGS.tsv (header, tab-separated; seconds on one clock):
+LEGS.tsv (header, tab-separated; times as seconds on one clock, or ISO 8601
+stamps with their offset, as the Counts helper's exporter writes them):
     leg  start  end
 - the leg's valid span(s); a leg may have several rows.
 
@@ -45,6 +46,7 @@ its chain (the last call in the same leg before it); with none, it is
 new_path when the window was opened by nothing this table holds.
 """
 
+import datetime
 import sys
 
 BEFORE_S = 0.5
@@ -59,6 +61,14 @@ def read_tsv(path):
         return [dict(zip(head, ln.rstrip("\n").split("\t"))) for ln in f if ln.strip()]
 
 
+def secs(value):
+    """A time as seconds: a number as given, an ISO 8601 stamp by its epoch."""
+    try:
+        return float(value)
+    except ValueError:
+        return datetime.datetime.fromisoformat(value).timestamp()
+
+
 def in_legs(t, spans):
     return any(a <= t < b for a, b in spans)
 
@@ -67,8 +77,8 @@ def classify(answers, foreign):
     """Each answer's class, in time order within its leg."""
     out = []
     opener = {}
-    for row in sorted(answers, key=lambda r: (r["leg"], float(r["t"]))):
-        t = float(row["t"])
+    for row in sorted(answers, key=lambda r: (r["leg"], secs(r["t"]))):
+        t = secs(row["t"])
         if row["why"] in FOLLOW:
             cls = opener.get(row["leg"], "new_path")
         elif row["why"] == "orphan":
@@ -97,20 +107,20 @@ def main(argv):
         return 2
     spans = {}
     for row in read_tsv(argv[0]):
-        spans.setdefault(row["leg"], []).append((float(row["start"]), float(row["end"])))
+        spans.setdefault(row["leg"], []).append((secs(row["start"]), secs(row["end"])))
     foreign = None
     if len(argv) == 3:
-        foreign = [(float(r["start"]), float(r["end"])) for r in read_tsv(argv[2])]
+        foreign = [(secs(r["start"]), secs(r["end"])) for r in read_tsv(argv[2])]
     answers = [
         r
         for r in read_tsv(argv[1])
-        if r["why"] != CONTINUATION and r["leg"] in spans and in_legs(float(r["t"]), spans[r["leg"]])
+        if r["why"] != CONTINUATION and r["leg"] in spans and in_legs(secs(r["t"]), spans[r["leg"]])
     ]
     classes = ("new_path", "orphan", "unplaced", "product", "room_call", "lamp_turn")
     counts = {leg: dict.fromkeys(classes, 0) for leg in spans}
     for row, cls in classify(answers, foreign):
         counts[row["leg"]][cls] += 1
-        print(f"ANSWER\tleg={row['leg']}\tt={float(row['t']):.2f}\twhy={row['why']}\tpath={row['path']}\tclass={cls}")
+        print(f"ANSWER\tleg={row['leg']}\tt={secs(row['t']):.2f}\twhy={row['why']}\tpath={row['path']}\tclass={cls}")
     for leg in sorted(spans):
         mins = sum(b - a for a, b in spans[leg]) / 60
         c = counts[leg]

@@ -94,6 +94,21 @@ class NewPathRead(unittest.TestCase):
         self.assertNotIn("why=continuation", out)
         self.assertIn("VERDICT\tYES", out)
 
+    def test_iso_stamps_are_read_as_times(self):
+        legs = "leg\tstart\tend\ngd\t2026-12-12T11:16:51.880+07:00\t2026-12-12T11:47:00.521+07:00\n"
+        answers = HEAD + "2026-12-12T11:22:34.333+07:00\tgd\torphan\t-\t0\n"
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, text in (("legs", legs), ("answers", answers)):
+                p = os.path.join(d, name + ".tsv")
+                with open(p, "w") as f:
+                    f.write(text)
+                paths.append(p)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                newpath_read.main(paths)
+        self.assertIn("LEG\tgd\tvalid_min=30.14\tnew_path=0\torphan=1", out.getvalue())
+
     def test_answers_outside_the_valid_spans_are_not_read(self):
         out = run(HEAD + "1900\tgd\tcalled\tline_high\t0\n", "start\tend\n")
         self.assertNotIn("ANSWER", out)
