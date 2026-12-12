@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.97 · not released yet
+
+- `eyes/near` is a public topic: the near face's height as a share of the picture's, said by the eyes (#10152).
+
 ## 0.1.96 · not released yet
 
 - `peek/monitor` is a public topic: whether lamp-peek runs in monitor mode, on or off (#10152).

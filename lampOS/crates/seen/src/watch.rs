@@ -18,8 +18,7 @@
 //! rule that a sitting kept through a short closing goes on only for the
 //! same face ([`crate::keep`]).
 //!
-//! Nothing here is the eyes' private files (`--presence-file`,
-//! `--known-file`): the bus only.
+//! Nothing here is the eyes' private files (`--known-file`): the bus only.
 use crate::gate::Inputs;
 use lamp_msgs::{ExpressionState, Faces, MicrophonePrivacy, RoomPresence};
 

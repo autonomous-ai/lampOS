@@ -17808,6 +17808,56 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     }
 }
 
+/// #9697 row 7, the one exception to "a held line gets no reply" (the PM's
+/// ruling, c7651887640): stopping something the lamp is doing must never
+/// need a call. A run can move the lamp or act for the person, and "Hey
+/// Lamp, stop" is too slow when it matters; the stop line confirms an
+/// action, it answers no talk. So with `LAMP_SIMPLE_CALL`, a bare "Stop."
+/// the one rule holds (no name, no conversation going on) still ends a
+/// skill run the voice asked (#8475's quiet stop) and says the stop line.
+/// Its cost is narrow: only while such a run is under way, and only for a
+/// line that is nothing but a stop.
+#[tokio::test]
+async fn with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line() {
+    // A stop may close the voice's conversation: hold the thread.
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Stop.".to_owned())].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        .ending_spoken_stops(true)
+        // No call in its sound, no conversation going on: held.
+        .heeding(Arc::new(|_, _, _, _, _| Some(super::SIMPLE_HELD)))
+        .judging_kept_lines(Arc::new(|_, _, _| false));
+    // The voice asked a made skill to run a moment ago: under way.
+    let ran_at = std::time::Instant::now();
+    crate::made_run::ran_here("photo-booth", ran_at);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert!(
+        out.contains(&"stop:1".to_owned()),
+        "a held stop still asks the coordinator to stop the run: {out:?}"
+    );
+    assert!(
+        out.iter()
+            .any(|label| label == &format!("said:{}", crate::spoken_stop::LINE)),
+        "a held stop still says the stop line: {out:?}"
+    );
+    assert!(
+        !crate::made_run::still_under_way("photo-booth", ran_at, std::time::Instant::now()),
+        "the run is taken as stopped: {out:?}"
+    );
+    assert!(
+        script.asked.lock().unwrap().is_empty(),
+        "nor is the model asked"
+    );
+}
+
 /// `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cuts it (the
 /// coordinator cuts the answer to take the line), so the route's own end of
 /// the lamp's words is brought back to the cut, never left at the end of an

@@ -229,50 +229,57 @@ pub fn forget_all(working: &mut Option<Kept>, still: &mut Option<Kept>) {
     }
 }
 
-/// One line saying how large the near face is, kept fresh while there is
-/// one: how the voice service knows someone has come to sit in front of the
-/// lamp (`lamp-voice`, `LAMP_EYES_PRESENCE_FILE`). No picture, no place, no
-/// identity: a number between 0 and 1, the face's height as a share of the
-/// picture's. A file not written for a second and a half means nobody.
+/// How large the near face is, said on `eyes/near` after each look that finds
+/// one ([`lamp_msgs::EyesNear`], #10152: once a file the voice read, `present`
+/// in the eyes' runtime folder): how the voice knows someone has come to sit in
+/// front of the lamp. No picture, no place, no identity: a number between 0 and
+/// 1, the face's height as a share of the picture's. Nothing said for a second
+/// and a half means nobody.
 pub struct Presence {
-    path: PathBuf,
-    writing: PathBuf,
-    present: bool,
+    out: lamp_bus::Publisher,
 }
 
 impl Presence {
-    pub fn new(path: PathBuf) -> Self {
-        let mut writing = path.clone().into_os_string();
-        writing.push(".new");
-        Self {
-            path,
-            writing: writing.into(),
-            present: false,
+    /// On `bus`, declaring `eyes/near`.
+    pub fn on(bus: &lamp_bus::Bus) -> io::Result<Self> {
+        let out = bus.publisher_declared(
+            lamp_msgs::EyesNear::TOPIC,
+            &lamp_msgs::EyesNear::declaration(),
+            crate::bus_out::SOURCE,
+        )?;
+        Ok(Self { out })
+    }
+
+    /// On the bus the environment names, when the eyes' bus is on
+    /// (`LAMP_BUS=on`); none otherwise, or when it can't be used (said once).
+    pub fn from_environment() -> Option<Self> {
+        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+            return None;
         }
+        lamp_bus::Bus::from_environment()
+            .and_then(|bus| Self::on(&bus))
+            .map_err(|error| {
+                eprintln!(
+                    "lamp-eyes: {} is not said: {error}",
+                    lamp_msgs::EyesNear::TOPIC
+                )
+            })
+            .ok()
     }
 
     /// There is a face this large in the look just made.
     pub fn there(&mut self, size: f32) -> io::Result<()> {
-        fs::write(&self.writing, format!("{:.3}\n", size.clamp(0.0, 1.0)))?;
-        fs::rename(&self.writing, &self.path)?;
-        self.present = true;
-        Ok(())
+        let near = lamp_msgs::EyesNear {
+            size: size.clamp(0.0, 1.0),
+        };
+        self.out
+            .publish_json(lamp_ipc::monotonic_us(), &near)
+            .map(|_| ())
     }
 
-    /// The camera closed: nobody can be seen.
-    pub fn gone(&mut self) {
-        if self.present {
-            let _ = fs::remove_file(&self.path);
-            self.present = false;
-        }
-    }
-}
-
-impl Drop for Presence {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-        let _ = fs::remove_file(&self.writing);
-    }
+    /// The camera closed: nobody can be seen. Nothing is said: the last word
+    /// runs out in a second and a half, as the file it replaced did.
+    pub fn gone(&mut self) {}
 }
 
 impl Drop for Kept {
@@ -511,22 +518,23 @@ mod tests {
         kept.keep(&first).unwrap();
         drop(kept);
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
-        // The presence line beside it: a size, replaced whole, gone with
-        // the camera.
-        let line = directory.join("present");
-        let mut presence = Presence::new(line.clone());
+        // The near face's size, said on eyes/near (#10152): clamped to 0..1, and
+        // nothing said when the camera closes (the last word runs out).
+        let bus = lamp_bus::Bus::new(directory.join("bus")).unwrap();
+        let said = || {
+            lamp_msgs::EyesNear::size_in(bus.latest(lamp_msgs::EyesNear::TOPIC).unwrap().as_ref())
+        };
+        let mut presence = Presence::on(&bus).unwrap();
         presence.gone();
-        assert!(!line.exists());
+        assert_eq!(said(), None);
         presence.there(0.2134).unwrap();
-        assert_eq!(fs::read_to_string(&line).unwrap(), "0.213\n");
+        assert_eq!(said(), Some(0.2134));
         presence.there(7.0).unwrap();
-        assert_eq!(fs::read_to_string(&line).unwrap(), "1.000\n");
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+        assert_eq!(said(), Some(1.0));
         presence.gone();
-        assert!(!line.exists());
-        presence.there(0.5).unwrap();
+        assert_eq!(said(), Some(1.0), "said until it runs out");
         drop(presence);
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+        fs::remove_dir_all(directory.join("bus")).unwrap();
         fs::remove_dir(&directory).unwrap();
     }
 }

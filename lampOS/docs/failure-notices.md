@@ -202,7 +202,21 @@ call on #8235, 22 November). No time limit is added and no words are new:
 | The internet up, the service alone down (`voice_service_unreachable`, `LAMP_SERVICE_DOWN_LINE`) | "Sorry, my thoughts are slow just now. Ask me again in a moment." (`second_provider::DOWN_LINE`, what a turn the service fails says) | the speech cache, warmed at start in the lamp's voice on an English lamp too (`TtsCache::keeping_outage_lines`), in the owner's language when kept; recorded under `voice_service_unreachable` with `wav_sha256` `speech-cache:<key>`. Not kept yet, the release's service line, as before |
 
 A turn still says one failure line at most (#4332). A sound let through still
-gets nothing. Before 11 Dec, with the switch off, every turn was as above, the release's files only.
+gets nothing.
+
+**Under `LAMP_SIMPLE_CALL`, only a line the one rule could take is told the
+outage (#9697 c7650733667).** With no link, no rule ever sees a line: it is a
+local-only turn before any words. So every remark in a room said the line,
+dozens an hour in a meeting. Now a local-only line is told the outage only if
+one of the rule's signs that need no words covers it, as
+`coordinator::quiet_line` reads them: the lamp's name heard beginning at its
+start, a head tap just before it, a computer's turn, a call within 15 s before
+it, or the lamp's own answer ended within 20 s of it. Anything else is held
+and is told nothing, as a sound let through is (`offline_no_call_no_line`). The
+outage's own line, and "back online" and "signed out", are no answer: they
+open no 20 s window, so a remark after one is judged as if the lamp had not
+spoken. #8235 then holds for the person who called: every called line of an
+outage says its line. Before 11 Dec, with the switch off, every turn was as above, the release's files only.
 
 **A scrap just after the line gets no second one (#8632,
 `LAMP_OFFLINE_RINGS=on`, off unless set, on in the product).** On lamp-06c1 on 25 Nov, about
@@ -414,6 +428,18 @@ turn whose release file is missing says the kept line, recorded under
 `turn_lost` with `wav_sha256` `speech-cache:<key>`. Not kept yet (a lamp
 started offline), the sigh stands in as before. A release file, when one is
 published, is said first.
+
+**Under `LAMP_SIMPLE_CALL`, a held line's loss is not told (#9697
+c7650013577 row 12).** The route fails a line whose speech to text fails, or
+whose link breaks, before the one rule ever judges it, and the coordinator
+said `turn_lost` for it: "Sorry, I couldn't answer that" to room talk nobody
+said to the lamp. Now a failed line that showed none of the rule's signs
+(`coordinator::quiet_line`: the name heard at its start, a tap, a computer's
+turn, a call within 15 s before it, the lamp's own answer ended within 20 s)
+and played nothing of the lamp's gets no line and no sigh
+(`held_line_no_turn_lost`, and `failed, a line with no call gets no
+turn_lost` in the journal). A called line, a line cut off mid-answer, and any
+line without the switch still say `turn_lost` as above.
 
 `wifi_recovering` (#3743, the words agreed with Sixth on #3020) is new in
 `notices-2026-11-03`. On a lamp without that release, `lamp-setup recover`
