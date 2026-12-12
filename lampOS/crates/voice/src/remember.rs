@@ -30285,6 +30285,13 @@ mod tests {
             "Stop mentioning my sister.",
             "Avoid bringing up my sister.",
             "Quit talking about my sister.",
+            // Every other asking word (the Reviewer-lead's matcher note).
+            "Never mention my sister.",
+            "Do not raise my sister.",
+            "Stop raising my sister.",
+            "Never talk about my sister.",
+            "Don't discuss my sister.",
+            "Stop discussing my sister.",
         ] {
             let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
                 {"id":6,"at_unix_ms":3,"text":rule}
@@ -30302,6 +30309,27 @@ mod tests {
         ]}))
         .unwrap();
         assert!(reopen_boundaries(&[], Some(theirs.as_slice())).is_empty());
+        // "Don't bring up my ex": its subject has no word to match, and the
+        // offer then closes (`reopen::pick` fails closed, P2-B on #9627).
+        let theirs = crate::rules::rules(&json!({"ok":true,"entries":[
+            {"id":8,"at_unix_ms":5,"text":"Don't bring up my ex."}
+        ]}))
+        .unwrap();
+        let ex = reopen_boundaries(&[], Some(theirs.as_slice()));
+        assert_eq!(ex.len(), 1);
+        let market = json!({"ok":true,"entries":[
+            {"id":23,"at_unix_ms":unix_ms() - 3_600_000,"text":"Ran into my ex at the market"}
+        ]});
+        assert_eq!(
+            reopen::pick(
+                &market,
+                REOPEN_OWNER,
+                &ex,
+                &reopen::Ledger::default(),
+                unix_ms()
+            ),
+            None
+        );
         let now = unix_ms();
         let answer = json!({"ok":true,"entries":[
             {"id":21,"at_unix_ms":now - 2 * 3_600_000,"text":"Dinner with Ana at nine"},
@@ -30331,6 +30359,9 @@ mod tests {
     /// `boundary` argument is not kept.
     #[test]
     fn without_the_reopen_switch_the_note_and_requests_are_as_before() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(false);
         reopen::set_alone_for_test(Some(true));
         let (socket, served) = memory("reopen-off", 4, reopen_memory);
@@ -30380,6 +30411,9 @@ mod tests {
     /// thing is not offered again within a day.
     #[test]
     fn with_the_reopen_switch_the_owner_alone_is_offered_one_kept_thing_once() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(true));
         let (socket, served) = memory("reopen-on", 10, reopen_memory);
@@ -30431,6 +30465,9 @@ mod tests {
     /// a session with nobody known: the person's kept list is not asked.
     #[test]
     fn with_the_reopen_switch_a_second_face_or_nobody_known_gets_no_offer() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(false));
         let (socket, served) = memory("reopen-not-alone", 6, reopen_memory);
@@ -30463,6 +30500,9 @@ mod tests {
     /// never offered, and the other one is.
     #[test]
     fn with_the_reopen_switch_a_boundary_is_pinned_and_never_offered() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(true));
         let (socket, served) = memory("reopen-boundary", 5, reopen_memory);
@@ -30492,6 +30532,9 @@ mod tests {
     /// only as it is taken, and records it then; one let go records none.
     #[test]
     fn with_the_reopen_switch_a_read_ahead_offers_only_when_taken() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(true));
         let (socket, served) = memory("reopen-adopt", 10, reopen_memory);
@@ -30522,6 +30565,9 @@ mod tests {
     /// whose follow-up is read later drops its offer as it is taken.
     #[test]
     fn with_the_reopen_switch_a_follow_up_gets_no_offer() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(true));
         let followed = |text: &str| text.contains("ask them about, once");
@@ -30601,6 +30647,9 @@ mod tests {
     /// ahead and the turn that takes it drops the offer, recorded nowhere.
     #[test]
     fn with_the_reopen_switch_a_second_face_before_the_turn_drops_the_offer() {
+        // The rules read here say nothing on the process's one bus, which
+        // a rules test may be reading.
+        crate::rules::set_on_for_test(true);
         reopen::set_on_for_test(true);
         reopen::set_alone_for_test(Some(true));
         let (socket, served) = memory("reopen-adopt-joined", 5, reopen_memory);

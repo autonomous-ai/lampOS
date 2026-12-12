@@ -6031,8 +6031,10 @@ second route's worker alone, whose face cache feeds the desk.
   "quit") and names bringing up, mentioning, raising, talking about or
   discussing, said or as an -ing, such as "Do not bring up my sister
   anymore", "Stop mentioning my sister" or "Avoid bringing up my sister",
-  fences its other words (here "sister") as a boundary's subject. English
-  only; a rule in other words is held by the note's words to the model
+  fences its other words (here "sister") as a boundary's subject. A
+  boundary or such a rule whose subject has no word to match ("my ex",
+  "her": under three letters or a small word) closes every offer while it
+  stands, failing closed. English only; a rule in other words is held by the note's words to the model
   alone. "Never greet me before nine" and "Stop the music at ten" fence
   nothing.
 - **Near-duplicates.** Days merges kept things only by the same words

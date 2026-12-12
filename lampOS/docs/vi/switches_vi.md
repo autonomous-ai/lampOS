@@ -875,7 +875,8 @@ agent nhớ một chuyện thật rồi nhẹ nhàng mở lại; im lặng tốt
   có `boundary`, được ghim trong luật của mọi ghi chú cùng
   `rules::BOUNDARY_RULE` (không tự nhắc, nhưng hỏi thì trả lời bình thường).
   Một luật thường nói "đừng nhắc/đừng nói về X" (cả "stop/avoid/quit …") cũng
-  chặn X. Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
+  chặn X. Giới hạn mà chủ đề không có từ nào so được ("my ex", "her") thì
+  chặn mọi lần đưa khi nó còn đó. Điều đã nhớ dưới giới hạn vẫn còn, vẫn trả lời được khi được hỏi.
 
 Tắt thì ghi chú, các yêu cầu và khai báo của `keep_rule` giữ y như trước.
 Chưa đo trên đèn: hàng ROW trong #9508 (đếm lần đưa, 0 lặp trong 24 giờ, 0 lần

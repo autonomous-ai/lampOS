@@ -256,7 +256,9 @@ pub fn ledger() -> MutexGuard<'static, Ledger> {
 /// answer (oldest first), or none: the newest within [`RECENT_MS`], not
 /// offered within [`AGAIN_AFTER_MS`], naming no health, medicine or money
 /// ([`super::private_line`]), holding no secret ([`super::secret_line`]),
-/// sharing no word with a boundary;
+/// sharing no word with a boundary; none at all while a boundary names no
+/// word it can match ("my ex", "her": too short or too small), failing
+/// closed;
 /// none at all within [`CONVERSATION_MS`] of their last offer.
 pub fn pick(
     answer: &Value,
@@ -268,10 +270,18 @@ pub fn pick(
     if answer["ok"] != true || ledger.within(person, now, CONVERSATION_MS, None) {
         return None;
     }
-    let fenced: Vec<String> = boundaries
+    let subjects: Vec<Vec<String>> = boundaries
         .iter()
-        .flat_map(|subject| super::content_words(subject))
+        .map(|subject| super::content_words(subject))
         .collect();
+    // A boundary with no word to match fences nothing by words: offer
+    // nothing rather than fail open (the Reviewer-lead's P2-B on #9627).
+    // ponytail: closes every offer while such a rule stands; match short
+    // words too if rows show it costs real offers.
+    if subjects.iter().any(Vec::is_empty) {
+        return None;
+    }
+    let fenced: Vec<String> = subjects.into_iter().flatten().collect();
     answer["entries"]
         .as_array()?
         .iter()
@@ -423,6 +433,25 @@ mod tests {
         assert_eq!(picked.id, 8);
         let only = kept(&[(9, NOW - HOUR_MS, "Big presentation at work on Friday")]);
         assert_eq!(pick(&only, OWNER, &fenced, &Ledger::default(), NOW), None);
+    }
+
+    /// #9508, the Reviewer-lead's P2-B on #9627: a boundary with no word to
+    /// match ("my ex", or a plain rule's subject left empty) closes every
+    /// offer, failing closed.
+    #[test]
+    fn a_boundary_with_no_word_to_match_offers_nothing() {
+        let answer = kept(&[
+            (15, NOW - 2 * HOUR_MS, "Learning the cello"),
+            (16, NOW - HOUR_MS, "Ran into my ex at the market"),
+        ]);
+        for subject in ["my ex", "her", ""] {
+            let fenced = [subject.to_owned()];
+            assert_eq!(
+                pick(&answer, OWNER, &fenced, &Ledger::default(), NOW),
+                None,
+                "{subject:?}"
+            );
+        }
     }
 
     /// #9508, the Reviewer-lead's HOLD on #9627: a kept thing naming
