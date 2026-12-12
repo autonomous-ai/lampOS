@@ -12809,6 +12809,8 @@ fn about_me_and_searched(
         }
     }
     ids.kept = kept;
+    // A line the about-me note told is no drop of the search's.
+    ids.dropped.retain(|(id, _)| !ids.kept.contains(id));
     (note, journal, ids)
 }
 
@@ -12864,6 +12866,7 @@ fn about_me_told(
         ToldIds {
             journal: vec![],
             kept,
+            dropped: vec![],
         },
     )
 }
