@@ -197,6 +197,24 @@ pub fn prepare(
     Ok(Prepared::Made(link))
 }
 
+/// With the camera read from `camera/image` (#10152): no link, so the link's
+/// file in `folder` ([`FILE`]'s name) is removed, and the visits file
+/// ([`VISITS_FILE`]) is kept as [`prepare`] keeps it, written whole with the
+/// switch on and removed with it off, so the eyes' `--visits` is as it was.
+pub fn visits_only(folder: &Path, on: bool) -> io::Result<()> {
+    let link_name = Path::new(FILE).file_name().unwrap_or_default();
+    remove(&folder.join(link_name))?;
+    let visits = folder.join(VISITS_FILE);
+    if !on {
+        return remove(&visits);
+    }
+    let text = format!("{VISITS_LINE}\n");
+    if fs::read_to_string(&visits).ok().as_deref() != Some(text.as_str()) {
+        write_whole(&visits, text.as_bytes())?;
+    }
+    Ok(())
+}
+
 /// `file` removed; none there is no error.
 fn remove(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
@@ -241,6 +259,33 @@ mod tests {
             next += 1;
             Ok(BootId::new([next; 16]).unwrap())
         }
+    }
+
+    /// #10152: with the camera read from `camera/image`, the start step
+    /// removes the link's file and keeps only the eyes' visits line.
+    #[test]
+    fn visits_only_keeps_the_visits_and_no_link() {
+        let folder = folder("visits");
+        let file = folder.join("frame-link.env");
+        prepare(&file, Path::new(SOCKET), true, counting()).unwrap();
+        assert!(file.exists());
+        visits_only(&folder, true).unwrap();
+        assert!(!file.exists(), "no link kept");
+        assert_eq!(
+            fs::read_to_string(folder.join(VISITS_FILE)).unwrap(),
+            format!("{VISITS_LINE}\n")
+        );
+        assert_eq!(
+            fs::metadata(folder.join(VISITS_FILE))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        visits_only(&folder, false).unwrap();
+        assert!(!folder.join(VISITS_FILE).exists());
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

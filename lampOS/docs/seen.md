@@ -187,8 +187,23 @@ lamp also says once when the opt-in is turned off.
   check ([No stranger check](#no-stranger-check)), and `lamp-seen` does not
   read `humans/familiar`.
 
+- **Where the frames come from** (#10152, "everything over topics"). In the
+  product, from `camera/image` (`image_topic.rs`, `--camera-image
+  /run/lampos-eyes-image`): a request is served by the file the newest good
+  `camera/image` message names (its own 2 s `expires_ms`), captured no
+  earlier than the request allows (500 ms at most). The file is read only
+  in that folder, never through a link, a regular file only, at most
+  `lamp_camera::MAX_FRAME_BYTES`. **A frame is kept only if, once read, it
+  is still the same file and the newest message is still good**; otherwise
+  it is wiped and dropped. The eyes say `camera/image` only while the camera
+  is open under its permission and remove the file the moment it closes, so
+  a close while the frame is read drops it. The message's topic boot is the
+  frame's lineage, as a `CameraGrant` is on the link: the eyes begin again
+  with a new one, and the taker drops everything when it changes. With
+  `--frames-socket` or `--frame-link-file` (units from before #10152) the
+  frames come from the camera's frame link instead, as below.
 - **The frames** (`frames.rs`). These follow the frame link's rules
-  (`crates/camera/src/frames.rs`, the `perception` role):
+  (`crates/camera/src/frames.rs`, the `perception` role), the topic's too:
   - one request at a time, only while the gate is open in that same step;
   - the frame is copied into one buffer of this part's own before anything
     else;
@@ -403,8 +418,8 @@ lamp also says once when the opt-in is turned off.
 
 ## Phase 2: activity
 
-With a frame link (`--frames-socket`, or `--frame-link-file` in the
-product) and the account (`--account`, setup's `backend.json`; `--key`,
+With a camera (`--camera-image` in the product since #10152; a frame link,
+`--frames-socket` or `--frame-link-file`, in units from before) and the account (`--account`, setup's `backend.json`; `--key`,
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
 (`activity.rs`) instead of `Discard`. It still sits inside the ring's mark
@@ -687,10 +702,10 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
   the clock.
 - Posture is phase 3's, below: without `LAMP_SEEN_POSTURE=on` it sends
   nothing and `humans/posture` is not published.
-- With no frame link (no `--frames-socket`, and no link kept in
-  `--frame-link-file`), `lamp-seen` runs the gate and says it on
-  `diagnostics`, and asks for no frame. In the product the eyes serve the
-  link ([The product unit](#the-product-unit)).
+- With no camera (no `--camera-image`, no `--frames-socket`, and no link
+  kept in `--frame-link-file`), `lamp-seen` runs the gate and says it on
+  `diagnostics`, and asks for no frame. In the product it reads
+  `camera/image` ([The product unit](#the-product-unit)).
 - `lamp-seen` no longer reads `humans/familiar` (no stranger check). The
   product unit still gives the eyes `--visits` with the switch on, as it
   did ([The product unit](#the-product-unit)).
@@ -1197,8 +1212,9 @@ touches nothing, and the eyes serve no link.
   long when it stops.
 - **As `lampos`**, in `lampos-parts.slice`, `Nice=10`. That one user covers
   the three it reaches: the bus (group `lampos`), the voice's say socket
-  (`LAMP_SAY_GROUP=lampos`) and the eyes' frame link, whose folder must be
-  the eyes' own user's with no group access. Least privilege:
+  (`LAMP_SAY_GROUP=lampos`) and `camera/image`'s folder
+  (`/run/lampos-eyes-image`), the eyes' own user's with no group access,
+  which every other part's unit has inaccessible. Least privilege:
   `ProtectSystem=strict` with only the bus writable besides its own two
   folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/lampos-eyes`,
@@ -1218,29 +1234,16 @@ touches nothing, and the eyes serve no link.
   %d/account --key %d/key`): the key is read inside the process, never on
   a command line. A lamp without them starts all the same, and sends
   nothing.
-- **The frame link.** Its `ExecStartPre=`, `lamp-seen frame-link`, keeps
-  the link's two boots (`link.rs`): with the switch on, two new boots from
-  `/dev/urandom`, as the voice makes its camera worker's
-  (`lamp_voice::process::new_boot`), written once, 0600, to
-  `/run/lampos-seen/frame-link.env` as
-  `LAMP_EYES_FRAME_LINK=--frame-link /run/lampos-eyes-frames/camera.frames
-  --frame-link-controller HEX32 --frame-link-reader HEX32`, and left as
-  they are while that file reads; with it off, the file removed.
-  `lamp-eyes.service` passes `--frame-link
-  /run/lampos-eyes-frames/camera.frames --frame-link-boots
-  /run/lampos-seen/frame-link.env`, and the eyes read the boots from the
-  file themselves (lampos's own, 0600, in a 0700 folder), never from their
-  line or environment ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen---frame-link-6543));
-  `lamp-seen serve --frame-link-file` reads the same line for its socket,
-  its own boot and the controller's. The unit is ordered before the eyes,
-  so the file is there when they start; the socket's folder,
-  `/run/lampos-eyes-frames`, is made 0700 `lampos` by `lampos.conf`.
-  Turning the switch on, or off, takes effect for the eyes only at their
-  next start (the lamp's restart, or the target's). Until then, after
-  turning it off, they keep their `--visits` counts and serve the link,
-  but no frame leaves: only lamp-seen may connect, and off it idles.
-- **The eyes' visits.** The same file's second line,
-  `LAMP_EYES_VISITS=--visits on`, kept alone beside it as
+- **No frame link** since #10152: the unit reads `camera/image` (above)
+  and its `ExecStartPre=` is `lamp-seen visits --folder /run/lampos-seen`
+  (`link::visits_only`), which keeps only the eyes' visits file below and
+  removes any frame link's file a unit from before kept there. The eyes'
+  unit serves no link for it. `lamp-seen frame-link` and `serve
+  --frame-link-file` are still taken, for units from before #10152: there
+  the link works as it did ([eyes.md](eyes.md#the-cameras-frame-link-for-lamp-seen---frame-link-6543)).
+  Turning the switch on, or off, takes effect for the eyes' visits only at
+  their next start (the lamp's restart, or the target's).
+- **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as
   `/run/lampos-seen/eyes-visits.env` (the one file the eyes' unit loads,
   `EnvironmentFile=-`, and removed with the switch off), starts the eyes
   with `--visits` (they

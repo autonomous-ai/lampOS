@@ -7,9 +7,9 @@
 //! either wants a frame, and the frame passed is handed to each, which
 //! takes it only if it is itself ready. Neither gets a frame twice.
 use crate::activity::Activity;
+use crate::frames::Frame;
 use crate::frames::{Discard, Sink};
 use crate::pose::Pose;
-use lamp_camera::frames::FrameMeta;
 
 /// Activity's bursts and posture's samples, either or both.
 #[derive(Default)]
@@ -30,7 +30,7 @@ impl Sink for Outlet {
         let pose = self.pose.as_mut().is_some_and(|pose| pose.ready(now_us));
         activity || pose
     }
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]) {
         // Each checks for itself that it wants this frame.
         if let Some(activity) = self.activity.as_mut() {
             activity.frame(now_us, meta, jpeg);

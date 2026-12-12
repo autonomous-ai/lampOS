@@ -27,7 +27,7 @@ fn pose(mock: &Mock) -> Pose {
 
 /// A frame's meta at 320×240, the size sent as it came, so [`jpeg`]'s
 /// bytes need not decode.
-fn meta() -> FrameMeta {
+fn meta() -> Frame {
     let mut meta = crate::frames::tests::meta(crate::frames::tests::grant(1));
     (meta.width, meta.height) = crate::scale::SENT;
     meta
@@ -440,7 +440,7 @@ fn a_frame_not_the_cameras_own_jpeg_is_skipped_without_backing_off() {
     let mock = Mock::start(vec![Reply::Ergo(Some(good()))]);
     let mut pose = pose(&mock);
     pose.step(0, Ok(()), false);
-    let odd = |change: fn(&mut FrameMeta)| {
+    let odd = |change: fn(&mut Frame)| {
         let mut frame = meta();
         change(&mut frame);
         frame

@@ -65,8 +65,8 @@ fn observation(sequence: u64, grant: CameraGrant) -> FrameObservation {
     }
 }
 
-pub(crate) fn meta(grant: CameraGrant) -> FrameMeta {
-    FrameMeta::new(&observation(1, grant), 1, 1_000)
+pub(crate) fn meta(grant: CameraGrant) -> Frame {
+    Frame::from(FrameMeta::new(&observation(1, grant), 1, 1_000))
 }
 
 fn jpeg(len: usize) -> Vec<u8> {
@@ -83,7 +83,7 @@ pub(crate) struct Fake {
     refuse: bool,
     outstanding: Option<u64>,
     requests: u64,
-    frames: VecDeque<io::Result<FrameMeta>>,
+    frames: VecDeque<io::Result<Frame>>,
     disconnects: u64,
     max_ages: Vec<u32>,
 }
@@ -107,7 +107,7 @@ impl Source for Fake {
         self.outstanding = Some(self.requests);
         Ok(self.requests)
     }
-    fn poll(&mut self, jpeg_out: &mut Vec<u8>) -> io::Result<Option<FrameMeta>> {
+    fn poll(&mut self, jpeg_out: &mut Vec<u8>) -> io::Result<Option<Frame>> {
         if self.outstanding.is_none() {
             return Ok(None);
         }
@@ -139,7 +139,7 @@ struct Count {
 }
 
 impl Sink for Count {
-    fn frame(&mut self, _: u64, _: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, _: u64, _: &Frame, jpeg: &[u8]) {
         self.frames += 1;
         self.bytes += jpeg.len();
     }
@@ -347,7 +347,7 @@ struct Slow {
 }
 
 impl Sink for Slow {
-    fn frame(&mut self, _: u64, _: &FrameMeta, jpeg: &[u8]) {
+    fn frame(&mut self, _: u64, _: &Frame, jpeg: &[u8]) {
         self.frames += 1;
         self.bytes += jpeg.len();
         std::thread::sleep(self.wait);
@@ -471,7 +471,7 @@ mod marked {
     };
 
     /// A frame the camera captured at `at_us`.
-    fn captured(at_us: u64) -> FrameMeta {
+    fn captured(at_us: u64) -> Frame {
         let mut meta = meta(grant(1));
         meta.dequeue_completed_at_us = at_us;
         meta

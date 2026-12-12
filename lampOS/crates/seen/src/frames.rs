@@ -33,7 +33,7 @@
 //! thread copies a whole frame into one slot of its own, which the next
 //! step takes and wipes; a loss, the gate closing or a stop wipes it too.
 use crate::gate::Closed;
-use lamp_camera::frames::{FrameClient, FrameMeta};
+use lamp_camera::frames::{DerivedImage, FrameClient, FrameMeta};
 use lamp_turn_owner::CameraGrant;
 use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -48,8 +48,49 @@ pub const MAX_AGE_US: u32 = 500_000;
 /// its own rate ([`Taker::with_every`]: activity's bursts).
 pub const EVERY_US: u64 = 5_000_000;
 
-/// The camera's end, as this part uses it: [`FrameClient`] in the product,
-/// a stand-in in tests.
+/// Where a frame's privacy lineage comes from: the camera's grant on its
+/// frame link, or `camera/image`'s publisher (its topic boot, which the eyes
+/// begin again with each start). A frame under another lineage than the
+/// last one's means the camera's privacy changed: everything is dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lineage {
+    Grant(CameraGrant),
+    Topic { boot: String },
+}
+
+/// A frame as this part uses it, from either source ([`FrameClient`]'s
+/// link or [`crate::image_topic::TopicImage`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub request: u64,
+    pub lineage: Lineage,
+    pub format: [u8; 4],
+    pub width: u32,
+    pub height: u32,
+    /// Present when the bytes are a reduced copy of the camera's frame.
+    pub derived: Option<DerivedImage>,
+    /// When the frame was captured, on this part's clock (the boot clock's
+    /// microseconds, as the ring's mark is).
+    pub dequeue_completed_at_us: u64,
+}
+
+impl From<FrameMeta> for Frame {
+    fn from(meta: FrameMeta) -> Self {
+        Self {
+            request: meta.request,
+            lineage: Lineage::Grant(meta.grant),
+            format: meta.format,
+            width: meta.width,
+            height: meta.height,
+            derived: meta.derived,
+            dequeue_completed_at_us: meta.dequeue_completed_at_us,
+        }
+    }
+}
+
+/// The camera's end, as this part uses it: [`FrameClient`] or
+/// `camera/image` ([`crate::image_topic::TopicImage`]) in the product, a
+/// stand-in in tests.
 pub trait Source {
     fn connected(&self) -> bool;
     /// One nonblocking step of connecting: `Ok(true)` once connected.
@@ -57,7 +98,7 @@ pub trait Source {
     fn outstanding(&self) -> Option<u64>;
     fn request(&mut self, max_age_us: u32) -> io::Result<u64>;
     /// A complete frame copied into `jpeg`, if one has come.
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<FrameMeta>>;
+    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>>;
     /// Drop the connection, its partial frame and the request in flight.
     fn disconnect(&mut self);
 }
@@ -75,8 +116,8 @@ impl Source for FrameClient {
     fn request(&mut self, max_age_us: u32) -> io::Result<u64> {
         FrameClient::request(self, max_age_us)
     }
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<FrameMeta>> {
-        FrameClient::poll(self, jpeg)
+    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>> {
+        FrameClient::poll(self, jpeg).map(|meta| meta.map(Frame::from))
     }
     fn disconnect(&mut self) {
         FrameClient::disconnect(self)
@@ -96,7 +137,7 @@ struct Shared<S> {
     source: S,
     /// The thread's one copy: a whole frame, until the next step takes it.
     jpeg: Vec<u8>,
-    frame: Option<FrameMeta>,
+    frame: Option<Frame>,
     /// The link failed while the thread read it: told at the next step.
     failed: Option<io::Error>,
     stop: bool,
@@ -212,7 +253,7 @@ impl<S: Source> Source for Drained<S> {
         self.shared.1.notify_all();
         Ok(id)
     }
-    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<FrameMeta>> {
+    fn poll(&mut self, jpeg: &mut Vec<u8>) -> io::Result<Option<Frame>> {
         let mut held = self.lock();
         if let Some(error) = held.failed.take() {
             return Err(error);
@@ -264,7 +305,7 @@ pub trait Sink {
         MAX_AGE_US
     }
     /// A frame copied at `now_us`, lent for the call only.
-    fn frame(&mut self, now_us: u64, meta: &FrameMeta, jpeg: &[u8]);
+    fn frame(&mut self, now_us: u64, meta: &Frame, jpeg: &[u8]);
     /// Sending stopped: the gate closed, the link was lost, the grant
     /// changed or the process stops. Called again harmlessly.
     fn stopped(&mut self) {}
@@ -276,7 +317,7 @@ pub trait Sink {
 pub struct Discard;
 
 impl Sink for Discard {
-    fn frame(&mut self, _: u64, _: &FrameMeta, _: &[u8]) {}
+    fn frame(&mut self, _: u64, _: &Frame, _: &[u8]) {}
 }
 
 /// What one step did.
@@ -315,7 +356,7 @@ pub struct Counts {
 pub struct Taker<S> {
     source: S,
     jpeg: Vec<u8>,
-    grant: Option<CameraGrant>,
+    lineage: Option<Lineage>,
     next_request_us: u64,
     every_us: u64,
     counts: Counts,
@@ -333,7 +374,7 @@ impl<S: Source> Taker<S> {
         Self {
             source,
             jpeg: Vec::new(),
-            grant: None,
+            lineage: None,
             next_request_us: 0,
             every_us,
             counts: Counts::default(),
@@ -349,7 +390,7 @@ impl<S: Source> Taker<S> {
     pub fn holds_anything(&self) -> bool {
         self.source.connected()
             || self.source.outstanding().is_some()
-            || self.grant.is_some()
+            || self.lineage.is_some()
             || !self.jpeg.is_empty()
     }
 
@@ -358,7 +399,7 @@ impl<S: Source> Taker<S> {
     pub fn drop_everything(&mut self) {
         self.source.disconnect();
         self.jpeg.zeroize();
-        self.grant = None;
+        self.lineage = None;
     }
 
     /// One step at `now_us` under the gate's word for this step.
@@ -389,13 +430,17 @@ impl<S: Source> Taker<S> {
         }
         // A frame is copied into this part's buffer by the client itself.
         if let Some(meta) = self.source.poll(&mut self.jpeg)? {
-            if self.grant.is_some_and(|kept| kept != meta.grant) {
+            if self
+                .lineage
+                .as_ref()
+                .is_some_and(|kept| *kept != meta.lineage)
+            {
                 self.drop_everything();
                 sink.stopped();
                 self.counts.grant_changed = self.counts.grant_changed.saturating_add(1);
                 return Ok(Step::GrantChanged);
             }
-            self.grant = Some(meta.grant);
+            self.lineage = Some(meta.lineage.clone());
             sink.frame(now_us, &meta, &self.jpeg);
             self.jpeg.zeroize();
             self.next_request_us = now_us.saturating_add(self.every_us);

@@ -240,7 +240,7 @@ fn jpeg(n: u8) -> Vec<u8> {
 
 /// A frame's meta at 320×240, the size sent as it came, so [`jpeg`]'s
 /// bytes need not decode.
-fn sent_meta() -> FrameMeta {
+fn sent_meta() -> Frame {
     let mut meta = meta(grant(1));
     (meta.width, meta.height) = crate::scale::SENT;
     meta
@@ -471,7 +471,7 @@ fn only_the_cameras_own_jpeg_of_at_least_320_by_240_goes_scaled_to_it() {
         (frame.width, frame.height) = (width, height);
         frame
     };
-    let refused = |change: fn(&mut FrameMeta)| {
+    let refused = |change: fn(&mut Frame)| {
         let mut frame = sized(640, 480);
         change(&mut frame);
         frame
