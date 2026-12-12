@@ -261,12 +261,7 @@ impl Counting {
     /// made here, before any flush, by the folder's owner, so the manage
     /// helper (root, which can't give a file it made away) finds it.
     pub fn keep_in(&self, state: &Path) -> io::Result<()> {
-        fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(state.join(LOCK))?;
+        lock_file(&state.join(LOCK), true)?;
         let counting = self.clone();
         let path: PathBuf = state.join(RUNS_FILE);
         std::thread::Builder::new()
@@ -295,14 +290,35 @@ impl Counting {
 /// with `make`, by `lamp-skills`; without it, one not there is `None`.
 /// Another holder past `wait`: an error of kind `WouldBlock`, never a wait
 /// without end.
-fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
-    let lock = match fs::OpenOptions::new()
+/// [`LOCK`] at `path`, opened for its lock (made 0600 with `make`): never
+/// through a link, never waiting on what is there, and only a regular file;
+/// anything else is an error of kind `InvalidData`.
+fn lock_file(path: &Path, make: bool) -> io::Result<fs::File> {
+    let lock = fs::OpenOptions::new()
         .write(true)
         .create(make)
         .truncate(false)
         .mode(0o600)
-        .open(folder.join(LOCK))
-    {
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
+        .map_err(|error| match error.raw_os_error() {
+            Some(libc::ELOOP) | Some(libc::ENXIO) => io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: not a regular file", path.display()),
+            ),
+            _ => error,
+        })?;
+    if !lock.metadata()?.file_type().is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}: not a regular file", path.display()),
+        ));
+    }
+    Ok(lock)
+}
+
+fn held(folder: &Path, wait: Duration, make: bool) -> io::Result<Option<fs::File>> {
+    let lock = match lock_file(&folder.join(LOCK), make) {
         Ok(lock) => lock,
         Err(error) if !make && error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
@@ -356,6 +372,37 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// The lock is opened only as a regular file: a link in its place and a
+    /// FIFO are each refused at once, with or without `make`, and nothing is
+    /// made through the link.
+    #[test]
+    fn the_lock_is_opened_only_as_a_regular_file() {
+        let dir = place("lock-kind");
+        let lock = dir.join(LOCK);
+        let elsewhere = dir.join("elsewhere");
+        std::os::unix::fs::symlink(&elsewhere, &lock).unwrap();
+        for make in [false, true] {
+            assert!(held(&dir, Duration::ZERO, make).is_err());
+        }
+        assert!(!elsewhere.exists());
+        fs::remove_file(&lock).unwrap();
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&lock)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let began = Instant::now();
+        for make in [false, true] {
+            assert!(held(&dir, Duration::ZERO, make).is_err());
+        }
+        assert!(began.elapsed() < Duration::from_secs(1));
+        fs::remove_file(&lock).unwrap();
+        assert!(held(&dir, Duration::ZERO, true).unwrap().is_some());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
