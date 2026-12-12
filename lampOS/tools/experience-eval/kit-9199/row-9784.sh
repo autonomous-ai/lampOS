@@ -219,11 +219,15 @@ if [[ -n $AB ]]; then
   AB_UNITS=${AB_UNITS# }; [[ -n $AB_UNITS && ${#AB_B[@]} == $(tr ' ' '\n' <<<"$AB_UNITS" | sort -u | grep -c .) ]] || { echo "REFUSED: AB_B is empty or names a unit twice"; exit 64; }
   [[ $AB_HEAD =~ ^[0-9a-f]{40}$ && $ART_PIN =~ ^[0-9a-f]{64}$ && $AB_RUN =~ ^[0-9]+$ && $AB_ART_ID =~ ^[0-9]+$ ]] || { echo "REFUSED: AB_HEAD/ART_PIN/AB_RUN/AB_ART_ID not pinned"; exit 64; }
   RUN_CAP_MIN=${RUN_CAP_MIN_AB:-$((PAIRS * 2 * 42 + 15))}   # a block took 35 min on Jade (8 Dec 15:14-15:49)
-  DM_MIN=$((RUN_CAP_MIN + 15))   # the dead-man's hard deadline: 15 min after the renewer's cap stops the run
+  DM_MIN=$((RUN_CAP_MIN + 15))   # hard fallback; the stale lease normally wins after runner end
   # The dead-man follows the runner (the PM's c7652336014, after core10141 on 12 Dec: a runner killed at 20:11 left the
-  # lamp on arm B until a cap+15 timer at 23:00): it checks each minute, and puts the lamp back once the runner's
+  # lamp on arm B until a cap+15 timer at 23:00): it checks every 30 s, and puts the lamp back once the runner's
   # heartbeat ($SD/alive, touched by the renewer every RENEW_S) is DM_STALE_S old, or at the hard deadline.
-  DM_STALE_S=900
+  # Budget after runner death: <=60 s of one in-flight heartbeat credit + 600 s stale +
+  # 30 s poll + 1 s timer accuracy + 120 s restore + 5 s kill grace = 816 s (84 s margin).
+  # Heartbeats advance the previous lamp timestamp by <=60 s, never stamp their delayed arrival.
+  DM_STALE_S=600 DM_RESTORE_S=120
+  [[ $MODE == dry ]] || RENEW_S=60
   # AB_DRILL=1 (the PM's c7640046044: a safety timer counts only after its exact line has fired once on the lamp): stage
   # as a run would, with the dead-man's own line set DRILL_MIN (2) min ahead, run no block, and wait for it to put the
   # lamp back by itself. finish's put-back then runs as always (safe twice) and checks everything is as found.
@@ -257,7 +261,19 @@ log() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/log.txt"; }
 FAILS=0
 guard() { log "GUARD $1: $2 -> $3"; [[ $3 == pass || $3 == NOTE ]] || FAILS=$((FAILS + 1)); [[ $3 == pass || $3 == NOTE ]]; }
 CM="-o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-ee9784-%C -o ControlPersist=10m"
-q() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CM $LAMP_SSH_OPTS "$LAMP_SSH_TARGET" "$@"; }
+# A responsive SSH server can still run a stuck command: keep a wall deadline as well as keepalives.
+# Killing the client does not prove a remote command stopped; back.sh has its own device-side deadline.
+q() { python3 -c '
+import os, signal, subprocess, sys
+p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(p.wait(timeout=float(sys.argv[1])))
+except subprocess.TimeoutExpired:
+    os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+    print("SSH-TIMEOUT: remote completion unknown", file=sys.stderr)
+    sys.exit(124)
+' "${Q_TIMEOUT_S:-150}" ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 $CM $LAMP_SSH_OPTS "$LAMP_SSH_TARGET" "$@"; }
 state() { q 'bash -s' <"$HERE/lamp/state.sh" 2>&1; }
 spk() { state | grep '^speaker ' | tr '\n' ' '; }
 hour() { echo $((10#${DRY_HOUR:-$(date +%H)})); }
@@ -288,40 +304,78 @@ art() { local A=$KIT_HOME/art-${AB_HEAD:0:10} r st co hs nm ex dg l u w k s sums
   ART=$A ART_WHY="run $AB_RUN completed/success, artifact $AB_ART_ID zip ${ART_PIN:0:12}, $(for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] || printf '%s %s ' "$1" "${2:0:12}"; done)by sha"; }
 back_sh() { cat <<EOF
 #!/bin/sh
-# ee9784-ab put-back (seventh, row-9784 AB=1 on $LAMP): only the kit's own $CONF drop-ins and $SD. Safe twice.
-# Nothing is removed on the lamp (house rule): what goes is moved aside under /var/lib/ee9784-aside, never over a file: $SD
-# moves there by rename (both under /var/lib); /run files are copied across. Its size is said at each put-back.
+# ee9784-ab put-back (row-9784 AB=1 on $LAMP). Only our drop-ins; safe twice, serialized with heartbeats.
+# One attempt includes lock wait, reload, restart, readback and moves. A timeout is NOT restoration success.
+timeout -k 5s ${DM_RESTORE_S}s /bin/sh -s <<'PUTBACK_BODY'
+set -eu
+exec 9>/run/ee9784-ab-putback.lock
+flock -w 70 9 || { echo 'PUTBACK-INCOMPLETE: restore lock busy'; exit 1; }
+if [ ! -e $SD ]; then
+  for u in $AB_UNITS lamp-update; do
+    [ ! -e /run/systemd/system/\$u.service.d/$CONF ] || { echo 'PUTBACK-INCOMPLETE: stage missing with drop-ins'; exit 1; }
+  done
+  echo UNSTAGED; exit 0
+fi
+U=\$(cat $SD/updater-was)
+case \$U in active|inactive) ;; *) echo 'PUTBACK-INCOMPLETE: updater state unknown'; exit 1;; esac
+[ -s $SD/expected ] && [ -s $SD/read.sh ] || { echo 'PUTBACK-INCOMPLETE: stage readback metadata missing'; exit 1; }
 AS=/var/lib/ee9784-aside/\$(date +%s%N); install -d -m 0700 \$AS
-for u in $AB_UNITS lamp-update; do f=/run/systemd/system/\$u.service.d/$CONF; [ -e \$f ] && mv -n \$f \$AS/\$u.$CONF; done
-# An emptied /run/systemd/system/<unit>.service.d is left: systemd reads nothing from it, /run is gone at boot, and the state read
-# counts files, not directories.
+for u in $AB_UNITS lamp-update; do
+  f=/run/systemd/system/\$u.service.d/$CONF
+  if [ -e \$f ]; then mv -n \$f \$AS/\$u.$CONF; test ! -e \$f; fi
+done
 systemctl daemon-reload
-# lamp-update is restarted only if it was running when the kit staged ($SD/updater-was, written before anything touched
-# it): a stopped updater is left stopped, and so is one a second put-back finds with $SD already aside (the helper on
-# #9697, c7622120007: coreb's put-back started lamp-dbda's stopped updater, which then fetched 19786).
-U=; [ "\$(cat $SD/updater-was 2>/dev/null)" = active ] && U=lamp-update
-systemctl restart $AB_UNITS \$U
-[ -e $SD ] && mv -n $SD \$AS/staged
+systemctl restart $AB_UNITS
+# Active plus found exe hash/environment is the kit's readiness evidence, not acoustic/product readiness.
+while :; do
+  /bin/sh $SD/read.sh >$SD/read-now
+  sed '\$d' $SD/read-now >$SD/read-units
+  [ "\$(tail -n 1 $SD/read-now)" = AB-READ ] && cmp -s $SD/expected $SD/read-units && break
+  sleep 1
+done
+# Restore exactly the supported stable ActiveState; never turn an originally stopped updater on.
+if [ "\$U" = active ]; then systemctl restart lamp-update; else systemctl stop lamp-update; fi
+[ "\$(systemctl show -p ActiveState --value lamp-update)" = "\$U" ]
+mv -n $SD \$AS/staged; test ! -e $SD
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/$LAMP_USER/loans.txt
-echo UNSTAGED
 echo "ASIDE \$(du -sh /var/lib/ee9784-aside 2>/dev/null | cut -f1)"
+echo UNSTAGED
+PUTBACK_BODY
+rc=\$?
+[ \$rc = 0 ] || { echo "PUTBACK-INCOMPLETE: restore exit \$rc (timeout or failed operation); timer retained"; exit \$rc; }
 EOF
 }
-# The dead-man's check, run by its timer each minute: the kit's back.sh once the runner's heartbeat is DM_STALE_S old or
-# the hard deadline has passed, then its own timer stopped. Nothing of ours there (put back already): the timer stops.
+# Timer remains armed after failure, with the saved state retained for another bounded attempt.
 watch_sh() { cat <<EOF
 #!/bin/sh
-# ee9784-ab watch (seventh, row-9784 AB=1 on $LAMP): the dead-man follows the runner.
-[ -e $SD/back.sh ] || { systemctl stop $DMU.timer; exit 0; }
+# ee9784-ab watch (row-9784 AB=1 on $LAMP): follows the runner.
+[ -e $SD/back.sh ] || { timeout -k 1s 5s systemctl stop $DMU.timer; exit 0; }
 now=\$(date +%s); alive=\$(stat -c %Y $SD/alive 2>/dev/null || echo 0); hard=\$(cat $SD/hard 2>/dev/null || echo 0)
 if [ \$((now - alive)) -ge $DM_STALE_S ] || [ "\$now" -ge "\$hard" ]; then
-  WHO=dead-man /bin/sh $SD/back.sh; systemctl stop $DMU.timer
+  WHO=dead-man /bin/sh $SD/back.sh || exit \$?
+  timeout -k 1s 5s systemctl stop $DMU.timer
 fi
+EOF
+}
+# A queued heartbeat earns at most one interval of credit, even if SSH executes after the runner dies.
+# The lock also prevents a heartbeat from racing a put-back that has already claimed the stage.
+heartbeat_sh() { cat <<EOF
+timeout -k 1s 5s /bin/sh -s <<'HEARTBEAT_BODY'
+set -eu
+exec 9>/run/ee9784-ab-putback.lock
+flock -w 1 9
+[ -f $SD/alive ] || exit 0
+last=\$(stat -c %Y $SD/alive); now=\$(date +%s); next=\$((last + $RENEW_S))
+[ \$next -le \$now ] || next=\$now
+touch -c -d "@\$next" $SD/alive
+HEARTBEAT_BODY
 EOF
 }
 # pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/lampOS/<part>/current/<unit>
 pre_sh() { local u; echo '# ee9784-ab pre'
   echo "test -e $SD && echo 'PRE-BAD $SD is there'; ls /run/systemd/system/*.service.d/$CONF 2>/dev/null | sed 's/^/PRE-BAD left: /'"
+  echo "command -v timeout >/dev/null && command -v flock >/dev/null || echo 'PRE-BAD timeout/flock missing'"
+  echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'PRE-BAD updater is not active/inactive';; esac"
   echo "systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1 | grep -q -- ' --apply on' || echo 'PRE-BAD lamp-update has no --apply on'"
   for u in $AB_BIN_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
   echo 'echo AB-PRE-DONE'; }
@@ -340,13 +394,15 @@ abread() { local x; x=$(read_sh | q 'sudo -n bash -s' 2>&1); [[ ${x##*$'\n'} == 
 # stage: the dead-man first, then lamp-update held (--apply off: the build stays for every block), then each unit's
 # arm-B drop-in made in $SD/dropins (not yet in /run): a staged binary as cp -as of its current + the artifact's file
 stage_sh() { local l u w k; echo '# ee9784-ab stage'
-  echo "set -e; umask 022; test ! -e $SD"
+  echo "timeout -k 5s 120s /bin/bash -s <<'STAGE_BODY'"
+  echo "set -e; umask 022; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test ! -e $SD"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
-  echo "if systemctl is-active -q lamp-update; then echo active; else echo inactive; fi >$SD/updater-was; echo \"lamp-update as found: \$(cat $SD/updater-was)\""
+  echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'STAGE-STOP updater is not active/inactive'; exit 3;; esac; echo \$u >$SD/updater-was"
+  echo "printf '%s\\n' $(printf %q "$AB0") >$SD/expected; printf '%s\\n' $(printf %q "$(read_sh)") >$SD/read.sh"
   echo "printf '%s\n' $(printf %q "$(watch_sh)") >$SD/watch.sh; chmod 0700 $SD/watch.sh; sh -n $SD/watch.sh"
   echo "touch $SD/alive; echo \$((\$(date +%s) + $DM_MIN * 60)) >$SD/hard"
-  echo "systemd-run -q --unit=$DMU --on-active=1min --on-unit-active=1min /bin/sh $SD/watch.sh"
+  echo "systemd-run -q --unit=$DMU --on-active=30s --on-unit-inactive=30s --timer-property=AccuracySec=1s --timer-property=RandomizedDelaySec=0 /bin/sh $SD/watch.sh"
   echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, follows the runner: stale ${DM_STALE_S} s, hard $DM_MIN min'"
   echo "x=\$(systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1); case \$x in *' --apply on'*) ;; *) echo 'STAGE-STOP lamp-update has no --apply on'; exit 3;; esac"
   echo "install -d -m 0755 /run/systemd/system/lamp-update.service.d; printf '[Service]\nExecStart=\n%s\n' \"\$(printf '%s' \"\$x\" | sed 's/ --apply on/ --apply off/')\" >/run/systemd/system/lamp-update.service.d/$CONF"
@@ -365,13 +421,15 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
       echo "echo \"$w  \$b\" | sha256sum -c --quiet || { echo 'STAGE-STOP the staged $u is not ${w:0:12}'; exit 3; }"; fi
     echo "{ echo '[Service]'; if [ -n \"\$b\" ]; then echo 'ExecStart='; echo \"ExecStart=\$b\${x#ExecStart=\$c}\"; fi;$(for k in "$@"; do printf " echo 'Environment=%s';" "$k"; done) } >$SD/dropins/$u.conf"
   done
-  echo 'echo STAGED-OK'; }
+  echo 'echo STAGED-OK'; echo STAGE_BODY; }
 # arm A|B: our drop-in out of / into each unit's /run dir, then the units restarted (both arms: the same restart)
-arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"; echo 'set -e'
+arm_sh() { local a=$1 u d; echo "# ee9784-ab arm $a"
+  echo "timeout -k 5s 60s /bin/sh -s <<'ARM_BODY'"
+  echo "set -e; exec 9>/run/ee9784-ab-putback.lock; flock -w 5 9; test -f $SD/alive"
   for u in $AB_UNITS; do d=/run/systemd/system/$u.service.d
     if [[ $a == B ]]; then echo "install -d -m 0755 $d; install -m 0644 $SD/dropins/$u.conf $d/$CONF"
     else echo "if [ -e $d/$CONF ]; then AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n $d/$CONF \$AS/$CONF; fi"; fi; done
-  echo "systemctl daemon-reload; systemctl restart $AB_UNITS; echo ARM-OK"; }
+  echo "systemctl daemon-reload; systemctl restart $AB_UNITS; echo ARM-OK"; echo ARM_BODY; }
 # the readback an arm must give: A = as found (AB0); B = the pinned binary (or the found one for "-") and the values
 ab_expect() { local a=$1 l u w f s; for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2; f=$(grep "^$u " <<<"$AB0")
     if [[ $a == A ]]; then echo "$f"; else s=$(cut -d' ' -f3 <<<"$f"); [[ $w == - ]] || s=$w; echo "$u active $s${*:+ $*}"; fi; done; }
@@ -394,9 +452,9 @@ ab_stage() { local l u x
 # dead-man stopped, every unit back on its found binary and values. AB_PB: "; <miss>" for each miss.
 ab_back() { local x; AB_PB=
   x=$( { echo '# ee9784-ab back'; echo 'WHO=mac; export WHO'; back_sh | sed 1d
-    echo "systemctl stop $DMU.timer 2>/dev/null; systemctl reset-failed $DMU.timer $DMU.service 2>/dev/null; echo \"dead-man \$(systemctl is-active $DMU.timer)\""; } | q 'sudo -n bash -s' 2>&1)
+    echo "timeout -k 1s 5s systemctl stop $DMU.timer 2>/dev/null; timeout -k 1s 5s systemctl reset-failed $DMU.timer $DMU.service 2>/dev/null; echo \"dead-man \$(systemctl is-active $DMU.timer)\""; } | q 'sudo -n bash -s' 2>&1)
   log "AB put-back: $(tr '\n' ';' <<<"$x")"
-  [[ $x == *UNSTAGED* ]] || AB_PB="$AB_PB; AB put-back did not finish"
+  [[ $x == *UNSTAGED* && $x != *PUTBACK-INCOMPLETE* && $x != *SSH-TIMEOUT* ]] || AB_PB="$AB_PB; AB put-back did not finish"
   [[ $x == *"dead-man active"* ]] && AB_PB="$AB_PB; the dead-man timer is still active"
   ab_wait A put-back || AB_PB="$AB_PB; AB units not as found: $AB_MISS"; }
 
@@ -496,8 +554,12 @@ post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fi
     # the dead-man puts the lamp back (Reviewer 3's P2 on #9697 c7652605419). $$ is the runner's own pid here too.
     kill -0 $$ 2>/dev/null || { echo "runner $$ gone $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
-    # The runner's heartbeat for the dead-man (never in a drill, which is a runner that died at its start).
-    [[ -n $AB && -z ${AB_DRILL:-} ]] && { q "sudo -n sh -c 'test -d $SD && touch -c $SD/alive'" >/dev/null 2>&1 || true; }
+    # Renew may block while the runner dies; check again before sending the bounded-credit heartbeat.
+    kill -0 $$ 2>/dev/null || { echo "runner $$ gone after renew $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+    # Never heartbeat in a drill. A failure ends the run, leaving the device timer as fallback.
+    if [[ -n $AB && -z ${AB_DRILL:-} ]]; then
+      heartbeat_sh | Q_TIMEOUT_S=30 q 'sudo -n sh -s' >/dev/null 2>&1 || { echo "heartbeat failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+    fi
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
   done; p=$(cat "$OUT/py.pid" 2>/dev/null); [[ -n $p ]] && { pkill -TERM -P "$p"; kill -TERM "$p"; } 2>/dev/null ) &
 RENEWER=$!

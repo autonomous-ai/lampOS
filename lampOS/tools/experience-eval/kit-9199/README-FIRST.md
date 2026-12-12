@@ -67,6 +67,68 @@ sha and the installed build; then `bad_moments.compare`. The kit follows lamp-sk
 `DAYTIME_OK`; `DAYTIME_OK=1` (by V2's YES) still allows a day slot.
 Kai is refused for AB (its memory would keep the scenes).
 
+**AB dead-man budget (12 December, Monday core10141 preparation).** After staging has
+completed, normal AB runs renew every 60 seconds. A heartbeat advances the previous
+lamp timestamp by at most 60 seconds, capped at the lamp's current time. It does not
+stamp a delayed SSH arrival as fresh. The renewer checks runner existence both before
+and after shared-lock renewal; at most one queued heartbeat can remain after death.
+The shared team lock's try/renew/release protocol is unchanged. A separate device
+`flock` serializes staging, arm switches, heartbeats and put-back. A delayed arm
+refuses a stage already moved aside. Staging has a 120-second timeout; an arm switch
+has 60 seconds, each with a 5-second kill grace. SSH has a 150-second client wall
+limit (30 seconds for heartbeats), in addition to keepalives; a client timeout means
+remote completion is unknown, not that the remote operation was cancelled. Likewise,
+killing a timed-out `systemctl` client does not cancel systemd's queued restart job.
+Such a job can complete later; a timeout remains failure, saved state/timer remain,
+and the next attempt must read back the found state. The deadline does not bound
+systemd's internal job lifetime or establish listening readiness.
+
+The timer uses `OnActiveSec=30s`, `OnUnitInactiveSec=30s`, `AccuracySec=1s`, and zero
+random delay. Scheduling from inactivity also retries after a long failed restore.
+These settings follow [systemd.timer](https://www.freedesktop.org/software/systemd/man/254/systemd.timer.html); timer slack and scheduler delay still apply.
+A heartbeat aged 600 seconds, or the existing hard deadline, triggers restoration.
+One restore attempt has 120 seconds total plus 5 seconds to kill it, including up
+to 70 seconds waiting for the device lock (an in-flight arm has at most 65 seconds),
+reload, restart, found exe/environment readback and moves. The proposed budget from
+runner death is **60 + 600 + 30 + 1 + 120 + 5 = 816 seconds (13m36s)**, leaving
+84 seconds before the PM's 15-minute requirement. This is a healthy-device budget
+for a successful first attempt, not a measured device guarantee. Timer dispatch,
+short watcher execution, filesystem operations and stable lamp wall time remain
+assumptions. `systemctl` returning is insufficient: each AB unit must be active on
+its found exe hash/environment before success. This is service/process evidence,
+not proof that the lamp can accept a spoken turn.
+
+The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
+transient/failed/unreadable states refuse staging rather than being collapsed to
+inactive. Put-back restarts an originally active updater, explicitly stops an
+originally inactive one and checks the resulting state. The stage moves aside only
+after successful readback. A second successful put-back does not restart anything.
+Errors/timeouts print `PUTBACK-INCOMPLETE`, return nonzero, retain the saved state
+and keep the timer for retries; no success loan line is written before readback.
+A partial failed attempt can already have removed drop-ins; retry is intentional.
+
+**Remaining blocker to a complete 15-minute guarantee:** the dead-man restores AB
+units/drop-ins/updater only. Runner-owned `lamp/restore.sh` reminder cleanup, speaker
+Mac volume and the full before/after state comparison still require the runner's
+finish path. A killed runner cannot perform those checks, and retries or a failed
+service cannot promise successful completion by a wall deadline. Stage setup that
+has not yet been acknowledged also falls outside this budget. Before accepting the
+Monday requirement, full kit put-back must be implemented and measured.
+Full kit recovery needs a reviewed device-owned cleanup receipt
+(and a separate speaker-Mac recovery owner), followed by an authorized end-to-end
+SIGKILL drill on the exact frozen kit. No device access or such drill was performed
+for this change. No mute, reboot or journald behavior is changed.
+
+Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
+and `bash dry-9784.sh`. The focused Python suite executes extracted generators and
+the actual renewer/SSH wrapper against a local fake lamp; it covers delayed credit,
+death during lock renewal, stale/hard boundaries, stopped/active updater state,
+idempotence, failed reload, stuck restart, wrong exe, updater readback failure,
+shared restore lock, and a delayed arm after put-back. macOS adapters for GNU
+commands are explicit test dependencies; they do not validate Linux systemd or
+prove hardware recovery time. Logs for this run are `/tmp/core-deadman-*.log`.
+
+
 ```
 LAMP=lamp-52e6 ./row-9784.sh sha                   # the kit's sha12: line 1 of V2's YES file
 LAMP=lamp-52e6 PREFLIGHT_ONLY=1 ./row-9784.sh      # every read and guard, nothing changed

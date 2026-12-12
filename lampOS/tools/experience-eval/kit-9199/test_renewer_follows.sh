@@ -8,9 +8,10 @@ block=$(sed -n '/^( t0=\$SECONDS; while sleep "\$RENEW_S"; do$/,/^RENEWER=\$!$/p
 [[ -n $block ]] || { echo "FAIL: renewer block not found"; exit 1; }
 cat >"$T/runner.sh" <<RUN
 OUT=$T AB=1 RENEW_S=1 RUN_CAP_MIN=90 LOCK=$T/lock LAMP=x HOLDER=h SESSION=s SD=/sd
-q() { date +%s%N >>"$T/beats"; }   # each heartbeat touch the renewer sends the lamp
+heartbeat_sh() { echo '# simulated heartbeat'; }
+q() { cat >/dev/null; date +%s%N >>"$T/beats"; }   # each heartbeat touch the renewer sends the lamp
 $block
-sleep 300
+wait "\$RENEWER"
 RUN
 printf '#!/bin/sh\nexit 0\n' >"$T/lock"; chmod +x "$T/lock"
 bash "$T/runner.sh" & R=$!
