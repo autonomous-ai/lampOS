@@ -68,10 +68,14 @@ sha and the installed build; then `bad_moments.compare`. The kit follows lamp-sk
 Kai is refused for AB (its memory would keep the scenes).
 
 **AB dead-man budget (12 December, Monday core10141 preparation).** After staging has
-completed, normal AB runs renew every 60 seconds. A heartbeat advances the previous
-lamp timestamp by at most 60 seconds, capped at the lamp's current time. It does not
-stamp a delayed SSH arrival as fresh. The renewer checks runner existence both before
-and after shared-lock renewal; at most one queued heartbeat can remain after death.
+completed, normal AB runs sleep 60 seconds between renewals. The renewer reads the
+lamp's current timestamp, checks that its runner still exists, then sends that
+sample back as the heartbeat timestamp. Both SSH operations have a 30-second wall
+limit. Renewal/transport work therefore does not accumulate apparent lease age.
+A delayed write retains its sampled time, and older samples cannot move the lease
+backwards. The renewer checks runner existence before and after shared-lock renewal
+and again after sampling. Any sample it sends was read before a successful runner
+existence check; delivery after death earns no later timestamp.
 The shared team lock's try/renew/release protocol is unchanged. A separate device
 `flock` serializes staging, arm switches, heartbeats and put-back. A delayed arm
 refuses a stage already moved aside. Staging has a 120-second timeout; an arm switch
@@ -90,8 +94,8 @@ A heartbeat aged 600 seconds, or the existing hard deadline, triggers restoratio
 One restore attempt has 120 seconds total plus 5 seconds to kill it, including up
 to 70 seconds waiting for the device lock (an in-flight arm has at most 65 seconds),
 reload, restart, found exe/environment readback and moves. The proposed budget from
-runner death is **60 + 600 + 30 + 1 + 120 + 5 = 816 seconds (13m36s)**, leaving
-84 seconds before the PM's 15-minute requirement. This is a healthy-device budget
+runner death is **600 + 30 + 1 + 120 + 5 = 756 seconds (12m36s)**, leaving
+144 seconds before the PM's 15-minute requirement. This is a healthy-device budget
 for a successful first attempt, not a measured device guarantee. Timer dispatch,
 short watcher execution, filesystem operations and stable lamp wall time remain
 assumptions. `systemctl` returning is insufficient: each AB unit must be active on
@@ -121,8 +125,9 @@ for this change. No mute, reboot or journald behavior is changed.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
 and `bash dry-9784.sh`. The focused Python suite executes extracted generators and
-the actual renewer/SSH wrapper against a local fake lamp; it covers delayed credit,
-death during lock renewal, stale/hard boundaries, stopped/active updater state,
+the actual renewer/SSH wrapper against a local fake lamp; it covers repeated live
+renewals with transport work, delayed/reordered samples, death during lock renewal
+or clock sampling, stale/hard boundaries, stopped/active updater state,
 idempotence, failed reload, stuck restart, wrong exe, updater readback failure,
 shared restore lock, and a delayed arm after put-back. macOS adapters for GNU
 commands are explicit test dependencies; they do not validate Linux systemd or

@@ -130,6 +130,8 @@ class Deadman(unittest.TestCase):
             (self.sd / f'{name}.sh').write_text(self.generate(name))
 
     def generate(self, name, arg=''):
+        if name == 'heartbeat' and not arg:
+            arg = '1000'
         setup = ('SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman '
                  'AB_UNITS=lamp-voice LAMP=test LAMP_USER=test DM_RESTORE_S=120 DM_STALE_S=600 '
                  'RENEW_S=60 DM_MIN=200; AB_B=("lamp-voice - TEST=found"); AB0=unused\n')
@@ -138,10 +140,10 @@ class Deadman(unittest.TestCase):
             code = code.replace(root, str(self.w) + root)
         return code
 
-    def run_script(self, name, **env):
+    def run_script(self, name, arg='', **env):
         # Keep an external copy so idempotence can be checked after SD was moved aside.
         script = self.w / f'invoke-{name}.sh'
-        script.write_text(self.generate(name))
+        script.write_text(self.generate(name, arg))
         before = time.monotonic()
         p = subprocess.run(['sh', str(script)], env={**self.env, **env}, text=True,
                            capture_output=True, timeout=10)
@@ -258,17 +260,42 @@ class Deadman(unittest.TestCase):
         (self.w / 'now').write_text('1500')
         p, _ = self.run_script('heartbeat')
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual((self.sd / 'alive').stat().st_mtime, 1060)
-        (self.w / 'now').write_text('1659')
+        self.assertEqual((self.sd / 'alive').stat().st_mtime, 1000)
+        (self.w / 'now').write_text('1599')
         p, _ = self.run_script('watch')
         self.assertTrue(self.sd.exists())
-        (self.w / 'now').write_text('1660')
+        (self.w / 'now').write_text('1600')
         p, _ = self.run_script('watch')
         self.assert_success(p)
         # Another delayed request cannot recreate the stage after put-back.
         p, _ = self.run_script('heartbeat')
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertFalse(self.sd.exists())
+
+    def test_repeated_live_renewals_with_work_do_not_accumulate_age(self):
+        # Each cycle is 60 s sleep plus 20 s successful renewal/SSH work.
+        for i in range(1, 31):
+            now = 1000 + i * 80
+            (self.w / 'now').write_text(str(now))
+            p, _ = self.run_script('heartbeat', arg=str(now - 10))
+            self.assertEqual(p.returncode, 0, p.stderr)
+        p, _ = self.run_script('watch')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(self.sd.exists(), 'live renewal must not trigger restoration')
+        self.assertEqual((self.sd / 'alive').stat().st_mtime, 3390)
+
+    def test_out_of_order_sample_does_not_move_lease_backwards(self):
+        (self.w / 'now').write_text('1500')
+        p, _ = self.run_script('heartbeat', arg='1400')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        p, _ = self.run_script('heartbeat', arg='1200')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.sd / 'alive').stat().st_mtime, 1400)
+
+    def test_future_sample_refused(self):
+        p, _ = self.run_script('heartbeat', arg='1001')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual((self.sd / 'alive').stat().st_mtime, 1000)
 
     def test_hard_deadline_overrides_fresh_heartbeat(self):
         (self.sd / 'hard').write_text('1000')
@@ -300,8 +327,8 @@ class Deadman(unittest.TestCase):
             self.assertIn(arg, stage)
         self.assertIn('DM_STALE_S=600 DM_RESTORE_S=120', SOURCE)
         self.assertIn('RENEW_S=60', SOURCE)
-        self.assertEqual(60 + 600 + 30 + 1 + 120 + 5, 816)
-        print('Budget: 816s from runner death to successful bounded AB restore; 84s margin, conditional on device health.')
+        self.assertEqual(600 + 30 + 1 + 120 + 5, 756)
+        print('Budget: 756s from runner death to successful bounded AB restore; 144s margin, conditional on device health.')
 
     def test_ssh_wall_deadline_when_remote_keeps_connection_alive(self):
         fake = self.bin / 'ssh'
@@ -344,6 +371,43 @@ class Deadman(unittest.TestCase):
                 time.sleep(.01)
             print(f'death during renew -> detection: {time.monotonic() - killed:.3f}s', flush=True)
             self.assertIn('gone after renew', (self.w / 'lock-lost').read_text())
+            self.assertFalse((self.w / 'beats').exists())
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+
+
+    def test_runner_dies_inside_clock_sample_no_heartbeat_after_return(self):
+        lock = self.bin / 'lock'
+        lock.write_text('#!/bin/sh\nexit 0\n')
+        # Use real touch: our narrow GNU-touch adapter handles heartbeat only.
+        lock.write_text(lock.read_text().replace('touch ', '/usr/bin/touch '))
+        lock.chmod(0o755)
+        runner = self.w / 'runner.sh'
+        runner.write_text(f'OUT={shlex.quote(str(self.w))} AB=1 RENEW_S=.05 RUN_CAP_MIN=90 LOCK={lock} LAMP=x HOLDER=h SESSION=s\n'
+                          f'heartbeat_sh() {{ echo beat; }}\nq() {{ if [[ $1 == "date +%s" ]]; then /usr/bin/touch {self.w}/renew-started; sleep .8; echo 1000; else cat >{self.w}/beats; fi; }}\n'
+                          + RENEWER + '\nwait "$RENEWER"\n')
+        p = subprocess.Popen(['bash', str(runner)], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            deadline = time.monotonic() + 3
+            while not (self.w / 'renew-started').exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue((self.w / 'renew-started').exists())
+            killed = time.monotonic()
+            p.kill()
+            p.wait()
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                receipt = self.w / 'lock-lost'
+                if receipt.exists() and 'gone after sample' in receipt.read_text():
+                    break
+                time.sleep(.01)
+            print(f'death during sampling -> detection: {time.monotonic() - killed:.3f}s', flush=True)
+            self.assertIn('gone after sample', (self.w / 'lock-lost').read_text())
             self.assertFalse((self.w / 'beats').exists())
         finally:
             try:

@@ -59,6 +59,7 @@ case $cmd in
   *'journalctl -f'*) exec sleep 30 ;;
   *"grep -c -E 'heard"*) echo 0 ;;
   *sequence*) echo 18407 ;;
+  'date +%s') date +%s ;;
   'date +%s.%N') python3 -c 'import time; print("%.6f" % time.time())' ;;
   *systemctl\ show*) echo "101 102 103" ;;
 esac

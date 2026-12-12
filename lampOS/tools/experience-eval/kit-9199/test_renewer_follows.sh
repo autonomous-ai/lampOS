@@ -9,7 +9,7 @@ block=$(sed -n '/^( t0=\$SECONDS; while sleep "\$RENEW_S"; do$/,/^RENEWER=\$!$/p
 cat >"$T/runner.sh" <<RUN
 OUT=$T AB=1 RENEW_S=1 RUN_CAP_MIN=90 LOCK=$T/lock LAMP=x HOLDER=h SESSION=s SD=/sd
 heartbeat_sh() { echo '# simulated heartbeat'; }
-q() { cat >/dev/null; date +%s%N >>"$T/beats"; }   # each heartbeat touch the renewer sends the lamp
+q() { if [[ \$1 == "date +%s" ]]; then date +%s; else cat >/dev/null; date +%s%N >>"$T/beats"; fi; }   # each heartbeat touch the renewer sends the lamp
 $block
 wait "\$RENEWER"
 RUN

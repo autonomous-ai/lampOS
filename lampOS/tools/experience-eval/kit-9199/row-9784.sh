@@ -223,9 +223,9 @@ if [[ -n $AB ]]; then
   # The dead-man follows the runner (the PM's c7652336014, after core10141 on 12 Dec: a runner killed at 20:11 left the
   # lamp on arm B until a cap+15 timer at 23:00): it checks every 30 s, and puts the lamp back once the runner's
   # heartbeat ($SD/alive, touched by the renewer every RENEW_S) is DM_STALE_S old, or at the hard deadline.
-  # Budget after runner death: <=60 s of one in-flight heartbeat credit + 600 s stale +
-  # 30 s poll + 1 s timer accuracy + 120 s restore + 5 s kill grace = 816 s (84 s margin).
-  # Heartbeats advance the previous lamp timestamp by <=60 s, never stamp their delayed arrival.
+  # Budget after runner death: 600 s stale + 30 s poll + 1 s timer accuracy +
+  # 120 s restore + 5 s kill grace = 756 s (144 s margin).
+  # A heartbeat uses lamp time sampled before a successful runner-existence check, never arrival time.
   DM_STALE_S=600 DM_RESTORE_S=120
   [[ $MODE == dry ]] || RENEW_S=60
   # AB_DRILL=1 (the PM's c7640046044: a safety timer counts only after its exact line has fired once on the lamp): stage
@@ -357,17 +357,20 @@ if [ \$((now - alive)) -ge $DM_STALE_S ] || [ "\$now" -ge "\$hard" ]; then
 fi
 EOF
 }
-# A queued heartbeat earns at most one interval of credit, even if SSH executes after the runner dies.
-# The lock also prevents a heartbeat from racing a put-back that has already claimed the stage.
-heartbeat_sh() { cat <<EOF
+# Apply the lamp timestamp sampled before the renewer checked that its runner still existed.
+# Delayed/reordered delivery cannot grant time after that sample or move the lease backwards.
+heartbeat_sh() { local sampled=$1
+  [[ $sampled =~ ^[0-9]{1,12}$ ]] || return 1
+  cat <<EOF
 timeout -k 1s 5s /bin/sh -s <<'HEARTBEAT_BODY'
 set -eu
 exec 9>/run/ee9784-ab-putback.lock
 flock -w 1 9
 [ -f $SD/alive ] || exit 0
-last=\$(stat -c %Y $SD/alive); now=\$(date +%s); next=\$((last + $RENEW_S))
-[ \$next -le \$now ] || next=\$now
-touch -c -d "@\$next" $SD/alive
+last=\$(stat -c %Y $SD/alive); now=\$(date +%s)
+[ $sampled -le "\$now" ] || exit 1
+[ $sampled -gt "\$last" ] || exit 0
+touch -c -d "@$sampled" $SD/alive
 HEARTBEAT_BODY
 EOF
 }
@@ -554,11 +557,15 @@ post START "$WHAT, $([[ -n ${AB_DRILL:-} ]] && echo "DRILL only (the dead-man fi
     # the dead-man puts the lamp back (Reviewer 3's P2 on #9697 c7652605419). $$ is the runner's own pid here too.
     kill -0 $$ 2>/dev/null || { echo "runner $$ gone $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     "$LOCK" "$LAMP" renew "$HOLDER" "$SESSION" >/dev/null 2>&1 || { echo "renew failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
-    # Renew may block while the runner dies; check again before sending the bounded-credit heartbeat.
+    # Renew may block while the runner dies; check again before sampling the lamp clock.
     kill -0 $$ 2>/dev/null || { echo "runner $$ gone after renew $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     # Never heartbeat in a drill. A failure ends the run, leaving the device timer as fallback.
     if [[ -n $AB && -z ${AB_DRILL:-} ]]; then
-      heartbeat_sh | Q_TIMEOUT_S=30 q 'sudo -n sh -s' >/dev/null 2>&1 || { echo "heartbeat failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+      sampled=$(Q_TIMEOUT_S=30 q 'date +%s' 2>/dev/null) || { echo "heartbeat sample failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+      [[ $sampled =~ ^[0-9]{1,12}$ ]] || { echo "heartbeat sample invalid $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+      # Sampling can block too. Only a sample received while the runner exists may renew its lease.
+      kill -0 $$ 2>/dev/null || { echo "runner $$ gone after sample $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
+      heartbeat_sh "$sampled" | Q_TIMEOUT_S=30 q 'sudo -n sh -s' >/dev/null 2>&1 || { echo "heartbeat failed $(date +%H:%M:%S)" >"$OUT/lock-lost"; break; }
     fi
     (( SECONDS - t0 > RUN_CAP_MIN * 60 )) && { echo "RUN_CAP_MIN $RUN_CAP_MIN passed" >"$OUT/lock-lost"; break; }
   done; p=$(cat "$OUT/py.pid" 2>/dev/null); [[ -n $p ]] && { pkill -TERM -P "$p"; kill -TERM "$p"; } 2>/dev/null ) &
