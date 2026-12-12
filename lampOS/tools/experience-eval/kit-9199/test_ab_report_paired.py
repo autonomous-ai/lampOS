@@ -29,6 +29,28 @@ class PairedTests(unittest.TestCase):
         b = {"lines": [line("A", 0, "answered")]}
         self.assertEqual(ab_report.paired([(a, b), (a, b)])["answer"]["b_only"], 2)
 
+    def test_the_goal_counts_a_line_bad_once_and_needs_the_ratio_and_the_sign_test(self):
+        # A: 12 answer lines not answered, 2 hold lines answered, 1 answered line spoken over, and a held one spoken over
+        # (one bad moment, not two): 16 bad; B: all good but 1. Known paired lines 20.
+        a_lines = ([line("A", i, "held") for i in range(12)] + [line("D", i, "answered", "hold") for i in range(2)]
+                   + [dict(line("C", 0, "answered"), lamp_spoke_over_it=True, lamp_yielded=False),
+                      dict(line("C", 1, "held"), lamp_spoke_over_it=True, lamp_yielded=False),
+                      dict(line("C", 2, "answered"), lamp_spoke_over_it=True, lamp_yielded=True)]
+                   + [line("E", i, "answered") for i in range(3)])
+        b_lines = ([line("A", i, "answered") for i in range(12)] + [line("D", i, "held", "hold") for i in range(2)]
+                   + [line("C", 0, "answered"), line("C", 1, "answered"), line("C", 2, "answered")]
+                   + [line("E", 0, "held")] + [line("E", i, "answered") for i in (1, 2)])
+        g = ab_report.paired([({"lines": a_lines}, {"lines": b_lines})])["bad"]
+        self.assertEqual((g["n"], g["a_only"], g["b_only"], g["both"]), (20, 16, 1, 0))
+        self.assertEqual((g["per100_a"], g["per100_b"], g["ratio"]), (80.0, 5.0, 0.062))
+        self.assertTrue(g["met"])
+        # The same with one pair's worth of discordance too small for the test: not met, whatever the ratio.
+        g = ab_report.paired([({"lines": [line("A", 0, "held")]}, {"lines": [line("A", 0, "answered")]})])["bad"]
+        self.assertEqual((g["ratio"], g["met"]), (0.0, False))
+        # An unknown line is counted apart, never as good or bad.
+        g = ab_report.paired([({"lines": [line("A", 0, "unknown")]}, {"lines": [line("A", 0, "held")]})])["bad"]
+        self.assertEqual((g["n"], g["unknown"], g["ratio"]), (0, 1, None))
+
 
 if __name__ == "__main__":
     unittest.main()

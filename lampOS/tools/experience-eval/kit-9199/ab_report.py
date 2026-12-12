@@ -214,7 +214,7 @@ def paired(pair_results):
     A line meant for an answer counts for an arm when answered; a hold line (D, G) counts against an arm when
     answered. Lines with an unknown outcome in either arm, or in one arm only, are counted apart, never guessed."""
     out = {}
-    for kind in ("answer", "hold"):
+    for kind in ("answer", "hold", "bad"):
         out[kind] = {"both": 0, "neither": 0, "a_only": 0, "b_only": 0, "unknown": 0}
     for a_result, b_result in pair_results:
         def by_line(result):
@@ -226,12 +226,37 @@ def paired(pair_results):
             row = out["hold" if kind == "hold" else "answer"]
             if la is None or lb is None or "unknown" in (la.get("outcome"), lb.get("outcome")):
                 row["unknown"] += 1
+                out["bad"]["unknown"] += 1
                 continue
             ya, yb = la.get("outcome") == "answered", lb.get("outcome") == "answered"
             row["both" if ya and yb else "neither" if not (ya or yb) else "a_only" if ya else "b_only"] += 1
+            # #10173's one definition (c7640436605): a line is one bad moment when an answer line is not answered,
+            # a hold line is answered, or the lamp spoke over it and did not yield, whichever comes first.
+            def bad(line, answered):
+                spoke = line.get("lamp_spoke_over_it") and not line.get("lamp_yielded")
+                return bool(spoke or (answered if kind == "hold" else not answered))
+            xa, xb = bad(la, ya), bad(lb, yb)
+            out["bad"]["both" if xa and xb else "neither" if not (xa or xb) else "a_only" if xa else "b_only"] += 1
     for row in out.values():
         row["p"] = sign_test(row["a_only"], row["b_only"])
+    goal(out["bad"])
     return out
+
+
+GOAL_RATIO = 0.86   # #10173: 25.0 against 29.0 (-14%), kept as a ratio of the two arms in one session
+
+
+def goal(row):
+    """#10173's number: bad moments per 100 known paired lines in each arm, B over A, and whether it is met (B at most
+    0.86 x A and the sign test on the discordant lines p < 0.05 in B's favour). Unknown lines are given as the bound."""
+    n = row["both"] + row["neither"] + row["a_only"] + row["b_only"]
+    bad_a, bad_b = row["both"] + row["a_only"], row["both"] + row["b_only"]
+    row["n"] = n
+    row["per100_a"] = round(100 * bad_a / n, 1) if n else None
+    row["per100_b"] = round(100 * bad_b / n, 1) if n else None
+    row["ratio"] = round(bad_b / bad_a, 3) if bad_a else None
+    row["met"] = bool(row["ratio"] is not None and row["ratio"] <= GOAL_RATIO
+                      and row["b_only"] < row["a_only"] and row["p"] < 0.05)
 
 
 def report(folder):
@@ -310,6 +335,11 @@ def text(r):
         if pr:
             lines.append(f"paired per line, {what}: both {pr['both']}, neither {pr['neither']}, A only {pr['a_only']},"
                          f" B only {pr['b_only']}, unknown {pr['unknown']}; sign test p {pr['p']}")
+    g = (r.get("paired") or {}).get("bad")
+    if g:
+        lines.append(f"goal #10173, bad moments per 100 paired lines: A {g['per100_a']}, B {g['per100_b']}, B/A {g['ratio']}"
+                     f" (target <= {GOAL_RATIO}); bad in A only {g['a_only']}, B only {g['b_only']}, sign test p {g['p']};"
+                     f" {'MET' if g['met'] else 'not met'} (n {g['n']}, unknown {g['unknown']})")
     return "\n".join(lines)
 
 
