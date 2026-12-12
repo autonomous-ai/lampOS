@@ -185,6 +185,7 @@ HERE=$(cd "$(dirname "$0")" && pwd); KSHA=${HERE##*/}
   { echo "RESULT: REFUSED the frozen copy $HERE is not kit $KSHA at mode 0555"; exit 2; }
 
 MODE=live; [[ -n ${PREFLIGHT_ONLY:-} ]] && MODE=preflight; [[ -n ${DRY:-}${STUB:-} ]] && MODE=dry   # DRY always wins
+[[ $MODE == dry ]] && PLAYING_COMMENTS=${PLAYING_COMMENTS:-/dev/null}   # a DRY never reads GitHub (the DRY passes its saved list)
 . "$HERE/lamphost.sh"; lamp_from_table || exit 2
 HEX=${LAMP#lamp-}
 TURNF=${TURNF:-$HOME/lamp-rows/$HEX-next}
@@ -454,6 +455,10 @@ finish() { local pb= x
   else RES="${RES:-VOID: ended with no verdict}; put-back OK (${STAGED:+AB drop-ins + stage off, $AB_UNITS exe/values as found, }restore, test-made 0, build/exe/run files/speaker/mute = as found)"
     "$LOCK" "$LAMP" release "$HOLDER" "$SESSION" >>"$OUT/log.txt" 2>&1 && log "lock released" || RES="$RES; lock release FAILED"; fi
   if [[ -n $PBSTOP ]]; then turn_stop; else turn_clear; fi
+  # The PM's c7640257004: other lamps' PLAYING spans (#8309) beside each block, in playing.txt; it never fails the run.
+  # A DRY reads a saved list, never GitHub.
+  python3 -B -I "$HERE/playing_spans.py" "$OUT" --lamp "$LAMP" ${PLAYING_COMMENTS:+--comments "$PLAYING_COMMENTS"} >/dev/null 2>&1
+  [[ -s $OUT/playing.txt ]] && log "$(head -n 1 "$OUT/playing.txt")"
   post END "$RES"; echo "RESULT: $RES; out $OUT" | tee -a "$OUT/log.txt"; }
 trap finish EXIT; trap 'STOPREQ=1; RES="VOID: STOPPED by a signal"; stop_py' INT TERM
 macvol set "$MACVOL" >/dev/null; v=$(macvol get); [[ $v == "$MACVOL" ]] || { RES="VOID: the volume of $SPK is $v, not $MACVOL"; exit 1; }

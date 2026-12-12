@@ -18,7 +18,7 @@ world() { W=$TOP/$1/world H=$TOP/$1/home T=$TOP/$1/turn; mkdir -p "$W" "$H"; : >
     "speaker card0 [80%] [on]" "speaker card2 " >"$W/state.txt"; }
 # kit LAMP [VAR=value ...]: row-9784.sh in the sandbox; its output in $R
 kit() { local l=$1; shift
-  R=$(env "$@" PATH="$K/dry/bin:$PATH" DRY=1 DRY_BIN="$K/dry/bin" DRY_WORLD_DIR="$W" DRY_HOUR=${DRY_HOUR:-23} KIT_HOME="$H" \
+  R=$(env PLAYING_COMMENTS="$K/dry/playing.json" "$@" PATH="$K/dry/bin:$PATH" DRY=1 DRY_BIN="$K/dry/bin" DRY_WORLD_DIR="$W" DRY_HOUR=${DRY_HOUR:-23} KIT_HOME="$H" \
     TURNF="$T" LOCK_CMD="$K/dry/lock.sh" PLAYAT_CMD="$K/dry/play-at.sh" LAMPS_TSV="$K/dry/lamps.tsv" LAMP="$l" RENEW_S=2 /bin/bash "$K/row-9784.sh" 2>&1); }
 check() { N=$((N + 1)); local name=$1; shift; local bad=
   while [[ $# -gt 0 ]]; do eval "$1" || bad="$bad [$1]"; shift; done
@@ -280,7 +280,8 @@ check ab-core10285-on-19326-refused 'has "GUARD ab-base: installed build 19326, 
 # AB_DRILL=1 (the PM's c7640046044): the dead-man's own line at 2 min, no block; it fires (the stub) and the put-back checks.
 WBUILD=19817 world abdr lamp-b028; ARM=core10285 abart abdr lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028; O=$(outd)
 check ab-drill-fires 'has "RESULT: DONE: DRILL the dead-man fired by itself"' 'has "put-back OK"' 'grep -q -- "--on-active=2min" "$W/stage-body.txt"' \
-  '! grep -q "run.py --label" "$O/log.txt"' 'has "DRILL only (the dead-man fires at 2 min, no block)"'
+  '! grep -q "run.py --label" "$O/log.txt"' 'has "DRILL only (the dead-man fires at 2 min, no block)"' \
+  'grep -q "^playing: " "$O/playing.txt"'
 WBUILD=19817 world abdn lamp-b028; touch "$W/drill-nofire"; ARM=core10285 abart abdn lamp-voice; ARM=core10285 ABB= DRY_HOUR=23 AB_DRILL=1 DRILL_POLL_S=0 kab lamp-b028
 check ab-drill-no-fire-void 'has "RESULT: VOID: DRILL the dead-man did not put the lamp back"' 'has "put-back OK"' \
   '[[ $(grep -c "^# ee9784-ab drill" "$W"/ab-drill.sh 2>/dev/null) -ge 1 ]]' '! has "division by"'
