@@ -109,9 +109,16 @@ case ${AB_ARM:-9861} in
     AB_RUN=48763004453 AB_ART_ID=16513481035
     ART_PIN=496e15fbb4fc2b6f6fad5dc9bd5c5e70358a95f0d0e0813dc2922005ab7fef28
     AB_B=( "lamp-voice 6402131db53f7438bf7ffb93d3e4590dfc7a1365747cec57249aef2cb25c7e1d LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_SURE_CALL_STANDS=on" ) ;;
-  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, surecall, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
+  # 10141k (12 Dec, the Lead 09:04-09:06: measure #10141 before it merges, A = the product): #10141's head bd25d987a3 on
+  # its own base d283ea1723 = build 19938's source, which has #10230's look and join always on under the product unit's
+  # LAMP_SIMPLE_CALL. B = the artifact's lamp-voice only, no switch (#10141 adds none). Kai on 19938, SCENES=B only.
+  10141k) AB_PR=10141 AB_HEAD=bd25d987a3a46d40409d0ec38da9b33bc3fc8503 AB_BUILD=19938
+    AB_RUN=48913855665 AB_ART_ID=16589559364
+    ART_PIN=75b2edc0bc60179803496b05049f1e71c85f48bee397b34403bbf9e4628d5995
+    AB_B=( "lamp-voice 4d6e0a24de309830b1eb211c4bcdbf151c99213d61576eac6380869c8876d9b3" ) ;;
+  *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, 10141, 10141s, 10141k, surecall, goal2 or goal2b, not '${AB_ARM:-}'"; exit 64 ;;
 esac
-# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s, surecall: 19565), so a B arm on any other
+# Each arm's B binary is built on one stable's source (9820, 9861: 18533; 9941, goal2, goal2b: 18765; 9941b, 10141: 19145; 10141s, surecall: 19565; 10141k: 19938), so a B arm on any other
 # installed build would also roll back (or forward) every unit change since that build: refused (Sixth's HOLD, 9 Dec 09:29).
 [[ ${DRY:-} == 1 && -n ${DRY_AB_BUILD:-} ]] && AB_BUILD=$DRY_AB_BUILD
 # the lamp side: the stage dir, the drop-in name (sorts after Fifth's zzz-fifth-feedhold.conf), the dead-man unit
@@ -334,7 +341,8 @@ fi
 pyok=$(python3 -B -I -c "import sys; sys.path.insert(0, '$HERE'); import run, diagnostics; print('ok', sys.version.split()[0])" 2>&1 | tail -n 1)
 guard python "$pyok" "$([[ $pyok == ok* ]] && echo pass || echo REFUSE)"
 if [[ -n $AB ]]; then
-  guard ab-lamp "$LAMP ($LNAME)" "$([[ $LAMP != lamp-52e6 ]] && echo pass || echo REFUSE)" || log "  Kai is refused for AB: its memory would keep the scenes between blocks"
+  # Kai only for 10141k's scene B (the Lead 12 Dec 09:05): calls and questions, no recall or remember scene to carry.
+  guard ab-lamp "$LAMP ($LNAME)" "$([[ $LAMP != lamp-52e6 || ( $AB_ARM == 10141k && $SCENES == B ) ]] && echo pass || echo REFUSE)" || log "  Kai is refused for AB but 10141k's SCENES=B: its memory would keep the scenes between blocks"
   art; guard ab-art "${ART_WHY:-unread}" "$([[ -n ${ART:-} ]] && echo pass || echo REFUSE)"
   x=$(pre_sh | q 'sudo -n bash -s' 2>&1); guard ab-lamp-files "$(tr '\n' ';' <<<"$x" | cut -c1-200)" "$([[ $x == *AB-PRE-DONE* && $x != *PRE-BAD* ]] && echo pass || echo REFUSE)"
   AB0=$(abread); n=0; for u in $AB_UNITS; do grep -qE "^$u active [0-9a-f]{64}( [A-Z_][A-Z0-9_]*=[^ ]*)*$" <<<"$AB0" && n=$((n + 1)); done

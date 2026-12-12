@@ -33,6 +33,8 @@ case $cmd in
           elif [[ $body == *LAMP_SURE_CALL_STANDS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_SURE_CALL_STANDS=$v"
           elif [[ $body == *LAMP_NAME_ALONE_GREETED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v"
           elif [[ $body == *LAMP_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v"
+          # 10141k's arm: lamp-voice is the staged binary (B) and the read names no switch
+          elif [[ $body != *LAMP_REMINDER_WAITS_FOR_POLICY* && $body != *LAMP_SCHEDULE_SPEAK* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha"
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
