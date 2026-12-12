@@ -12,8 +12,13 @@ Words never leave this process: they are matched in memory and dropped.
 Only counts are written. Run it where the recordings are kept (Mac 2), with
 the test relay's key, never a lamp's:
 
-  LAMP_TEST_RELAY_KEY=... keyterm_replay.py --base https://RELAY/ai \
-      --set calls a.wav b.wav ... --set talk 901.wav ...
+  LAMP_TEST_RELAY_BASE=https://RELAY/ai LAMP_TEST_RELAY_KEY=... \
+      keyterm_replay.py --set calls a.wav b.wav ... --set talk 901.wav ...
+
+Both come from the environment only, so neither lands in a run line, the
+shell's history or `ps`. A plain `http`/`ws` base is refused unless it is
+this machine. The installed skills' spoken phrases, which a lamp sends after
+the name, are left out of both arms alike (a replay can't know a lamp's).
 
 Recordings: 16 kHz mono signed 16-bit WAV, as the route sends its sound.
 
@@ -46,8 +51,14 @@ QUERY = [
     ("interim_results", "true"),
     ("endpointing", "300"),
     ("vad_events", "true"),
+    # The product unit sets LAMP_SECOND_UNFINISHED_WAIT=on, so the route
+    # asks with fillers kept (`services.rs`, `query`'s `fillers`).
+    ("filler_words", "true"),
     ("keyterm", "Lamp"),
 ]
+# A plain socket only to this machine, as `stt.rs` `secure` allows one
+# only in tests or to a loopback service: the key is never sent in clear.
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 PHRASES = ["Hey Lamp", "Hi Lamp", "Hello Lamp"]
 # The name in a final's words: "lamp" as a word, any case.
 NAME = re.compile(r"\blamp\b", re.IGNORECASE)
@@ -57,6 +68,11 @@ FRAME_BYTES = 640  # 20 ms of 16 kHz S16 mono, the route's block
 def url(base, phrases):
     """The relay's socket for the route (`stt.rs` `proxied`), with the query."""
     base = base.rstrip("/")
+    parts = urllib.parse.urlsplit(base)
+    if parts.scheme not in ("https", "wss") and not (
+        parts.scheme in ("http", "ws") and parts.hostname in LOOPBACK
+    ):
+        raise ValueError("the relay base must be https (plain only to this machine)")
     if "campaign-api.autonomous.ai" in base and base.endswith("/ai"):
         base += "/v1"
     base = base.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
@@ -97,6 +113,8 @@ class Socket:
             # The status line only: a refusal's body may echo the request.
             raise OSError(f"refused: {status.decode(errors='replace')[:40]}")
         self.buffer = head.split(b"\r\n\r\n", 1)[1]
+        # A message's parts so far, kept across a read that had no more.
+        self.parts, self.first = b"", None
 
     def send(self, opcode, payload):
         mask = os.urandom(4)
@@ -136,8 +154,8 @@ class Socket:
         return one & 0x80, one & 0x0F, payload
 
     def receive(self):
-        """The next whole message: (opcode, payload)."""
-        message, first = b"", None
+        """The next whole message: (opcode, payload). Its parts are kept on
+        the socket, so a read with none more in hand loses none of them."""
         while True:
             fin, opcode, payload = self._frame()
             if opcode == 0x9:  # ping
@@ -145,9 +163,11 @@ class Socket:
                 continue
             if opcode >= 0x8:
                 return opcode, payload
-            first = opcode if first is None else first
-            message += payload
+            self.first = opcode if self.first is None else self.first
+            self.parts += payload
             if fin:
+                message, first = self.parts, self.first
+                self.parts, self.first = b"", None
                 return first, message
 
     def close(self):
@@ -223,13 +243,19 @@ def heard(address, key, sound, speed):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--base", required=True, help="the test relay's https base")
     parser.add_argument("--speed", type=float, default=1.0, help="x real time (1 = as the lamp)")
     parser.add_argument("--set", nargs="+", action="append", required=True, metavar=("NAME", "WAV"))
     args = parser.parse_args(argv)
     key = os.environ.get("LAMP_TEST_RELAY_KEY", "")
-    if not key:
-        sys.exit("LAMP_TEST_RELAY_KEY is not set (the test relay's, never a lamp's)")
+    base = os.environ.get("LAMP_TEST_RELAY_BASE", "")
+    if not key or not base:
+        sys.exit(
+            "LAMP_TEST_RELAY_BASE and LAMP_TEST_RELAY_KEY must be set (the test relay's, never a lamp's)"
+        )
+    try:
+        url(base, [])
+    except ValueError as refused:
+        sys.exit(str(refused))
     arms = [("name", []), ("phrases", PHRASES)]
     out = sys.stdout
     out.write("set\tfile\tarm\tfinals\tfinals_with_name\tany_name\n")
@@ -239,7 +265,7 @@ def main(argv):
             sound = pcm(path)
             seen, counted = {}, {}
             for arm, phrases in arms:
-                finals, named = heard(url(args.base, phrases), key, sound, args.speed)
+                finals, named = heard(url(base, phrases), key, sound, args.speed)
                 seen[arm] = named > 0
                 counted[arm] = named
                 out.write(

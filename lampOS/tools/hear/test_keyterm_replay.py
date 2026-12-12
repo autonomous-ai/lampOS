@@ -114,7 +114,8 @@ class Replay(unittest.TestCase):
         self.assertEqual(parts.scheme, "wss")
         self.assertEqual(parts.path, "/ai/ws/audio/transcriptions")
         query = urllib.parse.parse_qsl(parts.query)
-        self.assertEqual(query[:10], replay.QUERY)
+        self.assertEqual(query[:11], replay.QUERY)
+        self.assertEqual(query[9:11], [("filler_words", "true"), ("keyterm", "Lamp")])
         self.assertEqual(
             [value for key, value in query if key == "keyterm"],
             ["Lamp", "Hey Lamp", "Hi Lamp", "Hello Lamp"],
@@ -131,10 +132,9 @@ class Replay(unittest.TestCase):
             wav = recording(directory)
             out, err = io.StringIO(), io.StringIO()
             os.environ["LAMP_TEST_RELAY_KEY"] = "test-key"
+            os.environ["LAMP_TEST_RELAY_BASE"] = f"http://127.0.0.1:{relay.port}"
             with redirect_stdout(out), redirect_stderr(err):
-                replay.main(
-                    ["--base", f"http://127.0.0.1:{relay.port}", "--speed", "50", "--set", "calls", wav]
-                )
+                replay.main(["--speed", "50", "--set", "calls", wav])
         rows = [line.split("\t") for line in out.getvalue().splitlines()[1:]]
         self.assertEqual(
             rows,
@@ -151,6 +151,38 @@ class Replay(unittest.TestCase):
         self.assertEqual(relay.audio, 16000 * 2 // 5)
         for word in ("Hey", "Palin", "time"):
             self.assertNotIn(word, out.getvalue() + err.getvalue())
+
+    def test_a_plain_base_is_refused_unless_it_is_this_machine(self):
+        for base in ("http://relay.example/ai", "ws://10.0.0.5:8080"):
+            with self.assertRaises(ValueError):
+                replay.url(base, [])
+        for base in ("http://127.0.0.1:9000", "http://localhost:9000", "https://relay.example/ai"):
+            replay.url(base, [])
+        # Without the base in the environment, nothing starts.
+        os.environ["LAMP_TEST_RELAY_KEY"] = "test-key"
+        os.environ.pop("LAMP_TEST_RELAY_BASE", None)
+        with self.assertRaises(SystemExit):
+            replay.main(["--set", "calls", "none.wav"])
+        os.environ["LAMP_TEST_RELAY_BASE"] = "http://relay.example/ai"
+        with self.assertRaises(SystemExit) as stopped:
+            replay.main(["--set", "calls", "none.wav"])
+        self.assertNotIn("test-key", str(stopped.exception))
+
+    def test_a_message_split_across_reads_is_kept_whole(self):
+        a, b = socket.socketpair()
+        stream = replay.Socket.__new__(replay.Socket)
+        stream.sock, stream.buffer, stream.parts, stream.first = a, b"", b"", None
+        # A text message in two frames: the first, then nothing in hand.
+        b.sendall(struct.pack("!BB", 0x01, 3) + b'{"a')
+        a.settimeout(0.0)
+        with self.assertRaises(BlockingIOError):
+            time.sleep(0.05)
+            stream.receive()
+        b.sendall(struct.pack("!BB", 0x80, 5) + b'": 1}')
+        time.sleep(0.05)
+        self.assertEqual(stream.receive(), (0x1, b'{"a": 1}'))
+        a.close()
+        b.close()
 
     def test_a_recording_not_as_the_route_sends_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
