@@ -2275,7 +2275,7 @@ mod same_caller {
         let _one = crate::provider_worker::tests::one_thread();
         let start =
             |_: PathBuf| Ok(Box::new(Voice::default()) as Box<dyn crate::same_voice::Printer>);
-        for (private, services_on) in [(true, true), (false, false)] {
+        for (private, services_on) in [(true, true), (false, false), (false, true)] {
             crate::person::set_private_room_for_test(Some(private));
             let mut checked = heeding(true, Some(5));
             checked.checking_the_caller();
@@ -2286,6 +2286,17 @@ mod same_caller {
             // Under the simple call the join reads no voice (`join_same_voice`).
             let printing =
                 checking_the_voice_for_the_join(&heeding, printing, (false, model), start);
+            // Not private with a service on: the services' prints, with
+            // nothing linked; the gate has every line printed all the same
+            // (Reviewer 1's P2 on #10372), as `serve` sets it.
+            if printing == Printing::ForServices {
+                let gate = heeding.lock().unwrap().gates_by_caller();
+                services_prints_while(
+                    &mut heeding.lock().unwrap(),
+                    crate::services::Linked::told(false),
+                    prints_every_line(false, false, gate),
+                );
+            }
             crate::person::set_private_room_for_test(None);
             let mut heeding = heeding.lock().unwrap();
             assert_eq!(
@@ -2303,12 +2314,40 @@ mod same_caller {
                 None,
                 "{private} {services_on}: A, going on"
             );
-            assert!(
-                heeding.services_voices().is_none(),
-                "the services' judge sees no print"
-            );
+            if printing == Printing::ForTheGate {
+                assert!(
+                    heeding.services_voices().is_none(),
+                    "the services' judge sees no print"
+                );
+            }
             assert!(heeding.voices.is_none(), "no other rule's print");
         }
+    }
+
+    /// The PM's ruling on Reviewer 1's P2 on #10372: the caller's print does
+    /// not outlive a privacy change. A's call, then a mute or the camera
+    /// closed: B going on after it is not judged against A's voice (no
+    /// caller's print), and a new call begins a caller afresh.
+    #[test]
+    fn a_privacy_change_lets_the_callers_print_go() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let mut heeding = checked(true);
+        assert_eq!(line(&mut heeding, 1, 1, 3.0, true), None, "A's call");
+        assert_eq!(line(&mut heeding, 2, -1, 3.0, false), Some(HELD), "B held");
+        heeding.privacy_changed();
+        assert_eq!(
+            heeding
+                .kept_voices()
+                .and_then(|voices| voices.like_asker(2)),
+            None,
+            "no caller's print past it"
+        );
+        assert_eq!(line(&mut heeding, 3, 1, 3.0, true), None, "A calls again");
+        assert_eq!(
+            line(&mut heeding, 4, -1, 3.0, false),
+            Some(HELD),
+            "B held again"
+        );
     }
 
     #[test]

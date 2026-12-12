@@ -691,7 +691,12 @@ prints for the services alone:
   the gate reads the prints (`Heeding::gate_prints_only`). The services'
   judge, the owner's enrolled print, a write's wait, the join and the
   window see none, as before. Nothing is kept past the process: no print is
-  offered to the owner's enrolment.
+  offered to the owner's enrolment. Where the services' child does run (not
+  private, a service on), the gate has every line printed too, linked or not
+  (`prints_every_line`, as the confirm and the join do), so it is never blind
+  between links. A privacy change (a mute, the camera closed) lets the
+  caller's print go (`Voices::forget_the_caller`): a going-on line after it
+  is never judged against a voice heard before it.
   The Live route, which has no services' judge, starts none. The
   coordinator passes it as `--same-voice-for-services`, right after the
   model's path.
