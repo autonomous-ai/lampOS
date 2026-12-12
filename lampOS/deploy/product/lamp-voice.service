@@ -156,9 +156,9 @@ Environment=LAMP_SIMPLE_CALL=on
 Environment=LAMP_NAME_WORDS=on
 # GOAL-RUN 2's arm (#9697, the PM's c7643221012, c7643461262 and c7643649006): the line path from 0.2 (its words open
 # with the call; play 19), line_high's bar at 0.95 (the eighth), and the lamp's name as the phrases people call it by,
-# as speech-to-text key terms. Quoted: the terms hold spaces.
+# as speech-to-text key terms. The key terms (they hold spaces, and this unit is plain NAME=VALUE lines) are the card's
+# drop-in's: Environment="LAMP_SECOND_KEY_TERMS=Hey Lamp,Hi Lamp,Hello Lamp".
 Environment=LAMP_NAME_WORDS_BARS=0.999,0.2,0.5,0.1,off,off,0.9,0.95
-Environment="LAMP_SECOND_KEY_TERMS=Hey Lamp,Hi Lamp,Hello Lamp"
 Environment=LAMP_NAME_QUIET=on
 Environment=LAMP_NAME_QUIET_BARS=0.999,0.9,-5
 Environment=LAMP_HEARD_CALL_TAKES_NEXT_LINE=on

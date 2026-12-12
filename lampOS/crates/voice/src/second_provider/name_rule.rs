@@ -1681,7 +1681,7 @@ mod tests {
             (ENVIRONMENT, "on"),
             (crate::name_bright::QUIET_ENVIRONMENT, "on"),
             ("LAMP_HEARD_CALL_TAKES_NEXT_LINE", "on"),
-            (BARS_ENVIRONMENT, "0.999,0.3,0.5,0.1,off,off,0.9"),
+            (BARS_ENVIRONMENT, "0.999,0.2,0.5,0.1,off,off,0.9,0.95"),
             (crate::name_bright::QUIET_BARS_ENVIRONMENT, "0.999,0.9,-5"),
         ] {
             assert_eq!(set(key), [value], "{key}");
