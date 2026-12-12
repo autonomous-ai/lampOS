@@ -1462,16 +1462,19 @@ riêng nào khác. Khi bật, giọng nói không bao giờ gửi cho mắt
 `{"look_full":ID}` và không đọc tệp sight lẫn tệp ảnh tĩnh của mắt; worker
 được chạy với `--eyes-look /run/lampos-voice/look.jpg --eyes-look-full` và
 không có `--eyes-sight`. Khi bật, cái nhìn luôn là cái nhìn đầy đủ, bất kể
-`LAMP_LOOK_FULL`, `LAMP_EYES_LOOK_FILE` hay `LAMP_EYES_FULL_LOOK_FILE`.
+`LAMP_EYES_LOOK_FILE` hay `LAMP_EYES_FULL_LOOK_FILE`.
 
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
 (`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` ngay từ
 đầu, nay chỉ đăng ký trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy tắc của mắt (`lamp_msgs::head_settle`,
-đọc `body/joint_states` mỗi 50 ms; không có thân đèn trên bus thì không chờ),
+đọc `body/joint_states` cùng mỗi khung hình đến, 25 lần mỗi giây, và mỗi 50 ms
+khi không có khung, trước khi xét khung đó; không có thân đèn trên bus thì
+không chờ),
 rồi giữ khung hình đầu tiên được **chụp** sau lúc đầu đứng yên: chính khung
 của camera (MJPEG 1280 x 960, trung vị 136 KB trong các bản ghi của eyes),
 giữ nguyên khi vừa giới hạn byte, còn khi quá lớn thì được giải mã, mã hóa lại
-và thu nhỏ dần cho đến khi vừa (1,6% trong 25.739 khung đã ghi vượt giới hạn),
+và thu nhỏ dần cho đến khi vừa (1,6% trong 25.739 khung đã ghi vượt giới hạn;
+2,8% trong 1.613 khung mà một frames reader giữ ở 25 khung mỗi giây),
 không bao giờ bị từ chối chỉ vì kích thước; gắn id của lần hỏi như mắt vẫn gắn (`look_topic::tagged`), lưu ở
 `/run/lampos-voice/look.jpg` (0600, thời gian của tệp là lúc chụp). Một khung
 bị bỏ qua, và khung sau được thử, trừ khi: tin nhắn của nó do `eyes` nói, chưa
@@ -1496,21 +1499,30 @@ lời từ chối; ảnh tĩnh cũng bị xóa 15 s sau khi lưu, lúc bắt đ�
 thúc, và unit của giọng nói xóa nó sau mỗi lần dừng, kể cả khi bị kill
 (`ExecStopPost=`). Kích thước cạnh được hỏi (`LAMP_LOOK_FULL_SIDE`, #941) không được làm:
 khung là kích thước của chính camera. Cần `camera/image` của mắt (luôn bật cùng
-bus từ #10156).
+bus từ #10156; nói mọi khung camera tạo ra, ở tốc độ duy nhất 25 khung mỗi giây,
+từ #10314). Hai khung mà mắt đọc trong cùng một lượt được nói cách nhau một
+chút: khi đó tệp có thể đã là khung sau, trong cùng mili giây của tin nhắn
+trước, và được lấy theo tin nhắn đó; đó là khung chụp muộn hơn, không bao giờ
+sớm hơn, nên vẫn được chụp sau lúc đầu đứng yên.
 
 Thời gian (quy tắc 7 của CLAUDE.md): trước đây mắt lấy khung kế tiếp sau lúc
 đầu đứng yên, thu nhỏ còn 1024 chiều ngang và mã hóa cho vừa 64 KiB; nay ảnh là
-khung kế tiếp được chụp sau lúc đứng yên (các khung cách nhau 66–100 ms, 10 khung
-mỗi giây trên camera sản phẩm), không giải mã hay mã hóa. Ảnh gửi đi là khung
+khung kế tiếp được chụp sau lần đọc thấy đầu đã đứng yên (các khung cách nhau
+40 ms ở tốc độ duy nhất của camera từ #10314, trước đó 66–100 ms; đầu được đọc
+cùng mỗi khung, nên đầu được thấy là đứng yên chậm nhất một khung sau khi thân
+đèn báo, và ảnh được chụp chậm nhất một khung sau đó: tổng cộng khoảng 80 ms,
+trừ khi mắt đọc khung muộn), không giải mã hay mã hóa với khung vừa giới hạn. Ảnh gửi đi là khung
 của camera, gấp khoảng hai lần số byte so với ảnh tĩnh của mắt; chi phí thêm
 cho việc tải lên của chat chưa được đo. Khung hình đầu tiên đến trong khoảng
 200 ms sau lần hỏi, trong lúc đèn đang nói "Let me look.". Mới chỉ có kiểm
-thử trên máy (`look_topic::tests::*`). Trước khi bật cần lần chạy chấm điểm bộ
-thử nhìn trên một đèn với bản build có #10156 và công tắc này: nhìn đúng khi cần
-và trả lời đúng không kém ảnh tĩnh của mắt, mỗi cái nhìn có dòng journal `a
-look's picture from camera/image`, không có `no frame in time`, không có "Let me
-look." rồi im lặng, trung vị từ lúc hết câu hỏi đến âm thanh đầu tiên không
-chậm hơn, và không lấy ảnh nào khi đang tắt tiếng. Chi tiết ở
+thử trên máy (`look_topic::tests::*`). Trước khi bật cần một lần kiểm tra trực
+tiếp trên đèn chạy bản phát hành sản phẩm, với giọng nói của bản build này và
+công tắc bật: chủ sản phẩm hỏi 3 đến 5 câu "take a look" ngay tại đèn (bộ cảnh
+phát sẵn chỉ khi chủ sản phẩm đồng ý); mỗi cái nhìn có dòng journal `a look's
+picture from camera/image` và dòng `the lamp looked` với số byte của ảnh, không
+có `no frame in time`, không có "Let me look." rồi im lặng, thời gian từ lúc hết
+câu hỏi đến âm thanh trả lời đầu tiên không chậm hơn ảnh tĩnh của mắt, và không
+lấy ảnh nào khi đang tắt tiếng. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)

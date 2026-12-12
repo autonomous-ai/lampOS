@@ -523,8 +523,9 @@ file; the eyes make no still. The voice waits for the head itself, by the
 same rule as step 1 (`lamp_msgs::head_settle`, moved out of
 `full_look.rs` unchanged so both read one rule; without
 `--full-look-movement`, which the product doesn't pass), reading
-`body/joint_states` twenty times a second as the eyes do, and the still is
-the first `camera/image` frame captured after the head settled: the
+`body/joint_states` with every frame that comes (25 a second since #10314)
+and every 50 ms without one, and the still is the first `camera/image`
+frame captured after the reading that found the head settled: the
 camera's own 1280 by 960 MJPEG (a median of 136 KB in the eyes'
 recordings), as it is when it fits 184 KiB with the ask's id
 (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`), and shrunk to fit as in step 2 when
@@ -3140,7 +3141,7 @@ off nothing is declared, written or said. Code:
   hold ends or changes.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
-  at most about fifteen times a second. The sight file and the looks are
+  25 times a second, every frame the camera makes. The sight file and the looks are
   unchanged.
 - **Who reads it.** With `LAMP_LOOK_FROM_TOPIC=on` (off unless set), the
   voice: subscribed as `voice_look` only while a look waits for its frame

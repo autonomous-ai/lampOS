@@ -7406,8 +7406,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `camera/image`, and every other program takes its pictures from that
   topic). Code: `look_topic.rs`, `body_link::EyesLink::look_full`,
   `sight::{arguments_from_environment, full_look_file}`. With it on, a look
-  is always a full look (`sight::look_full_on`), whatever `LAMP_LOOK_FULL`,
-  `LAMP_EYES_LOOK_FILE` or `LAMP_EYES_FULL_LOOK_FILE` say; the coordinator
+  is always a full look (`sight::full_look_file` is the voice's own still),
+  whatever `LAMP_EYES_LOOK_FILE` or `LAMP_EYES_FULL_LOOK_FILE` say; the coordinator
   never sends the eyes `{"look_full":ID}` and the worker is started with
   `--eyes-look /run/lampos-voice/look.jpg --eyes-look-full` and never
   `--eyes-sight`, so the voice reads neither the eyes' sight file nor their
@@ -7417,8 +7417,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`ImageRef::LOOK_SUBSCRIBER`), only while that look waits for its frame:
   the eyes keep their camera as it is while one listens by that name, as
   they did while their own still was asked for (eyes.md, "A full look").
-  It waits for the head as the eyes wait for it (`lamp_msgs::head_settle`,
-  `body/joint_states` read every 50 ms; no body on the bus, no wait) and
+  It waits for the head as the eyes wait for it (`lamp_msgs::head_settle`;
+  `body/joint_states` read with every frame that comes, 25 a second, and
+  every 50 ms without one, before that frame is judged; no body on the bus,
+  no wait) and
   keeps the first frame **captured** after the head settled: the camera's
   own (1280 by 960 MJPEG on the product) as it is when it fits a full
   look's 184 KiB less 64 bytes; one larger (a dense scene, a page or a
@@ -7437,7 +7439,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   without waiting, is a regular file, written no later than its message
   was said (else it is the next frame, renamed over it since: `replaced`),
   a whole JPEG (a start and an end of image) whose header says the width
-  and height its message says. Its capture time is the message's own on
+  and height its message says (two frames the eyes read in one turn are
+  said a moment apart, since #10314 both: the file may then hold the second
+  within the first's millisecond and be taken under the first's message, a
+  frame captured later than it says, never earlier;
+  `look_topic::WRITTEN_BY_US`). Its capture time is the message's own on
   the monotonic clock (`look_topic::Said::captured_us`: the header's
   `at_us` less how long before it the eyes captured the frame by their own
   wall clock, `at_unix_ms` less `stamp`), as the ask's, the head's and the
@@ -7470,14 +7476,20 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   sessions): median 136 KB, 90th percentile 150 KB, 99th 194 KB, largest
   269 KB; 408 (1.6%) over 188,352 bytes, 296 of them in one session
   (`live-fix-20261204`, 6.1% of its frames) and all 12 of another
-  (`attention-live-monitor-20261209`): those are shrunk, not refused.
+  (`attention-live-monitor-20261209`): those are shrunk, not refused. The
+  session a frames reader kept at 25 a second, the camera's one rate since
+  #10314 (`attention-live-20261209`, 1,613 frames): median 104 KB, 90th
+  percentile 120 KB, 99th 253 KB, 45 (2.8%) over.
   **Timing** (CLAUDE.md rule 7): before, the eyes took the next frame they
   read after the head settled, then shrank it to 1024 across and encoded
-  it to fit 64 KiB before writing it; now the still is the next frame
-  captured after the settle (the topic's frames come every 66–100 ms, 10
-  a second on the product's camera, so 0–100 ms after the settle, plus up
-  to 50 ms for the head's reading, as the eyes'), with no decode or encode
-  for one that fits, one file read and one write of about 136 KB in memory.
+  it to fit 64 KiB before writing it; now the still is the first frame
+  captured after the reading that found the head settled (every frame the
+  camera makes is said, 40 ms apart at its one rate of 25 a second since
+  #10314, 66–100 ms before it; the head is read with each frame, so it is
+  seen settled at most a frame after the body says so, and the still is
+  captured at most a frame after that: about 80 ms in all, unless the eyes
+  read their frames late), with no decode or encode for one that fits, one
+  file read and one write of about 136 KB in memory.
   The subscription is made at the ask, so the first frame comes within
   about 200 ms of it (the eyes find a new subscriber at their next rescan;
   the subscription reads the topic's kept frame meanwhile), well within
@@ -7487,8 +7499,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   136 KB against at most 64 KiB); what that adds to the chat's upload and
   answer is not measured. Not shown on a lamp: host tests only
   (`look_topic::tests::*`: the first frame captured after the head settled
-  and none before; no body, no wait; the capture on the monotonic clock,
-  and a step of the wall clock moving no check; each check passing a frame
+  and none before, and at 25 a second the frame after the reading that
+  finds it settled; a frame said a moment after the one before taken under
+  its message, never an earlier one; no body, no wait; the capture on the
+  monotonic clock, and a step of the wall clock moving no check; each check passing a frame
   over for the next, a cut file and a replaced one included; a frame too
   large shrunk to fit and kept; a no or a newer ask while a frame is taken
   keeping nothing; a no dropping the look and its still; given up at
@@ -7496,7 +7510,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   product unit removing it after any stop; and a real bus root, the thread
   listening only while a look waits and keeping the frame said after the
   ask; and `full_look::tests::a_look_listens_by_its_name_on_a_live_socket_only`
-  for the eyes). Owed before it goes on: the look set's scoring run on a
+  for the eyes). Owed before it goes on: a live check with the owner at a
   lamp with it on (switches.md).
 - **The look by its own call.** In the product's voice unit, take a look's
   switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
