@@ -3,8 +3,8 @@
 ## Evaluation request observation
 
 `cargo build -p lamp-schedule --example recovery_timer` builds a separate
-Linux-only observation tool. Product units do not install or invoke it.
-Its four arguments are the stored intent's store ID, expected revision,
+Linux-only evaluation tool. Product units do not install or invoke it.
+Its observation mode's four arguments are the stored intent's store ID, expected revision,
 request key and duration in seconds. IDs and keys are 32 lowercase hex
 characters; numbers are canonical unsigned decimal. The caller must read
 these from its own durable intent, recorded before the sole guarded Set.
@@ -17,7 +17,7 @@ It examines at most 128 items in at most 128 pages of up to eight items;
 the reply byte cap can make a page smaller. All socket calls share five
 seconds, with at most one second per call. The caller must apply an outer
 eight-second process bound as well; filesystem or process stalls are not
-an observed absence. No retry or mutation request is sent by this example.
+an observed absence. No retry or mutation request is sent by observation mode.
 Schedule retains its normal read-side clock maintenance and offered-item
 bookkeeping; any resulting revision change makes this observation incomplete.
 
@@ -48,7 +48,8 @@ cancelling a candidate it must re-read the same store, request key, ID,
 delivery and due time, and use that read's revision guard. A concurrent
 change keeps recovery incomplete. Observation alone does not provide saved
 intent, generation closure or cancellation. The separate creation mode below
-records intent; recovery/kit integration remains unimplemented.
+records intent, and restoration mode reconciles it. Kit integration remains
+unimplemented.
 Existing kit/runner pins are unchanged. No device timing or full recovery
 claim follows from this component.
 
@@ -80,9 +81,11 @@ comparison in #10421 must still be repeated on the selected sealed source.
 The ledger lives under `receipts/intents`, using Schedule's existing private
 SQLite `Store` as an opaque snapshot store. This is separate from the live
 Schedule database. Its schema holds generation, store ID, exact revision,
-operation key, duration and pending/owned numeric outcome, never the label.
+operation key, duration and numeric outcome, never the label. Schema 2 adds
+cancelling/done outcomes to pending/owned; schema 1 pending/owned snapshots
+are read and written as schema 2 at the next commit.
 There are at most 64 records and 65536 snapshot bytes. Malformed records,
-another generation/store, a regressed revision, a pending operation, a
+another generation/store, a regressed revision, any non-owned operation, a
 repeated key or a full ledger stop creation. Records are retained; archival
 belongs to explicit staging.
 
@@ -105,15 +108,64 @@ ownership; exit 3/state 0 is incomplete. Additional codes are 7 ledger/path
 storage, 8 generation/closure, and 9 busy recovery lock. Code 6 also covers a
 non-root creation invocation. No label or raw error is printed.
 
-The existing kit still dispatches its previous worker. This mode is not
-installed, launched or reconciled by it. The next integration must read this
-ledger after creator closure, reconcile each pending intent, and perform
-fresh guarded cancellation before removing the stage. Do not treat the
-creation component alone as a complete restoration path. Host controls
+The existing kit still dispatches its previous worker. These modes are not
+installed, launched or reconciled by it. The next integration must invoke
+restoration below and verify its result before removing the stage. Do not
+treat the creation component alone as a complete restoration path. Host controls
 include SQLite intent visibility before Set, lost replies, commit errors
 before/after durability, a replaced store, repeated keys, path modes/links,
 and a killed child whose pending intent survives and whose lock is released.
 That child uses a synthetic Set boundary, not a device or a real systemd unit.
+
+## Evaluation fixture restoration
+
+`recovery_timer restore GENERATION` is a separate Linux/root-only invocation.
+It takes the same nonblocking exclusive recovery flock as creation, checks the
+private stage and generation, and syncs an empty `closed` marker and its parent
+directory. Existing root-owned regular single-link markers with mode 0600 or
+0644 are accepted. The generation stays closed on every later error. Only then
+does it open the existing private intents directory and ledger; missing history
+is incomplete, not an empty successful run. No Set is sent during restoration.
+
+Each pending, owned or cancelling record is observed using its retained store,
+key, original guard and duration. A complete absence at a later revision is
+recorded as done. Equal-revision absence stays incomplete. An owned/cancelling
+candidate must match its saved ID, delivery and due time; a changed delivery or
+other candidate metadata stays incomplete. A cancelling record also requires
+the snapshot revision to be at least its retained cancellation guard.
+
+Before Cancel, the helper gets the item again at the exact observed revision,
+checks its identity, and syncs a cancelling record with the exact guard and a
+fresh 128-bit operation key. It sends one guarded Cancel, checks the committed
+reply, then observes absence at a later revision before saving done. The done
+record retains the known numeric item identity (or zeroes for a pending intent
+that was observed absent) and the revision that established completion. Final
+Status must match the store and reach every recorded completion revision.
+
+Any failed exchange, uncertain commit or changed snapshot ends the invocation.
+A later invocation re-observes each unfinished record. A lost Cancel reply can
+therefore become done after absence is verified; an active unchanged candidate
+can receive a newly recorded guard after a fresh read. Already-done records
+are retained and make no further Cancel call. Items with other keys are not
+selected. Completion means the retained generation was reconciled; it does not
+claim an empty Schedule store or alter later user work.
+
+All restore exchanges share 30 seconds, with at most two seconds per call.
+The caller must also apply an outer 40-second process bound, including
+filesystem work, and treat timeout or missing output as incomplete. State 2
+and exit 0 mean every retained record is durably done; state 0/exit 3 uses the
+same numeric error codes as creation. A busy lock returns immediately. The
+future watchdog must invoke this outside its own held flock, or explicitly
+share ownership through a reviewed integration; independently acquiring the
+same lock twice does not work.
+
+Host controls cover closure, lock serialization, exact cancellation, unrelated
+items, lost Set/Cancel replies, partial completion, equal/advanced revision
+absence, changed delivery, concurrent mutation after Get, commit uncertainty,
+missing history and retained revision bounds. Manager dispatch, complete lamp
+state/readiness restoration, artifact staging, device timing and the exact
+runner-death drill remain separate work. The 40-second caller bound is a
+required integration limit, not a measured device result.
 
 ## What exists and what we take
 

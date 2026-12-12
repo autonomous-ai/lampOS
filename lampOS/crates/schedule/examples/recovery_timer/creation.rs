@@ -1,4 +1,4 @@
-//! The manager-owned fixture creation transaction. No retries or cancellation.
+//! The manager-owned fixture creation transaction and retained ledger.
 use super::*;
 use lamp_schedule::{engine::Persistence, protocol::Guard, store::Store, time::When};
 use rustix::fs::{self as unix, AtFlags, FlockOperation, Mode, OFlags};
@@ -11,7 +11,7 @@ const LABEL: &str = "Time to drink some water.";
 const SECONDS: u64 = 450;
 const LIMIT: usize = 64;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Ledger {
     version: u8,
@@ -19,7 +19,7 @@ struct Ledger {
     records: Vec<Record>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Record {
     store: String,
@@ -29,7 +29,7 @@ struct Record {
     outcome: Outcome,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 enum Outcome {
     Pending,
@@ -38,12 +38,25 @@ enum Outcome {
         delivery: u64,
         due_unix_ms: u64,
     },
+    Cancelling {
+        id: u64,
+        delivery: u64,
+        due_unix_ms: u64,
+        cancel_revision: u64,
+        cancel_key: String,
+    },
+    Done {
+        id: u64,
+        delivery: u64,
+        due_unix_ms: u64,
+        completed_revision: u64,
+    },
 }
 
 fn load(store: &impl Persistence, generation: &str) -> Result<Ledger, Incomplete> {
-    let ledger = match store.load().map_err(|_| Incomplete::Storage)? {
+    let mut ledger = match store.load().map_err(|_| Incomplete::Storage)? {
         None => Ledger {
-            version: 1,
+            version: 2,
             generation: generation.into(),
             records: Vec::new(),
         },
@@ -52,7 +65,10 @@ fn load(store: &impl Persistence, generation: &str) -> Result<Ledger, Incomplete
         }
         Some(_) => return Err(Incomplete::Storage),
     };
-    if ledger.version != 1 || ledger.generation != generation || ledger.records.len() > LIMIT {
+    if !matches!(ledger.version, 1 | 2)
+        || ledger.generation != generation
+        || ledger.records.len() > LIMIT
+    {
         return Err(Incomplete::Storage);
     }
     let mut keys = std::collections::BTreeSet::new();
@@ -61,19 +77,54 @@ fn load(store: &impl Persistence, generation: &str) -> Result<Ledger, Incomplete
             || !hex32(&record.key)
             || record.seconds != SECONDS
             || !keys.insert(&record.key)
+            || (ledger.version == 1
+                && !matches!(record.outcome, Outcome::Pending | Outcome::Owned { .. }))
         {
             return Err(Incomplete::Storage);
         }
-        if let Outcome::Owned {
-            id,
-            delivery,
-            due_unix_ms,
-        } = record.outcome
-            && (id == 0 || delivery != 1 || due_unix_ms == 0)
-        {
-            return Err(Incomplete::Storage);
+        match &record.outcome {
+            Outcome::Pending => {}
+            Outcome::Owned {
+                id,
+                delivery,
+                due_unix_ms,
+            } => {
+                if *id == 0 || *delivery != 1 || *due_unix_ms == 0 {
+                    return Err(Incomplete::Storage);
+                }
+            }
+            Outcome::Cancelling {
+                id,
+                delivery,
+                due_unix_ms,
+                cancel_revision,
+                cancel_key,
+            } => {
+                if *id == 0
+                    || *delivery != 1
+                    || *due_unix_ms == 0
+                    || *cancel_revision <= record.revision
+                    || !hex32(cancel_key)
+                {
+                    return Err(Incomplete::Storage);
+                }
+            }
+            Outcome::Done {
+                id,
+                delivery,
+                due_unix_ms,
+                completed_revision,
+            } => {
+                if *completed_revision <= record.revision
+                    || (!(*id == 0 && *delivery == 0 && *due_unix_ms == 0)
+                        && (*id == 0 || *delivery != 1 || *due_unix_ms == 0))
+                {
+                    return Err(Incomplete::Storage);
+                }
+            }
         }
     }
+    ledger.version = 2;
     Ok(ledger)
 }
 
@@ -99,7 +150,7 @@ fn create(
         || ledger
             .records
             .iter()
-            .any(|r| r.key == key || matches!(r.outcome, Outcome::Pending))
+            .any(|r| r.key == key || !matches!(r.outcome, Outcome::Owned { .. }))
     {
         return Err(Incomplete::Storage);
     }
@@ -243,6 +294,13 @@ fn generation(stage: &File, expected: &str) -> Result<(), Incomplete> {
         Err(rustix::io::Errno::NOENT) => {}
         _ => return Err(Incomplete::Generation),
     }
+    matching_generation(stage, expected)
+}
+
+fn matching_generation(stage: &File, expected: &str) -> Result<(), Incomplete> {
+    if !hex32(expected) {
+        return Err(Incomplete::Input);
+    }
     let file: File = unix::openat(
         stage,
         "generation",
@@ -261,6 +319,9 @@ fn generation(stage: &File, expected: &str) -> Result<(), Incomplete> {
     }
     Ok(())
 }
+
+#[path = "restoration.rs"]
+pub(super) mod restoration;
 
 fn run_at(
     stage_path: &Path,
