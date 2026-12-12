@@ -2248,6 +2248,11 @@ pub enum Did {
     /// Its words end here at the latest, never at a later line's start
     /// (Reviewer-three's P2 on #8892); nothing else is told by it.
     WentQuiet(u64),
+    /// With `LAMP_SIMPLE_CALL`, this request's answer was cut before any of
+    /// it was handed to the speaker (the cutting line's `heard_of_cut`, 0
+    /// samples): the words it was told as `Said` were never heard, so they
+    /// move the conversation's window nothing (#9697, 494 on gd, 12 Dec).
+    Unheard(u64),
 }
 /// Where the engine says what the lamp did.
 pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
@@ -10376,6 +10381,13 @@ impl Engine {
                 // An offer of seen activity is answered only in the line
                 // right after it (#6543).
                 crate::seen_yes::turn_began(request);
+                // `LAMP_SIMPLE_CALL`: an answer this line cut before any of
+                // it reached the speaker was never heard. Its words count
+                // for nothing: the route's own end of them comes back to
+                // now, and the rule is told (#9697, 494 on gd, 12 Dec).
+                if let Some(cut) = heard_of_cut.as_ref().filter(|cut| cut.samples == 0) {
+                    self.shared.unheard(cut.request);
+                }
                 if self.shared.wordless_resumes
                     && let Ok(mut kept) = self.shared.heard_of_cut.lock()
                 {
@@ -12779,6 +12791,20 @@ impl Shared {
         }
     }
 
+    /// With `LAMP_SIMPLE_CALL`, `request`'s answer cut before any of it was
+    /// handed to the speaker: the route's end of the lamp's words comes back
+    /// to now ([`Self::words_end_at_the_cut`]), so what is said next counts
+    /// from now, not from the unplayed words' end, and the rule is told
+    /// ([`Did::Unheard`]). Without the switch, as before.
+    fn unheard(&self, request: u64) {
+        if !self.simple_call {
+            return;
+        }
+        self.words_end_at_the_cut();
+        if let Some(did) = &self.did {
+            did(Did::Unheard(request));
+        }
+    }
     /// With `LAMP_SIMPLE_CALL`, the lamp quiet now, the authority holding no
     /// owner ([`Engine::stop_through`]): the route's end of its words comes
     /// back to now, never moved on, and the rule is told
