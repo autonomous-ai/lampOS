@@ -516,6 +516,8 @@ Environment=LAMP_MEMORY_NOTE_RICH=on
 Environment=LAMP_MEMORY_NIGHTLY=on
 Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
+# LAMP_MEMORY_NIGHTLY_KEEP_DETAILS: its why and rules are its row in docs/switches.md (#9814).
+Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on
 # The tiered store's night (docs/second-voice.md, C143): at most 16 calls, 1 MiB, 200,000 tokens a night; `shadow` as lamp-memory.service.
 Environment=LAMP_MEMORY_TIERS=shadow
 # Meaning search (#9388; its row in docs/switches.md): with LAMP_MEMORY_RECALL_FUSED on (below), a known person's recall

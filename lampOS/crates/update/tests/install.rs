@@ -1891,6 +1891,28 @@ fn the_product_voice_unit_turns_the_told_switches_on() {
     }
 }
 
+/// Nightly keep details is on in the product (#9814): set `=on` exactly once
+/// in the voice's unit, beside the nightly pass, and named by no other
+/// product unit.
+#[test]
+fn the_product_keeps_said_details_overnight() {
+    let line = "Environment=LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on";
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let on = service.iter().filter(|set| *set == &line).count();
+        let mentioned = text
+            .lines()
+            .filter(|set| !set.starts_with('#') && set.contains("LAMP_MEMORY_NIGHTLY_KEEP_DETAILS"))
+            .count();
+        let want = usize::from(*unit == "lamp-voice.service");
+        assert_eq!(on, want, "{unit}: {line}");
+        assert_eq!(mentioned, want, "{unit}");
+        if want == 1 {
+            assert!(service.contains(&"Environment=LAMP_MEMORY_NIGHTLY=on"));
+        }
+    }
+}
+
 /// Weekly chapters are on in the product (`LAMP_MEMORY_WEEKLY_CHAPTERS`, B2,
 /// C109): the owner's yes on 16 Nov. A chapter is written only in the
 /// nightly pass's thread, from its kept items, so the unit sets the nightly

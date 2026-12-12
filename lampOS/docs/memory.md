@@ -1995,6 +1995,37 @@ health or money row changes only from words the person asked to keep. A
 forget of what the new item rests on takes it and restores nothing. Off,
 the night runs as before.
 
+### Nightly keep details
+
+On in the product (`lamp-voice.service`, #9814); off unless set. With the
+voice's `LAMP_MEMORY_NIGHTLY_KEEP_DETAILS=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+the day's nightly prompt also asks every fact and profile line to keep the
+person's exact times, days, dates, amounts, numbers, names and places
+("porridge at seven sharp", not "porridge in the morning"), and a
+fact that updates an older one (its id in `supersedes`) to keep every old
+detail the new words do not change. Each stays within the limit past which
+Days drops the whole item, named in the rule (`lamp_memory::nightly`'s
+constants, mirrored in `nightly_prompt` and held equal by its test): a
+claim at most 300 bytes (`GIST_BYTES`), a profile line at most 200 bytes
+(`LINE_BYTES`), all of a person's profile lines together at most 2,048
+bytes (`PROFILE_BYTES`, `profile_cap`), and a relationship line still a
+name and the relation in at most 8 words (`RELATIONSHIP_WORDS`). A new
+detail said in the day's records that does not fit goes in a separate fact
+citing the records that said it; an old detail that does not fit is left in
+the older item, never copied into a separate fact, which would have no
+`supersedes` link to it and would outlive its forget. Prompt text only: no
+call, field or cap added; Days' limits are unchanged. Off, the prompt is as
+before, byte for byte. Its row: [switches.md](switches.md).
+
+Its 1208m ROW (on vs the same art without it) shows no harm, but the rule was
+not exercised: the kit's seed probe env lacked the switch.
+
+Known, for settle (`LAMP_MEMORY_NIGHTLY_SETTLE`, in no product unit): an
+update settle refuses falls back to an unlinked add (`Days::nightly_apply`,
+"Falls back to add"), so with this rule its copied old details could sit in
+a new item outside the old item's forget cascade. Settle must address that
+before its own switch-on.
+
 ## Meaning search (`LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
 
 Off unless set; on in the product's lamp-memory and lamp-voice units. With `--memory-days` and
