@@ -12456,7 +12456,8 @@ pub fn turn_hits_told(
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary,
-    // kept things and preference and profile lines, in place of the search,
+    // kept things and preference and profile lines (thread lines after them
+    // with lamp-memory's LAMP_MEMORY_ABOUT_ME_THREADS), in place of the search,
     // in one request. With
     // `LAMP_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.
@@ -12523,7 +12524,8 @@ fn turn_hits_searched(
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
 /// preferences and profile lines (24 with lamp-memory's
-/// `LAMP_MEMORY_ABOUT_ME_MORE`, while [`ABOUT_ME_BYTES`] hold), newest
+/// `LAMP_MEMORY_ABOUT_ME_MORE`, then up to 12 thread lines with its
+/// `LAMP_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
 /// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
