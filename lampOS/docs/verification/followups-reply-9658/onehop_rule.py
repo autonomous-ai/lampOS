@@ -45,6 +45,12 @@ totals for those clips. If either outcome of that guard is possible and
 the observed pairs pass both timing thresholds, the verdict is inconclusive.
 A missing block file is still a missing input.
 
+The on arm also reports route_confirmed timing coverage. It uses scheduled
+one-hop plays with a matched all_relay route, a known release and speech
+configuration, and zero near-route reads. An off-arm timing is unnecessary
+for this descriptive count. The optional fifth block keeps its existing
+eligibility conditions. The comparison still uses the registered pairs.
+
     python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
 """
 
@@ -87,6 +93,21 @@ def plays(block):
             continue
         by_clip[row["clip"]] = dict(row, route=route_of(row, routes))
     return by_clip, replays
+
+
+def route_confirmed_times(manifest, blocks, block_arms, fifth):
+    times = []
+    for block, arm in block_arms.items():
+        if arm != "on" or (block == "b5" and fifth != "counted"):
+            continue
+        receipt = manifest[block]
+        if not receipt.get("release") or not receipt.get("speech_config") or receipt.get("near_reads") != 0:
+            continue
+        for index in range(20):
+            row = blocks[block].get(f"A{index}")
+            if row and row["route"] == "all_relay" and row.get(TIMED) is not None:
+                times.append(row[TIMED])
+    return times
 
 
 def decide(manifest):
@@ -174,6 +195,9 @@ def decide(manifest):
                  and (cycles == 2 or b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
                          answered=answered[arm], unplayed=unplayed[arm], at_least_30=len(timed) >= 30)
+    confirmed = route_confirmed_times(manifest, blocks, every, fifth)
+    arms["on"]["route_confirmed"] = dict(timed=len(confirmed), p50_ms=nearest(confirmed, 0.5),
+                                         p90_ms=nearest(confirmed, 0.9))
     reasons = {}
     for p in pairs:
         if not p["counted"]:

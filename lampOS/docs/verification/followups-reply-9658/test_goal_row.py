@@ -52,6 +52,26 @@ class GoalRow(unittest.TestCase):
 class Chain(unittest.TestCase):
     """onehop_rule's real output, not a hand-made one, goes into goal_row (Friday's chain)."""
 
+    def test_mixed_routes_do_not_contribute_to_route_confirmed_coverage(self):
+        import onehop_rule
+        from test_onehop_rule import manifest
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        with tempfile.TemporaryDirectory() as tmp:
+            m = manifest(tmp, [2600.0] * 20 + [1600.0] * 20, off_ms=2850.0)
+            routes = Path(m["b3"]["routes"])
+            data = json.loads(routes.read_text())
+            for entry in data["rows"]:
+                entry["basis"] = "mixed_speech"
+            routes.write_text(json.dumps(data))
+            out = onehop_rule.decide(m)
+        self.assertEqual((out["counted_pairs"], out["verdict"]), (20, "one hop better"))
+        self.assertEqual((out["arms"]["on"]["timed"], out["arms"]["on"]["p50_ms"]), (40, 1600))
+        confirmed = out["arms"]["on"]["route_confirmed"]
+        self.assertEqual((confirmed["timed"], confirmed["p50_ms"], confirmed["p90_ms"]), (20, 2600, 2600))
+        _, text = g.row(ledger, cases, kit=KIT, onehop=out)
+        self.assertIn("20 of 40 timed replies", text)
+        self.assertIn("p50 2,600 ms, p90 2,600 ms", text)
+
     def test_onehop_rules_own_output_renders_a_goal_row(self):
         import onehop_rule
         from test_onehop_rule import manifest

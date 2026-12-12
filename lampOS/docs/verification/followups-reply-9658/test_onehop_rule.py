@@ -80,6 +80,7 @@ class OneHopRule(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             got = r.decide(manifest(tmp, [2400.0] * 40, on_route="mixed_speech"))
         self.assertEqual((got["verdict"], got["not_counted"]), ("inconclusive", {"on_route": 40}))
+        self.assertEqual(got["arms"]["on"]["route_confirmed"], dict(timed=0, p50_ms=None, p90_ms=None))
         with tempfile.TemporaryDirectory() as tmp:
             got = r.decide(manifest(tmp, [2400.0] * 40, off_routes=True))
         self.assertEqual(got["not_counted"], {"off_route": 40})
@@ -93,6 +94,18 @@ class OneHopRule(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             got = r.decide(manifest(tmp, [2400.0] * 40, config=("v", "w", "v", "v")))
         self.assertEqual(got["not_counted"], {"speech_config": 20})
+
+    def test_route_coverage_needs_on_arm_receipts_but_not_a_timed_control(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = manifest(tmp, [2100.0] * 40)
+            Path(m["b1"]["reply"]).write_text(json.dumps(dict(rows=[])))
+            complete = r.decide(m)
+            self.assertEqual(complete["counted_pairs"], 20)
+            self.assertEqual(complete["arms"]["on"]["route_confirmed"]["timed"], 40)
+            for missing in [dict(release=None), dict(speech_config=""), dict(near_reads=None),
+                            dict(near_reads=1)]:
+                out = r.decide(dict(m, b2=dict(m["b2"], **missing)))
+                self.assertEqual(out["arms"]["on"]["route_confirmed"]["timed"], 20, missing)
 
     def test_a_fifth_block_counts_only_in_the_one_hop_arms_stats(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -127,11 +140,13 @@ class OneHopRule(unittest.TestCase):
                       release="x", speech_config="v", near_reads=0)
             got = r.decide(dict(m, b5=b5))
             self.assertEqual((got["fifth_block"], got["arms"]["on"]["timed"]), ("counted", 55))
+            self.assertEqual(got["arms"]["on"]["route_confirmed"]["timed"], 55)
             for change, why in ((dict(release="y"), "release"), (dict(release=None), "release"),
                                 (dict(speech_config="w"), "speech_config"), (dict(near_reads=2), "near_route"),
                                 (dict(near_reads=None), "near_route")):
                 got = r.decide(dict(m, b5=dict(b5, **change)))
                 self.assertEqual((got["fifth_block"], got["arms"]["on"]["timed"]), (why, 40), change)
+                self.assertEqual(got["arms"]["on"]["route_confirmed"]["timed"], 40, change)
 
     def test_two_cycles_pair_80_scenes_by_the_same_rule(self):
         """#9658 c7650262080: Sunday's two ABBA cycles, b5..b8 paired as b1..b4."""
@@ -142,6 +157,7 @@ class OneHopRule(unittest.TestCase):
         self.assertEqual(got["pairs"][60]["clip"], "A0")
         self.assertEqual(got["median_saving_ms"], 110)
         self.assertEqual(got["arms"]["on"]["timed"], 80)
+        self.assertEqual(got["arms"]["on"]["route_confirmed"]["timed"], 80)
 
     def test_two_cycles_count_pairs_from_either_cycle_toward_the_20(self):
         with tempfile.TemporaryDirectory() as tmp:

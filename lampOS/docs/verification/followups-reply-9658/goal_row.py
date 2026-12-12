@@ -61,6 +61,14 @@ def row(ledger, cases, onehop, kit):
         + (("met" if hop_met else "missed") if countable else "not countable: " + "; ".join(why))
         + f". The paired rule's verdict: {onehop['verdict']} ({onehop['counted_pairs']} counted pairs).",
     ]
+    confirmed = on.get("route_confirmed")
+    if confirmed is None:
+        lines.append("- Route-confirmed timing coverage is unavailable in this scorer output.")
+    else:
+        lines.append(
+            f"- **Confirmed one-hop route** on {confirmed['timed']} of {on['timed']} timed replies"
+            f" in the reported one-hop arm (p50 {ms(confirmed['p50_ms'])} ms, p90 {ms(confirmed['p90_ms'])} ms)."
+        )
     return status, "\n".join(lines)
 
 
