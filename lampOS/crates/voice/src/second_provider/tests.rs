@@ -17728,6 +17728,60 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
     );
 }
 
+/// #9697, 483 in GOAL-RUN 1's meeting leg (gd, 12 Dec; the PM's ruling of
+/// 13:37): a spoken line answered that no verdict let out (no hearing, no
+/// verdict) opened the 20 s window, and the meeting's talk was answered 12
+/// more times in two minutes. Only a reply a verdict let out opens or
+/// extends the window: here, under the simple call with no rule to judge the
+/// line, its answer plays but tells the rule nothing; the same line a rule
+/// lets out opens the window as before.
+#[tokio::test]
+async fn only_a_reply_a_verdict_let_out_opens_the_window() {
+    for judged in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+            chats: Mutex::new([vec![text("It is noon."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script);
+        let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
+            true, false, None, None,
+        )));
+        rule.lock().unwrap().taking_simple_calls();
+        let forward = rule.clone();
+        let mut engine = built
+            .taking_simple_calls()
+            .telling_what_it_did(Arc::new(move |did| forward.lock().unwrap().lamp_did(did)));
+        if judged {
+            // The rule's verdict: let out.
+            engine = engine.heeding(Arc::new(|_, _, _, _, _| None));
+        }
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        let out = turn(&mut engine).await;
+        assert!(
+            out.iter().any(|label| label.starts_with("audio:")),
+            "{judged}: answered either way: {out:?}"
+        );
+        let window = rule
+            .lock()
+            .unwrap()
+            .said_ended_ago(lamp_ipc::monotonic_us());
+        if judged {
+            assert!(
+                window.is_some(),
+                "let out by the rule: its answer opens the window"
+            );
+        } else {
+            assert_eq!(
+                window, None,
+                "no verdict let it out: its answer opens no window"
+            );
+        }
+    }
+}
+
 /// How long the stop's own line plays: the scripted voice says every line
 /// as 1,500 samples, each its text's length.
 fn stop_line_us() -> u64 {
