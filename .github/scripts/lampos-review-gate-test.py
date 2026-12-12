@@ -144,6 +144,51 @@ class Verdicts(unittest.TestCase):
             self.assertIn("HOLD (c1111111)", self.check([hold, read, note(3, text)]), text)
         self.assertIsNone(self.check([hold, read, note(3, "PM, 09:00: the HOLD (c1111111) is lifted by the PM.")]))
 
+    def test_a_role_only_mentioned_is_not_the_signer(self):
+        # The Reviewer-lead's second read of #10318, P1-1: both probes left the HOLD lifted.
+        notes = [note(1, f"**HOLD** at `{HEAD[:10]}`, Builder 4", id=111), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"**READ-OK at `{HEAD[:10]}`**: Builder 4's HOLD is answered (Third)")]
+        self.assertIn("HOLD (c111)", self.check(notes))
+        lead = dict(login="lead", association="COLLABORATOR")
+        notes = [note(1, f"HOLD {HEAD}\nReviewer-lead, 09:24", id=222, **lead), note(2, f"READ-OK {HEAD}\n{THEIRS}"),
+                 note(3, f"READ-OK at {HEAD[:10]}, the Reviewer-lead's P1 fixed (memory owner)", **lead)]
+        self.assertIn("HOLD (c222)", self.check(notes))
+
+    def test_who_signs_a_comment(self):
+        def writer(body, login="deehw"):
+            return G.writer_of({"user": {"login": login}}, body)
+        # #9697 c7588502542's first line: Quiet is mentioned, Third signs.
+        self.assertEqual(writer("**READ-OK** on Quiet's TOPICS amendment (it isn't the PM's Amendment 10). "
+                                "Third"), ("deehw", "third"))
+        self.assertEqual(writer(f"HOLD {HEAD}\nReviewer-lead, 9:24 PM"), ("deehw", "reviewer lead"))
+        self.assertEqual(writer(f"READ-OK {HEAD}, for the PM's ask, Reviewer 1"), ("deehw", "reviewer 1"))
+        # Two roles signed, as "Third (Builder #3)": not told apart, so only the PM lifts its HOLD.
+        self.assertEqual(writer(f"**READ-OK at `{HEAD[:10]}`** (Third, Builder #3)"), ("deehw", None))
+        self.assertEqual(writer(f"READ-OK {HEAD}"), ("deehw", "bare"))
+        self.assertEqual(writer(f"READ-OK {HEAD}\n{THEIRS}"), "dee/reviewer-1")
+
+    def test_a_pm_lift_must_be_the_one_sentence(self):
+        hold = note(1, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=1111111)
+        read = note(2, f"READ-OK {HEAD}\n{THEIRS}")
+        for text in ("PM: Pipeline asks whether (c1111111) is lifted by the PM.",
+                     "PM: (c1111111) is lifted by the PM when the run lands.",
+                     "PM: (c1111111) is lifted by the PM after Builder 4 re-reads.",
+                     "PM: the HOLD (c1111111) is lifted by the PM when the run lands.",
+                     "PM: the HOLD (c1111111) is lifted by the PM, once Builder 4 re-reads.",
+                     "PM: Pipeline wrote that the HOLD (c1111111) is lifted by the PM."):
+            self.assertIn("HOLD (c1111111)", self.check([hold, read, note(3, text)]), text)
+        for text in ("PM, 09:40: **the Reviewer-lead's HOLD at `71f8808255` (c1111111) is lifted by the PM,** "
+                     "under joining.md's rule.",
+                     "PM: the HOLD (c1111111) is lifted by the PM."):
+            self.assertIsNone(self.check([hold, read, note(3, text)]), text)
+
+    def test_a_verdict_below_the_first_line_is_no_verdict(self):
+        # The Reviewer-lead's P3 (in the base too): a READ-OK on a later line counted at the head, and a bare
+        # first-line HOLD above one was read as that READ-OK.
+        self.assertIn("no READ-OK", self.check([note(1, f"Note:\nREAD-OK {HEAD} would need a re-run\n{THEIRS}")]))
+        why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD\nREAD-OK {HEAD} was the old read\n{THIRD}")])
+        self.assertIn("HOLD", why)
+
     def test_a_pm_lift_naming_another_hold_lifts_nothing(self):
         notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
                  note(2, f"READ-OK {HEAD}\n{THEIRS}"),
