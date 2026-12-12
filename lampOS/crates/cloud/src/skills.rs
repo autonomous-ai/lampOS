@@ -594,7 +594,7 @@ pub struct PushedBy {
 pub fn list(places: &Places) -> Result<Value, String> {
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
     let off = read_off(&places.off);
-    let camera = read_off(&places.off.with_file_name(lamp_skills::CAMERA_FILE));
+    let camera = consent_kept(places, lamp_skills::CAMERA_FILE);
     let mut rows: Vec<Listed> = lamp_skills::load_each(&places.folder)
         .into_iter()
         .map(|(folder, loaded)| {
@@ -623,7 +623,7 @@ pub fn list(places: &Places) -> Result<Value, String> {
     // desk-noticing yes's cover of the four seen reactions, as lamp-skills
     // reads both (the owner's call, 23 Nov on #7668).
     if places.seen_more {
-        let yes = read_off(&places.off.with_file_name(lamp_skills::SEEN_MORE_FILE));
+        let yes = consent_kept(places, lamp_skills::SEEN_MORE_FILE);
         let desk = lamp_skills::desk_noticing_yes(&places.desk_noticing);
         for listed in &mut rows {
             let covered = desk
@@ -831,9 +831,7 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
     // What the helper kept, read back from its one file, so a yes given
     // before the install reads back with no row for it (#4099); null only
     // when the file can't be read now.
-    let kept = lamp_skills::read_names(&places.off.with_file_name(lamp_skills::CAMERA_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    let kept = consent_kept(places, lamp_skills::CAMERA_FILE).map(|yes| yes.contains(name));
     page["camera"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -864,9 +862,7 @@ pub fn seen_more(places: &Places, data: &Value) -> Result<Value, String> {
         &json!({ way: name }),
         ASK_TIMEOUT,
     )?;
-    let kept = lamp_skills::read_names(&places.off.with_file_name(lamp_skills::SEEN_MORE_FILE))
-        .ok()
-        .map(|yes| yes.contains(name));
+    let kept = consent_kept(places, lamp_skills::SEEN_MORE_FILE).map(|yes| yes.contains(name));
     page["seen_more"] = json!({"name": name, "allowed": kept});
     Ok(page)
 }
@@ -1146,6 +1142,14 @@ fn read_small(path: &Path) -> Option<String> {
 
 /// The off file's names; an empty set when there is none (nothing is off),
 /// and nothing when it can't be read.
+/// The owner's yeses kept as `which` ([`lamp_skills::CAMERA_FILE`], [`lamp_skills::SEEN_MORE_FILE`]), from the
+/// folder only root writes beside the skills' state ([`lamp_skills::consent`]), read by handle: `None` when it
+/// can't be read or isn't root's alone, as [`read_off`] gives for a file it can't read.
+fn consent_kept(places: &Places, which: &str) -> Option<BTreeSet<String>> {
+    let state = places.off.parent()?;
+    lamp_skills::consent::read(state, which).ok()
+}
+
 pub(crate) fn read_off(path: &Path) -> Option<BTreeSet<String>> {
     match fs::metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(BTreeSet::new()),
@@ -2165,7 +2169,8 @@ pub mod tests {
         );
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(allowed(&reply, "eyes"), json!(true));
-        let kept = places.off.with_file_name(lamp_skills::CAMERA_FILE);
+        let kept =
+            lamp_skills::consent::file(places.off.parent().unwrap(), lamp_skills::CAMERA_FILE);
         assert_eq!(fs::read_to_string(&kept).unwrap(), "eyes\n");
         let reply = camera(&places, &json!({"name": "eyes", "allow": false})).unwrap();
         assert_eq!(allowed(&reply, "eyes"), json!(false));

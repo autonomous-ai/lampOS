@@ -65,6 +65,8 @@ RuntimeMaxSec=60
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/lampOS/skills -/var/lib/lampOS/skills-dev -/var/lib/lampos-skills-state -/var/lib/lampOS/voice/made-skills
+# The owner's yeses to a skill's camera and seen_more, in the folder only root writes (lamp_skills::consent).
+ReadWritePaths=-/var/lib/lampos-skills-consent
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes

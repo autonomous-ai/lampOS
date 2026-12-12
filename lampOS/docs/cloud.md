@@ -1408,16 +1408,18 @@ between the look and the open fails the same way). The app shows FILES for every
 - **`camera_allowed`** (#3504's piece C): when it asks the camera's
   picture (its `may_use` has `camera`), true when it may see it: a core
   skill, or one the owner said yes to (`skills.camera`, kept in
-  `/var/lib/lampos-skills-state/camera`, a name a line, beside the off
-  file); false when not, or when that file can't be read, as
-  `lamp-skills` then gives no picture. Null when it doesn't ask the
+  `/var/lib/lampos-skills-consent/camera`, a name a line, in a folder only
+  root writes, `lamp_skills::consent`); false when not, or when that file
+  can't be read or isn't root's alone, as `lamp-skills` then gives no
+  picture. Null when it doesn't ask the
   picture.
 - **`seen_more_allowed`** (#6543): only with `LAMP_SEEN_MORE_DOINGS=on`
   in lamp-cloud's own unit, and only on a row whose `may_use` has
   `seen_more` (it names `humans/doing_more`): true when the owner said
   yes to it hearing that (`skills.seen_more`, kept in
-  `/var/lib/lampos-skills-state/seen_more`, a name a line, beside the off
-  file); false when not, or when that file can't be read. A core skill
+  `/var/lib/lampos-skills-consent/seen_more`, a name a line, in the folder
+  only root writes); false when not, or when that file can't be read or
+  isn't root's alone. A core skill
   needs the yes too, but the four seen reactions (`seen-drink`,
   `seen-eat`, `seen-tired`, `seen-celebrate`, core), which are true while
   the owner's desk-noticing yes stands (`seen-activity.json`, the owner's
@@ -1659,7 +1661,8 @@ the file can't be read just then; the app takes that as no yes. A refusal
 V1's `failure` with why, nothing kept and no `camera`.
 
 - **What is kept.** The name in `lamp-skills`' `camera`
-  (`/var/lib/lampos-skills-state/camera`, a name a line, beside `off`),
+  (`/var/lib/lampos-skills-consent/camera`, a name a line, in a folder only
+  root writes; only the manage helper, run as root, writes it),
   which a round never touches. The name need not be on the lamp yet: a
   Store package that asks the camera is refused until its yes is kept
   (`not installed: NAME: it asks the camera, and the owner hasn't said
@@ -1695,9 +1698,9 @@ refusal is V1's `failure` with why, nothing kept and no `seen_more`.
   name `skills.seen_more`, it is answered `not on this lamp`, and no row
   carries `seen_more_allowed`: `skills.list` is byte for byte as before.
 - **What is kept.** The name in `lamp-skills`' `seen_more`
-  (`/var/lib/lampos-skills-state/seen_more`, a name a line, beside `off`
-  and `camera`), which a round never touches and a reset deletes with the
-  folder. The name need not be on the lamp yet. `skills.remove`, and an
+  (`/var/lib/lampos-skills-consent/seen_more`, a name a line, beside
+  `camera` in the folder only root writes), which a round never touches and
+  a reset deletes with the folder. The name need not be on the lamp yet. `skills.remove`, and an
   install not from the Store under that name, take it out, as they take
   the camera's.
 - **What it does.** A skill that names `humans/doing_more` in its

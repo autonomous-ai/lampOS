@@ -2841,11 +2841,11 @@ pub fn remove_kit_at(
     let _dev_held = locked_within(dev, wait)?;
     let _skills_held = locked_within(skills, wait)?;
     if !super::task::lamp_has_skill_named(skills, name) {
-        let file = state.join(super::CAMERA_FILE);
+        let file = super::consent::file(state, super::CAMERA_FILE);
         let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
-        let mut yes = super::read_names(&file).map_err(failed)?;
+        let mut yes = super::consent::read(state, super::CAMERA_FILE).map_err(failed)?;
         if yes.remove(name) {
-            super::keep_names(&file, &yes).map_err(failed)?;
+            super::consent::keep(state, super::CAMERA_FILE, &yes).map_err(failed)?;
         }
         forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
     }
@@ -3145,9 +3145,9 @@ fn moved_in(
     // at each call (`Engine::picture_refused`); a record that can't be
     // read or written installs nothing.
     if let Some(state) = state {
-        let file = state.join(super::CAMERA_FILE);
+        let file = super::consent::file(state, super::CAMERA_FILE);
         let failed = |error: io::Error| format!("not installed: {}: {error}", file.display());
-        let mut yes = super::read_names(&file).map_err(failed)?;
+        let mut yes = super::consent::read(state, super::CAMERA_FILE).map_err(failed)?;
         if from_store {
             if skill.permissions.sees_picture() && !yes.contains(name) {
                 return Err(format!(
@@ -3155,7 +3155,7 @@ fn moved_in(
                 ));
             }
         } else if yes.remove(name) {
-            super::keep_names(&file, &yes).map_err(failed)?;
+            super::consent::keep(state, super::CAMERA_FILE, &yes).map_err(failed)?;
         }
         // The owner's yes to its seen_more likewise (#6543): a Store update
         // keeps it, any other install takes it away. A package never needs
@@ -3269,16 +3269,16 @@ pub fn camera(
 /// [`camera`]'s record, with the skills folder's lock already held by the
 /// caller: the yes to `name` kept, or with `allow` false taken back.
 fn camera_held(state: &Path, name: &str, allow: bool) -> Result<(), String> {
-    let file = state.join(super::CAMERA_FILE);
+    let file = super::consent::file(state, super::CAMERA_FILE);
     let failed = |error: io::Error| format!("{}: {error}", file.display());
-    let mut yes = super::read_names(&file).map_err(failed)?;
+    let mut yes = super::consent::read(state, super::CAMERA_FILE).map_err(failed)?;
     let changed = if allow {
         yes.insert(name.to_owned())
     } else {
         yes.remove(name)
     };
     if changed {
-        super::keep_names(&file, &yes).map_err(failed)?;
+        super::consent::keep(state, super::CAMERA_FILE, &yes).map_err(failed)?;
     }
     Ok(())
 }
@@ -3307,16 +3307,16 @@ pub fn seen_more(
     // Its name is kept out of the journal from now on (`crate::journal`).
     crate::journal::hide([name]);
     let _held = locked_within(skills, wait)?;
-    let file = state.join(super::SEEN_MORE_FILE);
+    let file = super::consent::file(state, super::SEEN_MORE_FILE);
     let failed = |error: io::Error| format!("{}: {error}", file.display());
-    let mut yes = super::read_names(&file).map_err(failed)?;
+    let mut yes = super::consent::read(state, super::SEEN_MORE_FILE).map_err(failed)?;
     let changed = if allow {
         yes.insert(name.to_owned())
     } else {
         yes.remove(name)
     };
     if changed {
-        super::keep_names(&file, &yes).map_err(failed)?;
+        super::consent::keep(state, super::SEEN_MORE_FILE, &yes).map_err(failed)?;
     }
     Ok(if allow {
         format!("{name} may know when you looked tired, worked or celebrated")
@@ -3329,11 +3329,11 @@ pub fn seen_more(
 /// skills folder's lock held by the caller: a remove's and an install's,
 /// as the camera's is, so a skill put on again by that name asks again.
 fn forget_seen_more(state: &Path, name: &str) -> Result<(), String> {
-    let file = state.join(super::SEEN_MORE_FILE);
+    let file = super::consent::file(state, super::SEEN_MORE_FILE);
     let failed = |error: io::Error| format!("{}: {error}", file.display());
-    let mut yes = super::read_names(&file).map_err(failed)?;
+    let mut yes = super::consent::read(state, super::SEEN_MORE_FILE).map_err(failed)?;
     if yes.remove(name) {
-        super::keep_names(&file, &yes).map_err(failed)?;
+        super::consent::keep(state, super::SEEN_MORE_FILE, &yes).map_err(failed)?;
     }
     Ok(())
 }
@@ -3529,11 +3529,11 @@ fn taken_off_held(
     // or by hand, never inherits it (#3504's piece C). Not taken back,
     // nothing is removed.
     if let Some(state) = state {
-        let file = state.join(super::CAMERA_FILE);
+        let file = super::consent::file(state, super::CAMERA_FILE);
         let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
-        let mut yes = super::read_names(&file).map_err(failed)?;
+        let mut yes = super::consent::read(state, super::CAMERA_FILE).map_err(failed)?;
         if yes.remove(name) {
-            super::keep_names(&file, &yes).map_err(failed)?;
+            super::consent::keep(state, super::CAMERA_FILE, &yes).map_err(failed)?;
         }
         // And its seen_more (#6543), the same way.
         forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;

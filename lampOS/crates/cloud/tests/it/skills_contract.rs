@@ -505,7 +505,9 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     let manage = root.join("m.sock");
     let listener = UnixListener::bind(&manage).unwrap();
     let served = folder.clone();
-    let state = root.clone();
+    // The state folder one down, so the yeses' folder beside it is this test's own.
+    let state = root.join("state");
+    fs::create_dir_all(&state).unwrap();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let _ = lamp_skills::package::asked(
@@ -522,7 +524,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     });
     let places = |seen_more: bool| skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        off: root.join("state").join("off"),
         manage: manage.clone(),
         store: false,
         addons: false,
@@ -564,7 +566,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         &json!({"name": "tired-glow", "allow": true}),
     );
     assert_eq!(refused["error"], not_here("skills.seen_more"));
-    assert!(!root.join(lamp_skills::SEEN_MORE_FILE).exists());
+    assert!(!lamp_skills::consent::file(&root.join("state"), lamp_skills::SEEN_MORE_FILE).exists());
 
     // On: the one row that names the topic says no yes yet.
     let can_on = lamp_cloud::answer::can(&on);
@@ -630,7 +632,11 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         json!({"name": "tired-glow", "allowed": true})
     );
     assert_eq!(
-        fs::read_to_string(root.join(lamp_skills::SEEN_MORE_FILE)).unwrap(),
+        fs::read_to_string(lamp_skills::consent::file(
+            &root.join("state"),
+            lamp_skills::SEEN_MORE_FILE
+        ))
+        .unwrap(),
         "tired-glow\n"
     );
     // The switch off, the page is still as before with the yes kept.

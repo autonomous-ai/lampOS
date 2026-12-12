@@ -35,6 +35,7 @@ pub mod addon;
 pub mod app_package;
 pub mod app_views;
 pub mod clock;
+pub mod consent;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
@@ -8750,8 +8751,9 @@ impl Engine {
         self.off_file = Some(file);
         // The owner's seen_more yeses beside it, kept across a restart: one
         // that can't be read gives none.
-        let more = dir.join(SEEN_MORE_FILE);
-        self.seen_more = read_names(&more).unwrap_or_else(|error| {
+        // In the folder only root writes ([`consent`]).
+        let more = consent::file(dir, SEEN_MORE_FILE);
+        self.seen_more = consent::read(dir, SEEN_MORE_FILE).unwrap_or_else(|error| {
             eprintln!(
                 "lamp-skills: the seen_more yeses not read from {}: {error}",
                 more.display()
@@ -8844,8 +8846,9 @@ impl Engine {
     /// begin again, and a trigger on it no longer holds, a run held until it
     /// ends being ended (the runs returned).
     pub fn reread_seen_more(&mut self) -> Option<Vec<Run>> {
-        let file = self.off_file.as_ref()?.with_file_name(SEEN_MORE_FILE);
-        let yes = match read_names(&file) {
+        let state = self.off_file.as_ref()?.parent()?;
+        let file = consent::file(state, SEEN_MORE_FILE);
+        let yes = match consent::read(state, SEEN_MORE_FILE) {
             Ok(yes) if yes != self.seen_more => yes,
             Ok(_) => return None,
             Err(error) => {
@@ -10017,14 +10020,13 @@ impl Engine {
             return None;
         }
         let not_yet = || "the owner hasn't said yes to its camera".to_owned();
-        let Some(file) = self
-            .off_file
-            .as_ref()
-            .map(|off| off.with_file_name(CAMERA_FILE))
-        else {
+        // In the folder only root writes ([`consent`]), by handle: anything it
+        // can't show to be root's is no yes.
+        let Some(state) = self.off_file.as_ref().and_then(|off| off.parent()) else {
             return Some(not_yet());
         };
-        match read_names(&file) {
+        let file = consent::file(state, CAMERA_FILE);
+        match consent::read(state, CAMERA_FILE) {
             Ok(yes) if yes.contains(skill) => None,
             Ok(_) => Some(not_yet()),
             Err(error) => Some(format!("{}: {error}", file.display())),

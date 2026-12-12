@@ -390,7 +390,11 @@ fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_
             .contains(&serde_json::json!("camera"))
     );
     // Kept as the app's yes is, read at each call, and for the app's page.
-    let camera = fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE)).unwrap();
+    let camera = fs::read_to_string(lamp_skills::consent::file(
+        &lamp.state,
+        lamp_skills::CAMERA_FILE,
+    ))
+    .unwrap();
     assert!(camera.lines().any(|line| line == "desk-look"), "{camera}");
     assert!(package::picture_yes(&lamp.dev).contains("desk-look"));
     // Never held off as a computer's push of the picture is.
@@ -399,7 +403,11 @@ fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_
     let removed = ask(&lamp, r#"{"remove": "desk-look"}"#, Asker::App, false);
     assert!(removed["done"].is_string(), "{removed}");
     assert!(!lamp.dev.join("desk-look").exists());
-    let camera = fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE)).unwrap();
+    let camera = fs::read_to_string(lamp_skills::consent::file(
+        &lamp.state,
+        lamp_skills::CAMERA_FILE,
+    ))
+    .unwrap();
     assert!(!camera.lines().any(|line| line == "desk-look"), "{camera}");
 }
 
@@ -421,7 +429,7 @@ fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
     )
     .unwrap();
     let named = |file: &str| {
-        fs::read_to_string(lamp.state.join(file))
+        fs::read_to_string(lamp_skills::consent::file(&lamp.state, file))
             .unwrap_or_default()
             .lines()
             .any(|line| line == "desk-look")
@@ -495,10 +503,13 @@ fn a_kit_remove_racing_a_push_never_leaves_the_yes_behind() {
     let sha = staged(&lamp, "desk-look", LOOK);
     let wait = Duration::from_secs(10);
     let named = || {
-        fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE))
-            .unwrap_or_default()
-            .lines()
-            .any(|line| line == "desk-look")
+        fs::read_to_string(lamp_skills::consent::file(
+            &lamp.state,
+            lamp_skills::CAMERA_FILE,
+        ))
+        .unwrap_or_default()
+        .lines()
+        .any(|line| line == "desk-look")
     };
     for _ in 0..20 {
         std::thread::scope(|scope| {
