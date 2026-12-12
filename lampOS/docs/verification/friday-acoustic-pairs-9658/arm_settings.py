@@ -59,6 +59,9 @@ def service():
     return pid, invocation
 
 
+SESSIONS = re.compile(rb"^(/var/lib/lampOS/voice/sessions/)[0-9a-f]{32}$")
+
+
 def settings(raw, command, mode=MODE):
     env = {}
     for item in raw.split(b"\0"):
@@ -79,6 +82,9 @@ def settings(raw, command, mode=MODE):
         )
     # Bind the complete other LAMP settings and argv without exposing their contents.
     rest = [k + b"=" + v for k, v in sorted(env.items()) if k != mode.encode()]
+    # The unit starts the voice with .../voice/sessions/${INVOCATION_ID}, new at
+    # every start (12 Dec, #9658/#9422): that one argument is hashed as its folder.
+    command = b"\0".join(SESSIONS.sub(rb"\1", arg) for arg in command.split(b"\0"))
     digest = hashlib.sha256()
     for field in [*rest, command]:
         digest.update(len(field).to_bytes(8, "big"))
