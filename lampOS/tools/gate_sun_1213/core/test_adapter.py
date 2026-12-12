@@ -149,6 +149,54 @@ class AdapterTests(unittest.TestCase):
                     export_bundle(folder,out)
                 self.assertFalse(out.exists(),'refuse before writing any score')
 
+    def test_file_export_requires_full_quiet_after_room_and_late_reply(self):
+        from offline import export_bundle
+        for case in ('short_room_drain', 'short_late_reply_drain', 'exact_late_reply_drain', 'missing_coverage'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory(dir=HERE) as tmp:
+                rows=[next(r for r in plan() if r['block']=='P1' and r['kind']=='O')]
+                run=setup(rows)
+                if case=='short_room_drain':
+                    run[-1].QUIET=1_000_000
+                else:
+                    original=run[2].observed_clip
+                    def observed(name,start,end,n):
+                        original(name,start,end,n)
+                        if name.startswith('O_'):
+                            original('F_synthetic_late_chain.wav',end+22_000_000,end+25_000_000,1)
+                    run[2].observed_clip=observed
+                run[-1].block(rows)
+                rows,clock,source,sink,control=run
+                attempt=control.ledger[0]
+                last=max(e.payload['end_us'] for e in source.events if e.topic=='voice/playout')
+                if case!='short_room_drain':
+                    attempt['end_us']=max(attempt['room_end_us'],last)+25_000_000
+                    if case=='short_late_reply_drain':
+                        attempt['end_us']-=1
+                folder=Path(tmp)/'bundle';folder.mkdir()
+                metadata=dict(synthetic=True,planned_rows=rows,attempts=control.ledger,
+                              confirmations=source.confirmations,gates=source.gates,
+                              bindings={source.publisher['voice/turn']:[source.boot,source.session]},
+                              inventory=source.inventory,clips=sink.plays)
+                (folder/'metadata.json').write_text(json.dumps(metadata))
+                for topic,raws in source.raw.items():
+                    kept=[]
+                    for raw in raws:
+                        record=json.loads(raw)
+                        if case=='missing_coverage' and topic=='voice/timing' and 'payload_b64' in record:
+                            payload=json.loads(base64.b64decode(record['payload_b64']))
+                            if payload['stamp']['at_us']>=attempt['end_us']-1_000_000:
+                                continue
+                        kept.append(raw)
+                    (folder/(topic.replace('/','_')+'.jsonl')).write_text('\n'.join(kept)+'\n')
+                out=Path(tmp)/'score'
+                if case=='exact_late_reply_drain':
+                    self.assertEqual(export_bundle(folder,out)['counts']['P:O'][:2],[1,2])
+                else:
+                    reason='timing coverage' if case=='missing_coverage' else 'quiet drain'
+                    with self.assertRaisesRegex(Stop,reason):
+                        export_bundle(folder,out)
+                    self.assertFalse(out.exists(),'refuse before writing any score')
+
     def test_cleanup_attempts_both_and_preserves_primary_failure(self):
         for failed_trial in (False,True):
             with self.subTest(failed_trial=failed_trial):

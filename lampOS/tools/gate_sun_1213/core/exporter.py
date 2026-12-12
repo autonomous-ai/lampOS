@@ -139,6 +139,13 @@ def export_block(out, planned_rows, attempts, events, confirmations, gates, bind
         key = (*identity, a['request'])
         require(key in bykey and bykey[key]['speech'] and bykey[key]['playout_end_us'] == a['said_end_us'],
                 'call answer not bound to observed playout end')
+        # Re-export must enforce the registered drain independently of the
+        # controller or a caller-supplied attempt receipt. Block coverage above
+        # brackets this endpoint and rejects heartbeat holes through it.
+        last = max([a['room_end_us']] + [x['playout_end_us'] for x in metadata
+                   if x['trial'] == a['trial'] and x['attempt'] == a['attempt']
+                   and x['playout_end_us'] is not None])
+        require(a['end_us'] >= last + 25_000_000, 'incomplete registered quiet drain')
     score_lines = [dict(build=build, t=x['start_us']/1e6, outcome=x['outcome'], printed=x['printed'], cosine=x['cosine']) for x in lines]
     no_cut = [f"{a['trial']}:{a['attempt']}" for a in complete if a['kind']=='F'
               and not any(a['room_start_us'] <= x['start_us'] < a['room_end_us'] + 2_000_000 for x in lines)]
