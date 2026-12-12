@@ -1,0 +1,45 @@
+name: Extract the reviewed paired-test lamp-voice binary
+
+on:
+  push:
+    branches: [second/9658-paired-voice-artifact]
+    paths: [.github/workflows/lampos-paired-voice-artifact.yml]
+
+permissions:
+  actions: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the source run, archive, tree and lamp-voice checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '48996581319'
+          SOURCE_HEAD: c6d95c7fafc23ea3f7775bd542ca9f42692ec5fa
+          SOURCE_TREE: 1c35abe40186e0a061933177ce38a97eaa97a061
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          test "$(gh api "$api/runs/$SOURCE_RUN" --jq '.head_sha')" = "$SOURCE_HEAD"
+          gh api "$api/runs/$SOURCE_RUN/artifacts" > artifacts.json
+          jq -e --arg name "lampos-arm64-$SOURCE_HEAD" '
+            [.artifacts[] | select(.name == $name and (.expired | not))]
+            | select(length == 1) | .[0]' artifacts.json > release.json
+          id=$(jq -er '.id' release.json)
+          digest=$(jq -er '.digest | capture("^sha256:(?<hex>[0-9a-f]{64})$").hex' release.json)
+          gh api "$api/artifacts/$id/zip" > release.zip
+          echo "$digest  release.zip" | sha256sum -c -
+          test "$(unzip -p release.zip TREE)" = "$SOURCE_TREE"
+          unzip -p release.zip SHA256SUMS | awk '$2 == "lamp-voice"' > voice.sum
+          test "$(wc -l < voice.sum)" -eq 1
+          unzip -p release.zip lamp-voice > lamp-voice
+          sha256sum -c voice.sum
+          sha256sum lamp-voice >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamp-voice-paired-c6d95c7faf
+          path: lamp-voice
+          if-no-files-found: error
+          retention-days: 7
