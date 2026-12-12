@@ -2282,6 +2282,23 @@ fn the_product_forgets_what_was_just_kept() {
     );
 }
 
+/// A forget asked drops what the conversation said before it in the product
+/// (#10166): on lamp-9adf, 11 Dec, two forgets that never reached the memory
+/// left a code said a minute before in the thread, and it was told back.
+#[test]
+fn the_product_forget_drops_the_talk() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    assert!(
+        service.contains(&"Environment=LAMP_MEMORY_FORGET_DROPS_TALK=on"),
+        "the voice lacks LAMP_MEMORY_FORGET_DROPS_TALK"
+    );
+}
+
 /// A recall turn's exchange is kept in the product (#9797): a finished
 /// exchange waits briefly for a busy context (`LAMP_MEMORY_EXCHANGE_WAIT`)
 /// and the next session opens fresh before the 64-source bound
