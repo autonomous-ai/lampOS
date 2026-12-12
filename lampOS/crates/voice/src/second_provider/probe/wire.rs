@@ -28,7 +28,10 @@
 //! Each request's line also says which of the name's addresses its
 //! connection went to, as `address=R/N`: its place among the N the name
 //! resolved to, sorted, never the address (#9658, 12 Dec: the near relay
-//! answered on a ~40 ms or a ~175 ms round trip, by connection).
+//! answered on a ~40 ms or a ~175 ms round trip, by connection). It takes
+//! them in the voice's relay clients' order ([`net::race`]): the first to
+//! open in a race first, kept for the name, so `dns_ms` holds a race's
+//! first opening when one runs, and the race's journal line is in the run.
 //!
 //! Two things it is not. The lamp's request has no memory note, facts,
 //! time line or the route's notes, so its `bytes=` is under a real turn's:
@@ -94,7 +97,7 @@ use std::{
     io::{self, Read, Write},
     net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 use tokio_tungstenite::tungstenite;
@@ -635,6 +638,54 @@ pub fn ask(wired: &Wired, tls: Option<Arc<rustls::ClientConfig>>) -> io::Result<
     Ok(times)
 }
 
+/// `host`'s addresses for `port`, in the order the voice's relay clients
+/// take them ([`net::race`], #9658): its first to open in a race first, kept
+/// for the name across the run's connections, as the voice keeps it. The
+/// race's journal line goes to the probe's output. An address given as one
+/// (a test's) is taken as it is.
+fn ordered(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Ok((host, port).to_socket_addrs()?.collect());
+    }
+    // A runtime of the probe's own, on a thread of its own for the run, so
+    // a race's tries still going when it gives back are told when they end.
+    static RUNTIME: OnceLock<Option<tokio::runtime::Handle>> = OnceLock::new();
+    let Some(runtime) = RUNTIME
+        .get_or_init(|| {
+            let (handle, given) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                else {
+                    return;
+                };
+                let _ = handle.send(runtime.handle().clone());
+                runtime.block_on(std::future::pending::<()>());
+            });
+            given.recv().ok()
+        })
+        .as_ref()
+    else {
+        return Err(io::Error::other("no runtime for the race"));
+    };
+    let (answer, answered) = std::sync::mpsc::channel();
+    let name = host.to_owned();
+    runtime.spawn(async move {
+        let _ = answer.send(net::race::Race::lamps().order(&name).await);
+    });
+    let found = answered
+        .recv()
+        .map_err(|_| io::Error::other("the race stopped"))??;
+    Ok(found
+        .into_iter()
+        .map(|mut address| {
+            address.set_port(port);
+            address
+        })
+        .collect())
+}
+
 /// A connection made by hand to one service, for one request or several.
 pub struct Connection {
     stream: Box<dyn ReadWrite>,
@@ -659,10 +710,7 @@ impl Connection {
             .port_or_known_default()
             .ok_or_else(|| io::Error::other("no port"))?;
         let from = Instant::now();
-        let all: Vec<SocketAddr> = (host, port)
-            .to_socket_addrs()
-            .map_err(step("dns"))?
-            .collect();
+        let all = ordered(host, port).map_err(step("dns"))?;
         let address = *all
             .first()
             .ok_or_else(|| io::Error::other("dns: no address"))?;
@@ -2091,6 +2139,28 @@ mod tests {
         assert!(shown.starts_with("bytes=27 status=200 dns_ms="), "{shown}");
         // 127.0.0.1 is the name's one address (#9658).
         assert!(shown.contains(" address=1/1 send_ms="), "{shown}");
+    }
+
+    /// #9658: an address is taken as it is; a name's addresses come in the
+    /// relay clients' order, each with the port asked for. `localhost`'s
+    /// race on 443 opens nothing here, so its order is the resolver's.
+    #[test]
+    fn addresses_come_in_the_relay_clients_order_with_the_port_asked_for() {
+        assert_eq!(
+            ordered("127.0.0.1", 8443).unwrap(),
+            vec!["127.0.0.1:8443".parse::<SocketAddr>().unwrap()]
+        );
+        let found = ordered("localhost", 8443).unwrap();
+        assert!(!found.is_empty());
+        assert!(
+            found
+                .iter()
+                .all(|a| a.port() == 8443 && a.ip().is_loopback()),
+            "{found:?}"
+        );
+        let resolved: std::collections::HashSet<SocketAddr> =
+            ("localhost", 8443).to_socket_addrs().unwrap().collect();
+        assert_eq!(found.len(), resolved.len());
     }
 
     /// #9658 (12 Dec): a connection's address is told as its place among the
