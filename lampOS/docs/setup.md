@@ -1157,8 +1157,8 @@ come back in three 60 s waits, so 3 minutes at least after the lamp left it: a
 router's restart (2-3 minutes) never hears it.
 
 **With recovery on, the hotspot speaks instead** (#5550, from #4141): when
-`recover` runs with `LAMP_WIFI_RECOVERY=on` (its `/run/lampos-setup-recover/on`
-is there) and no `.lamp-previous` is left to hold it busy
+`recover` runs with `LAMP_WIFI_RECOVERY=on` (it says `hotspot_on_loss` on
+`setup/recovery`, #10152) and no `.lamp-previous` is left to hold it busy
 (`wifi_change::left_to_hotspot`), the helper holds its lost line after a
 change that left the lamp on no network, and journals `recovery is on: the
 no-Wi-Fi line waits for its hotspot's`. `recover` opens its hotspot 90 s

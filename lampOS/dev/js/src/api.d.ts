@@ -223,6 +223,8 @@ export declare const topics: {
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** lamp-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
+  /** Whether a lost network opens setup's hotspot (`hotspot_on_loss`), said by `lamp-setup recover` every 5 s while it runs with `LAMP_WIFI_RECOVERY=on` (no hotspot with `LAMP_WIFI_KEEP_TRYING=on`, and… */
+  readonly setup_recovery: Topic<"setup/recovery", SetupRecovery>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
@@ -880,6 +882,9 @@ export type SeenBy = "face" | "voice";
 
 /** One whole run (`lamp/selftest`). */
 export type SelfTest = { occasion: Occasion; started: number; took: number; verdict: Verdict; parts: Array<PartResult>; build?: string | null; lamp?: string | null };
+
+/** What `lamp-setup recover` does with a lost network. */
+export type SetupRecovery = { hotspot_on_loss: boolean };
 
 /** "Turn the lamp off", on `ShutdownRequest::TOPIC`. */
 export type ShutdownRequest = { stamp: ClockStamp; source: ShutdownSource; reason: string };

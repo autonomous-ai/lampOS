@@ -31,10 +31,6 @@ pub const PREVIEW_PRIORITY: Priority = Priority::Conversation;
 pub const SHOWN_WITHIN: Duration = Duration::from_secs(1);
 const NO_RING: &str = "the lamp's light is not running";
 
-/// Kept while `lamp-setup recover` runs with its switch on (#3020): the
-/// same path as `lamp_setup::recover::ON_FILE`, which a test holds equal.
-pub const RECOVERY_ON: &str = "/run/lampos-setup-recover/on";
-
 /// Where each part is read.
 #[derive(Clone, Debug)]
 pub struct Places {
@@ -940,11 +936,11 @@ impl Lamp for Real {
             .map(|_| "signed_out")
     }
 
+    /// #3020: whether a lost network opens setup's hotspot, as `lamp-setup
+    /// recover` says it on `setup/recovery` (#10152: once a file in its
+    /// runtime folder). Unsaid, run out or no bus: no.
     fn recovery(&self) -> bool {
-        self.places
-            .run
-            .join(RECOVERY_ON.trim_start_matches("/run/"))
-            .exists()
+        lamp_msgs::SetupRecovery::hotspot_in(self.latest(lamp_msgs::SetupRecovery::TOPIC).as_ref())
     }
 
     fn reset(&self) -> Option<&'static str> {
@@ -1406,14 +1402,24 @@ mod tests {
         )
     }
 
-    /// #3020: `recovery` while `lamp-setup recover` runs with its switch on,
-    /// which keeps its file in its runtime folder; not otherwise.
+    /// #3020: `recovery` while `lamp-setup recover` says a lost network opens
+    /// the hotspot on `setup/recovery` (#10152); not when it says otherwise,
+    /// says nothing, or its word has run out.
     #[test]
-    fn recovery_is_read_from_setups_file() {
+    fn recovery_is_read_from_setups_topic() {
         let (places, root) = places("recovery");
+        let bus_root = root.join("bus");
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut out = bus
+            .publisher_declared(
+                lamp_msgs::SetupRecovery::TOPIC,
+                &lamp_msgs::SetupRecovery::declaration(),
+                "setup",
+            )
+            .unwrap();
         let lamp = Real {
             places: places.clone(),
-            bus: None,
+            bus: Some(Bus::new(&bus_root).unwrap()),
             device_id: "d-42".into(),
             build: "812+460a1a1aa2b3".into(),
             wifi: Wifi::default(),
@@ -1446,12 +1452,18 @@ mod tests {
             shutdown: None,
         };
         assert!(!lamp.recovery());
-        let on = places.run.join("lampos-setup-recover/on");
-        std::fs::create_dir_all(on.parent().unwrap()).unwrap();
-        std::fs::write(&on, "").unwrap();
+        let say = |out: &mut lamp_bus::Publisher, hotspot_on_loss| {
+            out.publish_json(
+                lamp_ipc::monotonic_us(),
+                &lamp_msgs::SetupRecovery { hotspot_on_loss },
+            )
+            .unwrap();
+        };
+        say(&mut out, true);
         assert!(lamp.recovery());
+        say(&mut out, false);
+        assert!(!lamp.recovery());
         let _ = std::fs::remove_dir_all(root);
-        assert_eq!(RECOVERY_ON, lamp_setup::recover::ON_FILE);
         assert_eq!(SHUTDOWN_ENVIRONMENT, lamp_setup::shutdown::SWITCH);
     }
 

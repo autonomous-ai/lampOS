@@ -1777,13 +1777,13 @@ fn recover_dir(name: &str) -> std::path::PathBuf {
 #[test]
 fn with_recovery_on_the_lost_line_is_left_to_a_hotspot_line_played() {
     let dir = recover_dir("hotspot-told");
-    let (on, previous, told) = (dir.join("on"), dir.join("previous"), dir.join("told"));
-    // The decision: recovery on and no kept old file.
-    assert_eq!(left_to_hotspot(&on, &previous, &told), None);
-    std::fs::write(&on, "").unwrap();
-    assert_eq!(left_to_hotspot(&on, &previous, &told), Some(&*told));
+    let (previous, told) = (dir.join("previous"), dir.join("told"));
+    // The decision: a lost network opens the hotspot (`setup/recovery`) and
+    // no kept old file.
+    assert_eq!(left_to_hotspot(false, &previous, &told), None);
+    assert_eq!(left_to_hotspot(true, &previous, &told), Some(&*told));
     std::fs::write(&previous, "kept").unwrap();
-    assert_eq!(left_to_hotspot(&on, &previous, &told), None);
+    assert_eq!(left_to_hotspot(true, &previous, &told), None);
     std::fs::remove_file(&previous).unwrap();
 
     // `recover` opened and its line was played: its file is kept.
@@ -1794,7 +1794,7 @@ fn with_recovery_on_the_lost_line_is_left_to_a_hotspot_line_played() {
     let started = fake.now_ms;
     let mut heard = Heard::default();
     let changed = Changed::NotBack { why: String::new() };
-    let hotspot = left_to_hotspot(&on, &previous, &told);
+    let hotspot = left_to_hotspot(true, &previous, &told);
     assert_eq!(
         say_after(&mut fake, &mut heard, &changed, BROKER, hotspot),
         0
@@ -1822,8 +1822,7 @@ fn with_recovery_on_the_lost_line_is_left_to_a_hotspot_line_played() {
 #[test]
 fn with_recovery_on_a_hotspot_line_never_played_leaves_the_lost_line() {
     let dir = recover_dir("hotspot-missing");
-    let (on, previous, told) = (dir.join("on"), dir.join("previous"), dir.join("told"));
-    std::fs::write(&on, "").unwrap();
+    let (previous, told) = (dir.join("previous"), dir.join("told"));
     // The recording missing: refused, journalled, and its file not kept.
     let mut policy = lamp_setup::recover::Recovery::default();
     lamp_setup::recover::say_line(&mut policy, 0, &told, |recording| {
@@ -1831,7 +1830,7 @@ fn with_recovery_on_a_hotspot_line_never_played_leaves_the_lost_line() {
     });
     assert!(!told.exists());
     let changed = Changed::NotBack { why: String::new() };
-    let hotspot = left_to_hotspot(&on, &previous, &told);
+    let hotspot = left_to_hotspot(true, &previous, &told);
     assert!(hotspot.is_some());
     let mut fake = Fake::new(&[]);
     let started = fake.now_ms;

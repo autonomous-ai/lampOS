@@ -567,20 +567,19 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         return Ok(true);
     }
     let keep_trying = on(std::env::var(KEEP_TRYING).ok().as_deref());
-    // For lamp-cloud's `recovery`, only for a lamp whose hotspot opens on a
-    // loss: kept on trying, it never does, so the app is not told it will,
-    // and a Wi-Fi change says its own lost line at once. The runtime folder
-    // goes with the unit.
+    // For lamp-cloud's `recovery` and a Wi-Fi change's wait (#10152: once a
+    // file, now `setup/recovery`): whether a lost network opens the hotspot,
+    // said now and at every turn below, and gone 15 s after this ends. Kept
+    // on trying, it never does, so the app is not told it will, and a Wi-Fi
+    // change says its own lost line at once. Said by a thread of its own
+    // every 5 s; without the bus recovery still runs, and nobody is told it
+    // opens a hotspot.
     if keep_trying {
         eprintln!(
             "lamp-setup: recover: {KEEP_TRYING}=on: a lost network never opens the hotspot; the saved network is tried again and again"
         );
-    } else if let Err(error) = std::fs::write(lamp_setup::recover::ON_FILE, "") {
-        eprintln!(
-            "lamp-setup: recover: {}: {error}",
-            lamp_setup::recover::ON_FILE
-        );
     }
+    let _recovery = lamp_setup::recover::Said::open(!keep_trying);
     let (stop, mut stopped) = tokio::sync::watch::channel(false);
     stop_on_terminate(&runtime, stop)?;
     let begun = std::time::Instant::now();
@@ -1129,6 +1128,12 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
         .read_line(&mut line)?;
     let mut host = wifi_change::ImageRejoin::new();
     let answered = wifi_change::answer(&line, &config.country, enabled, &mut host);
+    // Whether a lost network opens the hotspot, as `recover` says it now.
+    let recovering = lamp_bus::Bus::from_environment()
+        .and_then(|bus| bus.latest(lamp_msgs::SetupRecovery::TOPIC))
+        .ok()
+        .flatten();
+    let recovering = lamp_msgs::SetupRecovery::hotspot_in(recovering.as_ref());
     // Never the password, and never the network's name: `said` holds neither.
     eprintln!("lamp-setup: wifi: {}", answered.said);
     {
@@ -1140,7 +1145,7 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     if let Some((changed, broker)) = &answered.changed {
         let mut mouth = wifi_change::SayService::product();
         let hotspot = wifi_change::left_to_hotspot(
-            Path::new(lamp_setup::recover::ON_FILE),
+            recovering,
             &host.previous,
             Path::new(lamp_setup::recover::TOLD_FILE),
         );

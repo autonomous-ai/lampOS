@@ -597,11 +597,12 @@ pub const HOTSPOT_LINE_WAIT: Duration = Duration::from_millis(
 );
 
 /// The file to wait on for `recover`'s line ([`say_after`]'s `hotspot`):
-/// `told` while recovery is on (`on_file`, kept while `recover` runs with
-/// its switch on) and no kept old file (`previous`) holds it busy; `None`
-/// otherwise, when the hotspot never opens for this loss (#5550).
-pub fn left_to_hotspot<'a>(on_file: &Path, previous: &Path, told: &'a Path) -> Option<&'a Path> {
-    (on_file.exists() && !previous.exists()).then_some(told)
+/// `told` while a lost network opens the hotspot (`recovering`, what
+/// `recover` says on `setup/recovery`, [`lamp_msgs::SetupRecovery`]) and no
+/// kept old file (`previous`) holds it busy; `None` otherwise, when the
+/// hotspot never opens for this loss (#5550).
+pub fn left_to_hotspot<'a>(recovering: bool, previous: &Path, told: &'a Path) -> Option<&'a Path> {
+    (recovering && !previous.exists()).then_some(told)
 }
 
 /// After `changed`, the line once; and with neither network back, the lost

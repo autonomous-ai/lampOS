@@ -228,6 +228,8 @@ export const topics = Object.freeze({
   selftest_speaker: new Topic("selftest/speaker"),
   /** lamp-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   selftest_speaker_request: new Topic("selftest/speaker/request"),
+  /** Whether a lost network opens setup's hotspot (`hotspot_on_loss`), said by `lamp-setup recover` every 5 s while it runs with `LAMP_WIFI_RECOVERY=on` (no hotspot with `LAMP_WIFI_KEEP_TRYING=on`, and… */
+  setup_recovery: new Topic("setup/recovery"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   skills_ask: new Topic("skills/ask"),
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */

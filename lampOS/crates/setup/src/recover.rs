@@ -48,11 +48,91 @@ pub const RETRY_EVERY_MS: u64 = 120_000;
 pub const PHONE_HOLDS_MS: u64 = 600_000;
 /// How long a try of the saved network has to join: V1's.
 pub const JOIN_WAIT_MS: u64 = 45_000;
-/// Kept while `lamp-setup recover` runs with its switch on (its unit's
-/// runtime folder, gone when it ends): lamp-cloud reads it for
-/// `system.info`'s `recovery` (#3020), so the app names the hotspot only
-/// to a lamp that will open one.
-pub const ON_FILE: &str = "/run/lampos-setup-recover/on";
+/// Whether a lost network opens the hotspot, said on `setup/recovery`
+/// ([`lamp_msgs::SetupRecovery`]) while `lamp-setup recover` runs with its
+/// switch on: lamp-cloud reads it for `system.info`'s `recovery` (#3020), so
+/// the app names the hotspot only to a lamp that will open one, and a Wi-Fi
+/// change for its wait ([`crate::wifi_change::left_to_hotspot`]). It was the
+/// file `on` in its runtime folder until it moved onto the bus (#10152).
+pub struct Said {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Said {
+    /// How often it is said: the topic's own `every`. A thread of its own says
+    /// it, so a turn of recovery held up by a radio command (45 s at most)
+    /// never lets it run out.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+    /// Says it on the bus the environment names, now and every [`Self::EVERY`]
+    /// until dropped, and then once more as no hotspot, so a reader knows at
+    /// once. Without the bus nothing is said, once in the journal, and
+    /// recovery runs all the same.
+    pub fn open(hotspot_on_loss: bool) -> Self {
+        Self::on(lamp_bus::Bus::from_environment(), hotspot_on_loss)
+    }
+
+    /// [`Self::open`] on `bus`.
+    pub fn on(bus: std::io::Result<lamp_bus::Bus>, hotspot_on_loss: bool) -> Self {
+        use std::sync::atomic::Ordering;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let out = bus.and_then(|bus| {
+            bus.publisher_declared(
+                lamp_msgs::SetupRecovery::TOPIC,
+                &lamp_msgs::SetupRecovery::declaration(),
+                "setup",
+            )
+        });
+        let mut out = match out {
+            Ok(out) => out,
+            Err(error) => {
+                eprintln!(
+                    "lamp-setup: recover: {} is not said: {error}",
+                    lamp_msgs::SetupRecovery::TOPIC
+                );
+                return Self { stop, thread: None };
+            }
+        };
+        let stopping = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let mut told = false;
+            let mut say = |hotspot_on_loss: bool| {
+                let state = lamp_msgs::SetupRecovery { hotspot_on_loss };
+                if let Err(error) = out.publish_json(lamp_ipc::monotonic_us(), &state)
+                    && !told
+                {
+                    told = true;
+                    eprintln!(
+                        "lamp-setup: recover: {}: {error}",
+                        lamp_msgs::SetupRecovery::TOPIC
+                    );
+                }
+            };
+            while !stopping.load(Ordering::Acquire) {
+                say(hotspot_on_loss);
+                let until = std::time::Instant::now() + Self::EVERY;
+                while !stopping.load(Ordering::Acquire) && std::time::Instant::now() < until {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+            say(false);
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Said {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
 /// What setup's status says while recovering (`runtime_phase`).
 pub const RECOVERING: &str = "recovering";
 /// The switch, exactly `on`.

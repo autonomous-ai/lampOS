@@ -977,3 +977,40 @@ fn the_pinhole_asks_recover_by_its_signal() {
     assert!(argv.contains(&"--signal=SIGUSR1".to_owned()));
     assert_eq!(argv.last().unwrap(), "lamp-setup-recover.service");
 }
+
+/// #10152 (`setup/recovery`, once a file in recover's runtime folder): while
+/// `recover` runs it says whether a lost network opens the hotspot, and once
+/// it ends it says no hotspot, at once.
+#[test]
+fn recover_says_whether_a_lost_network_opens_the_hotspot_and_no_once_it_ends() {
+    let root = std::env::temp_dir().join(format!("lsr-said-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let said = |bus: &lamp_bus::Bus| {
+        lamp_msgs::SetupRecovery::hotspot_in(
+            bus.latest(lamp_msgs::SetupRecovery::TOPIC)
+                .unwrap()
+                .as_ref(),
+        )
+    };
+    assert!(!said(&bus));
+    let recovery = lamp_setup::recover::Said::on(lamp_bus::Bus::new(&root), true);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !said(&bus) {
+        assert!(std::time::Instant::now() < until, "never said");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    drop(recovery);
+    assert!(!said(&bus));
+    // Kept on trying the saved network: it says no hotspot.
+    let kept_trying = lamp_setup::recover::Said::on(lamp_bus::Bus::new(&root), false);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(!said(&bus));
+    drop(kept_trying);
+    // No bus: nothing said, and nothing stops.
+    drop(lamp_setup::recover::Said::on(
+        Err(std::io::Error::other("no bus")),
+        true,
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -32,6 +32,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/tasks`](#topic-skills-tasks), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`lamp/did`](#topic-lamp-did), [`lamp/health`](#topic-lamp-health), [`lamp/online`](#topic-lamp-online), [`lamp/pause`](#topic-lamp-pause), [`lamp/selftest`](#topic-lamp-selftest), [`lamp/shutdown_request`](#topic-lamp-shutdown_request), [`logs`](#topic-logs), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
+- **[Other](#other)**: [`setup/recovery`](#topic-setup-recovery)
 
 ## Body
 
@@ -426,7 +427,7 @@ Example values (made up from the type, not from a lamp):
 
 Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and an enabled routine
+- **Published by:** `lamp-skills`, with an enabled routine
 - **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`
 
 Fields of `ExpressionRestRequest` (`crates/msgs/src/expression.rs`):
@@ -518,7 +519,7 @@ Example values (made up from the type, not from a lamp):
 
 lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one release
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and the `night-sleep` folder, every 60 s
+- **Published by:** `lamp-skills`, with the `night-sleep` folder, every 60 s
 - **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940)
 
 Fields of `ExpressionSleepClaim` (`crates/msgs/src/expression.rs`):
@@ -3879,7 +3880,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/AppTools` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 30 s · **Seen** 2 in 4 s
 
-The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control, read by the voice behind `LAMP_APP_TOOLS`; local, no audio (#8406)
+The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by lamp-control (behind its `LAMP_APP_TOOLS`), read by the voice; local, no audio (#8406)
 
 Fields of `AppTools` (`crates/msgs/src/app_tools.rs`):
 
@@ -5336,6 +5337,36 @@ Example values (made up from the type, not from a lamp):
     "reason": "example",
     "at_unix_ms": 1
   }
+}
+```
+
+## Other
+
+Topics no group above takes.
+
+| Topic | Type | Kind | Rate | Seen | What it is |
+|---|---|---|---|---|---|
+| [`setup/recovery`](#topic-setup-recovery) | `lamp_msgs/SetupRecovery` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether a lost network opens setup's hotspot (`hotspot_on_loss`), said by `lamp-setup recover` every 5 s while it runs with `LAMP_WIFI_RECOVERY=on` (no hotspot with `LAMP_WIFI_KEEP_TRYING=on`, and… |
+
+<a id="topic-setup-recovery"></a>
+
+### `setup/recovery`
+
+**Type** `lamp_msgs/SetupRecovery` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** not seen on the lamp read
+
+Whether a lost network opens setup's hotspot (`hotspot_on_loss`), said by `lamp-setup recover` every 5 s while it runs with `LAMP_WIFI_RECOVERY=on` (no hotspot with `LAMP_WIFI_KEEP_TRYING=on`, and once more as no hotspot when it ends), read by lamp-cloud for `system.info`'s `recovery` and by setup's Wi-Fi change for the hotspot's line (setup.md, cloud.md). Past its lifespan or absent means no hotspot. A file in recover's runtime folder until 12 Dec (#10152)
+
+Fields of `SetupRecovery` (`crates/msgs/src/setup_recovery.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `hotspot_on_loss` | boolean | — | A lost network opens setup's hotspot (recovery on, not kept on trying the saved network, `LAMP_WIFI_KEEP_TRYING`). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "hotspot_on_loss": true
 }
 ```
 

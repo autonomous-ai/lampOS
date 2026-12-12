@@ -230,6 +230,8 @@ class topics:
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
     """lamp-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
+    setup_recovery = Topic("setup/recovery")
+    """Whether a lost network opens setup's hotspot (`hotspot_on_loss`), said by `lamp-setup recover` every 5 s while it runs with `LAMP_WIFI_RECOVERY=on` (no hotspot with `LAMP_WIFI_KEEP_TRYING=on`, and…"""
     skills_ask = Topic("skills/ask")
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_events = Topic("skills/events")
