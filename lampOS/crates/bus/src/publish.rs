@@ -34,10 +34,7 @@ use serde::Serialize;
 use std::{
     fs,
     io::{self, Write},
-    os::unix::{
-        fs::{FileTypeExt, OpenOptionsExt, PermissionsExt},
-        net::UnixDatagram,
-    },
+    os::unix::{fs::FileTypeExt, net::UnixDatagram},
     path::PathBuf,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -251,6 +248,9 @@ pub struct Publisher {
     subs: PathBuf,
     latest: PathBuf,
     writing: PathBuf,
+    /// The bus's root: every file this publisher writes is reached from it
+    /// through each folder's handle (`files`).
+    root: PathBuf,
     directory_mode: u32,
     rescan_every: Duration,
     scanned: Option<Instant>,
@@ -331,6 +331,7 @@ impl Publisher {
             // No topic's directory begins with a dot, and no two publishers
             // have one `boot`.
             writing: directory.join(format!(".latest.{boot}.new")),
+            root: bus.root.clone(),
             entry: live::entry(&pubs, source, &boot),
             entry_writing: live::writing(&pubs, source, &boot),
             pubs,
@@ -402,6 +403,7 @@ impl Publisher {
             kind => io::Error::new(kind, format!("bus topic {place}: {error}")),
         };
         declare::write(
+            &bus.root,
             &publisher.directory,
             topic,
             declaration,
@@ -505,7 +507,7 @@ impl Publisher {
     /// A publisher that never drops keeps an empty entry.
     fn refresh(&self, dropped: u64) -> io::Result<()> {
         if dropped == self.drops_shown {
-            return live::touch(&self.entry);
+            return live::touch(&self.root, &self.entry);
         }
         let mut said = String::new();
         for link in self.links.iter().filter(|link| link.dropped > 0) {
@@ -515,7 +517,12 @@ impl Publisher {
                 link.dropped
             ));
         }
-        live::write(&self.entry, &self.entry_writing, said.as_bytes())
+        live::write(
+            &self.root,
+            &self.entry,
+            &self.entry_writing,
+            said.as_bytes(),
+        )
     }
 
     /// Say each subscriber that dropped since its last line, unless that
@@ -980,18 +987,11 @@ impl Publisher {
         }
     }
 
+    /// The kept value, written to a file made new each time and renamed
+    /// into place, its folder reached through its handle (`files`).
     fn replace(&self, datagram: &[u8]) -> io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(FILE_MODE)
-            .open(&self.writing)?;
-        file.write_all(datagram)?;
-        // The mode asked for, whatever the process's umask took from it.
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
-        drop(file);
-        fs::rename(&self.writing, &self.latest)
+        crate::files::write_new(&self.root, &self.writing, datagram, FILE_MODE)?;
+        crate::files::rename(&self.root, &self.writing, &self.latest)
     }
 }
 

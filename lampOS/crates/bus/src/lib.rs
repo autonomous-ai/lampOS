@@ -59,6 +59,7 @@
 //! ```
 mod clock;
 mod declare;
+mod files;
 mod live;
 pub mod logging;
 mod name;

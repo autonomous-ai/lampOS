@@ -14,13 +14,7 @@
 //! goes, like the kept value, until the lamp restarts or somebody removes it.
 use crate::{FILE_MODE, name, wire::Kind};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::{self, Read, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    path::Path,
-    time::Duration,
-};
+use std::{fs, io, path::Path, time::Duration};
 
 /// More than any declaration is: a file that is not one could be any size.
 const MOST_BYTES: u64 = 4_096;
@@ -107,14 +101,11 @@ fn invalid(why: String) -> io::Error {
 }
 
 /// What the file at `path` declares, or `None` if there is no file.
+/// Only a regular file, never through a link, never waited on (`files`).
 pub(crate) fn read(path: &Path) -> io::Result<Option<Declaration>> {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+    let Some(bytes) = crate::files::read_regular(path, MOST_BYTES)? else {
+        return Ok(None);
     };
-    let mut bytes = Vec::new();
-    file.take(MOST_BYTES + 1).read_to_end(&mut bytes)?;
     let declaration: Declaration = serde_json::from_slice(&bytes)
         .map_err(|error| invalid(format!("{}: not a declaration: {error}", path.display())))?;
     declaration
@@ -141,6 +132,7 @@ pub(crate) fn expected(topic: &str, declared: &Declaration, expected: &str) -> i
 /// replaced: the version, the period and the lifespan are the newest
 /// publisher's to say. A reader sees the one before or this one, whole.
 pub(crate) fn write(
+    root: &Path,
     directory: &Path,
     topic: &str,
     declaration: &Declaration,
@@ -154,17 +146,8 @@ pub(crate) fn write(
     let writing = directory.join(format!(".declaration.{boot}.new"));
     let mut line = serde_json::to_vec(declaration)?;
     line.push(b'\n');
-    let put = || -> io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(FILE_MODE)
-            .open(&writing)?;
-        file.write_all(&line)?;
-        // The mode asked for, whatever the process's umask took from it.
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))
-    };
+    // Made new each time, its folder reached through its handle (`files`).
+    let put = || crate::files::write_new(root, &writing, &line, FILE_MODE);
     for _ in 0..TRIES {
         // Whether this would be the topic's first declaration.
         let first = match read(&path) {
@@ -200,12 +183,12 @@ pub(crate) fn write(
             done => done?,
         }
         if !first {
-            return fs::rename(&writing, &path);
+            return crate::files::rename(root, &writing, &path);
         }
         // The first declaration of a topic is put there by a link, which
         // fails where a rename would replace: of two publishers that start
         // at once and disagree, one is told.
-        let linked = fs::hard_link(&writing, &path);
+        let linked = crate::files::link(root, &writing, &path);
         let _ = fs::remove_file(&writing);
         match linked {
             Ok(()) => return Ok(()),
