@@ -75,10 +75,12 @@ jobs:
           # The runner's mirror can stop resolving (azure.archive.ubuntu.com, #6429):
           # apt-get update exits 0 on fetch failures unless --error-on=any; then point the sources at a mirror that answers and try once more.
           # The runner image's own third-party apt sources (packages.microsoft.com and the like): nothing is installed from
-          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own sources stay.
+          # them, and with --error-on=any one that answers 403 fails the job (train 1468). Ubuntu's own stay: ubuntu.sources,
+          # and any that names an Ubuntu archive or the image's mirror list (mirror+file:).
           for s in /etc/apt/sources.list.d/*; do
             [ -f "$s" ] || continue
-            grep -qE '(archive|security|ports)\.ubuntu\.com' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
+            [ "${s##*/}" = ubuntu.sources ] && continue
+            grep -qE '(archive|security|ports)\.ubuntu\.com|mirror\+file:' "$s" || { echo "apt: without $s"; sudo rm -f "$s"; }
           done
           if ! sudo apt-get --error-on=any update; then
             # Every *.ubuntu.com name stopped resolving on GitHub's runners (11 Nov), so
