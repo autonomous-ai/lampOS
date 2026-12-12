@@ -39,7 +39,11 @@ in place of the fifth block. Pairs 41..80 are scene k-40 in b5 and b6 (k-40 <= 2
 and in b8 and b7 (k-40 > 20), each counted by the same conditions. The rule is
 the same, with 'one fewer of its 40 plays' read as one fewer per cycle: one hop
 answering no more than two fewer of its 80 plays than ordinary. Still >= 20
-counted pairs; under 20: inconclusive.
+counted pairs; under 20: inconclusive. If a cutoff leaves scheduled clips
+unplayed, the two-cycle answer guard uses the range of possible answer
+totals for those clips. If either outcome of that guard is possible and
+the observed pairs pass both timing thresholds, the verdict is inconclusive.
+A missing block file is still a missing input.
 
     python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
 """
@@ -110,6 +114,8 @@ def decide(manifest):
     blocks = {b: read[b][0] for b in every}
     replays = {b: read[b][1] for b in every}
     pairs = []
+    unplayed = {"off": 0, "on": 0}
+    answered = {"off": 0, "on": 0}
     for k in range(1, 40 * cycles + 1):
         cycle, kk = divmod(k - 1, 40)
         first = 1 + 4 * cycle
@@ -117,6 +123,11 @@ def decide(manifest):
                        else (f"b{first + 3}", f"b{first + 2}"))
         clip = f"A{kk % 20}"
         off, on = blocks[off_b].get(clip), blocks[on_b].get(clip)
+        for arm, row in (("off", off), ("on", on)):
+            if row is None:
+                unplayed[arm] += 1
+            elif row.get("basis") not in NOT_ANSWERED:
+                answered[arm] += 1
         why = None
         rel_off, rel_on = manifest[off_b].get("release"), manifest[on_b].get("release")
         cfg_off, cfg_on = manifest[off_b].get("speech_config"), manifest[on_b].get("speech_config")
@@ -141,13 +152,18 @@ def decide(manifest):
     counted = [p for p in pairs if p["counted"]]
     s = [p["saving_ms"] for p in counted]
     d = [-x for x in s]
-    answered = {arm: sum(1 for b, a in paired.items() if a == arm for row in blocks[b].values()
-                         if row.get("basis") not in NOT_ANSWERED) for arm in ("off", "on")}
     # The arm stats (outside the rule) take the fifth block too.
     median_s, p90_d = nearest(s, 0.5), nearest(d, 0.9)
+    # Zero is a pass at the allowed deficit. Each unplayed ordinary clip
+    # can lower this margin by one, and each unplayed one-hop clip can raise it.
+    answer_margin = answered["on"] - answered["off"] + cycles
     if len(counted) < 20:
         verdict = "inconclusive"
-    elif median_s >= 100 and p90_d <= 200 and answered["on"] >= answered["off"] - cycles:
+    elif median_s < 100 or p90_d > 200:
+        verdict = "ordinary stands"
+    elif cycles == 2 and answer_margin - unplayed["off"] < 0 <= answer_margin + unplayed["on"]:
+        verdict = "inconclusive"
+    elif answer_margin >= 0:
         verdict = "one hop better"
     else:
         verdict = "ordinary stands"
@@ -157,7 +173,7 @@ def decide(manifest):
                  if row.get(TIMED) is not None
                  and (cycles == 2 or b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
-                         answered=answered[arm], at_least_30=len(timed) >= 30)
+                         answered=answered[arm], unplayed=unplayed[arm], at_least_30=len(timed) >= 30)
     reasons = {}
     for p in pairs:
         if not p["counted"]:

@@ -171,6 +171,34 @@ class OneHopRule(unittest.TestCase):
                                         dict(on_ms=[2490.0] * 40, unanswered_on=1)))
         self.assertEqual(three["verdict"], "ordinary stands")
 
+    def test_cutoff_cannot_decide_the_two_cycle_answer_guard(self):
+        # All three missed answers are on the one-hop arm in b2. Only the
+        # final ordinary or one-hop block is cut, after those misses.
+        cases = [
+            # Trim one ordinary play: 77 vs 79 observed, possibly 77 vs 80.
+            ("b8", 3, 2490, "inconclusive"),
+            # Even if the missing ordinary play answered, 78 vs 80 passes.
+            ("b8", 2, 2490, "one hop better"),
+            # Even if it missed, 76 vs 79 fails.
+            ("b8", 4, 2490, "ordinary stands"),
+            # One unplayed one-hop clip could bring 77 vs 80 up to 78 vs 80.
+            ("b7", 2, 2490, "inconclusive"),
+            # A missing play cannot repair an observed median below the bar.
+            ("b8", 3, 2590, "ordinary stands"),
+        ]
+        for block, misses, on_ms, expected in cases:
+            with self.subTest(block=block, misses=misses, on_ms=on_ms), tempfile.TemporaryDirectory() as tmp:
+                m = two_cycles(tmp, dict(on_ms=[on_ms] * 40, unanswered_on=misses),
+                               dict(on_ms=[on_ms] * 40))
+                path = Path(m[block]["reply"])
+                rows = json.loads(path.read_text())["rows"]
+                path.write_text(json.dumps(dict(rows=rows[:-1])))
+                got = r.decide(m)
+                self.assertEqual(got["verdict"], expected)
+                self.assertEqual(got["not_counted"]["not_played"], 1)
+                self.assertEqual(got["arms"]["off"]["unplayed"], 1 if block == "b8" else 0)
+                self.assertEqual(got["arms"]["on"]["unplayed"], 1 if block == "b7" else 0)
+
     def test_two_cycles_need_all_eight_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             m = two_cycles(tmp, dict(on_ms=[2490.0] * 40), dict(on_ms=[2490.0] * 40))
