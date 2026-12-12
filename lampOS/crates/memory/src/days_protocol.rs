@@ -1148,13 +1148,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             };
             let also = also_words(also);
             let started = std::time::Instant::now();
-            let (records, more, meant_only) = store.search_wider_more(
-                &person,
-                &ask(Some(&query), day.as_deref(), limit, max_bytes)?,
-                &also,
-                history,
-                wider,
-            )?;
+            let asked = ask(Some(&query), day.as_deref(), limit, max_bytes)?;
+            let (records, more, meant_only) =
+                store.search_wider_more(&person, &asked, &also, history, wider)?;
+            // `changes` and `follow_ms`: the lines they add count in the
+            // same `max_bytes` as the records; one that does not fit is
+            // left out, so the answer stays as bounded as without them.
+            let mut link_room = asked
+                .max_bytes
+                .saturating_sub(records.iter().map(|record| record.bytes()).sum());
+            let own = person.as_str() != Person::EVERYONE;
             if let Some(line) = also_journal(&query, &also, records.len(), started.elapsed()) {
                 eprintln!("{line}");
             }
@@ -1171,7 +1174,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                     }
                     // `changes`: a known person's own line's newest change.
                     if changes
-                        && person.as_str() != Person::EVERYONE
+                        && own
                         && record.kind == "exchange"
                         && let Some(newer) = store.changed_by(
                             &person,
@@ -1179,16 +1182,22 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                             record.at_unix_ms,
                             &record.heard,
                         )?
+                        && newer.bytes() <= link_room
                     {
+                        link_room -= newer.bytes();
                         entry["changed_by"] =
                             serde_json::to_value(&newer).expect("records are JSON values only");
                     }
-                    // `follow_ms`: their next line, said just after it.
+                    // `follow_ms`: a known person's next line, said just
+                    // after it.
                     if let Some(within) = follow_ms
+                        && own
                         && record.kind == "exchange"
                         && let Some(next) =
                             store.next_said(&person, record.id, record.at_unix_ms, within)?
+                        && next.bytes() <= link_room
                     {
+                        link_room -= next.bytes();
                         entry["next"] =
                             serde_json::to_value(&next).expect("records are JSON values only");
                     }
@@ -4211,6 +4220,70 @@ mod tests {
                 .iter()
                 .all(|e| e.get("next").is_none()),
             "{plain}"
+        );
+    }
+
+    /// `follow_ms` and `changes` (#10404 pre-review P2-2): the lines they
+    /// add count in `max_bytes`; one that does not fit is left out, and
+    /// the room's search gets neither.
+    #[test]
+    fn linked_lines_count_in_max_bytes_and_never_the_rooms() {
+        let (_scratch, mut store) = Scratch::new("follow-bytes");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        let long = format!("he only eats crickets {}", "x".repeat(200));
+        for (who, at, heard) in [
+            (Some(person), start, "my gecko Waffles is four".to_owned()),
+            (Some(person), start + 2 * MINUTE, long.clone()),
+            (
+                None,
+                start + 3 * MINUTE,
+                "the gecko tank is warm".to_owned(),
+            ),
+            (None, start + 4 * MINUTE, "it needs a new lamp".to_owned()),
+            (
+                None,
+                start + 9 * MINUTE,
+                "scratch the gecko tank heater, it has a lamp instead".to_owned(),
+            ),
+        ] {
+            let mut line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"ok"});
+            if let Some(who) = who {
+                line["person"] = json!(who);
+            }
+            let added = send(&mut store, line);
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let search = |who: Option<&str>, bytes: u64| {
+            let mut line = json!({"op":"search","query":"gecko","max_bytes":bytes,
+                "follow_ms":5 * MINUTE,"changes":true});
+            if let Some(who) = who {
+                line["person"] = json!(who);
+            }
+            line
+        };
+        let next = |answer: &Value| answer["entries"][0].get("next").cloned();
+        // Room for the found line and its next one: told.
+        let wide = send(&mut store, search(Some(person), 4096));
+        assert_eq!(next(&wide).unwrap()["heard"], long.as_str(), "{wide}");
+        // The found line's bytes and a little more: its next one is left out.
+        let narrow = send(&mut store, search(Some(person), 100));
+        assert_eq!(narrow["entries"].as_array().unwrap().len(), 1, "{narrow}");
+        assert_eq!(next(&narrow), None, "{narrow}");
+        // The room's: no next line, no change.
+        let room = send(&mut store, search(None, 4096));
+        assert_eq!(room["entries"].as_array().unwrap().len(), 2, "{room}");
+        assert!(
+            room["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("next").is_none() && e.get("changed_by").is_none()),
+            "{room}"
         );
     }
 
