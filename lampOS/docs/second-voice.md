@@ -6691,6 +6691,19 @@ after a take-over, but now for every turn:
       (#8892, Reviewer-three's P2).
     - **Anything else** is held, `not "Hey Lamp", and no conversation going
       on (LAMP_SIMPLE_CALL)`, and never answered.
+    - **A held line's sound never goes into a later line** (#9697, GOAL-RUN
+      1's request 483; the PM's ruling over #1712's carry). A line that goes
+      on from the one before it, or begins just after it ended, takes that
+      line's kept sound first only when the rule would let that line out on its own: a call over its
+      sound (`simple_called_over`), or words in a conversation going on. Its
+      words, when not back yet, count as some, so only the hearing and the
+      conversation decide; back empty, only a call carries it
+      (`Engine::kept_sound_let_out`, judged by `Shared::kept_line_let_out`).
+      Otherwise the later line is heard by its own sound alone: `request
+      N's sound is not carried into the next line: the rule did not let its
+      line out (LAMP_SIMPLE_CALL)`. "Lamp," cut at a pause still carries
+      into its question, since its own line is a call. Without
+      `LAMP_SIMPLE_CALL`, the carry is as before.
     - **A call heard that no line took, with
       `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`** (off unless set; only with
       `LAMP_SIMPLE_CALL`): the first line with words begun within 15 s
