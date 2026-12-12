@@ -646,8 +646,8 @@ on the same `keys.*` path and the same switch, with the contract agreed on
     with the wait sound the wait is 8.5 s from the words (the 1.5 s cue and
     7 s after it, `LAMP_SECOND_CHAT_WAIT_LONGER`, on in the product; see the
     switch's row in `switches.md`), so the relay has 4.5 s for a first answer
-    that comes at about 2 s (p50 1.99 s, p90 3.47 s), and the turn is
-    answered. With no cue clip the wait is 3 s, and a hung endpoint still
+    that comes at about 2 s (p50 1.99 s, p90 3.47 s), so the turn can be
+    answered in time (not yet timed on a lamp: #8476's row). With no cue clip the wait is 3 s, and a hung endpoint still
     ends that turn unanswered. Either way it frees the link at 4 s, tells the
     warning, and tries the next turn's own model afresh. A shorter head bound would hand
     healthy but slow own models to the relay, so it stays at 4 s; #8476's
