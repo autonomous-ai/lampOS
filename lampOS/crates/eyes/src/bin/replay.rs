@@ -32,7 +32,7 @@ use lamp_eyes::{
 use serde::Deserialize;
 
 const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
-lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
+lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--rows on|tight|off] [--arrive-fps N] [--jitter-us US]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -63,7 +63,9 @@ two encoders run by tract from their ONNX files and its head from asd_head_f32.b
 scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
 --lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
 smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
-zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does; --arrive-fps N
+zune-jpeg instead of the faces' region with libjpeg-turbo, as the lamp does; --rows on cuts each
+frame to its faces' rows at its restart markers first, as LAMP_EYES_ASD_ROWS=on does, and
+--rows tight to the rows of the pixels the crops read and a margin, as LAMP_EYES_ASD_ROWS=tight (neither with --region off); --arrive-fps N
 leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
 each frame's timestamp by a fixed pseudo-random amount up to US either way, as a camera's are.";
 

@@ -19,6 +19,7 @@
 use super::{
     Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
     MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_for_faces, decode_grey,
+    decode_rows_for_faces,
 };
 use crate::npu::Failure;
 use std::{
@@ -141,6 +142,9 @@ pub struct Arrival {
     /// libjpeg-turbo's grey of the faces' region (`false`: zune-jpeg's whole
     /// frame).
     pub region: bool,
+    /// With `region`, each frame cut to its faces' rows at its restart
+    /// markers first (`LAMP_EYES_ASD_ROWS`, `--rows on` or `tight`).
+    pub rows: super::Rows,
     /// Of each 25 frames, how many arrive, evenly spread (`--arrive-fps`).
     pub arrive_fps: u64,
     /// Each frame's timestamp moved up to this either way (`--jitter-us`).
@@ -151,6 +155,7 @@ impl Default for Arrival {
     fn default() -> Self {
         Self {
             region: true,
+            rows: super::Rows::Off,
             arrive_fps: 25,
             jitter_us: 0,
         }
@@ -167,6 +172,10 @@ pub struct Summary {
     pub yes: u64,
     pub counts: Counts,
     pub decode_crop_us: u64,
+    /// Frames with a face decoded (`decode_crop_us` is theirs).
+    pub decoded: u64,
+    /// Of them, decoded from their faces' rows alone (`--rows`).
+    pub by_rows: u64,
     pub encoders_us: u64,
 }
 
@@ -182,9 +191,11 @@ pub fn replay<E: Encoders>(
 ) -> Result<Summary, String> {
     let Arrival {
         region,
+        rows,
         arrive_fps,
         jitter_us,
     } = arrival;
+    let mut cut = Vec::new();
     let (mfcc_start, mfcc) = read_mfcc(&dir.join("mfcc.f32"))?;
     let faces = BufReader::new(
         fs::File::open(dir.join("faces.jsonl")).map_err(|error| format!("faces.jsonl: {error}"))?,
@@ -294,7 +305,12 @@ pub fn replay<E: Encoders>(
                 )
             })
             .collect();
-        let decoded = if region {
+        let decoded = if region && rows != super::Rows::Off {
+            let tight = rows == super::Rows::Tight;
+            let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares, tight, &mut cut);
+            summary.by_rows += u64::from(whole.is_none());
+            decoded.ok_or_else(|| "a frame not decoded".to_owned())?
+        } else if region {
             decode_for_faces(&jpeg, &shares).ok_or_else(|| "a frame not decoded".to_owned())?
         } else {
             let (width, height, bytes) = decode_grey(&jpeg)?;
@@ -312,6 +328,7 @@ pub fn replay<E: Encoders>(
             bytes: &decoded.bytes,
         };
         summary.decode_crop_us += began.elapsed().as_micros() as u64;
+        summary.decoded += 1;
         let began = std::time::Instant::now();
         let near = super::to_pixels(&shares, decoded.frame.0, decoded.frame.1);
         // A camera's timestamps are not exactly 40 ms apart: each frame's
@@ -377,6 +394,17 @@ pub fn main(args: &[String]) -> Result<(), String> {
             "--every" => smoothing.every = number(flag, value)?.max(1) as usize,
             "--arrive-fps" => arrival.arrive_fps = number(flag, value)?.clamp(1, 25),
             "--jitter-us" => arrival.jitter_us = number(flag, value)?.min(super::FRAME_US / 2),
+            "--rows" => {
+                arrival.rows = match value.as_str() {
+                    "off" => super::Rows::Off,
+                    other => match super::rows_for(Some(other)) {
+                        super::Rows::Off => {
+                            return Err(format!("--rows takes on, tight or off, not {other}"));
+                        }
+                        rows => rows,
+                    },
+                }
+            }
             "--region" => {
                 arrival.region = match value.as_str() {
                     "on" => true,
@@ -386,6 +414,10 @@ pub fn main(args: &[String]) -> Result<(), String> {
             }
             other => return Err(format!("{other} is not known")),
         }
+    }
+    // The cut is of the region libjpeg-turbo decodes: whole frames have none.
+    if !arrival.region && arrival.rows != super::Rows::Off {
+        return Err("--rows needs the faces' region: not with --region off".to_owned());
     }
     let need = |value: Option<String>, flag: &str| value.ok_or_else(|| format!("{flag} is needed"));
     let dir = need(dir, "--asd")?;
@@ -411,12 +443,15 @@ pub fn main(args: &[String]) -> Result<(), String> {
         }
     };
     println!(
-        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame, the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
+        "{} frames ({} never arrived), {} seconds read ({} yes); decode and crop {:.2} ms a frame ({:.2} ms each of the {} with a face, {} by their faces' rows), the encoders and head {:.1} ms a second read; fell back: no sound {}, too few frames {}, failed {}",
         summary.frames,
         summary.dropped,
         summary.seconds,
         summary.yes,
         per(summary.decode_crop_us, summary.frames),
+        per(summary.decode_crop_us, summary.decoded),
+        summary.decoded,
+        summary.by_rows,
         per(summary.encoders_us, summary.seconds),
         summary.counts.no_sound,
         summary.counts.few_frames,

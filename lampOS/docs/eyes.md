@@ -4453,6 +4453,56 @@ with the known face's id the eyes keep beside the known file
     it showed the read at the product's 1280x960 as good as at 640x480 (39
     reads, 7 yes, median mean score −2.45, against 38, 6, −2.54, the same
     clip played with sound).
+  - **Each frame cut to its faces' rows (`LAMP_EYES_ASD_ROWS=on` or
+    `tight`; development only, off unless set).** The region decode below
+    still entropy-decodes every row above the faces' region: Huffman-coded
+    blocks can't be passed over unread. The lamp's camera starts a restart
+    interval at every MCU row (`DRI` 80 at 1280 x 960 and 40 at 640 x 480,
+    4:2:2: every one of 48,941 recorded frames from 2 to 10 Dec with a frame
+    header, [verification/eyes-decode-cost-20261211](verification/eyes-decode-cost-20261211/README.md);
+    10 Dec's 1,613 at 1280 x 960 and 9 Dec's 20,692 at 640 x 480 were taken
+    at 25 a second, the camera's one rate since #10152), and an interval
+    decodes with none before it. With `on` the crop thread
+    cuts each frame at its RST markers to the rows from the interval at or
+    above the region's top to the one holding its bottom (`asd::rows::cut`):
+    the frame's own header with its height changed, those intervals' bytes,
+    their markers numbered from RST0 again as they are copied, in a buffer
+    that keeps its room from frame to frame and allocates nothing more. It
+    takes room for the whole frame before it writes, so it never moves
+    half-way, and is zeroed after every frame's decode and again at a clear
+    (`asd::forget_cut`): none of a frame's rows stays in it. libjpeg-turbo
+    decodes the cut as below, and its rows are the whole frame's, byte for
+    byte. With `tight` the region cut and decoded is smaller: only the pixels
+    each face's crop reads (`asd::read_region`, the middle 112 of its 224,
+    about the middle half of its square each way) and `READ_MARGIN` (0.75 of
+    the face's half size) around them (`asd::faces_read_region`), where the
+    region above leaves about 1.4; a crop whose box moved further than that
+    between its look and its frame reads the region's edge there. A frame it
+    can't cut (no restart interval, intervals that don't begin at a row,
+    progressive or arithmetic coding, markers out of order, a scan cut short,
+    a cut libjpeg refuses) is decoded as without the switch, said once in the
+    journal; the minute line counts the frames decoded by their rows (`N by
+    their faces' rows`). Not run on a lamp.
+    - **On the Mac** (M1 Max, busy; `asd_rows_bench looks`, each way's best
+      of five, the ways in turn), the look frames at 1280 x 960 with a near
+      face of five `--record on` sessions (19,346): 0.96 to 1.18 ms a decode
+      now, 17% to 41% less time with `on` (the most where the face is lowest
+      in the picture, 10 Dec's monitor run), every decoded region the same
+      bytes; 40% to 59% less time with `tight`; every crop at its look's box
+      the same either way.
+    - **9 Dec's capture at 25 a second** (640 x 480, 19,455 frames with a
+      face; `lamp-eyes-replay --asd --rows` and `asd_rows_bench crops`): now
+      0.46 ms a frame with a face; `on` 0.28 ms, every one of 19,275 crops
+      and every score the same (`scores.jsonl` byte for byte, 771 seconds
+      read, 183 yes); `tight` 0.21 ms, 3 crops changed (largest pixel
+      difference 94), 3 of 771 seconds' scores by 0.0035 at most and no
+      verdict. `READ_MARGIN` at 0.5 changed 10 crops, at 1.0 none.
+    - Host tests: `asd::rows::tests` (odd sizes, a grey frame, progressive
+      and broken frames refused),
+      `asd::tests::a_frame_cut_to_its_faces_rows_gives_the_same_crops`,
+      `a_frames_cut_is_zeroed_after_its_decode`,
+      `a_cut_libjpeg_refuses_is_decoded_as_without_the_switch`,
+      `the_tight_region_holds_every_pixel_a_crop_near_its_box_reads`.
 - **One face at the desk (`LAMP_EYES_SPEAKING_ONE_FACE=on`; off unless set,
   only with `LAMP_EYES_SPEAKING_HEARD`, #9157).** While a line is heard and
   exactly one face is near enough to be someone at the lamp (0.10 of the
@@ -4808,9 +4858,10 @@ with the known face's id the eyes keep beside the known file
   **Cost while a line is heard,** a 1280 x 960 MJPEG frame on the Mac:
   zune-jpeg's whole grey decode 2.9 ms; libjpeg-turbo's whole frame 2.65 ms;
   a face's region with its margin (640 x 640) 1.74 ms; two faces' span
-  (1120 x 640) 1.87 ms. Entropy decoding reads every block whichever region is
-  asked for, so the region saves about 40%, not more; DCT scaling saves little
-  on top. The NPU: about 0.30 s a second for one face, 0.58 s for two.
+  (1120 x 640) 1.87 ms. Entropy decoding reads every block above the region's
+  bottom whichever region is asked for, so the region saves about 40%, not
+  more (`LAMP_EYES_ASD_ROWS` leaves out the rows above it, above); DCT scaling
+  saves little on top. The NPU: about 0.30 s a second for one face, 0.58 s for two.
   Without `LAMP_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
   is heard; the camera's 25 frames a second are only taken. With SPAN on,
   every frame of a near face is decoded and cropped, line or not.
