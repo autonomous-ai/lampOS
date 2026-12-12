@@ -1,8 +1,9 @@
 # Timer recovery artifact
 
 13 December 2026, #10173. The separate `lamp-schedule` example in #10428
-provides numeric observation, manager-owned fixture creation and retained
-ledger restoration. Its contract is in the selected source's
+and #10429 provides numeric observation, manager-owned fixture creation,
+retained ledger restoration and restoration under the caller's lock.
+Its contract is in the selected source's
 `lampOS/docs/schedule.md`. This artifact is a local integration candidate;
 the existing kit and runner do not invoke it.
 
@@ -15,7 +16,9 @@ The archived toolchain selects Rust; its `aarch64-unknown-linux-musl` standard
 library must already be installed. The builder uses its bundled `rust-lld`
 for the Rust link and Zig's `aarch64-linux-musl` compiler/archive tools for
 bundled SQLite. No host SQLite archive is substituted. Cargo uses `--locked`
-with a fresh temporary target directory. The temporary source and target are
+with a fresh temporary target directory. Rust and SQLite C source paths map
+the archive to `/source/lampOS` and the resolved Cargo home to `/cargo`.
+The temporary source and target are
 removed on exit.
 
 The new output directory contains `recovery-timer` (static ARM64 ELF),
@@ -36,7 +39,7 @@ argument/output admission cases and an injected Cargo failure. It verifies
 retained diagnostics, absent completion/artifact and temporary cleanup.
 The successful build is performed separately with the real compilers.
 
-## Local candidate
+## Earlier local candidate
 
 The successful source-only build used Rust 1.96.0 and Zig 0.17.1:
 
@@ -54,6 +57,27 @@ after the build. Both this source and the original reviewed source produced
 the same binary hash in two fresh local builds. This is a local observation,
 not an independent reproducibility result or an operational pin.
 
+## Shared-lock candidate
+
+The next source-only build includes #10429's shared-lock mode and its
+close-on-exec duplicate. Rust 1.96.0 and Zig 0.17.1 produced:
+
+- Source: `f2f328ab39be19a6813e3c7e50ecefe27904c05a`.
+- Source tree: `3d7f2cb3255ea963e3dc6255a33dd5f691046e78`.
+- Target: `aarch64-unknown-linux-musl`, static ARM64 ELF, 3156384 bytes.
+- Binary SHA-256:
+  `531775e476636d60ec2b741c7d18bb97ecb48d458a748d508f3fd78f63190c8e`.
+- Builder SHA-256:
+  `8043af26813d67b3a6b933058192f06e3895aafe391a95aac73e6c6f8a5071b7`.
+
+The builder now resolves Cargo home before compilation and maps that prefix
+in Rust and SQLite C paths to `/cargo`, alongside the existing source-tree
+mapping. The finished binary contains 17 `/cargo/registry/` locations and
+zero matches for the local home/Cargo path prefixes. Source/hash/size/READY,
+file modes and builder hash match the manifest. Six admission controls and
+injected compilation failure/cleanup pass again. The earlier artifact stays
+separate; this candidate has no operational pin or Linux execution result.
+
 ## Integration contract
 
 The future stage must keep the exact executable and its sealed hash in a
@@ -65,10 +89,14 @@ keep the private ledger through restoration and the final state check.
 
 Creation requires the existing 60-second manager runtime and five-second
 stop bound, with control-group termination. Restoration requires its own
-outer 40-second process bound, inclusive of filesystem work. Both modes
-acquire `/run/ee9784-ab-putback.lock` themselves. The watchdog must coordinate
-that ownership explicitly rather than invoke a second independent flock
-while holding the first. Missing output, numeric incomplete, or a timeout
+outer 40-second process bound, inclusive of filesystem work. Standard create
+and restore acquire `/run/ee9784-ab-putback.lock` themselves. The newer
+`restore-shared` mode takes the same open description from standard input,
+validates it against that path, and retains the caller's exclusive lock.
+The watchdog must pass its held descriptor (for example `<&9`) through the
+exact timeout wrapper and keep it until final readback. The duplicate is
+close-on-exec and is never explicitly unlocked by the helper. Missing
+output, numeric incomplete, or a timeout
 leaves the recovery obligation open. Success from this binary concerns its
 retained timer generation only.
 

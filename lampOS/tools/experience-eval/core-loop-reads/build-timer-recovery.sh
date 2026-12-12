@@ -39,7 +39,9 @@ for arg in "$@"; do
   esac
   args+=("$arg")
 done
-exec "$CORE_TIMER_ZIG" cc -target aarch64-linux-musl "${args[@]}"
+exec "$CORE_TIMER_ZIG" cc -target aarch64-linux-musl \
+  "-ffile-prefix-map=$CORE_TIMER_SOURCE=/source/lampOS" \
+  "-ffile-prefix-map=$CORE_TIMER_CARGO_HOME=/cargo" "${args[@]}"
 CC_WRAPPER
 cat > "$scratch/ar" <<'AR_WRAPPER'
 #!/bin/sh
@@ -56,13 +58,19 @@ chmod 0700 "$scratch/cc" "$scratch/ar"
   [[ -x $linker ]] || { echo 'the pinned toolchain needs rust-lld' >&2; exit 1; }
   rustc --version > "$out/RUSTC"
   "$zig_path" version > "$out/ZIG"
+  cargo_home=$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)
+  export CARGO_HOME=$cargo_home
   export CORE_TIMER_ZIG=$zig_path
+  export CORE_TIMER_SOURCE=$src
+  export CORE_TIMER_CARGO_HOME=$cargo_home
   export CC_aarch64_unknown_linux_musl=$scratch/cc
   export AR_aarch64_unknown_linux_musl=$scratch/ar
-  export CFLAGS_aarch64_unknown_linux_musl="-ffile-prefix-map=$src=/source/lampOS"
+  unset CFLAGS_aarch64_unknown_linux_musl
   export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=$linker
   export CARGO_TARGET_DIR=$scratch/target
-  export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$src=/source/lampOS"
+  CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' \
+    "--remap-path-prefix=$src=/source/lampOS" "--remap-path-prefix=$cargo_home=/cargo")
+  export CARGO_ENCODED_RUSTFLAGS
   cargo build -q --locked --release --target aarch64-unknown-linux-musl \
     -p lamp-schedule --example recovery_timer > "$out/build.log" 2>&1
 )
