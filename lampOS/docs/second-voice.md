@@ -6851,7 +6851,17 @@ after a take-over, but now for every turn:
         only the gate reads them; the services' judge, the owner's enrolled
         print, a write's wait, the join and the window see none
         (`Heeding::gate_prints_only`). Test
-        `under_the_products_settings_the_gate_has_its_own_prints`. On 10–11
+        `under_the_products_settings_the_gate_has_its_own_prints`. **A line
+        too short to print** (Quiet's rule, #9697 c7649285046; #9012's
+        design point 2): once the gate has held a line as another voice
+        since the lamp's last answer, a going-on line with no print of its
+        own (under 1.5 s, or begun over the lamp's voice) is held too
+        (`same_caller::HELD_UNPRINTED`, `Gate::judge`), until the lamp's next
+        answer (`Gate::answered`, at its `Did::Said`) or a privacy change
+        (`Gate::forget`). Before any such hold it stands, as before; its
+        counts line says `held: too short to print, after another voice was
+        held`. Test
+        `after_another_voice_is_held_a_line_too_short_to_print_is_held`. On 10–11
         Dec's mic2 it holds 48 of the 256 chain heads, and 0 of the 10
         printable follow-ups of the goal's 72 pairs (lowest 0.42; the other
         62 have no print and stand) (#9697 c7605444103). Why: on

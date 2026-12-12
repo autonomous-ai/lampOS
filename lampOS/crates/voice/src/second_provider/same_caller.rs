@@ -42,6 +42,9 @@ use lamp_ipc::monotonic_us;
 pub const BAR: f32 = crate::same_voice::DIFFERENT_BELOW;
 /// Why a going-on line is held.
 pub const HELD: &str = "another voice than the caller's in a line let out only as begun within 20 s of the lamp's words";
+/// Why a going-on line too short to print is held: the gate held another
+/// voice since the lamp's last answer (#9697, Quiet's rule).
+pub const HELD_UNPRINTED: &str = "a line too short to print, after another voice than the caller's was held since the lamp's last answer";
 
 /// Quiet's registered length bar from 10–11 Dec's w and w2 (#9697): a line
 /// under 0.6 s, which cut 30 of the 256 chain heads at none of the 124 call
@@ -113,6 +116,11 @@ type Readings = Arc<Mutex<VecDeque<(u64, bool, bool)>>>;
 pub struct Gate {
     voiced: VecDeque<(u64, Voiced)>,
     readings: Option<Readings>,
+    /// The gate held a line as another voice since the lamp's last answer
+    /// ([`Self::judge`]): a line too short to print is then held too.
+    held_since_answer: bool,
+    /// The request whose answer the lamp told last ([`Self::answered`]).
+    answered: Option<u64>,
 }
 
 impl Gate {
@@ -136,6 +144,35 @@ impl Gate {
     /// under [`BAR`].
     pub fn holds(caller: Caller) -> bool {
         matches!(caller, Caller::Like(like) if like < BAR)
+    }
+
+    /// The gate's verdict on a going-on line, why it is held: [`HELD`] for a
+    /// cosine under [`BAR`] ([`Self::holds`]), which the gate remembers
+    /// until the lamp's next answer; then [`HELD_UNPRINTED`] for a line with
+    /// no print of its own (Quiet's rule, #9697 c7649285046, #9012's design
+    /// point 2: a line too short to judge counts as a follow-up only when no
+    /// other voice has been heard since the lamp's answer). Every other line
+    /// stands.
+    pub fn judge(&mut self, caller: Caller) -> Option<&'static str> {
+        if Self::holds(caller) {
+            self.held_since_answer = true;
+            return Some(HELD);
+        }
+        (caller == Caller::NoPrint && self.held_since_answer).then_some(HELD_UNPRINTED)
+    }
+
+    /// The lamp told `request`'s answer's words: another voice held before
+    /// it no longer holds an unprinted line after it.
+    pub fn answered(&mut self, request: u64) {
+        if self.answered != Some(request) {
+            self.answered = Some(request);
+            self.held_since_answer = false;
+        }
+    }
+
+    /// A privacy change: nothing the gate held before it counts after it.
+    pub fn forget(&mut self) {
+        self.held_since_answer = false;
     }
 
     /// Read the lamp's own motion (`body/joint_states`) and sound
@@ -277,7 +314,8 @@ pub struct Judged<'a> {
     /// How long after the end of the lamp's last words the line began.
     pub words_ended_ago_ms: Option<u64>,
     pub acts: Option<OwnActs>,
-    pub held: bool,
+    /// Why the gate held it ([`Gate::judge`]); none: let out.
+    pub held: Option<&'static str>,
 }
 
 /// The journal's counts line for a going-on line. Never a word.
@@ -351,7 +389,9 @@ pub fn line(judged: &Judged) -> String {
     } else {
         "over"
     };
-    let verdict = if held {
+    let verdict = if held == Some(HELD_UNPRINTED) {
+        "held: too short to print, after another voice was held"
+    } else if held.is_some() {
         "held: another voice than the caller's"
     } else {
         "let out"
@@ -451,7 +491,7 @@ mod tests {
                 sounding_ms: 0,
                 sounded_ago_ms: None,
             }),
-            held: true,
+            held: Some(HELD),
         });
         assert_eq!(
             text,
