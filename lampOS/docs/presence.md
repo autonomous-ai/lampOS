@@ -168,8 +168,11 @@ and let whoever came last win; here the owner ranks first and 5 min is the
 lead's call. By itself it changes no memory
 scope, answer or keep. Its uses are their own switches: the lamp's own lines
 in the owner's scope (#9373), a faceless line's keep for an owner within
-5 min (#9374), and the owner's memory told only with their face in a fresh
-look (#9375).
+5 min (#9374), the owner's memory told only with their face in a fresh
+look (#9375), and one kept thing offered to bring back only while the
+latest look, at most 30 s old, named the owner and counted their face alone
+(`at_desk::owner_alone`, `LAMP_MEMORY_REOPEN`, #9508; it keeps that look's
+count beside the table above, in memory only).
 
 With `LAMP_OWNER_AWAY_KEEP=on` too (#9374, off unless set; it turns on in the product with #9565, owner-away fail-closed: a look at unknown faces ends owner-away, after that PR's own row), a heard line
 with no face named is kept for the owner when they were named within 5 min
