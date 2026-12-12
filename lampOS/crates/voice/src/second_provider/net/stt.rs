@@ -118,8 +118,120 @@ fn built_url(
     fillers: bool,
 ) -> Result<reqwest::Url> {
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
-    reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
-        .map_err(|_| Error::Url)
+    let mut url = reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
+        .map_err(|_| Error::Url)?;
+    with_search(&mut url, search_phrases());
+    Ok(url)
+}
+
+/// `on`-style switch with a value, off unless set (#9658/#9697, the PM's
+/// c7651425835 point 3): the phrases Deepgram's Search looks for in each
+/// line's sound, comma-separated, e.g. `hey lamp`. A shadow: the hits'
+/// confidences go to the journal ([`Shadow`]) and nothing acts on them.
+pub const SEARCH_ENVIRONMENT: &str = "LAMP_SECOND_STT_SEARCH";
+
+/// At most this many phrases, each at most [`SEARCH_CHARS`] characters.
+const MOST_SEARCH: usize = 3;
+const SEARCH_CHARS: usize = 40;
+
+/// [`SEARCH_ENVIRONMENT`]'s phrases, read once: trimmed, lower case, empty
+/// ones and those too long left out, at most [`MOST_SEARCH`].
+fn search_phrases() -> &'static [String] {
+    static PHRASES: OnceLock<Vec<String>> = OnceLock::new();
+    PHRASES.get_or_init(|| searched(std::env::var(SEARCH_ENVIRONMENT).ok().as_deref()))
+}
+
+fn searched(value: Option<&str>) -> Vec<String> {
+    value
+        .unwrap_or_default()
+        .split(',')
+        .map(|phrase| phrase.trim().to_lowercase())
+        .filter(|phrase| !phrase.is_empty() && phrase.chars().count() <= SEARCH_CHARS)
+        .take(MOST_SEARCH)
+        .collect()
+}
+
+/// Each phrase as a `search` parameter on Nova's query.
+fn with_search(url: &mut reqwest::Url, phrases: &[String]) {
+    if phrases.is_empty() {
+        return;
+    }
+    let mut pairs = url.query_pairs_mut();
+    for phrase in phrases {
+        pairs.append_pair("search", phrase);
+    }
+}
+
+/// Below this, a word's confidence marks it as one to doubt (Deepgram's
+/// guidance, about 0.65; the PM's c7651425835 point 5).
+pub(crate) const WORD_DOUBT: f64 = 0.65;
+
+/// What a line's final results said beyond their words, for the journal
+/// only: how many words, how many under [`WORD_DOUBT`], and each search
+/// phrase's best hit (its confidence and where it began, in seconds into
+/// the stream), by the phrase's place in [`SEARCH_ENVIRONMENT`].
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct Shadow {
+    pub words: u32,
+    pub doubted: u32,
+    pub search: Vec<Option<(f64, f64)>>,
+}
+
+impl Shadow {
+    /// One `Results` message, if final: its words' confidences and its
+    /// search hits.
+    fn take(&mut self, text: &str, phrases: usize) {
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(text) else {
+            return;
+        };
+        if message["is_final"].as_bool() != Some(true) {
+            return;
+        }
+        let channel = &message["channel"];
+        if let Some(words) = channel["alternatives"][0]["words"].as_array() {
+            for word in words {
+                if let Some(confidence) = word["confidence"].as_f64() {
+                    self.words += 1;
+                    if confidence < WORD_DOUBT {
+                        self.doubted += 1;
+                    }
+                }
+            }
+        }
+        if self.search.len() < phrases {
+            self.search.resize(phrases, None);
+        }
+        if let Some(searches) = channel["search"].as_array() {
+            for (at, search) in searches.iter().enumerate().take(phrases) {
+                for hit in search["hits"].as_array().into_iter().flatten() {
+                    let (Some(confidence), Some(start)) =
+                        (hit["confidence"].as_f64(), hit["start"].as_f64())
+                    else {
+                        continue;
+                    };
+                    if self.search[at].is_none_or(|(best, _)| confidence > best) {
+                        self.search[at] = Some((confidence, start));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The journal's words for it: counts and confidences only, never a word
+    /// heard or a phrase.
+    fn told(&self) -> String {
+        let mut told = format!("words {}, under {WORD_DOUBT}: {}", self.words, self.doubted);
+        for (at, hit) in self.search.iter().enumerate() {
+            match hit {
+                Some((confidence, start)) => told.push_str(&format!(
+                    "; search {}: best {confidence:.2} at {start:.2} s",
+                    at + 1
+                )),
+                None => told.push_str(&format!("; search {}: no hit", at + 1)),
+            }
+        }
+        told
+    }
 }
 
 /// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
@@ -478,6 +590,8 @@ pub struct Replies {
     sent: std::sync::Mutex<SentLevel>,
     /// The line's final segments' confidence, set at its end.
     confidence: std::sync::Mutex<Option<crate::second_provider::same_caller::Confidence>>,
+    /// Its words' confidences and search hits, for the journal ([`Shadow`]).
+    shadow: std::sync::Mutex<Shadow>,
 }
 
 impl Replies {
@@ -490,6 +604,20 @@ impl Replies {
         if let Ok(mut sent) = self.sent.lock() {
             sent.sent(bytes);
         }
+    }
+
+    /// A result's words' confidences and search hits ([`Shadow`]).
+    fn shadow(&self, text: &str) {
+        if let Ok(mut shadow) = self.shadow.lock() {
+            shadow.take(text, search_phrases().len());
+        }
+    }
+
+    /// The line's [`Shadow`], as the journal says it.
+    fn shadow_told(&self) -> String {
+        self.shadow
+            .lock()
+            .map_or_else(|_| String::new(), |shadow| shadow.told())
     }
 
     /// The level sent so far, as the line's end says it (#8776).
@@ -1005,7 +1133,14 @@ impl SttStream {
     /// `request`, what the words' state was when the line ended.
     pub async fn finish(self, request: u64) -> Result<String> {
         let queued = self.queued_samples.load(Ordering::Relaxed);
+        let replies = Arc::clone(&self.replies);
         let (words, line) = self.finish_line(request).await?;
+        // Its own line, so the line's end keeps its form for what reads it
+        // (#9658/#9697, the PM's c7651425835 points 3 and 5).
+        eprintln!(
+            "lamp-voice second: request {request} heard: {}",
+            replies.shadow_told()
+        );
         // What this line's sound came to, for the day (#7347).
         crate::day_tally::line_ended(Some(request), queued, words.trim().is_empty());
         if let Some(line) = line {
@@ -1502,6 +1637,7 @@ where
                         {
                             answered = Some((went.elapsed(), words.end));
                         }
+                        replies.shadow(&text);
                         transcript.add_with(words, confidence(&text));
                         // The last pause's answer before the line's end, its
                         // finals covering the sound with nothing over the
@@ -1657,6 +1793,85 @@ fn closed_by_service(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #9658/#9697 (the PM's c7651425835 point 3): the search phrases are
+    /// trimmed, lower case, at most three, none empty or too long.
+    #[test]
+    fn search_phrases_are_read_from_the_switch() {
+        assert!(searched(None).is_empty());
+        assert_eq!(
+            searched(Some(" Hey Lamp ,, hi lamp")),
+            ["hey lamp", "hi lamp"]
+        );
+        let long = "x".repeat(SEARCH_CHARS + 1);
+        assert_eq!(searched(Some(&format!("{long},a,b,c,d"))), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn each_search_phrase_goes_on_the_query() {
+        let mut url = built_url(None, None, &[], false).unwrap();
+        with_search(&mut url, &["hey lamp".to_owned()]);
+        let searches: Vec<_> = url
+            .query_pairs()
+            .filter(|(name, _)| name == "search")
+            .map(|(_, value)| value.into_owned())
+            .collect();
+        assert_eq!(searches, ["hey lamp"]);
+        let mut none = built_url(None, None, &[], false).unwrap();
+        with_search(&mut none, &[]);
+        assert!(!none.query_pairs().any(|(name, _)| name == "search"));
+    }
+
+    /// The PM's points 3 and 5: a final result's words' confidences are
+    /// counted, those under 0.65 apart, and each phrase's best hit is kept;
+    /// an interim result counts nothing. The journal says counts only.
+    #[test]
+    fn a_lines_shadow_counts_doubted_words_and_the_best_search_hit() {
+        let final_result = |words: &str, hits: &str| {
+            format!(
+                r#"{{"type":"Results","is_final":true,"channel":{{"alternatives":[{{"transcript":"hey lamp what time","words":[{words}]}}],"search":[{{"query":"hey lamp","hits":[{hits}]}}]}}}}"#
+            )
+        };
+        let mut shadow = Shadow::default();
+        shadow.take(
+            &final_result(
+                r#"{"word":"hey","confidence":0.97},{"word":"lamp","confidence":0.41}"#,
+                r#"{"confidence":0.62,"start":0.10,"end":0.60,"snippet":"hey lamp"}"#,
+            ),
+            1,
+        );
+        shadow.take(
+            &final_result(
+                r#"{"word":"what","confidence":0.99},{"word":"time","confidence":0.60}"#,
+                r#"{"confidence":0.88,"start":0.12,"end":0.58,"snippet":"hey lamp"}"#,
+            ),
+            1,
+        );
+        // An interim result is never counted.
+        shadow.take(
+            r#"{"type":"Results","is_final":false,"channel":{"alternatives":[{"words":[{"confidence":0.1}]}]}}"#,
+            1,
+        );
+        assert_eq!(
+            shadow,
+            Shadow {
+                words: 4,
+                doubted: 2,
+                search: vec![Some((0.88, 0.12))]
+            }
+        );
+        let told = shadow.told();
+        assert_eq!(
+            told,
+            "words 4, under 0.65: 2; search 1: best 0.88 at 0.12 s"
+        );
+        for word in ["hey", "lamp", "what", "time"] {
+            assert!(!told.contains(word), "{told}");
+        }
+        let mut missed = Shadow::default();
+        missed.take(&final_result("", ""), 1);
+        assert_eq!(missed.told(), "words 0, under 0.65: 0; search 1: no hit");
+    }
 
     /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
     /// third time; without it, two at most (#9658).
