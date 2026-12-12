@@ -218,6 +218,81 @@ fn the_still_is_the_first_frame_captured_after_the_head_settled() {
     assert_eq!(at.still_id(), Some(7));
 }
 
+/// At the camera's one rate (#10314: every frame said, 40 ms apart), the
+/// head is read with each frame before that frame is judged: the frame that
+/// comes with the reading that finds the head settled was captured before
+/// it and is passed over, and the next one, at most 40 ms after it, is the
+/// still. Every frame before it was early, none refused.
+#[test]
+fn at_25_a_second_the_still_is_the_first_frame_after_the_head_is_seen_settled() {
+    let at = Place::new("lt-25");
+    let mut keeper = at.keeper();
+    keeper.permit(true, MONO - SECOND);
+    keeper.ask(23, MONO);
+    let frame = jpeg(1280, 960, 10);
+    // Captured every 40 ms from the ask, each said 5 ms after its capture
+    // and handled a millisecond later. The head turns until 200 ms and is
+    // still from then; having turned, it must stay so for 300 ms.
+    let mut seen_settled = None;
+    let mut kept = None;
+    for k in 1..=25u64 {
+        let captured = MONO + k * 40 * MS;
+        let handled = captured + 6 * MS;
+        let head = if captured < MONO + 200 * MS {
+            Head::Moving
+        } else {
+            Head::Stopped([0.0; 3])
+        };
+        keeper.body(head, handled);
+        if seen_settled.is_none()
+            && keeper
+                .asked
+                .as_ref()
+                .is_some_and(|asked| asked.wanted.waited_us().is_some())
+        {
+            seen_settled = Some(handled);
+        }
+        let offered = offer(
+            &mut keeper,
+            &at.frame(&frame, captured, captured + 5 * MS),
+            handled,
+        );
+        if offered == Offered::Kept {
+            kept = Some(captured);
+            break;
+        }
+        assert_eq!(offered, Offered::Early, "frame {k}");
+    }
+    // First still at 206 ms; seen settled at the first reading 300 ms on.
+    let seen = seen_settled.expect("seen settled");
+    assert_eq!(seen, MONO + 526 * MS);
+    let kept = kept.expect("a still");
+    assert_eq!(kept, MONO + 560 * MS);
+    assert!(kept - seen <= 40 * MS);
+    assert_eq!(at.still_id(), Some(23));
+}
+
+/// Two frames the eyes read in one turn are written and said a moment
+/// apart (#10314 says both). Handled once the second is renamed over the
+/// first within the first message's millisecond, the first's message takes
+/// the second's file: a frame captured later than it says, never an
+/// earlier one, so still one captured after the head settled.
+#[test]
+fn a_frame_said_a_moment_after_the_one_before_is_taken_never_an_earlier_one() {
+    let at = Place::new("lt-pair");
+    let mut keeper = at.keeper();
+    keeper.permit(true, MONO - SECOND);
+    keeper.ask(24, MONO);
+    keeper.body(Head::Absent, MONO);
+    let (first, second) = (jpeg(1280, 960, 10), jpeg(1280, 960, 20));
+    // The first, captured at 40 ms, said at 80.2 ms; the second, captured
+    // at 80 ms, renamed over it 400 us later.
+    let one = at.frame(&first, MONO + 40 * MS, MONO + 80 * MS + 200);
+    at.write(&second, MONO + 80 * MS + 600);
+    assert_eq!(offer(&mut keeper, &one, MONO + 81 * MS), Offered::Kept);
+    assert_eq!(fs::read(&at.still).unwrap(), tagged(&second, 24));
+}
+
 /// With no body on the bus the head is not waited for: the first frame
 /// captured after the ask is the still, as the eyes take it.
 #[test]
@@ -282,9 +357,10 @@ fn a_frame_that_fails_a_check_is_passed_over_for_the_next() {
         handed(&mut keeper, &said(&cut, told, EYES_SOURCE)),
         Offered::Refused("not whole")
     );
-    // The next frame renamed over it after its message was said.
+    // The camera's next frame, 40 ms later at its one rate (#10314),
+    // renamed over it after its message was said.
     let (image, _) = at.frame(&good, captured, told);
-    at.write(&good, told + 66 * MS);
+    at.write(&good, told + 40 * MS);
     assert_eq!(
         handed(&mut keeper, &said(&image, told, EYES_SOURCE)),
         Offered::Refused("replaced")

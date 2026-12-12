@@ -10,9 +10,10 @@
 //! it, the voice never asks the eyes and reads neither their sight file nor
 //! their look file. As the lamp says it will look, [`TopicLook::ask`] starts
 //! the same wait for the head ([`lamp_msgs::head_settle`], the eyes' own
-//! rule, read from `body/joint_states` twenty times a second as they read
-//! it), and the first `camera/image` frame captured after the head settled
-//! is the look's picture: the camera's own frame (1280 by 960 MJPEG on the
+//! rule, read from `body/joint_states` with every frame that comes, 25 a
+//! second at the camera's one rate, and every 50 ms without one), and
+//! the first `camera/image` frame captured after the head settled is the
+//! look's picture: the camera's own frame (1280 by 960 MJPEG on the
 //! product), as it is when it fits a full look's bytes, and shrunk to fit
 //! when it does not ([`fit`]), marked with the ask's id as the eyes mark a
 //! still ([`tagged`]) and kept in the voice's own file ([`STILL_FILE`]),
@@ -37,7 +38,7 @@
 //! it names is a regular file, not a link, a whole JPEG (a start and an end
 //! of image) whose header says the width and height its message says, and
 //! still the frame its message named (written no later than the message
-//! was said). Its capture time is the message's own, on this boot's
+//! was said; [`WRITTEN_BY_US`]). Its capture time is the message's own, on this boot's
 //! `CLOCK_MONOTONIC` ([`Said::captured_us`]), as the ask's, the head's and
 //! the permission's are, so a time server stepping the wall clock moves
 //! none of these. A frame that fails any of these is passed over and the
@@ -107,12 +108,20 @@ pub const MOST_READ: usize = lamp_camera::MAX_FRAME_BYTES;
 /// How much later than its message's wall time (`at_unix_ms`, whole
 /// milliseconds) a frame's file may have been written: that millisecond's
 /// rest. The eyes write the file, rename it into place and only then say
-/// it; their next frame comes a frame interval (66 ms or more) later.
+/// it, every frame the camera makes at its one rate (25 a second since
+/// #10314), so their next frame is usually 40 ms later. Two frames the
+/// eyes read in one turn are written and said a moment apart (#10314 says
+/// both): the file may then hold the second within the first's
+/// millisecond, and it is taken under the first's message. That is a frame
+/// captured later than the message says, never an earlier one, so it is
+/// still captured after the head settled.
 pub const WRITTEN_BY_US: u64 = 1_000;
-/// What the body says of the head is read this often while a look waits,
-/// as the eyes read it.
-const JOINTS_EVERY: Duration = Duration::from_millis(50);
 /// The longest the thread waits for a frame before it looks at the rest.
+/// What the body says of the head is read at every pass while a look waits:
+/// with each frame as it comes (40 ms apart at the camera's one rate,
+/// #10314) and every `WAIT` without one. A gate of 50 ms since the last
+/// read, as the eyes keep, would read every other frame, 80 ms apart, and
+/// see the head settle up to a frame later.
 const WAIT: Duration = Duration::from_millis(50);
 /// The longest the thread sleeps with no look waiting: a kept still's
 /// time is looked at this often.
@@ -766,12 +775,12 @@ impl Drop for TopicLook {
 /// an ask, looking at a kept still's time every [`IDLE`]. While one waits
 /// it is subscribed (as [`ImageRef::LOOK_SUBSCRIBER`]) and takes each frame
 /// as it comes, or looks at the rest every [`WAIT`] with none; the head is
-/// read every [`JOINTS_EVERY`]. A frame too large is shrunk outside the
-/// lock, so the coordinator never waits on it.
+/// read at each of these passes, before the frame is judged, and outside
+/// the keeper's lock. A frame too large is shrunk outside the lock too, so
+/// the coordinator never waits on either.
 fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
     let (keeper, woken) = shared;
     let mut images: Option<Subscriber> = None;
-    let mut joints_read: Option<Instant> = None;
     let mut told = false;
     while !stop.load(Ordering::Relaxed) {
         let Ok(mut held) = keeper.lock() else {
@@ -823,14 +832,15 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
             .as_ref()
             .filter(|message| !message.expired)
             .and_then(|message| Some((message, message.parse::<ImageRef>().ok()?)));
+        // The head now, read before this frame is judged: a frame captured
+        // before the reading that finds the head settled is never the
+        // look's, so the still is the next one, at most a frame later.
+        let head = head_now(bus);
         let Ok(mut held) = keeper.lock() else {
             return;
         };
         let now_us = lamp_ipc::monotonic_us();
-        if held.waiting() && joints_read.is_none_or(|at| at.elapsed() >= JOINTS_EVERY) {
-            joints_read = Some(Instant::now());
-            held.body(head_now(bus), now_us);
-        }
+        held.body(head, now_us);
         let taken = image.as_ref().map(|(message, image)| {
             let said = Said {
                 image,
