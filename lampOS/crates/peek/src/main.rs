@@ -65,11 +65,11 @@ fn main() -> ExitCode {
         history::forget(kept);
     }
     let kept = kept.filter(|_| monitor);
-    // Monitor mode's flag (#9211): removed in any other mode before
-    // anything else, so words stop with the mode; made in it only once its
-    // words socket listens ([`run`]).
-    if !monitor && let Err(error) = words::set_flag(&own_folder(), false) {
-        eprintln!("lamp-peek: monitor flag not removed: {error}");
+    // Monitor mode (#9211, said on `peek/monitor` since #10152): said off
+    // in any other mode before anything else, so words stop with the mode;
+    // said on only once its words socket listens ([`run`]).
+    if !monitor {
+        drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
     }
     if !monitor && !switched_on(switch.as_deref()) {
         eprintln!("lamp-peek: off ({SWITCH} is not on)");
@@ -94,9 +94,9 @@ fn main() -> ExitCode {
     let monitor = monitor.then(|| Arc::new(Monitor::new(monitor::own_names())));
     let monitoring = monitor.is_some();
     let ran = run(listen, token, monitor, kept);
-    // Its words end with it, whatever stopped it (#9211).
+    // Its words end with it, whatever stopped it (#9211): said off again.
     if monitoring {
-        let _ = words::set_flag(&own_folder(), false);
+        drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
     }
     match ran {
         Ok(()) => ExitCode::SUCCESS,
@@ -152,10 +152,12 @@ fn run(
     let at_stop = Arc::clone(&seen);
     // Monitor mode's words socket (#9211): a turn's exchange and a task's
     // steps with their words, from the voice and lamp-tasks alone, as the
-    // kernel names them. Ends with the process.
-    if monitor.is_some() {
+    // kernel names them. Ends with the process. The mode is said on
+    // `peek/monitor` once it listens, for as long as this runs, and off when
+    // it ends (#10152).
+    let _said_mode = if monitor.is_some() {
         let listener = words::bind(&own_folder())?;
-        words::set_flag(&own_folder(), true)?;
+        let said = words::Mode::say(Ok(bus.clone()), true);
         let seen = Arc::clone(&seen);
         let lampos = lamp_ipc::caller::uid_named("lampos");
         thread::Builder::new()
@@ -165,7 +167,10 @@ fn run(
                     lamp_ipc::monitor::writer_may(caller, lampos)
                 });
             })?;
-    }
+        Some(said)
+    } else {
+        None
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let watching = thread::Builder::new()
         .name("lamp-peek-watch".into())

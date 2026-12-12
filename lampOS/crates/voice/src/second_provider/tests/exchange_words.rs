@@ -1,7 +1,7 @@
 //! A turn's exchange (`voice/exchange`, #9211), as its rounds tally it:
 //! every call's name in the order called; the line sent, each call's
 //! arguments and the results the next round gives back only with its words
-//! kept (lamp-peek's monitor flag there as the turn began).
+//! kept (lamp-peek in monitor mode as the turn began).
 use super::*;
 
 /// Two rounds: a call in round 1, its result given back in round 2.

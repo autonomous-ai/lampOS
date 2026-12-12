@@ -2159,7 +2159,7 @@ struct Report {
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
     /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`).
+    /// lamp-peek in monitor mode, or `LAMP_TASKS_STEPS=on`).
     watched: Vec<Watched>,
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
@@ -3941,7 +3941,7 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, while lamp-peek's monitor flag is there
+        // For the steps' reader, while lamp-peek is in monitor mode
         // (one `lstat` a pass) or with `LAMP_TASKS_STEPS=on` (#9211): else
         // nothing is read. Their prompts too.
         let watched = if crate::steps::wanted() {
@@ -5495,7 +5495,7 @@ fn works_refresh(
 
 /// The steps' reader for [`crate::steps::SWITCH`]'s value and
 /// [`crate::steps::STATE_SETTING`]'s: forced on with the switch `on`; else
-/// it reads only while lamp-peek's monitor flag is there (#9211), and
+/// it reads only while lamp-peek is in monitor mode (#9211), and
 /// otherwise nothing, for the records neither.
 fn steps_reader(switch: Option<&str>, state: Option<&str>) -> crate::steps::Steps {
     crate::steps::switched(switch, crate::steps::roots(state))
@@ -6607,7 +6607,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     };
     let mut status_published = 0u64;
     // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while lamp-peek's monitor flag is there or
+    // on this accept loop: read while lamp-peek is in monitor mode or
     // with `LAMP_TASKS_STEPS=on` (#9211); else nothing is read and a work
     // record's step stays empty, its tools from `harness show` alone. While
     // read, each tool call's number and name also go to its task's work
@@ -6643,8 +6643,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 crate::works::with(|board| board.step(task, n, tool, at));
             };
             // The bus gets the step with no words; its words go
-            // only to lamp-peek's words socket, while its monitor
-            // flag is there (#9211).
+            // only to lamp-peek's words socket, while it is in monitor mode (#9211).
             crate::steps::deliver(
                 step,
                 &mut record,
@@ -7209,12 +7208,15 @@ mod tests {
     }
 
     /// #7930, #9211: the steps' reader reads with `LAMP_TASKS_STEPS` exactly
-    /// `on` whatever lamp-peek's flag; off, unset or anything else, only
-    /// while the flag is there (never here), so nothing is read, for the
-    /// work records neither.
+    /// `on` whatever lamp-peek's mode; off, unset or anything else, only
+    /// while lamp-peek says monitor mode (`peek/monitor`, never here), so
+    /// nothing is read, for the work records neither.
     #[test]
-    fn no_steps_read_with_the_switch_off_and_no_peek_flag() {
-        assert!(!lamp_ipc::monitor::on(), "a test machine has no peek flag");
+    fn no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode() {
+        assert!(
+            !lamp_ipc::monitor::on(),
+            "a test machine has no lamp-peek in monitor mode"
+        );
         for off in [None, Some("off"), Some(""), Some("1"), Some("ON")] {
             assert!(!super::steps_reader(off, None).wanted(), "{off:?}");
         }

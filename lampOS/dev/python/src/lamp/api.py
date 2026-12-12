@@ -202,6 +202,8 @@ class topics:
     """The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finis…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
+    peek_monitor = Topic("peek/monitor")
+    """Whether lamp-peek runs in monitor mode (`on`), said by lamp-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and…"""
     policy_decisions = Topic("policy/decisions")
     """What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet…"""
     privacy_observation = Topic("privacy/observation")

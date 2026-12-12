@@ -6709,9 +6709,9 @@ cuối, không bao giờ là lời `about`). Một tác vụ có mặt trong b�
 định, bị huỷ hay không gửi được trong lần boot này.
 
 **Các bước, khi được đọc.** Trình đọc transcript (`steps.rs`, mục "Các
-bước của agent" bên dưới) đọc khi cờ monitor của lamp-peek đang có hoặc với
+bước của agent" bên dưới) đọc khi lamp-peek ở chế độ monitor (`peek/monitor`) hoặc với
 `LAMP_TASKS_STEPS=on` (#9211; trước đó chỉ với công tắc, #7930:
-`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+`steps::switched`, `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode`).
 Khi không đọc, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness
 show`. Khi đọc, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
 vụ đó (`steps::deliver`): chỉ số thứ tự của lần gọi và tên tool, không bao
@@ -6739,7 +6739,7 @@ Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn
 | `updated_ms` | Lúc bản ghi đổi lần cuối, theo Unix ms |
 | `elapsed_s` | Từ `started_ms` đến giờ, hoặc đến lúc lần đầu thấy nó kết thúc |
 | `last_active_ms` | Lúc Harness thấy agent hoạt động lần cuối, theo Unix ms (từ `ps`); null khi không biết |
-| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: có cờ monitor của lamp-peek, hoặc `LAMP_TASKS_STEPS=on`) |
+| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: lamp-peek ở chế độ monitor (`peek/monitor`), hoặc `LAMP_TASKS_STEPS=on`) |
 | `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi các bước không được đọc) |
 | `done` | Việc đã kết thúc chưa (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Chưa được giao cho agent dù `state` đọc `working`: true khi lần đọc của watch là `starting` hoặc `installing` (lượt OpenClaw direct xếp hàng trên một gateway khởi động lạnh; agent Harness trên máy tính còn đang khởi động, `ps` của nó được đọc ngay sau lần giao) và store không có trạng thái riêng; nếu không thì false (#8510). Trường này không làm đổi `state` |
@@ -6824,7 +6824,7 @@ Kiểm thử: `a_task_record_is_opened_updated_then_overwritten_by_a_later_obser
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). Bộ kit ROW bản ghi công việc (các chặng L0, L1, L2, L4,
 L4s, HW và bước put-back; drop-in nằm dưới `/run`, nên reboot sẽ bỏ chúng
@@ -6833,14 +6833,13 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `LAMP_LOCK_HOLDER` và `LAMP_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
-## Các bước của agent (`tasks/step`, #7267, khi có cờ monitor của lamp-peek hoặc `LAMP_TASKS_STEPS=on`)
+## Các bước của agent (`tasks/step`, #7267, khi lamp-peek ở chế độ monitor (`peek/monitor`) hoặc `LAMP_TASKS_STEPS=on`)
 
 Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang được theo
 dõi, lamp-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
 bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 
-- **Khi nào đọc (#9211):** khi cờ monitor `/run/lampos-peek/monitor` của
-  lamp-peek đang có (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
+- **Khi nào đọc (#9211):** khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
   mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước (một `lstat`,
   không giữ lại), vì lời của bước chỉ đi tới socket của peek ở chế độ
   monitor. Công tắc `LAMP_TASKS_STEPS`, đúng chữ `on`, đọc bất kể cờ: bật
@@ -6941,7 +6940,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   cũng subscribe được, nên mỗi bước lên `tasks/step` với `args` và
   `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
   đi tới socket lời của lamp-peek, `/run/lampos-peek/words.sock`, và chỉ
-  khi cờ monitor `/run/lampos-peek/monitor` của lamp-peek đang có (xem lại
+  khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (xem lại
   trước mỗi bước, `lamp_ipc::monitor::send_words`). Nó chỉ được trao cho
   bên nghe mà kernel gọi là `lamp-peek.service` chạy dưới `lampos`
   (`SO_PEERCRED` và cgroup), và lamp-peek chỉ nhận từ `lamp-tasks.service`

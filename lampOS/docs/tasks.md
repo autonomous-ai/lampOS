@@ -11202,9 +11202,9 @@ confirmed: while queued, while watched, or once settled, cancelled or not
 sent in this boot.
 
 **Steps, while they are read.** The transcript reader (`steps.rs`, "An
-agent's steps" below) reads while lamp-peek's monitor flag is there or with
+agent's steps" below) reads while lamp-peek is in monitor mode (`peek/monitor`) or with
 `LAMP_TASKS_STEPS=on` (#9211; before it, with the switch only, #7930:
-`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+`steps::switched`, `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode`).
 Not read, a record's `step` stays empty and its `tools` come from `harness
 show` alone. Read, each OpenClaw tool call read also goes to its task's record
 (`steps::deliver`): only the call's number and the tool's name, never its
@@ -11233,7 +11233,7 @@ nothing.
 | `updated_ms` | When the record last changed, in Unix ms |
 | `elapsed_s` | From `started_ms` to now, or to when it was first seen over |
 | `last_active_ms` | When Harness last saw its agent active, in Unix ms (from `ps`); null when not known |
-| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`) |
+| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek in monitor mode (`peek/monitor`), or `LAMP_TASKS_STEPS=on`) |
 | `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, while steps are not read) |
 | `done` | Whether the work is over (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Not yet handed to its agent though `state` reads `working`: true while the watch's read is `starting` or `installing` (OpenClaw direct's turn queued on a cold gateway; a Harness agent on a computer still coming up, its `ps` read at once after the hand-over) and the store says no state of its own; else false (#8510). `state` is unchanged by it |
@@ -11314,7 +11314,7 @@ Tests: `a_task_record_is_opened_updated_then_overwritten_by_a_later_observation`
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). The work-records ROW kit (legs L0, L1, L2, L4, L4s, HW and
 the put-back; drop-ins under `/run`, so a reboot drops them while the test
@@ -11323,7 +11323,7 @@ one; `--lock-holder` and `--lock-session`, or `LAMP_LOCK_HOLDER` and
 `LAMP_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
-### An agent's steps (`tasks/step`, #7267, while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`)
+### An agent's steps (`tasks/step`, #7267, while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`)
 
 While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 lamp-tasks reads that session's transcript every second and puts each step
@@ -11332,12 +11332,10 @@ OpenClaw's own record, with one event per call, and the code is in
 `crates/tasks/src/steps.rs`. The `about` line above is not enough for this:
 it is a 3 × 140-character summary with no tool names, read every 30 s.
 
-- **When steps are read (#9211):** while lamp-peek's monitor flag
-  `/run/lampos-peek/monitor` is there (`steps::wanted`,
+- **When steps are read (#9211):** while lamp-peek says monitor mode on `peek/monitor` (`steps::wanted`,
   `lamp_ipc::monitor::on`), looked at again at every pass of the store's
-  owner and every 100 ms look of the steps' thread (one `lstat`, never
-  kept), since a step's words go only to peek's socket in monitor mode. The
-  switch `LAMP_TASKS_STEPS`, `on` exactly, reads them whatever the flag: a
+  owner and every 100 ms look of the steps' thread (its kept latest, never kept here), since a step's words go only to peek's socket in monitor mode. The
+  switch `LAMP_TASKS_STEPS`, `on` exactly, reads them whatever the mode: a
   developer's force-on. It is off unless set, and off in the product unit,
   where its line in `deploy/product/lamp-tasks.service` is a comment. With
   neither, nothing is read, the store's owner does not hand the watched
@@ -11481,7 +11479,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   subscribe in, so each step goes on `tasks/step` with `args` and `result`
   empty (`TaskStep::without_words`). The step whole, its words in it, goes
   only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, and only
-  while lamp-peek's monitor flag `/run/lampos-peek/monitor` is there,
+  while lamp-peek says monitor mode on `peek/monitor`,
   looked at before each step (`lamp_ipc::monitor::send_words`). It is
   handed over only to a listener the kernel names `lamp-peek.service` as
   `lampos` (`SO_PEERCRED` and its cgroup), and lamp-peek takes it only
@@ -11577,7 +11575,7 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `a_direct_tasks_steps_come_from_the_kept_session_by_its_run_id` (#9211)
 - `a_direct_tasks_steps_without_a_run_id_are_its_window` (#9211)
 - `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
-- `steps_are_read_only_while_peeks_monitor_flag_is_there` (#9211)
+- `steps_are_read_only_while_peek_is_in_monitor_mode` (#9211)
 - `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`

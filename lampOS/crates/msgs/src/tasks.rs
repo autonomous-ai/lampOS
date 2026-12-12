@@ -291,8 +291,7 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// is the agent's answer (#9211). Published by `lamp-tasks` with
 /// `LAMP_TASKS_STEPS=on` (#7267, `docs/tasks.md`). On the bus `args` and
 /// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to lamp-peek's words socket, while its monitor flag is
-/// there (`lamp_ipc::monitor`).
+/// words go only to lamp-peek's words socket, while it is in monitor mode (`lamp_ipc::monitor`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.

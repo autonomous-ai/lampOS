@@ -146,5 +146,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<lamp_msgs::UpdateCheck>(&mut failed, "topics.md update/check", r#"{"retry": 1, "now": true}"#);
     check::<lamp_msgs::EngineInstallAsk>(&mut failed, "topics.md update/engine_install", r#"{"engine": "example"}"#);
     check::<lamp_msgs::UpdateStatus>(&mut failed, "topics.md update/status", r#"{"running": {"sequence": 1, "commit": "example"}, "now": "example", "last": {"outcome": "example", "sequence": 1, "at_unix_ms": 1, "reason": "example", "started_at_unix_ms": 1}, "harness": {"install": "example", "revision": 1, "at_unix_ms": 1, "version": "example", "pinned": true, "error": "example", "from_version": "example", "message": "example"}, "round": {"started_at_unix_ms": 1, "step_started_at_unix_ms": 1, "target": {"sequence": 1, "commit": "example"}, "waiting": "example", "asked": "example"}, "engines": {"example": {"state": "example", "version": "example", "reason": "example", "at_unix_ms": 1}}, "refused": {"sequence": 1, "reason": "example", "at_unix_ms": 1}}"#);
+    check::<lamp_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

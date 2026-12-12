@@ -10,7 +10,7 @@
 //! settled `harness show` observation's state, tools and answer), the
 //! watch's `harness ps` read ([`crate::progress::Tracker::line`]: state and
 //! last active, never its `about` words) and, while steps are read
-//! (lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`, #9211), each
+//! (lamp-peek in monitor mode, or `LAMP_TASKS_STEPS=on`, #9211), each
 //! OpenClaw tool call's name and number from its transcript
 //! ([`crate::steps`]); not read, its step stays empty and its tools come
 //! from `harness show` alone.

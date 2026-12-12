@@ -1698,8 +1698,10 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
     for switch in [None, Some("off"), Some("MONITOR"), Some("monitor ")] {
-        // A flag left from monitor mode goes with any other mode (#9211).
-        fs::write(root.join("monitor"), b"").unwrap();
+        // Monitor mode said on and left there ends with any other mode
+        // (#9211; `peek/monitor` since #10152).
+        say_monitor(&root, true);
+        assert!(monitor_said(&root), "{switch:?}");
         let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
         command
             .env_clear()
@@ -1717,24 +1719,44 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
             "{switch:?}"
         );
         assert!(!root.join("admin.sock").exists(), "{switch:?}");
-        assert!(!root.join("monitor").exists(), "{switch:?}");
+        assert!(!monitor_said(&root), "{switch:?}");
         assert!(!root.join("words.sock").exists(), "{switch:?}");
     }
     fs::remove_dir_all(root).unwrap();
 }
 
-/// #9211: monitor mode makes its flag and words socket beside its admin
-/// socket once it listens, and removes the flag when it is stopped.
+/// The bus at `root/bus` says lamp-peek is in monitor mode now.
+fn monitor_said(root: &Path) -> bool {
+    lamp_ipc::monitor::on_in(&lamp_bus::Bus::new(root.join("bus")).unwrap())
+}
+
+/// Says lamp-peek's monitor mode on the bus at `root/bus`, as another would.
+fn say_monitor(root: &Path, on: bool) {
+    lamp_bus::Bus::new(root.join("bus"))
+        .unwrap()
+        .publisher_declared(
+            lamp_msgs::PeekMonitor::TOPIC,
+            &lamp_msgs::PeekMonitor::declaration(),
+            "test",
+        )
+        .unwrap()
+        .publish_json(1, &lamp_msgs::PeekMonitor { on })
+        .unwrap();
+}
+
+/// #9211: monitor mode makes its words socket beside its admin socket and
+/// says the mode on `peek/monitor` (#10152) once it listens, and says it off
+/// when it is stopped.
 #[test]
-fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
+fn monitor_mode_says_it_and_says_it_off_when_stopped() {
     let root = PathBuf::from(format!("/tmp/lpk-mflag-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
     let mut peek = monitor_binary(&root, port);
     let started = Instant::now();
-    while !root.join("monitor").exists() {
-        assert!(started.elapsed() < WAIT, "no monitor flag");
+    while !monitor_said(&root) {
+        assert!(started.elapsed() < WAIT, "monitor mode never said");
         thread::sleep(Duration::from_millis(10));
     }
     assert!(root.join("words.sock").exists());
@@ -1752,7 +1774,7 @@ fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
         .unwrap();
     assert!(stopped.success());
     peek.wait().unwrap();
-    assert!(!root.join("monitor").exists(), "the flag outlived the mode");
+    assert!(!monitor_said(&root), "the mode outlived lamp-peek");
     fs::remove_dir_all(root).unwrap();
 }
 

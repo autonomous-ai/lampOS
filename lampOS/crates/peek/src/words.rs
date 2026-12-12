@@ -19,7 +19,7 @@
 use crate::watch::Seen;
 use lamp_ipc::{
     caller::Caller,
-    monitor::{FLAG_NAME, MOST_LINE_BYTES, WORDS_SOCKET_NAME},
+    monitor::{MOST_LINE_BYTES, WORDS_SOCKET_NAME},
 };
 use std::{
     fs,
@@ -36,18 +36,76 @@ use std::{
 /// How long a connector has to hand its line over.
 const READ_WITHIN: Duration = Duration::from_millis(200);
 
-/// Monitor mode's flag in `folder` (lamp-peek's, beside its admin socket):
-/// made, an empty file only lamp-peek's user may change, when `on`;
-/// removed otherwise. A flag already gone is no error.
-pub fn set_flag(folder: &Path, on: bool) -> io::Result<()> {
-    let flag = folder.join(FLAG_NAME);
-    if on {
-        fs::write(&flag, b"")?;
-        fs::set_permissions(&flag, fs::Permissions::from_mode(0o600))
-    } else {
-        match fs::remove_file(&flag) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+/// Monitor mode, said on `peek/monitor` ([`lamp_msgs::PeekMonitor`], #10152:
+/// once a flag file beside the words socket): while held, by a thread of its
+/// own every [`Mode::EVERY`], and once as off when dropped, so words stop with
+/// the mode at once. The voice and lamp-tasks read it before each hand-over
+/// (`lamp_ipc::monitor::on`).
+pub struct Mode {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Mode {
+    /// How often it is said: the topic's own `every`.
+    pub const EVERY: Duration = Duration::from_secs(5);
+
+    /// Says `on` on `bus` now and every [`Self::EVERY`] until dropped, then
+    /// off. Without the bus, nothing is said (the journal says so once), and
+    /// so no words come.
+    pub fn say(bus: io::Result<lamp_bus::Bus>, on: bool) -> Self {
+        use std::sync::atomic::Ordering;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let out = bus.and_then(|bus| {
+            bus.publisher_declared(
+                lamp_msgs::PeekMonitor::TOPIC,
+                &lamp_msgs::PeekMonitor::declaration(),
+                "peek",
+            )
+        });
+        let mut out = match out {
+            Ok(out) => out,
+            Err(error) => {
+                eprintln!(
+                    "lamp-peek: {} is not said: {error}",
+                    lamp_msgs::PeekMonitor::TOPIC
+                );
+                return Self { stop, thread: None };
+            }
+        };
+        let stopping = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let mut told = false;
+            let mut say = |on: bool| {
+                let mode = lamp_msgs::PeekMonitor { on };
+                if let Err(error) = out.publish_json(lamp_ipc::monotonic_us(), &mode)
+                    && !told
+                {
+                    told = true;
+                    eprintln!("lamp-peek: {}: {error}", lamp_msgs::PeekMonitor::TOPIC);
+                }
+            };
+            while on && !stopping.load(Ordering::Acquire) {
+                say(true);
+                let until = std::time::Instant::now() + Self::EVERY;
+                while !stopping.load(Ordering::Acquire) && std::time::Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            say(false);
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Mode {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
 }
@@ -116,21 +174,23 @@ mod tests {
         dir
     }
 
-    /// The flag is made in monitor mode and removed in any other; removing
-    /// one that is not there is no error.
+    /// #10152: monitor mode is said on `peek/monitor` while held and as off
+    /// once dropped; said off, it is off at once; with no bus, nothing.
     #[test]
-    fn the_flag_is_made_in_monitor_mode_and_removed_otherwise() {
-        let dir = folder("flag");
-        let flag = dir.join(FLAG_NAME);
-        set_flag(&dir, true).unwrap();
-        assert!(lamp_ipc::monitor::flag_at(&flag));
-        assert_eq!(
-            fs::metadata(&flag).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        set_flag(&dir, false).unwrap();
-        assert!(!flag.exists());
-        set_flag(&dir, false).unwrap();
+    fn the_mode_is_said_while_held_and_off_once_dropped() {
+        let dir = folder("mode");
+        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let mode = Mode::say(lamp_bus::Bus::new(dir.join("bus")), true);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !lamp_ipc::monitor::on_in(&bus) {
+            assert!(std::time::Instant::now() < until, "never said");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(mode);
+        assert!(!lamp_ipc::monitor::on_in(&bus));
+        drop(Mode::say(lamp_bus::Bus::new(dir.join("bus")), false));
+        assert!(!lamp_ipc::monitor::on_in(&bus));
+        drop(Mode::say(Err(io::Error::other("no bus")), true));
         fs::remove_dir_all(dir).unwrap();
     }
 
