@@ -28,11 +28,14 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
     let (tx, rx) = mpsc::unbounded_channel();
     let mut answers = VecDeque::new();
     let answer = |words: &str| {
-        let mut events: Vec<_> = if words == row.words {
-            row.pieces.iter().map(|piece| text(piece)).collect()
-        } else {
-            vec![text("Discarded private answer.")]
-        };
+        // A guess kept for the line (its words in their case, punctuation aside)
+        // answers as the line; any other is the sentinel, never to be spoken.
+        let mut events: Vec<_> =
+            if super::super::cased_words(words) == super::super::cased_words(&row.words) {
+                row.pieces.iter().map(|piece| text(piece)).collect()
+            } else {
+                vec![text("Discarded private answer.")]
+            };
         events.push(Ok(ChatEvent::Done));
         events
     };
@@ -134,7 +137,12 @@ async fn run(row: &Row, arm: &str) -> ResultRow {
 async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
     for (guess, withdrawn, requests) in [
         ("What time is it?", false, 1),
+        // #9658, 12 Dec: Nova's interim often lacks the final's punctuation; the same
+        // words in the same case are the same text (11 Dec's three-arm kept none).
+        ("What time is it", false, 1),
+        ("What time, is it", false, 1),
         ("what time is it", false, 2),
+        ("What time is it now?", false, 2),
         ("What time is it?", true, 2),
     ] {
         let mut events = vec![(200.0, "offer".into(), Some(guess.to_owned()))];
@@ -155,7 +163,13 @@ async fn a_pause_chat_needs_the_exact_final_user_text_and_the_same_prompt() {
         };
         let off = run(&row, "ordinary").await;
         let on = run(&row, "pause").await;
-        assert_eq!(on.selected, off.selected);
+        // The same prompt, but for the user's line, which may be the interim's
+        // text: the same words in the same case, its punctuation aside.
+        let (on_user, on_rest) = on.selected.split_last().unwrap();
+        let (off_user, off_rest) = off.selected.split_last().unwrap();
+        assert_eq!(on_rest, off_rest);
+        let words = |m: &Message| super::super::cased_words(m.words().unwrap_or_default());
+        assert_eq!(words(on_user), words(off_user));
         assert_eq!(on.spoken, ["It is noon."]);
         assert_eq!(on.requests, requests);
         if requests == 1 {
@@ -225,4 +239,52 @@ async fn pause_chat_refreshes_memory_on_a_case_sensitive_correction() {
     assert!(asked[0].contains(&Message::system("MEMORY A")));
     assert!(asked[1].contains(&Message::system("MEMORY B")));
     assert!(!asked[1].contains(&Message::system("MEMORY A")));
+}
+
+/// #9658, 12 Dec: an End-words chat (`LAMP_SECOND_PAUSE_CHAT=end`) on a simple-call
+/// line is kept when the final words differ from its interim only in punctuation,
+/// and dropped when a word or its case differs.
+#[tokio::test(start_paused = true)]
+async fn an_end_words_chat_is_kept_when_only_the_punctuation_differs() {
+    for (early, final_words, asked) in [
+        ("Hey Lamp what time is it", "Hey Lamp, what time is it?", 1),
+        ("What time is it", "What time is it?", 1),
+        ("what time is it", "What time is it?", 2),
+        ("What time is", "What time is it?", 2),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(final_words.to_owned())].into()),
+            early: Mutex::new([vec![net::Early::EndWords(early.to_owned())]].into()),
+            finish_after: Some(Duration::from_millis(400)),
+            first_event_after: Some(Duration::from_millis(600)),
+            chats: Mutex::new(
+                [
+                    vec![text("It's noon."), Ok(ChatEvent::Done)],
+                    vec![text("It's noon."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let note: CallNote = Arc::new(|_, _| Some(super::super::worker::SIMPLE_NOTE));
+        let mut engine = engine
+            .announcing(false)
+            .preparing(true)
+            .taking_simple_calls()
+            .noting_whether_called(note);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        assert!(
+            turn(&mut engine)
+                .await
+                .contains(&"said:It's noon.".to_owned())
+        );
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            asked,
+            "{early:?} then {final_words:?}"
+        );
+    }
 }
