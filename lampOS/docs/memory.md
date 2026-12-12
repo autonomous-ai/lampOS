@@ -2065,6 +2065,22 @@ morning only); corpus5 time-matched is +237 ms, or +385 ms with pairs n≥5
 (:74-75). Each ON arm carries all the ON switches, not
 `LAMP_MEMORY_HITS_MEANING` alone.
 
+`LAMP_MEMORY_HITS_MEANING_SENTENCE` (off unless `on`; on in the product's
+lamp-voice unit; the voice's, passed to the second route's worker) acts only
+with `LAMP_MEMORY_HITS_MEANING`: the person's own fused hits search also
+sends the line heard, past the lamp's name, as `"meaning_query"`, and
+lamp-memory asks its meaning search with it in place of `query`, which
+holds only the focus words; the keyword and names lists still read `query`
+(memory-days.md, "Request contract"). Still one embedding a turn, inside
+the same bound. A memory that refuses the field is asked again without it.
+Why: a paraphrase is closer to the whole question than to its few focus
+words ("was the big performance alright?" ranked "Teodor's play was
+tonight" 4th; "big performance alright" ranked it 20th). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost (the told lines are reordered, not appended, in 504 of 652 turns; the two passes off differ in 1 of 652 turns, with no ask's verdict changed); told lines and bytes a turn unchanged (4.92 lines, mean 303-308 bytes). The person's own search took, off → on, p50 17-26 → 18-29 ms and p90 18-39 → 19-49 ms over the two passes (n = 302 and 350 turns a pass), max 104 ms, no meaning search cut at its bound.
+Not measured on a lamp, where the longer text costs more embedding time.
+Off, byte for byte as before
+(`remember::tests::meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only`,
+`semantic::tests::hits_meaning_query_asks_meaning_with_the_line_heard`).
+
 `LAMP_MEMORY_TOLD_MEANING` (#9388, off unless `on`; on in the product's
 lamp-voice unit; the voice's, passed to the second route's worker) is what
 lets a line found that way be told. With `LAMP_MEMORY_HITS_MEANING`, the

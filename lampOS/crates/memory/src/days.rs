@@ -253,6 +253,13 @@ pub struct Wider<'a> {
     /// alone, as without `fused`, and journals the cut. None: as a recall,
     /// waited on whole.
     pub meaning_within: Option<std::time::Duration>,
+    /// With `fused`, the meaning search's question in place of the ask's
+    /// query (`meaning_query`, the voice's
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE`): the whole line heard embeds
+    /// closer to a line said in other words than its few focus words do.
+    /// The keyword and names lists still read the query. None or blank: the
+    /// query, as before.
+    pub meaning_query: Option<&'a str>,
     /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
     /// is a role the person named someone by ("my brother Soren", "our
     /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
@@ -1529,7 +1536,10 @@ impl Days {
         } else {
             // ponytail: any likeness counts; a floor score if a corpus shows
             // far-off lines crowding the answer.
-            let query = ask.query.unwrap_or_default();
+            let query = wider
+                .meaning_query
+                .filter(|asked| !asked.trim().is_empty())
+                .unwrap_or_else(|| ask.query.unwrap_or_default());
             match self.semantic_find_within(
                 person,
                 query,

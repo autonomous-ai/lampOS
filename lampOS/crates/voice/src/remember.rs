@@ -10959,6 +10959,47 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
     TOLD_MEANING_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on`, with [`HITS_MEANING_ENVIRONMENT`]: a known
+/// person's own fused search of a turn's hits also sends the line heard,
+/// past the lamp's name (`second_provider::past_the_name_heard_as`), as
+/// `"meaning_query"`, and lamp-memory asks its meaning search with it in
+/// place of the focus words (`query`); the keyword and names lists still
+/// read `query`. Still one question embedded a turn, within the same
+/// `meaning_within_ms` bound. A memory that refuses the field
+/// (`bad_request`) is asked again without it ([`send_with_stem`]). The
+/// room's search and an overall ask's recall are never fused, so never
+/// carry it. In a probe of 19938's bench store (Mac Studio), "was the big
+/// performance alright?" ranked "Teodor's play was tonight" 4th, and "big
+/// performance alright" 20th. Off, byte for byte as before. Read once.
+pub const HITS_MEANING_SENTENCE_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_SENTENCE";
+static HITS_MEANING_SENTENCE_SWITCH: OnceLock<bool> = OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`HITS_MEANING_SENTENCE_ENVIRONMENT`] for one test's own thread.
+    static HITS_MEANING_SENTENCE_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`HITS_MEANING_SENTENCE_ENVIRONMENT`] is on in this process.
+pub fn hits_meaning_sentence_on() -> bool {
+    #[cfg(test)]
+    if HITS_MEANING_SENTENCE_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *HITS_MEANING_SENTENCE_SWITCH.get_or_init(|| {
+        std::env::var(HITS_MEANING_SENTENCE_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    })
+}
+
+/// [`hits_meaning_sentence_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hits_meaning_sentence_for_test(on: bool) {
+    HITS_MEANING_SENTENCE_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -12396,7 +12437,9 @@ fn send_with_stem(
     let meant = fields.remove("meant").is_some();
     // #9773: an older memory refuses `also` too (RL's P3 on #9923).
     let also = fields.remove("also").is_some();
-    if !(stem || not_ids || alias || meant || also) {
+    // And `meaning_query` ([`HITS_MEANING_SENTENCE_ENVIRONMENT`]).
+    let meaning_query = fields.remove("meaning_query").is_some();
+    if !(stem || not_ids || alias || meant || also || meaning_query) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -13005,6 +13048,13 @@ fn hits_with_journal_told(
         } else {
             hits_meaning_fields(for_person(search.clone(), person))
         };
+        // [`HITS_MEANING_SENTENCE_ENVIRONMENT`]: the line heard for the
+        // fused search's meaning question.
+        if own["fused"] == true && hits_meaning_sentence_on() {
+            own["meaning_query"] = json!(
+                crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
+            );
+        }
         // [`HITS_PLACES_20_ENVIRONMENT`]: theirs only (the room's below asks
         // `search` as it is), and never an overall ask's recall, which has
         // its own [`OVERALL_ASKED`] (art 1208m).
@@ -36740,6 +36790,72 @@ mod tests {
             json!({"op":"search","query":heard,"limit":HITS_JOURNAL_ASKED,
                 "max_bytes":HITS_JOURNAL_BYTES})
         );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE`: only beside the fused hits, the
+    /// person's own search sends the line heard past the lamp's name as
+    /// `meaning_query`; the room's search is as before; without
+    /// `LAMP_MEMORY_HITS_MEANING`, or off, nothing is added. A memory that
+    /// refuses the field is asked again without it, and their line is
+    /// still told.
+    #[test]
+    fn meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only() {
+        const NOW: u64 = 1_792_000_000_000;
+        let heard = "Hey Lamp, what did I say about the wedding?";
+        let served = |name: &str, hits_meaning: bool| {
+            let (socket, served) = memory(name, 3, |_| json!({"ok":true,"entries":[]}));
+            set_hits_told_for_test(true);
+            set_hits_meaning_for_test(hits_meaning);
+            set_hits_meaning_sentence_for_test(true);
+            let _ = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+            set_hits_meaning_sentence_for_test(false);
+            set_hits_meaning_for_test(false);
+            set_hits_told_for_test(false);
+            let asked = served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            asked
+        };
+        let asked = served("meaning-sentence-asks", true);
+        assert_eq!(asked[1]["fused"], true);
+        assert_eq!(
+            asked[1]["meaning_query"], "what did I say about the wedding?",
+            "{}",
+            asked[1]
+        );
+        assert!(asked[2].get("meaning_query").is_none(), "{}", asked[2]);
+        let asked = served("meaning-sentence-unfused", false);
+        assert!(
+            asked.iter().all(|line| line.get("meaning_query").is_none()),
+            "{asked:?}"
+        );
+        // An older memory refuses the field: asked again without it.
+        let (socket, served) = memory_within("meaning-sentence-older", 4, |request| {
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) if request.get("meaning_query").is_some() => {
+                    json!({"ok":false,"error":"bad_request"})
+                }
+                (_, true) => json!({"ok":true,"entries":[
+                    {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The wedding is in June","said":"Okay."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        set_hits_meaning_sentence_for_test(true);
+        let (_, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+        set_hits_meaning_sentence_for_test(false);
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        assert_eq!(ids.journal, [1]);
+        assert_eq!(asked.len(), 4, "{asked:?}");
+        assert!(asked[1].get("meaning_query").is_some(), "{}", asked[1]);
+        assert!(asked[2].get("meaning_query").is_none(), "{}", asked[2]);
         let _ = std::fs::remove_file(&socket);
     }
 

@@ -1707,6 +1707,53 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The voice's `LAMP_MEMORY_HITS_MEANING_SENTENCE` (`meaning_query`):
+    /// a fused hits search asks its meaning search with the line heard in
+    /// place of its query, so a line only that line means is found (and
+    /// marked); the keyword hit is found by the query as before. Absent or
+    /// blank, or unfused, the query as before.
+    #[test]
+    fn hits_meaning_query_asks_meaning_with_the_line_heard() {
+        let (mut store, dir) = open("hits-meaning-query");
+        on(&mut store);
+        let crab = store.remember(&olivia(), NOW, CRAB).unwrap();
+        let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        ready(&mut store);
+        store.enable_recall_fused();
+        let ids = |store: &mut Days, extra: &str| -> Vec<(u64, serde_json::Value)> {
+            let request = format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6,"fused":true,"meaning_within_ms":250,"meant":true{extra}}}"#
+            );
+            let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
+            let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let mut found: Vec<_> = answer["entries"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{answer}"))
+                .iter()
+                .map(|entry| (entry["id"].as_u64().unwrap(), entry["meant"].clone()))
+                .collect();
+            found.sort_by_key(|(id, _)| *id);
+            found
+        };
+        let before = vec![(car, serde_json::Value::Null)];
+        assert_eq!(ids(&mut store, ""), before);
+        assert_eq!(ids(&mut store, r#","meaning_query":"  ""#), before);
+        let mut want = vec![
+            (crab, serde_json::json!(true)),
+            (car, serde_json::Value::Null),
+        ];
+        want.sort_by_key(|(id, _)| *id);
+        assert_eq!(
+            ids(
+                &mut store,
+                r#","meaning_query":"was the dinner a good meal?""#
+            ),
+            want
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     const SLOW_TEST: &str =
         "semantic::tests::hits_meaning_past_its_bound_tells_the_keywords_and_says_so";
 

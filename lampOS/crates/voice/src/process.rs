@@ -3704,6 +3704,8 @@ fn second_route_worker_environment(
         // And their own search fused, its meaning bounded (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+        // Its meaning question the line heard, not the focus words.
+        crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
         // And their lines only meaning found told in free places (#9388).
         crate::remember::TOLD_MEANING_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
@@ -4354,6 +4356,7 @@ mod tests {
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+            crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
             crate::remember::TOLD_MEANING_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
@@ -5911,6 +5914,7 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
+                    || name == crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT
                     || name == crate::remember::TOLD_MEANING_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
@@ -6199,6 +6203,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
                     "LAMP_MEMORY_HITS_MEANING_MS=250",
+                    "LAMP_MEMORY_HITS_MEANING_SENTENCE=on",
                     "LAMP_MEMORY_HITS_PLACES_20=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",

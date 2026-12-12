@@ -2239,6 +2239,15 @@ words).
   hits at once, journalling `lamp-memory: hits meaning embed busy, none
   started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
+- **The meaning question, the line heard (`meaning_query`, the voice's
+  `LAMP_MEMORY_HITS_MEANING_SENTENCE`).** A fused `search` may send
+  `"meaning_query":"…"`: its meaning list is asked with that text in place
+  of `query` (`Wider::meaning_query`, `Days::search_wider_more`); the
+  keyword and names lists still read `query`, and the bound
+  (`meaning_within_ms`) is the same. Absent, blank or unfused, `query` as
+  before. A memory older than this refuses the field (`bad_request`,
+  `deny_unknown_fields`); the voice then sends the search once more without
+  it.
 - **Lines only meaning found, marked (`meant`, the voice's
   `LAMP_MEMORY_TOLD_MEANING`, #9388).** A fused `search` that also asks
   `"meant":true` gives each entry its fused list holds by meaning and not by
