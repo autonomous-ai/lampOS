@@ -10030,7 +10030,7 @@ impl Engine {
     /// Each answered or failed turn's exchange with the model is said with
     /// `told` (`voice/exchange`, #9211): its calls in order and its stages'
     /// times; its words (the line sent, the reply, each call's arguments
-    /// and result) only when lamp-peek's monitor flag was there as the
+    /// and result) only when lamp-peek said monitor mode on as the
     /// turn's rounds were asked (`lamp_ipc::monitor`). Before any turn
     /// only.
     pub fn telling_exchanges(mut self, told: Exchanges) -> Self {
@@ -18753,7 +18753,7 @@ struct TurnTools {
     /// The chat begun on the early words stood for round 1.
     prepared: bool,
     /// Whether the turn's words are kept for its exchange (#9211): with
-    /// exchanges said and lamp-peek's monitor flag there when it began.
+    /// exchanges said and lamp-peek in monitor mode when it began.
     words: bool,
     /// Round 1's person's line as sent, kept with [`TurnTools::words`].
     sent: Option<lamp_msgs::ExchangeWords>,
@@ -24753,7 +24753,7 @@ async fn answer(
     let called_any = AtomicBool::new(false);
     let called = &called_any;
     // The turn's tools, for its journal line (`LAMP_MEMORY_REPLACES`).
-    // Its words, for its exchange, only with lamp-peek's monitor flag there
+    // Its words, for its exchange, only with lamp-peek in monitor mode
     // now (#9211): looked at once as the turn begins, and again before they
     // go anywhere (`lamp_ipc::monitor::send_words`).
     let turn_tools = Mutex::new(TurnTools {
