@@ -2067,15 +2067,14 @@ order is kept. A written turn is the same from the chat on.
     `second_provider::tests::a_line_ending_before_its_name_waits_for_it`,
     `coordinator::open_name::tests` and, through the session,
     `coordinator::tests::second_route::a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it`
-    (with and without the switch, and with `LAMP_WAIT_KEEPS_ANSWER=on`, where
-    without the switch the name first waits as a sound), and
+    (always on, with and without `LAMP_WAIT_KEEPS_ANSWER=on`), and
     `in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before`
     (the busy-room hold kept, through a loop test's busy room,
     `TEST_ROOM_BUSY`). The body's motors' skip is not driven by a test: the
     session's fixture has no body.
   - **For a lamp:** played name lines that pause 400–800 ms before the
     name. Count the names that go on (`goes_on_from_its_name`) and the
-    candidates let go after an end, with the switch and without. Then one
+    candidates let go after an end. Then one
     in a busy room, someone else speaking within 2.5 s of "my name is": it
     is not joined.
 - **With `LAMP_SECOND_NAME_CARRIES=on`, a line that is only the lamp's
