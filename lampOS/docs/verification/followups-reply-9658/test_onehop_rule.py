@@ -151,6 +151,15 @@ class OneHopRule(unittest.TestCase):
         self.assertEqual((got["counted_pairs"], got["not_counted"], got["verdict"]),
                          (40, {"release": 40}, "one hop better"))
 
+    def test_a_whole_second_cycle_on_another_release_pools_its_pairs(self):
+        """Reviewer 1's P3: each pair is judged within its own release, so a
+        release change between the cycles keeps both, as the four-block rule
+        already does between its halves."""
+        with tempfile.TemporaryDirectory() as tmp:
+            got = r.decide(two_cycles(tmp, dict(on_ms=[2490.0] * 40),
+                                      dict(on_ms=[2490.0] * 40, release=("y", "y", "y", "y"))))
+        self.assertEqual((got["counted_pairs"], got["not_counted"], got["verdict"]), (80, {}, "one hop better"))
+
     def test_two_cycles_allow_one_fewer_answered_per_cycle(self):
         with tempfile.TemporaryDirectory() as tmp:
             two = r.decide(two_cycles(tmp + "", dict(on_ms=[2490.0] * 40, unanswered_on=1),
