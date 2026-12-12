@@ -1490,6 +1490,46 @@ pub(crate) fn set_one_face_forgets_on_yes_for_test(on: Option<bool>) {
     ONE_FACE_FORGETS_ON_YES_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// A turn that called one of the memory's tools kept out of the journal
+/// (`tools::keeps_out`) keeps the writer's conversation of its scope going,
+/// as a carried line does (#10199, `remember::memory_called`). Those that
+/// touch: `remember`, `keep_rule`, `list_rules`, `set_role`, `end_role` and
+/// `record_source`. Never: `recall` (journalled), and a request with
+/// `forget`, `forget_everything` or `forget_rule` in it. `on`, and nothing
+/// else; off, nothing.
+pub const MEMORY_CALLS_KEEP_TALK_ENVIRONMENT: &str = "LAMP_MEMORY_CALLS_KEEP_TALK";
+
+#[cfg(test)]
+thread_local! {
+    /// The switch for one test's own thread
+    /// ([`set_memory_calls_keep_talk_for_test`]).
+    static MEMORY_CALLS_KEEP_TALK_FOR_TEST: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// The switch on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_memory_calls_keep_talk_for_test(on: bool) {
+    MEMORY_CALLS_KEEP_TALK_FOR_TEST.with(|cell| cell.set(on));
+}
+
+/// [`MEMORY_CALLS_KEEP_TALK_ENVIRONMENT`] on, read once from the
+/// environment ([`memory_calls_keep_talk_from`]).
+pub(crate) fn memory_calls_keep_talk() -> bool {
+    #[cfg(test)]
+    if MEMORY_CALLS_KEEP_TALK_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| memory_calls_keep_talk_from(|name| std::env::var(name).ok()))
+}
+
+/// [`MEMORY_CALLS_KEEP_TALK_ENVIRONMENT`] as `var` gives it: on only for
+/// exactly `on`; unset or anything else, off.
+pub(crate) fn memory_calls_keep_talk_from(var: impl Fn(&str) -> Option<String>) -> bool {
+    var(MEMORY_CALLS_KEEP_TALK_ENVIRONMENT).as_deref() == Some("on")
+}
+
 /// What each call of a round is answered when the person's words named an
 /// agent for the work and the round called the lamp's own tools instead of
 /// handing it over (#6547, V2's P1 on 12587): none was run.
