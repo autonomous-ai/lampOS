@@ -14,8 +14,8 @@
 # it, and the folder removed on any exit. No unit, drop-in, config or installed file is
 # touched; no sound. 22 chat requests to the relay. LAMP_SSH comes from the environment,
 # or from ENV_FILE (sourced for it only). Output is the probe's numbers and labels, the
-# race's line among them; any line with an address or a key word is dropped and counted,
-# and a bare host on the target line is masked.
+# race's line among them; any line with a URL or a key word is dropped and counted, and a
+# bare host on the target line, an IPv4 address or an IPv6 one is masked (Reviewer 3's P3).
 set -eu
 VOICE_SHA256=65c63d3cd27d416d0e4dc69802054dac4cdcf7fb456f834bc1c02b0c18b6c1de
 BIN=${1:?BINARY} ENV_FILE=${2:-} OUT=${3:-./wire-probe-after-$(date +%H%M%S)}
@@ -38,7 +38,10 @@ run() {   # $1 name, $2 the probe's arguments
   local raw=$OUT/$1.raw rc=0
   ssh $SSHO $LAMP_SSH "sudo -n env $ENVS timeout 180 $PROBE $2" > $raw 2>&1 || rc=$?
   grep -v -i -E 'https?://|wss?://|bearer|authorization|api[_-]?key|secret|token=' $raw \
-    | sed -E 's/host=[^ ]+/host=<relay host>/' > $OUT/$1.txt || true
+    | sed -E -e 's/host=[^ ]+/host=<relay host>/' \
+        -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g' \
+        -e 's/\[?[0-9a-fA-F:]*::[0-9a-fA-F:]*\]?/<address>/g' \
+        -e 's/\[?([0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{1,4}\]?/<address>/g' > $OUT/$1.txt || true
   local dropped=$(( $(wc -l < $raw) - $(wc -l < $OUT/$1.txt) ))
   rm -f $raw
   print "== $1: exit $rc, $(wc -l < $OUT/$1.txt | tr -d ' ') lines kept, $dropped dropped"
