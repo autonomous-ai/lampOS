@@ -628,8 +628,10 @@ impl Net {
     /// lamp-52e6 on 5 Nov (#5076) a played "Stop, Lamp." over a story came
     /// back from this stream as "Start plan.", "Sam Lamp." and "Talent
     /// plan.": the lamp's name, a key term, was heard, and "Stop" never.
+    /// With `LAMP_SECOND_LINE_KEY_TERMS=plain` the lines don't
+    /// ([`crate::stop_words::lines_plain`]); the stop stream still does.
     pub fn asking_for_the_stop_words(mut self, on: bool) -> Self {
-        if on {
+        if on && !crate::stop_words::lines_plain() {
             self.config = Arc::new(crate::stop_words::with_key_terms(
                 (*self.config).clone(),
                 true,
