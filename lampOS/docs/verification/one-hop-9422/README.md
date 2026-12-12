@@ -108,6 +108,19 @@ numbers are seen (Reviewer 1's HOLD, c7573725337).
 
   With fewer than 20 counted pairs the result is **inconclusive**, and is
   reported with every count. Otherwise ordinary stands.
+- **Two cycles, if the slot allows it** (set on Sat 12 Dec 18:0x, before
+  any play of Sunday's run; #9658 c7650262080). Saturday's tries showed the
+  product holding a played call as never called about 1 time in 8, so 40
+  pairs at a ~66% timed rate give about 13 counted, under the 20. With a slot
+  of about 3 hours the run plays **blocks 1–8**: blocks 5–8 are a second
+  off, on, on, off cycle of the same 20 clips, in place of the fifth block.
+  Pairs 41–80 are scene *k*−40 in blocks 5 and 6, or 8 and 7, counted by the
+  same conditions, within one release. **The rule is unchanged** except that
+  'no more than one fewer of its 40 plays' becomes one fewer per cycle (two
+  fewer of 80). Still at least 20 counted pairs, or inconclusive. The
+  manifest says `"cycles": 2`; `onehop_rule.py` at `6bfc9240f5`
+  (`second/9658-followups-reply`) reads it. On a shorter slot the run is
+  four blocks, as above, and the rule as above.
 - **Beside the verdict:** each block's `reply_time.py` bases (for example
   `unresolved_cue` or `no_answer_stages`), so a play that drops as `not_timed` shows why.
 - **A fifth block, for the goal row's count only** (the first builder, 10 Dec 16:55;
