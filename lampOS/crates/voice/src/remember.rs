@@ -11210,6 +11210,9 @@ pub struct HitsCount {
     /// a fast failure, a refused connect or a bad answer, is not one):
     /// journal lines only.
     pub cut: usize,
+    /// Of `told`, the lines only [`TOLD_FOLLOW_ENVIRONMENT`] added (a next
+    /// line or a change): they take no place the room's lines would get.
+    pub linked: usize,
 }
 
 /// [`hits_note`], with what it told counted ([`HitsCount`]).
@@ -11427,7 +11430,7 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// "he's terrified of thunder", said two minutes after it. Their own side
 /// only, by the same window, conversation-going-on, privacy and secret
 /// rules as a found line; never the room's search, never an overall ask's
-/// recall. Also (U2: wren-a11, linus-a11, oswin-a11): the search asks
+/// recall. Also (U2: linus-a11, oswin-a11): the search asks
 /// `changes`, lamp-memory says each found exchange's newest later change
 /// (`changed_by`, `Days::changed_by`: its correction-pull rule, or a
 /// "scratch the" / "change of plan(s)" cue sharing a topic word), and a
@@ -13136,7 +13139,12 @@ fn hits_with_journal_told(
     // extra places fill only what the room's leave (below), so a room's
     // line told without the switch is still told.
     let mut lines = own_told_in(first_places.as_ref().or(journal.as_ref()), most, 0);
-    let own = lines.as_ref().map_or(0, |(_, count, _)| count.told);
+    // Their lines' ids, and the places they take: never the lines only
+    // [`TOLD_FOLLOW_ENVIRONMENT`] added, so the room's lines keep theirs.
+    let own_ids = lines.as_ref().map_or(0, |(_, count, _)| count.told);
+    let own = lines
+        .as_ref()
+        .map_or(0, |(_, count, _)| count.told - count.linked);
     if let Some((_, _, told)) = &lines {
         ids.journal.extend(told);
     }
@@ -13190,7 +13198,7 @@ fn hits_with_journal_told(
             0
         };
         lines = own_told(most.saturating_sub(room_told), meant);
-        let room_ids = ids.journal.split_off(own);
+        let room_ids = ids.journal.split_off(own_ids);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
     }
@@ -13431,18 +13439,7 @@ fn journal_told_up_to(
                     }
                 }
             }
-            let no = sides.map(says_no);
-            if kept.iter().any(|(thing, its_no)| {
-                thing
-                    .iter()
-                    .all(|word| words.iter().any(|side| side.contains(word)))
-                    // A side with a no the kept thing lacks corrects it
-                    // (the Reviewer-lead's P3 on #9393).
-                    && !(0..2).any(|at| {
-                        thing.iter().any(|word| words[at].contains(word))
-                            && no[at].iter().any(|word| !its_no.contains(word))
-                    })
-            }) {
+            if repeats_kept(&kept, &words, &sides.map(says_no)) {
                 return None;
             }
             let shared = words.each_ref().map(|side| {
@@ -13564,21 +13561,32 @@ fn journal_told_up_to(
     // only while the told lines' text stays within `most` lines of
     // [`HIT_CHARS`], so no line told without the switch gives way.
     let mut current: Vec<u64> = vec![];
+    // The lines added there, counted apart (`HitsCount::linked`).
+    let mut added_ids: Vec<u64> = vec![];
+    // A focus span asked, as the search asked it.
+    let span = focus.then(|| focus_span(heard, today)).flatten();
     if follow_on && person.is_some() && !every {
         let entry_of = |id: u64| all.iter().find(|entry| entry["id"].as_u64() == Some(id));
         // A linked line as a told one of theirs, by a found line's rules.
-        let linked = |line: &Value, told: &[u64]| -> Option<(u64, String, i64, bool)> {
+        let link_line = |line: &Value, told: &[u64]| -> Option<(u64, String, i64, bool)> {
             let id = line["id"].as_u64()?;
             let at = line["at_unix_ms"].as_u64()?;
             let day = local_day(at, zone);
+            // The search's own bounds: the window, and a focus span asked
+            // ("yesterday") as the search asked it.
             if line["kind"] != "exchange"
                 || told.contains(&id)
                 || thread.contains(&id)
                 || today - day >= window
+                || span.is_some_and(|(from, to)| day < from || day > to)
             {
                 return None;
             }
             let sides = ["heard", "said"].map(|side| line[side].as_str().unwrap_or("").trim());
+            // Never a kept thing told above said again, as a found line.
+            if repeats_kept(&kept, &sides.map(hit_words), &sides.map(says_no)) {
+                return None;
+            }
             // Never a secret (not asked about, so stricter than a found
             // line), and an own private line only with
             // [`TOLD_OWN_PRIVATE_ENVIRONMENT`], as a found line.
@@ -13621,7 +13629,7 @@ fn journal_told_up_to(
             else {
                 continue;
             };
-            let Some((id, text, day, private)) = linked(&all[place]["changed_by"], &told) else {
+            let Some((id, text, day, private)) = link_line(&all[place]["changed_by"], &told) else {
                 continue;
             };
             if bytes + text.len() > room {
@@ -13631,13 +13639,14 @@ fn journal_told_up_to(
             bytes += text.len();
             told.push(id);
             current.push(id);
+            added_ids.push(id);
             cut.push((false, id, text, "they said", day, private, true, place));
         }
         let mut with: Vec<Found<'_>> = Vec::with_capacity(found.len() + FOLLOW_MOST);
         for line in found {
             let entry = (line.6 && !line.0).then(|| entry_of(line.1)).flatten();
             let mut take = |link: &str, told: &mut Vec<u64>, bytes: &mut usize| {
-                let (id, text, day, private) = linked(&entry?[link], told)?;
+                let (id, text, day, private) = link_line(&entry?[link], told)?;
                 (added < FOLLOW_MOST && *bytes + text.len() <= room).then(|| {
                     added += 1;
                     *bytes += text.len();
@@ -13647,9 +13656,11 @@ fn journal_told_up_to(
             };
             if let Some(change) = take("changed_by", &mut told, &mut bytes) {
                 current.push(change.1);
+                added_ids.push(change.1);
                 with.push(change);
             }
             let next = take("next", &mut told, &mut bytes);
+            added_ids.extend(next.as_ref().map(|line| line.1));
             with.push(line);
             with.extend(next);
         }
@@ -13662,6 +13673,7 @@ fn journal_told_up_to(
             ids.push(id);
             count.told += 1;
             count.bytes += text.len();
+            count.linked += usize::from(added_ids.contains(&id));
             if told_on {
                 // Only an own private line told back is private here.
                 let mark = if private { TOLD_OWN_PRIVATE_MARK } else { "" };
@@ -13680,6 +13692,27 @@ fn journal_told_up_to(
         })
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count, ids))
+}
+
+/// Whether a line's two sides (`words`, each [`hit_words`]; `no`, each
+/// [`says_no`]) hold every word of a kept thing told above (`kept`: its
+/// words and its no), so it would say that thing again; not when a side
+/// holding its words has a no the kept thing lacks: a correction (the
+/// Reviewer-lead's P3 on #9393).
+fn repeats_kept(
+    kept: &[(Vec<String>, Vec<String>)],
+    words: &[Vec<String>; 2],
+    no: &[Vec<String>; 2],
+) -> bool {
+    kept.iter().any(|(thing, its_no)| {
+        thing
+            .iter()
+            .all(|word| words.iter().any(|side| side.contains(word)))
+            && !(0..2).any(|at| {
+                thing.iter().any(|word| words[at].contains(word))
+                    && no[at].iter().any(|word| !its_no.contains(word))
+            })
+    })
 }
 
 /// Marks a told change of an earlier line, told just before that line
@@ -14529,6 +14562,7 @@ static HITS_DAY: Mutex<HitsDay> = Mutex::new(HitsDay {
         told: 0,
         bytes: 0,
         cut: 0,
+        linked: 0,
     },
 });
 
@@ -36058,7 +36092,8 @@ mod tests {
             HitsCount {
                 told: 1,
                 bytes: 33,
-                cut: 0
+                cut: 0,
+                linked: 0,
             }
         );
         assert_eq!(
@@ -36067,6 +36102,7 @@ mod tests {
                 told: 3,
                 bytes: 27 + 36 + 28,
                 cut: 0,
+                linked: 0,
             }
         );
         assert_eq!(
@@ -36120,6 +36156,7 @@ mod tests {
                 told: 1,
                 bytes: HIT_CHARS,
                 cut: 0,
+                linked: 0,
             }
         );
         assert!(lines.contains("(they said 6 days ago, "), "{lines}");
@@ -36869,6 +36906,7 @@ mod tests {
                 told: 2,
                 bytes: 30 + 26,
                 cut: 0,
+                linked: 0,
             }
         );
         let asked = served.join().unwrap();
@@ -38956,7 +38994,7 @@ mod tests {
         assert_eq!(asked["follow_ms"], FOLLOW_WITHIN_MS, "{asked}");
     }
 
-    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, wren-a11): a change of
+    /// `LAMP_MEMORY_TOLD_FOLLOW`, U2 (night 1211, oswin-a11): a change of
     /// an earlier found line (`changes`) borrows its words, so it is told
     /// though it shares none with the ask, just before the older line and
     /// marked as what holds now; off, it is not told. Made-up names only.
@@ -39087,6 +39125,292 @@ mod tests {
             note.contains("they want synthwave. (they said earlier on"),
             "{note}"
         );
+    }
+
+    /// The told time the `LAMP_MEMORY_TOLD_FOLLOW` guard tests ask at.
+    const FOLLOW_NOW: u64 = 1_792_000_000_000;
+
+    /// A line of theirs said `ago` minutes before a day before
+    /// [`FOLLOW_NOW`].
+    fn follow_line(id: u64, ago: u64, heard: &str) -> Value {
+        json!({"id":id,"kind":"exchange","at_unix_ms":FOLLOW_NOW - 86_400_000 - ago * 60_000,
+            "heard":heard,"said":"Okay."})
+    }
+
+    /// [`journal_told_up_to`] with the told, focus and follow switches on:
+    /// the ids told and the note.
+    fn follow_told(
+        answer: &Value,
+        heard: &str,
+        person: Option<&str>,
+        thread: &[u64],
+        kept: &[String],
+        most: usize,
+        every: bool,
+    ) -> (Vec<u64>, String) {
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        set_told_follow_for_test(true);
+        let today = local_day(FOLLOW_NOW, None);
+        let told = journal_told_up_to(
+            answer, heard, person, today, None, thread, kept, most, every, 0,
+        );
+        set_told_follow_for_test(false);
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        told.map(|(note, _, ids)| (ids, note)).unwrap_or_default()
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): at most
+    /// `FOLLOW_MOST` lines are added a turn, and none past the told lines'
+    /// bound (`most` lines of `HIT_CHARS`).
+    #[test]
+    fn follow_lines_stop_at_follow_most_and_at_the_byte_bound() {
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let mut line = follow_line(id, 10 * id, &format!("the kayak trip number {id}"));
+                line["next"] =
+                    follow_line(10 + id, 10 * id - 2, &format!("it rained all day {id}"));
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![1, 11, 2, 12, 3]);
+        // Three lines of 157 bytes under three places' 480: a next line of
+        // 28 bytes does not fit.
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let heard = format!("the kayak trip {id} {}", "x".repeat(140));
+                let mut line = follow_line(id, 10 * id, &heard);
+                line["next"] = follow_line(10 + id, 10 * id - 2, "it rained a lot all day long");
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 3, false);
+        assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): the change of a
+    /// line the cap cut is told only within the told lines' bound.
+    #[test]
+    fn a_cut_lines_change_is_told_only_within_the_byte_bound() {
+        let answer = |first: &str| {
+            let mut cut = follow_line(2, 30, "the kayak plan for the lake");
+            cut["changed_by"] = follow_line(22, 5, "scratch the lake, we go to the river instead");
+            json!({"ok":true,"entries":[follow_line(1, 10, first), cut]})
+        };
+        let (ids, _) = follow_told(
+            &answer("the kayak trip"),
+            "kayak",
+            Some("p-1"),
+            &[],
+            &[],
+            1,
+            false,
+        );
+        assert_eq!(ids, vec![1, 22]);
+        let long = format!("the kayak trip {}", "x".repeat(140));
+        let (ids, _) = follow_told(&answer(&long), "kayak", Some("p-1"), &[], &[], 1, false);
+        assert_eq!(ids, vec![1]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1, P3-6): a linked
+    /// line keeps a found line's rules: not one of the conversation going
+    /// on, not past the window, not outside a focus span asked, not a kept
+    /// thing told above said again, and an own private line only with
+    /// `LAMP_MEMORY_TOLD_OWN_PRIVATE`.
+    #[test]
+    fn a_linked_line_keeps_a_found_lines_rules() {
+        let with_next = |next: Value| {
+            let mut line = follow_line(1, 10, "the kayak trip");
+            line["next"] = next;
+            json!({"ok":true,"entries":[line]})
+        };
+        let rained = with_next(follow_line(11, 8, "it rained the whole time"));
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1, 11]
+        );
+        // The conversation going on.
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[11], &[], 6, false).0,
+            vec![1]
+        );
+        // A kept thing told above.
+        let kept = vec!["It rained the whole time.".to_owned()];
+        assert_eq!(
+            follow_told(&rained, "kayak", Some("p-1"), &[], &kept, 6, false).0,
+            vec![1]
+        );
+        // Past the told window.
+        let mut old = follow_line(11, 8, "it rained the whole time");
+        old["at_unix_ms"] = json!(FOLLOW_NOW - (HITS_TOLD_DAYS as u64 + 5) * 86_400_000);
+        assert_eq!(
+            follow_told(&with_next(old), "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1]
+        );
+        // Outside the span asked ("yesterday"): said today.
+        let mut today = follow_line(11, 8, "it rained the whole time");
+        today["at_unix_ms"] = json!(FOLLOW_NOW - 60_000);
+        let yesterday = "what did I say about the kayak yesterday?";
+        assert_eq!(
+            follow_told(
+                &with_next(today),
+                yesterday,
+                Some("p-1"),
+                &[],
+                &[],
+                6,
+                false
+            )
+            .0,
+            vec![1]
+        );
+        // An own private line.
+        let private = with_next(follow_line(11, 8, "my insulin dose went up after it"));
+        assert_eq!(
+            follow_told(&private, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1]
+        );
+        set_told_own_private_for_test(true);
+        let (ids, note) = follow_told(&private, "kayak", Some("p-1"), &[], &[], 6, false);
+        set_told_own_private_for_test(false);
+        assert_eq!(ids, vec![1, 11]);
+        assert!(note.contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): never for the
+    /// room's lines (nobody's own) nor an overall ask's.
+    #[test]
+    fn follow_lines_are_theirs_only_never_the_rooms_or_an_overall_asks() {
+        let mut line = follow_line(1, 10, "the kayak trip");
+        line["next"] = follow_line(11, 8, "it rained the whole time");
+        let answer = json!({"ok":true,"entries":[line]});
+        assert_eq!(
+            follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false).0,
+            vec![1, 11]
+        );
+        assert_eq!(
+            follow_told(&answer, "kayak", None, &[], &[], 6, false).0,
+            vec![1]
+        );
+        assert_eq!(
+            follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, true).0,
+            vec![1]
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): the request asks
+    /// `follow_ms` and `changes` only with `LAMP_MEMORY_HITS_TOLD` on and
+    /// never for an overall ask's recall.
+    #[test]
+    fn the_follow_request_needs_the_told_switch_and_no_overall_ask() {
+        let asked = |told: bool, heard: &str| {
+            let (socket, served) = memory(
+                if told {
+                    "follow-ask-told"
+                } else {
+                    "follow-ask-untold"
+                },
+                2,
+                |_| json!({"ok":true,"entries":[]}),
+            );
+            set_hits_told_for_test(told);
+            set_lookup_focus_for_test(true);
+            set_overall_span_for_test(true);
+            set_told_follow_for_test(true);
+            let _ =
+                hits_with_journal_told(&socket, Some("p-1"), heard, FOLLOW_NOW, None, &[], None);
+            set_told_follow_for_test(false);
+            set_overall_span_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            served.join().unwrap().remove(1)
+        };
+        let plain = asked(true, "what did I say about the kayak?");
+        assert_eq!(plain["follow_ms"], FOLLOW_WITHIN_MS, "{plain}");
+        assert_eq!(plain["changes"], true, "{plain}");
+        let untold = asked(false, "what did I say about the kayak?");
+        assert_eq!(untold.get("follow_ms"), None, "{untold}");
+        assert_eq!(untold.get("changes"), None, "{untold}");
+        let overall = asked(true, "how has my week been?");
+        assert_eq!(overall["op"], "recall", "{overall}");
+        assert_eq!(overall.get("follow_ms"), None, "{overall}");
+        assert_eq!(overall.get("changes"), None, "{overall}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P3-1): an older memory
+    /// that refuses `follow_ms` and `changes` is asked again without them.
+    #[test]
+    fn a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"search","query":"kayak","person":"p-1",
+            "follow_ms":FOLLOW_WITHIN_MS,"changes":true});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(
+                if line.get("follow_ms").is_some() || line.get("changes").is_some() {
+                    json!({"ok":false,"error":"bad_request"})
+                } else {
+                    json!({"ok":true,"entries":[]})
+                },
+            )
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [line, json!({"op":"search","query":"kayak","person":"p-1"})]
+        );
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (#10404 pre-review P2-1): the lines it adds
+    /// take no place of the room's: with their own two lines, one of them
+    /// bringing a next line, the room's line is still told in the third
+    /// place, as without the switch.
+    #[test]
+    fn follow_lines_take_no_place_of_the_rooms_lines() {
+        let told = |follow: bool| {
+            let (socket, _served) = memory(
+                if follow {
+                    "follow-room-on"
+                } else {
+                    "follow-room-off"
+                },
+                3,
+                |request| {
+                    if request["op"] == "kept" {
+                        return json!({"ok":true,"entries":[]});
+                    }
+                    if request.get("person").is_some() {
+                        let mut first = follow_line(1, 10, "the kayak trip");
+                        first["next"] = follow_line(11, 8, "it rained the whole time");
+                        json!({"ok":true,"entries":[first, follow_line(2, 30, "the kayak is red")]})
+                    } else {
+                        json!({"ok":true,"entries":[follow_line(31, 20, "the kayak club meets on Friday")]})
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_told_follow_for_test(follow);
+            let (_, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "kayak",
+                FOLLOW_NOW,
+                None,
+                &[],
+                Some(&[]),
+            );
+            set_told_follow_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            ids.journal
+        };
+        assert_eq!(told(false), vec![1, 2, 31]);
+        assert_eq!(told(true), vec![1, 11, 2, 31]);
     }
 
     /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told
@@ -41300,6 +41624,7 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let before = hits_journal_line(1, None, 1, HitsPath::Face, None, 0, None);
         assert!(before.contains("hits_path=face"), "{before}");
@@ -41343,11 +41668,13 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let one = Some(HitsCount {
             told: 1,
             bytes: 15,
             cut: 0,
+            linked: 0,
         });
         let slot = |n: &str, told, bytes| {
             (
@@ -41356,6 +41683,7 @@ mod tests {
                     told,
                     bytes,
                     cut: 0,
+                    linked: 0,
                 },
             )
         };
@@ -41396,6 +41724,7 @@ mod tests {
             told: 1,
             bytes: 10,
             cut: 0,
+            linked: 0,
         });
         let line = |day: &mut HitsDay, d: i64, who: &str| {
             let (whose, today) = day.add(d, Some(who), told);
@@ -41459,11 +41788,13 @@ mod tests {
             told: 2,
             bytes: 40,
             cut: 0,
+            linked: 0,
         });
         let count = |told, bytes| HitsCount {
             told,
             bytes,
             cut: 0,
+            linked: 0,
         };
         assert_eq!(day.add(before_day, Some(&a), told).1, count(2, 40));
         assert_eq!(day.add(before_day, None, told).1, count(2, 40));
@@ -41496,6 +41827,7 @@ mod tests {
                 told: 1,
                 bytes: "Màu yêu thích là xanh.".len(),
                 cut: 0,
+                linked: 0,
             }
         );
         // Whose: a slot for the day, never the name or the person id (C4,

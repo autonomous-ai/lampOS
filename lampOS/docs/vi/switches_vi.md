@@ -969,15 +969,22 @@ ngay sau nó; dòng có chung từ nhưng bị giới hạn cắt thì lời đ�
 các dòng kể, cũng được đánh dấu, và được chọn trước mọi dòng kế tiếp; thêm tối đa
 `remember::FOLLOW_MOST` (2) dòng mỗi lượt, mỗi dòng chỉ khi tổng chữ của các dòng kể
 vẫn trong 6 dòng `HIT_CHARS`, nên không dòng nào đang được kể bị đẩy ra. Dòng thêm giữ
-mọi luật của dòng tìm được (cửa sổ ngày, cuộc trò chuyện đang diễn ra, dòng riêng tư
-của chính họ chỉ khi `LAMP_MEMORY_TOLD_OWN_PRIVATE`) và không bao giờ là dòng chứa bí
-mật. Không bao giờ cho lần tìm của căn phòng hay `recall` của câu hỏi tổng quát.
-Replay không gọi model trên lamp-voice eb683ed050 (memory-builder `bench-offline/runs/W0`/`W5`, `X0`/`X5`, `O0`/`O5`, 13/12): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (không mất dòng nào), 235/317 lên 244/317 trên 16 chủ đèn 1208m (mất 1 qua thứ hạng, june-a17.p3: không dòng kể nào bị dòng thêm đẩy ra, chính lần tìm xếp ref thứ 10 thay vì thứ 4 sau khi các lượt trước kể và liên kết thêm dòng), 16/21 lên 17/21 với oswin; trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; số dòng kể mỗi lượt 5,06 lên 6,44, byte 311 lên 377 (tối đa 802, dưới 6 x 160), thời gian tìm p50/p90 20/23 lên 25/31 ms (13 chủ đèn) và 31/43 thành 27/44 ms (16 chủ đèn). Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
+mọi luật của dòng tìm được (cửa sổ ngày, khoảng ngày được hỏi, cuộc trò chuyện đang diễn ra,
+không nói lại một điều đã giữ vừa được kể, dòng riêng tư của chính họ chỉ khi
+`LAMP_MEMORY_TOLD_OWN_PRIVATE`) và không bao giờ là dòng chứa bí mật; dòng thêm không lấy chỗ
+nào của dòng căn phòng (`HitsCount::linked`), và lamp-memory tính `next`, `changed_by` vào
+`max_bytes` của lần tìm, bỏ dòng không vừa, và chỉ trả cho lần tìm của một người được biết. Không bao giờ cho lần tìm của căn phòng hay `recall` của câu hỏi tổng quát.
+Replay không gọi model trên Mac Studio, không phải phần cứng đèn (memory-builder `bench-offline/runs/W0`/`W7`, `X0`/`X7`, `O0`/`O7`, lamp-voice eb683ed050 có và không có switch, 13/12): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (294 lượt; không mất dòng nào), 235/317 lên 244/317 trên 16 chủ đèn 1208m (340 lượt; mất 1 qua thứ hạng, june-a17.p3: không dòng kể nào bị dòng thêm đẩy ra, chính lần tìm xếp ref thứ 10 thay vì thứ 4 sau khi các lượt trước kể và liên kết thêm dòng), 16/21 lên 17/21 với oswin (22 lượt); trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; lần tìm của căn phòng vẫn được hỏi ở số lượt như khi tắt (177/294, 201/340, 13/22); số dòng kể mỗi lượt 5,06 lên 6,44, byte 311 lên 377 (tối đa 802, dưới 6 x 160); thời gian tìm p50/p90 20/23 lên 27/29 ms (294 lượt) và 31/43 thành 27/31 ms (340 lượt); lần tìm của chính họ lâu nhất 28 lên 50 ms và 53 thành 47 ms (tải của Studio thay đổi giữa các lần chạy: một lần chạy trước của cùng switch đo được 53 lên 82 ms trên 340 lượt). Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
 (linus-a09), lời đổi ý của một dòng không nằm trong các dòng có chung từ (wren-a11,
 chưa rõ nguyên nhân), lời đổi ý không có cue. Khi tắt, mọi thứ y như trước. Kiểm thử:
 `remember::tests::a_told_lines_next_line_is_told_after_it_only_with_the_switch`,
 `a_change_of_a_told_line_is_told_before_it_only_with_the_switch`,
 `a_change_of_a_line_the_cap_cut_is_told_after_the_cap_with_the_switch`,
+`follow_lines_stop_at_follow_most_and_at_the_byte_bound`, `a_cut_lines_change_is_told_only_within_the_byte_bound`,
+`a_linked_line_keeps_a_found_lines_rules`, `follow_lines_are_theirs_only_never_the_rooms_or_an_overall_asks`,
+`the_follow_request_needs_the_told_switch_and_no_overall_ask`, `a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it`,
+`follow_lines_take_no_place_of_the_rooms_lines`, `days::tests::a_next_line_and_a_change_are_the_askers_own_active_lines`,
+`days_protocol::tests::linked_lines_count_in_max_bytes_and_never_the_rooms`,
 `days_protocol::tests::a_search_with_follow_says_their_next_line_said_just_after`,
 `a_search_with_changes_says_a_found_lines_later_change`, `search::changes_what_tests`.
 
