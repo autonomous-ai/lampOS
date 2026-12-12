@@ -739,7 +739,7 @@ tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8,
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
 15/16. Chỗ 3.594 byte của ghi chú (3.735 trước khi lời dẫn hỏi tên từng điều cụ
 thể) chứa khoảng 17 dòng 160 ký tự kèm lúc nói, và
-khoảng 8 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
+khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
 1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
 khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
 
@@ -780,7 +780,7 @@ kit-corpus17f out-rowbatch-1332594352 priscilla và out-rowbatch-1522414352
 rafael, hàng ON, 2 trong 2 câu): ghi chú kể 24 và 34 dòng, dùng 2.406 và 3.138
 byte chỗ dành cho các dòng (trong đó 1.408 và 1.727 byte chữ của dòng, tức
 `bytes_told` trong journal), nhưng không dòng nào trong 31 và 28 fact còn hiệu
-lực của họ; 5 trong 6 dòng được hỏi
+lực của họ; các dòng được hỏi
 về nghề, gia đình, ban nhạc (kế toán, con trai học kiến trúc; giáo viên hoá, vợ
 là nữ hộ sinh, chơi bass) chỉ nằm trong fact hoặc trong thread ngoài 12 dòng mới
 nhất, và cả hai câu trả lời bỏ qua điều được hỏi: của priscilla nói "a little
