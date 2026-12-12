@@ -22,8 +22,12 @@ báo cáo, và không đếm gì sau khi người dùng nói không.
 - **Điều được đếm:** một câu trả lời mà giọng huỷ vì một lý do của người
   dùng, chậm nhất 3 giây (`reply_stops::WITHIN_US`) sau khi những mẫu âm
   đầu tiên của câu trả lời được đưa tới loa. Đồng hồ bắt đầu từ câu trả lời,
-  không từ âm thanh chờ hay câu giữ chỗ trước nó; câu trả lời chưa phát ra
-  tiếng thì không được đếm.
+  không từ âm thanh chờ hay câu giữ chỗ trước nó; câu trả lời chưa được đưa
+  tới loa thì không được đếm.
+- **Chỉ câu trả lời của mô hình.** Lời đèn nói từ kho của chính nó (câu nói
+  chính xác của một ứng dụng, tiếng chuông nhắc khi ngoại tuyến, thông báo
+  lỗi, âm thanh được yêu cầu) không đi qua đường loa của câu trả lời, nên
+  việc dừng nó không được đếm.
 
   | khoá | lý do huỷ của giọng |
   |---|---|
@@ -52,6 +56,6 @@ báo cáo, và không đếm gì sau khi người dùng nói không.
   - Một ngày chỉ được gửi khi đã hết, cho đến khi báo cáo mang nó được xác
     nhận, rồi tới ngày tiếp theo.
   - Chờ nhiều nhất một tuần.
-  - Một lời không xoá hết.
+  - Một lời "không" xoá hết các ngày đã đếm.
 - **Không có gì chi tiết hơn:** không có thời gian ngoài ngày, không có
   lượt, không có lời nói, không có số đếm theo từng câu trả lời.

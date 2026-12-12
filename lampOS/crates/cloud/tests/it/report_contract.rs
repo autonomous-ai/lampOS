@@ -363,3 +363,29 @@ fn the_stops_field_is_added_under_schema_one_with_every_reason() {
     let health: Value = serde_json::from_str(&unset.due("dev-42")[0].1).unwrap();
     assert_eq!(health["stops"], json!({}));
 }
+
+/// The Reviewer-lead's P2 on #10310: under the person's no nothing is
+/// counted, and a no deletes the days already counted, so a yes after it
+/// never sends one of them.
+#[test]
+fn a_no_counts_no_stops_and_deletes_the_days_counted() {
+    use lamp_msgs::StopReason;
+    let day = 1_792_382_400;
+    // Counted, then a no, then a yes: the day before the no is gone.
+    let mut reports = Reports::open(places("stops-no"));
+    reports.reply_stopped(day, 0, true, StopReason::Touch);
+    reports.set(false, day + 60).unwrap();
+    // A stop under the no is not counted.
+    reports.reply_stopped(day + 120, 0, true, StopReason::Button);
+    reports.set(true, day + 180).unwrap();
+    reports
+        .health(day + 86_400, None, &Seen::default())
+        .unwrap();
+    let health: Value = reports
+        .due("dev-42")
+        .iter()
+        .map(|(_, body)| serde_json::from_str::<Value>(body).unwrap())
+        .find(|body| body.get("stops").is_some())
+        .expect("a health report");
+    assert_eq!(health["stops"], json!({}));
+}

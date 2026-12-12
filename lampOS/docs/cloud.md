@@ -2442,9 +2442,13 @@ after the person's no.
 
 - **What counts:** a reply the voice cancels, for one of the person's
   reasons, at most 3 s (`reply_stops::WITHIN_US`) after its answer's first
-  samples went to the speaker. The clock starts at the answer, not at a
-  wait sound or a look's holding line before it; a reply whose answer
-  never sounded isn't counted.
+  samples were handed to the speaker. The clock starts at the answer, not
+  at a wait sound or a look's holding line before it; a reply whose answer
+  was never handed isn't counted.
+- **Only the model's answers.** Speech the lamp makes from its own store
+  (an app's exact line, an offline reminder's ring, a failure notice,
+  requested audio) doesn't go through the answer's speaker path, so a stop
+  of it isn't counted.
 
   | key | the voice's cancel reason |
   |---|---|

@@ -23149,6 +23149,35 @@ mod tests {
         assert_eq!(reply.first_sound_us, first, "set once");
     }
 
+    /// The Reviewer-lead's P2 on #10310: a cancelled reply reaches the stop
+    /// counts through `record_cancelled_reply`, only when it is the
+    /// person's stop within 3 s of the answer's first sound.
+    #[test]
+    fn a_cancelled_reply_is_told_to_the_stop_counts_only_when_the_persons_and_soon() {
+        use crate::receipt_history::{CAPTURE_GAP, HAND_STOP, HEAD_STOP};
+        use lamp_msgs::StopReason;
+        let _ = crate::reply_stops::told_here();
+        let cut = |reason: &str, first: Option<u64>, at: u64| {
+            let (_owner, mut reply, _permit) = active_reply();
+            reply.first_sound_us = first;
+            let mut trace = SessionState::default();
+            let _ = record_cancelled_reply(reply, &mut trace, reason, at);
+            crate::reply_stops::told_here()
+        };
+        assert_eq!(
+            cut(HEAD_STOP, Some(1_000), 1_000 + 2_000_000),
+            vec![StopReason::Touch]
+        );
+        assert_eq!(
+            cut(HAND_STOP, Some(1_000), 1_000 + 3_000_000),
+            vec![StopReason::Button]
+        );
+        assert!(cut(HAND_STOP, Some(1_000), 1_000 + 3_000_001).is_empty());
+        assert!(cut(HAND_STOP, None, 1_000).is_empty(), "no answer sounded");
+        assert!(cut(CAPTURE_GAP, Some(1_000), 2_000).is_empty());
+        assert!(cut("user_interrupted", Some(1_000), 2_000).is_empty());
+    }
+
     /// A reminder's reply with `handed` samples handed to the speaker and
     /// `left` still queued, its answer ended, cut by a line: the
     /// settlement its receipt sends.

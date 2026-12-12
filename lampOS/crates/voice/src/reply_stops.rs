@@ -16,6 +16,19 @@ pub const WITHIN_US: u64 = 3_000_000;
 
 static OUT: OnceLock<Mutex<Option<lamp_bus::Publisher>>> = OnceLock::new();
 
+#[cfg(test)]
+thread_local! {
+    /// What [`told`] told on this test's thread, so the coordinator's call
+    /// can be checked without a bus.
+    static TOLD: std::cell::RefCell<Vec<StopReason>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What [`told`] told on this thread since the last call (tests only).
+#[cfg(test)]
+pub(crate) fn told_here() -> Vec<StopReason> {
+    TOLD.with(|told| std::mem::take(&mut *told.borrow_mut()))
+}
+
 /// The publisher, on the lamp's bus, declared once; none when there is no
 /// bus or the topic can't be declared.
 fn out() -> &'static Mutex<Option<lamp_bus::Publisher>> {
@@ -76,6 +89,8 @@ pub fn told(cancelled: &str, first_sound_us: Option<u64>, cancelled_at_us: u64) 
     let Some(reason) = stopped(cancelled, first_sound_us, cancelled_at_us) else {
         return;
     };
+    #[cfg(test)]
+    TOLD.with(|told| told.borrow_mut().push(reason));
     if let Ok(mut out) = out().lock() {
         publish(out.as_mut(), reason);
     }

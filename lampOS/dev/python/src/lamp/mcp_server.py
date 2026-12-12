@@ -88,6 +88,7 @@ name/near name/rising output/caps peek/monitor privacy/observation privacy/state
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
 voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress voice/remarked
+voice/reply_stopped
 voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn_record voice/turn_time
 """.split())
 PRIVATE_TOPICS = frozenset("""
