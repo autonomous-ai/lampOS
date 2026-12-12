@@ -16058,6 +16058,20 @@ impl Heeding {
                     crate::app_tools::ENVIRONMENT
                 );
             }
+            // A line the one rule holds gets no reply of any kind: not the
+            // coordinator's ask-again either, which attention's unclear hold
+            // would ask for though the simple call set that hold aside
+            // (#9697, GOAL-RUN 1's request 483: a meeting line heard in
+            // another script, held, then "Sorry?" said into the meeting,
+            // and the window it opened carried twelve more). A line let out
+            // keeps its record, as before.
+            if matches!(own, crate::attention::Verdict::Hold(_))
+                && let Some(why) = attention.forget_unclear(request)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: held by the one rule, so not asked again though heard as unclear ({why}) (LAMP_SIMPLE_CALL)"
+                );
+            }
             verdict = Some(own);
         }
         let alone = alone && !simple;
