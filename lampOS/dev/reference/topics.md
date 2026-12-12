@@ -426,7 +426,7 @@ Example values (made up from the type, not from a lamp):
 
 Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and an enabled routine
+- **Published by:** `lamp-skills`, with an enabled routine
 - **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`
 
 Fields of `ExpressionRestRequest` (`crates/msgs/src/expression.rs`):
@@ -518,7 +518,7 @@ Example values (made up from the type, not from a lamp):
 
 lamp-skills' live claim on the night's sleep (#940): the skill's name (`night-sleep`) and `on`; Expression treats one older than 180 s as none and sleeps by its own schedule, the fallback for one release
 
-- **Published by:** `lamp-skills`, with `LAMP_SKILL_ROUTINES=on` and the `night-sleep` folder, every 60 s
+- **Published by:** `lamp-skills`, with the `night-sleep` folder, every 60 s
 - **Listened to by:** Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940)
 
 Fields of `ExpressionSleepClaim` (`crates/msgs/src/expression.rs`):
@@ -807,7 +807,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
-The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
+The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`LAMP_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/lampos-eyes-image/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
