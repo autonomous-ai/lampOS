@@ -35,6 +35,8 @@ use serde_json::{Value, json};
 /// else's (every person's on a lamp with no owner).
 pub const OWNER_BYTES: usize = 4_096;
 pub const OTHER_BYTES: usize = 1_024;
+/// `about_me`'s lines at most (#9774).
+pub const ABOUT_ME_LINES: usize = 6;
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -261,6 +263,27 @@ impl Days {
                 json!({"text":text,"night":night,
                     "cites":serde_json::from_str::<Value>(&cites).unwrap_or(json!([]))})
             }))
+    }
+
+    /// `about_me` (#9774, the voice's `LAMP_MEMORY_ABOUT_ME_TOLD`): a known
+    /// person's own current summary ([`Self::summary`]'s, or null) and up to
+    /// [`ABOUT_ME_LINES`] of their own kept things, preferences and profile
+    /// lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
+    /// answer.
+    /// Only their own scope: the room, a rules scope and an unknown speaker
+    /// are `bad_person`. An app's fact is not theirs (as `kept`).
+    pub fn about_me(&mut self, person: &Person) -> Result<Value> {
+        let summary = self.summary(person)?;
+        let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
+        let lines = statement
+            .query_map(params![person.as_str(), ABOUT_ME_LINES as i64], |r| {
+                Ok(
+                    json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+                    "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
+                )
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({"ok":true,"summary":summary,"entries":lines}))
     }
 }
 
@@ -879,6 +902,7 @@ mod tests {
                 json!({"op":"summary_prepare","owner":true}),
                 json!({"op":"summary_apply","job":"s1","proposal":{}}),
                 json!({"op":"summary"}),
+                json!({"op":"about_me"}),
             ] {
                 if !person.is_null() {
                     request["person"] = person.clone();
@@ -1051,5 +1075,95 @@ mod tests {
             )
             .to_string();
         assert!(on.contains("\"kind\":\"feeling\""), "{on}");
+    }
+
+    #[test]
+    fn about_me_gives_the_persons_own_summary_and_newest_lines_only() {
+        let mut s = Scratch::new("about-me");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        for n in 0..8 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        s.ask(
+            json!({"op":"remember","person":LAN,"at_unix_ms":NOW+9,"text":"Lan likes green tea."}),
+            NOW + 40,
+        );
+        s.ask(
+            json!({"op":"remember","at_unix_ms":NOW+9,"text":"The room's spare key is in the drawer."}),
+            NOW + 40,
+        );
+        let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+        assert_eq!(got["summary"]["text"], GOOD, "{got}");
+        let texts: Vec<&str> = got["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["text"].as_str().unwrap())
+            .collect();
+        // Newest first, at most six, none of Lan's or the room's.
+        assert_eq!(texts.len(), ABOUT_ME_LINES, "{got}");
+        assert_eq!(texts[0], "Mai kept thing 7.");
+        assert_eq!(texts[5], "Mai kept thing 2.");
+        assert!(!got.to_string().contains("Lan likes") && !got.to_string().contains("spare key"));
+        // Lan has no summary; the room is refused (`nightly::known`, through
+        // `summary`; a rules scope and an unknown speaker are refused beside
+        // `summary`'s in `a_summary_is_each_persons_own_never_the_rooms_nor_searched_or_in_the_note`).
+        let lan = s.ask(json!({"op":"about_me","person":LAN}), NOW + 50);
+        assert_eq!(lan["summary"], Value::Null, "{lan}");
+        assert_eq!(lan["entries"][0]["text"], "Lan likes green tea.");
+        let room = s.ask(json!({"op":"about_me"}), NOW + 50);
+        assert_eq!(room["ok"], false, "{room}");
+    }
+
+    /// #9916 pre-review: `about_me`'s lines are kept things and preference
+    /// and profile observations, each with its kind; never another
+    /// category, an inactive line or an app's fact.
+    #[test]
+    fn about_me_gives_only_kept_preference_and_profile_lines_with_their_kind() {
+        let mut s = Scratch::new("about-me-kinds");
+        for n in 0..6 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai line {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        let set = |s: &mut Scratch, n: u64, sql: &str| {
+            let text = format!("Mai line {n}.");
+            s.1.db
+                .execute(&format!("UPDATE entries SET {sql} WHERE text=?1"), [&text])
+                .unwrap();
+        };
+        set(&mut s, 5, "kind='observation',category='preference'");
+        set(&mut s, 4, "kind='observation',category='profile'");
+        set(&mut s, 3, "kind='observation',category='feeling'");
+        set(&mut s, 2, "active=0");
+        s.1.db
+            .execute(
+                "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai line 1.'",
+                [],
+            )
+            .unwrap();
+        let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
+        let lines: Vec<(&str, &str)> = got["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e["text"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("Mai line 5.", "observation"),
+                ("Mai line 4.", "observation"),
+                ("Mai line 0.", "kept")
+            ],
+            "{got}"
+        );
     }
 }

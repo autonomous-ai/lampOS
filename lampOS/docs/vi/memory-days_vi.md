@@ -1649,7 +1649,8 @@ giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../mem
 Với `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): khi
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
-300 ms (`DONT_KNOW_RECALL_WITHIN`, tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
+300 ms (`DONT_KNOW_RECALL_WITHIN`; `LAMP_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
+1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -3103,6 +3104,14 @@ voice).
   đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
   từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
+- **`about_me`** `{"person"}` (#9774, `LAMP_MEMORY_ABOUT_ME_TOLD` của voice
+  đọc nó): `{"ok":true,"summary":{…}|null,"entries":[{"id","at_unix_ms",
+  "kind","text"}]}`: câu trả lời của `summary` và tối đa 6
+  (`summaries::ABOUT_ME_LINES`) điều đã giữ còn hiệu lực và quan sát loại
+  `preference` hay `profile` của chính người đó, mới nhất trước, không có sự
+  thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
+  là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi
   quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
   vì một lệnh quên (quên một mục hay thứ bên dưới nó, một mục nhường chỗ) sẽ
