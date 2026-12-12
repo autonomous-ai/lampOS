@@ -15,7 +15,10 @@ byv = collections.defaultdict(collections.Counter)
 held_by = collections.defaultdict(collections.Counter)
 for f in sorted(glob.glob(os.path.join(B, "*-ab-*.json"))):
     if f.endswith(".plays.json"): continue
-    r = json.load(open(f)); arm = "B" if "-ab-B" in f else "A"; off = r.get("clock_offset_s", 0)
+    r = json.load(open(f)); arm = "B" if "-ab-B" in f else "A"
+    if "plays" not in r and os.path.exists(f[:-5] + ".plays.json"):  # a block stopped before its result: its checkpoint
+        r = {**json.load(open(f[:-5] + ".plays.json")), "lines": r.get("lines", [])}
+    off = r.get("clock_offset_s", 0)
     wakes = []
     j = f[:-5] + ".journal"
     for line in open(j) if os.path.exists(j) else []:
@@ -37,7 +40,7 @@ for f in sorted(glob.glob(os.path.join(B, "*-ab-*.json"))):
             held_by[arm][q.get("held_by") or "untagged"] += 1
         else:
             kind = "heard, other"
-        voice = p.get("voice") or VOICES[(p["i"] + 3) % len(VOICES)]
+        voice = q.get("voice") or p.get("voice") or VOICES[(p["i"] + 3) % len(VOICES)]
         tot[arm][kind] += 1
         byv[(arm, voice)][kind] += 1
 KINDS = ["answered", "not heard", "heard, held", "heard, other"]
