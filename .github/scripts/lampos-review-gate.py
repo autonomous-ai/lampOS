@@ -47,9 +47,22 @@ VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
 MARKER = re.compile(r"assignee:(dee/[a-z0-9._-]+)")
 MEMBER = re.compile(r"#(\d{3,6})\s+`([0-9a-f]{7,40})`")
-# The PM's recorded lift of one HOLD, named by its comment id (#9674 c7640975805, point 4).
-PM_LIFT = re.compile(r"\bHOLD\b[^\n]*?\(c(\d{6,})\)[^\n]*?\blifted by the PM\b", re.I)
+# The PM's recorded lift of one HOLD, named by its comment id (#9674 c7640975805, point 4): one exact form,
+# "(c<id>) is lifted by the PM", in a comment that starts "PM," or "PM:" and carries no other role's marker.
+PM_LIFT = re.compile(r"\(c(\d{6,})\)\**\s+is lifted by the PM\b")
+PM_START = re.compile(r"PM[,:]")
+# A sentence with one of these is no lift: negated, to come, asked or conditional (the Reviewer-lead, #10318).
+NOT_A_LIFT = re.compile(r"\b(?:not|never|no longer|once|will|would|should|could|can|may|might|if|unless|until)\b"
+                        r"|n't|\?", re.I)
 PM_MARKER = "dee/lampos-pm"
+# Where a comment has no marker, its writer is its account and the role it signs in its first two lines:
+# several roles post from one account (the Reviewer-lead, #10318 P1-1). Longer names first.
+ROLE = re.compile(r"\b(Reviewer[- ]lead|Reviewer #?\d+|Builder #?\d+|First builder|Second builder|"
+                  r"memory (?:owner|builder)|vision builder|voice builder|laptop (?:team|lead)|hardware lead|"
+                  r"hw-first|First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Hear|Quiet|"
+                  r"Core Loop|Pipeline|Tests|Lead|PM)\b")
+# A bare verdict: the first line is the verdict and its commit alone.
+BARE = re.compile(r"^\s*\**\s*(?:READ-OK|HOLD)\**\s+`?[0-9a-f]{10,40}`?\**\s*$")
 # A role renamed keeps its verdicts: 'Tests' (dee/tests-etc) is Pipeline (dee/pipeline) since 11 Dec.
 RENAMED = {"dee/tests-etc": "dee/pipeline"}
 # Past these a patch is not compared, and a read at another head does not carry (each costs API calls).
@@ -95,20 +108,51 @@ def marker(text):
     return found.group(1) if found else None
 
 
+def writer_of(note, body):
+    """Who wrote a verdict: its marker (a renamed role's under its new name); else its account and the role it
+    signs in its first two lines, or "bare" for a bare verdict; else (account, None), a writer that can't be
+    told apart from others on its account."""
+    tag = marker(body)
+    if tag:
+        return RENAMED.get(tag, tag)
+    lines = [line for line in body.split("\n") if line.strip()][:2]
+    role = ROLE.search("\n".join(lines))
+    if role:
+        name = re.sub(r"\s+", " ", role.group(1).replace("#", "").replace("-", " ")).lower()
+        return (note["user"]["login"], name)
+    if lines and BARE.match(lines[0]):
+        return (note["user"]["login"], "bare")
+    return (note["user"]["login"], None)
+
+
+def pm_lift(body):
+    """The comment id a PM's recorded lift names, or None (the one exact form, never negated, to come or asked)."""
+    if not PM_START.match(body.lstrip()) or marker(body) not in (None, PM_MARKER):
+        return None
+    for found in PM_LIFT.finditer(body):
+        start = max(body.rfind(end, 0, found.start()) for end in (". ", "\n", "! ", "? ")) + 1
+        stops = [i for i in (body.find(end, found.end()) for end in (". ", "\n", "?")) if i >= 0]
+        sentence = body[start:min(stops) + 1 if stops else len(body)]
+        if not NOT_A_LIFT.search(sentence):
+            return int(found.group(1))
+    return None
+
+
 def verdicts(pr, notes):
-    """Each verdict as (time, kind, sha or '', counts, writer, comment id): counts is False for a READ-OK that is
-    the author's; writer is the comment's marker, or its account where it has none. The PM's recorded lifts come
-    as (time, "LIFT", '', True, writer, the lifted HOLD's comment id)."""
+    """Each verdict as (time, kind, sha or '', counts, writer, comment id, first): counts is False for a READ-OK
+    that is the author's; writer as writer_of(); first is whether the verdict is the comment's first line, as
+    only such a READ-OK lifts a HOLD. The PM's recorded lifts come as (time, "LIFT", '', True, writer, the lifted
+    HOLD's comment id, True)."""
     author, own = pr["user"]["login"], marker(pr.get("body"))
     found = []
     for note in notes:
         if note.get("author_association") not in TEAM:
             continue
         body = note.get("body") or ""
-        writer = RENAMED.get(marker(body), marker(body)) or note["user"]["login"]
-        lifted = PM_LIFT.search(body)
-        if lifted and (marker(body) == PM_MARKER or body.lstrip().startswith("PM")):
-            found.append((note["created_at"], "LIFT", "", True, writer, int(lifted.group(1))))
+        writer = writer_of(note, body)
+        lifted = pm_lift(body)
+        if lifted is not None:
+            found.append((note["created_at"], "LIFT", "", True, writer, lifted, True))
             continue
         hit = VERDICT.search(body)
         if hit:
@@ -120,17 +164,26 @@ def verdicts(pr, notes):
         # Another account is another reader. On the shared account, a comment carrying the pull
         # request's own marker is its author's; one with another marker, or none, is counted as a reader.
         authors = note["user"]["login"] == author and own is not None and marker(body) == own
-        found.append((note["created_at"], kind, sha, not authors, writer, note.get("id")))
+        first_line = next((line for line in body.split("\n") if line.strip()), "")
+        first = bool(VERDICT.match(first_line)) or (kind == "HOLD" and bool(BARE_HOLD.match(first_line)))
+        found.append((note["created_at"], kind, sha, not authors, writer, note.get("id"), first))
     return sorted(found, key=lambda v: (v[0], v[1], v[2]))
 
 
 def standing_holds(found):
     """The HOLDs not lifted (#9674 c7640975805, point 4). A writer's newest verdict is where they stand: their
     later READ-OK, at any commit, lifts their HOLD, and their later HOLD (a HOLD said again at a new head)
-    takes its place. The PM's recorded lift lifts the one HOLD it names by its comment."""
+    takes its place; either must be its comment's first line, not a line quoted further down. A writer that
+    can't be told apart on its account (no marker, no role signed, not bare) is lifted only by the PM. The PM's
+    recorded lift lifts the one HOLD it names by its comment."""
     lifts = {v[5] for v in found if v[1] == "LIFT"}
+
+    def known(writer):
+        return not (isinstance(writer, tuple) and writer[1] is None)
+
     return [hold for hold in found if hold[1] == "HOLD" and hold[5] not in lifts
-            and not any(v[1] in ("READ-OK", "HOLD") and v[4] == hold[4] and v[0] > hold[0] for v in found)]
+            and not (known(hold[4]) and any(v[1] in ("READ-OK", "HOLD") and v[6] and v[4] == hold[4]
+                                            and v[0] > hold[0] for v in found))]
 
 
 def patch_of(sha, cache):
