@@ -8354,7 +8354,20 @@ fn conversation_with_gate_inner(
     // never 7 Over in a row (lamp-52e6, 20-21 Nov). And an answer going on
     // after a pause has begun again for the onset, as after a resume: its
     // own voice after a pause made a yield on 7 plain Over. Off unless set.
-    let stale_onset = duplex && crate::turn_taking::cut_in_stale_onset();
+    // Never on the ReSpeaker's board (#9865): there it stopped the lamp inside
+    // its own answers.
+    let profile = crate::turn_taking::hardware_profile();
+    let stale_onset = duplex
+        && crate::turn_taking::stale_onset_counts(
+            crate::turn_taking::cut_in_stale_onset(),
+            profile,
+        );
+    if duplex && crate::turn_taking::cut_in_stale_onset() && !stale_onset {
+        eprintln!(
+            "lamp-voice: stale onsets don't count on this board ({}): the lamp heard its own voice as a person starting and stopped inside its answers (#9865)",
+            crate::turn_taking::RESPEAKER_PROFILE
+        );
+    }
     if stale_onset {
         eprintln!(
             "lamp-voice: stale onsets: a block heard unknown past an answer's first {} blocks counts toward the {} that make the lamp stop for a person; {} for {} blocks after a pause in the answer",
