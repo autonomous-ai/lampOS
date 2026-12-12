@@ -591,17 +591,22 @@ impl Ruler {
                 };
                 whole.and_then(|whole| {
                     let read = first.map_or(Read::None, |(_, _, read)| read);
-                    let theirs = unread_keeps(
-                        decide_more(
-                            whole,
-                            line.as_ref(),
-                            read.opening(),
-                            &self.kept.bars,
-                            more.another(),
-                        ),
+                    // A read the start's own hearing never got keeps that
+                    // hearing (`unread_keeps`), by its own score: with no
+                    // step in the start's window there is no read to miss.
+                    let theirs = decide_more(
                         whole,
-                        &read,
+                        line.as_ref(),
+                        read.opening(),
+                        &self.kept.bars,
+                        more.another(),
                     );
+                    let theirs = match first {
+                        Some((score, _, read)) => {
+                            unread_keeps(theirs, score, &read, line.as_ref(), &self.kept.bars)
+                        }
+                        None => theirs,
+                    };
                     if more.rules() {
                         Some((whole, theirs, read))
                     } else {

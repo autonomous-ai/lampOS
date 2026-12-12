@@ -712,23 +712,34 @@ pub fn decided_by_the_line(
 pub const UNREAD_KEEPS_FROM: f32 = 0.9;
 
 /// `ruling` as it stands, but a hearing at `score` from [`UNREAD_KEEPS_FROM`]
-/// that no path took ([`Refused::NoPath`]) and whose second read came back
-/// late or failed is a call by [`Path::Unread`]: a read that never came is
-/// no evidence against the hearing, so a call lamp-name takes on its own
-/// is never lost to the read's service. A read that came back and said
-/// something else still refuses, and so does "OK Lamp" (Reviewer 3's P2 on
-/// #10175, taken by the PM).
+/// that no path took ([`Refused::NoPath`]) and whose second read never
+/// came is a call by [`Path::Unread`]: late or failed, or wanted
+/// ([`reads_the_segment`]) and never sent (its segment's sound not whole
+/// when the line was ruled, or too short to read). A read that never came
+/// is no evidence against the hearing, so a call lamp-name takes on its
+/// own is never lost to the read's machinery. A read that came back and
+/// said something else still refuses, and so does "OK Lamp" (Reviewer 3's
+/// two P2s on #10175, the first taken by the PM), and so does a line whose
+/// own words open with a greeting and another name (`line`): that is a
+/// call to someone else, heard, not a read missing (the neighbour's "Hey
+/// Sam", which `line_high` never takes either).
 pub fn unread_keeps(
     ruling: Result<Path, Refused>,
     score: f32,
     read: &Read,
+    line: Option<&Opening>,
+    bars: &Bars,
 ) -> Result<Path, Refused> {
+    if line.is_some_and(|line| line.class == Class::GreetingAnotherName) {
+        return ruling;
+    }
+    let never_came = match read {
+        Read::Late | Read::Failed => true,
+        Read::None => reads_the_segment(score, bars),
+        Read::Back(_) => false,
+    };
     match ruling {
-        Err(Refused::NoPath)
-            if matches!(read, Read::Late | Read::Failed) && score >= UNREAD_KEEPS_FROM =>
-        {
-            Ok(Path::Unread)
-        }
+        Err(Refused::NoPath) if never_came && score >= UNREAD_KEEPS_FROM => Ok(Path::Unread),
         ruling => ruling,
     }
 }
@@ -1252,7 +1263,13 @@ impl Ruled {
         let read = self.read_of(self.steps.segment(from, to));
         Some((
             score,
-            unread_keeps(decide(score, line, read.opening(), bars), score, &read),
+            unread_keeps(
+                decide(score, line, read.opening(), bars),
+                score,
+                &read,
+                line,
+                bars,
+            ),
             read,
         ))
     }
@@ -1464,7 +1481,7 @@ impl Ruled {
             // Its read late or failed, from lamp-name's own bar: kept, but
             // only if no hearing of the line calls on what came back.
             if unread.is_none()
-                && let Ok(path) = unread_keeps(late.ruling, score, &late.read)
+                && let Ok(path) = unread_keeps(late.ruling, score, &late.read, None, bars)
             {
                 unread = Some(Late {
                     ruling: Ok(path),
@@ -2388,6 +2405,62 @@ mod tests {
         );
         // Another line, with no step in its window: no hearing to rule on.
         assert_eq!(ruled.rule(20_000_000, Some(&line), &B), None);
+    }
+
+    /// Reviewer 3's second P2 on #10175: a read the rule wanted and never
+    /// sent is no evidence either. A segment whose sound is under 0.6 s, or
+    /// not yet whole when the line is ruled, keeps a hearing from 0.9
+    /// ([`Path::Unread`]); under 0.9, no call. With the segment's bar off
+    /// no read is wanted, and nothing is kept.
+    #[test]
+    fn a_read_wanted_and_never_sent_keeps_lamp_names_own_bar() {
+        let now = std::time::Instant::now();
+        let line = opening("What time is it");
+        for (top, ruled) in [(0.95, Ok(Path::Unread)), (0.85, Err(Refused::NoPath))] {
+            // Too short: 0.4 s of the turn's sound holds the segment.
+            let mut ruled_now = Ruled::default();
+            heard(&mut ruled_now, 10_500_000, &[0.6, top]);
+            ruled_now.sound(4, &vec![1; 16_000 * 4 / 10], 11_000_000);
+            assert!(ruled_now.due(&B, now).is_empty(), "{top}");
+            assert_eq!(
+                ruled_now.rule(10_000_000, Some(&line), &B),
+                Some((top, ruled, Read::None)),
+                "short, {top}"
+            );
+            // Not yet whole: the line ruled before its segment's end.
+            let mut ruled_now = Ruled::default();
+            heard(&mut ruled_now, 10_500_000, &[0.6, top]);
+            ruled_now.sound(4, &vec![1; 16_000], 10_700_000);
+            assert!(ruled_now.due(&B, now).is_empty(), "{top}");
+            assert_eq!(
+                ruled_now.rule(10_000_000, Some(&line), &B),
+                Some((top, ruled, Read::None)),
+                "not whole, {top}"
+            );
+        }
+        // A line of another name after a greeting: a call to someone else.
+        let another = opening("Hey Sam, what time is it?");
+        assert_eq!(
+            unread_keeps(Err(Refused::NoPath), 0.998, &Read::Late, Some(&another), &B),
+            Err(Refused::NoPath)
+        );
+        // No read wanted: the segment's bar off.
+        let off = Bars { segment: None, ..B };
+        assert_eq!(
+            unread_keeps(Err(Refused::NoPath), 0.95, &Read::None, None, &off),
+            Err(Refused::NoPath)
+        );
+        // A read that came back and said something else: no keep.
+        assert_eq!(
+            unread_keeps(
+                Err(Refused::NoPath),
+                0.95,
+                &Read::Back(opening("What time")),
+                None,
+                &B
+            ),
+            Err(Refused::NoPath)
+        );
     }
 
     /// Late hearings (#10175, Reviewer 3's P2): one that calls on what its

@@ -116,11 +116,14 @@ chính câu; rồi mới đến lần đọc lại, nơi "OK Lamp" cũng không 
 vậy "OK Lamp" của lần đọc lại không bác bỏ một lần nghe chắc chắn hay một câu
 mà chữ của chính nó mở đầu bằng lời gọi. Một
 lần nghe ở ngưỡng của lamp-name (0.9 đến dưới 0.999) mà không thỏa điều nào
-thì không còn là lời gọi, trừ khi lần đọc thứ hai của nó trễ hoặc lỗi: một lần
-đọc không về không phải là bằng chứng chống lại lần nghe, nên từ ngưỡng 0.9 của
-chính lamp-name (`name_rule::UNREAD_KEEPS_FROM`) lần nghe đó vẫn là lời gọi
-(đường `unread`); chỉ một lần đọc đã về và nói điều khác, hoặc "OK Lamp", mới
-bác bỏ nó (P2 của Reviewer 3 trên #10175). Trong các lần nghe muộn của một
+thì không còn là lời gọi, trừ khi lần đọc thứ hai của nó không về: trễ, lỗi,
+hoặc cần mà không được gửi (âm của đoạn chưa đủ khi dòng được quyết, hoặc quá
+ngắn để đọc). Một lần đọc không về không phải là bằng chứng chống lại lần nghe,
+nên từ ngưỡng 0.9 của chính lamp-name (`name_rule::UNREAD_KEEPS_FROM`) lần nghe
+đó vẫn là lời gọi (đường `unread`); chỉ một lần đọc đã về và nói điều khác,
+"OK Lamp", hoặc một dòng mà chữ của chính nó mở đầu bằng lời chào và một tên
+khác (một lời gọi người khác, mà `line_high` cũng không bao giờ nhận) mới bác bỏ
+nó (hai P2 của Reviewer 3 trên #10175). Trong các lần nghe muộn của một
 dòng, lần gọi theo những gì lần đọc nói được ưu tiên trước lần được giữ vì
 không đọc được. Chỉ câu do lần đọc lại quyết định mới chờ nó, tối đa
 3.0 s; trễ hoặc lỗi thì không tính và được đếm trong nhật ký. Một dòng mà cửa
