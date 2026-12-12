@@ -202,6 +202,9 @@ class Deadman(unittest.TestCase):
         self.assertEqual(calls.count('restart lamp-voice'), 1)
 
     def test_pending_timer_receipt_keeps_stage_and_watchdog(self):
+        owner = self.sd / 'receipts'
+        owner.mkdir(mode=0o700)
+        (owner / 'generation').write_text('b' * 32 + '\n')
         root = self.w / 'run/lampos-eval/timer-receipts'
         (root / ('a' * 32 + '.json')).write_text(
             '{"schema":1,"key":"' + 'a' * 32 + '","state":"pending"}')
@@ -213,6 +216,7 @@ class Deadman(unittest.TestCase):
         self.assertTrue(self.sd.exists())
         self.assertFalse((self.w / 'timer-stopped').exists())
         self.assertFalse((self.sd / 'units-restore-needed').exists())
+        self.assertTrue((owner / 'closed').exists())
         p, _ = self.run_script('watch')
         self.assertNotEqual(p.returncode, 0)
         self.assertTrue(self.sd.exists())

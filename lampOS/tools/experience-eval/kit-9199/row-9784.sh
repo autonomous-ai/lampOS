@@ -316,6 +316,8 @@ if [ ! -e $SD ]; then
   done
   echo UNSTAGED; exit 0
 fi
+# Close this generation while holding the shared lock, before any recovery work.
+[ ! -d $SD/receipts ] || : >$SD/receipts/closed
 U=\$(cat $SD/updater-was)
 case \$U in active|inactive) ;; *) echo 'PUTBACK-INCOMPLETE: updater state unknown'; exit 1;; esac
 [ -s $SD/expected ] && [ -s $SD/read.sh ] || { echo 'PUTBACK-INCOMPLETE: stage readback metadata missing'; exit 1; }
@@ -415,6 +417,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   cat "$HERE/lamp/call.sh"
   echo "receipt begin"
   echo "install -d -m 0755 $SD $SD/dropins; printf '%s\n' $(printf %q "$(back_sh)") >$SD/back.sh; chmod 0700 $SD/back.sh; sh -n $SD/back.sh"
+  echo 'receipt stage "$RECEIPT_PY"'
   # lamp-update as found, before anything touches it: the put-back restarts it only if it was running (#10173).
   echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'STAGE-STOP updater is not active/inactive'; exit 3;; esac; echo \$u >$SD/updater-was"
   echo "printf '%s\\n' $(printf %q "$AB0") >$SD/expected; printf '%s\\n' $(printf %q "$(read_sh)") >$SD/read.sh"
@@ -460,12 +463,15 @@ ab_arm() { local x; x=$(arm_sh "$1" | q 'sudo -n bash -s' 2>&1)
   [[ $x == *ARM-OK* ]] || { RES="STOPPED: arm $1 not set on the lamp ($(tr '\n' ' ' <<<"$x" | cut -c1-160))"; return 1; }
   ab_wait "$1" || { RES="STOPPED: arm $1 is not running as its arm: $AB_MISS"; return 1; }; }
 ab_stage() { local l u x
+  export EVAL_RECEIPT_REQUIRED=1 EVAL_RECEIPT_GENERATION=
   STAGED=1   # from here the put-back runs whatever happens
   for l in "${AB_B[@]}"; do set -- $l; [[ $2 == - ]] && continue; u=$1
     q "cat >/tmp/ee9784-$u" <"$ART/$u" || { RES="VOID: staging: $u not uploaded"; return 1; }; done
   x=$(stage_sh | q 'sudo -n bash -s' 2>&1); log "staging: $(tr '\n' ';' <<<"$x")"
   [[ $x == *STAGED-OK* ]] || { RES="VOID: staging not confirmed ($(grep -o 'STAGE-STOP.*' <<<"$x" | head -n 1 || echo "${x:0:120}"))"; return 1; }
-  [[ $x == *"dead-man: active"* ]] || { RES="VOID: staging: the dead-man not reported armed"; return 1; }; }
+  [[ $x == *"dead-man: active"* ]] || { RES="VOID: staging: the dead-man not reported armed"; return 1; }
+  EVAL_RECEIPT_GENERATION=$(sed -n 's/^RECEIPT-GENERATION \([0-9a-f]\{32\}\)$/\1/p' <<<"$x")
+  [[ $EVAL_RECEIPT_GENERATION =~ ^[0-9a-f]{32}$ ]] || { RES="VOID: staging: timer generation unread"; return 1; }; }
 # put-back of AB (finish, before restore.sh): back.sh inline (works even when the stage stopped half-way), the
 # dead-man stopped, every unit back on its found binary and values. AB_PB: "; <miss>" for each miss.
 ab_back() { local x; AB_PB=

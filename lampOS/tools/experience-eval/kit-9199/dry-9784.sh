@@ -145,6 +145,10 @@ world abstage lamp-0001; abart abstage; touch "$W/stage-fail"; kab lamp-0001; O=
 check ab-staging-fail-void 'has "RESULT: VOID: staging not confirmed (STAGE-STOP lamp-update has no --apply on (DRY))"' 'has "put-back OK (AB drop-ins"' \
   '[[ -s $W/back-body.txt ]]' '[[ ! -d $O/blocks ]]' 'logs lock.log "release seventh row-9784"' '[[ -z $(sed -n 1p "$T") ]]'
 
+world abgen lamp-0001; abart abgen; touch "$W/no-timer-generation"; kab lamp-0001; O=$(outd)
+check ab-missing-timer-generation-void 'has "RESULT: VOID: staging: timer generation unread"' 'has "put-back OK (AB drop-ins"' \
+  '[[ ! -d $O/blocks ]]' '[[ -s $W/back-body.txt ]]'
+
 world abmis lamp-0001; abart abmis; touch "$W/b-exe-mismatch"; kab lamp-0001; O=$(outd)
 check ab-b-exe-mismatch-stopped 'has "RESULT: STOPPED: arm B is not running as its arm: readback .lamp-body active dddd"' \
   '[[ $(ls "$O"/blocks/*-ab-A1-*.json 2>/dev/null | grep -vc plays) == 1 && -z $(ls "$O"/blocks/*-ab-B1-* 2>/dev/null) ]]' \

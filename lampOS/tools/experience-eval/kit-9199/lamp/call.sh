@@ -1,7 +1,7 @@
 # Prepended to every lamp/*.sh the kit sends to a lamp (and to run.py's actions), never run alone (#9784). Defines
 # call NAME ARGS_JSON CALLER_JSON: one call on lamp-actions' socket (/run/lampos-actions/call.sock, {"op":"call",
 # "name","args","caller"}: crates/actions/src/server.rs), its one answer line printed. Sent inline, so nothing is
-# written on the lamp (the first builder's /var/tmp/actions-call-1128.py lived only on lamp-dbda).
+# written for ordinary calls. AB staging also saves the receipt worker under its own stage.
 CALL_PY='import json, socket, sys
 s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect("/run/lampos-actions/call.sock")
 s.sendall((json.dumps({"op": "call", "name": sys.argv[1], "args": json.loads(sys.argv[2]),
@@ -18,12 +18,14 @@ call() { sudo -n -u lampos python3 -c "$CALL_PY" "$@" 2>&1; }
 # Numeric receipts for the kit's own timers; create returns the Actions reply.
 # Receipt files and failure diagnostics contain no reminder text.
 RECEIPT_PY=$(cat <<'EVAL_RECEIPTS_PY'
+import base64
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import socket
+import subprocess
 import sys
 import time
 import uuid
@@ -31,6 +33,8 @@ import uuid
 ROOT = Path('/run/lampos-eval/timer-receipts')
 ACTIONS = '/run/lampos-actions/call.sock'
 SCHEDULE = '/run/lampos-schedule/call.sock'
+STAGE = Path('/var/lib/ee9784-ab/receipts')
+PUTBACK_LOCK = Path('/run/ee9784-ab-putback.lock')
 LIMIT = 64
 RUN_DEADLINE = None
 
@@ -131,15 +135,18 @@ def begin():
             stream.flush()
             os.fsync(stream.fileno())
 
-def create(args):
+def create(args, key=None):
     if (not isinstance(args, dict) or set(args) != {'text', 'seconds'} or
             not isinstance(args['text'], str) or not positive(args['seconds'])):
         raise Incomplete()
     old = records()
     if len(old) >= LIMIT or any(r['state'] == 'pending' for r in old):
         raise Incomplete()
+    key = key or uuid.uuid4().hex
+    if not token(key) or any(r['key'] == key for r in old):
+        raise Incomplete()
     store_id, _ = identity(rpc(SCHEDULE, {'op': 'status'}))
-    r = {'schema': 1, 'key': uuid.uuid4().hex, 'state': 'pending'}
+    r = {'schema': 1, 'key': key, 'state': 'pending'}
     save(r)  # Durable intent before the mutation, including a lost reply.
     reply = rpc(ACTIONS, {'op': 'call', 'name': 'set_timer', 'args': args,
                           'caller': {'everyone': True}})
@@ -195,6 +202,87 @@ def cleanup():
     if any(r['state'] != 'done' for r in records()):
         raise Incomplete()
 
+def token(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{32}', value) is not None
+
+def stage_generation():
+    st = STAGE.lstat()
+    if STAGE.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        raise Incomplete()
+    value = (STAGE / 'generation').read_text().strip()
+    if not token(value) or (STAGE / 'closed').exists():
+        raise Incomplete()
+    return value
+
+def install_owner(source):
+    # Called only by staging while it holds the put-back lock; no timer mutation.
+    STAGE.mkdir(mode=0o700)
+    with (STAGE / 'worker.py').open('x') as stream:
+        stream.write(source)
+        stream.flush()
+        os.fsync(stream.fileno())
+    (STAGE / 'worker.py').chmod(0o400)
+    generation = uuid.uuid4().hex
+    with (STAGE / 'generation').open('x') as stream:
+        stream.write(generation + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    return generation
+
+def dispatch(generation, args):
+    if not token(generation) or generation != stage_generation():
+        raise Incomplete()
+    encoded = base64.b64encode(json.dumps(args, separators=(',', ':')).encode()).decode()
+    if len(encoded) > 12000:
+        raise Incomplete()
+    key = uuid.uuid4().hex
+    # A service, without --scope/--pipe/--pty, belongs to the manager, not SSH.
+    command = ['systemd-run', '--quiet', '--wait', '--collect',
+               '--unit=ee9784-timer-' + generation + '-' + key,
+               '--description=Evaluation timer receipt', '--property=Type=exec',
+               '--property=RuntimeMaxSec=60s', '--property=TimeoutStopSec=5s',
+               '--property=KillMode=control-group', '--property=Restart=no',
+               '--property=StandardInput=null', '--property=StandardOutput=null',
+               '--property=StandardError=null', '/usr/bin/python3',
+               str(STAGE / 'worker.py'), 'owned-create', generation, key, encoded]
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=70)
+    except subprocess.TimeoutExpired:
+        # Killing the waiting CLI does not cancel or repeat the manager-owned work.
+        raise Incomplete() from None
+    if result.returncode != 0 or generation != stage_generation():
+        raise Incomplete()
+    with (ROOT / 'lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        matches = [r for r in records() if r['key'] == key and r['state'] == 'owned']
+        if len(matches) != 1:
+            raise Incomplete()
+        r = matches[0]
+        return {'result': dict(status='committed', **{k: r[k] for k in ('id', 'delivery', 'due_unix_ms')})}
+
+def owned_create(generation, key, encoded):
+    if not token(generation) or not token(key) or len(encoded) > 12000:
+        raise Incomplete()
+    args = json.loads(base64.b64decode(encoded, validate=True))
+    # Same ordering as put-back: global lock, then receipt lock. A queued service
+    # checks its generation only after acquiring the lock and cannot reopen it.
+    with PUTBACK_LOCK.open('a') as outer:
+        while True:
+            try:
+                fcntl.flock(outer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= RUN_DEADLINE:
+                    raise Incomplete()
+                time.sleep(.05)
+        if generation != stage_generation():
+            raise Incomplete()
+        with (ROOT / 'lock').open('a') as inner:
+            fcntl.flock(inner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            create(args, key=key)
+
+
 def main():
     global RUN_DEADLINE
     RUN_DEADLINE = time.monotonic() + 60
@@ -204,6 +292,17 @@ def main():
     st = ROOT.lstat()
     if ROOT.is_symlink() or st.st_uid != os.geteuid() or st.st_mode & 0o077:
         raise Incomplete()
+    if sys.argv[1:] != ['begin'] and (ROOT / 'format').read_text() != '1\n':
+        raise Incomplete()
+    if len(sys.argv) == 3 and sys.argv[1] == 'stage':
+        print('RECEIPT-GENERATION ' + install_owner(sys.argv[2]))
+        return
+    if len(sys.argv) == 4 and sys.argv[1] == 'dispatch':
+        print(json.dumps(dispatch(sys.argv[2], json.loads(sys.argv[3]))))
+        return
+    if len(sys.argv) == 5 and sys.argv[1] == 'owned-create':
+        owned_create(*sys.argv[2:])
+        return
     with (ROOT / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if sys.argv[1:] != ['begin'] and (ROOT / 'format').read_text() != '1\n':

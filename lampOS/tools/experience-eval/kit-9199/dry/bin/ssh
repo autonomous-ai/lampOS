@@ -44,7 +44,7 @@ case $cmd in
           else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
-        [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; echo STAGED-OK ;;
+        [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; [[ -e $W/no-timer-generation ]] || echo RECEIPT-GENERATION 0123456789abcdef0123456789abcdef; echo STAGED-OK ;;
       '# ee9784-ab arm '*) a=${body#\# ee9784-ab arm }; printf '%s\n' "$body" >"$W/arm-${a:0:1}-body.txt"; echo "${a:0:1}" >"$W/arm"; echo ARM-OK ;;
       '# ee9784-ab drill'*) if [[ -e $W/stage-body.txt && ! -e $W/drill-nofire ]]; then echo "DRILL-TIMER inactive"; echo "DRILL-LINES 1"
         else [[ -e $W/stage-body.txt ]] && echo DRILL-SD-THERE; echo "DRILL-TIMER $([[ -e $W/stage-body.txt ]] && echo active || echo inactive)"; echo "DRILL-LINES 0"; fi; echo DRILL-READ ;;

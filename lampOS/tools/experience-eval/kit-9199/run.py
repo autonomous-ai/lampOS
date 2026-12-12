@@ -330,7 +330,14 @@ def quiet_gap(last_end_lamp, offset, gap=22.0):
 def actions(name, args):
     command = (f"receipt create {shlex.quote(json.dumps(args))}\n" if name == "set_timer" else
                f"call {name} {shlex.quote(json.dumps(args))} '{{\"everyone\":true}}'\n")
-    out = lamp("bash -s", stdin=lamp_source("call.sh") + command, timeout=30)
+    timeout = 30
+    if name == "set_timer" and os.environ.get("EVAL_RECEIPT_REQUIRED") == "1":
+        generation = os.environ.get("EVAL_RECEIPT_GENERATION", "")
+        if len(generation) != 32 or any(c not in "0123456789abcdef" for c in generation):
+            raise RuntimeError("timer creation generation incomplete")
+        command = f"receipt dispatch {generation} {shlex.quote(json.dumps(args))}\n"
+        timeout = 75
+    out = lamp("bash -s", stdin=lamp_source("call.sh") + command, timeout=timeout)
     log(f"ACTIONS {name}")
     if name == "set_timer":
         try:

@@ -118,7 +118,8 @@ changed readback requires another reload and restart. An unresolved receipt keep
 the stage and watchdog available for inspection and retry.
 
 **Timer receipts (preparation for full recovery).** `lamp/call.sh` also supplies
-`receipt begin|create|restore`. A timer call writes a pending intent under the
+`receipt begin|create|restore`, plus the AB `stage|dispatch|owned-create` path.
+A timer call writes a pending intent under the
 root-owned 0700 `/run/lampos-eval/timer-receipts` before calling Actions, then saves
 only the schedule store ID, timer ID, delivery and due time from the committed
 response and readback. `run.py` uses it for its direct timer calls. Receipt files
@@ -136,17 +137,43 @@ new format marker also requires explicit preparation, not automatic adoption.
 The helper has a 60-second RPC budget (10 seconds per call), inside the AB restore
 attempt's existing 120-second timeout. A failed attempt retains the watchdog.
 
-**Remaining blocker to a complete 15-minute guarantee:** creation still runs in
-the SSH invocation. An interrupted creation can leave pending intent requiring
-inspection; it is not yet a device-supervised transaction that can always finish
-after runner death. Speaker-Mac recovery and full before/after readiness comparison
-also remain outside the lamp-side put-back. Full kit recovery needs those pieces
-and an authorized end-to-end SIGKILL drill on the exact frozen kit. The 756-second
-budget remains conditional, not a measured guarantee. No device access or such
-drill was performed for this change. No mute, reboot or journald behavior changes.
+**AB creation owner.** Staging saves a 0400 worker and a random generation under
+its root-owned 0700 `receipts` subdirectory. The runner must receive that generation
+before starting a block; a missing or malformed generation stops staging. Its timer
+calls ask for a transient `systemd-run --wait --collect` service with `Type=exec`,
+60-second runtime and 5-second stop limits. The service belongs to the system
+manager, has null standard input/output/error, and is not a scope or pipe tied to
+SSH. The dispatcher waits at most 70 seconds, inside the runner's 75-second call
+budget. Base64 transports the fixture arguments without systemd argument expansion;
+it is encoding, not encryption. Receipts still contain numeric identity only.
+See [systemd-run](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)
+and [service timeouts](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html).
+
+The worker takes the put-back lock before the receipt lock and checks its generation
+after acquiring it. Put-back closes the generation under the same lock before any
+unit restoration. A queued old worker then exits without making a timer, including
+after another stage replaces the old one. Each operation key can create only once.
+The dispatcher returns only its persisted owned receipt; it never retries a failed
+or timed-out create. Baseline runs retain their synchronous creation path.
+
+**Remaining blockers to a complete 15-minute guarantee:** a permanently lost Actions
+reply, or failure of the worker after commit but before the owned receipt, still
+leaves pending intent requiring inspection. Supervision covers runner loss while
+the service can finish; it does not reconcile every uncertain backend commit.
+Speaker-Mac recovery and full before/after readiness comparison also remain outside
+the lamp-side put-back. Full kit recovery needs those pieces and an authorized
+end-to-end SIGKILL drill on the exact frozen kit. The 756-second budget remains
+conditional, not a measured guarantee. Linux systemd and target-lamp timing have
+not been exercised by these local tests. No mute, reboot or journald behavior changes.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
-`python3 test_reminder_receipts.py`, and `bash dry-9784.sh`. The optional local
+`python3 test_reminder_receipts.py`, `python3.12 -B -m unittest -v test_timer_owner`,
+and `bash dry-9784.sh`. The owner tests use a separate local manager and real
+process groups: killing the dispatch group leaves the worker able to persist a
+receipt, then exact cleanup succeeds. They cover generation close/replacement,
+duplicate keys, a lost reply, simulated service timeout, and required runner
+generation. The healthy local dispatch-to-owned-receipt target is under 5 seconds;
+this is not a device latency measurement. The optional local
 Schedule contract check runs with
 `LAMP_SCHEDULE_TEST_BIN=/absolute/path/to/lamp-schedule python3.12 -m unittest test_reminder_receipts`:
 it starts that binary with a temporary
