@@ -2576,3 +2576,23 @@ failure; no probe while off. Its board cost is unmeasured. Coverage is not
 exposure, uptime is not a denominator, and nothing becomes a reward. The
 [EN](actions-done.md#v2-owner-observations-and-coverage) and
 [VI](vi/actions-done_vi.md) contracts name the precise limits.
+
+## Evaluation recovery voice observation (2026-12-13, #10173)
+
+Reuse `VoiceTiming` and its validation, the voice's InvocationID session
+convention, and `Bus::latest`'s bounded regular-file reader. The input bit
+already combines current authority with microphone permission and capture
+and admission leases (`turn-owner::Snapshot::listening_ready`). The example
+in `crates/health/examples/recovery_voice.rs` adds observation only: two
+progressing reports bracketed by the service's identity, with typed boot and
+monotonic freshness. It publishes and changes nothing. Publisher enumeration
+is deliberately unused because that operation prunes old leases.
+
+V1's `readHALUptime` (`system/server/health/delivery/http/handler.go`) reads
+systemd's activation timestamp and returns zero on failure. Keep this as an
+uptime measure; it cannot supply input acceptance or current-publisher proof.
+Likewise, `lamp/health`'s aggregate level and `voice/state` do not carry the
+input leases. No duplicate readiness publisher or product policy is added.
+The example uses bounded fixed-property systemctl reads plus a documented
+outer timeout. Synthetic tests establish parser and observation behavior;
+target collection latency, acoustics and complete recovery remain unmeasured.
