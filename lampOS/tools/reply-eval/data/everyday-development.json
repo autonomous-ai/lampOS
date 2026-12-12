@@ -1,0 +1,222 @@
+[
+  {
+    "id": "spoken-quick-041",
+    "slot": 1,
+    "category": "quick",
+    "prompt": "spell and define oscillate",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:13166:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-042",
+    "slot": 2,
+    "category": "quick",
+    "prompt": "what does situation mean",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:14995:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-043",
+    "slot": 1,
+    "category": "quick",
+    "prompt": "what does tense mean",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:dev:13530:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-044",
+    "slot": 2,
+    "category": "quick",
+    "prompt": "calculate two multiplied by two",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:13172:qa_maths",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-045",
+    "slot": 1,
+    "category": "quick",
+    "prompt": "how do you define textual",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:dev:13643:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-046",
+    "slot": 2,
+    "category": "quick",
+    "prompt": "could you explain the meaning of exorbitant for me please",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:14857:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-047",
+    "slot": 1,
+    "category": "quick",
+    "prompt": "define blanket",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:14147:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-048",
+    "slot": 2,
+    "category": "quick",
+    "prompt": "find world meaning in dictionary",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:dev:14492:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-049",
+    "slot": 1,
+    "category": "quick",
+    "prompt": "what does tweet mean",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:dev:14012:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-quick-050",
+    "slot": 2,
+    "category": "quick",
+    "prompt": "what does turbulence mean",
+    "context": [],
+    "expected": null,
+    "length_rule": "Answer directly in one short spoken sentence: a meaning in plain words, a number as the number; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:12982:qa_definition",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-041",
+    "slot": 1,
+    "category": "howto",
+    "prompt": "i need to know how to make stuffed peppers",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10156:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-042",
+    "slot": 2,
+    "category": "howto",
+    "prompt": "how do i cook butter chicken",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:9941:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-043",
+    "slot": 1,
+    "category": "howto",
+    "prompt": "what's the easiest way to cook pasta",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:9966:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-044",
+    "slot": 2,
+    "category": "howto",
+    "prompt": "cook me some oats",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:9979:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-045",
+    "slot": 1,
+    "category": "howto",
+    "prompt": "what should i cook for supper",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10078:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-046",
+    "slot": 2,
+    "category": "howto",
+    "prompt": "what do i need to make lamb pathia",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10023:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-047",
+    "slot": 1,
+    "category": "howto",
+    "prompt": "how long do you cook a fifteen pound turkey",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10119:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-048",
+    "slot": 2,
+    "category": "howto",
+    "prompt": "how to cook spaghetti squash",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10177:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-049",
+    "slot": 1,
+    "category": "howto",
+    "prompt": "how long should i cook a steak to achieve medium rare",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:test:10105:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  },
+  {
+    "id": "spoken-howto-050",
+    "slot": 2,
+    "category": "howto",
+    "prompt": "how long do i chill an icebox pie",
+    "context": [],
+    "expected": null,
+    "length_rule": "The practical answer first, in one or two short spoken sentences: the key time, amount or step, not every step; no list or closing offer.",
+    "source_ref": "massive-1.1-en-US:dev:10143:cooking_recipe",
+    "author": "MASSIVE public utterance (Amazon), key by Third"
+  }
+]
