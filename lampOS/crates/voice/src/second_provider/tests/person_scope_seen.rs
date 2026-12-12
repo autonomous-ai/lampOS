@@ -4024,6 +4024,8 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
 /// as before, and drops nothing here (the memory's own run drops it).
 #[tokio::test]
 async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
+    // The global thread and the drop count: no other test of the crate meanwhile.
+    let _thread = crate::provider_worker::tests::one_thread();
     use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
     let a = crate::remember::person_id("A");
     for on in [false, true] {
@@ -4056,17 +4058,16 @@ async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
             u64::from(on),
             "{what}"
         );
-        if on {
-            let told = crate::thread::THREAD
-                .lock()
-                .unwrap()
-                .recall(Instant::now(), 8_000)
-                .unwrap_or_default();
-            assert!(
-                !told.contains("zq10166"),
-                "{what}: the earlier line is gone"
-            );
-        }
+        let told = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall(Instant::now(), 8_000)
+            .unwrap_or_default();
+        assert_eq!(
+            told.contains("zq10166"),
+            !on,
+            "{what}: the earlier line is gone with the switch, kept without"
+        );
         let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
         let got = one_face_reading(
             "drops-talk-seen",

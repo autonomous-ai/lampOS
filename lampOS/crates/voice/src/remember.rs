@@ -47309,6 +47309,8 @@ mod tests {
     /// Off, the forget asks which, as before. Nothing is sent to the memory.
     #[test]
     fn a_forget_of_a_keep_refused_earlier_is_told_never_kept() {
+        // The drop count and the global thread: no other test of the crate meanwhile.
+        let _thread = crate::provider_worker::tests::one_thread();
         let socket = std::env::temp_dir().join(format!(
             "never-kept-{}-{:?}",
             std::process::id(),
