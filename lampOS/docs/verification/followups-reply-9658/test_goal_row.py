@@ -19,7 +19,10 @@ if KIT:
 
 
 def onehop(p50, timed, verdict="one hop better", pairs=36):
-    return dict(verdict=verdict, counted_pairs=pairs, arms={"on": dict(timed=timed, p50_ms=p50), "off": dict(timed=timed, p50_ms=2600)})
+    stats = dict(timed=timed, p50_ms=p50, p90_ms=p50)
+    coverage = dict(assigned=stats.copy(), played=timed, routes={"all_relay": timed}, receipt_exclusions={})
+    return dict(verdict=verdict, counted_pairs=pairs,
+                arms={"on": dict(stats, route_confirmed=stats.copy(), route_coverage=coverage)})
 
 
 @unittest.skipUnless(KIT, "set FRIDAY_KIT to the sealed kit folder")
@@ -28,8 +31,8 @@ class GoalRow(unittest.TestCase):
         _, ledger, cases, _ = inputs(pause_requests=4)  # too many requests: end stays, 2,450 ms
         status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 34))
         self.assertTrue(status.startswith(g.ONE_HOP))
-        self.assertIn("the rule's arm **end**): 2,450 ms on 35 replies, missed", text)
-        self.assertIn("1,850 ms on 34 replies, met", text)
+        self.assertIn("the rule's arm **end**) took 2,450 ms on 35 replies, missed", text)
+        self.assertIn("34 timed replies (p50 1,850 ms", text)
 
     def test_the_product_meeting_it_is_met_in_the_product(self):
         _, ledger, cases, _ = inputs(pause_requests=2)
@@ -42,10 +45,33 @@ class GoalRow(unittest.TestCase):
         _, ledger, cases, _ = inputs(pause_requests=4)
         status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 26))
         self.assertEqual(status, "missed")
-        self.assertIn("not countable: 26 timed one-hop replies, under 30", text)
+        self.assertIn("under 30 by 4 replies", text)
         status, text = g.row(ledger, cases, kit=KIT, onehop=onehop(1850, 34, "inconclusive", 12))
         self.assertEqual(status, "missed")
-        self.assertIn("no verdict on one release (inconclusive)", text)
+        self.assertIn("inconclusive (12 counted pairs)", text)
+
+    def test_confirmed_only_pass_and_exact_timing_boundary(self):
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        trial = onehop(2200, 30)
+        status, _ = g.row(ledger, cases, trial, KIT)
+        self.assertTrue(status.startswith(g.ONE_HOP))
+        cov = trial["arms"]["on"]["route_coverage"]
+        cov.update(assigned=dict(p50_ms=2500, timed=65), played=65, routes=dict(all_relay=30, ordinary_speech=35))
+        status, text = g.row(ledger, cases, trial, KIT)
+        self.assertIn("disagree (confirmed route meets the bar, assigned arm misses it)", status)
+        self.assertNotIn(g.ONE_HOP, text)
+
+    def test_archives_without_matched_receipt_counts_require_rescoring(self):
+        _, ledger, cases, _ = inputs(pause_requests=4)
+        trial = onehop(1600, 40)
+        del trial["arms"]["on"]["route_coverage"]
+        for has_old_diagnostic in (True, False):
+            if not has_old_diagnostic:
+                del trial["arms"]["on"]["route_confirmed"]
+            status, text = g.row(ledger, cases, trial, KIT)
+            self.assertEqual(status, "one-hop goal unverified")
+            self.assertIn("Rescore the block manifest", text)
+            self.assertNotIn(g.ONE_HOP, text)
 
 
 @unittest.skipUnless(KIT, "set FRIDAY_KIT to the sealed kit folder")
@@ -68,8 +94,12 @@ class Chain(unittest.TestCase):
         self.assertEqual((out["arms"]["on"]["timed"], out["arms"]["on"]["p50_ms"]), (40, 1600))
         confirmed = out["arms"]["on"]["route_confirmed"]
         self.assertEqual((confirmed["timed"], confirmed["p50_ms"], confirmed["p90_ms"]), (20, 2600, 2600))
-        _, text = g.row(ledger, cases, kit=KIT, onehop=out)
-        self.assertIn("20 of 40 timed replies", text)
+        status, text = g.row(ledger, cases, kit=KIT, onehop=out)
+        self.assertIn("disagree (assigned arm meets the bar, confirmed route misses it)", status)
+        self.assertNotIn(g.ONE_HOP, text)
+        self.assertIn("1,600 ms on 40 timed replies", text)
+        self.assertIn("20 of 40 plays", text)
+        self.assertIn("mixed_speech=20", text)
         self.assertIn("p50 2,600 ms, p90 2,600 ms", text)
 
     def test_onehop_rules_own_output_renders_a_goal_row(self):
@@ -90,7 +120,7 @@ class Chain(unittest.TestCase):
             )
         self.assertEqual(post.returncode, 0, post.stderr)
         self.assertIn(g.ONE_HOP, post.stdout)
-        self.assertIn("1,850 ms on 40 replies", post.stdout)
+        self.assertIn("1,850 ms on 40 timed replies", post.stdout)
         self.assertIn("one hop better (40 counted pairs)", post.stdout)
 
 

@@ -45,11 +45,13 @@ totals for those clips. If either outcome of that guard is possible and
 the observed pairs pass both timing thresholds, the verdict is inconclusive.
 A missing block file is still a missing input.
 
-The on arm also reports route_confirmed timing coverage. It uses scheduled
-one-hop plays with a matched all_relay route, a known release and speech
-configuration, and zero near-route reads. An off-arm timing is unnecessary
-for this descriptive count. The optional fifth block keeps its existing
-eligibility conditions. The comparison still uses the registered pairs.
+For #9658's goal (PM c7656939559), the on arm reports route-confirmed
+timings and all assigned timings separately. A confirmed play has an
+all_relay route and matching release and speech configuration on its paired
+blocks, with zero near-route reads. Its control need not be timed. An extra
+fifth block also needs its existing match to b3. Route counts cover each
+played scheduled clip once, including untimed clips. Missing evidence is
+reported separately from observed fallback routes.
 
     python3.12 -I onehop_rule.py manifest.json > onehop-rule.json
 """
@@ -57,6 +59,7 @@ eligibility conditions. The comparison still uses the registered pairs.
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path
 
 ARMS = {"b1": "off", "b2": "on", "b3": "on", "b4": "off"}
@@ -95,19 +98,52 @@ def plays(block):
     return by_clip, replays
 
 
-def route_confirmed_times(manifest, blocks, block_arms, fifth):
-    times = []
+def receipt_issue(on, control):
+    if not on.get("release") or on["release"] != control.get("release"):
+        return "release"
+    if not on.get("speech_config") or on["speech_config"] != control.get("speech_config"):
+        return "speech_config"
+    if on.get("near_reads") != 0 or control.get("near_reads") != 0:
+        return "near_route"
+    return None
+
+
+def timing_stats(times):
+    return dict(timed=len(times), p50_ms=nearest(times, 0.5), p90_ms=nearest(times, 0.9))
+
+
+def on_arm_coverage(manifest, blocks, block_arms, fifth):
+    # b5 is on only in the optional fifth-block design, where it extends b3.
+    controls = {"b2": "b1", "b3": "b4", "b6": "b5", "b7": "b8"}
+    assigned, confirmed = [], []
+    routes, rejected = Counter(), Counter()
     for block, arm in block_arms.items():
-        if arm != "on" or (block == "b5" and fifth != "counted"):
+        if arm != "on":
             continue
-        receipt = manifest[block]
-        if not receipt.get("release") or not receipt.get("speech_config") or receipt.get("near_reads") != 0:
-            continue
+        if block == "b5":
+            issue = fifth if fifth != "counted" else receipt_issue(manifest["b3"], manifest["b4"])
+        else:
+            issue = receipt_issue(manifest[block], manifest[controls[block]])
         for index in range(20):
             row = blocks[block].get(f"A{index}")
-            if row and row["route"] == "all_relay" and row.get(TIMED) is not None:
-                times.append(row[TIMED])
-    return times
+            if row is None:
+                continue
+            route = row["route"]
+            if route is None:
+                route = "no_route_evidence"
+            elif route not in ("all_relay", "ordinary_speech", "mixed_speech", "no_line_socket", "unresolved"):
+                route = "unresolved"
+            routes[route] += 1
+            elapsed = row.get(TIMED)
+            if elapsed is not None:
+                assigned.append(elapsed)
+            if route == "all_relay":
+                if issue:
+                    rejected[issue] += 1
+                elif elapsed is not None:
+                    confirmed.append(elapsed)
+    return timing_stats(confirmed), dict(assigned=timing_stats(assigned), played=sum(routes.values()),
+                                        routes=dict(routes), receipt_exclusions=dict(rejected))
 
 
 def decide(manifest):
@@ -150,18 +186,13 @@ def decide(manifest):
             elif row.get("basis") not in NOT_ANSWERED:
                 answered[arm] += 1
         why = None
-        rel_off, rel_on = manifest[off_b].get("release"), manifest[on_b].get("release")
-        cfg_off, cfg_on = manifest[off_b].get("speech_config"), manifest[on_b].get("speech_config")
+        receipt = receipt_issue(manifest[on_b], manifest[off_b])
         if off is None or on is None:
             why = "not_played"
         elif off.get(TIMED) is None or on.get(TIMED) is None:
             why = "not_timed"
-        elif not rel_off or rel_off != rel_on:
-            why = "release"
-        elif not cfg_off or cfg_off != cfg_on:
-            why = "speech_config"
-        elif manifest[off_b].get("near_reads") != 0 or manifest[on_b].get("near_reads") != 0:
-            why = "near_route"
+        elif receipt:
+            why = receipt
         elif on["route"] != "all_relay":
             why = "on_route"
         elif off["route"] not in (None, "no_line_socket"):
@@ -195,9 +226,7 @@ def decide(manifest):
                  and (cycles == 2 or b != "b5" or (fifth == "counted" and row.get("route") == "all_relay"))]
         arms[arm] = dict(timed=len(timed), p50_ms=nearest(timed, 0.5), p90_ms=nearest(timed, 0.9),
                          answered=answered[arm], unplayed=unplayed[arm], at_least_30=len(timed) >= 30)
-    confirmed = route_confirmed_times(manifest, blocks, every, fifth)
-    arms["on"]["route_confirmed"] = dict(timed=len(confirmed), p50_ms=nearest(confirmed, 0.5),
-                                         p90_ms=nearest(confirmed, 0.9))
+    arms["on"]["route_confirmed"], arms["on"]["route_coverage"] = on_arm_coverage(manifest, blocks, every, fifth)
     reasons = {}
     for p in pairs:
         if not p["counted"]:

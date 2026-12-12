@@ -4,11 +4,10 @@ c7571796826, 10 Dec 08:32 and 14:35). Numbers only.
 
 - The product's number: the three-arm run's arm chosen by the kit's own rule
   (friday_report.decide), its median and timed count on the goal's measure.
-- The one hop's number (#9422): the one-hop arm's median and timed count from
-  onehop_rule.py. It counts only with at least 30 timed replies and a verdict on
-  one release (at least 20 counted pairs, so not 'inconclusive'), and is labelled
-  "met with #9942's one hop (default off, not in stable)"; Third's read of the
-  trial is a condition no file shows, so the row says it is still needed.
+- The one hop's number (#9658 c7656939559) uses timed replies with a confirmed
+  full route and matching paired block receipts. Report all assigned timings and
+  route causes beside it. Claim the trial goal only when both populations meet
+  the timing bar and the paired verdict is conclusive, pending Third's read.
 
     python3.12 -I goal_row.py KIT RUN_DIR friday-cases.json onehop-rule.json
 
@@ -41,34 +40,62 @@ def row(ledger, cases, onehop, kit):
     p50, n = stats["nearest_rank_p50_ms"], stats["timed"]
     product_met = p50 is not None and p50 <= TARGET_MS and n >= 30
     on = onehop["arms"]["on"]
-    countable = on["timed"] >= 30 and onehop["verdict"] != "inconclusive"
-    hop_met = countable and on["p50_ms"] is not None and on["p50_ms"] <= TARGET_MS
-    if product_met:
+    coverage = on.get("route_coverage")
+    confirmed = on.get("route_confirmed") if coverage is not None else None
+    assigned = coverage["assigned"] if coverage is not None else on
+
+    def meets_bar(stats):
+        return stats["timed"] >= 30 and stats["p50_ms"] is not None and stats["p50_ms"] <= TARGET_MS
+
+    assigned_met = meets_bar(assigned)
+    confirmed_met = confirmed is not None and meets_bar(confirmed)
+    conclusive = onehop["verdict"] != "inconclusive"
+    if confirmed is not None and confirmed_met != assigned_met:
+        passing, missing = ("confirmed route", "assigned arm") if confirmed_met else ("assigned arm", "confirmed route")
+        status = f"one-hop results disagree ({passing} meets the bar, {missing} misses it)"
+        if product_met:
+            status = "met in the product. The " + status
+    elif product_met:
         status = "met in the product"
-    elif hop_met:
+    elif confirmed_met and conclusive:
         status = ONE_HOP + ", pending Third's read of the trial"
+    elif confirmed is None:
+        status = "one-hop goal unverified"
     else:
         status = "missed"
-    why = [] if countable else [w for w, bad in (
-        (f"{on['timed']} timed one-hop replies, under 30", on["timed"] < 30),
-        ("no verdict on one release (inconclusive)", onehop["verdict"] == "inconclusive")) if bad]
+
     lines = [
-        f"**#9658 goal row: {status}.** Goal: the answer's first sound within {TARGET_MS:,} ms median on at least 30 lamp-dbda replies.",
+        f"**#9658 goal row — {status}.** The target is {TARGET_MS:,} ms median to first sound on at least 30 lamp-dbda replies.",
         "",
-        f"- **The product** (three-arm run, the rule's arm **{chosen}**): {ms(p50)} ms on {n} replies, "
+        f"- **The product** (three-arm run, the rule's arm **{chosen}**) took {ms(p50)} ms on {n} replies, "
         + ("met" if product_met else "missed") + ".",
-        f"- **With #9942's one hop** (#9422, default off, not in stable): {ms(on['p50_ms'])} ms on {on['timed']} replies, "
-        + (("met" if hop_met else "missed") if countable else "not countable: " + "; ".join(why))
-        + f". The paired rule's verdict: {onehop['verdict']} ({onehop['counted_pairs']} counted pairs).",
+        f"- **Paired verdict** for #9422 was {onehop['verdict']} ({onehop['counted_pairs']} counted pairs).",
     ]
-    confirmed = on.get("route_confirmed")
     if confirmed is None:
-        lines.append("- Route-confirmed timing coverage is unavailable in this scorer output.")
+        lines.append(f"- Archived on-arm median was {ms(assigned['p50_ms'])} ms on {assigned['timed']} timed replies. "
+                     "Rescore the block manifest to verify matched receipts and route coverage.")
     else:
-        lines.append(
-            f"- **Confirmed one-hop route** on {confirmed['timed']} of {on['timed']} timed replies"
-            f" in the reported one-hop arm (p50 {ms(confirmed['p50_ms'])} ms, p90 {ms(confirmed['p90_ms'])} ms)."
-        )
+        routes = coverage["routes"]
+        full = routes.get("all_relay", 0)
+        exclusions = coverage["receipt_exclusions"]
+        untimed = full - sum(exclusions.values()) - confirmed["timed"]
+        lines.extend([
+            f"- **Confirmed one-hop route** (default off) had {confirmed['timed']} timed replies "
+            f"(p50 {ms(confirmed['p50_ms'])} ms, p90 {ms(confirmed['p90_ms'])} ms).",
+            f"- **All assigned on-arm plays** had a median of {ms(assigned['p50_ms'])} ms on {assigned['timed']} "
+            f"timed replies from {coverage['played']} plays.",
+            f"- The complete route was observed on {full} of {coverage['played']} plays.",
+        ])
+        other = [f"{reason}={n}" for reason, n in sorted(routes.items()) if reason != "all_relay"]
+        if other:
+            lines[-1] += " Other route outcomes were " + ", ".join(other) + "."
+        if exclusions:
+            reasons = ", ".join(f"{reason}={n}" for reason, n in sorted(exclusions.items()))
+            lines.append(f"- Full-route plays excluded by block receipts ({reasons}).")
+        if untimed:
+            lines.append(f"- {untimed} full-route plays had matching receipts and lacked a reply timing.")
+        if confirmed["timed"] < 30:
+            lines.append(f"- The confirmed sample is under 30 by {30 - confirmed['timed']} replies.")
     return status, "\n".join(lines)
 
 
