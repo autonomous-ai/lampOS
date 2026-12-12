@@ -759,22 +759,32 @@ giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người
 con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
 `about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON
 đêm 1208m (bản dump id), 17 trong 41 dòng được hỏi chỉ tới được một dòng
-`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread sau 24 dòng
-thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm tắt 1.500 byte;
-các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
-câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`).
+`thread` và không dòng nào nằm sau 24; thêm tối đa 12 dòng thread ngay sau 24
+dòng (chỉ thread, trước khi có fact) thì 33 trong 41 nằm trong câu trả lời (31
+bên cạnh một bản tóm tắt 1.500 byte; các lượt đó không có bản tóm tắt nào), và
+đủ mọi dòng của câu hỏi ở 7 trong 13 câu (2 khi tắt; memory-builder
+`score-v2/aboutme14/sim2.py`, `why.py`). Với fact đứng trước (tính mọi fact,
+trường hợp xấu nhất cho thread vì bản dump không có strength): 32 trong 41 và
+8 trong 13 câu với 3.594 byte chỗ trống, nhưng 23 trong 41 và 2 trong 13 bên
+cạnh một bản tóm tắt 1.500 byte (2.094 byte chỗ trống; 31 và 7 khi thread
+đứng ngay sau 24 dòng; memory-builder `score-v2/aboutme14/sim3.py`,
+`sim3.txt`): khi có bản tóm tắt hằng đêm, fact chiếm chỗ của thread. Bản tóm
+tắt hằng đêm hiện chưa bật trong sản phẩm.
 
 Các dòng fact đến từ ROW về chính mình te1211e trên Alex (art 6618e66b9f,
 kit-corpus17f out-rowbatch-1332594352 priscilla và out-rowbatch-1522414352
-rafael, hàng ON): ghi chú kể 24 và 34 dòng, 1.408 và 1.727 byte trong 4.096,
-nhưng không dòng nào trong 31 và 28 fact còn hiệu lực của họ; các dòng được hỏi
+rafael, hàng ON, 2 trong 2 câu): ghi chú kể 24 và 34 dòng, dùng 2.406 và 3.138
+byte chỗ dành cho các dòng (trong đó 1.408 và 1.727 byte chữ của dòng, tức
+`bytes_told` trong journal), nhưng không dòng nào trong 31 và 28 fact còn hiệu
+lực của họ; 5 trong 6 dòng được hỏi
 về nghề, gia đình, ban nhạc (kế toán, con trai học kiến trúc; giáo viên hoá, vợ
 là nữ hộ sinh, chơi bass) chỉ nằm trong fact hoặc trong thread ngoài 12 dòng mới
 nhất, và mô hình trả lời mơ hồ ("you work at a little firm on Calder Street").
 Chạy lại trên hai bản dump đó với số byte của từng dòng (không lưu chữ; lần chạy
-lại cho đúng id và số byte đèn đã kể), ghi chú có fact kể đủ các dòng fact đó và
-thread mới nhất (tên con mèo) trong 46 và 47 dòng, 3.587 và 3.503 trên 3.594
-byte (memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt`,
+lại cho đúng id và số byte đèn đã kể), ghi chú có fact tới được cả 3 lần nói
+được hỏi của mỗi câu (3/3 và 3/3: các dòng fact đó và thread mới nhất, tên con
+mèo) trong 46 và 47 dòng, dùng 3.587 và 3.503 trên 3.594 byte chỗ dành cho các
+dòng; thread ngoài 12 dòng mới nhất vẫn không được kể (memory-builder `score-v2/aboutme-facts/sim.py`, `priscilla.txt`,
 `rafael.txt`, hàng `A0/24`). Lần chạy lại tính mọi fact: bản dump không có
 strength hay ngày hết hạn nên không loại được `plan` hay `maybe`. Bớt fact đi
 không làm mất dòng cần kể nào còn lại: khi tính mọi fact và không giới hạn 24
