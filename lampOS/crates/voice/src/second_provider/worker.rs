@@ -7861,25 +7861,27 @@ async fn run_call(
     // A spoken watch's `$` mark far off the price the line's early search
     // already found is told at its plausible scale ("two twenty" near $184
     // is $220), before any make or queue reads it (`LAMP_WATCH_MARK_SCALE`,
-    // #10046).
-    if made
-        && heard
-        && crate::watch_mark::on()
-        && let Some(asked) = call.args["request"].as_str()
-        && let Some(scaled) = crate::watch_mark::request_at_scale(
+    // #10046). Every make journals which way it went, by its reason alone.
+    if made && heard && crate::watch_mark::on() {
+        match crate::watch_mark::request_at_scale(
             true,
-            asked,
+            call.args["request"].as_str().unwrap_or_default(),
             heard_for_mark(request).as_deref(),
             early
                 .as_ref()
                 .and_then(|early| early.answered(request))
                 .as_ref(),
-        )
-    {
-        eprintln!(
-            "lamp-voice second: request {request}: a watch mark far off the live price is read at its plausible scale (LAMP_WATCH_MARK_SCALE)"
-        );
-        call.args["request"] = serde_json::Value::String(scaled);
+        ) {
+            Ok(scaled) => {
+                eprintln!(
+                    "lamp-voice second: request {request}: a watch mark far off the live price is read at its plausible scale (LAMP_WATCH_MARK_SCALE)"
+                );
+                call.args["request"] = serde_json::Value::String(scaled);
+            }
+            Err(why) => eprintln!(
+                "lamp-voice second: request {request}: the make's request is left as asked: {why} (LAMP_WATCH_MARK_SCALE)"
+            ),
+        }
     }
     #[cfg(test)]
     if made {

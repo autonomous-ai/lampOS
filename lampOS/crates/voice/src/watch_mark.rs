@@ -13,9 +13,12 @@
 //! the mark is more than [`FAR`] times off that price either way and its
 //! other reading ("$2.20" as 220, "$220" as 2.20) is within it, the request
 //! is told that reading. A line that says its unit ("two dollars twenty",
-//! "two hundred twenty", "2.2" or "$2.20" in the words heard) is never
-//! changed, nor is a make with no price or no line heard. Off unless the
-//! environment says exactly `on`; off, the request is as the model wrote it.
+//! "two hundred twenty") is never changed, nor is a make with no price or
+//! no line heard; a mark written in the line ("$2.20", "2.2") only when, as
+//! written, the watch would tell at once. Every make with the switch on
+//! journals whether it was read and, when not, why, by its reason alone.
+//! Off unless the environment says exactly `on`; off, the request is as the
+//! model wrote it.
 
 use serde_json::Value;
 
@@ -92,36 +95,45 @@ const CHANGE_AFTER: [&str; 4] = ["in", "per", "within", "a"];
 /// of an asset its words name, the `heard` line is English words with no
 /// unit, and the search's answer `told` gives that asset's price
 /// ([`price_in`]) the mark is more than [`FAR`] times off while its other
-/// reading is within it and not already held; `None` (the request as it
-/// is) otherwise. A missed reading is safe, a wrong one is not, so every
-/// doubt leaves it.
+/// reading is within it and not already held; `Err` with which of these
+/// did not hold (the request as it is) otherwise, for the journal: no
+/// words of the line or the request in it. A missed reading is safe, a
+/// wrong one is not, so every doubt leaves it.
+///
+/// A mark written in the line heard ("$2.20", "2.20") is read again only
+/// when, as written, the watch would tell at once: speech to text writes a
+/// spoken "two twenty" as "$2.20" (Nova and Finn f18, 10 and 11 Dec: the
+/// early search's query of the line was 53 characters, 8 words split on
+/// spaces and 9 on every other mark), so it no longer says the person
+/// said a unit.
 pub fn request_at_scale(
     on: bool,
     request: &str,
     heard: Option<&str>,
     told: Option<&Value>,
-) -> Option<String> {
+) -> Result<String, &'static str> {
     if !on {
-        return None;
+        return Err("the switch is off");
     }
-    let heard = heard?.to_lowercase();
-    // Another language's letters, or a number said with its point or comma
-    // ("2.2", "2,20").
-    let foreign = heard.chars().any(|c| c.is_alphabetic() && !c.is_ascii());
-    let pointed = heard.as_bytes().windows(3).any(|three| {
-        three[0].is_ascii_digit() && matches!(three[1], b'.' | b',') && three[2].is_ascii_digit()
-    });
-    if foreign
-        || pointed
-        || heard.contains('$')
-        || heard
-            .split(|c: char| !c.is_alphabetic())
-            .any(|word| UNIT_WORDS.iter().any(|unit| word.starts_with(unit)))
+    let heard = heard.ok_or("no line heard")?.to_lowercase();
+    if heard.chars().any(|c| c.is_alphabetic() && !c.is_ascii()) {
+        return Err("the line heard has a letter outside ASCII");
+    }
+    if heard
+        .split(|c: char| !c.is_alphabetic())
+        .any(|word| UNIT_WORDS.iter().any(|unit| word.starts_with(unit)))
     {
-        return None;
+        return Err("the line heard says a unit");
     }
+    // A number written with its point or comma ("2.2", "2,20"), or a `$`.
+    let written_heard = heard.contains('$')
+        || heard.as_bytes().windows(3).any(|three| {
+            three[0].is_ascii_digit()
+                && matches!(three[1], b'.' | b',')
+                && three[2].is_ascii_digit()
+        });
     let [(at, written)] = dollar_amounts(request)[..] else {
-        return None;
+        return Err("the request has no single $ mark");
     };
     let words = |text: &str| -> Vec<String> {
         text.split(|c: char| !c.is_alphanumeric())
@@ -139,30 +151,31 @@ pub fn request_at_scale(
     if heard.split(|c: char| !c.is_ascii_digit()).any(|number| {
         !number.is_empty() && number.trim_start_matches('0') == digits.trim_start_matches('0')
     }) {
-        return None;
+        return Err("the mark's digits run together in the line heard");
     }
     if after
         .iter()
         .take(2)
         .any(|word| CHANGE_AFTER.contains(&word.as_str()))
     {
-        return None;
+        return Err("the mark is a change");
     }
-    let (threshold, rest) = before.split_last()?;
+    let (threshold, rest) = before.split_last().ok_or("no word before the mark")?;
     let above = if threshold == "than" {
-        let way = rest.last()?.as_str();
-        if THAN_ABOVE.contains(&way) {
+        let way = rest.last().map(String::as_str);
+        if way.is_some_and(|way| THAN_ABOVE.contains(&way)) {
             true
-        } else if THAN_BELOW.contains(&way) {
+        } else if way.is_some_and(|way| THAN_BELOW.contains(&way)) {
             false
         } else {
-            return None;
+            return Err("no way before \"than\"");
         }
     } else {
         THRESHOLDS
             .iter()
             .find(|(word, _)| word == threshold)
-            .map(|(_, above)| *above)?
+            .map(|(_, above)| *above)
+            .ok_or("no threshold word before the mark")?
     };
     let asset: Vec<String> = rest
         .iter()
@@ -177,19 +190,26 @@ pub fn request_at_scale(
         .cloned()
         .collect();
     if asset.is_empty() {
-        return None;
+        return Err("no asset named before the threshold");
     }
-    let price = price_in(told?, &asset)?;
-    let (mark, other) = other_reading(written)?;
+    let price = price_in(told.ok_or("no search answer of the request yet")?, &asset)
+        .ok_or("no price of the asset in the search answer")?;
+    let (mark, other) = other_reading(written).ok_or("the mark has no other reading")?;
     let near = |value: f64| value >= price / FAR && value <= price * FAR;
-    if near(mark) || !near(other.1) {
-        return None;
+    if near(mark) {
+        return Err("the mark is near the price");
+    }
+    if !near(other.1) {
+        return Err("its other reading is far off the price too");
     }
     // A watch its new mark would tell at once is no reading to trust.
     if (price >= other.1) == above {
-        return None;
+        return Err("its other reading would tell at once");
     }
-    Some(format!(
+    if written_heard && (price >= mark) != above {
+        return Err("written in the line heard, and as written it would not tell at once");
+    }
+    Ok(format!(
         "{}${}{}",
         &request[..at],
         other.0,
@@ -291,6 +311,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// [`super::request_at_scale`]'s reading, its reason for none left out.
+    fn request_at_scale(
+        on: bool,
+        request: &str,
+        heard: Option<&str>,
+        told: Option<&Value>,
+    ) -> Option<String> {
+        super::request_at_scale(on, request, heard, told).ok()
+    }
+
     const ASKED: &str = "Tell me when Bitcoin Cash goes over $2.20";
     const HEARD: &str = "Tell me if Bitcoin Cash goes over two twenty.";
 
@@ -352,7 +382,6 @@ mod tests {
         for heard in [
             "Tell me if Bitcoin Cash goes over two dollars twenty.",
             "Tell me if Bitcoin Cash goes over two point two.",
-            "Tell me if Bitcoin Cash goes over $2.20.",
         ] {
             assert_eq!(
                 request_at_scale(true, ASKED, Some(heard), Some(&told)),
@@ -427,17 +456,99 @@ mod tests {
         );
     }
 
+    /// Nova f18, 11 Dec: "Tell me if Bitcoin Cash goes over two twenty."
+    /// was written "$2.20" by speech to text, the model's request kept it,
+    /// and the coin was at $180.59.
     #[test]
-    fn a_mark_heard_with_its_point_is_never_changed() {
+    fn f18_two_twenty_written_by_speech_to_text_near_180_is_read_as_220() {
+        let told = searched("Bitcoin Cash trades at $180.59.");
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                "Tell me if Bitcoin Cash goes over $2.20",
+                Some("Tell me if Bitcoin Cash goes over $2.20."),
+                Some(&told)
+            ),
+            Ok("Tell me if Bitcoin Cash goes over $220".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_mark_written_in_the_line_is_read_only_when_it_would_tell_at_once() {
         let told = searched("Bitcoin Cash trades at $184.23.");
+        for heard in [
+            "Tell me if Bitcoin Cash goes over $2.20.",
+            "Tell me if Bitcoin Cash goes over 2.2.",
+            "Tell me if Bitcoin Cash goes over 2,20.",
+        ] {
+            assert_eq!(
+                request_at_scale(true, ASKED, Some(heard), Some(&told)).as_deref(),
+                Some("Tell me when Bitcoin Cash goes over $220"),
+                "{heard}"
+            );
+        }
+        // "Under $1.50" at $300 holds as written: never read as $150.
+        let told = searched("Bitcoin Cash trades at $300.10.");
+        let under = "Tell me if Bitcoin Cash goes under $1.50";
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                under,
+                Some("Tell me if Bitcoin Cash goes under $1.50."),
+                Some(&told)
+            ),
+            Err("written in the line heard, and as written it would not tell at once")
+        );
         assert_eq!(
             request_at_scale(
                 true,
-                ASKED,
-                Some("Tell me if Bitcoin Cash goes over 2.2."),
+                under,
+                Some("Tell me if Bitcoin Cash goes under one fifty."),
+                Some(&told)
+            )
+            .as_deref(),
+            Some("Tell me if Bitcoin Cash goes under $150")
+        );
+    }
+
+    #[test]
+    fn each_mark_left_says_why_by_its_reason_alone() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        let why = |request: &str, heard: Option<&str>, told: Option<&Value>| {
+            super::request_at_scale(true, request, heard, told).unwrap_err()
+        };
+        assert_eq!(
+            super::request_at_scale(false, ASKED, Some(HEARD), Some(&told)),
+            Err("the switch is off")
+        );
+        assert_eq!(why(ASKED, None, Some(&told)), "no line heard");
+        assert_eq!(
+            why(ASKED, Some(HEARD), None),
+            "no search answer of the request yet"
+        );
+        assert_eq!(
+            why(
+                "Tell me when Bitcoin Cash goes over 2.20",
+                Some(HEARD),
                 Some(&told)
             ),
-            None
+            "the request has no single $ mark"
+        );
+        assert_eq!(
+            why(ASKED, Some(HEARD), Some(&searched("no figure here"))),
+            "no price of the asset in the search answer"
+        );
+        assert_eq!(
+            why(ASKED, Some(HEARD), Some(&searched("It trades at $2.10."))),
+            "the mark is near the price"
+        );
+        assert_eq!(
+            why(
+                ASKED,
+                Some("Tell me if Bitcoin Cash goes over 220."),
+                Some(&told)
+            ),
+            "the mark's digits run together in the line heard"
         );
     }
 
@@ -483,19 +594,14 @@ mod tests {
     }
 
     #[test]
-    fn a_line_in_another_language_or_with_a_comma_is_never_changed() {
+    fn a_line_in_another_language_is_never_changed() {
         let told = searched("Bitcoin Cash trades at $184.23.");
-        for heard in [
-            // Vietnamese on purpose: a line not in English is never read again.
-            "Báo tôi khi Bitcoin Cash vượt hai hai mươi.",
-            "Tell me if Bitcoin Cash goes over 2,20.",
-        ] {
-            assert_eq!(
-                request_at_scale(true, ASKED, Some(heard), Some(&told)),
-                None,
-                "{heard}"
-            );
-        }
+        // Vietnamese on purpose: a line not in English is never read again.
+        let heard = "Báo tôi khi Bitcoin Cash vượt hai hai mươi.";
+        assert_eq!(
+            request_at_scale(true, ASKED, Some(heard), Some(&told)),
+            None
+        );
     }
 
     #[test]

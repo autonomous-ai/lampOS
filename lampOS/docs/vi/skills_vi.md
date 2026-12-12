@@ -4359,15 +4359,26 @@ cả hai người viết.
   - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
     ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
     không có phân số ("half", "quarter", "third(s)", "fifth(s)": "two and a
-    half" là $2.50), không có "2.2" hay "2,20", không có `$`, và không có các chữ số của mốc
+    half" là $2.50), và không có các chữ số của mốc
     viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
   - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),
     cách đọc kia ("$2.20" thành 220, "$220" 3 hoặc 4 chữ số thành 2.20;
     không bao giờ với mốc tận cùng bằng 00 như "$2200", hay dạng khác) nằm
     trong khoảng, và cách đọc đó không làm watch báo ngay (watch "below
-    $220" khi giá đang $25 thì giữ nguyên).
+    $220" khi giá đang $25 thì giữ nguyên);
+  - lời nghe được có `$` hoặc số viết kèm dấu chấm hay dấu phẩy ("2.2",
+    "2,20") chỉ được đọc lại khi mốc, như đã viết, làm watch báo ngay:
+    chuyển giọng nói thành chữ viết "two twenty" thành "$2.20" (Nova và
+    Finn f18, 10 và 11/12: câu tìm sớm từ lời nghe được dài 53 ký tự, đúng
+    với "$2.20", còn "two twenty" là 58), nên nó không còn cho biết người
+    nói đã nói đơn vị. "Under $1.50" nghe thành "$1.50" khi giá $300 thì giữ.
 
-  Khi đó request được thay bằng cách đọc kia. Tắt: request như mô hình viết.
+  Khi đó request được thay bằng cách đọc kia. Mỗi lần tạo khi công tắc bật
+  đều ghi journal "a watch mark far off the live price is read at its
+  plausible scale" hoặc "the make's request is left as asked: <lý do>", lý
+  do là một cụm cố định cho mỗi lối ra (`Err` của
+  `watch_mark::request_at_scale`), không bao giờ có lời của dòng nghe được
+  hay của request. Tắt: request như mô hình viết.
   Kiểm thử: `watch_mark::tests`, `second_provider::worker::watch_mark_tests`
   (qua `run_call`, bật và tắt, có `web_search` trước lần tạo, theo lời nghe
   được hoặc câu hỏi riêng của mô hình).
