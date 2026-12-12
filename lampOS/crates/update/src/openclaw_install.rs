@@ -81,8 +81,10 @@ use crate::{
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::{
+    ffi::OsStr,
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Read},
+    os::fd::{AsFd, OwnedFd},
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -2710,8 +2712,9 @@ fn search_merged(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()
 
 /// Whether [`CONFIG`]'s `plugins.load.paths` names [`SEARXNG_DIR`].
 fn names_searxng(root: &Path) -> bool {
-    fs::read(on(root, CONFIG))
+    read_config(root)
         .ok()
+        .flatten()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|config| {
             config
@@ -2980,7 +2983,11 @@ fn gateway_config(
     run: &mut Runner,
     say: &mut dyn FnMut(&str),
 ) -> Result<bool, String> {
-    let token_path = on(root, GATEWAY_TOKEN);
+    // `lampos`'s, set on each new file's own handle: never a chown by path in its folders.
+    let owner = (
+        rustix::fs::Uid::from_raw(parse_id(&install::uid_of(run, USER)?)?),
+        rustix::fs::Gid::from_raw(parse_id(&gid_of(run, USER)?)?),
+    );
     let (token, made) = match kept_token(root) {
         Some(token) => (token, false),
         None => {
@@ -2988,21 +2995,30 @@ fn gateway_config(
             ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
                 .map_err(|_| "no random bytes for the gateway's token".to_owned())?;
             let token = crate::manifest::hex(&bytes);
-            write_whole(&token_path, format!("{token}\n").as_bytes(), 0o600)
-                .map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
-            give_to_lampos(run, GATEWAY_TOKEN)?;
+            let folder = openclaw_dir(root).map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
+            lamp_checked_replace::replace_checked_in(
+                folder.as_fd(),
+                &on(root, OPENCLAW_DIR),
+                named(GATEWAY_TOKEN),
+                format!("{token}\n").as_bytes(),
+                rustix::fs::Mode::from_raw_mode(0o600),
+                Some(owner),
+                &mut |_| Ok(()),
+            )
+            .map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
             (token, true)
         }
     };
     let gateway = gateway_block_wanted(&token);
-    let config_path = on(root, CONFIG);
-    // Seventh's P2 on #7872: held from the read to the rename, as every
-    // writer of the config does, so lamp-tasks' merge and this block never
-    // drop each other's.
-    let _held = lamp_checked_replace::hold(&on(root, STATE), lamp_checked_replace::LOCK_WITHIN)
+    // OpenClaw's state folder by handle, from root's /var/lib, never through a link. Seventh's P2 on
+    // #7872: held from the read to the rename, as every writer of the config does, so lamp-tasks' merge
+    // and this block never drop each other's.
+    let state = state_dir(root).map_err(|error| format!("{STATE}: {error}"))?;
+    lamp_checked_replace::lock(state.as_fd(), lamp_checked_replace::LOCK_WITHIN)
         .map_err(|error| format!("{STATE}: {error}"))?;
-    let mut config = match fs::read(&config_path) {
-        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+    let mut config = match read_owned(&state, named(CONFIG), MOST_CONFIG_BYTES) {
+        Ok(None) => serde_json::Map::new(),
+        Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(serde_json::Value::Object(config)) => config,
             _ => {
                 say(&format!(
@@ -3011,7 +3027,13 @@ fn gateway_config(
                 return Ok(false);
             }
         },
-        Err(error) if error.kind() == ErrorKind::NotFound => serde_json::Map::new(),
+        // A link, another kind of file, another owner's or too large: never read, left as it is.
+        Err(error) if error.kind() == ErrorKind::InvalidData => {
+            say(&format!(
+                "{CONFIG} is not a file lamp-update reads ({error}): left as it is"
+            ));
+            return Ok(false);
+        }
         Err(error) => return Err(format!("{CONFIG}: {error}")),
     };
     let block = config.entry("gateway").or_insert(serde_json::Value::Null);
@@ -3034,9 +3056,9 @@ fn gateway_config(
         let Some((uid, gid)) = &ids else {
             return Ok(());
         };
+        // `lampos`'s already: its owner is set on its own handle.
         let file = Path::new("/").join(file.strip_prefix(root).unwrap_or(file));
         let file = file.to_string_lossy();
-        give_to_lampos(run, &file)?;
         let joined = run(&MAIN_PID.map(str::to_owned)).is_ok_and(|said| has_main_pid(&said));
         run(&validate_argv(uid, gid, &file, joined))
             .map(drop)
@@ -3052,14 +3074,17 @@ fn gateway_config(
                 }
             })
     };
-    lamp_checked_replace::replace_checked(
-        &config_path,
+    lamp_checked_replace::replace_checked_in(
+        state.as_fd(),
+        &on(root, STATE),
+        named(CONFIG),
         &text,
         rustix::fs::Mode::from_raw_mode(0o600),
+        Some(owner),
         &mut check,
     )
     .map_err(|error| format!("{CONFIG}: {error}"))?;
-    give_to_lampos(run, CONFIG).map(|()| true)
+    Ok(true)
 }
 
 /// What a `gateway` block whose check did not finish says (#8225): on
@@ -3085,15 +3110,106 @@ fn set_within(have: &mut serde_json::Value, wanted: serde_json::Value) -> bool {
     }
 }
 
-/// The gateway's token kept in [`GATEWAY_TOKEN`] (a file, not empty).
+/// The gateway's token kept in [`GATEWAY_TOKEN`] (a regular file of its folder's owner, not empty),
+/// read by its folder's handle ([`read_owned`]).
 fn kept_token(root: &Path) -> Option<String> {
-    let token_path = on(root, GATEWAY_TOKEN);
-    fs::symlink_metadata(&token_path)
+    let folder = openclaw_dir(root).ok()?;
+    read_owned(&folder, named(GATEWAY_TOKEN), MOST_TOKEN_BYTES)
         .ok()
-        .filter(|meta| meta.is_file())
-        .and_then(|_| fs::read_to_string(&token_path).ok())
+        .flatten()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
+}
+
+/// OpenClaw's folder, whose `state` holds the config and which holds the gateway's token.
+const OPENCLAW_DIR: &str = "/var/lib/lampos-openclaw";
+/// The most of the config read: far over any OpenClaw writes.
+const MOST_CONFIG_BYTES: u64 = 1 << 20;
+/// The most of the token read: 64 hex and a line end.
+const MOST_TOKEN_BYTES: u64 = 4096;
+
+/// The last name of `path`.
+fn named(path: &str) -> &OsStr {
+    Path::new(path).file_name().unwrap_or_default()
+}
+
+/// A user or group id as `id` printed it.
+fn parse_id(text: &str) -> Result<u32, String> {
+    text.trim()
+        .parse()
+        .map_err(|_| format!("{text:?} is not an id"))
+}
+
+/// The folder `name` in `dir`, never through a link.
+fn dir_at(dir: &OwnedFd, name: &str) -> io::Result<OwnedFd> {
+    use rustix::fs::{Mode, OFlags};
+    Ok(rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?)
+}
+
+/// [`OPENCLAW_DIR`] by handle: root's `/var/lib` by its path, then the folder by name, never through a
+/// link.
+fn openclaw_dir(root: &Path) -> io::Result<OwnedFd> {
+    use rustix::fs::{Mode, OFlags};
+    let lib = rustix::fs::open(
+        on(root, "/var/lib"),
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    dir_at(&lib, "lampos-openclaw")
+}
+
+/// [`CONFIG`], read only ([`read_owned`] in [`state_dir`]).
+fn read_config(root: &Path) -> io::Result<Option<Vec<u8>>> {
+    read_owned(&state_dir(root)?, named(CONFIG), MOST_CONFIG_BYTES)
+}
+
+/// [`STATE`] by handle, under [`openclaw_dir`].
+fn state_dir(root: &Path) -> io::Result<OwnedFd> {
+    dir_at(&openclaw_dir(root)?, "state")
+}
+
+/// The regular file `name` in `dir`, owned by `dir`'s own owner (OpenClaw's folders are `lampos`'s), at
+/// most `most` bytes: never through a link and never waited on; `None` when it isn't there. Anything else
+/// (a link, a pipe, another owner's, too large) is `InvalidData`.
+fn read_owned(dir: &OwnedFd, name: &OsStr, most: u64) -> io::Result<Option<Vec<u8>>> {
+    use rustix::fs::{FileType, Mode, OFlags};
+    let file = match rustix::fs::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(file) => file,
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(rustix::io::Errno::LOOP) => {
+            return Err(io::Error::new(ErrorKind::InvalidData, "a link, not read"));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let (stat, folder) = (rustix::fs::fstat(&file)?, rustix::fs::fstat(dir)?);
+    let refused = if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        Some("not a regular file")
+    } else if stat.st_uid != folder.st_uid {
+        Some("not its folder's owner's")
+    } else if stat.st_size as u64 > most {
+        Some("too large")
+    } else {
+        None
+    };
+    if let Some(why) = refused {
+        return Err(io::Error::new(ErrorKind::InvalidData, why));
+    }
+    let mut bytes = Vec::new();
+    fs::File::from(file)
+        .take(most + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 /// The `gateway` block the install writes, with `token`.
@@ -3115,11 +3231,12 @@ fn gateway_block_due(root: &Path) -> bool {
     let Some(token) = kept_token(root) else {
         return true;
     };
-    let config = match fs::read(on(root, CONFIG)) {
-        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+    let config = match read_config(root) {
+        Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(serde_json::Value::Object(config)) => config,
             _ => return false,
         },
+        Ok(None) => return true,
         Err(error) => return error.kind() == ErrorKind::NotFound,
     };
     let mut block = config.get("gateway").cloned().unwrap_or_default();
@@ -3191,13 +3308,6 @@ fn gateway_block(
             "{CONFIG}'s gateway block is not as lamp-update writes it and not written again, the gateway not restarted: {why}"
         )),
     }
-}
-
-/// `path` made `lampos`'s (a link as a link).
-fn give_to_lampos(run: &mut Runner, path: &str) -> Result<(), String> {
-    run(&["chown", "-h", &format!("{USER}:{USER}"), path].map(str::to_owned))
-        .map(drop)
-        .map_err(|why| format!("{path} not made {USER}'s: {why}"))
 }
 
 /// What the install needs on the lamp: `curl` (run as root), `tar` and
