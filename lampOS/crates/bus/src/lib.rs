@@ -59,7 +59,7 @@
 //! ```
 mod clock;
 mod declare;
-mod files;
+pub mod files;
 #[cfg(test)]
 mod folder_tests;
 mod live;
