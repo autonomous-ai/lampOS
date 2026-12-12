@@ -721,16 +721,19 @@ như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ
 với `LAMP_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
 giới hạn sau tất cả việc đó (6 với `LAMP_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
 của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
-lời, kể sau mọi dòng khác (`remember::journal_told_up_to`). Không dòng nào được
+lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
+(`remember::journal_told_up_to`). Không dòng nào được
 kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng. Lý do: trên bench
 offline của 19938 (memory-builder `bench-offline`, không gọi mô hình, 13 chủ
 của đêm 1211 và 16 chủ của 1208m), 33 câu hỏi của chủ có dòng được hỏi trong
 lần tìm của chính lượt, còn chỗ trống, mà vẫn không được kể, vì đứng sau 2 dòng
 được đánh dấu đã kể ("what do I feed my lizard?" với "he only eats crickets":
-hạng 6, chỉ kể 2 dòng). Khi bật, trên Mac Studio (số của bench, không phải
-phần cứng đèn), dòng được hỏi được kể ở 204 → 208 trên n = 276 câu (1211) và
-236 → 243 trên n = 317 câu (1208m), không mất câu nào; trên n = 302 / 350
-lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
+hạng 6, chỉ kể 2 dòng); công tắc với tới 10 trong 33 câu đó. Khi bật, trên
+Mac Studio (số của bench, không phải phần cứng đèn; `bench-offline/fill/`, mọi
+chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi được kể ở 204 → 208
+trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m), mỗi câu được
+thêm đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
+n = 652 lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
 304 → 350, p90 +4 / +10, tối đa không đổi. Tắt thì các dòng được kể như trước,
 từng byte.
 

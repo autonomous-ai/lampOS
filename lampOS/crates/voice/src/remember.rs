@@ -10981,9 +10981,10 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
 /// hardware (memory-builder `bench-offline`, model-free, 29 owner runs of
 /// nights 1211 and 1208m), 33 owner asks had the asked line in their own
 /// search, places left free and it not told: past the first two lines only
-/// meaning found. With the switch the asked line is told in 440 -> 451 of
-/// n = 593 asks, none lost, at about 0.8 more lines and 45 more bytes a
-/// turn (n = 652 turns). Off, byte for byte as before. Read once.
+/// meaning found. The switch tells it in 10 of them (440 -> 450 of n = 593
+/// asks, `bench-offline/fill/`), none lost, at about 0.8 more lines and 45
+/// more bytes a turn (n = 652 turns). Off, byte for byte as before. Read
+/// once.
 pub const TOLD_MEANING_FILL_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MEANING_FILL";
 static TOLD_MEANING_FILL_SWITCH: OnceLock<bool> = OnceLock::new();
 
@@ -38041,6 +38042,69 @@ mod tests {
             "one place left: the marked line"
         );
         assert_eq!(three, Some(vec![1, 2, 4]), "the root lines hold all three");
+    }
+
+    /// `LAMP_MEMORY_TOLD_MEANING_FILL` across scopes
+    /// (`hits_with_journal_told`): the room's line keeps its place, and the
+    /// fill takes only the places their own lines and the room's leave, after
+    /// both; with no room line it takes the free place.
+    #[test]
+    fn told_meaning_fill_keeps_the_rooms_places() {
+        const NOW: u64 = 1_792_000_000_000;
+        let answer = |request: &Value| {
+            let line = |id: u64, heard: &str, meant: bool| {
+                let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
+                    "heard":heard,"said":"Okay."});
+                if meant {
+                    entry["meant"] = json!(true);
+                }
+                entry
+            };
+            let asks = |end: &str| request["query"].as_str().is_some_and(|q| q.ends_with(end));
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                // Theirs: three lines only meaning found, none sharing a word.
+                (_, true) => json!({"ok":true,"entries":[
+                    line(2, "We booked the old mill by the river", true),
+                    line(3, "Aunt Rose is flying in for it", true),
+                    line(4, "The cake is lemon", true)
+                ]}),
+                // The room's: one line sharing a word for a "day" ask, none else.
+                _ if asks("day?") => {
+                    json!({"ok":true,"entries":[line(40, "Our wedding toast is ready", false)]})
+                }
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        };
+        let told = |name: &str, heard: &str, fill: bool| {
+            let (socket, served) = memory(name, 3, answer);
+            set_hits_told_for_test(true);
+            set_told_meaning_for_test(true);
+            set_told_meaning_fill_for_test(fill);
+            let (_, journal, ids) =
+                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+            set_told_meaning_fill_for_test(false);
+            set_told_meaning_for_test(false);
+            set_hits_told_for_test(false);
+            served.join().unwrap();
+            let _ = std::fs::remove_file(&socket);
+            assert_eq!(journal.told, ids.journal.len(), "{heard}");
+            ids.journal
+        };
+        let day = "what did I say about the wedding day?";
+        let night = "what did I say about the wedding night?";
+        assert_eq!(told("told-fill-room-day-off", day, false), [2, 3, 40]);
+        assert_eq!(
+            told("told-fill-room-day", day, true),
+            [2, 3, 40],
+            "the room's line keeps its place"
+        );
+        assert_eq!(told("told-fill-room-night-off", night, false), [2, 3]);
+        assert_eq!(
+            told("told-fill-room-night", night, true),
+            [2, 3, 4],
+            "no room line: the free place is filled"
+        );
     }
 
     /// #9388's `LAMP_MEMORY_TOLD_MEANING` across scopes: the room's lines
