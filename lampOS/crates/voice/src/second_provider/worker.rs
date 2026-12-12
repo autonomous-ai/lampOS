@@ -6160,6 +6160,11 @@ pub fn serve(
         // or not: the confirm reads the same prints (`services_prints_while`);
         // so does the join with `LAMP_JOIN_SAME_VOICE`.
         let confirms = confirming_where(printing, files.same_voice_confirms);
+        // The same-caller gate reads every line's print too (#9697, Reviewer
+        // 1's P2 on #10372): linked or not, as the confirm and the join do.
+        let gate = heeding
+            .lock()
+            .is_ok_and(|heeding| heeding.gates_by_caller());
         if printing == Printing::ForServices
             && let Some(folder) = services_folder
             && let Ok(mut heeding) = heeding.lock()
@@ -6169,7 +6174,7 @@ pub fn serve(
                 linked_told
                     .clone()
                     .unwrap_or_else(|| crate::services::Linked::new(folder)),
-                confirms.is_some() || join_by_voice,
+                prints_every_line(confirms.is_some(), join_by_voice, gate),
             );
         }
         // What is linked, told to the owner's line, asked again as each line
@@ -10122,6 +10127,14 @@ fn voice_shows_another(printing: Printing, confirms: Option<f32>) -> bool {
     printing == Printing::ForEverything && confirms.is_none()
 }
 
+/// Whether the services' prints are made of every heard line, linked or not
+/// ([`services_prints_while`]): when the confirm reads them (`confirms`),
+/// the join does (`join`), or the same-caller gate does (`gate`, #9697);
+/// otherwise only while a service is linked.
+fn prints_every_line(confirms: bool, join: bool, gate: bool) -> bool {
+    confirms || join || gate
+}
+
 /// The services' prints on `heeding`, made only while `linked` says a
 /// service is linked (the reader's P3 on #5293). With the confirm reading
 /// them (`confirming`), every heard line is printed, linked or not, as the
@@ -13505,6 +13518,12 @@ impl Heeding {
             before.caller_faces.clear();
             before.caller_faces_from_call = false;
             before.carry_ended();
+        }
+        // Nor the caller's print: a going-on line after a mute or the camera
+        // closed is never gated against a voice heard before it (#9697, the
+        // PM's ruling on Reviewer 1's P2 on #10372).
+        if let Some(voices) = self.kept_voices() {
+            voices.forget_the_caller();
         }
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
