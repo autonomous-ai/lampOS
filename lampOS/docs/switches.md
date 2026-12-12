@@ -1589,7 +1589,7 @@ Their journal lines keep their old tags, which the experience kit counts.
   after a pause, 10 of B-9820's 102 known bad moments in 2.792 scene-hours
   (3.58 an hour, #9784 c7537861290). By day a called name held with the
   look also keeps the call's carry (`worker::CALL_CARRIES_FOR`, 15 s from
-  its wait's end to the line's start, set when the name is held; a stop,
+  its wait's end to the line's first sound, as the rule's own carry after a call, set when the name is held; a stop,
   by hand, head or spoken, ends it; never at night): a line in it that is
   not joined to the name, begun inside the wait or after it, is let out as
   the call's under `LAMP_SIMPLE_CALL`, as after a call answered (journal
