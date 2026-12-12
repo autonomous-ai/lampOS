@@ -140,10 +140,7 @@ pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> 
         "off" | "bad_request" | "too_long" | "no_token" | "not_started" | "no_secrets" => not_run(),
         // The lamp's default agent isn't set up (#10223): nothing began,
         // and the person hears which agent, never lamp-tasks' message.
-        crate::task::NOT_SET_UP => Some(match answer[crate::task::NOT_SET_UP_AGENT].as_str() {
-            Some(agent) => format!("{name} couldn't run: {agent} isn't set up on the lamp yet."),
-            None => format!("{name} couldn't run: the lamp's agent isn't set up yet."),
-        }),
+        crate::task::NOT_SET_UP => crate::task::not_set_up_said(skill, &answer),
         _ => not_finished(),
     }
 }

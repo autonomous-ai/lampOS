@@ -6722,16 +6722,17 @@ fn hand_task(
             return;
         }
         // A refusal the person must hear (a run granted the internet the
-        // lamp's agent can't be given, #7200): said in plain words, the
+        // lamp's agent can't be given, #7200, or the lamp's default agent
+        // not set up, #10223): said in plain words, the
         // same way as a told answer ([`asked_now`], #7894): at once to the
         // person who just asked by voice, behind the read's gate for a run
         // nobody asked; never the journal's words.
         // One already said today is held back, still a refusal: the run's
         // failed line stays held back with it (Seventh's P2 on #8706).
         let refused = refused.take();
-        if let Some(Some(line)) = refused {
+        if let Some(Some(line)) = &refused {
             let told = lamp_skills::service_read::tell(
-                &[line.to_owned()],
+                std::slice::from_ref(line),
                 asked_now(asked_at, unix_ms()),
                 &mut room,
             );
