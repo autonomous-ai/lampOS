@@ -18358,6 +18358,97 @@ fn opening_note(
 /// 21 the line is a person's (read at its end, person scope), 22 new early
 /// words began another, 23 onboarding's counted sentence, 24 the lamp's name
 /// alone while a step waits, 25 a stop, 26 a forget call ran.
+/// What at round 1's hand-off lets an early chat go ([`retired`]'s codes
+/// 1–13): each, whether it holds.
+#[derive(Default)]
+struct HandOff {
+    held_forget_runs: bool,
+    kept_at_once: bool,
+    unseen_yes: bool,
+    held_save_runs: bool,
+    held_save_dropped: bool,
+    face_to_ask: bool,
+    held_rename_runs: bool,
+    held_rename_dropped: bool,
+    rename_note: bool,
+    read_back_named: bool,
+    skill_named: bool,
+    attached: bool,
+    carried: bool,
+}
+
+impl HandOff {
+    /// The code of the first that holds, in [`retired`]'s order; `None` when
+    /// none does and the early chat may stand for round 1.
+    fn code(&self) -> Option<u8> {
+        [
+            (self.held_forget_runs, 1),
+            (self.kept_at_once, 2),
+            (self.unseen_yes, 3),
+            (self.held_save_runs, 4),
+            (self.held_save_dropped, 5),
+            (self.face_to_ask, 6),
+            (self.held_rename_runs, 7),
+            (self.held_rename_dropped, 8),
+            (self.rename_note, 9),
+            (self.read_back_named, 10),
+            (self.skill_named, 11),
+            (self.attached, 12),
+            (self.carried, 13),
+        ]
+        .into_iter()
+        .find_map(|(holds, code)| holds.then_some(code))
+    }
+}
+
+/// Reviewer 3's P3 on #10312: each reason pinned to the code [`retired`]'s
+/// doc gives it, so a reordering can't move the night's counts in silence.
+#[cfg(test)]
+mod hand_off_codes {
+    use super::HandOff;
+
+    #[test]
+    fn each_reason_alone_gives_its_documented_code() {
+        type Set = fn(&mut HandOff);
+        let cases: [(u8, Set); 13] = [
+            (1, |h| h.held_forget_runs = true),
+            (2, |h| h.kept_at_once = true),
+            (3, |h| h.unseen_yes = true),
+            (4, |h| h.held_save_runs = true),
+            (5, |h| h.held_save_dropped = true),
+            (6, |h| h.face_to_ask = true),
+            (7, |h| h.held_rename_runs = true),
+            (8, |h| h.held_rename_dropped = true),
+            (9, |h| h.rename_note = true),
+            (10, |h| h.read_back_named = true),
+            (11, |h| h.skill_named = true),
+            (12, |h| h.attached = true),
+            (13, |h| h.carried = true),
+        ];
+        for (code, set) in cases {
+            let mut hand_off = HandOff::default();
+            set(&mut hand_off);
+            assert_eq!(hand_off.code(), Some(code));
+        }
+        assert_eq!(
+            HandOff::default().code(),
+            None,
+            "nothing holds: it may stand"
+        );
+    }
+
+    #[test]
+    fn with_several_the_first_in_order_is_told() {
+        let hand_off = HandOff {
+            face_to_ask: true,
+            attached: true,
+            unseen_yes: true,
+            ..HandOff::default()
+        };
+        assert_eq!(hand_off.code(), Some(3));
+    }
+}
+
 fn retired(request: u64, code: u8) {
     eprintln!(
         "lamp-voice second: request {request}: the chat begun on its early words is retired before round 1, reason {code}"
@@ -24574,26 +24665,25 @@ async fn answer(
     // Begun without the app's photo, which round 1 now carries, nor the
     // carried look's still (`LAMP_LOOK_CARRIES_STILL`). The first that holds
     // is journalled ([`retired`]).
-    let retire = [
-        held_forget_runs.is_some(),
-        kept_at_once.is_some(),
-        unseen_yes.is_some(),
-        held_save_runs.is_some(),
-        held_save_dropped.is_some(),
-        face_to_ask.is_some(),
-        held_rename_runs.is_some(),
-        held_rename_dropped.is_some(),
-        rename_note.is_some(),
-        read_back_named.is_some(),
-        skill_named.is_some(),
+    let retire = HandOff {
+        held_forget_runs: held_forget_runs.is_some(),
+        kept_at_once: kept_at_once.is_some(),
+        unseen_yes: unseen_yes.is_some(),
+        held_save_runs: held_save_runs.is_some(),
+        held_save_dropped: held_save_dropped.is_some(),
+        face_to_ask: face_to_ask.is_some(),
+        held_rename_runs: held_rename_runs.is_some(),
+        held_rename_dropped: held_rename_dropped.is_some(),
+        rename_note: rename_note.is_some(),
+        read_back_named: read_back_named.is_some(),
+        skill_named: skill_named.is_some(),
         attached,
-        carried.is_some(),
-    ]
-    .iter()
-    .position(|&holds| holds);
+        carried: carried.is_some(),
+    }
+    .code();
     let prepared_for = match (prepared, retire) {
-        (Some(_), Some(at)) => {
-            retired(request, u8::try_from(at + 1).unwrap_or(u8::MAX));
+        (Some(_), Some(code)) => {
+            retired(request, code);
             None
         }
         (prepared, _) => prepared.map(|prepared| (prepared, said.clone())),
