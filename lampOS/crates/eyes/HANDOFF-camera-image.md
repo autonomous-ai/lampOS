@@ -18,7 +18,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
   without the bus the journal says so once and nothing is written.
 - `src/camera_image.rs` (new): while the camera is open, the camera's own
   newest frame (MJPEG as the camera made it, never decoded or encoded for
-  this) replaces `/run/lampos-eyes/camera.jpg` at most every 250 ms, written
+  this) replaces `/run/lampos-eyes/camera.jpg` (since 12 Dec `/run/lampos-eyes-image/camera.jpg`) at most every 250 ms, written
   to `camera.jpg.new` and renamed over it, mode 0640 set whatever the umask.
   After each new frame, `camera/image` says `lamp_msgs::ImageRef` (path,
   width and height from the frame's own SOF header, `jpeg`, the capture time
