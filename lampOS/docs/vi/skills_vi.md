@@ -7517,7 +7517,10 @@ vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
   (`harness_not_running`; quá 180 s đầu sau khi khởi động, hoặc lần chạy
   không ai hỏi bằng giọng nói; lần chạy được hỏi bằng giọng nói trong 180 s
   đó nghe `NOT_READY_LINE`) "<Skill> couldn't run this time: the lamp couldn't get
-  it started." (#6577); `run_failed`, không có trả
+  it started." (#6577); agent mặc định của đèn chưa được thiết lập cho lần
+  chạy kỹ năng (`not_set_up`, trường `agent` là tên agent như người dùng
+  gọi, #10223; không bị tính, vì chưa có gì bắt đầu) "<Skill> couldn't run:
+  <Agent> isn't set up on the lamp yet."; `run_failed`, không có trả
   lời hay mọi thứ khác "<Skill> didn't finish this time.". Nhật ký ghi
   `do.task: what became of its run: told 1` (hoặc kết quả của cổng). Trước
   đây chỉ nhật ký có nó, kể cả sau khi giọng nói đã nói "<skill> is running

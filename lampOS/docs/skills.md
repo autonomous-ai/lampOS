@@ -2427,7 +2427,10 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   (`harness_not_running`; past the 180 s start window, or any run nobody
   asked by voice; a run asked by voice within it hears `NOT_READY_LINE`
   instead) "<Skill> couldn't run this time: the lamp
-  couldn't get it started." (#6577); `run_failed`,
+  couldn't get it started." (#6577); the lamp's default agent not set up
+  for a skill's run (`not_set_up`, its `agent` the agent as said, #10223;
+  not counted, as nothing began) "<Skill> couldn't run: <Agent> isn't set
+  up on the lamp yet."; `run_failed`,
   no answer or anything else "<Skill> didn't finish this time.". As news,
   the journal says `do.task: what became of its run: told 1` (or the
   gate's outcome). Before the switch, only the journal had it, even after the voice said

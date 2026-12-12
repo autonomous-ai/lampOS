@@ -138,6 +138,12 @@ pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> 
             "{name} couldn't run: it needs a key added in the app, on its page."
         )),
         "off" | "bad_request" | "too_long" | "no_token" | "not_started" | "no_secrets" => not_run(),
+        // The lamp's default agent isn't set up (#10223): nothing began,
+        // and the person hears which agent, never lamp-tasks' message.
+        crate::task::NOT_SET_UP => Some(match answer[crate::task::NOT_SET_UP_AGENT].as_str() {
+            Some(agent) => format!("{name} couldn't run: {agent} isn't set up on the lamp yet."),
+            None => format!("{name} couldn't run: the lamp's agent isn't set up yet."),
+        }),
         _ => not_finished(),
     }
 }
@@ -525,6 +531,43 @@ mod tests {
         // A run that went, whatever its message, says nothing here.
         let went = serde_json::json!({"ok":true,"id":"r1","message":"openclaw_gateway_not_ready"});
         assert_eq!(failed_line("fig-facts", &Ok(went.to_string())), None);
+    }
+
+    /// #10223: a run refused as the lamp's default agent isn't set up says
+    /// it couldn't run and names the agent, never lamp-tasks' message; the
+    /// codes are lamp-tasks' own.
+    #[test]
+    fn a_run_refused_as_its_agent_isnt_set_up_says_why() {
+        assert_eq!(crate::task::NOT_SET_UP, lamp_tasks::skill_task::NOT_SET_UP);
+        assert_eq!(
+            crate::task::NOT_SET_UP_AGENT,
+            lamp_tasks::skill_task::NOT_SET_UP_AGENT
+        );
+        let message = "the lamp's default agent (codex) isn't set up for a skill's run yet (x), so nothing was started";
+        let named = serde_json::json!({
+            "ok": false,
+            "error": crate::task::NOT_SET_UP,
+            "message": message,
+            crate::task::NOT_SET_UP_AGENT: "Codex",
+        });
+        assert_eq!(
+            failed_line("fig-facts", &Ok(named.to_string())).as_deref(),
+            Some("Fig facts couldn't run: Codex isn't set up on the lamp yet.")
+        );
+        assert_eq!(
+            failed_line("fig-facts", &refused(crate::task::NOT_SET_UP, message)).as_deref(),
+            Some("Fig facts couldn't run: the lamp's agent isn't set up yet.")
+        );
+        // Nothing of it began: not counted against the day.
+        assert!(matches!(
+            crate::service_write::agent_answered(&named.to_string()),
+            Err(Unrun::NotTaken(_))
+        ));
+        // The same words as `run_failed` still didn't finish.
+        assert_eq!(
+            failed_line("fig-facts", &refused("run_failed", message)).as_deref(),
+            Some("Fig facts didn't finish this time.")
+        );
     }
 
     /// #8601, the owner's choice: OpenClaw's Gateway not ready is still

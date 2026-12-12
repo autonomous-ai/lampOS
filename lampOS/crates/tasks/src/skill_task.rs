@@ -1830,7 +1830,16 @@ fn run_on_token(
         Err(why) if !began && why == crate::gateway::SKILL_START_NOT_ALLOWED => {
             refusal(crate::gateway::SKILL_START_NOT_ALLOWED_CODE, &why)
         }
-        Err(why) => refusal("run_failed", &why),
+        // The lamp's default agent isn't set up (#10223): its own code,
+        // naming the agent as the person calls it, so lamp-skills says why.
+        Err(why) => match not_set_up_agent(&why).filter(|_| !began) {
+            Some(engine) => {
+                let mut answer = refusal(NOT_SET_UP, &why);
+                answer[NOT_SET_UP_AGENT] = json!(engine.spoken());
+                answer
+            }
+            None => refusal("run_failed", &why),
+        },
     }
 }
 
@@ -2308,9 +2317,28 @@ fn no_fenced_run_path(name: &str) -> String {
 /// The words of every refusal of the lamp's default agent `name` for a
 /// skill's run, with `why`.
 fn not_set_up(name: &str, why: &str) -> String {
-    format!(
-        "the lamp's default agent ({name}) isn't set up for a skill's run yet ({why}), so nothing was started"
-    )
+    format!("{NOT_SET_UP_HEAD}{name}{NOT_SET_UP_MID}{why}), so nothing was started")
+}
+
+/// How [`not_set_up`]'s words begin, before the agent's name.
+const NOT_SET_UP_HEAD: &str = "the lamp's default agent (";
+/// What follows the agent's name in [`not_set_up`]'s words.
+const NOT_SET_UP_MID: &str = ") isn't set up for a skill's run yet (";
+
+/// The code of a run refused before it began because the lamp's default
+/// agent isn't set up for a skill's run ([`not_set_up`], #10223); a fixed
+/// write's stays [`NOT_STARTED`]. lamp-skills says why it couldn't run.
+pub const NOT_SET_UP: &str = "not_set_up";
+/// The field of a [`NOT_SET_UP`] answer: the agent as the person calls it
+/// (`EngineKind::spoken`, "Claude Code").
+pub const NOT_SET_UP_AGENT: &str = "agent";
+
+/// The agent [`not_set_up`]'s words (`why`) name; none for any other words.
+fn not_set_up_agent(why: &str) -> Option<crate::harness::EngineKind> {
+    let (name, _) = why
+        .strip_prefix(NOT_SET_UP_HEAD)?
+        .split_once(NOT_SET_UP_MID)?;
+    crate::runtime::engine_named(name)
 }
 
 /// The mark every wrapper lamp-update writes carries in its first
@@ -2575,8 +2603,11 @@ pub fn default_agent_takes_tasks(
         return Ok(());
     }
     let name = engine.argument();
-    Err(format!(
-        "the lamp's default agent ({name}) isn't set up for a skill's run yet (its wrapper {AGENT_WRAPPERS}/{name} takes no skill's run without Harness: lamp-update is older than this build, or this agent has no task entry of its own yet), so nothing was started"
+    Err(not_set_up(
+        name,
+        &format!(
+            "its wrapper {AGENT_WRAPPERS}/{name} takes no skill's run without Harness: lamp-update is older than this build, or this agent has no task entry of its own yet"
+        ),
     ))
 }
 
@@ -8081,6 +8112,34 @@ mod tests {
             crate::gateway::SKILL_START_NOT_ALLOWED_CODE,
             "{said}"
         );
+    }
+
+    /// #10223: a run refused as the lamp's default agent isn't set up says
+    /// its own code and names the agent as said; one that began, or other
+    /// words, stays `run_failed`.
+    #[test]
+    fn a_run_refused_as_its_agent_isnt_set_up_says_its_code_and_agent() {
+        let tokens = FakeTokens::default();
+        let why = not_set_up("claude", "lampos's login shell can't be asked");
+        assert_eq!(
+            not_set_up_agent(&why),
+            Some(crate::harness::EngineKind::Claude)
+        );
+        assert_eq!(not_set_up_agent("Harness failed"), None);
+        let mut ran = runner(&tokens, Err(why.clone()));
+        ran.starts = false;
+        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        assert_eq!(said["ok"], false);
+        assert_eq!(said["error"], NOT_SET_UP, "{said}");
+        assert_eq!(said[NOT_SET_UP_AGENT], "Claude Code", "{said}");
+        assert_eq!(said["message"], why.as_str());
+        let begun = runner(&tokens, Err(why));
+        let said = answer(&line(|_| {}), true, skills(), &tokens, &begun);
+        assert_eq!(said["error"], "run_failed", "{said}");
+        let mut other = runner(&tokens, Err("its session closed".to_owned()));
+        other.starts = false;
+        let said = answer(&line(|_| {}), true, skills(), &tokens, &other);
+        assert_eq!(said["error"], "run_failed", "{said}");
     }
 
     /// Nothing of run `task-1` is left in `dir`: no folder, no token file.
