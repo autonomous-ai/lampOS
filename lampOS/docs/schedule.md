@@ -1,5 +1,63 @@
 # Schedule: timers and reminders that survive a restart
 
+## Evaluation request observation
+
+`cargo build -p lamp-schedule --example recovery_timer` builds a separate
+Linux-only observation tool. Product units do not install or invoke it.
+Its four arguments are the stored intent's store ID, expected revision,
+request key and duration in seconds. IDs and keys are 32 lowercase hex
+characters; numbers are canonical unsigned decimal. The caller must read
+these from its own durable intent, recorded before the sole guarded Set.
+
+The tool uses the existing bounded client on the fixed Schedule socket. It
+sends only Status and unfiltered ListSet requests. It checks one store and
+revision across every page and the final status, strictly advancing item
+IDs, a complete cursor sequence and an item count matching both statuses.
+It examines at most 128 items in at most 128 pages of up to eight items;
+the reply byte cap can make a page smaller. All socket calls share five
+seconds, with at most one second per call. The caller must apply an outer
+eight-second process bound as well; filesystem or process stalls are not
+an observed absence. No retry or mutation request is sent by this example.
+Schedule retains its normal read-side clock maintenance and offered-item
+bookkeeping; any resulting revision change makes this observation incomplete.
+
+The JSON output has numeric fields only: `version`, `state`, `code`,
+`revision`, `id`, `delivery` and `due_unix_ms`. Exit 0 means an observation:
+
+- State 1: exactly one active item has the saved key. It is a room-owned,
+  unsnoozed, non-repeating timer on delivery 1, with its original due time
+  equal to creation time plus the recorded duration. The item identity and
+  snapshot revision are returned. This is a candidate for a later check,
+  not permission to cancel without another guarded read.
+- State 2: the complete snapshot has no active item with that key and its
+  revision exceeds the saved Set guard. The original guarded Set cannot
+  newly commit at that obsolete revision. Exact replay of a previously
+  completed request returns its existing receipt rather than creating one.
+
+State 0 and exit 3 mean incomplete: code 1 input, 2 transport, 3 snapshot,
+4 candidate metadata, 5 equal-revision uncertainty, or 6 non-Linux host.
+Any other exit or missing output is also incomplete. A repeated key, later
+delivery, changed duration, person-owned item, missing readback metadata or
+inconsistent snapshot yields no candidate. A revision equal to the saved
+guard never establishes absence, even if the current list is empty.
+
+Before consuming either successful state, the future worker must hold the
+recovery lock and establish that the single creator ended or is fenced by
+the closed generation. It must never resend Set during recovery. Before
+cancelling a candidate it must re-read the same store, request key, ID,
+delivery and due time, and use that read's revision guard. A concurrent
+change keeps recovery incomplete. The saved receipt, generation closure,
+mutation worker and cancellation integration are not implemented here.
+Existing kit/runner pins are unchanged. No device timing or full recovery
+claim follows from this component.
+
+Host tests use the real Schedule engine and private SQLite stores for
+normal matching, later mutation receipts, paging through all 128 items,
+natural acknowledgement, snooze, room/person ownership, duplicate keys and
+the revision boundary. Altered replies exercise missing fields, cursor
+errors and changed snapshots. Every request made by the observer is checked
+to be one of its two read operations; synthetic labels never enter output.
+
 ## What exists and what we take
 
 `lamp-schedule` owns a private, durable list of timers and reminders. It resolves

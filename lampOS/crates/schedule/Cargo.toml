@@ -28,5 +28,9 @@ jiff-tzdb = "0.1"
 name = "schedule_check"
 test = true
 
+[[example]]
+name = "recovery_timer"
+test = true
+
 [lints]
 workspace = true
