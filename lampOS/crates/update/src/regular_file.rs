@@ -8,7 +8,9 @@ use std::path::Path;
 /// The bytes of the regular file at `path`, at most `most` of them.
 /// - Not there (nor its folder): an error of kind `NotFound`.
 /// - A link in its place: the error a no-follow open gives (`ELOOP`), as `O_NOFOLLOW` always told.
-/// - Anything else that isn't a regular file, or one over `most`: `InvalidData`.
+/// - Anything else that isn't a regular file: `InvalidData`.
+/// - A regular file over `most`: `FileTooLarge`, so a caller can keep it
+///   apart from one that isn't a file at all.
 pub(crate) fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     let name = path
         .file_name()
@@ -29,7 +31,7 @@ pub(crate) fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
 fn read_in(folder: &std::os::fd::OwnedFd, name: &OsStr, most: u64) -> io::Result<Vec<u8>> {
     match lamp_bus::files::read_regular_at(folder, name, most) {
         Ok(Some(bytes)) if bytes.len() as u64 > most => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
+            io::ErrorKind::FileTooLarge,
             format!("{}: over {most} bytes", name.to_string_lossy()),
         )),
         Ok(Some(bytes)) => Ok(bytes),
@@ -94,7 +96,7 @@ mod tests {
         fs::write(&file, "x".repeat(65)).unwrap();
         assert_eq!(
             read(&file, 64).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
+            io::ErrorKind::FileTooLarge
         );
         // The file's own folder swapped for a link: refused.
         let real = dir.path().join("real");

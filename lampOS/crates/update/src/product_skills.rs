@@ -435,8 +435,14 @@ pub fn keep_turned_on<'a>(
         }
         let now = match read_no_link(&on_root(root, path)) {
             Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+            // Not there, a link, or anything but a regular file of its bound
+            // (a FIFO, a folder, one too large): no turn-on of the person's to
+            // carry, as [`now_sha`] reads it as changed (Reviewer 1's P3 on
+            // #10373).
             Err(error)
                 if error.kind() == io::ErrorKind::NotFound
+                    || error.kind() == io::ErrorKind::InvalidData
+                    || error.kind() == io::ErrorKind::FileTooLarge
                     || error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) =>
             {
                 None
@@ -506,6 +512,11 @@ pub fn backs(root: &Path, steps: &[Step]) -> io::Result<Vec<SkillBack>> {
             Err(error) if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => {
                 None
             }
+            // Not a regular file (a FIFO, a folder, a device): changed, with
+            // nothing of it to keep, as a link (Reviewer 1's P3 on #10373).
+            // A regular file over the bound is still an error that stops the
+            // round: it is the person's, and it couldn't be kept to put back.
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
             Err(error) => {
                 return Err(io::Error::new(
                     error.kind(),
@@ -911,7 +922,47 @@ mod tests {
                 "{kind}"
             );
             assert_eq!(steps[0].act, Act::PutBack("changed on this lamp"), "{kind}");
+            // Nothing of it to keep, as a link (Reviewer 1's P3 on #10373),
+            // and the build's file takes its place.
+            let backs = backs(root, &steps).unwrap();
+            assert_eq!(backs[0].before, None, "{kind}");
+            write(root, &steps).unwrap();
+            assert_eq!(
+                fs::read_to_string(at("a/skill.toml")).unwrap(),
+                "new",
+                "{kind}"
+            );
         }
+    }
+
+    /// A regular file at a core file's place too large to keep stops the
+    /// round before anything is written: it is the person's, and it couldn't
+    /// be put back.
+    #[test]
+    fn a_core_file_too_large_to_keep_stops_the_round_and_is_left() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let at = |rest: &str| on_root(root, &format!("{FOLDER}/{rest}"));
+        fs::create_dir_all(at("a")).unwrap();
+        let big = "x".repeat(FILE_MOST as usize + 1);
+        fs::write(at("a/skill.toml"), &big).unwrap();
+        let recorded = BTreeMap::from([(
+            format!("{FOLDER}/a/skill.toml"),
+            manifest::sha256_hex(b"old"),
+        )]);
+        let steps = plan(
+            root,
+            &bundle(&[("a/skill.toml", "new")]),
+            &recorded,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(steps[0].act, Act::PutBack("changed on this lamp"));
+        assert_eq!(
+            backs(root, &steps).unwrap_err().kind(),
+            io::ErrorKind::FileTooLarge
+        );
+        assert_eq!(fs::read_to_string(at("a/skill.toml")).unwrap(), big);
     }
 
     /// The bundle CI makes from `lampOS/skills` is, file for file, what
