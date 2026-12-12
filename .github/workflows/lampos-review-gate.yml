@@ -2,9 +2,12 @@ name: lampOS review gate
 
 # The review gate for lamp-voice's merge queue (the owner, 11 Dec; Pipeline,
 # #9674): the commit status "lampOS review gate" passes only when the pull
-# request's head has a READ-OK from a reader other than its author and no HOLD
-# after it, and it breaks no README rule (.github/scripts/lampos-review-gate.py
-# says how verdicts are read). The ruleset on lamp-voice requires the status.
+# request's head has a READ-OK from a reader other than its author (or one at
+# an earlier head with the same patch), every HOLD on it is lifted by its own
+# writer's READ-OK or the PM's recorded lift, and it breaks no README rule
+# (.github/scripts/lampos-review-gate.py says how verdicts are read). The
+# ruleset on lamp-voice requires the status. A PM lift says "HOLD", so it
+# gates the pull request again too.
 #
 # - A pull request into lamp-voice: gated on each push, edit or draft change.
 # - A comment with a READ-OK or HOLD on a pull request: that pull request is
