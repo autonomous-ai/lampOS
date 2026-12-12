@@ -40,6 +40,15 @@ class Check(unittest.TestCase):
         why = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base)
         self.assertTrue(any("new entry" in line for line in why))
 
+    def test_a_new_keep_or_own_entry_needs_the_pms_ruling(self):
+        base = listed((SOCK, "move", "body"))
+        ruled = listed((SOCK, "move", "body"), (FILE, "keep", "the file a message points to (ruled c7643304063)"))
+        self.assertEqual(C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, ruled, base), [])
+        for kind, why in (("keep", "no ruling"), ("move", "ruled c7643304063"), ("own", "ruled c12")):
+            head = listed((SOCK, "move", "body"), (FILE, kind, why))
+            found = C.problems({SOCK: {"a.rs"}, FILE: {"b.rs"}}, head, base)
+            self.assertTrue(any("new entry" in line for line in found), (kind, why))
+
     def test_an_entry_may_become_moved_and_nothing_else(self):
         base = listed((SOCK, "move", "body"))
         self.assertEqual(C.problems({}, listed((SOCK, "moved", "body")), base), [])

@@ -33,9 +33,11 @@
 /run/lampos-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
 /run/lampos-eyes-frames	own	a folder
 /run/lampos-eyes-frames/camera.frames	move	camera
+/run/lampos-eyes-image	own	the eyes' folder for camera/image's file, hidden from every other unit (#10303; ruled c7643304063)
+/run/lampos-eyes-image/camera.jpg	keep	the file a topic message points to (camera/image); moved here from /run/lampos-eyes by #10303 (ruled c7643304063)
+/run/lampos-eyes-image/camera.jpg.new	own	the eyes' frame written beside camera.jpg and renamed over it (#10303; ruled c7643304063)
 /run/lampos-eyes-kept	own	a folder
 /run/lampos-eyes-kept/sitting.json	own	one program's own
-/run/lampos-eyes/camera.jpg	keep	the file a topic message points to (camera/image)
 /run/lampos-eyes/frames.sock	move	camera
 /run/lampos-eyes/full-look.jpg	move	camera
 /run/lampos-eyes/known	move	who
