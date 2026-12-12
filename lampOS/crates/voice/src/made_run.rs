@@ -944,9 +944,10 @@ fn ran_named(
     name: &str,
     spoken_ask: Option<bool>,
     request: u64,
+    heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Result<bool, String> {
-    let spoken_ask = crate::just_made::run_named_here(spoken_ask, name, request, lease);
+    let spoken_ask = crate::just_made::run_named_here(spoken_ask, name, request, heard, lease);
     ran_by(folder, name, spoken_ask)
 }
 
@@ -1017,7 +1018,7 @@ pub fn asked_here(
             .map(|asks| asks.map(|asks| asks.approved))
         },
         |asks| crate::services::skill_writes_approved(Path::new(crate::services::FOLDER), asks),
-        |skill| ran_named(skills, skill, spoken_ask, request, lease),
+        |skill| ran_named(skills, skill, spoken_ask, request, heard, lease),
         turns,
     )
 }
@@ -1185,12 +1186,12 @@ mod tests {
     /// #10046 (gap U2): `asked_here`'s run (`ran_named`) says the owner
     /// named the skill they just made with `LAMP_RUN_JUST_MADE` on, and as
     /// before with it off; with the private room off a line with no owner
-    /// (a guest's) keeps nothing, so it is not named. Fails with
-    /// `ran_named`'s `run_named_here` taken out.
+    /// (a guest's) keeps nothing, so it is not named; nor is a line not
+    /// heard. Fails with `ran_named`'s `run_named_here` taken out.
     #[test]
     fn a_run_now_of_the_skill_just_made_says_named_only_with_the_switch() {
         use std::io::{BufRead as _, Write as _};
-        let word = |tag: &str| {
+        let word = |tag: &str, heard: bool| {
             // A short path keeps the socket within macOS's 103 bytes.
             let dir = PathBuf::from(format!("/tmp/lv-jm-{}-{tag}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
@@ -1212,7 +1213,7 @@ mod tests {
                 .unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            let ran = ran_named(&dir, "mail-made", Some(false), 9, None);
+            let ran = ran_named(&dir, "mail-made", Some(false), 9, heard, None);
             assert_eq!(ran, Ok(false));
             let line = served.join().unwrap();
             let _ = std::fs::remove_dir_all(&dir);
@@ -1221,12 +1222,14 @@ mod tests {
         crate::person::set_private_room_for_test(Some(true));
         crate::just_made::made_for_test("mail-made");
         crate::just_made::set_run_here(Some(true));
-        assert_eq!(word("on"), Some(true));
+        assert_eq!(word("on", true), Some(true));
+        // Not heard in the room (an app's text, the lamp's own turn).
+        assert_eq!(word("unheard", false), Some(false));
         crate::just_made::set_run_here(Some(false));
-        assert_eq!(word("off"), Some(false));
+        assert_eq!(word("off", true), Some(false));
         crate::person::set_private_room_for_test(Some(false));
         crate::just_made::set_run_here(Some(true));
-        assert_eq!(word("guest"), Some(false));
+        assert_eq!(word("guest", true), Some(false));
         crate::just_made::set_run_here(None);
         crate::person::set_private_room_for_test(None);
     }

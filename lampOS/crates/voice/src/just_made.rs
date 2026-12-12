@@ -561,10 +561,10 @@ pub(crate) fn forget_if(
 }
 
 /// A run now of the skill the owner just made, taken as named (#10046,
-/// gap U2): only the exact `on`; off unless set. On a lamp, right after
-/// "When I open my mail, read me the newest one" was made, "Run that new
-/// skill now" was refused `lamp_skills::NOT_NAMED`: the run's line said
-/// `spoken_ask` false, as the heard words named no skill in full (#8475).
+/// gap U2; the owner's yes on #9961): only the exact `on`; off unless set.
+/// Right after a make, "Run that new skill now" was refused
+/// `lamp_skills::NOT_NAMED`: the run's line said `spoken_ask` false, as
+/// the heard words named no skill in full (#8475).
 pub const RUN_ENVIRONMENT: &str = "LAMP_RUN_JUST_MADE";
 
 /// Whether [`RUN_ENVIRONMENT`] is on.
@@ -668,14 +668,17 @@ pub fn run_named(
 /// `lease`, `services::owner_of`: none for anyone else's line, but in the
 /// private room, `LAMP_PRIVATE_ROOM`, whoever speaks is the owner), still
 /// in the made skills' index. `function` is the skill's name or its tool
-/// ([`is_newest`]).
+/// ([`is_newest`]). Only on a line `heard` in the room: an app's text or
+/// the lamp's own turn never carries a named ask (#8475), so a model's run
+/// there stays as it was.
 pub fn run_named_here(
     spoken_ask: Option<bool>,
     function: &str,
     request: u64,
+    heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Option<bool> {
-    if spoken_ask != Some(false) || !run_on() {
+    if !heard || spoken_ask != Some(false) || !run_on() {
         return spoken_ask;
     }
     // In memory first: with nothing made within the window, no owner, file
