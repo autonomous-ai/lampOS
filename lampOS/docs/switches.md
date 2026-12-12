@@ -1658,12 +1658,12 @@ still names one (`process`'s pass list, the second worker), the name is
 kept with a reader that returns true, and nothing reads the variable.
 
 - **A light act told as under way is checked** (was
-  `LAMP_ACTION_CLAIM_DOING`, #7285): with `LAMP_ACTION_CLAIM_CHECKED` (on in
-  the product), a reply whose first sentence tells a light act as under way
+  `LAMP_ACTION_CLAIM_DOING`, #7285): with the action-claim check (always on,
+  its switch removed too), a reply whose first sentence tells a light act as under way
   ("Warming that up.") with no call is held, asked again once and said not
   done, as a claim already made is (second-voice.md).
 - **A nudge said stopped is checked** (was `LAMP_NUDGE_CLAIM_CHECKED`,
-  #7878): with `LAMP_ACTION_CLAIM_CHECKED`, a reply saying a wellbeing nudge
+  #7878): with the action-claim check, a reply saying a wellbeing nudge
   was stopped, snoozed or turned off stands only beside a
   `wellbeing_nudges` that ran in the turn; otherwise it is asked again once,
   then said not done.

@@ -1197,8 +1197,8 @@ truyền của `process`, worker thứ hai), tên được giữ cùng một hà
 về true, và không gì đọc biến đó nữa.
 
 - **Câu nói đèn đang làm một việc với ánh sáng được kiểm tra** (trước là
-  `LAMP_ACTION_CLAIM_DOING`, #7285): cùng `LAMP_ACTION_CLAIM_CHECKED` (bật
-  trong sản phẩm), câu trả lời mà câu đầu nói đang làm một việc với ánh sáng
+  `LAMP_ACTION_CLAIM_DOING`, #7285): cùng phần kiểm tra lời nói đã làm (luôn
+  bật, công tắc cũng đã bỏ), câu trả lời mà câu đầu nói đang làm một việc với ánh sáng
   ("Warming that up.") mà không có lời gọi thì bị giữ, hỏi lại một lần rồi nói
   là chưa làm.
 - **Câu nói đã tắt lời nhắc sức khoẻ được kiểm tra** (trước là
