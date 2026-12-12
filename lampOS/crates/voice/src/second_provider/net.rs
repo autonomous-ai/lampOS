@@ -34,7 +34,8 @@ pub use phonon_tts::{
 pub(crate) use public::{DOH_ENVIRONMENT, get_public_json_within};
 pub use sentences::Sentences;
 pub use stt::{
-    Early, PAUSE_CHAT_ENVIRONMENT, QUIET_HELD_ENVIRONMENT, Replies, SttStream, check as stt_check,
+    Early, PAUSE_CHAT_ENVIRONMENT, QUIET_HELD_ENVIRONMENT, Replies,
+    SEARCH_ENVIRONMENT as STT_SEARCH_ENVIRONMENT, SttStream, check as stt_check,
     sent_floor_arguments, take_sent_floor,
 };
 #[cfg(test)]
