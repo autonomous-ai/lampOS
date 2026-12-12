@@ -21,6 +21,8 @@ import json
 import sys
 from pathlib import Path
 
+# Isolated mode omits the script directory from the import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from three_arm_post import sealed_kit  # noqa: E402
 
 ONE_HOP = "met with #9942's one hop (default off, not in stable)"

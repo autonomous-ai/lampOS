@@ -1,8 +1,11 @@
 """goal_row labels the product's number and the one hop's by the first builder's rules.
 
 Needs FRIDAY_KIT: the sealed kit folder; skipped without it."""
+import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -50,16 +53,25 @@ class Chain(unittest.TestCase):
     """onehop_rule's real output, not a hand-made one, goes into goal_row (Friday's chain)."""
 
     def test_onehop_rules_own_output_renders_a_goal_row(self):
-        import tempfile
         import onehop_rule
         from test_onehop_rule import manifest
         _, ledger, cases, _ = inputs(pause_requests=4)
         with tempfile.TemporaryDirectory() as tmp:
-            out = onehop_rule.decide(manifest(Path(tmp), [1850.0] * 40))
-        self.assertEqual(out["verdict"], "one hop better")
-        status, text = g.row(ledger, cases, kit=KIT, onehop=out)
-        self.assertIn("one hop", text)
-        self.assertIn(str(out["counted_pairs"]), text)
+            run = Path(tmp)
+            out = onehop_rule.decide(manifest(run, [1850.0] * 40))
+            (run / "ledger.jsonl").write_text("".join(json.dumps(row) + "\n" for row in ledger))
+            (run / "friday-cases.json").write_text(json.dumps(cases))
+            (run / "onehop-rule.json").write_text(json.dumps(out))
+            # Run the published command from the data directory, as the holder can.
+            post = subprocess.run(
+                [sys.executable, "-I", str(HERE / "goal_row.py"), str(Path(KIT).resolve()),
+                 ".", "friday-cases.json", "onehop-rule.json"],
+                cwd=run, capture_output=True, text=True,
+            )
+        self.assertEqual(post.returncode, 0, post.stderr)
+        self.assertIn(g.ONE_HOP, post.stdout)
+        self.assertIn("1,850 ms on 40 replies", post.stdout)
+        self.assertIn("one hop better (40 counted pairs)", post.stdout)
 
 
 if __name__ == "__main__":
