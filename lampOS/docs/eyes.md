@@ -4453,8 +4453,10 @@ with the known face's id the eyes keep beside the known file
     blocks can't be passed over unread. The lamp's camera starts a restart
     interval at every MCU row (`DRI` 80 at 1280 x 960 and 40 at 640 x 480,
     4:2:2: every one of 48,941 recorded frames from 2 to 10 Dec with a frame
-    header, [verification/eyes-decode-cost-20261211](verification/eyes-decode-cost-20261211/README.md)),
-    and an interval decodes with none before it. With `on` the crop thread
+    header, [verification/eyes-decode-cost-20261211](verification/eyes-decode-cost-20261211/README.md);
+    10 Dec's 1,613 at 1280 x 960 and 9 Dec's 20,692 at 640 x 480 were taken
+    at 25 a second, the camera's one rate since #10152), and an interval
+    decodes with none before it. With `on` the crop thread
     cuts each frame at its RST markers to the rows from the interval at or
     above the region's top to the one holding its bottom (`asd::rows::cut`):
     the frame's own header with its height changed, those intervals' bytes,
