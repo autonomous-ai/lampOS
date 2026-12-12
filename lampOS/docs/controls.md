@@ -649,7 +649,7 @@ may outlive that bound.
 Besides `controls.lock` per bus root, the child holds the fixed advisory file
 `lamp-controls-mpr121-<bus>-<address-hex>.lock` before opening I²C. It lives in
 lamp-controls' own runtime folder (`$RUNTIME_DIRECTORY`, `/run/lampos-controls`:
-`RuntimeDirectory=lampos-controls`, lampos's, 0700, kept across a stop so
+`RuntimeDirectory=lampos-controls`, the service user's, 0700, kept across a stop so
 `calibrate-touch` takes the same claim), never the world-writable `/run/lock`,
 where any local user could make the name first and keep the strip from
 starting. The folder is checked first (a folder, not a link, writable by no
@@ -664,6 +664,12 @@ order follows Controls through Voice and Eyes. A lock or spawn failure leaves
 GPIO working and strip state unavailable. A GPIO open failure on Linux similarly leaves
 the configured strip working. The lock excludes cooperating Controls owners,
 not arbitrary external I²C tools: First must stop the prior reader first.
+
+All four deployment controls unit definitions provide this runtime folder: the
+product, the generic template, lamp-4ace and lamp-52e6. Its owner follows each
+unit's `User=` (lampos in the product, the configured user in the template,
+orangepi on the two lab lamps). The template and lamp-52e6 retain their existing
+command lines without `--touch`; providing the folder does not select the strip.
 
 Initialization checks existing overcurrent before reset, verifies reset
 CONFIG2, writes in Stop, starts with ECR last, waits a profile-derived settle
