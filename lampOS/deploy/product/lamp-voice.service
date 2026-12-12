@@ -572,13 +572,14 @@ Environment=LAMP_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on lamp-voice, as the corpus ON arms ran them
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.
-# LAMP_MEMORY_NIGHTLY_SETTLE stays off until Reviewer-three's two post-merge P2s on #9772 are fixed.
 # LAMP_OWNER_AWAY_KEEP (#9374) is not here: it turns on with #9565 (owner-away fail-closed) after that PR's own row.
 Environment=LAMP_MEMORY_HITS_JOURNAL=on
 Environment=LAMP_MEMORY_HITS_TOLD=on
 Environment=LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on
 Environment=LAMP_MEMORY_NOTE_ABOUT_MOST=640
 Environment=LAMP_MEMORY_NIGHTLY_SUMMARY=on
+# LAMP_MEMORY_NIGHTLY_SETTLE (#9682): on with #10078, which fixed Reviewer-three's two post-merge P2s on #9772.
+Environment=LAMP_MEMORY_NIGHTLY_SETTLE=on
 Environment=LAMP_NIGHTLY_ANY_QUIET=on
 # LAMP_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
 Environment=LAMP_MEMORY_HITS_WITHIN_MS=400
