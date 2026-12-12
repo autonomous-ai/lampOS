@@ -37,8 +37,13 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    PM reads GitHub at every check, and a flood of messages to one reader is
    what this rule exists to stop (the product owner, 12 Dec). A private item
    that cannot be public (a key, an unfixed security gap, people's data) goes
-   into your private notes file on your own Mac, with one neutral line on the
-   Queue ("private list updated"); the PM reads the file. Never send FYIs,
+   into your private notes file, `~/lampos-private/<your name>.md` on your
+   own Mac, with one neutral line on the Queue ("private list updated"). The
+   PM reads the files on Mac 2. From another Mac, send the PM one message
+   only when the item needs the PM's decision, saying no more than that the
+   file has one. A gap that someone could use today on lamps in homes counts
+   as something breaking now: one such message at once, from any Mac. The
+   routine state of private work never goes to the PM. Never send FYIs,
    copies, thanks, receipts, progress notes or doorbells for ordinary work.
    Each message interrupts the receiver's work, and dozens an hour made the
    team slower and caused mistakes.
@@ -650,7 +655,8 @@ issue or PR it is about, so everyone can see it and it stays on record.
   every team", point 2): stopping a lamp now, a blocked lamp queue, or
   something breaking now. Even then it says only what must be done now;
   whatever has content goes on GitHub first. A private item goes into your
-  private notes file, not into a message.
+  private notes file, not into a message; point 2 says when one line to the
+  PM is right.
 - **Never answer in Harness,** and never ask anyone to. A message is
   answered on the issue or PR it points to.
 - **The automatic messages** are one-line doorbells that carry no work: the
