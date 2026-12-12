@@ -1,0 +1,45 @@
+name: lampOS private paths
+
+# The goal "everything talks over topics" (#10152): every /run/lampos-* path
+# lampOS's sources and units name must be on lampOS/tools/private-path-check's
+# list, and on a pull request the list may only shrink. Not a required check:
+# it reports the goal's number and flags a new private path.
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - "lampOS/crates/**"
+      - "lampOS/deploy/**"
+      - "lampOS/tools/private-path-check/**"
+      - ".github/workflows/lampos-private-paths.yml"
+  push:
+    branches: [lamp-voice]
+    paths:
+      - "lampOS/crates/**"
+      - "lampOS/deploy/**"
+      - "lampOS/tools/private-path-check/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: private paths (every /run/lampos-* path on the list)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: the guard's own tests
+        run: python3 -B -I lampOS/tools/private-path-check/check-test.py
+      - name: the tree against the list, and on a pull request the list against the base's
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            python3 -B lampOS/tools/private-path-check/check.py --base "origin/$BASE"
+          else
+            python3 -B lampOS/tools/private-path-check/check.py
+          fi
