@@ -110,6 +110,12 @@ after successful readback. A second successful put-back does not restart anythin
 Errors/timeouts print `PUTBACK-INCOMPLETE`, return nonzero, retain the saved state
 and keep the timer for retries; no success loan line is written before readback.
 A partial failed attempt can already have removed drop-ins; retry is intentional.
+Before moving any drop-in, put-back saves a unit-restoration marker. It clears
+that marker by moving it into the recovery archive only after reload, restart
+and matching found exe/environment readback.
+Later receipt retries leave those verified units running; a retained marker or
+changed readback requires another reload and restart. An unresolved receipt keeps
+the stage and watchdog available for inspection and retry.
 
 **Timer receipts (preparation for full recovery).** `lamp/call.sh` also supplies
 `receipt begin|create|restore`. A timer call writes a pending intent under the

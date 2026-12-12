@@ -322,17 +322,27 @@ case \$U in active|inactive) ;; *) echo 'PUTBACK-INCOMPLETE: updater state unkno
 AS=/var/lib/ee9784-aside/\$(date +%s%N); install -d -m 0700 \$AS
 for u in $AB_UNITS lamp-update; do
   f=/run/systemd/system/\$u.service.d/$CONF
-  if [ -e \$f ]; then mv -n \$f \$AS/\$u.$CONF; test ! -e \$f; fi
+  if [ -e \$f ]; then
+    # Keep the obligation across a failed move, reload, restart or readback.
+    : >$SD/units-restore-needed
+    mv -n \$f \$AS/\$u.$CONF; test ! -e \$f
+  fi
 done
-systemctl daemon-reload
-systemctl restart $AB_UNITS
-# Active plus found exe hash/environment is the kit's readiness evidence, not acoustic/product readiness.
-while :; do
-  /bin/sh $SD/read.sh >$SD/read-now
-  sed '\$d' $SD/read-now >$SD/read-units
-  [ "\$(tail -n 1 $SD/read-now)" = AB-READ ] && cmp -s $SD/expected $SD/read-units && break
-  sleep 1
-done
+units_match() {
+  /bin/sh $SD/read.sh >$SD/read-now || return 1
+  sed '\$d' $SD/read-now >$SD/read-units || return 1
+  [ "\$(tail -n 1 $SD/read-now)" = AB-READ ] && cmp -s $SD/expected $SD/read-units
+}
+# Receipt retries keep verified units running. A saved obligation or a changed
+# readback still requires reload/restart, even when the drop-ins are already aside.
+if [ -e $SD/units-restore-needed ] || ! units_match; then
+  : >$SD/units-restore-needed
+  systemctl daemon-reload
+  systemctl restart $AB_UNITS
+  # Active plus found exe/environment is kit evidence, not acoustic/product readiness.
+  while ! units_match; do sleep 1; done
+  mv -n $SD/units-restore-needed \$AS/units-restored; test ! -e $SD/units-restore-needed
+fi
 # The numeric timer receipts are also restored before the stage is moved aside.
 $(cat "$HERE/lamp/call.sh")
 receipt restore

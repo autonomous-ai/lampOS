@@ -15,7 +15,8 @@ while not b.endswith(b"\n"):
 print(b.decode().strip())'
 call() { sudo -n -u lampos python3 -c "$CALL_PY" "$@" 2>&1; }
 
-# Numeric receipts for the kit's own timer calls; the helper prints no reminder text.
+# Numeric receipts for the kit's own timers; create returns the Actions reply.
+# Receipt files and failure diagnostics contain no reminder text.
 RECEIPT_PY=$(cat <<'EVAL_RECEIPTS_PY'
 import fcntl
 import json

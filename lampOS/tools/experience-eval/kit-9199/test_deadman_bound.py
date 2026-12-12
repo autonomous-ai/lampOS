@@ -193,9 +193,13 @@ class Deadman(unittest.TestCase):
         self.assertNotIn('UNSTAGED', p.stdout)
         self.assertTrue((self.sd / 'updater-was').exists())
         self.assertFalse((self.w / 'timer-stopped').exists())
+        self.assertTrue((self.sd / 'units-restore-needed').exists())
         p, _ = self.run_script('watch')
         self.assert_success(p)
         self.assertTrue((self.w / 'timer-stopped').exists())
+        calls = (self.w / 'calls').read_text().splitlines()
+        self.assertEqual(calls.count('daemon-reload'), 2)
+        self.assertEqual(calls.count('restart lamp-voice'), 1)
 
     def test_pending_timer_receipt_keeps_stage_and_watchdog(self):
         root = self.w / 'run/lampos-eval/timer-receipts'
@@ -208,6 +212,21 @@ class Deadman(unittest.TestCase):
         self.assertNotIn('UNSTAGED', p.stdout)
         self.assertTrue(self.sd.exists())
         self.assertFalse((self.w / 'timer-stopped').exists())
+        self.assertFalse((self.sd / 'units-restore-needed').exists())
+        p, _ = self.run_script('watch')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertTrue(self.sd.exists())
+        self.assertFalse((self.w / 'timer-stopped').exists())
+        calls = (self.w / 'calls').read_text().splitlines()
+        self.assertEqual(calls.count('restart lamp-voice'), 1)
+        self.assertEqual(calls.count('daemon-reload'), 1)
+        # An externally changed process must still trigger restoration on retry.
+        (self.w / 'proc/1/exe').write_bytes(b'changed after first recovery')
+        p, _ = self.run_script('watch', FAST_TIMEOUT='1')
+        self.assertEqual(p.returncode, 124)
+        self.assertTrue((self.sd / 'units-restore-needed').exists())
+        calls = (self.w / 'calls').read_text().splitlines()
+        self.assertEqual(calls.count('restart lamp-voice'), 2)
 
     def test_unknown_updater_refused_before_dropins_removed(self):
         (self.sd / 'updater-was').write_text('activating')
