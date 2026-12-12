@@ -27,7 +27,8 @@ use lamp_ipc::caller::Caller;
 /// 1280x960 is the product's own (`--full-look`), so a measurement read at it
 /// runs the camera as the product does (development, #9157).
 pub const SIZES: [(u32, u32); 3] = [(640, 480), (1_280, 720), (1_280, 960)];
-/// The capture rate while a reader is connected.
+/// The camera's one capture rate, whoever reads it (#10152): the eyes, a
+/// frames reader, Light-ASD and `camera/image` alike.
 pub const FAST_FPS: u32 = 25;
 /// Buffers queued while fast: a frame every 40 ms with room for a slow look.
 pub const FAST_BUFFERS: u8 = 4;
