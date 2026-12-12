@@ -10713,6 +10713,7 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_MEMORY_TOLD_MEANING_FILL",
         "LAMP_MEMORY_TOLD_DATED_DAY",
         "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
+        "LAMP_MEMORY_HITS_MEANING_SENTENCE",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
