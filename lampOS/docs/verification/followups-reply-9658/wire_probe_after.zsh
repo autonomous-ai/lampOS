@@ -28,7 +28,7 @@ SSHO=(-o BatchMode=yes -o ConnectTimeout=10)
 DIR=/var/tmp/race-probe-$(date +%H%M%S)
 cleanup() { ssh $SSHO $LAMP_SSH "rm -rf $DIR" || print -u2 "REMOVE BY HAND: $DIR on the lamp"; }
 trap cleanup EXIT
-# A signal (an interrupt, a closed pipe) ends the run the same way: the folder goes.
+# An interrupt, a hangup or a kill ends the run the same way: the folder goes.
 trap 'cleanup; trap - EXIT; exit 1' INT TERM HUP PIPE
 ssh $SSHO $LAMP_SSH "mkdir -m 0755 $DIR"
 # Over ssh, not scp: on Mac 2 only the session's ssh (first on PATH) reaches the lamp.
