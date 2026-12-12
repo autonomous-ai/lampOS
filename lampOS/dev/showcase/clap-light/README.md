@@ -18,13 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `lm sim`, send two claps from another terminal (venv on, same `LAMP`):
-
-```sh
-for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done
-```
-
-The simulator's `ears/level` is a quiet room (kit 0.1.73), so only the claps you send are heard.
+On the virtual lamp, press **Clap** twice, within a second.
 
 ## The code
 

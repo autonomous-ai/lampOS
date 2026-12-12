@@ -12,8 +12,10 @@ lm fast 'Give me one short desk-break tip.'
 It prints:
 
 ```text
-This is a stand-in answer: no model runs on the simulated lamp.
+Time for a short walk.
 ```
+
+A real lamp writes its own.
 
 `--say` has the lamp say it too. `--no-persona` drops the lamp's character.
 `lm doctor` says whether think fast is on.

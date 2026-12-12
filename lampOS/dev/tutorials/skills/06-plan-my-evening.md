@@ -5,7 +5,7 @@
 A Physical Skill that thinks slow: it hands a task to the lamp's agent, which runs the skill's script.
 A minute or so later, the lamp tells you the plan.
 
-**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp** makes the plan. The simulated one hands no task out: no plan.
 
 Make a folder named `evening-plan` with these two files and a small script.
 

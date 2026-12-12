@@ -5,7 +5,7 @@
 A Proactive Skill is a Physical Skill that starts itself when the lamp notices something.
 This one watches `room/presence`: back at your desk after five minutes away, you get a nod and a warm glow.
 
-**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** just leave. Simulated: press **They leave**, wait 5 minutes, **Someone comes**.
 
 Make a folder named `back-at-desk` with these two files.
 
