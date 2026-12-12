@@ -1680,7 +1680,8 @@ order is kept. A written turn is the same from the chat on.
     when the next chat comes after that warm's GET has ended: a person going
     on after an early chat was started, whose final chat comes seconds later.
     It doesn't help an early chat dropped at the final words (a misfit),
-    whose final chat is posted about 70 ms after the drop, in the same step:
+    whose final chat is posted about 70 ms after the drop, in the same step
+    (Builder 2's stage table, #10327 c7641090829):
     on HTTP/1 that chat opens its own connection beside the warm's (Builder 2
     and the Reviewer-lead on #10339). The journal tells the two apart: the
     `opened ahead … after an answer dropped before its end` line's time
@@ -1691,8 +1692,10 @@ order is kept. A written turn is the same from the chat on.
     waits for it up to 40 ms** (`chat::AFTER_DONE_HANDOFF`, as #9834 did),
     and only then: a tool round right after round 1's `Done` takes round 1's
     connection. The journal says `chat: waited W ms for the last answer's
-    end: ended, its connection back` or `…: not yet, the chat goes on without
-    it`; the wait comes before the request's own clock starts.
+    end:` then `ended, its connection back`, `ended, its connection not kept`
+    (the read failed, passed its bound, or the response said `connection:
+    close`) or `not yet, the chat goes on without it`; the wait comes before
+    the request's own clock starts.
 - **With `LAMP_SECOND_CHAT_KEPT=on` the chat's client keeps an idle
   connection in its pool at most 25 s** (off unless set; `net::CHAT_POOL_IDLE`),
   not reqwest's 90 s, counted from when the connection went back to the
@@ -6691,6 +6694,19 @@ after a take-over, but now for every turn:
       (#8892, Reviewer-three's P2).
     - **Anything else** is held, `not "Hey Lamp", and no conversation going
       on (LAMP_SIMPLE_CALL)`, and never answered.
+    - **A held line's sound never goes into a later line** (#9697, GOAL-RUN
+      1's request 483; the PM's ruling over #1712's carry). A line that goes
+      on from the one before it, or begins just after it ended, takes that
+      line's kept sound first only when the rule would let that line out on its own: a call over its
+      sound (`simple_called_over`), or words in a conversation going on. Its
+      words, when not back yet, count as some, so only the hearing and the
+      conversation decide; back empty, only a call carries it
+      (`Engine::kept_sound_let_out`, judged by `Shared::kept_line_let_out`).
+      Otherwise the later line is heard by its own sound alone: `request
+      N's sound is not carried into the next line: the rule did not let its
+      line out (LAMP_SIMPLE_CALL)`. "Lamp," cut at a pause still carries
+      into its question, since its own line is a call. Without
+      `LAMP_SIMPLE_CALL`, the carry is as before.
     - **A call heard that no line took, with
       `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`** (off unless set; only with
       `LAMP_SIMPLE_CALL`): the first line with words begun within 15 s
@@ -6869,7 +6885,15 @@ after a take-over, but now for every turn:
       cut-in note (`LAMP_CUT_IN_TOLD`) told beside it holds only for a line
       said to it. Declined, it says nothing and renews nothing: the lamp's
       words end where the line cut them (`words_cut_now`), so the talk's
-      next line more than 20 s after the cut is held. The engine reads the
+      next line more than 20 s after the cut is held. An answer cut before any
+      of it reached the speaker (the cutting line's `heard_of_cut` says 0
+      samples handed) was never heard, so it moves the window nothing: the
+      route tells `Did::Unheard`, its own end of the lamp's words comes back
+      to now, and the rule takes its window back to where it stood before
+      that answer's words (`Heeding::said_by`), unless a later answer's words
+      moved it on since (#9697, 494 in GOAL-RUN 1's meeting leg: an unplayed
+      answer let the room's next line in 21.5 s after the lamp's last heard
+      words; test `an_answer_cut_before_it_sounded_moves_the_window_nothing`). The engine reads the
       note as `CONVERSATION_ALONE` at every gate that treats a line as maybe
       people's talk (`worker::may_be_peoples_talk`): round one's words held
       for the decline (`LAMP_DECLINE_SILENT`), "not for me" in words taken

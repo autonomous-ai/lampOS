@@ -377,6 +377,11 @@ pub const CARRY_AFTER_END: Duration = Duration::from_millis(1_500);
 pub const CARRY_UNSEEN_WITHIN: Duration = Duration::from_secs(5);
 /// The last line's sound is let go this long after it ended, whatever comes.
 pub const KEEP_AFTER_END: Duration = Duration::from_secs(2);
+
+/// What a kept line's words are judged as while they are not back
+/// ([`Engine::kept_sound_let_out`]): some words, never read for what they
+/// say, so only the hearing and a conversation going on decide.
+const WORDS_NOT_BACK: &str = "words";
 /// How long a line that may go on from the one it cut short waits for a
 /// voice print still to come ([`Joined::Coming`]): the same-voice child's
 /// prints came 181–311 ms after they were asked on lamp-52e6 on 21 Oct
@@ -2243,6 +2248,11 @@ pub enum Did {
     /// Its words end here at the latest, never at a later line's start
     /// (Reviewer-three's P2 on #8892); nothing else is told by it.
     WentQuiet(u64),
+    /// With `LAMP_SIMPLE_CALL`, this request's answer was cut before any of
+    /// it was handed to the speaker (the cutting line's `heard_of_cut`, 0
+    /// samples): the words it was told as `Said` were never heard, so they
+    /// move the conversation's window nothing (#9697, 494 on gd, 12 Dec).
+    Unheard(u64),
 }
 /// Where the engine says what the lamp did.
 pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
@@ -10371,6 +10381,13 @@ impl Engine {
                 // An offer of seen activity is answered only in the line
                 // right after it (#6543).
                 crate::seen_yes::turn_began(request);
+                // `LAMP_SIMPLE_CALL`: an answer this line cut before any of
+                // it reached the speaker was never heard. Its words count
+                // for nothing: the route's own end of them comes back to
+                // now, and the rule is told (#9697, 494 on gd, 12 Dec).
+                if let Some(cut) = heard_of_cut.as_ref().filter(|cut| cut.samples == 0) {
+                    self.shared.unheard(cut.request);
+                }
                 if self.shared.wordless_resumes
                     && let Ok(mut kept) = self.shared.heard_of_cut.lock()
                 {
@@ -10566,6 +10583,7 @@ impl Engine {
                         && (continues
                             || since.is_some_and(|since| since <= CARRY_AFTER_END)
                                 && answered != Some(kept.request))
+                        && self.kept_sound_let_out(kept, words_back(kept), since)
                 });
                 // The bare call this line is said by: the name waiting for
                 // it goes to it only when one person said both
@@ -11772,6 +11790,41 @@ impl Engine {
         }
     }
 
+    /// With `LAMP_SIMPLE_CALL`, whether the line `kept` whose sound a new
+    /// line would begin with is one the one rule lets out on its own: a
+    /// call over its sound, or words in a conversation going on. Held talk
+    /// is nobody's words to the lamp, so a later line never hears it as its
+    /// own (#9697 GOAL-RUN 1's request 483, the PM's ruling over #1712's
+    /// carry: a held line's words are never answered by a later request).
+    /// Its words, when not back yet, are judged as some (`words_back`
+    /// `None`): only the hearing and the conversation decide then, as they
+    /// would at its own verdict. Back empty, only a call carries it. Without
+    /// the switch, always, as before.
+    fn kept_sound_let_out(
+        &self,
+        kept: &KeptSound,
+        words_back: Option<&str>,
+        since_end: Option<Duration>,
+    ) -> bool {
+        // Its end on this process's clock, from how long ago it ended by the
+        // engine's: still going, now.
+        let ended_us = monotonic_us().saturating_sub(since_end.map_or(0, |since| {
+            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
+        }));
+        let let_out = self.shared.kept_line_let_out(
+            kept.request,
+            (kept.said_from, ended_us.max(kept.said_from)),
+            words_back.unwrap_or(WORDS_NOT_BACK),
+        );
+        if !let_out {
+            eprintln!(
+                "lamp-voice second: request {}'s sound is not carried into the next line: the rule did not let its line out (LAMP_SIMPLE_CALL)",
+                kept.request
+            );
+        }
+        let_out
+    }
+
     /// With `LAMP_JOIN_CUT_WORDS`: the line `of`, just before `request`,
     /// was cut short after its `words` came back but before it was asked, so
     /// they were in no slot and its turn is over. They go on in the chain:
@@ -12738,6 +12791,20 @@ impl Shared {
         }
     }
 
+    /// With `LAMP_SIMPLE_CALL`, `request`'s answer cut before any of it was
+    /// handed to the speaker: the route's end of the lamp's words comes back
+    /// to now ([`Self::words_end_at_the_cut`]), so what is said next counts
+    /// from now, not from the unplayed words' end, and the rule is told
+    /// ([`Did::Unheard`]). Without the switch, as before.
+    fn unheard(&self, request: u64) {
+        if !self.simple_call {
+            return;
+        }
+        self.words_end_at_the_cut();
+        if let Some(did) = &self.did {
+            did(Did::Unheard(request));
+        }
+    }
     /// With `LAMP_SIMPLE_CALL`, the lamp quiet now, the authority holding no
     /// owner ([`Engine::stop_through`]): the route's end of its words comes
     /// back to now, never moved on, and the rule is told

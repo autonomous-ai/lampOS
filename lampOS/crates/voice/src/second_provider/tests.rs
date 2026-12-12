@@ -9643,7 +9643,11 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
             Did::Worked(_) => "worked",
             Did::Spoke(_) => "spoke",
             // The words' end, told with each packet: tested on its own.
-            Did::Said(..) | Did::Declined(_) | Did::Stopped | Did::WentQuiet(_) => return,
+            Did::Said(..)
+            | Did::Declined(_)
+            | Did::Stopped
+            | Did::WentQuiet(_)
+            | Did::Unheard(_) => return,
         })
     }));
     for request in 1..=2 {
@@ -17651,6 +17655,77 @@ async fn told_at_a_spoken_stop(
     );
     let told = told.lock().unwrap().clone();
     (told, out, before, after)
+}
+
+/// #9697, 494 in GOAL-RUN 1's meeting leg (gd, 12 Dec; Quiet's c 13:4x):
+/// an answer let out and sent, then cut while the lamp was still listening,
+/// before any of it reached the speaker, kept the 20 s window open to the
+/// end of words nobody heard, and the room's next line, 21.5 s after the
+/// lamp's last heard words, was let in. Only words heard move the window:
+/// a cut whose `heard_of_cut` says none of the cut answer was handed to the
+/// speaker takes the window back to where it stood before that answer.
+#[tokio::test]
+async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
+    const S: u64 = 1_000_000;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Thanks.".to_owned())].into()),
+        chats: Mutex::new([vec![text("You're welcome."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script);
+    let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
+        true, false, None, None,
+    )));
+    rule.lock().unwrap().taking_simple_calls();
+    let forward = rule.clone();
+    let mut engine = built
+        .taking_simple_calls()
+        .telling_what_it_did(Arc::new(move |did| forward.lock().unwrap().lamp_did(did)));
+    let before = lamp_ipc::monotonic_us();
+    // The lamp's last words heard ended a second ago.
+    rule.lock()
+        .unwrap()
+        .lamp_did(Did::Said(1, before.saturating_sub(S)));
+    // Request 2's answer, sent as the route sends it: its words would end
+    // 8 s from now, had they played.
+    let sent_until = before + 8 * S;
+    engine
+        .shared
+        .said_until_us
+        .store(sent_until, Ordering::Relaxed);
+    rule.lock().unwrap().lamp_did(Did::Said(2, sent_until));
+    // Request 3 begins with the lamp still listening: it cuts request 2's
+    // answer, none of which was handed to the speaker.
+    engine.submit(ProviderInput::Start {
+        request: 3,
+        session: 1,
+        privacy_generation: 1,
+        continues: false,
+        continues_cut_off: false,
+        over_the_lamp: false,
+        after_stop: false,
+        follows_on: true,
+        over_the_lamps_voice: false,
+        heard_of_cut: Some(crate::said_as_heard::HeardOfCut {
+            request: 2,
+            samples: 0,
+        }),
+        soft_lead_us: 0,
+        language: None,
+    });
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    let _ = turn(&mut engine).await;
+    let after = lamp_ipc::monotonic_us();
+    // Whatever request 3's own answer told since, the lamp's words end by
+    // now and that answer's few samples: never at request 2's unplayed end.
+    let ended = rule.lock().unwrap().said_ended_ago(after + S);
+    assert!(
+        ended.is_some_and(|ago| ago > std::time::Duration::ZERO),
+        "the window runs from words heard, not from request 2's unplayed end {} s on: ended {ended:?} before {} s from now",
+        (sent_until - before) / S,
+        (after + S - before) / S
+    );
 }
 
 /// How long the stop's own line plays: the scripted voice says every line
@@ -28676,5 +28751,166 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
     assert!(
         turn.contains("They asked: \\\"what does this say?\\\"") && turn.contains("image"),
         "the look's turn took its parked ask and its picture: {turn}"
+    );
+}
+
+/// #9697, GOAL-RUN 1's request 483 (the PM's c7646297919): on the
+/// product's own settings (`LAMP_SIMPLE_CALL`, the words rule off), a line
+/// the rule holds is talk nobody said to the lamp, and a later request with
+/// no words of its own never answers that held line's words: not when it
+/// begins after the held line's verdict, and not when it cuts the held line
+/// short. The PM's ruling over #1712's carry: a held line's words are never
+/// answered by a later request.
+#[tokio::test]
+async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordless_request() {
+    const TALK: &str = "We should move the budget review to next week then.";
+    for cut in [false, true] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(TALK.to_owned()), Ok(String::new())].into()),
+            chats: Mutex::new([vec![text("Sure, next week."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine
+            .taking_simple_calls()
+            // In talk the rule holds every line: neither is a call, and no
+            // conversation is going on.
+            .heeding(Arc::new(|_, _, _, _, _| {
+                Some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+            }))
+            .judging_kept_lines(Arc::new(|_, _, _| false));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        if cut {
+            // The next line begins before the held line's turn is over.
+            engine.submit(start(2));
+            engine.retire_through(1);
+        } else {
+            loop {
+                let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                    .await
+                    .expect("the held line's turn ends");
+                if matches!(event, ProviderOutput::TurnComplete { request: 1, .. }) {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(1_200)).await;
+            engine.submit(start(2));
+        }
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                .await
+                .expect("the wordless line's turn ends");
+            if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+                break;
+            }
+        }
+        let asked = script.asked.lock().unwrap().clone();
+        assert!(
+            asked.is_empty(),
+            "cut {cut}: a later request answered the held line's words: {asked:?}"
+        );
+    }
+}
+
+/// The PM's ruling over #1712's carry (c7646297919): a held line's words
+/// are never answered by a later request. Here the later request, with no
+/// words of its own, cuts the line before it short and is let out (a call,
+/// a tap), while the one rule does not let that line out: no call in its
+/// sound, no conversation going on. Before the fix the kept-sound carry
+/// gave it that line's sound first ("goes on from request 1"), so on the
+/// lamp its speech to text heard the held talk as its own and it was
+/// answered (GOAL-RUN 1's request 483). The script's streams hear by the
+/// order they open, not by their sound, so the carry is seen in the sound
+/// the later line's stream took: only its own. Fails before the fix
+/// (Quiet's).
+#[tokio::test]
+async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rule_holds() {
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        // The first line is held as talk; the second is let out.
+        .heeding(Arc::new(|request, _, _, _, _| {
+            (request == 1)
+                .then_some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+        }))
+        .judging_kept_lines(Arc::new(|_, _, _| false));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let took = script
+        .samples_each
+        .lock()
+        .unwrap()
+        .last()
+        .map(|own| own.load(Ordering::SeqCst))
+        .expect("the second line was heard");
+    assert_eq!(
+        took,
+        lamp_audio::CAPTURE_SAMPLES,
+        "the second line's stream took the held line's sound first"
+    );
+}
+
+/// The same carry, kept for a line the one rule lets out: "Lamp," cut at a
+/// pause and its question after it (#1712, the owner on lamp-4ace on 19 Oct
+/// at 16:37). The name's line is a call, so its sound still goes first and
+/// the question is heard whole.
+#[tokio::test]
+async fn with_simple_call_a_called_lines_sound_still_goes_first() {
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .taking_simple_calls()
+        .heeding(Arc::new(|_, _, _, _, _| None))
+        .judging_kept_lines(Arc::new(|request, _, _| request == 1));
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let took = script
+        .samples_each
+        .lock()
+        .unwrap()
+        .last()
+        .map(|own| own.load(Ordering::SeqCst))
+        .expect("the second line was heard");
+    assert_eq!(
+        took,
+        2 * lamp_audio::CAPTURE_SAMPLES,
+        "the called line's sound went first"
     );
 }
