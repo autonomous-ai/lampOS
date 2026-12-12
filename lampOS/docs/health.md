@@ -681,3 +681,65 @@ Not exercised:
 - **Memory reporting in a template unit.** The templates under
   `deploy/units/` do not enable Memory's report by themselves; the
   product's units do (above, "Memory reports").
+
+## Evaluation recovery: current voice input evidence
+
+The optional Rust example `crates/health/examples/recovery_voice.rs` reads
+two `voice/timing` values 150 ms apart. It is a diagnostic for evaluation
+recovery work (#10173), built separately from the installed `lamp-health`.
+It is not a service, product readiness policy, or permission to release a
+test lock. The evaluation kit does not invoke it yet. Consume the result
+synchronously with its successful exit; it is not a durable recovery receipt.
+
+Build from `lampOS` with `cargo build -p lamp-health --example recovery_voice`.
+On the target Linux machine, an authorized operator can run the corresponding
+target-built executable with an outer bound:
+
+```sh
+timeout --signal=KILL 6s /absolute/path/to/recovery_voice
+```
+
+The command needs read access to `/run/lampos-bus`, and the target's
+`/usr/bin/systemctl` and GNU `/usr/bin/timeout`. It accepts no arguments or
+ambient bus-root override. It changes no units, subscriptions, publisher
+leases, mute settings, files or playback. Each of its four `systemctl show`
+calls has a one-second bound. The outer bound also covers bus and process
+I/O; a timeout, missing output or nonzero exit is incomplete evidence.
+
+Success is exit 0 with one JSON object:
+`{"version":1,"ready":1,"code":0,"age_us":50,"span_us":150040}` (example
+numbers). Every input must satisfy the existing typed `VoiceTiming` contract:
+
+- The voice unit is active/running with the same positive MainPID and
+  systemd InvocationID before and after each read, and across both reads.
+- The session is that invocation, optionally followed by the voice's
+  canonical positive publisher-restart counter. Both samples have the same
+  session and publisher instance, with advancing transport and payload
+  sequences and timestamps. The second timestamp follows the first check.
+- The payload names the current kernel boot and uses CLOCK_MONOTONIC, is
+  less than 500 ms old at its check, and reports `accepting_input=true`.
+  This bit comes from fresh input authority, allowed microphone permission,
+  and live capture and admission leases. Idle/resting is allowed.
+- The complete observation spans at most two seconds. This is an admission
+  limit, not a measured target-device latency result.
+
+The typed monotonic stamp decides freshness. Existing voice publishers omit
+the optional transport `clock`; its absence is accepted, while a conflicting
+clock is refused. A wall-clock expiry flag alone does not override this
+typed clock. No speech, diagnostic messages, session identifiers or process
+identifiers are printed.
+
+A refusal prints `{"version":1,"ready":0,"code":N}` and exits 3. Codes are
+1 read/command failure, 2 unit identity/state, 3 message shape, 4 session,
+5 clock/age/span, 6 input unavailable, 7 progress/continuity, and 8 platform
+or arguments. The command never turns an unavailable input into an unmute.
+In particular, a chosen mute is not a reason to restart or change the lamp.
+
+This proves only two fresh reports of input acceptance from the observed
+invocation. It does not prove microphone acoustics, name detection, cloud
+replies, speaker output, other services, original-state equality, timer
+cleanup or completed recovery. A full recovery checker must separately
+preserve intentional user changes, compare the saved state, verify all
+required components, and retain recovery ownership until its complete
+receipt is confirmed. The exact frozen-kit device drill and its 15-minute
+runner-exit-to-recovery measurement remain required.
