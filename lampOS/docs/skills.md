@@ -8114,6 +8114,120 @@ the same code for both writers.
   of its own (Reviewer-four's P2 on #8706); a script one byte off both is
   the model's code there, refused `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **With `LAMP_MAKE_WEB_JUDGED` on (#10046; off unless set, on in the
+  product unit), a web make is routed by the request's meaning where a
+  draft's shape misroutes it** (`make_skill_local::WEB_JUDGED_ENVIRONMENT`).
+  The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
+  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  value only the internet tells, checked on its own (never a skill the
+  person's words start, "when I say quake, tell me the latest big
+  earthquake"), and a mark named, however often it is checked ("hourly,
+  tell me if Aave drops under eighty"). #9798's read of a bare
+  `internet:` line, or of a web task #9798 already found, above asks it
+  too, never the one-word `WATCH_JUDGE`, which, asked of failed drafts
+  while this was built, called "when someone comes in after ten pm, dim the
+  light" and "at six pm, tell me the day's top Reddit post" watches on the
+  web, and on Alex (lamp-9adf, 11 Dec, o05/o08) called DeepSeek's bare line
+  for "when I say quake, tell me the latest big earthquake" and "when I say
+  gas, tell me US gas prices" watches: made the middle form's clock watch
+  with no asks, the phrase lost, fired on load. Judged now, such a line is
+  handed to OpenClaw as code (`own` false); a real watch ("tell me when
+  Bitcoin goes above one hundred thousand dollars") stays the middle
+  form's watch. #10238's task only its asks start (a lamp whose agent
+  writes no web code, Hermes' m5) still asks `WATCH_JUDGE`, switch on or
+  off.
+  (1) A DeepSeek draft that still fails after its repairs, or is a
+  `cannot:`, with an agent on the lamp, the middle form's watch taught and
+  `net` on, is held as its watch when the request is judged a watch on the
+  web (all three parts true): the middle form's clock watch (90 minutes at
+  least, told once while it holds), never handed to the agent (price
+  watches whose drafts had no trigger, a spoken number, an `air-read`
+  grant or a `cannot:` went to the agent, which kept a 15 min repeat or
+  nothing). So too on a lamp whose agent writes a web make as code (the
+  engines `net_code_by` names), where #9798 keeps such a watch the middle
+  form's.
+  Never judged, as before: a value left out, the person's own start words,
+  every one of the brief's own refusals (`made_skill::briefs_own_refusal`:
+  a send's and "a skill can't" go to the agent with `LAMP_AGENT_SERVICES`
+  and the one run path; "message me on Slack if Bitcoin drops under ninety
+  thousand" is a send, never a spoken watch, the Reviewer-lead's P2 on
+  #10065), and a make any of whose drafts granted a service the request
+  means (`grants_a_service`, `service_meant` below; a later repair that
+  drops the grant never clears it: "tell me when my PRs go over five",
+  GitHub linked, is a service skill the agent makes, never a watch
+  granted only `net`). Judged no watch, unsure or late, as before
+  (journal `DeepSeek's draft failed, and the request is a watch on the web
+  by its meaning (judged in N ms): held as its watch for the middle form,
+  not handed to the agent (#10046)`). (2) On a lamp whose agent writes a
+  web make as code, a DeepSeek draft held as a watch by its shape alone (the watch taught; `web_watch`: a clock skill
+  whose script says its `internet:` line) for a request judged no watch
+  (`internet` or `mark` false; a trigger starts it, so `own` is not read)
+  is held as its `internet:` line and handed to the agent as code ("every
+  morning at seven, tell me the top BBC headline" became the middle form's
+  watch; journal `DeepSeek's watch by its shape is no watch on the web by
+  the request's meaning`); unsure or late, a watch as before. (3) On a
+  lamp whose agent writes a web make as code, whether or not the middle
+  form's watch is taught (the switch and `net_code` alone), #7742's web
+  task (`web_task_for_agent`) is read in the round of
+  repairs that follows DeepSeek's first answer too, not only in that
+  answer, and a service's `-read`/`-write` grant counts as a linked
+  service only for a service of the lamp's catalog
+  (`made_skill::SERVICE_GRANT_CODES`; an invented `air-read` is none) the
+  request means (`make_skill_agent::service_meant`): its words name it (the same word
+  lists as `service_asked`, linked or not), or `lamp-services` tells it
+  linked now (read at most once a make, shared with `service_asked`'s
+  route, `linked_services`; when it can't tell, down or late, every grant
+  counts, as before), so "every morning at eight, read me my schedule"
+  granted `google_calendar-read`, the calendar linked, stays a service
+  skill, while `github-read` copied from the services example for "the
+  latest SpaceX launch", GitHub not linked, is a web task. With the watch
+  taught, such a line, which only these reads find (a web task first
+  written in a repair, or one whose grant the request never means), asks
+  `WEB_WATCH_JUDGE`, never `WATCH_JUDGE`: a watch when all three parts are
+  true, else handed to the agent as code. A real watch
+  stays the middle form's. The bare line's journal keeps #9798's wording
+  (`answer is a watch on the web by the request's meaning (its internet:
+  line alone, judged in N ms): held as its watch`, or `internet: line: the
+  request is no watch on the web by its meaning`), `(#9798)` then followed
+  by `(by WEB_WATCH_JUDGE: internet …, own …, mark …, #10046)`. (4) With
+  `LAMP_TASK_NET` on (`net`), on a lamp whose agent writes a web make as
+  code, DeepSeek's skill that only says fixed words (`says_fixed_only`:
+  each `[[do]]` step a fixed `say`, never a `say = { note }`, no script,
+  no `net` grant), its first answer or a repair's, asks `WEB_WATCH_JUDGE`
+  once; a value only the internet tells (`internet`) fetched when the
+  person asks (`own` false) or watched for a mark (`own` and `mark`) is
+  held as its `internet:` line and handed to the agent as code, and a full
+  watch (all three parts) is then the middle form's watch by #9798's read
+  above, with the watch taught (Alex
+  lamp-9adf, 11 Dec, o01: "when I say space news, tell me the latest
+  launch" was kept as one say of "Here is the latest rocket launch news."
+  and fetched nothing; journal `DeepSeek's skill only says fixed words for
+  a value only the internet tells`). A timed say that only names a web
+  topic ("at nine, remind me to check the stock market": `own`, no
+  `mark`), nothing the internet tells, unsure or late: kept as made. Not
+  fixed by this: a timed lookup DeepSeek makes as a fixed say ("every
+  morning at eight, tell me the weather": `own`, no `mark`) is kept as
+  made too, as the judge can't tell it from that reminder; telling them
+  apart needs a part of its own in the judge. One judge call on each
+  such make. Off, every make is as before. **The host
+  eval**, measured at e50f7dcbdd, before the bare line's three-part judge
+  and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
+  build host with gpt-4.1-mini through the relay as the lamp's model and
+  one chat call of it as the agent's stand-in, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
+  #10046: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251): price
+  watches f01-f18 35/36, 35/36 → 35/36, 36/36; o01-o10 reaching OpenClaw
+  6/10, 5/10 → 10/10, 9/10; OpenClaw's route to the agent 45/50, 43/50 →
+  48/50, 49/50; Hermes' route 38/40 in all four. The PASS cells move both
+  ways by 1-2 asks, within the variance of two runs of the same arm:
+  fast/hermes 42, 42 → 41, 42 of 50; fast/openclaw 40, 41 → 42, 43;
+  agent/hermes 2, 4 → 2, 2 of 40; agent/openclaw 5, 6 → 5, 7 of 50; each
+  ask with fewer PASSes on had no #10046 route (read per ask on the
+  comment). The judge took 811-1302 ms. A build host has no
+  `lamp-services`, so the copied-grant rule can't show there; its tests
+  do. No price-watch draft failed in the four runs, so (1) never held one
+  (0 of 400 on makes): its evidence is the unit tests alone. The lamp
+  check owed is the kit-10046 spoken sample on art with this branch, which
+  must include a failed price-watch draft.
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
