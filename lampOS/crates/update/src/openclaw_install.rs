@@ -918,8 +918,7 @@ fn package_version(root: &Path) -> Option<String> {
 }
 
 fn package_version_at(package: &Path) -> Option<String> {
-    // As one regular file of at most 1 MiB (`regular_file`): it is in lampos's OpenClaw place.
-    let bytes = crate::regular_file::read(package, 1 << 20).ok()?;
+    let bytes = fs::read(package).ok()?;
     let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     json.get("version")?.as_str().map(str::to_owned)
 }
@@ -930,8 +929,7 @@ fn node_version(root: &Path) -> Option<String> {
 }
 
 fn node_version_at(header: &Path) -> Option<String> {
-    // As one regular file of at most 1 MiB (`regular_file`): it is in lampos's OpenClaw place.
-    let text = String::from_utf8(crate::regular_file::read(header, 1 << 20).ok()?).ok()?;
+    let text = fs::read_to_string(header).ok()?;
     let part = |name: &str| {
         text.lines().find_map(|line| {
             let mut words = line.split_whitespace();
