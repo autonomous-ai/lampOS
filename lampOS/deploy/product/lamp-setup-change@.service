@@ -12,6 +12,9 @@ Description=lampOS changes after setup: one change
 CollectMode=inactive-or-failed
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Type=simple
 # Root: the person's name, /etc/localtime, /etc/timezone, zone.env and the language are root's,
 # as setup writes them, and lamp-schedule's and lamp-voice's restarts; so are lamp-control's drop-in

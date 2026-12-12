@@ -350,7 +350,9 @@ mod tests {
         // "For the services only").
         // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        const NOT_THE_GROUP: [&str; 11] = [
+            // Every root unit's own PATH (`check_units::ROOT_PATH`), not a switch of the voice's.
+            "PATH",
             "LAMP_FIRST_OUTPUT",
             "LAMP_HEAD_TOUCH",
             "LAMP_PROVIDER_PATIENCE",

@@ -14,6 +14,9 @@ ConditionPathExists=/var/lib/lampos-setup/done
 After=dev-ttyACM0.device
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Type=oneshot
 User=root
 ExecStart=/opt/lampOS/update/current/lamp-update body-port

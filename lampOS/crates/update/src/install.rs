@@ -1857,6 +1857,9 @@ pub(crate) fn harness_argv(user: &str, home: &str, uid: &str, args: &[&str]) -> 
         .into();
     argv.push(format!("HOME={home}"));
     argv.push(format!("XDG_RUNTIME_DIR=/run/user/{uid}"));
+    // Its own PATH, not the root unit's: Harness and the engines' wrappers are in /usr/local/bin, and a daemon it
+    // starts keeps what it is given (as the installer's below, `PATH=/usr/local/bin:/usr/bin:/bin`).
+    argv.push("PATH=/usr/local/bin:/usr/bin:/bin".to_owned());
     argv.push(harness_data(home));
     argv.push(HARNESS.to_owned());
     argv.extend(args.iter().map(|arg| (*arg).to_owned()));
