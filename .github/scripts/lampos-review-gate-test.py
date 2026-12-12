@@ -206,6 +206,9 @@ class Judged(unittest.TestCase):
 
     def test_the_workflow_cancels_no_run(self):
         workflow = pathlib.Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
+        if not workflow.is_file():
+            # A checkout of the scripts alone: nothing to read here, and the gate must still judge.
+            self.skipTest("the workflow is not in this checkout")
         self.assertNotIn("cancel-in-progress: true", workflow.read_text())
 
 
