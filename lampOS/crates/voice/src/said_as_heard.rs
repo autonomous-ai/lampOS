@@ -1,5 +1,5 @@
 //! What the lamp said, kept as what was heard of it (#1712; the first
-//! builder's yes on #1722, 20 Oct 09:38), off unless `LAMP_SAID_AS_HEARD=on`.
+//! builder's yes on #1722, 20 Oct 09:38), always on.
 //!
 //! The second route sends each piece of an answer, its words and then its
 //! sound, as fast as speech is made, and a reply holds up to 30 s of audio
@@ -9,7 +9,7 @@
 //! words: "go on" skipped what was never heard, and the cut-in note's "you
 //! stopped there" (`crate::cut_in_told::NOTE`) meant the story's end.
 //!
-//! With the switch, the coordinator tells the line that cut a reply, or the
+//! The coordinator tells the line that cut a reply, or the
 //! first line after a Stop that cut one, how much of it was played: a
 //! [`HeardOfCut`] on `ProviderInput::Start`, the samples it had handed to the
 //! speaker. The second route keeps only the words of those samples as the
@@ -20,8 +20,6 @@
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_SAID_AS_HEARD";
 /// The provider worker's flag for it, right after `--messages`: the second
 /// route then holds an answer's hand-on to memory until it is known how
 /// much of it was heard ([`HeldHandOn`]).
@@ -35,26 +33,15 @@ pub const HAND_ON_WITHIN: Duration = Duration::from_secs(30);
 /// After the words of a piece cut while it played.
 pub const CUT: &str = "—";
 
-/// Whether the switch is on: `LAMP_SAID_AS_HEARD=on`.
+/// Whether the coordinator keeps what was said as heard: always, since its
+/// switch was removed (on in the product).
 pub fn from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    true
 }
 
-fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// The worker's flags for the switch, from the coordinator's environment.
+/// The worker's flags for it: always [`FLAG`].
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if on(value) {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
+    vec![FLAG.to_owned()]
 }
 
 /// Take a leading [`FLAG`] off a worker's flags.
@@ -247,13 +234,9 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_when_said() {
-        assert!(on(Some("on")));
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!on(value), "{value:?}");
-            assert!(arguments(value).is_empty(), "{value:?}");
-        }
+    fn it_is_always_on_and_its_flag_is_taken() {
+        assert!(from_environment());
+        assert_eq!(arguments_from_environment(), [FLAG]);
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

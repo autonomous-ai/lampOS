@@ -682,10 +682,10 @@ cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
   it, with the voice unit's environment over the file. The default file
   is the product's `/etc/lampOS/voice/second.json`. Nothing prints a key:
   only the host the words go to. It refuses to run with
-  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS`, `LAMP_STOP_WORDS_KEYTERM`
-  or `LAMP_STOP_WORDS_GAIN_DB` set: those are its options.
+  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS` or
+  `LAMP_STOP_WORDS_GAIN_DB` set: those are its options.
 - **`--keyterm`** asks every stream with the stop words as key terms, as
-  the voice does with `LAMP_STOP_WORDS_KEYTERM=on`: "Stop", "Wait",
+  the voice always does: "Stop", "Wait",
   "Hold on", "Hang on", "Enough" and "Pause", first among the unit's own
   (`stop_words::with_key_terms`). **`--gain-db N`** raises the `aec_only`
   (`processed`) source by N dB, over 0 and at most 24, clipped at full
@@ -1120,11 +1120,11 @@ holds with it.
   file the configuration names. It is the same service the second voice
   uses when it answers, so with this switch it also hears yields while
   Gemini is the active route.
-- **Key terms:** the stream asks with the lamp's name, then (with
-  `LAMP_STOP_WORDS_KEYTERM=on`) the stop words, then the unit's own
+- **Key terms:** the stream asks with the lamp's name, then
+  the stop words, then the unit's own
   (`LAMP_SECOND_KEY_TERMS`, read over the file as the second worker reads
   them), each once: the stop words and the unit's own are at most 20
-  together (`MOST_KEY_TERMS`), so with the switch the unit's 15th and later
+  together (`MOST_KEY_TERMS`), so the unit's 15th and later
   are left out. Before #2602's fix the
   coordinator read the file alone, so the stream asked with the lamp's
   name only: the relay counted 1-term sessions beside the worker's
@@ -1581,8 +1581,8 @@ it or as its own, never over it), so `heard`, which listens only in a
 yield, sent nothing and the story went on. With `heard-always` the same
 audio goes to the stream whether or not the lamp pauses
 (`coordinator::tests::duplex::heard_always_hears_a_stop_that_makes_no_yield`).
-`LAMP_STOP_WORDS_KEYTERM=on` is in the product: with `heard-always` the stop
-words are the stream's key terms.
+With `heard-always` the stop words are the stream's key terms (always on,
+`stop_words::with_key_terms`).
 
 What it would cost, once on:
 - **Speech-to-text:** every 10 ms block while the lamp's sound reaches the
@@ -1595,8 +1595,7 @@ What it would cost, once on:
 - **CPU:** not measured on a lamp. The stream's own thread sends each block
   over the relay's WebSocket; the canceller and the detector run with or
   without it. The lamp check for #5905 (row-5905t) measures lamp-voice's
-  CPU over a story against the same story with `LAMP_STOP_WORDS` cleared
-  (`LAMP_STOP_WORDS_KEYTERM` only).
+  CPU over a story against the same story with `LAMP_STOP_WORDS` cleared.
 - **False stops:** only a short command stops (at most three words, a whole
   stop word or pair first or last, #4868), and the lamp's own words of the
   last 6 s are never one. The product does not set `LAMP_STOP_WORDS_HOLD`,

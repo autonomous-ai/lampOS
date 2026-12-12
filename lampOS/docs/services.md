@@ -1579,8 +1579,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   thrown away and counted in the journal, unless lamp-name heard the line
   called at its start: then it is answered on them (#9697,
   docs/not-speech.md). Those words are read for a line
-  in the clear only with `LAMP_SECOND_UNFINISHED_WAIT` on; without it,
-  nothing changes. On lamp-9adf
+  in the clear too (`unfinished_words`). On lamp-9adf
   on 13 Nov the owner's "Yes." to a calendar move came back as 0 words and
   the write was dropped at the next line.
 - **No nudge, no lamp-said cancel.** The lamp's own "Say 'send it' to send

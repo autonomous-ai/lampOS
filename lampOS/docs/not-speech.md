@@ -55,8 +55,8 @@ treated so:
   by mistake and says "Go on." gets nothing, and says it again after the
   4 s or at more length. `not_speech.after_stop` in the record counts what
   that costs. A Stop pressed while the lamp was not speaking opens no 4 s
-  (Second on #1107). With `LAMP_STOP_TOLD=on` (on in the product unit,
-  #1332), the first request after such a Stop, on the session of the
+  (Second on #1107). The first request after such a Stop (always on,
+  #1332), on the session of the
   answer it cut and within two minutes (`TELL_STOP_WITHIN_US`), says so in
   its Start (`after_stop`, and in its `input_admitted` record). The model
   is told beside it, in the lamp's "(For you to know, not to answer: …)"
@@ -508,7 +508,7 @@ On lamp-4ace on 19 October at 02:59 (queue 22f, take 6), "Okay, okay, that
 is enough." was heard right and committed over the lamp's story. The answer
 was the story again, from about where its playback was cut, in new words: a
 new generation, not old audio. A touch or the stop button tells the model
-what it was saying is over (`LAMP_STOP_TOLD`, above). A spoken cut-in told
+what it was saying is over (above). A spoken cut-in told
 it nothing, and with the story cut mid-sentence in its context, "Okay, okay"
 read as "go on". In the first builder's count of the 49 take-6 files since
 16 October (03:15 on #828,
@@ -562,16 +562,15 @@ know where the answer stopped:
 - **The Live route:** Gemini's server keeps the note in its own history,
   with the whole answer it made; nothing marks the part that was played.
 - **The second route:** its history keeps the note of no earlier request.
-  With `LAMP_SAID_AS_HEARD=on` the thread keeps only the played words of a
-  cut answer (with "—" after a piece cut while it played), and the
-  exchange is marked cut (`thread::Recent::cut`, read back from the file by
-  its dash); with this switch too, such an answer is followed in the
+  The thread keeps only the played words of a cut answer (with "—" after a
+  piece cut while it played), and the exchange is marked cut
+  (`thread::Recent::cut`, read back from the file by its dash); with
+  `LAMP_CUT_IN_TOLD` on, such an answer is followed in the
   history by `cut_in_told::CUT_HERE`: "(Your answer just above was cut off
   where it ends: they never heard the rest. If they ask you to go on
   with it, first say in a few words where you were, …, then go on from
-  there, not from the start.)" The product unit sets `LAMP_SAID_AS_HEARD=on` (#4547);
-  with it off the thread keeps the whole answer and nothing marks where it
-  stopped.
+  there, not from the start.)" Keeping the played words is always on
+  (`crate::said_as_heard`, #4547).
 - **Measured** with `lamp-voice probe-cut-in` (`docs/second-voice.md`).
 
 - **Not after a stop:** the first request after a hand or head stop is told
@@ -734,8 +733,7 @@ one is chosen) and kept in the thread as the lamp's:
   with no answer awaited and no such call, are thrown away as before, and
   the journal counts all the line's words: "its final words came back
   empty; its N words on the way are thrown away (#6840)". For a line in the
-  clear, the words on the way are read only with
-  `LAMP_SECOND_UNFINISHED_WAIT` on; without it, nothing changes. The
+  clear, the words on the way are read too (`unfinished_words`). The
   cut-in's stop path over the lamp's voice is unchanged.
 - **Known gaps** (#4938): the lamp's own echo can still cut its answer with
   no words. A playback gap admitted the story's tail in the clear, or a loud

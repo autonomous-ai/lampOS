@@ -179,31 +179,19 @@ pub fn over_bed_switch(
     }
 }
 
-/// The voice's environment switch, with `on`, for a yield made late in a
-/// person's speech over the lamp to commit on stillness
-/// ([`Interruption::commit_late_yields`], `LATE_YIELD_OVER_BLOCKS`); off
-/// unless set.
-pub const CUT_IN_LATE_YIELD_ENVIRONMENT: &str = "LAMP_CUT_IN_LATE_YIELD";
-
-/// Whether the voice's environment says `on` for
-/// [`CUT_IN_LATE_YIELD_ENVIRONMENT`].
+/// Whether a yield made late in a person's speech over the lamp commits on
+/// stillness ([`Interruption::commit_late_yields`],
+/// `LATE_YIELD_OVER_BLOCKS`): always, its switch removed (on in the
+/// product).
 pub fn cut_in_late_yield() -> bool {
-    std::env::var(CUT_IN_LATE_YIELD_ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
-/// The voice's environment switch, with `on`, for a person heard
-/// `Unknown` past a reply's start to count toward the run that makes the
-/// lamp yield ([`Interruption::count_unknown_onsets`], #7413); off unless
-/// set.
-pub const CUT_IN_STALE_ONSET_ENVIRONMENT: &str = "LAMP_CUT_IN_STALE_ONSET";
-
-/// Whether the voice's environment says `on` for
-/// [`CUT_IN_STALE_ONSET_ENVIRONMENT`].
+/// Whether a person heard `Unknown` past a reply's start counts toward the
+/// run that makes the lamp yield ([`Interruption::count_unknown_onsets`],
+/// #7413): always, its switch removed (on in the product).
 pub fn cut_in_stale_onset() -> bool {
-    std::env::var(CUT_IN_STALE_ONSET_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+    true
 }
 
 /// Where the image says which board it is (`scripts/imager`'s
@@ -213,8 +201,8 @@ pub const HARDWARE_PROFILE: &str = "/etc/autonomous/hardware-profile";
 /// The HAT v2 board's profile, with the ReSpeaker Lite.
 pub const RESPEAKER_PROFILE: &str = "pro-respeaker-lite";
 
-/// Whether stale onsets count ([`CUT_IN_STALE_ONSET_ENVIRONMENT`]), by the
-/// switch (`switched`) and the board (`profile`, [`HARDWARE_PROFILE`]'s
+/// Whether stale onsets count ([`cut_in_stale_onset`]), by the
+/// rule (`switched`, always on) and the board (`profile`, [`HARDWARE_PROFILE`]'s
 /// text): never on the ReSpeaker's board (#9865, the PM's decision of 12 Dec):
 /// there the lamp heard its own voice as a person starting and stopped inside
 /// its own answers, on lamp-c08a 5 times in a run and on lamp-9e5f at least 12
@@ -628,15 +616,15 @@ impl PlaybackMask {
             duplex.near_asker = true;
         }
     }
-    /// `LAMP_CUT_IN_LATE_YIELD=on`: a yield made late in a person's speech
-    /// over the lamp commits on stillness. See
+    /// A yield made late in a person's speech over the lamp commits on
+    /// stillness. See
     /// `Interruption::commit_late_yields`. Only with ears.
     pub fn cut_in_late_yield(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.interruption.commit_late_yields();
         }
     }
-    /// `LAMP_CUT_IN_STALE_ONSET=on`: a block heard `Unknown` past the
+    /// A block heard `Unknown` past the
     /// reply's start counts toward the yield's onset run. See
     /// `Interruption::count_unknown_onsets`. Only with ears.
     pub fn cut_in_stale_onset(&mut self) {
@@ -2778,7 +2766,7 @@ mod tests {
         assert!(checked > 0);
     }
 
-    /// `LAMP_CUT_IN_LATE_YIELD=on`: a question over the lamp heard mostly
+    /// The late yield: a question over the lamp heard mostly
     /// as under it (lamp-c0a4, 31 Oct) makes the yield as it ends, 17 blocks
     /// heard plainly over the lamp in the 150 before the onset run. With the
     /// switch the stillness after it commits; without it the reply resumes.
@@ -2847,7 +2835,7 @@ mod tests {
         assert_eq!(cut_in(true, OVER), [Step::Yield, Step::Resume]);
     }
 
-    /// #7413, Fifth's HOLD on #8159: with `LAMP_CUT_IN_LATE_YIELD=on`, an
+    /// #7413, Fifth's HOLD on #8159: with the late yield, an
     /// unknown block counts toward a late yield only as a person's sound
     /// with no alignment to judge by. Mid-story, 14 blocks with no evidence
     /// (the reference not trusted), or 14 over the lamp before its own

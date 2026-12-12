@@ -1629,10 +1629,10 @@ Ghi chú cuộc trò chuyện vẫn chỉ đến qua `recall`: không ghi chú n
 khi một phiên bắt đầu. `probe-tools ... --recall` đo quy tắc này so với lời
 trước nó trên mô hình thật ([second-voice.md](../second-voice.md)).
 
-## Lời «không biết» tìm trước (`LAMP_MEMORY_DONT_KNOW_RECALLS`)
+## Lời «không biết» tìm trước (luôn bật)
 
-`LAMP_MEMORY_DONT_KNOW_RECALLS=on` (nhiệm vụ C57; tắt nếu không đặt, đường
-voice thứ hai với Days) bật trong bản sản phẩm từ 5/11, theo quyết định của
+Việc này (nhiệm vụ C57, `crate::dont_know`; đường voice thứ hai với Days)
+luôn bật; nó đã bật trong bản sản phẩm từ 5/11, theo quyết định của
 người phụ trách trí nhớ, sau khi sáng hôm đó lamp-06c1 nói «tôi không nhớ kế
 hoạch kỳ nghỉ nào» mà không gọi `recall` (C56). Khi câu đầu của câu trả lời
 có một lời không biết ở bất kỳ chỗ nào («Cá vàng của bạn — mình không nhớ.»,
@@ -2508,7 +2508,7 @@ thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và 
 (#9623, cả với `LAMP_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
 trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
 phòng. Lưới
-«không biết» (`LAMP_MEMORY_DONT_KNOW_RECALLS`) đọc giống thế, chỉ trong phạm
+«không biết» (`dont_know`) đọc giống thế, chỉ trong phạm
 vi của chính họ. Quy tắc bảo mô hình gọi `recall` trước khi nói không biết
 về đời sống của người ấy hay điều họ đã kể. Tắt thì giữ nguyên từng byte.
 

@@ -463,10 +463,10 @@ note's kept lines end with the same day, "(on Friday 30 October)", from
 are closed through the background queue, best effort. At a worker's stop
 (the coordinator's `Stop`, on either route) the session it has open is
 closed straight to the memory within 150 ms (`remember::close_at_exit`), so a
-restart leaves none. Any answer whose hand-on is held (`LAMP_SAID_AS_HEARD`,
+restart leaves none. Any answer whose hand-on is held (`crate::said_as_heard`,
 `remember::hold`) goes first, with up to 150 ms for the writer to write it.
 
-With `LAMP_SAID_AS_HEARD`, the second route holds an answer's hand-on until
+The second route holds an answer's hand-on until
 it is known how much of it was heard (#2145). The exchange keeps what its
 turn's end knew: the sources and rules then in the provider context, and when
 it ended. A forget sent to the store is counted before it goes, and the writer
@@ -3083,7 +3083,7 @@ barrier variant. It has no socket, flag or switch of its own.
   queue, then on the observation pass's, then on the summary thread's, each
   after the one before has answered: a conversation's end queues the other
   two. A barrier is answered only once every job before it is done, its store
-  reply included. A timeout, a cancel, a held answer (`LAMP_SAID_AS_HEARD`) or
+  reply included. A timeout, a cancel, a held answer (`crate::said_as_heard`) or
   a lost exchange gives no `Drained`.
 - **Checkpoint and restore.** `checkpoint(client, drained, store, into,
   cancel)` takes a `Drained` (not cloneable), copies the stopped store's files

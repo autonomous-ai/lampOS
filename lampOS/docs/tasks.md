@@ -8848,7 +8848,7 @@ on):
     second yes (the Reviewer-lead's P3 on #5609's READ-OK);
   - that line was not cut. It is marked cut on its own exchange, so a yes
     in any later request reads it as cut too: kept as heard after a cut
-    (`thread::heard_only`, the second route with `LAMP_SAID_AS_HEARD=on`),
+    (`thread::heard_only`, the second route, `crate::said_as_heard`),
     or the line after it began over the lamp's voice, came first after a
     Stop, or cut its answer (`over_the_lamps_voice`, `after_stop` or
     `heard_of_cut` on that line's Start, marked by
@@ -8857,8 +8857,7 @@ on):
     read from the Start itself, `start_cuts_read_back`, so the test drives
     the same reading as the call site). On the Live route the lamp's line is
     never cut down to what was heard, so without this a yes said over a
-    read-back cut off, or after a Stop by hand or head with
-    `LAMP_SAID_AS_HEARD` off, was checked against the whole line, its
+    read-back cut off, or after a Stop by hand or head, was checked against the whole line, its
     question included (the Reviewer-lead's P3s on #5609).
 - When those hold as `start_agent_task` prepares the task, its `next` says
   "The person has already said yes to this task as you said it back: call
@@ -10082,7 +10081,7 @@ them and before they are sent (`sign_in::leaving`, `leaving_text`):
   empty. The audio is untouched. So the coordinator's events, `voice/said`,
   the second route's history, the thread's file and the memory's journal
   never get them. On the second route a cut answer's played words
-  (`LAMP_SAID_AS_HEARD`) are that line too, and any other request's are
+  (`crate::said_as_heard`) are that line too, and any other request's are
   scrubbed (`keep_heard`);
 - **on Live, every later request of the session that heard it** leaves as
   "(words kept back: this conversation heard a sign-in code)"

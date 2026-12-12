@@ -10,7 +10,7 @@
 //! walk (`coordinator::look_note`). The second route ([`SearchPushed`]) runs
 //! no look call of that conversation for [`QUIET_US`], unless the person
 //! asks again in words, and tells the next request the person asked
-//! ([`NOTE`]), as `LAMP_STOP_TOLD` tells a stop. Only a push while a search
+//! ([`NOTE`]), as a stop is told. Only a push while a search
 //! goes on does any of it: with no search, a push changes nothing here.
 
 use serde_json::Value;

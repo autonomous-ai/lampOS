@@ -2441,7 +2441,7 @@ Example values (made up from the type, not from a lamp):
 
 Ready, or unavailable with one of seven kinds of reason
 
-- **Published by:** Voice, with `LAMP_BUS=on` and `LAMP_VOICE_LINK=on` (#830): unavailable once down for 5 s, reason `transport`
+- **Published by:** Voice, with `LAMP_BUS=on` (#830): unavailable once down for 5 s, reason `transport`
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `VoiceLink` (`crates/msgs/src/lib.rs`):

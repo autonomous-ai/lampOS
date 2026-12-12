@@ -131,7 +131,7 @@ struct Exchange {
     /// a talk note (the reviewer-lead's P2 on #4479). Never kept in the
     /// file.
     held: bool,
-    /// Cut before any of the lamp's answer played (`LAMP_SAID_AS_HEARD`): its
+    /// Cut before any of the lamp's answer played (`crate::said_as_heard`): its
     /// part is [`crate::said_as_heard::CUT`], and the exchange is still told,
     /// so the person's words are (the reviewer's P2 on #2145).
     unheard: bool,
@@ -196,7 +196,7 @@ pub struct Thread {
     /// The answer that opened with a function's name, if the newest did.
     unsaid: Option<u64>,
     /// The newest answer a line or a Stop cut, kept as what was heard of it
-    /// (`LAMP_SAID_AS_HEARD`, [`Self::heard_only`]): no more of it is kept.
+    /// ([`crate::said_as_heard`], [`Self::heard_only`]): no more of it is kept.
     cut: Option<u64>,
     calls: crate::not_speech::CallsLeftOut,
     /// Who is at the lamp now, as the worker counts it: whose session it
@@ -349,7 +349,7 @@ pub struct Recent {
     /// ([`Thread::recent_with_room_lines`]); never for a turn of the room's.
     pub room: bool,
     /// The lamp's answer was cut while it played and is kept as heard
-    /// (`LAMP_SAID_AS_HEARD`, [`Thread::heard_only`]): `lamp` is only what
+    /// ([`crate::said_as_heard`], [`Thread::heard_only`]): `lamp` is only what
     /// was played.
     pub cut: bool,
     /// The functions its turn ran, in the order they ran
@@ -1454,8 +1454,7 @@ impl Thread {
     }
 
     /// The lamp's words for `request` are only `said`, what was played of its
-    /// answer before a line or a Stop cut it (`LAMP_SAID_AS_HEARD`,
-    /// [`crate::said_as_heard`]), and nothing more of that answer is kept.
+    /// answer before a line or a Stop cut it ([`crate::said_as_heard`]), and nothing more of that answer is kept.
     /// With no word played, the lamp's part is [`crate::said_as_heard::CUT`]
     /// and the exchange is still told and handed on, so the person's words
     /// are never lost with it (the reviewer's P2 on #2145). Nothing changes
@@ -3739,7 +3738,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_SAID_AS_HEARD`: an answer a line cut after its first words is
+    /// [`crate::said_as_heard`]: an answer a line cut after its first words is
     /// kept as those words, and what it still sends adds none. Its end is
     /// the heard end, so a question it never played isn't taken as asked. One
     /// cut before any word is passed over, as an answer with no word is.

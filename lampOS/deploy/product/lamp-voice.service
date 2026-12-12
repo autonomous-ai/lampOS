@@ -157,7 +157,6 @@ Environment=LAMP_ENDPOINT_LEAST_SPEECH_MS=500
 Environment=LAMP_ENDPOINT_SHORT_VERDICT=on
 Environment=LAMP_ENDPOINT_UNFINISHED_BELOW=0.5
 Environment=LAMP_ENDPOINT_UNSURE_MS=1200
-Environment=LAMP_SECOND_UNFINISHED_WAIT=on
 Environment=LAMP_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
 Environment=LAMP_CUT_ASK_ANSWERED=on
@@ -168,24 +167,15 @@ Environment=LAMP_CUT_IN_TOLD=on
 # A stop said over the lamp's answer, or within 3 s after it ended ("Stop", "Stop Lamp", "That's enough."), is
 # answered "Okay, I'll stop there." and kept in the thread, never asked of the model (#3985, #4710).
 Environment=LAMP_SPOKEN_STOP_ENDS=on
-# LAMP_STOP_WORDS_KEYTERM: its why and rules are its row in docs/switches.md (#5111, #5076, #1711).
-Environment=LAMP_STOP_WORDS_KEYTERM=on
 # A short spoken stop over the answer stops it as the hand does (#5032, #5905; stop-word.md).
 # PARKED (#5905): off in the product; turning it on waits for the stop keyword spotted by lamp-name's on-mic
 # model (the first builder's ruling on #5905, 15 Nov). To turn it on, uncomment the next line.
 #Environment=LAMP_STOP_WORDS=heard-always
-# A cut answer is kept as the words played, so "go on" resumes from the cut (#3997).
-Environment=LAMP_SAID_AS_HEARD=on
 # A wordless cut-in is asked "did anyone say something?" (#4710); known gap: the lamp's own echo (#4938).
 Environment=LAMP_CUT_IN_WORDLESS_ASKS=on
 # LAMP_CUT_IN_WORDLESS_RESUMES: #7413; a busy room's wordless cut goes on from the sentence it cut, a second says
 # "Oops, cut off again", a third pauses. Needs LAMP_CUT_IN_WORDLESS_ASKS above. Its rules are its row in docs/switches.md.
 Environment=LAMP_CUT_IN_WORDLESS_RESUMES=on
-# LAMP_CUT_IN_LATE_YIELD and LAMP_CUT_IN_STALE_ONSET: #7413; a question over the lamp's story heard late, or over
-# a pause in it, stops the story. Need --turn-taking duplex above. Their rules are their rows in docs/switches.md.
-# On after row-7413q on lamp-52e6, the first builder's DEFAULT-ON given on #7413.
-Environment=LAMP_CUT_IN_LATE_YIELD=on
-Environment=LAMP_CUT_IN_STALE_ONSET=on
 # Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
 # was answered "White" three times while the light was warm at level 1, as the voice could not read it.
 Environment=LAMP_LIGHT_TOLD=on
@@ -224,7 +214,6 @@ Environment=LAMP_SECOND_CHAT_KEPT=on
 # The model service refusing every turn (#4265; lamp-52e6 30 Oct, the lead's call on #1711): said once and held,
 # a line sent each minute to find it back; a skill's fixed words are said meanwhile, a note the model words waits.
 Environment=LAMP_SECOND_REFUSED_HOLD=on
-Environment=LAMP_VOICE_LINK=on
 # LAMP_CAMERA_FOLLOWS_EYES: its why and rules are its row in docs/switches.md (#2233, #2402).
 Environment=LAMP_CAMERA_FOLLOWS_EYES=on
 # A line another face was seen speaking is the room's, not the known person's (#2008, with lamp-eyes'
@@ -246,7 +235,6 @@ Environment=LAMP_WAIT_KEEPS_ANSWER=on
 # (holding-answer.md, #4711), on Live and the second route alike: the coordinator passes `--holding-answer` to its
 # provider and second workers. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
 Environment=LAMP_HOLDING_ANSWER=on
-Environment=LAMP_STOP_TOLD=on
 Environment=LAMP_ASKER_FIRST=record
 Environment=LAMP_NAMES=checked
 # A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs LAMP_NAMES=checked.
@@ -266,7 +254,6 @@ Environment=LAMP_LIGHT_REQUESTS=on
 # Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
 # to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
 Environment=LAMP_OUTPUT_CAPS=on
-Environment=LAMP_QUIET_PACE=on
 # A silent service costs no connection and no line waiting on it: the provider file's unset
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
 Environment=LAMP_PROVIDER_PATIENCE=on
@@ -510,8 +497,6 @@ Environment=LAMP_SESSION_PERSON=on
 Environment=LAMP_MEMORY_STABLE_ID=on
 # LAMP_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
 Environment=LAMP_MEMORY_KEEP_HEARD=on
-# LAMP_MEMORY_DONT_KNOW_RECALLS: its why and rules are its row in docs/switches.md.
-Environment=LAMP_MEMORY_DONT_KNOW_RECALLS=on
 # LAMP_MEMORY_TOLD_RANKED, LAMP_MEMORY_TOLD_OWN_PRIVATE: their why and rules are their rows in docs/switches.md; each acts
 # only beside LAMP_MEMORY_HITS_TOLD, which this unit sets (#9674, below).
 Environment=LAMP_MEMORY_TOLD_RANKED=on

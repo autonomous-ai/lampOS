@@ -324,9 +324,9 @@ pub struct Interruption {
     /// `LAMP_CUT_IN_OVER_BED=on` (#4868): see [`Self::over_bed`].
     onset_plain_only: bool,
     over_bed: bool,
-    /// `LAMP_CUT_IN_LATE_YIELD=on`: see [`Self::commit_late_yields`].
+    /// The voice's late yield, always on: see [`Self::commit_late_yields`].
     commits_late: bool,
-    /// `LAMP_CUT_IN_STALE_ONSET=on`: see [`Self::count_unknown_onsets`].
+    /// The voice's stale onsets, always on: see [`Self::count_unknown_onsets`].
     unknown_onsets: bool,
     /// Blocks since the lamp's sound last fell still ([`Heard::Still`])
     /// while it had something to yield: a pause in the reply.
@@ -348,7 +348,7 @@ pub struct Interruption {
 /// render explains at most 20% of them), in the last
 /// [`LATE_YIELD_WINDOW_BLOCKS`] up to and including the one that made a
 /// yield, with which the yield was made late in their speech
-/// (`LAMP_CUT_IN_LATE_YIELD=on`, [`Interruption::commit_late_yields`]).
+/// ([`Interruption::commit_late_yields`]).
 /// On lamp-c0a4, 31 Oct, every cut-in switch off: a question over a story
 /// yielded to late counted 12-23 blocks over the lamp, plain or not (three
 /// of them were dropped); the lamp's own voice 7-8, the onset run alone; a
@@ -414,7 +414,7 @@ impl Interruption {
         }
     }
 
-    /// `LAMP_CUT_IN_LATE_YIELD=on`: a yield made late in a person's speech
+    /// With the late yield (the voice's, always on): a yield made late in a person's speech
     /// over the lamp ([`LATE_YIELD_OVER_BLOCKS`]) commits on stillness
     /// instead of resuming. Most of a plain question over the lamp's voice
     /// can be heard as under the detector's threshold, so the run that
@@ -428,7 +428,7 @@ impl Interruption {
         self.commits_late = true;
     }
 
-    /// `LAMP_CUT_IN_STALE_ONSET=on` (#7413): a block heard
+    /// With stale onsets (the voice's, always on, #7413): a block heard
     /// [`Heard::Unknown`] past the reply's first
     /// [`Confirmation::early_blocks`] counts toward the run of
     /// [`Confirmation::onset_blocks`] that makes the lamp yield, as
@@ -1447,7 +1447,7 @@ mod tests {
     const DYING_AWAY: [(Heard, usize); 3] =
         [(Heard::Own, 2), (Heard::Under, 18), (Heard::Still, 44)];
 
-    /// `LAMP_CUT_IN_LATE_YIELD=on`: a question over a story, most of it
+    /// With the late yield: a question over a story, most of it
     /// heard as under the lamp, made the yield only as it ended (lamp-c0a4,
     /// 31 Oct, 17 blocks over it in the 150 before the onset run). With the
     /// switch its stillness commits; without it the story goes on.
@@ -1564,7 +1564,7 @@ mod tests {
     /// blocks `Unknown`; 26 under; "hold on" 9 blocks over the lamp, 4 of
     /// the 7 that made the yield plain; then its sound dying away, and
     /// stillness. The yield is late (4 plain and 11 unknown in its window,
-    /// 15 of 14): with `LAMP_CUT_IN_LATE_YIELD=on` it commits; without it,
+    /// 15 of 14): with the late yield it commits; without it,
     /// it resumes as it did on the lamp, 75 blocks after the yield.
     const TRY_19: [(Heard, bool, usize); 10] = [
         (Heard::Under, false, 106),
@@ -1638,7 +1638,7 @@ mod tests {
     /// (`Over`, the render explaining half of it, so not plain) in 10
     /// single blocks and the 7 of the onset run in the 1.5 s before a late
     /// yield, then its sound dying away and stillness: lamp-4ace on 1 Nov,
-    /// where `LAMP_CUT_IN_LATE_YIELD=on` stopped its own story twice with
+    /// where the late yield stopped its own story twice with
     /// nobody talking (#4705). `drop` is the render's fall under those
     /// blocks, in tenths of a decibel: 10 while it holds, 70 at a word's
     /// tail. Returns whether the yield was late, and its steps.

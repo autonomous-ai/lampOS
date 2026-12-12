@@ -35,7 +35,7 @@
 //! What it goes on with is the rest of the cut answer as it was sent
 //! ([`crate::said_as_heard::unheard`]), from the start of the sentence that
 //! was playing, the model not asked, when that answer was sent whole and
-//! the cut said how much was played (`LAMP_SAID_AS_HEARD`). Otherwise the
+//! the cut said how much was played (`crate::said_as_heard`). Otherwise the
 //! model is asked to go on from the cut ([`resume_ask`]), its bridge said
 //! first, so the first sound is never the model's wait.
 
