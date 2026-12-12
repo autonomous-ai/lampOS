@@ -1,0 +1,6 @@
+__pycache__/
+core/*.log
+core/synthetic-timing.json
+core/realtime-synthetic-timing.json
+core/rehearsal-*/
+core/reexport-*/

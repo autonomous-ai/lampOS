@@ -1,0 +1,16 @@
+{
+  "authored": true,
+  "hardware_evidence": false,
+  "first": {"cold_us": 6100000},
+  "repeat": {},
+  "slow_dependency": {"answer_delay_us": 17000000},
+  "unanswered_once": {"unanswered_attempts": 1},
+  "unanswered_twice": {"unanswered_attempts": 2},
+  "missing_playout": {"missing_playout": true},
+  "missing_finish": {"missing_finish": true},
+  "missing_events": {"missing_heartbeat_after": 2000000},
+  "missing_follower": {"missing_follower": true},
+  "orphan": {"orphan": true},
+  "no_cut": {"no_cut": true},
+  "printer_failure": {"gate": "caller: no prints on this lamp"}
+}
