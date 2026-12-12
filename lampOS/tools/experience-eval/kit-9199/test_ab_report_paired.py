@@ -1,5 +1,9 @@
 """#10173 (the PM's c7627503646 point 4): the paired per-line compare and its exact sign test."""
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 import ab_report
 
@@ -50,6 +54,21 @@ class PairedTests(unittest.TestCase):
         # An unknown line is counted apart, never as good or bad.
         g = ab_report.paired([({"lines": [line("A", 0, "unknown")]}, {"lines": [line("A", 0, "held")]})])["bad"]
         self.assertEqual((g["n"], g["unknown"], g["ratio"]), (0, 1, None))
+
+    def test_a_second_read_never_replaces_the_folders_report(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ab_report, "report", return_value={"ok": True, "n": 1}), \
+                mock.patch.object(ab_report, "text", return_value="report"):
+            self.assertEqual(ab_report.main(["ab_report.py", d]), 0)
+            with open(os.path.join(d, "ab-report.json")) as f:
+                first = f.read()
+            ab_report.report.return_value = {"ok": True, "n": 2}
+            self.assertEqual(ab_report.main(["ab_report.py", d]), 0)
+            with open(os.path.join(d, "ab-report.json")) as f:
+                self.assertEqual(f.read(), first)
+            rereads = [n for n in os.listdir(d) if n.startswith("ab-report.reread-")]
+            self.assertEqual(len(rereads), 1)
+            with open(os.path.join(d, rereads[0])) as f:
+                self.assertEqual(json.load(f)["n"], 2)
 
 
 if __name__ == "__main__":

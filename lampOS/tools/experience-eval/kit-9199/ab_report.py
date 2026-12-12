@@ -15,6 +15,7 @@ Exit 0 when every pair has both arms on one build, else 2 (the report is still p
 """
 import glob
 import json
+import time
 import os
 import re
 import math
@@ -354,9 +355,16 @@ def main(argv):
         print(__doc__)
         return 64
     r = report(argv[1])
-    with open(os.path.join(argv[1], "ab-report.json"), "w") as f:
+    # A run writes its report once, into a new folder. A later read of a kept folder (by a newer kit) never replaces
+    # it: it is written beside it, by the time it was read (Core Loop overwrote coreb's on 12 Dec 08:26, #10173).
+    path = os.path.join(argv[1], "ab-report.json")
+    if os.path.exists(path):
+        path = os.path.join(argv[1], time.strftime("ab-report.reread-%Y%m%d-%H%M%S.json"))
+    with open(path, "x") as f:
         json.dump(r, f, indent=1)
     print(text(r))
+    if not path.endswith("/ab-report.json"):
+        print(f"(kept: the folder's own ab-report.json; this read is {os.path.basename(path)})")
     return 0 if r["ok"] else 2
 
 
