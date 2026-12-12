@@ -196,6 +196,25 @@ def gate(number):
     return True, f"READ-OK at {head[:10]} by a reader other than the author, no HOLD after it", head
 
 
+def snapshot(number):
+    """What a judgment of #number rests on and can change under it: its head, draft state and last update (a new
+    or edited comment, a push, an edit of its body all move updated_at)."""
+    pr = api(f"repos/{REPO}/pulls/{number}")
+    return pr["head"]["sha"], pr.get("draft"), pr.get("updated_at")
+
+
+def settled(number, tries=3):
+    """gate(number), judged again while the pull request changed during the judgment, so that a run that
+    overlaps a newer one never posts what it saw before the newer change (the workflow has no concurrency
+    group: a cancelled run shows as a failed check)."""
+    for _ in range(tries):
+        before = snapshot(number)
+        result = gate(number)
+        if snapshot(number) == before:
+            return result
+    return result
+
+
 def trains_listing(number):
     """Open train pull requests (first/train-*) whose body lists #number."""
     out = subprocess.run(["gh", "pr", "list", "-R", REPO, "--state", "open", "--base", "lamp-voice", "--json",
@@ -240,7 +259,7 @@ def main():
     try:
         if args.status_sha:
             judged = args.status_sha
-        passes, why, head = gate(number)
+        passes, why, head = settled(number)
         judged = judged or (head if args.status_head else None)
         print(f"#{number} {head[:10]}: {'PASS' if passes else 'FAIL'}: {why}")
         if args.status_sha or args.status_head:
@@ -251,7 +270,7 @@ def main():
                 # Each train on its own: one that can't be judged gets a failing status on its OWN head, the member's
                 # status is left as just posted, and the other trains are still judged (Reviewer 1, #10286).
                 try:
-                    train_passes, train_why, train_head = gate(train)
+                    train_passes, train_why, train_head = settled(train)
                     print(f"  train #{train} {train_head[:10]}: {'PASS' if train_passes else 'FAIL'}: {train_why}")
                     if args.status_sha or args.status_head:
                         set_status(train_head, train_passes, train_why)

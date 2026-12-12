@@ -34,9 +34,11 @@ permissions:
   issues: read
   statuses: write
 
-concurrency:
-  group: lampos-review-gate-${{ github.event.pull_request.number || github.event.issue.number || github.event.merge_group.head_ref }}
-  cancel-in-progress: true
+# No concurrency group: a cancelled run shows as a failed check, so a green
+# train read as UNSTABLE (the PM, 12 Dec: a re-cut's push and body edit start
+# two runs on one head). Runs may overlap; each judges again before it posts
+# if the pull request changed while it judged (gate.py's settled()), so the
+# last status posted is never older than the state it saw.
 
 jobs:
   gate:
