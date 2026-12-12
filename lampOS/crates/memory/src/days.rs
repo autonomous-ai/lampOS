@@ -1632,7 +1632,9 @@ impl Days {
     /// ([`search::alias_names`]), from their lines saying "my", "our",
     /// "named" or "called". ponytail: reads up to 400 such lines per
     /// request; an alias table kept at write time if a store grows past it.
-    fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+    /// A `search` with `alias` also answers them (`aliases`, the voice's
+    /// `LAMP_MEMORY_TOLD_ALIAS`).
+    pub(crate) fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
         let mut statement = self.db.prepare_cached(
             "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
         )?;

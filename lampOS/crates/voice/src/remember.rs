@@ -11781,6 +11781,40 @@ pub(crate) fn set_told_later_holds_for_test(on: bool) {
     TOLD_LATER_HOLDS_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (#9674, night 1211's ON misses): with
+/// [`LOOKUP_FOCUS_ENVIRONMENT`] and [`HITS_TOLD_ENVIRONMENT`], a placed
+/// person's own told search also sends `alias`, so a role word asked
+/// ("my darts mate", "my brother") also asks for the name they gave it
+/// ("my mate Lorcan", "my brother Kojo"; the memory's `alias_names`), and
+/// the memory answers those names (`aliases`), which [`journal_told`] then
+/// reads as words asked: "Lorcan's done his elbow in" shares "Lorcan" with
+/// "what was that thing with my darts mate?" and is told. Never the room's
+/// search, never an overall ask's recall. Off, the request and the told
+/// lines byte for byte as before. Read once.
+pub const TOLD_ALIAS_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_ALIAS";
+static TOLD_ALIAS_SWITCH: OnceLock<bool> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    /// [`TOLD_ALIAS_ENVIRONMENT`] for one test's own thread.
+    static TOLD_ALIAS_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`TOLD_ALIAS_ENVIRONMENT`] is on in this process.
+pub fn told_alias_on() -> bool {
+    #[cfg(test)]
+    if TOLD_ALIAS_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *TOLD_ALIAS_SWITCH
+        .get_or_init(|| std::env::var(TOLD_ALIAS_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`told_alias_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_told_alias_for_test(on: bool) {
+    TOLD_ALIAS_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The note said before the told lines: the told window's (`focus`: with
 /// [`LOOKUP_FOCUS_ENVIRONMENT`]) or the week's, with the said-day words
 /// when [`told_said_day_on`], and the later line holding when
@@ -12903,7 +12937,9 @@ fn hits_with_journal_told(
     if focus {
         // No `alias` here: `journal_told` tells a line only by a word it
         // shares with the ask, so a name the store added could never be
-        // told (the Reviewer-lead's P2 on #9633); `recall` alone sends it.
+        // told (the Reviewer-lead's P2 on #9633); `recall` alone sends it,
+        // and their own search below with [`TOLD_ALIAS_ENVIRONMENT`],
+        // whose answer says the names added (`aliases`).
         search["recall_v2"] = json!(true);
         if let Some((from, to)) = span {
             search["day_from"] = json!(day_name(from));
@@ -12981,6 +13017,11 @@ fn hits_with_journal_told(
         if places_20 {
             own["limit"] = json!(HITS_PLACES_ASKED);
             own["max_bytes"] = json!(HITS_PLACES_BYTES);
+        }
+        // [`TOLD_ALIAS_ENVIRONMENT`]: the names their role words stand for,
+        // theirs only (the room's below asks `search` as it is).
+        if focus && told_alias_on() && overall.is_none() {
+            own["alias"] = json!(true);
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
@@ -13207,7 +13248,22 @@ fn journal_told_up_to(
     let focused = focus
         .then(|| focus_words(heard, focus_span(heard, today).is_some()).join(" "))
         .filter(|words| !words.is_empty());
-    let wanted = hit_words(focused.as_deref().unwrap_or(heard));
+    let mut wanted = hit_words(focused.as_deref().unwrap_or(heard));
+    // [`TOLD_ALIAS_ENVIRONMENT`]: the names their own search asked for a
+    // role word ("Lorcan" for "my darts mate") count as asked. Only their
+    // own search sends `alias`, so only its answer says `aliases`.
+    if told_alias_on()
+        && person.is_some()
+        && let Some(names) = answer.get("aliases").and_then(Value::as_array)
+    {
+        for name in names.iter().filter_map(Value::as_str) {
+            for word in hit_words(name) {
+                if !wanted.contains(&word) {
+                    wanted.push(word);
+                }
+            }
+        }
+    }
     // [`TOLD_RANKED_ENVIRONMENT`]'s floor reads the focus words as heard, a
     // name still capitalised and a word still accented ([`root_tokens`]):
     // folded, "What did Mark say about the exam?" asked "exam mark", and
@@ -38533,6 +38589,68 @@ mod tests {
                 "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,"person":"p-1"})
         );
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `LAMP_MEMORY_TOLD_ALIAS` (night 1211, eamon-a19): with lookup focus,
+    /// their own told search sends `alias`, and a line naming only the
+    /// name the memory answers for the role asked (`aliases`) is told; off,
+    /// the request has no `alias` and the line is not told. Made-up names
+    /// only.
+    #[test]
+    fn a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let told = |alias: bool| {
+            let (socket, served) = memory(
+                if alias {
+                    "told-alias-on"
+                } else {
+                    "told-alias-off"
+                },
+                2,
+                |request| match request["op"].as_str() {
+                    Some("kept") => json!({"ok":true,"entries":[]}),
+                    _ => {
+                        let mut answer = json!({"ok":true,"entries":[
+                            {"id":30,"kind":"exchange","at_unix_ms":NOW-2*DAY,
+                                "heard":"Lorcan's done his elbow in, so we're out of the semi final.",
+                                "said":"Oh no."}
+                        ]});
+                        if request["alias"] == true {
+                            answer["aliases"] = json!(["Lorcan"]);
+                        }
+                        answer
+                    }
+                },
+            );
+            set_hits_told_for_test(true);
+            set_lookup_focus_for_test(true);
+            set_told_alias_for_test(alias);
+            let (note, _, ids) = hits_with_journal_told(
+                &socket,
+                Some("p-1"),
+                "Hey Lamp, what was that thing with my darts mate?",
+                NOW,
+                None,
+                &[],
+                None,
+            );
+            set_told_alias_for_test(false);
+            set_lookup_focus_for_test(false);
+            set_hits_told_for_test(false);
+            let _ = std::fs::remove_file(&socket);
+            let asked = served.join().unwrap().remove(1);
+            (note.map(|(note, _)| note), ids.journal, asked)
+        };
+        let (note, ids, asked) = told(false);
+        assert!(!note.unwrap_or_default().contains("elbow"));
+        assert!(ids.is_empty(), "{ids:?}");
+        assert_eq!(asked.get("alias"), None, "{asked}");
+        let (note, ids, asked) = told(true);
+        let note = note.unwrap();
+        assert!(note.contains("Lorcan's done his elbow in"), "{note}");
+        assert_eq!(ids, vec![30]);
+        assert_eq!(asked["alias"], true, "{asked}");
     }
 
     /// #9390 lookup focus (the Reviewer-lead's P2s on #9633): the told

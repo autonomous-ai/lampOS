@@ -1203,6 +1203,12 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             if spanned {
                 found["more"] = json!(more);
             }
+            // `alias`: the names the query's role words stood for, so the
+            // voice can tell a line found by one (its
+            // `LAMP_MEMORY_TOLD_ALIAS`). Absent without `alias`.
+            if alias {
+                found["aliases"] = json!(store.alias_names(&person, &query)?);
+            }
             if nightly {
                 found["nightly"] = json!(store.nightly_find(
                     &person,
@@ -4036,7 +4042,8 @@ mod tests {
 
     /// #9390 lookup focus (`alias`): a role asked about ("brother") also
     /// asks for the name the person gave it ("my brother Soren"), so a line
-    /// naming only "Soren" is found; without the field it is not.
+    /// naming only "Soren" is found; without the field it is not. A search
+    /// with it answers the names too (`aliases`).
     #[test]
     fn an_alias_search_finds_a_line_by_the_name_a_role_stands_for() {
         let (_scratch, mut store) = Scratch::new("alias");
@@ -4079,6 +4086,18 @@ mod tests {
             assert!(!found(ask(false), &mut store).contains(&ids[1]), "{op}");
             assert!(found(ask(true), &mut store).contains(&ids[1]), "{op}");
         }
+        // A search with `alias` also answers the names it asked
+        // (`LAMP_MEMORY_TOLD_ALIAS`); without it, no such field.
+        let search = |alias: bool| {
+            let mut request =
+                json!({"op":"search","person":person,"query":"big news brother shared"});
+            if alias {
+                request["alias"] = json!(true);
+            }
+            request
+        };
+        assert_eq!(send(&mut store, search(true))["aliases"], json!(["Soren"]));
+        assert_eq!(send(&mut store, search(false)).get("aliases"), None);
     }
 
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so
