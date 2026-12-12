@@ -696,6 +696,10 @@ pub struct Voices<P: Printer> {
     /// only as the conversation going on, so a second person's line taken
     /// for the conversation's never becomes it (#4306).
     asker: Option<Vec<f32>>,
+    /// A lamp-made turn began the conversation ([`Self::lamp_turn`]): the
+    /// first line let out after it with a print begins it, its print the
+    /// caller's (#9697, Quiet's rule).
+    asker_next: bool,
     /// A line whose answer was let out and whose print is still to come,
     /// and whether it began a conversation of its own.
     answered: Option<(u64, bool)>,
@@ -923,6 +927,7 @@ impl<P: Printer> Voices<P> {
             prints: VecDeque::new(),
             conversation: VecDeque::new(),
             asker: None,
+            asker_next: false,
             answered: None,
             judged: None,
             late_other: None,
@@ -1357,6 +1362,18 @@ impl<P: Printer> Voices<P> {
         self.asker = None;
     }
 
+    /// A lamp-made turn (a reminder, news, a skill's line) began to be
+    /// heard: it has no line of its own, so the conversation begins afresh
+    /// here, and the first line let out after it with a print (or one to
+    /// come) begins it, as a call's line would: its print is the caller's
+    /// ([`Self::like_asker`]). Until then [`Self::like_asker`] says nothing.
+    /// #9697: GOAL-RUN 1's meeting leg, a reminder, then 12 replies to the
+    /// room's talk in its window, with no caller to compare them with.
+    pub fn lamp_turn(&mut self) {
+        self.begin_afresh();
+        self.asker_next = true;
+    }
+
     /// A conversation of its own begins: no voice of the one before
     /// counts, a late print from it neither ends this one nor becomes its
     /// voice (Eighth on #829: a late "another voice" from before a named
@@ -1421,6 +1438,16 @@ impl<P: Printer> Voices<P> {
             return;
         }
         self.poll();
+        // The first line let out after a lamp-made turn, with a print or one
+        // to come, begins the conversation ([`Self::lamp_turn`]). One with no
+        // print leaves it to the next.
+        let going_on =
+            if self.asker_next && (self.print(request).is_some() || self.print_coming(request)) {
+                self.asker_next = false;
+                false
+            } else {
+                going_on
+            };
         // Let out for itself, even with its print still to come: the next
         // line is no part of the conversation before (Eighth on #829).
         if !going_on {
