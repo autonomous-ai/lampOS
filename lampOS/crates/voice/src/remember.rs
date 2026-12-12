@@ -12753,6 +12753,7 @@ fn about_me_and_searched(
                 told: a.told + s.told,
                 bytes: a.bytes + s.bytes,
                 cut: a.cut + s.cut,
+                linked: a.linked + s.linked,
             },
         )),
         (about, searched) => about.or(searched),
