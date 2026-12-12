@@ -58,6 +58,8 @@ Environment=LAMP_MEMORY_FUSED_INTERLEAVE=on
 Environment=LAMP_MEMORY_CORRECTION_PULL=on
 # LAMP_MEMORY_ABOUT_ME_MORE: about_me answers up to 24 lines, the first 6 as before (#9388); its row in docs/switches.md.
 Environment=LAMP_MEMORY_ABOUT_ME_MORE=on
+# LAMP_MEMORY_ABOUT_ME_THREADS: about_me also answers up to 12 of the person's thread lines, after the others (#9774); its row in docs/switches.md.
+Environment=LAMP_MEMORY_ABOUT_ME_THREADS=on
 ExecStart=/opt/lampOS/memory/current/lamp-memory --dir /var/lib/lampos-memory --socket /run/lampos-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/lampos-bus --forget-socket /run/lampos-memory/forget.sock --forget-group lampos
 Restart=on-failure
 RestartSec=2s
