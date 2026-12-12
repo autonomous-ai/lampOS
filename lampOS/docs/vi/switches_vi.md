@@ -1465,8 +1465,8 @@ không có `--eyes-sight`. Khi bật, cái nhìn luôn là cái nhìn đầy đ�
 `LAMP_EYES_LOOK_FILE` hay `LAMP_EYES_FULL_LOOK_FILE`.
 
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
-(`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` ngay từ
-đầu, nay chỉ đăng ký trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy tắc của mắt (`lamp_msgs::head_settle`,
+(`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
+trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy tắc của mắt (`lamp_msgs::head_settle`,
 đọc `body/joint_states` cùng mỗi khung hình đến, 25 lần mỗi giây, và mỗi 50 ms
 khi không có khung, trước khi xét khung đó; không có thân đèn trên bus thì
 không chờ),
@@ -1486,10 +1486,18 @@ bị từ chối); và tệp, mở không đi theo liên kết và không chờ,
 tiếp, `replaced`), là JPEG trọn vẹn, có header JPEG ghi đúng kích thước tin
 nhắn nói. Mọi phép so sánh thời gian (lần hỏi, lúc đầu đứng yên, lúc được cho
 phép, lúc chụp) đều theo đồng hồ đơn điệu; thời điểm chụp lấy từ chính đồng hồ
-của tin nhắn, nên đồng hồ thực bị chỉnh nhảy cũng không làm lệch. Trong lúc
+của tin nhắn, nên đồng hồ thực bị chỉnh nhảy cũng không làm lệch. Tuổi của một
+lần đọc vị trí đầu được tính như bus tính một dấu thời gian
+(`look_topic::reading_age_ms`): theo đồng hồ đơn điệu khi header nói đó là đồng
+hồ của lần khởi động này, nếu không thì theo đồng hồ thực, là đồng hồ duy nhất
+mà `body/joint_states` mang hiện nay; khi đó đồng hồ thực bị chỉnh nhảy làm một
+lần đọc trông cũ hơn (đầu được chờ, tối đa 2 s) hoặc mới hơn trong suốt bước
+nhảy đó. Trong lúc
 một lần nhìn chờ, eyes thấy người đăng ký `voice_look` và không đóng camera để
 thử lại cỡ lớn giữa chừng. Sau đó mọi quy tắc của cái nhìn vẫn như cũ: bộ điều phối chờ ảnh tĩnh có
-đúng id tối đa 2,6 s (chỉ đọc 128 byte đầu của tệp để lấy id), không có ảnh
+đúng id tối đa 2,6 s (chỉ đọc 128 byte đầu của tệp để lấy id, tệp được mở như
+khi đọc cả ảnh tĩnh từ ae3741018a: không đi theo liên kết, không chờ FIFO, là
+tệp thường không quá 184 KiB và bắt đầu bằng `FF D8 FF`), không có ảnh
 thì cái nhìn đi với ghi chú "mắt đã nhắm" (không bao giờ "Let me look." rồi im
 lặng), và worker chỉ nhận ảnh trong 15 s từ lúc chụp, tối đa 184 KiB. Luồng bỏ
 lần hỏi sau 2,5 s nếu không có khung (`head_settle::GIVE_UP_US`, như mắt). Khi
@@ -1516,13 +1524,21 @@ của camera, gấp khoảng hai lần số byte so với ảnh tĩnh của mắ
 cho việc tải lên của chat chưa được đo. Khung hình đầu tiên đến trong khoảng
 200 ms sau lần hỏi, trong lúc đèn đang nói "Let me look.". Mới chỉ có kiểm
 thử trên máy (`look_topic::tests::*`). Trước khi bật cần một lần kiểm tra trực
-tiếp trên đèn chạy bản phát hành sản phẩm, với giọng nói của bản build này và
-công tắc bật: chủ sản phẩm hỏi 3 đến 5 câu "take a look" ngay tại đèn (bộ cảnh
-phát sẵn chỉ khi chủ sản phẩm đồng ý); mỗi cái nhìn có dòng journal `a look's
-picture from camera/image` và dòng `the lamp looked` với số byte của ảnh, không
-có `no frame in time`, không có "Let me look." rồi im lặng, thời gian từ lúc hết
-câu hỏi đến âm thanh trả lời đầu tiên không chậm hơn ảnh tĩnh của mắt, và không
-lấy ảnh nào khi đang tắt tiếng. Chi tiết ở
+tiếp trên đèn chạy bản phát hành sản phẩm (`scripts/10242/live.sh` trong
+lamp-vision-evals): giọng nói của bản build này với công tắc chưa đặt, rồi bật;
+chủ sản phẩm hỏi cùng 3 đến 5 câu "take a look" ở mỗi lượt và chấm mỗi câu trả
+lời đúng hay sai bằng một phím, rồi tắt tiếng giữa một lần nhìn nữa. Các ngưỡng,
+trên những lần nhìn ngoài lúc tắt tiếng: mỗi lần nhìn, do ép buộc hay do mô hình
+tự gọi, có dòng ảnh tĩnh `camera/image` và dòng `the lamp looked` với số byte
+bằng ảnh tĩnh; không có `no frame in time` và không có cái nhìn đầy đủ thiếu ảnh
+tĩnh; không có câu trả lời nào của lần nhìn không được phát; mắt không làm ảnh
+tĩnh nào; số câu bị chấm sai không nhiều hơn lượt chưa đặt công tắc; trung vị âm
+thanh trả lời đầu tiên của lượt nhìn không chậm hơn lượt chưa đặt quá 500 ms (4
+lần nhìn mỗi bên; 660 ms với 3, 480 ms với 5: phân vị 90 của độ chênh giữa hai
+trung vị như vậy rút từ 387 lần nhìn của năm lần chạy bộ cảnh phát sẵn trên
+lamp-6baf ngày 11/12, trung vị 2,99 đến 3,18 s), vượt ngưỡng thì là CHECK chứ
+không phải đạt. Riêng lúc tắt tiếng: không có ảnh tĩnh nào tồn tại, được giữ
+hay được gửi khi đang tắt tiếng. Chi tiết ở
 [danh mục tiếng Anh](../switches.md).
 
 ## Tính năng nhìn ("take a look") được bật trong sản phẩm (#9680, #10030)

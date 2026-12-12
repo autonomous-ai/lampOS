@@ -7446,15 +7446,22 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `look_topic::WRITTEN_BY_US`). Its capture time is the message's own on
   the monotonic clock (`look_topic::Said::captured_us`: the header's
   `at_us` less how long before it the eyes captured the frame by their own
-  wall clock, `at_unix_ms` less `stamp`), as the ask's, the head's and the
-  permission's are, so a time server stepping the wall clock moves none of
-  these checks. A frame taken, then a no or a newer ask while it is
+  wall clock, `at_unix_ms` less `stamp`), as the ask's, the head's settling
+  and the permission's are, so a time server stepping the wall clock moves
+  none of these checks. A reading of the head is aged as the bus ages a
+  stamp (`look_topic::reading_age_ms`): by the monotonic clock when its
+  header says it is this boot's, else by the wall clock, which is all
+  `body/joint_states` carries today; a step of the wall clock then makes a
+  reading look older (the head is waited for, at most 2 s) or newer for as
+  long as the step. A frame taken, then a no or a newer ask while it is
   shrunk, is never kept. Every rule after that is the look's as before:
   the coordinator waits for the still with its own id at most 2.6 s
   (`sight::STILL_WAIT`; it reads only the file's first 128 bytes for the
-  id, `sight::file_still_id`), a look without it goes with the no-look
-  note ("the eye was shut", never "Let me look." and then silence), and the
-  worker reads it with a full look's bounds (15 s from its capture,
+  id, `sight::file_still_id`, the file opened as the whole still is read
+  since ae3741018a: never through a link and never waiting on a FIFO, a
+  regular file within 184 KiB that opens `FF D8 FF`), a look without it
+  goes with the no-look note ("the eye was shut", never "Let me look."
+  and then silence), and the worker reads it with a full look's bounds (15 s from its capture,
   184 KiB). The keeper gives a look up 2.5 s after its ask
   (`head_settle::GIVE_UP_US`, as the eyes do). The camera's permission is
   the eyes' (`EyesLink::permit`): a no (a mute, a privacy close, a ridden
@@ -7494,7 +7501,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   about 200 ms of it (the eyes find a new subscriber at their next rescan;
   the subscription reads the topic's kept frame meanwhile), well within
   the "Let me look." said meanwhile; a frame too large adds a decode and
-  up to five encodes (not measured on a lamp). The picture sent is the
+  at most four encodes at the size it fits at (quality 50 first, then 85,
+  75 and 65 until one fits), plus one at 50 for each quarter it is shrunk
+  first (not measured on a lamp). The picture sent is the
   camera's own frame, about twice the bytes of the eyes' still (a median of
   136 KB against at most 64 KiB); what that adds to the chat's upload and
   answer is not measured. Not shown on a lamp: host tests only
@@ -7511,7 +7520,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   listening only while a look waits and keeping the frame said after the
   ask; and `full_look::tests::a_look_listens_by_its_name_on_a_live_socket_only`
   for the eyes). Owed before it goes on: a live check with the owner at a
-  lamp with it on (switches.md).
+  lamp, this build with the switch unset and then on, and the bars in its
+  switches.md row.
 - **The look by its own call.** In the product's voice unit, take a look's
   switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
   `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,
