@@ -47,6 +47,24 @@ def inputs(pause_requests):
 
 
 class Report(unittest.TestCase):
+    def test_a_case_reads_near_when_its_blocks_voice_said_near(self):
+        """12 Dec (the PM, c7642513608): the voice writes its routes line at its start
+        and on a change, so in a block of three only the first case saw it. A case counts
+        near when any case of its block (one voice run) read the near chat or speech."""
+        ledger = []
+        for block in (1, 2):
+            for i in range(3):
+                n = len(ledger) + 1
+                first = i == 0
+                ledger.append(dict(attempt=n, arm="end", block=block, played=True,
+                                   routes={"chat_near": int(first and block == 1),
+                                           "speech_near": int(first and block == 1),
+                                           "fallback": 0, "early_begun": 0, "early_kept": 0}))
+        cases = {"rows": []}
+        counts = fr.ledger_counts(ledger, cases)["end"]
+        self.assertEqual((counts["near_route_cases"], counts["speech_near_cases"], counts["route_read"]),
+                         (3, 3, 6))
+
     def test_pause_wins_when_every_rule_holds(self):
         text = fr.render(*inputs(pause_requests=2), None)
         self.assertIn("REACHED — the pause arm's first word median is 2,180 ms on 33", text)
