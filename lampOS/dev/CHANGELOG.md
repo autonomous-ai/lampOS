@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.100 · not released
+
+- Updated the account and sleep topic descriptions in the Python and JavaScript catalogs.
+
 ## 0.1.99 · 13 December 2026
 
 - The virtual lamp's bundle checks the relay key it is given and says what to do next for the bundle you installed (#10441). The library is unchanged.
