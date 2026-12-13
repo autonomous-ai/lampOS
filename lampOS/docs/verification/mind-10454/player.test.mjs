@@ -102,6 +102,7 @@ for (const silent of [true, false])
       g,
       t,
       async (clip) => {
+        if (silent && clip === 'c') assert.equal(now() - 45000 - 1300, 4000);
         plays.push(clip);
         tick(1300);
         if (!silent) {
@@ -135,9 +136,10 @@ for (const silent of [true, false])
     assert.equal(result.target_start_ms, Math.round(Number(result.start) * 1000));
     assert(result.reply_wait_end_ms > Number(result.end) * 1000);
     assert(result.reply_wait_end_ms < 1800000000000 + now() - 21000);
+    assert.equal(result.waits.wake, silent ? 'silent' : 'rested');
     assert.equal(result.waits.target, silent ? 'silent' : 'rested');
     assert(1800000000000 + now() >= Number(result.end) * 1000 + 24990);
-    if (silent) assert(now() >= 45000 + 15000 + 60000 + 60000 + 22000);
+    if (silent) assert(now() >= 45000 + 4000 + 60000 + 60000 + 22000);
   });
 
 test('lamp-only continuation must finish and must belong to this target', () => {

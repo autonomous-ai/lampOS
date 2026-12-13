@@ -53,8 +53,8 @@ export function driver(
       await pause(Math.min(100, until - now()));
     }
   }
-  async function reply(since, ms) {
-    if (!(await wait(() => track.last() >= since, ms))) return 'silent';
+  async function reply(since, ms, onsetMs = ms) {
+    if (!(await wait(() => track.last() >= since, onsetMs))) return 'silent';
     return (await wait(() => track.resting(1500), ms)) ? 'rested' : 'rest_timeout';
   }
   async function run(c) {
@@ -69,7 +69,7 @@ export function driver(
     track.startWake();
     await play(c.wake);
     const wakeEnd = now();
-    const waits = { wake: await reply(wake - 500, 15000) };
+    const waits = { wake: await reply(wake - 500, 15000, 4000) };
     const spoke = track.firstSpeaking();
     waits.wake_to_speaking_ms = spoke == null ? null : Math.round(spoke - wakeEnd);
     if (c.context) {
