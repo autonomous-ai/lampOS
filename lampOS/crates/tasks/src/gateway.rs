@@ -1,7 +1,7 @@
 //! The lamp's OpenClaw Gateway, waited for before an OpenClaw launch
 //! (#6226). OpenClaw's TUI panes talk to one running Gateway (loopback
 //! [`PORT`]), which Harness never starts. lamp-update's Gateway unit
-//! runs it while `LAMP_OPENCLAW_ON_LAMP` is on: always, or with
+//! runs it: always, or with
 //! `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` on only while OpenClaw is the lamp's
 //! default or in use (#8105, [`in_use_said`]: a wait here or a Harness pane
 //! on it). lamp-tasks never starts or stops it itself; a wait marks it
@@ -3776,9 +3776,8 @@ mod tests {
         )));
     }
 
-    /// #6226, the owner: the Gateway runs always while
-    /// `LAMP_OPENCLAW_ON_LAMP` is on, so a task never starts or stops its
-    /// unit: lamp-tasks has no code that does ([`Probe`] only looks).
+    /// #6226, the owner: the Gateway runs always, so a
+    /// task never starts or stops its unit: lamp-tasks has no code that does ([`Probe`] only looks).
     #[test]
     fn a_task_never_starts_or_stops_the_gateway_unit() {
         let unit = concat!("lamp-openclaw-", "gateway");

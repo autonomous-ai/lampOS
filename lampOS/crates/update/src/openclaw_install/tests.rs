@@ -511,20 +511,18 @@ fn openclaws_command_alone_never_records_it_installed() {
     assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
 }
 
-/// On by default on a product lamp, as Hermes, with the names the contract
-/// fixes; the skills switch the same. `serve` with it off takes an earlier
-/// record and ask away; no ask, nothing runs.
+/// The skills switch is on by default on a product lamp, with the name the
+/// contract fixes. `serve` with OpenClaw off takes an earlier record and ask
+/// away; no ask, nothing runs.
 #[test]
-fn the_switches_are_on_by_default_on_a_product_lamp_only() {
-    const { assert!(PRODUCT_DEFAULT && SKILLS_PRODUCT_DEFAULT) };
-    assert_eq!(SWITCH, "LAMP_OPENCLAW_ON_LAMP");
+fn the_skills_switch_is_on_by_default_on_a_product_lamp_only() {
+    const { assert!(SKILLS_PRODUCT_DEFAULT) };
     assert_eq!(SKILLS_SWITCH, "LAMP_OPENCLAW_SKILLS");
-    for default in [PRODUCT_DEFAULT, SKILLS_PRODUCT_DEFAULT] {
-        assert!(wanted(None, true, default));
-        assert!(!wanted(None, false, default));
-        assert!(!wanted(Some("off"), true, default));
-        assert!(wanted(Some("on"), false, default));
-    }
+    let default = SKILLS_PRODUCT_DEFAULT;
+    assert!(wanted(None, true, default));
+    assert!(!wanted(None, false, default));
+    assert!(!wanted(Some("off"), true, default));
+    assert!(wanted(Some("on"), false, default));
     let lamp = Lamp::new();
     at_start(lamp.root(), &lamp.records(), true, sk(true), 1);
     assert_eq!(lamp.said().unwrap().install, "absent");
