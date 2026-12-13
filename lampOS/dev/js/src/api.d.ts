@@ -181,7 +181,7 @@ export declare const topics: {
   readonly mic1_audio: Topic<"mic1/audio", { audio: Audio; pcm_b64: string }>;
   /** A block's header: sample rate, channels, sample format, the block's count. */
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
-  /** Legacy input for `lamp-name --sleep-source`. */
+  /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. */
   readonly mood_nudge: Topic<"mood/nudge", MoodNudge>;

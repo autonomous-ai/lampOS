@@ -2433,7 +2433,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         None,
         None,
         None,
-        None,
         |on_state, gate| {
             let boot = crate::process::new_boot().unwrap();
             on_state(PrivacyState::Allowed, boot, 1)?;
@@ -2493,7 +2492,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         Some(face),
-        None,
         None,
         None,
         None,
