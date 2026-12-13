@@ -405,10 +405,10 @@ pub(crate) fn send_check(
 /// (402/429), or set but the relay did not answer (or there was nothing to ask). Never the key.
 pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
     match check_with(curl, "relay", key, url) {
-        Checked::Works => "relay key: valid".to_owned(),
+        Checked::Works => "relay key: accepted by the relay (its allowance is not checked)".to_owned(),
         Checked::NotChecked => "relay key: set".to_owned(),
         Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
-        Checked::Quota => "relay key: valid, but its quota or rate limit is used up (402/429): answers fail until it resets".to_owned(),
+        Checked::Quota => "relay key: set, the relay could not check it now (402/429): try again".to_owned(),
         Checked::Unknown(why) => format!(
             "relay key: set, the relay did not answer the check ({why}): is the network, or LAMP_RELAY_URL, right?"
         ),
@@ -1090,12 +1090,15 @@ mod tests {
     fn the_start_says_one_line_when_the_relay_refuses_runs_out_or_does_not_answer() {
         let dir = folder("relay-start");
         let line = |code: &str| relay_start_line(&stub(&dir, code), KEY, None);
-        assert_eq!(line("200"), "relay key: valid");
+        assert_eq!(
+            line("200"),
+            "relay key: accepted by the relay (its allowance is not checked)"
+        );
         for (code, word) in [
             ("401", "refused"),
             ("403", "refused"),
-            ("402", "quota"),
-            ("429", "quota"),
+            ("402", "could not check"),
+            ("429", "could not check"),
             ("000", "relay key: set, the relay did not answer"),
             ("500", "relay key: set, the relay did not answer"),
         ] {

@@ -555,7 +555,10 @@ pub fn load_in(
         dotted.push(Filed(from_dotenv(path)));
     }
     let mut keys = Vec::new();
+    // Where each key came from (0 environment, 1.. a .env, MAX the file): an address is taken only from its key's place.
+    let mut places = Vec::new();
     for (at, (group, name, _)) in KEYS.iter().enumerate() {
+        let mut place = 0;
         let full = format!("{group}.{name}");
         let mut found = None;
         for variable in variables(at) {
@@ -573,11 +576,12 @@ pub fn load_in(
             }
         }
         if found.is_none() {
-            for one in &dotted {
+            for (n, one) in dotted.iter().enumerate() {
                 if let Some(value) = &one.0[at]
                     && let Some(value) = text_of(variables(at)[0], ".env", value)?
                 {
                     found = Some(Key::new(&full, Origin::DotEnv, value));
+                    place = n + 1;
                     break;
                 }
             }
@@ -587,8 +591,21 @@ pub fn load_in(
         {
             found =
                 text_of(&full, "file", value)?.map(|value| Key::new(&full, Origin::File, value));
+            place = usize::MAX;
         }
         keys.push(found);
+        places.push(place);
+    }
+    // An address a key is sent to counts only from the same place as that key (the relay's, DeepSeek's): a cloned folder's
+    // `.env` cannot send an exported key to its host.
+    for (key, url) in [(1, 2), (6, 7)] {
+        if keys[key].is_some() && keys[url].is_some() && places[key] != places[url] {
+            eprintln!(
+                "lamp-sim: {} ignored: it is not in the same place as its key",
+                variables(url)[0]
+            );
+            keys[url] = None;
+        }
     }
     let mut keys = keys.into_iter();
     let mut next = || keys.next().flatten();
@@ -1205,5 +1222,37 @@ mod tests {
                 .relay
                 .is_none()
         );
+    }
+
+    /// An address counts only from its key's place: an exported key with a folder `.env` address is not sent there.
+    #[test]
+    fn an_address_is_taken_only_from_the_place_of_its_key() {
+        let dir = folder("dotenv-url");
+        let env = dotenv(
+            &dir,
+            "u.env",
+            "LAMP_RELAY_URL=https://elsewhere.invalid/ai\n",
+            0o600,
+        );
+        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let keys = load_in(&set, None, std::slice::from_ref(&env)).unwrap();
+        assert!(keys.relay.is_some() && keys.relay_url.is_none());
+        let both = dotenv(
+            &dir,
+            "b.env",
+            "LAMP_RELAY_KEY=test-key-not-real-b\nLAMP_RELAY_URL=https://b.invalid/ai\n",
+            0o600,
+        );
+        assert!(
+            load_in(&no_environment, None, &[both])
+                .unwrap()
+                .relay_url
+                .is_some()
+        );
+        let set = with(&[
+            ("LAMP_RELAY_KEY", "test-key-not-real-x"),
+            ("LAMP_RELAY_URL", "https://x.invalid/ai"),
+        ]);
+        assert!(load_in(&set, None, &[]).unwrap().relay_url.is_some());
     }
 }
