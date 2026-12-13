@@ -1353,3 +1353,16 @@ thì 33 trong 41 nằm trong câu trả lời (31 bên cạnh một bản tóm t
 các lượt đó không có bản tóm tắt nào), và đủ mọi dòng của câu hỏi ở 7 trong 13
 câu (2 khi tắt; memory-builder `score-v2/aboutme14/sim2.py`, `why.py`). Tắt thì
 như trước, từng byte.
+
+
+## Thử bộ chuyển tiếp hội thoại cục bộ (#10454)
+
+Khi `LAMP_VOICE_LOOPBACK_SERVICES=on`, có thể đặt
+`LAMP_SECOND_DEEPSEEK_BASE_URL` thành `http://127.0.0.1:18454/v1` hoặc
+`http://[::1]:18454/v1` cho hội thoại DeepSeek. Địa chỉ phải dùng IP
+loopback, không kèm thông tin đăng nhập, truy vấn hay phần sau dấu thăng.
+Bộ chuyển tiếp nhận GET `/models` và POST `/chat/completions` dưới địa chỉ này,
+với mã thử `Bearer loopback-test`, nội dung hội thoại và khai báo công cụ,
+không nén. Nếu yêu cầu bị từ chối hoặc lỗi trước sự kiện đầu tiên, đèn dùng lại
+mô hình đã cấu hình. Không dùng cùng khóa hội thoại cá nhân. Tìm kiếm và các
+lượt xử lý bộ nhớ vẫn dùng địa chỉ HTTPS cũ. Bản sản phẩm tắt công tắc này.

@@ -319,6 +319,8 @@ pub struct SecondConfig {
     /// `search_url` with `search_credential_file`; `None`: no web search.
     pub search: Option<SearchService>,
     pub hosted: Hosted,
+    /// Test-only spoken chat. Search, memory and fallback use the hosted address.
+    pub(crate) loopback_chat: Option<String>,
     /// Which services' addresses the voice unit's environment gave: the
     /// relay's near addresses never go over them (`LAMP_RELAY_ROUTES`, #2882).
     pub pinned: Pinned,
@@ -574,6 +576,7 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         own_gemini_voice: None,
     };
     let config = SecondConfig {
+        loopback_chat: None,
         search,
         hosted,
         llm_key: key(&raw.llm_credential_file)?,
@@ -1037,8 +1040,14 @@ impl SecondConfig {
             self.pinned.gemini = true;
         }
         if let Some(url) = given(DEEPSEEK_BASE_URL_ENV)? {
-            self.hosted.deepseek_base_url =
-                Some(checked_url(url).map_err(named(DEEPSEEK_BASE_URL_ENV))?);
+            let local = var(LOOPBACK_SERVICES_ENV).as_deref() == Some(std::ffi::OsStr::new("on"));
+            let url = checked_service_url_with(url, local).map_err(named(DEEPSEEK_BASE_URL_ENV))?;
+            if is_loopback_literal(&url) {
+                self.loopback_chat = Some(url);
+            } else {
+                self.loopback_chat = None;
+                self.hosted.deepseek_base_url = Some(url);
+            }
             self.pinned.chat = true;
         }
         if let Some(url) = given(SPEECH_BASE_URL_ENV)? {
@@ -1119,7 +1128,7 @@ impl SecondConfig {
     }
 }
 
-/// The desktop-only switch that lets the speech-to-text and text-to-speech
+/// The test switch that lets spoken DeepSeek chat, speech-to-text and text-to-speech
 /// base URLs be plain `http://127.0.0.1:PORT` or `http://[::1]:PORT` (a local
 /// service, lamp-sim's, reached by the real voice). Off unless it is exactly
 /// `on`; no product unit sets it (a test reads the units). Also the gate of
@@ -1160,8 +1169,8 @@ pub(crate) fn is_loopback_literal(url: &str) -> bool {
     loopback_parsed(url).is_some()
 }
 
-/// [`checked_url`] for a speech-to-text or text-to-speech base URL (and for
-/// them only, never the language model's, Gemini's, DeepSeek's or the search's):
+/// [`checked_url`] for speech services. The spoken chat override also uses
+/// [`checked_service_url_with`] without changing any hosted address.
 /// https as ever, or, with [`LOOPBACK_SERVICES_ENV`] `on`, a local plain
 /// `http` address ([`loopback_parsed`]), kept as it parsed, so the address
 /// stored is the one checked. Anything else is refused as before.
@@ -1552,6 +1561,46 @@ mod tests {
             .with_environment(|name| (name == LISTENING_BASE_URL_ENV).then(|| near.into()))
             .unwrap();
         assert!(matches!(kept.stt, Stt::Deepgram { .. }));
+    }
+
+    #[test]
+    fn loopback_chat_is_a_gated_environment_override_for_spoken_turns_only() {
+        let (_, file) = written("loopback-chat", "");
+        let config = load_from_path(&file).unwrap();
+        let apply = |url: &str, gate: &str| {
+            config.clone().with_environment(|name| match name {
+                DEEPSEEK_BASE_URL_ENV => Some(url.into()),
+                LOOPBACK_SERVICES_ENV => Some(gate.into()),
+                _ => None,
+            })
+        };
+        for url in ["http://127.0.0.1:18454/v1", "http://[::1]:18454/v1"] {
+            for gate in ["", "off", "ON", "1"] {
+                assert!(apply(url, gate).is_err());
+            }
+            let local = apply(url, "on").unwrap();
+            assert_eq!(local.loopback_chat.as_deref(), Some(url));
+            assert!(local.pinned.chat);
+            assert_eq!(local.hosted, config.hosted);
+            assert_eq!(local.stt, config.stt);
+            assert_eq!(local.tts_base_url, config.tts_base_url);
+        }
+        for url in [
+            "http://localhost:18454",
+            "http://127.0.0.2:18454",
+            "http://user@127.0.0.1",
+            "http://127.0.0.1/?token=x",
+            "http://127.0.0.1/#part",
+            "ws://127.0.0.1",
+        ] {
+            assert!(apply(url, "on").is_err(), "{url}");
+        }
+        let remote = apply("https://relay.example.invalid/v1", "on").unwrap();
+        assert!(remote.loopback_chat.is_none());
+        assert_eq!(
+            remote.hosted.deepseek_base_url.as_deref(),
+            Some("https://relay.example.invalid/v1")
+        );
     }
 
     /// #2882: each address the unit's environment gives is pinned, so the
