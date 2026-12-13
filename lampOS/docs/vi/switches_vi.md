@@ -1029,7 +1029,7 @@ phải chỉ nối thêm vào sau (memory-builder `bench-offline/batch/`, `batch
 trên `TB0a` so với `TBal`: các công tắc của nhánh gốc 518dda3de5 cộng công tắc
 này, n = 302 / 350 lượt, 13/12). Rủi ro: tên được đọc như một từ được hỏi làm
 nhiều dòng hơn có chung một từ, nên chúng chiếm các chỗ của `most` và có thể đẩy
-một dòng ref ra ở giới hạn. Khi bật mọi công tắc của lô (`TB0d` so với `TB10a` và `TB10b`, binary của 9272c81b1b, `scores-tb10.txt`, giống hệt trên binary của 58cf4fc5e2, `scores-tb9.txt`; gốc so với gốc và đầu so với đầu khác nhau ở 0 lượt),
+một dòng ref ra ở giới hạn. Khi bật mọi công tắc của lô (`TB0d` so với `TB10a` và `TB10b`, binary của 9272c81b1b, `scores-tb10.txt`, giống hệt trên binary của 58cf4fc5e2, `scores-tb9.txt`, và trên binary của bbc36ce349, `TB11a` và `TB11b`, `scores-tb11.txt`; gốc so với gốc và đầu so với đầu khác nhau ở 0 lượt),
 dòng của bản gốc bị bỏ ra ở 141/302 và 161/350 lượt, phần lớn do câu nghe được
 của lần tìm theo nghĩa xếp lại thứ hạng. Trên bản 19938, tính trên mọi lượt đã chạy (`batchcmp.py` và `sentence/lat.py`;
 n = 302 (U) và 350 (V)): số dòng kể mỗi lượt 4,92 lên 4,96 (U) và 4,92 lên 4,97
