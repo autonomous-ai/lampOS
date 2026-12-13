@@ -20,8 +20,8 @@ Latest-delta qualification is recorded separately at its actual tree;
 it does not relabel the earlier full test run. The author verifies its
 frozen source map against the executed public composition before committing.
 
-The feature remains off unless LAMP_TWO_FACES_HELD is on with
-LAMP_NAME_OR_FOLLOW_UP. No product unit is changed to enable it. The
+The tested revision required a separate opt-in alongside
+LAMP_NAME_OR_FOLLOW_UP. No product unit enabled it. The
 monotonic observation helper does not make the wall-clock bus transport
 immune to clock steps. The earlier failed reader full run, its isolated
 passing diagnostic, and the tracked #3315 disposition remain separate;
