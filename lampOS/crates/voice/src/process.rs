@@ -3662,7 +3662,6 @@ fn second_route_worker_environment(
         // Its third pause offer (#9658); the coordinator reads it too.
         crate::coordinator::early_finalize::SOON_ENVIRONMENT,
         crate::second_provider::net::QUIET_HELD_ENVIRONMENT,
-        crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
         crate::second_provider::net::CHAT_KEPT_ENVIRONMENT,
         // The day's thinking counted in this worker (#7347): numbers only.
@@ -3677,7 +3676,6 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-        crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
@@ -3800,8 +3798,6 @@ fn second_route_worker_environment(
         crate::remember::FORGET_ASKED_ENVIRONMENT,
         crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
         crate::second_provider::CHAT_WAIT_LONGER_ENVIRONMENT,
-        crate::second_provider::LOOK_NOTE_ENVIRONMENT,
-        crate::second_provider::LOOK_WALK_ENVIRONMENT,
         // A look is told what was asked and told of it, and kept with its
         // question in the asker's scope.
         crate::look_told::TOLD_ENVIRONMENT,
@@ -3844,9 +3840,6 @@ fn second_route_worker_environment(
         // Work behind earlier work said so at its hand-over, and a repeat
         // of it joined, never queued twice (#8966).
         crate::agent_tasks::BEHIND_ENVIRONMENT,
-        // A line asking to remember the person's face, with their name,
-        // calls remember_my_face (the owner's try on lamp-4ace, 23 Oct).
-        crate::known_faces::ASKED_ENVIRONMENT,
         // A refused face request is told the face record as it stands, and a
         // held face forget lasts through a spelling question (#5141).
         crate::known_faces::RECORD_TOLD_ENVIRONMENT,
@@ -3872,7 +3865,6 @@ fn second_route_worker_environment(
         crate::owner_link::ENVIRONMENT,
         // A held rename's short yes, with it (#7419).
         crate::second_provider::RENAME_SHORT_YES_ENVIRONMENT,
-        crate::second_config::FLUX_ENV,
         // Deepgram's Search phrases, a shadow (#9658/#9697).
         crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
         // A line's key terms without the stop or skill words (#9658/#9695).
@@ -4162,10 +4154,8 @@ mod tests {
             crate::second_provider::NAME_REPEAT_NOT_A_CALL_ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_provider::net::key_terms::ENVIRONMENT,
-            crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-            crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
@@ -4263,8 +4253,6 @@ mod tests {
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
             crate::person::BY_DEFAULT_ENVIRONMENT,
-            crate::second_provider::LOOK_NOTE_ENVIRONMENT,
-            crate::second_provider::LOOK_WALK_ENVIRONMENT,
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
             crate::look_told::ABOUT_ENVIRONMENT,
@@ -4291,7 +4279,6 @@ mod tests {
             crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
-            crate::known_faces::ASKED_ENVIRONMENT,
             crate::known_faces::RECORD_TOLD_ENVIRONMENT,
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
             crate::known_faces::RENAME_YES_ENVIRONMENT,
@@ -5563,7 +5550,6 @@ mod tests {
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
                     crate::second_provider::net::key_terms::ENVIRONMENT,
-                    crate::second_config::FLUX_ENV,
                     crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
                     crate::stop_words::LINE_TERMS_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
@@ -5669,7 +5655,6 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
-                    || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::action_claim::ENVIRONMENT
@@ -5767,8 +5752,6 @@ mod tests {
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
-                    || name == crate::second_provider::LOOK_NOTE_ENVIRONMENT
-                    || name == crate::second_provider::LOOK_WALK_ENVIRONMENT
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
                     || name == crate::look_told::ABOUT_ENVIRONMENT
@@ -5795,7 +5778,6 @@ mod tests {
                     || name == crate::agent_tasks::NAMED_ASK_ENVIRONMENT
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
-                    || name == crate::known_faces::ASKED_ENVIRONMENT
                     || name == crate::known_faces::RECORD_TOLD_ENVIRONMENT
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
                     || name == crate::known_faces::RENAME_YES_ENVIRONMENT
@@ -5815,8 +5797,6 @@ mod tests {
                     "on"
                 } else if name == crate::remember::FORGET_ASKED_ENVIRONMENT {
                     "off"
-                } else if name == crate::second_provider::FIRST_WORDS_ENVIRONMENT {
-                    "4"
                 } else if name == crate::care_line::ENVIRONMENT {
                     "on"
                 } else if name == crate::care_line::REGION_ENVIRONMENT {
@@ -6115,16 +6095,11 @@ mod tests {
                     "LAMP_SECOND_CHAT_WARM=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
                     "LAMP_SECOND_DEEPSEEK_BASE_URL=https://relay.example.invalid/deepseek",
-                    "LAMP_SECOND_FEW_TOOLS=on",
-                    "LAMP_SECOND_FIRST_WORDS=4",
-                    "LAMP_SECOND_FLUX=on",
                     "LAMP_SECOND_GEMINI_BASE_URL=https://relay.example.invalid/v1beta",
                     "LAMP_SECOND_KEY_TERMS=Hanoi",
                     "LAMP_SECOND_KNOWN_NAMES=on",
                     "LAMP_SECOND_LINE_KEY_TERMS=on",
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
-                    "LAMP_SECOND_LOOK_NOTE=on",
-                    "LAMP_SECOND_LOOK_WALK=on",
                     "LAMP_SECOND_MEMORY_HITS=on",
                     "LAMP_SECOND_NAME_CARRIES=on",
                     "LAMP_SECOND_OPEN_NAME=on",
@@ -6134,7 +6109,6 @@ mod tests {
                     "LAMP_SECOND_PAUSE_OFFER_SOON=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
-                    "LAMP_SECOND_REMEMBER_ASKED=on",
                     "LAMP_SECOND_SCOPED_CONTEXT=on",
                     "LAMP_SECOND_SKILL_LOOK=on",
                     "LAMP_SECOND_SPEAKING_FACE=on",

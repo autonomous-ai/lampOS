@@ -52,7 +52,7 @@
 //! With `--sizes` (#2135; the first builder on #1722, 20 Oct 16:30), each
 //! target is asked the lamp's request three ways instead of `lamp` and
 //! `small` ([`Size::SIZES`]): as it is, given only the functions
-//! `LAMP_SECOND_FEW_TOOLS=on` gives a first round, and with its character
+//! selected by `worker::few_tools`, and with its character
 //! cut in half ([`half`]). Each size's medians, then each smaller one's less
 //! the lamp's, say whether trimming the first request brings DeepSeek's
 //! first token sooner. Every run on connections of their own begins on the
@@ -117,8 +117,7 @@ pub const SMALL: &str = "You are a desk lamp. Answer in one short sentence.";
 pub enum Size {
     Lamp,
     Small,
-    /// The lamp's, given only the few functions `LAMP_SECOND_FEW_TOOLS=on`
-    /// gives a spoken turn's first round (`worker::few_tools`).
+    /// The lamp's, given only the subset from `worker::few_tools`.
     Few,
     /// The lamp's, with its character cut to the first half ([`half`]).
     Half,
@@ -1081,8 +1080,7 @@ fn chat_targets(
 }
 
 /// The chat `size` is asked on: every function in `all` but for `small`,
-/// which has none, and for `few` only those `LAMP_SECOND_FEW_TOOLS=on`
-/// gives a first round (`worker::few_tools`).
+/// which has none, and for `few` only those from `worker::few_tools`.
 pub fn size_chat(
     base: &str,
     model: &str,
@@ -2235,8 +2233,8 @@ mod tests {
     }
 
     /// `--sizes` (#2135): the lamp's request three ways, the same but for
-    /// what is asked. `few` is given only what `LAMP_SECOND_FEW_TOOLS=on`
-    /// gives a first round, `more_functions` among them; `half` has the
+    /// what is asked. `few` is given only the functions from
+    /// `worker::few_tools`, `more_functions` among them; `half` has the
     /// first half of the character and every function.
     #[test]
     fn the_lamps_three_sizes_differ_only_in_their_functions_or_character() {

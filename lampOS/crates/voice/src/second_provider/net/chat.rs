@@ -192,9 +192,7 @@ fn functions(tools: &[lamp_gemini::Tool]) -> Vec<Value> {
 pub type Declare = Arc<dyn Fn() -> Vec<lamp_gemini::Tool> + Send + Sync>;
 
 /// Of the tools declared now, those a request with these messages is given
-/// ([`Chat::narrowing`]): with `LAMP_SECOND_FEW_TOOLS=on`, a spoken turn's
-/// few until the model asks for the rest (#1712, the first builder at
-/// 18:56).
+/// ([`Chat::narrowing`]) for the `few` probe arm.
 pub type Narrow =
     Arc<dyn Fn(Vec<lamp_gemini::Tool>, &[Message]) -> Vec<lamp_gemini::Tool> + Send + Sync>;
 
@@ -285,7 +283,7 @@ const ANTHROPIC_MAX_TOKENS: u32 = 4096;
 /// The `anthropic-version` Anthropic's model list is asked with.
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 
-/// When an answer or a warm on a chat's client last ended ([`Chat::send_watched`]).
+/// When an answer or a warm on a chat's client last ended ([`Chat::send_without`]).
 type LastEnded = Arc<std::sync::Mutex<Option<std::time::Instant>>>;
 
 /// Whether a connection the chat's client keeps is known to be in its pool
@@ -750,7 +748,7 @@ impl Chat {
     }
 
     /// A request's bytes and tool count on `messages`, as
-    /// [`Self::send_watched`] would make it now and its journal line counts
+    /// [`Self::send_without`] would make it now and its journal line counts
     /// them (`LAMP_CUT_IN_PROMPT_LOG`, #6218).
     pub fn measured(
         &self,
@@ -792,16 +790,12 @@ impl Chat {
     ) -> Result<ChatStream> {
         let body = self.body_without(messages, only, without);
         let kept_client = current(&self.client);
-        let (client, opens) = match &own {
-            Some((client, opens)) => (client, opens),
-            None => (&kept_client, &self.opens),
-        };
-        let second = own.is_some();
+        let (client, opens) = (&kept_client, &self.opens);
         // A first try right after an answer's `Done` waits briefly for its
         // body's end, so it takes that connection (#9658). Said with its
         // outcome, and before `asked`, so the service's own time to begin is
         // told apart (the Reviewer-lead's P3-a on #10339).
-        if !second && self.reading.available_permits() == 0 {
+        if self.reading.available_permits() == 0 {
             let waited = std::time::Instant::now();
             let ended = tokio::time::timeout(AFTER_DONE_HANDOFF, self.reading.acquire())
                 .await
@@ -825,13 +819,13 @@ impl Chat {
             .last_sent
             .lock()
             .ok()
-            .and_then(|mut last| if second { *last } else { last.replace(asked) });
+            .and_then(|mut last| last.replace(asked));
         let prefix = Prefix::of(&body);
         let prefix_before = self
             .last_prefix
             .lock()
             .ok()
-            .and_then(|mut last| if second { *last } else { last.replace(prefix) });
+            .and_then(|mut last| last.replace(prefix));
         let opened_before = opens.began();
         let mut going = std::pin::pin!(super::post_chat(
             client,
@@ -849,23 +843,15 @@ impl Chat {
             std::future::poll_fn(|context| std::task::Poll::Ready(going.as_mut().poll(context)))
                 .await;
         let new = opens.began() != opened_before;
-        if !second {
-            let ended = self.last_ended.lock().ok().and_then(|ended| *ended);
-            eprintln!(
-                "lamp-voice second: {}",
-                connection_told(new, ended.map(|at| asked.duration_since(at)))
-            );
-        }
-        if let Some(watch) = watch {
-            watch.reach().went(new.then(|| opens.clone()));
-        }
+        let ended = self.last_ended.lock().ok().and_then(|ended| *ended);
+        eprintln!(
+            "lamp-voice second: {}",
+            connection_told(new, ended.map(|at| asked.duration_since(at)))
+        );
         let response = match polled {
             std::task::Poll::Ready(response) => response,
             std::task::Poll::Pending => going.await,
         }?;
-        if let Some(watch) = watch {
-            watch.reach().answer_began();
-        }
         if let Some(wire) = &wire {
             wire.success_headers();
         }
@@ -873,7 +859,7 @@ impl Chat {
         // words (#1712, the first builder at 18:26: the chat's first event
         // came in 0.9 to 1.9 s on lamp-4ace, 0.7 s from the probe).
         eprintln!(
-            "lamp-voice second: {}{}",
+            "lamp-voice second: {}",
             asked_told(
                 &body,
                 asked.elapsed(),
@@ -884,9 +870,9 @@ impl Chat {
             wire,
             response: Some(response),
             body_ended: false,
-            kept: (!second).then(|| self.kept.clone()),
-            reading: (!second).then(|| self.reading.clone()),
-            rewarm: (!second && self.warm_on.load(std::sync::atomic::Ordering::Acquire))
+            kept: Some(self.kept.clone()),
+            reading: Some(self.reading.clone()),
+            rewarm: (self.warm_on.load(std::sync::atomic::Ordering::Acquire))
                 .then(|| self.rewarm()),
             lines: Lines::default(),
             deltas: Deltas::default(),
@@ -894,7 +880,7 @@ impl Chat {
             done: false,
             asked,
             first: None,
-            last_ended: (!second).then(|| self.last_ended.clone()),
+            last_ended: Some(self.last_ended.clone()),
             model: self.model.clone(),
         })
     }
@@ -2579,13 +2565,13 @@ data: [DONE]
     }
 
     /// Watching the chat's connections changes nothing it sends: the same bytes
-    /// as the client unwatched, head and body, on a connection of its own too.
+    /// as the client unwatched.
     #[tokio::test]
     async fn a_watched_client_sends_the_same_bytes() {
         async fn sent_by(send: impl AsyncFnOnce(String)) -> Vec<u8> {
             use tokio::io::{AsyncReadExt, AsyncWriteExt};
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            // One port for all three, as the host is among the bytes.
+            // One port for both, as the host is among the bytes.
             let url = format!("http://{}/v1", listener.local_addr().unwrap());
             let server = tokio::spawn(async move {
                 let (mut socket, _) = listener.accept().await.unwrap();
@@ -2643,7 +2629,6 @@ data: [DONE]
         })
         .await;
         assert_eq!(plain, watched);
-        assert_eq!(plain, own);
     }
 
     /// #2602 (`LAMP_SECOND_CHAT_KEPT`): a kept client lets an idle

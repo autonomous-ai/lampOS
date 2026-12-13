@@ -342,7 +342,7 @@ window.LampFeatures = {
       "title": "More functions",
       "source": "crates/voice/src/second_provider/worker.rs",
       "line": 7189,
-      "availability": "Second route; offered when functions have been withheld from the first round. LAMP_SECOND_FEW_TOOLS (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "Second route probe only. The few arm withholds functions from the first round.",
       "trigger": "on_demand"
     },
     {
