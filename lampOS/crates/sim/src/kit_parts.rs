@@ -8,12 +8,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The product's expression catalogue (`/etc/lampOS/expression/expression.json` on a lamp), written into the lamp's folder.
-const CATALOGUE: &str = include_str!("../../../deploy/product/settings/expression.json");
-
 /// lamp-schedule.service's switches.
 const SCHEDULE: &[(&str, &str)] = &[];
 /// lamp-expression.service's switches, less `LEFT_OUT`.
+#[cfg(test)]
 const EXPRESSION: &[(&str, &str)] = &[("LAMP_REST_REQUESTS", "on")];
 /// lamp-actions.service's switches for timers, reminders and short answers, given to the lamp-actions beside the kit.
 const ACTIONS_SCHEDULE: &[(&str, &str)] =
@@ -189,26 +187,7 @@ pub fn parts(
         SCHEDULE,
     );
 
-    std::fs::write(dir.join("expression.json"), CATALOGUE)?;
-    add(
-        EXPRESSION_PROGRAM,
-        "idle moves and expression/state are",
-        words(&[
-            "serve",
-            "--enable",
-            "--bus-root",
-            &bus,
-            "--catalogue",
-            &at("expression.json"),
-            "--zone",
-            "system",
-            "--kernel-clock",
-            "--head-touch",
-            "--clock-id",
-            boot_id,
-        ]),
-        EXPRESSION,
-    );
+    // lamp-expression is started by lamp-sim itself (`kit::expression`): the lamp-sim that runs the kit, not these parts.
 
     if controls {
         match crate::controls::launch(bin, bus_root, boot_id) {
@@ -297,20 +276,19 @@ mod tests {
         let dir = folder("few");
         let (none, missing) = parts(&dir, &dir.join("bus"), &dir, "boot", true).unwrap();
         assert!(none.is_empty());
-        assert_eq!(missing.len(), 3, "{missing:?}");
+        assert_eq!(missing.len(), 2, "{missing:?}");
         assert!(actions_environment(&dir, &dir).is_empty());
 
-        for name in ["lamp-schedule", "lamp-expression", "lamp-controls"] {
+        for name in ["lamp-schedule", "lamp-controls"] {
             std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
         }
         let (all, missing) = parts(&dir, &dir.join("bus"), &dir, "boot", true).unwrap();
         assert_eq!(
             all.iter().map(|part| part.name).collect::<Vec<_>>(),
-            ["lamp-schedule", "lamp-expression", "lamp-controls"]
+            ["lamp-schedule", "lamp-controls"]
         );
         assert!(missing.is_empty());
         assert!(dir.join("schedule/store").is_dir());
-        assert!(dir.join("expression.json").is_file());
         assert!(
             actions_environment(&dir, &dir)
                 .iter()
@@ -318,7 +296,7 @@ mod tests {
         );
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
-        assert_eq!(without.len(), 2);
+        assert_eq!(without.len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
