@@ -607,6 +607,9 @@ fn run_with_notice_policy(
                                     assert!(samples.iter().all(|sample| *sample == first));
                                     evidence.successor_audio.push((sequence, first));
                                 }
+                                Some(ProviderInput::AgentReport { .. }) => {
+                                    panic!("unexpected agent report")
+                                }
                                 Some(ProviderInput::Reminder { .. }) => {
                                     panic!("reminders are disabled in this fixture")
                                 }

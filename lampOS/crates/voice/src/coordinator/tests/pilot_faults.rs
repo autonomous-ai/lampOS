@@ -1301,6 +1301,7 @@ impl Peers {
                     | ProviderInput::LookLetGo { .. }
                     | ProviderInput::WokenByName { .. },
                 )) => {}
+                Ok(Some(ProviderInput::AgentReport { .. })) => panic!("unexpected agent report"),
                 Ok(Some(ProviderInput::Reminder { .. })) => {
                     panic!("reminders are disabled in this fixture")
                 }

@@ -11271,6 +11271,63 @@ impl Engine {
                     *kept = Some(answering);
                 }
             }
+            ProviderInput::AgentReport {
+                request,
+                session,
+                text,
+                ..
+            } => {
+                if !self.begin(request, session) {
+                    return;
+                }
+                crate::remember::keep_out(request);
+                let shared = self.shared.clone();
+                let task = tokio::spawn(async move {
+                    // Buffer the short line before playing. A failed or oversized
+                    // synthesis must never earn a complete playout receipt.
+                    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+                    if crate::agent_news::valid(&text) {
+                        let heard_at = Instant::now();
+                        let mut stream = shared
+                            .services
+                            .speak_for(text.clone(), net::Turn { request, heard_at });
+                        let mut pcm = Vec::new();
+                        while let Some(packet) = stream.next().await {
+                            let Ok(packet) = packet else {
+                                pcm.clear();
+                                break;
+                            };
+                            if packet.len() > most - pcm.len() {
+                                pcm.clear();
+                                break;
+                            }
+                            pcm.extend(packet);
+                        }
+                        if !pcm.is_empty() {
+                            let _ = play_words(
+                                &shared,
+                                (request, heard_at),
+                                (&text, Some(pcm), most),
+                                "agent report",
+                                false,
+                            )
+                            .await;
+                        }
+                    }
+                    complete_fixed(&shared, request).await;
+                });
+                self.turn = Some(Turn {
+                    request,
+                    audio: None,
+                    sound: Arc::default(),
+                    said: Arc::default(),
+                    marks: Arc::default(),
+                    task,
+                    memory_scope: None,
+                    name_rule: self.shared.name_rule.clone(),
+                    verdict: None,
+                });
+            }
             ProviderInput::Reminder {
                 request,
                 session,

@@ -1030,6 +1030,13 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
     },
+    /// A bounded plain line from the temporary agent profile. Synthesis only.
+    AgentReport {
+        request: u64,
+        session: u64,
+        privacy_generation: u64,
+        text: String,
+    },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
     Reminder {
@@ -1096,6 +1103,7 @@ impl ProviderInput {
             | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
             | Self::Written { request, .. }
+            | Self::AgentReport { request, .. }
             | Self::Reminder { request, .. } => *request,
         }
     }
@@ -1156,6 +1164,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::Written {
+                privacy_generation, ..
+            }
+            | Self::AgentReport {
                 privacy_generation, ..
             }
             | Self::Reminder {
@@ -6582,6 +6593,9 @@ impl InputHandoff {
         }
         let cuts_read_back = start_cuts_read_back(&command);
         match command {
+            ProviderInput::AgentReport { .. } => {
+                return Err(io::Error::other("agent report requires second route").into());
+            }
             ProviderInput::Reminder {
                 session,
                 text,

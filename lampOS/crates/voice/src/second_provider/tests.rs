@@ -28879,3 +28879,21 @@ async fn with_simple_call_a_called_lines_sound_still_goes_first() {
         "the called line's sound went first"
     );
 }
+
+#[tokio::test]
+async fn agent_report_uses_synthesis_without_a_chat_or_tool_round() {
+    let script = Arc::new(Script::default());
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false);
+    engine.submit(ProviderInput::AgentReport {
+        request: 1,
+        session: 1,
+        privacy_generation: 1,
+        text: "Done".into(),
+    });
+    assert_eq!(
+        turn(&mut engine).await,
+        ["started:1", "said:Done", "audio:4", "generated", "complete"]
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+}

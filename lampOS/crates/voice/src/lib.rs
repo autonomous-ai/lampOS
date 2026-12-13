@@ -47,6 +47,7 @@ pub mod activity;
 pub mod addressed;
 pub mod admission;
 pub mod agent_asks;
+mod agent_news;
 pub mod agent_switch_told;
 pub mod agent_tasks;
 pub mod air_told;

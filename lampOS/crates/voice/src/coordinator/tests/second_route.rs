@@ -590,6 +590,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::WokenByName { request, .. }
         | ProviderInput::Written { request, .. }
+        | ProviderInput::AgentReport { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
     }
 }

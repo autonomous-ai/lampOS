@@ -733,6 +733,7 @@ fn provider_peer(
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),
                 ProviderInput::LongMakeHeard { .. } => seen.provider.push("long_make_heard"),
                 ProviderInput::WokenByName { .. } => seen.provider.push("woken_by_name"),
+                ProviderInput::AgentReport { .. } => panic!("unexpected agent report"),
                 ProviderInput::Reminder { .. } => panic!("reminders are disabled in this fixture"),
             }
         }

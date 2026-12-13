@@ -573,6 +573,11 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::AgentReport {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Reminder {
                 request,
                 privacy_generation,
@@ -593,6 +598,9 @@ impl FixtureProvider {
             .filter(|owner| owner.turn() == request)
             .ok_or_else(|| invalid("fixture input has no matching admitted owner"))?;
         match command {
+            ProviderInput::AgentReport { .. } => {
+                return Err(invalid("agent reports need the second route"));
+            }
             ProviderInput::Reminder { session, .. } => {
                 if self.input.is_none() && self.reply.is_none() && self.first_owner == Some(owner) {
                     self.first_owner = None;

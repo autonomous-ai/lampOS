@@ -332,6 +332,11 @@ impl Gate {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::AgentReport {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Reminder {
                 request,
                 privacy_generation,

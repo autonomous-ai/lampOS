@@ -5196,6 +5196,7 @@ fn flush_provider_input_with(
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::WokenByName { request, .. }
+            | ProviderInput::AgentReport { request, .. }
             | ProviderInput::Reminder { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
@@ -7738,6 +7739,10 @@ fn conversation_with_gate_inner(
     let given_news = TEST_TASK_NEWS.with(|news| news.borrow_mut().take());
     #[cfg(not(test))]
     let given_news = None;
+    let mut agent_news = lifetime
+        .continuous()
+        .then(crate::agent_news::Outbox::start)
+        .flatten();
     let mut task_news = if lifetime.continuous() {
         given_news.or_else(crate::task_news::TaskNews::from_environment)
     } else {
@@ -9213,6 +9218,11 @@ fn conversation_with_gate_inner(
         // Muted because a hand held on the head put it to sleep (#711).
         let asleep = observation.as_ref().is_some_and(|seen| seen.asleep);
         let stop = observation.as_ref().is_some_and(|seen| seen.stop);
+        if (muted || asleep || stop)
+            && let Some(outbox) = agent_news.as_mut()
+        {
+            outbox.reset();
+        }
         // A head touch (#711) stops the lamp while it says its answer, as
         // the button does; while it is quiet it asks nothing.
         let head_touch_at_us = observation.as_ref().and_then(|seen| seen.head_touch_at_us);
@@ -13916,6 +13926,9 @@ fn conversation_with_gate_inner(
                 }
             }
             long_make_finish.clear();
+            if let Some(outbox) = agent_news.as_mut() {
+                outbox.finished(turn, current.heard_whole(&speaker_pending, snapshot));
+            }
             let told_news = current.news.clone();
             let heard = current.heard_news(&speaker_pending, snapshot);
             // Not heard whole, played through with gaps included (#4035):
@@ -16822,6 +16835,79 @@ fn conversation_with_gate_inner(
             begun_for(ticket, reply);
             news_on(told, news.not_heard_by(), reply);
         }
+        // Last priority, with the ordinary news gates. Never use the overdue
+        // or sign-in exceptions for an unsolicited report.
+        if !muted
+            && !asleep
+            && !stop
+            && let Some(outbox) = agent_news.as_mut()
+        {
+            let session = unasked_session(&cloud, unasked_paused);
+            let idle = !room_busy
+                && !reminder_waiting
+                && task_news.as_ref().is_none_or(|news| !news.has_waiting())
+                && reply.is_none()
+                && provider_queue.is_empty()
+                && admission.idle_for_reminder()
+                && !admission.owns_stream()
+                && !submission_draining
+                && session.is_some()
+                && snapshot.listening_ready(now())
+                && snapshot.microphone_permission() == Permission::Allowed
+                && presence.as_ref().is_some_and(|p| p.present(clock))
+                && crate::task_news::quiet_for_news(
+                    true,
+                    clock,
+                    last_turn_us,
+                    last_spoke_us,
+                    last_speech_us,
+                    reminder_quiet(
+                        clock,
+                        reminder_cycle_started_us,
+                        last_speech_us,
+                        last_capture,
+                    ),
+                );
+            if let (Some(provider_session), Some((key, text))) = (
+                session,
+                outbox.tick(
+                    Instant::now(),
+                    snapshot.microphone_generation(),
+                    idle,
+                    reply.as_ref().map(|r| r.owner.turn()),
+                ),
+            ) {
+                // As for reminders, swap the unsent command before any flush.
+                snapshot = commit_written_turn(
+                    owner,
+                    reply,
+                    &mut provider_queue,
+                    &text,
+                    false,
+                    "lamp_tells_news",
+                    provider_session,
+                    rig.playout_start_now(),
+                    trace,
+                    |state| rig.publish(state),
+                )?;
+                let request = reply
+                    .as_ref()
+                    .ok_or_else(|| io::Error::other("report owner missing"))?
+                    .owner
+                    .turn();
+                *provider_queue
+                    .back_mut()
+                    .ok_or_else(|| io::Error::other("report command missing"))? =
+                    ProviderInput::AgentReport {
+                        request,
+                        session: provider_session,
+                        privacy_generation: snapshot.microphone_generation(),
+                        text,
+                    };
+                outbox.started(request, key);
+                last_publish = monotonic_us();
+            }
+        }
         service_optional_ring(rig, &mut choreography, owner, trace, &mut ring_trace)?;
         if clock.saturating_sub(last_health) >= 50_000 {
             rig.running()?;
@@ -17903,7 +17989,9 @@ fn closes_conversation(reason: &str, muted: bool) -> bool {
 fn own_words(input: &ProviderInput) -> bool {
     matches!(
         input,
-        ProviderInput::Written { .. } | ProviderInput::Reminder { .. }
+        ProviderInput::Written { .. }
+            | ProviderInput::AgentReport { .. }
+            | ProviderInput::Reminder { .. }
     )
 }
 
