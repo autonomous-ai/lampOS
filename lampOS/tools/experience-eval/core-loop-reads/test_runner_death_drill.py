@@ -139,7 +139,7 @@ class Drill(unittest.TestCase):
         with self.assertRaises(ValueError): self.schedule_read([status,{**page,'items':[]}])
         with self.assertRaises(ValueError): self.schedule_read([status,{**page,'items':[{'id':9}]},{**status,'revision':7}])
 
-    def observer_fixture(self, *, changed_speaker=False, pending_manager=False):
+    def observer_fixture(self, *, changed_speaker=False, pending_manager=False, reason='lease_expired'):
         drill.freeze_kit(KIT,self.root/'kit')
         clock=time.monotonic
         drill.new_json(self.root/'config.json',{'started':clock(),'lock_owner':'fixture','target':'fixture'})
@@ -148,9 +148,11 @@ class Drill(unittest.TestCase):
         baseline='fixture-state\n'; drill.new_file(self.root/'state-before.txt',baseline)
         original={'volume':70,'muted':False,'device':{'device_id':1,'uid_sha256':'d'*64}}
         current={**original,'muted':True} if changed_speaker else original
+        closed={'phase':'closed','active':None,'result':'unchanged','after':original,'owner_group':23456}
+        if reason is not None:
+            closed['reason']=reason
         fake_speaker=SimpleNamespace(clock=clock,locked=lambda path:nullcontext(),
-            state=lambda root,g:({'original':original},{'phase':'closed','active':None,'result':'unchanged',
-                     'after':original,'owner_group':23456}),
+            state=lambda root,g:({'original':original},closed),
             group_exists=lambda pid:False,unload=lambda root,g:None,
             Backend=lambda:SimpleNamespace(snapshot=lambda:current))
         class OwnedChild:
@@ -174,13 +176,26 @@ class Drill(unittest.TestCase):
         return rc,json.loads((self.root/'result.json').read_text())
 
     def test_observer_success_collects_and_persists_all_final_evidence(self):
-        rc,result=self.observer_fixture()
+        rc,result=self.observer_fixture(reason='lease_expired')
         self.assertEqual(rc,0)
         self.assertEqual(result['result'],'PASS')
         self.assertLessEqual(result['elapsed_upper_seconds'],900)
         self.assertTrue((self.root/'death.json').exists())
-        self.assertTrue((self.root/'complete-evidence.json').exists())
+        evidence=json.loads((self.root/'complete-evidence.json').read_text())
+        self.assertEqual(evidence['speaker_reason'],'lease_expired')
         self.assertTrue(result['host_idle_registration_removed_by_observer'])
+
+    def test_observer_requires_lease_expiry_even_when_output_returns_to_baseline(self):
+        for reason in ('settings_changed','owner_restart',None):
+            with self.subTest(reason=reason):
+                self.root=Path(self.tmp.name)/str(reason)
+                self.root.mkdir()
+                rc,result=self.observer_fixture(reason=reason)
+                self.assertEqual(rc,3)
+                self.assertEqual(result['result'],'INCOMPLETE')
+                self.assertEqual(result['detail'],'speaker closure: '+(reason or 'missing reason'))
+                self.assertTrue(result['lock_retained'])
+                self.assertFalse((self.root/'complete-evidence.json').exists())
 
     def test_observer_refuses_changed_final_host_mute(self):
         rc,result=self.observer_fixture(changed_speaker=True)

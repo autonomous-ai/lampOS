@@ -438,6 +438,9 @@ def observer(root):
                 validate_observation('\n'.join(lines[:-2])+'\n',baseline)
                 with speaker.locked(root/'speaker-owner'):
                     sc, ss = speaker.state(root/'speaker-owner',ready['speaker_generation'])
+                # A later matching snapshot cannot prove what triggered closure.
+                if ss['phase'] == 'closed' and ss.get('reason') != 'lease_expired':
+                    raise Incomplete('speaker closure: '+str(ss.get('reason','missing reason')))
                 if ss['phase'] == 'closed' and ss.get('active') is None and ss.get('result') == 'unchanged' and ss.get('after') == sc['original']:
                     if type(ss.get('owner_group')) is not int or ss['owner_group'] <= 1:
                         raise Incomplete('speaker owner identity')
@@ -452,7 +455,7 @@ def observer(root):
                     # Finish collection and durable evidence before its end clock.
                     # result.json is a later report of this measured interval.
                     new_json(root/'complete-evidence.json',{'remote_observation':n,
-                             'speaker_after':current_output,'owner_job_unloaded':True,
+                             'speaker_after':current_output,'speaker_reason':ss['reason'],'owner_job_unloaded':True,
                              'owner_group':ss['owner_group'],'runner_exit':p.returncode})
                     completed = clock()
                     if completed+UNCERTAINTY_SECONDS > killed+RECOVERY_SECONDS:

@@ -24,7 +24,7 @@ INCOMPLETE. They must never be reopened for this test.
 ## Seal and required files
 
 The runner is [runner_death_drill.py](../core-loop-reads/runner_death_drill.py),
-SHA-256 `6e02f338cd9ef35ab280f84f0a1baa08d95b42d5330938a83d0aa12398a36e13`.
+SHA-256 `617a2f2d118e45c13c6d991319ae601e1252769725bab73c207f0d9027ed0d99`.
 Its compiled manifest checks all 15 used kit files from
 `704ba0ed0de3c060feecc09ba3f7b7b75997b6c7` before copying or importing them.
 It freezes those files, the two verified binaries and its own runner into a
@@ -122,11 +122,14 @@ The observer admits PASS only with all of these:
   no `Get`, Set, Cancel or Ack. Only numeric success leaves this observer.
 - A final manager/cgroup observation proves the generation's jobs and the
   voice/updater restart queues idle after restoration, not just before it.
-- The speaker owner autonomously closed unchanged with no active clip and
-  its exact process group gone. The observer then removes only its idle
+- The speaker owner closed with `reason=lease_expired`, unchanged settings,
+  no active clip and its exact process group gone. A missing or different
+  reason (including `settings_changed` or `owner_restart`) makes the round
+  INCOMPLETE even when the output returns to baseline. On expiry with the
+  group gone, the observer removes only the owner's idle
   launchd registration and re-reads the current native output state, which
-  must still match the original device, volume and mute. This host
-  registration housekeeping is explicitly recorded, not claimed autonomous.
+  must still match the original device, volume and mute. Final evidence
+  records `speaker_reason` and the observer's removal of the registration.
 
 Read only `$OUT/result.json` for the compact result; keep all other evidence
 private. PASS and INCOMPLETE both leave the team lock held. After a PASS and
@@ -154,8 +157,9 @@ recovery claim.
 
 Host command from `core-loop-reads`:
 `python3 -B -m unittest test_runner_death_drill`.
-Fifteen tests pass: source/alias admission, generated shell syntax and normal
+Sixteen tests cover source/alias admission, generated shell syntax and normal
 bounds, exclusive evidence, own-child kill, transport timeout, strict final
 evidence, complete Schedule paging/refusals, and mocked observer success,
-changed final mute and pending-manager refusal. There was no SSH, lamp,
+non-expiry or missing closure reasons, changed final mute and pending-manager
+refusal. There was no SSH, lamp,
 systemd, launchd, native audio or artifact execution in these tests.
