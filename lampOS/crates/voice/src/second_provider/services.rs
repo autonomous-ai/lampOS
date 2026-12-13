@@ -4016,13 +4016,15 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!(net.chat.warm().await.unwrap().0, 200);
             assert_eq!(words(&net).await, expected);
-            assert_eq!(
-                adapter.seen(),
-                [
-                    "GET /v1/models HTTP/1.1",
-                    "POST /v1/chat/completions HTTP/1.1"
-                ]
-            );
+            // The warm races clients. Losers can reach the stub before cancellation.
+            let seen = adapter.seen();
+            let warm = "GET /v1/models HTTP/1.1";
+            let chat = "POST /v1/chat/completions HTTP/1.1";
+            assert_eq!(seen[0], warm);
+            let gets = seen.iter().filter(|line| *line == warm).count();
+            assert!((1..=super::super::net::WARM_RACE).contains(&gets));
+            assert_eq!(seen.iter().filter(|line| *line == chat).count(), 1);
+            assert_eq!(seen.len(), gets + 1);
             assert_eq!(relay.asked(CHAT), usize::from(expected == "relay"));
         }
     }
