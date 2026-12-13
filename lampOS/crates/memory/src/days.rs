@@ -364,10 +364,6 @@ pub struct Days {
     /// time whose line is never written (lost, or the memory restarted in
     /// between) is never told. The oldest goes past [`SAID_PENDING`].
     said_pending: std::collections::VecDeque<(i64, u64)>,
-    /// `--taste-rules` (plan C, step A): a known person's stated tastes
-    /// are kept as observations inside each exchange's write
-    /// ([`crate::taste_rules`]). Off unless [`Self::enable_taste_rules`].
-    taste_rules: bool,
     /// `LAMP_MEMORY_RANK_MATCH_FIRST` (#9762): a word search ranks by how
     /// many of the query's content words an entry holds, one per day first
     /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
@@ -522,7 +518,6 @@ impl Days {
             about_me_more: false,
             about_me_threads: false,
             epoch: String::new(),
-            taste_rules: false,
             recall_fused: false,
             semantic: None,
             correction_pull: false,
@@ -659,14 +654,6 @@ impl Days {
         Ok(())
     }
 
-    /// Switches the taste rules on (`--taste-rules`): their side table is
-    /// made now, so a store that never had them on is unchanged.
-    pub fn enable_taste_rules(&mut self) -> Result<()> {
-        self.db.execute_batch(crate::taste_rules::TABLE)?;
-        self.taste_rules = true;
-        Ok(())
-    }
-
     /// Switches `LAMP_MEMORY_RANK_MATCH_FIRST` on (#9762): word searches
     /// (a turn's hits and a recall with words) rank by match count first.
     pub fn enable_rank_match_first(&mut self) {
@@ -706,22 +693,6 @@ impl Days {
     /// answers up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
         self.about_me_threads = true;
-    }
-
-    /// The kind a rule-kept observation carries (`preference` or
-    /// `dislike`), or none.
-    pub fn taste_kind(&self, person: &Person, id: u64) -> Result<Option<String>> {
-        if !self.taste_rules {
-            return Ok(None);
-        }
-        Ok(self
-            .db
-            .query_row(
-                "SELECT t.kind FROM tastes t JOIN entries e ON e.rid=t.rid WHERE e.person=?1 AND e.id=?2",
-                params![person.as_str(), id],
-                |r| r.get(0),
-            )
-            .optional()?)
     }
 
     pub fn maintain(&mut self, now: u64) -> Result<u64> {
@@ -1239,7 +1210,7 @@ impl Days {
                 "the timestamp is outside 1970 through 9999",
             ));
         }
-        let mut tx = self.db.transaction()?;
+        let tx = self.db.transaction()?;
         ensure_person(&tx, person)?;
         validate_sources(&tx, person, sources, false)?;
         // Rules are the person's own, in the scope beside theirs, and only
@@ -1344,10 +1315,6 @@ impl Days {
                     params![rid, scope.as_str(), rule],
                 )?;
             }
-        }
-        // A known person's stated tastes, in this write (`--taste-rules`).
-        if self.taste_rules && text.is_empty() {
-            crate::taste_rules::observe(&mut tx, person, id, at, heard, &self.local, self.now);
         }
         // A known person's kept thing, findable by meaning (#9388); an
         // exchange's own words too, when the backend takes exchanges.
@@ -3009,7 +2976,7 @@ impl Days {
     /// `nightly::Apply::pattern`), most days first, then the most recently
     /// used, leaving out any that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
-    /// ([`crate::taste_rules::sensitive_text`]). Read only.
+    /// ([`crate::sensitive::sensitive_text`]). Read only.
     ///
     /// Any pattern holding "they", "their" or another person word is left
     /// out, even one that is only the person's own habit ("Calls their mum
@@ -3029,7 +2996,7 @@ impl Days {
         Ok(rows
             .into_iter()
             .filter(|(_, text)| {
-                !crate::nightly::private(text) && !crate::taste_rules::sensitive_text(text)
+                !crate::nightly::private(text) && !crate::sensitive::sensitive_text(text)
             })
             .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
             .collect())

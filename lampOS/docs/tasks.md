@@ -896,31 +896,9 @@ not-running answer", below). Without the switch, and for every other
 failed `new`, the task stays `uncertain` with `new_failed`, and the lamp
 says the work may not have started.
 
-**`serve --absolute-folder`** (P4 step 1, off unless set): a `~/…` folder
-is sent as that computer's absolute folder once its home is known. Harness's
-CLI (0.5.28, `harness new`) resolves a `~/…` folder for another machine by
-asking that machine for its home (`fs_list_dir` over the machine link)
-before it asks for the agent; an absolute folder is sent as it is, so it
-saves that round trip through the relay. Harness gives no home in
-`machines --json`, so the lamp learns it from the hand-overs themselves:
-a `new` that started in a `~/REST` folder whose `--json` reply says the
-agent works in `HOME/REST` (`agent.project.cwd`), for that machine and
-`ok`, teaches `HOME` for that computer, kept while the part runs (no file;
-the first hand-over after a restart goes as `~/…`). Only a plain absolute
-home is taken: `/` first, no empty, `.` or `..` part, no `~` or control
-character, the whole folder within 512 bytes. Each later `~/…` target on
-that computer is then sent as `HOME/REST`. A `new` sent in a learned home
-that fails forgets it, so the next goes as `~/…` again; nothing is asked
-twice. The target, the stored launch and the person's yes keep the `~/…`
-words: only the argument to `new` changes, as with a taken name above. An
-absolute target and a project name are sent as they are, switch or not.
-Without the switch, every folder goes as the target names it, as before.
-For measuring it, each `new` says how long it took and how its folder was
-sent, never the folder: `tasks: lamp-task-N: new answered in MS ms, the
-folder sent KIND`, KIND one of `home-relative (~/), so Harness asks the
-computer for its home`, `absolute, from the computer's home learned
-earlier`, `absolute, as the target names it`, `as a project name` or `none
-(a cloud agent)`.
+Harness receives the target folder as written and resolves a home-relative
+path on the selected computer. The journal distinguishes home-relative
+paths, absolute paths, project names and cloud agents without a folder.
 
 **`serve --engines-ready`** (openharness#1788, off unless set): before
 `new`, right after the `machines --json` preflight, the computer is asked
@@ -1007,19 +985,9 @@ give such a target its folder. A folder target,
 any other refusal, a timeout or a second refusal is never asked again,
 so nothing can start twice, and a named target's hand-overs all start.
 
-**`serve --new-folder`** (subdarren-P3 part 1, off unless set;
-`--targets-from-machines` turns it on for the folder its targets name,
-`~/harnesses/lamp-tasks`, alone, #5541): Claude Code
-and Codex ask the person to trust a folder Harness didn't make ("Do you
-trust this folder?"), and Harness pre-trusts only a folder it made itself
-(`harness new --help`: "Claude Code and Codex ask the person to trust a
-folder Harness did not make"). On lamp-c0a4 on 3 November the first task to
-a new, empty `~/harnesses/lamp-tasks` waited at that question, read as
-`needs-input`, until someone pressed it. With the switch, a folder target
-of exactly `~/harnesses/<name>` (`<name>` of ASCII letters, digits, `.`,
-`_` and `-`, no `.` or `-` at either end, at most 64 bytes: a name Harness
-keeps as it is, so it makes exactly that folder) that this lamp hasn't
-seen on that computer is sent as `--new <name>` in place of the folder
+**`serve --targets-from-machines`** asks Harness to create and trust
+`~/harnesses/lamp-tasks` the first time the lamp hands work to that
+folder on each computer. The lamp sends `--new lamp-tasks`
 (`harness new claude --machine <id> --new lamp-tasks --name … --mode auto
 --json --task …`), so Harness makes the folder and trusts it. Then:
 - **made** (`new` succeeded, started or pending): the folder is marked
@@ -1044,18 +1012,8 @@ are kept in `folders-seen.json` in the tasks folder (`--dir`), mode 0600,
 written whole beside it and renamed over it, at most 256 (past that, the first
 in sort order is dropped), so a restart doesn't ask `--new` again. They are only a
 shortcut: a missing, unreadable or malformed file is read as none seen
-(with a journal line), which costs one `--new` refused as there already. Any
-other folder (`~/code/x`, an absolute path), a bare name (which Harness
-makes on its own, above), a cloud target, or the switch off: the hand-over
-goes exactly as before.
-
-With `serve --absolute-folder` as well: a `--new <name>` names no folder,
-so it goes as `--new <name>` whether or not the computer's home is known,
-and its failure forgets no home; an `ok` one teaches the home as any `new`
-does, its agent working in `HOME/harnesses/<name>`. The ask again after
-`PROJECT_EXISTS`, and every later hand-over to a `~/…` folder on that
-computer, send the absolute folder once the home is known, and a failed
-one sent so forgets it.
+(with a journal line), which costs one `--new` refused as there already.
+Other projects are sent as configured.
 
 Every hand-over says how it went in one journal line, whatever the outcome
 (on everywhere, no switch): `tasks: lamp-task-N: dispatch STATE [CODE] (exit
@@ -1756,8 +1714,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (lamp-4ace's today; a folder, not the name `lamp-tasks`, which Harness
     would refuse from the second hand-over on. Nothing else makes it, so
     the first hand-over to each computer asks Harness to make it, as
-    `--new lamp-tasks`, as `serve --new-folder` does but for this folder
-    alone unless `--new-folder` is set (#5541; before it, every first
+    `--new lamp-tasks` for this folder alone (#5541; before it, every first
     hand-over to a fresh computer failed `CWD_NOT_FOUND`, lamp-a63e on 6
     Nov). A refusal for it is said with `--folder-missing`) and
     `ENGINE`

@@ -43,10 +43,6 @@ pub const TAP_SHOWS: Duration = Duration::from_millis(1_000);
 /// Its fade in, and its fade out, each.
 pub const TAP_FADE: Duration = Duration::from_millis(250);
 
-/// The switch for a reminder's pulse over the asleep face (#1545): only
-/// with `LAMP_REMINDER_PULSE=on`, and only where the asleep face is shown.
-pub const PULSE_SWITCH: &str = "LAMP_REMINDER_PULSE";
-
 /// The switch for the restart guard's sign on the asleep face (#7224): only
 /// with `LAMP_GUARD_SIGN=on`, and only where the asleep face is shown.
 pub const GUARD_SWITCH: &str = "LAMP_GUARD_SIGN";
@@ -56,44 +52,26 @@ pub const GUARD_SWITCH: &str = "LAMP_GUARD_SIGN";
 /// [`FADE_IN`]), so the first is seen whole.
 pub const GUARD_FIRST_AFTER: Duration = AFTER.saturating_add(FADE_IN);
 
-/// How a reminder owed while the microphones are off shows on the asleep
-/// face (#1545): one soft arc around the ring, taking `takes`, the first
-/// when it became owed and then one each `every`, and none once it has
-/// been owed for `for_at_most`, so a mute that lasts the night does not
-/// pulse all night (the journal and the health still say it is owed, and
-/// it is said when the microphones open).
+/// Timing of the restart guard's amber pulse on the asleep face (#7224).
 #[derive(Clone, Copy, Debug)]
 pub struct Pulses {
     pub takes: Duration,
     pub every: Duration,
-    pub for_at_most: Duration,
 }
 
 impl Pulses {
-    /// #1494's pulse's look: 4 s around, one a minute; half an hour of them.
-    pub const OWED: Self = Self {
+    /// Four seconds once a minute while the guard holds the mute.
+    pub const GUARD: Self = Self {
         takes: Duration::from_secs(4),
         every: Duration::from_secs(60),
-        for_at_most: Duration::from_secs(30 * 60),
     };
 
-    /// How far around a pulse is at `now` (0 to 1), if one is showing, for
-    /// a reminder owed `since`: one starting then and one each `every`
-    /// after, each for `takes`, none starting `for_at_most` after it. The
-    /// minute and the half-hour count from `since` whatever held the pulse
-    /// back meanwhile, so one missed is not made up and no hold starts the
-    /// half-hour again (Thirteen and the reviewer on #1581).
+    /// Fraction of the current pulse elapsed while the guard holds the mute.
     pub fn around(&self, since: Instant, now: Instant) -> Option<f32> {
-        let owed_for = now.saturating_duration_since(since);
-        let into = Duration::from_nanos((owed_for.as_nanos() % self.every.as_nanos()) as u64);
-        (owed_for - into < self.for_at_most && into < self.takes)
-            .then(|| into.as_secs_f32() / self.takes.as_secs_f32())
+        let elapsed = now.saturating_duration_since(since);
+        let into = Duration::from_nanos((elapsed.as_nanos() % self.every.as_nanos()) as u64);
+        (into < self.takes).then(|| into.as_secs_f32() / self.takes.as_secs_f32())
     }
-}
-
-/// Whether the pulse's switch is on in this process's environment.
-pub fn pulse_enabled_from_environment() -> bool {
-    enabled(std::env::var(PULSE_SWITCH).ok().as_deref())
 }
 
 /// Whether the guard's sign is on in this process's environment (#7224).
@@ -106,51 +84,34 @@ pub fn guard_enabled(value: Option<&str>) -> bool {
     enabled(value)
 }
 
-/// What the muted wait tells the asleep face at each look (#1545): since
-/// when the reminder owed has been owed, while its pulse may show now, and
-/// nothing otherwise; and since when the restart guard's
-/// mute has held, for its pulse (#7224, [`Owed::guard`]). The painter reads
-/// it each frame.
+/// The muted wait tells the painter when the restart guard's pulses begin.
 #[derive(Debug, Default)]
-pub struct Owed(Mutex<Option<Instant>>, Mutex<Option<Instant>>);
+pub struct Owed {
+    guard_since: Mutex<Option<Instant>>,
+}
 
 impl Owed {
-    pub fn tell(&self, showing_since: Option<Instant>) {
-        if let Ok(mut owed) = self.0.lock() {
-            *owed = showing_since;
-        }
-    }
-
-    /// Since when it has been owed, while its pulse may show.
-    pub fn showing(&self) -> Option<Instant> {
-        self.0.lock().ok().and_then(|owed| *owed)
-    }
-
     /// The restart guard's mute holds, its pulses from `since` on, or no
     /// longer (none): the face then pulses as [`guard_around`] says (#7224).
     pub fn guard(&self, since: Option<Instant>) {
-        if let Ok(mut guard) = self.1.lock() {
+        if let Ok(mut guard) = self.guard_since.lock() {
             *guard = since;
         }
     }
 
     /// From when the guard's pulses come, while its mute holds.
     pub fn guarded(&self) -> Option<Instant> {
-        self.1.lock().ok().and_then(|guard| *guard)
+        self.guard_since.lock().ok().and_then(|guard| *guard)
     }
 }
 
 /// How far through a pulse of the guard's (0 to 1) the face is at `now`,
-/// if one is showing (#7224): as `pulses` say ([`Pulses::OWED`]'s look on a
+/// if one is showing (#7224): as `pulses` say ([`Pulses::GUARD`]'s look on a
 /// lamp, 4 s once a minute), from the time `owed` was told, with no end
 /// while the guard's mute holds, and none before that time.
 pub fn guard_around(owed: &Owed, pulses: Pulses, now: Instant) -> Option<f32> {
     let since = owed.guarded().filter(|since| *since <= now)?;
-    Pulses {
-        for_at_most: Duration::MAX,
-        ..pulses
-    }
-    .around(since, now)
+    pulses.around(since, now)
 }
 
 /// The asleep face `breath` of the way up a breath, with the restart guard's
@@ -225,7 +186,7 @@ pub struct Asleep {
     /// With the person's light ([`Self::light_with`]): set before stopping,
     /// the painter leaves its last frame on the ring ([`Self::release`]).
     leave: Option<Arc<AtomicBool>>,
-    /// A reminder owed, as the muted wait tells it (#1545).
+    /// The muted wait's current state.
     owed: Arc<Owed>,
     thread: Option<JoinHandle<()>>,
     done: Option<std::sync::mpsc::Receiver<()>>,
@@ -263,16 +224,7 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::start_pulsing_with(open, ceiling, Pulses::OWED)
-    }
-
-    /// [`Self::start_with`], a reminder owed shown as `pulses` say.
-    pub fn start_pulsing_with<S, F>(open: F, ceiling: ChannelCeiling, pulses: Pulses) -> Self
-    where
-        S: FrameSink + 'static,
-        F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
-    {
-        Self::start_timed(open, ceiling, pulses, Timing::LAMP)
+        Self::start_timed(open, ceiling, Pulses::GUARD, Timing::LAMP)
     }
 
     fn start_timed<S, F>(open: F, ceiling: ChannelCeiling, pulses: Pulses, timing: Timing) -> Self
@@ -330,8 +282,7 @@ impl Asleep {
         asleep
     }
 
-    /// Where the muted wait tells the face of a reminder owed (#1545):
-    /// while its pulse may show, the face pulses as [`Pulses`] say.
+    /// Where the muted wait updates the face.
     pub fn owed(&self) -> Arc<Owed> {
         self.owed.clone()
     }
@@ -441,8 +392,7 @@ impl Drop for Asleep {
 }
 
 /// Wait `after` ([`AFTER`] on a lamp); unless stopped by then, open the ring and paint the
-/// breathing face until stopped, then black. While a reminder `owed` may
-/// show, one soft arc goes around it as `pulses` say (#1545).
+/// breathing face until stopped, then black.
 fn paint<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
@@ -459,14 +409,10 @@ fn paint<S: FrameSink>(
         let since = began.elapsed();
         let (breath, under) = (breath_at(since), ceiling_at(since, ceiling));
         let now = Instant::now();
-        let around = owed.showing().and_then(|since| pulses.around(since, now));
-        let shown = match around {
-            Some(around) => ring.show_owed(breath, around, under),
-            // The restart guard's mute (#7224, `LAMP_GUARD_SIGN=on`).
-            None if let Some(guard) = guard_around(owed, pulses, now) => {
-                ring.show_light(&guard_pixels(breath, guard), under)
-            }
-            None => ring.show(breath, under),
+        let shown = if let Some(guard) = guard_around(owed, pulses, now) {
+            ring.show_light(&guard_pixels(breath, guard), under)
+        } else {
+            ring.show(breath, under)
         };
         if let Err(error) = shown {
             let _ = ring.shutdown();
@@ -817,7 +763,7 @@ mod tests {
         let asleep = Asleep::start_timed(
             move || AsleepRing::new(sink),
             ceiling(48),
-            Pulses::OWED,
+            Pulses::GUARD,
             QUICK,
         );
         std::thread::sleep(QUICK.after + Duration::from_millis(400));
@@ -856,7 +802,7 @@ mod tests {
         let asleep = Asleep::start_timed(
             move || AsleepRing::new(Stuck(flag)),
             ceiling(48),
-            Pulses::OWED,
+            Pulses::GUARD,
             QUICK,
         );
         while !stuck.load(Ordering::SeqCst) {
@@ -962,34 +908,6 @@ mod tests {
         }
     }
 
-    /// #1545: the first pulse when it became owed (its due time), then one
-    /// on each minute from then, each 4 s around, none starting half an
-    /// hour on; one missed is not made up, the next comes on the minute.
-    #[test]
-    fn an_owed_reminder_pulses_from_when_it_was_owed_each_minute_for_half_an_hour() {
-        let pulses = Pulses::OWED;
-        let since = Instant::now();
-        let at = |seconds: u64| since + Duration::from_secs(seconds);
-        let around = |seconds: u64| pulses.around(since, at(seconds));
-        assert_eq!(around(0), Some(0.0), "at once");
-        assert_eq!(around(2), Some(0.5));
-        assert_eq!(around(4), None, "4 s around");
-        assert_eq!(around(59), None);
-        assert_eq!(around(60), Some(0.0), "a minute on");
-        assert_eq!(around(61), Some(0.25));
-        // Looked at again only at 90 s, after a hold: none until 120 s.
-        assert_eq!(around(90), None, "not made up");
-        assert_eq!(around(120), Some(0.0));
-        // The last starts at 29 minutes and goes all the way around.
-        assert_eq!(around(29 * 60), Some(0.0));
-        assert_eq!(around(29 * 60 + 3), Some(0.75));
-        assert_eq!(around(30 * 60), None, "half an hour owed");
-        assert_eq!(around(30 * 60 + 1), None);
-        assert_eq!(around(45 * 60), None);
-        // A look from just before `since` is the first pulse's start.
-        assert_eq!(pulses.around(at(1), since), Some(0.0));
-    }
-
     /// Whether a frame lights a pixel the asleep face never does: a pulse.
     fn pulsing(frame: &EncodedFrame) -> bool {
         (0..lamp_ring::PIXEL_COUNT)
@@ -998,44 +916,6 @@ mod tests {
                 let offset = lamp_ring::PRIMER_BYTES + index * 24;
                 frame.bytes()[offset..offset + 24].contains(&0xFC)
             })
-    }
-
-    /// The painter: no pulse while nothing is owed, and one going around
-    /// once the wait says a reminder is owed.
-    #[test]
-    fn the_asleep_face_pulses_only_while_a_reminder_is_owed() {
-        let frames = Frames::default();
-        let sink = frames.clone();
-        let pulses = Pulses {
-            takes: Duration::from_secs(2),
-            every: Duration::from_secs(60),
-            for_at_most: Duration::from_secs(60),
-        };
-        let asleep = Asleep::start_timed(move || AsleepRing::new(sink), ceiling(48), pulses, QUICK);
-        // Six frames with nothing owed, the 300 ms there were after the face
-        // came up; then until the pulse shows; then eight frames, the 400 ms
-        // there were, to show it has gone.
-        painted_until(&frames, |frames| frames.len() >= 6);
-        let before = frames.0.lock().unwrap().len();
-        assert!(before > 2, "{before}");
-        asleep.owed().tell(Some(Instant::now()));
-        painted_until(&frames, |frames| frames[before..].iter().any(pulsing));
-        let owed = frames.0.lock().unwrap().len();
-        asleep.owed().tell(None);
-        painted_until(&frames, |frames| frames.len() >= owed + 8);
-        asleep.stop();
-        let frames = frames.0.lock().unwrap();
-        assert!(
-            !frames[..before].iter().any(pulsing),
-            "nothing owed, no pulse"
-        );
-        assert!(frames[before..owed].iter().any(pulsing), "owed: a pulse");
-        // A frame or two may be on its way as it is told.
-        assert!(
-            !frames[owed + 2..].iter().any(pulsing),
-            "no longer owed or held: none"
-        );
-        assert_eq!(*frames.last().unwrap(), EncodedFrame::black());
     }
 
     /// #7224: the guard's sign is off unless its switch is set to `on`.
@@ -1078,12 +958,10 @@ mod tests {
         let pulses = Pulses {
             takes: Duration::from_secs(2),
             every: Duration::from_secs(60),
-            for_at_most: Duration::from_millis(1),
         };
         let asleep = Asleep::start_timed(move || AsleepRing::new(sink), ceiling(48), pulses, QUICK);
         painted_until(&frames, |frames| frames.len() >= 6);
         let before = frames.0.lock().unwrap().len();
-        // Told from a while ago: a reminder's half-hour would be over.
         asleep
             .owed()
             .guard(Some(Instant::now() - Duration::from_secs(120)));
@@ -1113,16 +991,16 @@ mod tests {
         let later = Instant::now() + Duration::from_secs(5);
         owed.guard(Some(later));
         assert_eq!(owed.guarded(), Some(later));
-        assert_eq!(guard_around(&owed, Pulses::OWED, Instant::now()), None);
-        assert_eq!(guard_around(&owed, Pulses::OWED, later), Some(0.0));
+        assert_eq!(guard_around(&owed, Pulses::GUARD, Instant::now()), None);
+        assert_eq!(guard_around(&owed, Pulses::GUARD, later), Some(0.0));
         let hour = later + Duration::from_secs(3600);
         assert_eq!(
-            guard_around(&owed, Pulses::OWED, hour),
+            guard_around(&owed, Pulses::GUARD, hour),
             Some(0.0),
             "no bound"
         );
         owed.guard(None);
-        assert_eq!(guard_around(&owed, Pulses::OWED, hour), None);
+        assert_eq!(guard_around(&owed, Pulses::GUARD, hour), None);
     }
 
     /// A ring that says whether it is open: set when the face opens it,
@@ -1159,7 +1037,7 @@ mod tests {
                     AsleepRing::new(Open(flag, sink))
                 },
                 ceiling(48),
-                Pulses::OWED,
+                Pulses::GUARD,
                 QUICK,
             ))
         };
@@ -1194,7 +1072,7 @@ mod tests {
                 Some(Asleep::start_timed(
                     || AsleepRing::new(Frames::default()),
                     ceiling(48),
-                    Pulses::OWED,
+                    Pulses::GUARD,
                     QUICK,
                 ))
             },
@@ -1460,7 +1338,7 @@ mod tests {
         let face = Asleep::start_timed(
             move || AsleepRing::new(sink),
             ceiling(48),
-            Pulses::OWED,
+            Pulses::GUARD,
             QUICK,
         );
         painted_until(&frames, shows);

@@ -2130,37 +2130,6 @@ fn sleep_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool)
     (head_touch && (privacy_controls || !asleep_on)).then_some(privacy_controls)
 }
 
-/// What the journal says, once, when `LAMP_REMINDER_PULSE=on` has no
-/// asleep face to draw on (#1545, the first builder, 18 Oct 18:03): the
-/// pulse is drawn over that face, so rather than pulse nothing, it says
-/// why there is no pulse.
-fn pulse_without_face(
-    pulse_on: bool,
-    ring: bool,
-    asleep_on: bool,
-    privacy_controls: bool,
-) -> Option<String> {
-    let why = match (pulse_on, ring, asleep_on, privacy_controls) {
-        (false, ..) | (true, true, true, false) => return None,
-        (true, false, ..) => "there is no ring",
-        (true, true, false, _) => "LAMP_RING_ASLEEP is off",
-        (true, true, true, true) => "the Controls privacy route has the ring while muted",
-    };
-    Some(format!(
-        "lamp-voice: LAMP_REMINDER_PULSE is on but {why}, so an owed reminder does not pulse"
-    ))
-}
-
-/// Whether an owed reminder's pulse may show on this look of the muted wait
-/// (#1545): something `owed`, and the wait the privacy switch's or the
-/// person's mute (`Waiting::pulses`: not the restart guard or a switch that
-/// can't be read, Thirteen on #1545), and not the sleep a hand held on the
-/// head chose, even with the switch closed too, which `Waiting::of` reads
-/// first (the reviewer on #1581).
-fn pulse_shown(owed: Option<bool>, waiting: crate::bus_out::Waiting, asleep: bool) -> bool {
-    owed.is_some() && waiting.pulses() && !asleep
-}
-
 /// The privacy wait (`wait`) of one muted cycle, with what the service does
 /// meanwhile: each state into the trace and the slide's last state kept;
 /// at each look, the reminders, the controls and a tap's face (#711). The
@@ -2190,18 +2159,10 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
         health,
         None,
         None,
-        None,
         wait,
     )
 }
 
-/// The muted wait, and with `pulse` (the asleep face's [`Asleep::owed`],
-/// `LAMP_REMINDER_PULSE=on`) on each look since when a reminder has been
-/// owed, while its pulse may show ([`pulse_shown`]). That time is kept for
-/// the attempt, from the look that first finds it owed, so a pulse held
-/// back for a while neither restarts the half-hour nor comes at once when
-/// it may show again (Thirteen and the reviewer on #1581).
-///
 /// With `light` (`LAMP_LIGHT_WHILE_MUTED=on`, #1816), the person's light is
 /// said and taken at each look, with no session's ring worker to do it; it
 /// draws nothing, and is let go before this returns, so the next session's
@@ -2227,7 +2188,6 @@ fn muted_wait_pulsing<
     tap_face: Option<crate::ring_asleep::TapFace<F>>,
     sleep_face: Option<crate::ring_asleep::SleepFace<G>>,
     mut health: Option<crate::bus_out::WaitHealth>,
-    pulse: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     light: Option<crate::ring_light::RingLight>,
     wait: impl FnOnce(
@@ -2244,7 +2204,6 @@ fn muted_wait_pulsing<
     let unread_since = std::cell::Cell::new(None::<u64>);
     let tap_face = RefCell::new(tap_face);
     let sleep_face = RefCell::new(sleep_face);
-    let owed_since = std::cell::Cell::new(None::<Instant>);
     let guard_since = std::cell::Cell::new(None::<Instant>);
     let light = RefCell::new(light);
     // With LAMP_STALLS=on, each of the wait's checks of 50 ms or more is a
@@ -2390,22 +2349,6 @@ fn muted_wait_pulsing<
                     &mut trace.borrow_mut(),
                     json!({"kind":"reminder_owed_while_muted", "at_us":now}),
                 )?;
-            }
-            if let Some(pulse) = &pulse {
-                owed_since.set(match owed {
-                    // Its attempt's first look owed: its due time.
-                    Some(true) => Some(Instant::now()),
-                    // Still owed: kept, or from now in a new muted cycle.
-                    Some(false) => owed_since.get().or_else(|| Some(Instant::now())),
-                    // Nothing offered: kept through a lapse of the offer,
-                    // and a new attempt's first look starts it again.
-                    None => owed_since.get(),
-                });
-                pulse.tell(
-                    owed_since
-                        .get()
-                        .filter(|_| pulse_shown(owed, waiting, asleep)),
-                );
             }
             // No session runs while it waits, so the wait says how the
             // voice is: its microphones off, and why (#1371).
@@ -3801,14 +3744,6 @@ fn run_source(
                 crate::ring_asleep::enabled_from_environment(),
                 privacy_controls,
             ));
-            if let Some(line) = pulse_without_face(
-                crate::ring_asleep::pulse_enabled_from_environment(),
-                options.ring_channel_ceiling.is_some(),
-                crate::ring_asleep::enabled_from_environment(),
-                privacy_controls,
-            ) {
-                eprintln!("{line}");
-            }
             let supervised = service::supervise(
                 &mut trace,
                 &mut cues,
@@ -3832,15 +3767,6 @@ fn run_source(
                     let sleep_face = sleep_face_ceiling.map(|(ceiling, yields)| {
                         crate::ring_asleep::SleepFace::new(move || sleeping_face(ceiling), yields)
                     });
-                    // A reminder owed while it waits pulses on the asleep
-                    // face (#1545, `LAMP_REMINDER_PULSE=on`).
-                    #[cfg(target_os = "linux")]
-                    let pulse = asleep
-                        .as_ref()
-                        .filter(|_| crate::ring_asleep::pulse_enabled_from_environment())
-                        .map(crate::ring_asleep::Asleep::owed);
-                    #[cfg(not(target_os = "linux"))]
-                    let pulse = None;
                     // The restart guard's mute pulses on the asleep face
                     // (#7224, `LAMP_GUARD_SIGN=on`).
                     #[cfg(target_os = "linux")]
@@ -3858,7 +3784,6 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        pulse,
                         guard,
                         crate::ring_light::while_muted_from_environment(
                             options.ring_channel_ceiling.is_some(),
@@ -5309,7 +5234,6 @@ fn provider_arguments(
     arguments.extend(crate::misheard_hum::arguments_from_environment());
     arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::messages::arguments_from_environment());
-    arguments.extend(crate::others_answer::arguments_from_environment());
     arguments.extend(crate::going_on_same_one::arguments_from_environment());
     arguments.extend(crate::turned_away::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
@@ -6388,8 +6312,6 @@ thread_local! {
     static TEST_PASS_HELD_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// And how many it was held up.
     static TEST_PASS_HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    /// A loop test's `LAMP_UNCLEAR_HUM=on` (#1421), as `TEST_FULL_LOOK`.
-    static TEST_UNCLEAR_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_PRIVACY_GAP_RIDE=on` (#2602), as `TEST_FULL_LOOK`.
     static TEST_PRIVACY_GAP_RIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `LAMP_PRIVACY_RIDES_STALL=on` (#5611), as `TEST_FULL_LOOK`.
@@ -7001,12 +6923,6 @@ fn conversation_with_gate_inner(
     // The head tap's "hm?" (#711): its sound, made once for the cycle when
     // the head is read, and when it last played, so it plays at most once
     // in 30 s.
-    // Made for an empty "Sorry?" too (`LAMP_UNCLEAR_HUM=on`, #1417).
-    #[cfg(test)]
-    let unclear_hum_on =
-        crate::head_cue::unclear_from_environment() || TEST_UNCLEAR_HUM.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let unclear_hum_on = crate::head_cue::unclear_from_environment();
     // A misheard cut-in's "hm?" in place of the model's "Sorry?"
     // (`LAMP_MISHEARD_HUM=on`, #828).
     #[cfg(test)]
@@ -7015,10 +6931,7 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let misheard_hum_on = crate::misheard_hum::enabled_from_environment();
     leases.keep(rig, owner, &mut stalls)?;
-    let head_cue = if controls.as_ref().is_some_and(HandControls::head_touch)
-        || unclear_hum_on
-        || misheard_hum_on
-    {
+    let head_cue = if controls.as_ref().is_some_and(HandControls::head_touch) || misheard_hum_on {
         let level = crate::head_cue::level_from_environment().map_err(io::Error::other)?;
         Some(crate::head_cue::hum(level))
     } else {
@@ -7443,8 +7356,7 @@ fn conversation_with_gate_inner(
     // A turn held as unclear in a conversation, and when (#926): asked again
     // with a written turn once it is over.
     let mut asking = AskAgainState::default();
-    // The lamp's own "Sorry?" that came back empty gets its "hm?" instead
-    // (`LAMP_UNCLEAR_HUM=on`, #1417).
+    // A misheard cut-in can owe a hum (`LAMP_MISHEARD_HUM`).
     let mut unclear_hum = UnclearHum::default();
     // A due reminder's quoted words cannot authorize a later camera turn.
     // Turn IDs increase within this conversation; fence older late words too.
@@ -8781,8 +8693,7 @@ fn conversation_with_gate_inner(
                         );
                     }
                 }
-                // And a "hm?" owed for an empty "Sorry?" (#1417, the
-                // Seventh on #1421): a Stop is the person's whole answer.
+                // A Stop cancels any hum owed for a misheard cut-in.
                 let misheard = unclear_hum.misheard();
                 if let Some(owed_us) = unclear_hum.cancelled() {
                     record(
@@ -10160,14 +10071,6 @@ fn conversation_with_gate_inner(
                                 record(
                                     trace,
                                     json!({"kind":"second_look_due","turn":turn,"at_us":monotonic_us(),"name_score":score,"after":"nothing_said"}),
-                                )?;
-                            }
-                            // The lamp's own "Sorry?" with no word in it is
-                            // as silent as one with no audio (#1417).
-                            if unclear_hum.finished(turn, true, monotonic_us()) {
-                                record(
-                                    trace,
-                                    json!({"kind":"unclear_hum_owed","turn":turn,"at_us":monotonic_us(),"after":"nothing_said"}),
                                 )?;
                             }
                             speaker_pending = None;
@@ -12584,17 +12487,6 @@ fn conversation_with_gate_inner(
                                     json!({"kind":"second_look_due","turn":turn,"at_us":monotonic_us(),"name_score":score,"after":"nothing_said"}),
                                 )?;
                             }
-                            // As at the other `nothing_said` cut (#1417). A
-                            // written "Sorry?" never comes here today: only a
-                            // spoken turn's End is sent early and its words
-                            // held for this confirmation, and the lamp's own
-                            // turn has no End of the person's to send early.
-                            if unclear_hum.finished(turn, true, monotonic_us()) {
-                                record(
-                                    trace,
-                                    json!({"kind":"unclear_hum_owed","turn":turn,"at_us":monotonic_us(),"after":"nothing_said"}),
-                                )?;
-                            }
                             speaker_pending = None;
                             provider_queue.clear();
                             snapshot = owner.snapshot(now())?;
@@ -12990,19 +12882,6 @@ fn conversation_with_gate_inner(
             // is told what the lamp's own ears heard, once.
             let said_nothing = current.delivery_outcome() == "no_audio_answer"
                 && matches!(current.cloud.outcome, Some(RequestOutcome::Complete));
-            // The lamp's own "Sorry?" with nothing said leaves the person in
-            // silence (#1417, lamp-4ace 17 Oct 16:26): its "hm?" is owed.
-            if unclear_hum.finished(
-                turn,
-                current.delivery_outcome() == "no_audio_answer",
-                monotonic_us(),
-            ) {
-                record(
-                    trace,
-                    json!({"kind":"unclear_hum_owed","turn":turn,"at_us":monotonic_us(),
-                        "provider_outcome":current.cloud.outcome}),
-                )?;
-            }
             let sound_finished = current.notice.origin().unshown();
             let played_whole = matches!(current.cloud.outcome, Some(RequestOutcome::Complete))
                 && current.delivery_outcome() == "audio_written_unscored"
@@ -13727,9 +13606,6 @@ fn conversation_with_gate_inner(
                             |state| rig.publish(state),
                         )?;
                         last_publish = monotonic_us();
-                        if unclear_hum_on && let Some(current) = reply.as_ref() {
-                            unclear_hum.asked(current.owner.turn());
-                        }
                     }
                 }
             }
@@ -15136,9 +15012,7 @@ fn conversation_with_gate_inner(
                 )?;
             }
         }
-        // The lamp's own "Sorry?" came back with nothing said (#1417): its
-        // "hm?" instead, as a creature that didn't catch you goes "hm?" and
-        // waits, once the lamp is quiet; never over someone, never late.
+        // Hum for a misheard cut-in once the lamp is quiet.
         if let (Some(sound), Some(owed_us)) = (head_cue.as_ref(), unclear_hum.owed()) {
             let at_us = monotonic_us();
             let decided = match unclear_hum.due(reply.as_ref().map(|c| c.owner.turn()), at_us) {
@@ -15158,11 +15032,7 @@ fn conversation_with_gate_inner(
                     listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
                     reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     last_said_us: last_spoke_us,
-                    // The tap's 30 s is for a sound nobody asked for. This
-                    // answers the person's own words each time they aren't
-                    // made out, and each needs words of theirs first (the
-                    // Seventh on #1421: a second empty "Sorry?" must not go
-                    // blank).
+                    // Each misheard cut-in can get a hum, independent of taps.
                     last_hum_us: None,
                 }),
             };
@@ -16495,7 +16365,7 @@ fn made_run_now(request: u64, skill: &str, trace: &mut SessionState) -> Result<(
 }
 
 /// What the ring is told of the turn in hand, from what plays in it. The
-/// head tap's "hm?" (#711), the same hum after an empty "Sorry?" (#1417)
+/// head tap's "hm?" (#711), the same hum for a misheard cut-in (#828)
 /// and as the person wakes a hand's sleep (#1362), show the listening face,
 /// with the hum, which the ring keeps at rest for the tap's window; a
 /// skill's sound (#1144) and a hand's sleep's breath (#1362, under the
@@ -18139,15 +18009,10 @@ impl AskAgainState {
     }
 }
 
-/// The lamp's own "Sorry?" turn (#926), watched to its end (#1417): one that
-/// came back with nothing said owes the person the lamp's "hm?", since
-/// nothing else would follow it. Only that turn: one that was the room's
-/// talk stays silent, and one the model answered owes nothing.
+/// A hum owed for a misheard cut-in (#828).
 #[derive(Debug, Default)]
 struct UnclearHum {
-    /// The "Sorry?" turn in hand.
-    asked: Option<u64>,
-    /// When its empty end owed a hum.
+    /// When the hum became due.
     owed: Option<u64>,
     /// What last held the owed hum back (`may_hum`'s word).
     held: Option<&'static str>,
@@ -18165,30 +18030,10 @@ enum HumDue {
     Drop(&'static str),
 }
 
-/// A "hm?" later than this after the empty "Sorry?" is about nothing.
+/// After this interval a hum comes too late to acknowledge the cut-in.
 const UNCLEAR_HUM_WITHIN_US: u64 = 2_000_000;
 
 impl UnclearHum {
-    /// The lamp asked "Sorry?" in `turn`.
-    fn asked(&mut self, turn: u64) {
-        *self = Self {
-            asked: Some(turn),
-            ..Self::default()
-        };
-    }
-
-    /// `turn` finished, with nothing said if `said_nothing`. Whether a hum is
-    /// owed now: only for the "Sorry?" turn, and only when it said nothing.
-    /// Any finish ends the watch: one turn is in hand at a time.
-    fn finished(&mut self, turn: u64, said_nothing: bool, at_us: u64) -> bool {
-        let owes = self.asked.take() == Some(turn) && said_nothing;
-        if owes {
-            self.owed = Some(at_us);
-            self.held = None;
-        }
-        owes
-    }
-
     fn owed(&self) -> Option<u64> {
         self.owed
     }
@@ -18228,8 +18073,7 @@ impl UnclearHum {
         self.held
     }
 
-    /// The person's Stop (or the mute, a gap): an owed hum is dropped, and
-    /// so is the watch. When the dropped one had been owed, if one was.
+    /// Stop, a mute or a gap drops the hum. Return when it became due.
     fn cancelled(&mut self) -> Option<u64> {
         let owed = self.owed;
         *self = Self::default();

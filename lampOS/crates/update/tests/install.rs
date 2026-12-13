@@ -9873,11 +9873,6 @@ fn the_product_runs_who_was_heres_reads_with_times_only() {
         unit("lamp-voice.service").contains(&"Environment=LAMP_USE_SKILL=on"),
         "the voice lacks LAMP_USE_SKILL=on"
     );
-    for line in unit("lamp-skills.service") {
-        for closed in ["LAMP_WHO_WAS_HERE_KNOWN=", "LAMP_WHO_WAS_HERE_NAMES="] {
-            assert!(!line.contains(&format!("Environment={closed}")), "{line}");
-        }
-    }
     let why = install::NOT_PRODUCT_SKILLS
         .iter()
         .find(|(name, _)| *name == "who-was-here")

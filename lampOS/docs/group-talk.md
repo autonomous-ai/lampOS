@@ -614,8 +614,7 @@ with no switch, except under `LAMP_SIMPLE_CALL`).**
   is let go, each judged for the name and a face. The journal says `talk
   over the lamp's own line in a busy room, with no name or face turned to
   it, is let go; the line goes on` once a line.
-- **The name's wait, its limits:** `lamp-name --not-while-speaking` is
-  off in the product, and on lamp-4ace on 18 Oct the lamp's own "I've made
+- **The name's wait, its limits:** on lamp-4ace on 18 Oct the lamp's own "I've made
   the light warmer" scored 0.990 as the name. So in the 600 ms wait an echo
   of the lamp's own line with the name in it, over busy talk, stops the
   line, where before it was let go on the first blocks; turning that flag

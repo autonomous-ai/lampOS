@@ -1190,30 +1190,8 @@ pub struct CliConfig {
     /// only at its start, so lamp-tasks starts it again once
     /// ([`Cli::restart_daemon`]), when no task is busy.
     pub restart_daemon: bool,
-    /// A `~/…` target folder is sent as the absolute folder on that
-    /// computer once its home is known, learned from the folder an earlier
-    /// `new` there reports it started in ([`Cli::folder_of`], P4 step 1).
-    /// Harness asks the computer for its home on each `~/…` folder
-    /// (`fs_list_dir`, one more round trip through the relay); an absolute
-    /// one is sent as it is. Off unless set (`serve --absolute-folder`): the
-    /// folder is sent as the target names it, as before.
-    pub absolute_folder: bool,
-    /// `serve --new-folder` (subdarren-P3 part 1, off unless set): the file
-    /// in the tasks folder where the folders this lamp has seen are kept,
-    /// one per computer ([`NewFolder`]). A target whose folder is
-    /// `~/harnesses/<name>`, the one Harness makes for the project name
-    /// `<name>`, has its first hand-over sent as `--new <name>`, so Harness
-    /// makes the folder and trusts it, and Claude Code doesn't stop at "Do you
-    /// trust this folder?" with nobody at the computer (lamp-c0a4, 3 Nov).
-    /// `None`: the folder, as before.
+    /// File recording the machines project folder seen on each computer.
     pub new_folder: Option<PathBuf>,
-    /// With [`Self::new_folder`] set, only a target naming this folder has
-    /// it made; `None`: every `~/harnesses/<name>` folder. `serve
-    /// --targets-from-machines` sets it to the folder its targets name
-    /// ([`crate::runtime::MACHINES_PROJECT`]) when `--new-folder` is off, so
-    /// a target it wrote always gets its folder (#5541) and a hand-written
-    /// one goes as before.
-    pub new_folder_only: Option<String>,
     /// `serve --reply-named` (#6274): the file in the tasks folder where
     /// the sessions the lamp itself started or handed work to are kept, by
     /// id, name and last use only ([`crate::session_index`]), so a named
@@ -1306,9 +1284,7 @@ impl CliConfig {
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
-            absolute_folder: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -1332,11 +1308,7 @@ pub struct Cli {
     executable: ExecutableIdentity,
     /// Each computer's answer for each engine (`serve --engines-ready`).
     ready: Mutex<Kept>,
-    /// Each computer's home folder, by machine id, as its own `new` reply
-    /// showed it (`serve --absolute-folder`). Kept while the part runs; a
-    /// `new` in it that fails forgets it, and `~/…` is sent again.
-    homes: Mutex<BTreeMap<String, String>>,
-    /// The folders seen on each computer (`serve --new-folder`).
+    /// Folders seen on each computer.
     folders: Mutex<NewFolder>,
     /// Whether the installed Harness has `resume` (openharness#3606,
     /// Harness 0.5.98), asked once a start before the first resume
@@ -1497,7 +1469,6 @@ impl Cli {
             poisoned: AtomicBool::new(false),
             executable,
             ready: Mutex::new(BTreeMap::new()),
-            homes: Mutex::new(BTreeMap::new()),
             folders,
             resume: std::sync::OnceLock::new(),
         })
@@ -1511,8 +1482,7 @@ impl Cli {
             || also.is_some_and(|cancel| cancel.load(Ordering::Acquire))
     }
 
-    /// Whether `target`'s folder is seen on its computer (`serve
-    /// --new-folder`).
+    /// Whether the target folder has been seen on its computer.
     fn folder_seen(&self, target: &Target) -> bool {
         self.folders
             .lock()
@@ -1640,21 +1610,15 @@ impl Cli {
             launch.target.machine_id.clone().into(),
         ];
         // A cloud agent is given no folder (openharness#1444).
-        let folder = (!launch.target.engine.cloud()).then(|| self.folder_of(&launch.target));
-        let project_at = folder.as_ref().map(|folder| {
-            args.push(folder.sent.clone().into());
+        let project_at = (!launch.target.engine.cloud()).then(|| {
+            args.push(launch.target.project.clone().into());
             args.len() - 1
         });
-        // `serve --new-folder`: a `~/harnesses/<name>` folder this lamp has
-        // not seen on that computer is asked for as `--new <name>`, so
-        // Harness makes it and trusts it ([`NewFolder`]).
+        // Ask Harness to create and trust only the machines project.
         let new_name = project_at
-            .filter(|_| self.config.new_folder.is_some())
             .filter(|_| {
-                self.config
-                    .new_folder_only
-                    .as_ref()
-                    .is_none_or(|only| *only == launch.target.project)
+                self.config.new_folder.is_some()
+                    && launch.target.project == crate::runtime::MACHINES_PROJECT
             })
             .and_then(|at| Some((at, made_name(&launch.target.project)?)))
             .filter(|_| !self.folder_seen(&launch.target));
@@ -1694,8 +1658,7 @@ impl Cli {
         let mut reply = self.run(&args, until.saturating_duration_since(Instant::now()));
         seen.took(&reply);
         // How long `new` took, and how its folder was sent, never the
-        // folder itself (a home folder names the person): P4's before and
-        // after, on one build.
+        // folder itself (a home folder names the person).
         eprintln!(
             "tasks: {}: new answered in {} ms, the folder sent {}",
             launch.name,
@@ -1703,24 +1666,23 @@ impl Cli {
             if new_name.is_some() {
                 "as a new project (--new), so Harness makes it"
             } else {
-                folder
-                    .as_ref()
-                    .map_or("none (a cloud agent)", |folder| folder.kind)
+                match project_at {
+                    None => "none (a cloud agent)",
+                    Some(_) if launch.target.project.starts_with("~/") => {
+                        "home-relative (~/), so Harness asks the computer for its home"
+                    }
+                    Some(_) if launch.target.project.starts_with('/') => {
+                        "absolute, as the target names it"
+                    }
+                    Some(_) => "as a project name",
+                }
             },
         );
-        // A `--new <name>` (`serve --new-folder`) names no folder to send
-        // absolute, so its failure forgets no home; an ok one still shows
-        // the computer's home, its cwd being `<home>/harnesses/<name>`.
-        if let Some(folder) = &folder {
-            let learned = folder.learned && new_name.is_none();
-            self.learn_home(&launch.target, learned, &reply);
-        }
         let left = until.saturating_duration_since(Instant::now());
         // `--new <name>` made the folder, or Harness says it is there
         // already: either way it is on that computer from now on, and later
         // hand-overs name it. A folder already there is asked once more as
-        // the folder itself, as it was before `--new-folder`, in what is
-        // left of the bound. Any other answer marks nothing, so the next
+        // the configured folder within the time left. Any other answer marks nothing, so the next
         // hand-over asks `--new` again.
         if let (Some((at, name)), Ok(answered)) = (new_name, &reply) {
             if answered.success {
@@ -1732,18 +1694,9 @@ impl Cli {
                         "tasks: {}: the folder for '{name}' is on that computer already, so it starts there",
                         launch.name
                     );
-                    // The folder as `folder_of` chose it: absolute once the
-                    // computer's home is known (`serve --absolute-folder`).
-                    let plain = folder.as_ref().map_or_else(
-                        || launch.target.project.clone(),
-                        |folder| folder.sent.clone(),
-                    );
-                    args.splice(at..at + 2, [plain.into()]);
+                    args.splice(at..at + 2, [launch.target.project.clone().into()]);
                     reply = self.run(&args, left);
                     seen.took(&reply);
-                    if let Some(folder) = &folder {
-                        self.learn_home(&launch.target, folder.learned, &reply);
-                    }
                 }
             }
         } else if let (Some(at), Ok(refused)) = (project_at, &reply)
@@ -1791,11 +1744,7 @@ impl Cli {
                 // project being there (Thirteen's P3 on #6504).
                 let mut again = args.clone();
                 if let Some(at) = again.iter().position(|arg| arg == "--new") {
-                    let plain = folder.as_ref().map_or_else(
-                        || launch.target.project.clone(),
-                        |folder| folder.sent.clone(),
-                    );
-                    again.splice(at..at + 2, [plain.into()]);
+                    again.splice(at..at + 2, [launch.target.project.clone().into()]);
                 }
                 self.openclaw_first_prompt(launch, &again, outcome, until, seen)
             }
@@ -3502,74 +3451,6 @@ impl Cli {
         }
     }
 
-    /// The folder `new` is sent for `target` (`serve --absolute-folder`,
-    /// P4 step 1). Harness's CLI resolves a `~/…` folder for another
-    /// machine by asking that machine for its home (`fs_list_dir`) before
-    /// `agent_create`, one more round trip through the relay; an absolute
-    /// folder is sent as it is (Harness 0.5.28, `harness new`). So once a
-    /// computer's home is known ([`Cli::learn_home`]), its `~/…` target is
-    /// sent as that home's folder. Otherwise, and with the switch off, the
-    /// target's own words, as before.
-    fn folder_of(&self, target: &Target) -> SentFolder {
-        let project = &target.project;
-        let Some(rest) = project.strip_prefix("~/") else {
-            return SentFolder {
-                sent: project.clone(),
-                kind: if project.starts_with('/') {
-                    "absolute, as the target names it"
-                } else {
-                    "as a project name"
-                },
-                learned: false,
-            };
-        };
-        let home_relative = SentFolder {
-            sent: project.clone(),
-            kind: "home-relative (~/), so Harness asks the computer for its home",
-            learned: false,
-        };
-        if !self.config.absolute_folder {
-            return home_relative;
-        }
-        let homes = self.homes.lock().unwrap_or_else(|e| e.into_inner());
-        match homes.get(&target.machine_id) {
-            Some(home) if home.len() + 1 + rest.len() <= MOST_FOLDER_BYTES => SentFolder {
-                sent: format!("{home}/{rest}"),
-                kind: "absolute, from the computer's home learned earlier",
-                learned: true,
-            },
-            _ => home_relative,
-        }
-    }
-
-    /// Learns `target`'s computer's home from a `new` that started in its
-    /// `~/…` folder: the folder the reply says the agent works in
-    /// (`agent.project.cwd`), less the target's words after `~/`. Only
-    /// with `serve --absolute-folder`, only from a reply that is `ok` for
-    /// that machine, and only a plain absolute home. A failed `new` sent
-    /// in a learned home (`learned`) forgets it, so the next one goes as
-    /// `~/…` again: a home that moved costs one hand-over, never every one.
-    fn learn_home(&self, target: &Target, learned: bool, reply: &Result<Reply, RunError>) {
-        if !self.config.absolute_folder {
-            return;
-        }
-        let Some(rest) = target.project.strip_prefix("~/") else {
-            return;
-        };
-        let mut homes = self.homes.lock().unwrap_or_else(|e| e.into_inner());
-        let succeeded = matches!(reply, Ok(reply) if reply.success);
-        if !succeeded {
-            if learned {
-                homes.remove(&target.machine_id);
-            }
-            return;
-        }
-        let Ok(reply) = reply else { return };
-        if let Some(home) = home_of(&reply.stdout, &target.machine_id, rest) {
-            homes.insert(target.machine_id.clone(), home);
-        }
-    }
-
     /// Whether `target`'s computer says its engine can't take this work
     /// (`serve --engines-ready`), within [`ENGINES_PROBE_TIMEOUT`]. No
     /// answer, an unknown one or an older Harness without the command is no
@@ -4964,55 +4845,8 @@ fn machines(bytes: &[u8], target: &str) -> Result<(), &'static str> {
     }
 }
 
-/// The folder `new` is sent ([`Cli::folder_of`]): the words, how they
-/// were chosen for the dispatch's timing line, and whether they come from
-/// a learned home.
-struct SentFolder {
-    sent: String,
-    kind: &'static str,
-    learned: bool,
-}
-
 /// The longest folder a target names ([`Target::validate`]).
 const MOST_FOLDER_BYTES: usize = 512;
-
-/// The computer's home from a successful `new --json` reply for `machine`
-/// whose agent works in the `~/REST` folder: `agent.project.cwd` with
-/// `/REST` taken off its end. Only a plain absolute home: `/` first, no
-/// empty, `.` or `..` part, no control character, no `~`, and the whole
-/// within [`MOST_FOLDER_BYTES`]. Anything else, or no such field, is none.
-fn home_of(bytes: &[u8], machine: &str, rest: &str) -> Option<String> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Started {
-        ok: bool,
-        machine_id: Option<String>,
-        agent: Option<Agent>,
-    }
-    #[derive(Deserialize)]
-    struct Agent {
-        project: Option<Project>,
-    }
-    #[derive(Deserialize)]
-    struct Project {
-        cwd: Option<String>,
-    }
-    let reply: Started = serde_json::from_slice(bytes).ok()?;
-    if !reply.ok || reply.machine_id.as_deref() != Some(machine) || rest.is_empty() {
-        return None;
-    }
-    let cwd = reply.agent?.project?.cwd?;
-    let home = cwd.strip_suffix(rest)?.strip_suffix('/')?;
-    let plain = home.len() > 1
-        && cwd.len() <= MOST_FOLDER_BYTES
-        && home.strip_prefix('/').is_some_and(|parts| {
-            parts
-                .split('/')
-                .all(|part| !matches!(part, "" | "." | ".."))
-        })
-        && !home.chars().any(|c| c.is_control() || c == '~');
-    plain.then(|| home.to_owned())
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -5563,7 +5397,7 @@ fn said_of_stderr(stderr: &[u8], prompt: &str, machines: &BTreeSet<String>) -> O
 }
 
 /// The project name whose folder Harness makes as `~/harnesses/<name>`,
-/// when `project` is that folder (`serve --new-folder`). Only a name Harness
+/// when `project` is that folder. Only a name Harness
 /// keeps as it is (openharness `projectName`: letters, digits, `.`, `_` and
 /// `-`, no `.` or `-` at either end, at most 64), so `--new <name>` makes
 /// exactly this folder; any other folder is never asked for so.
@@ -5601,8 +5435,7 @@ const MOST_FOLDERS_SEEN: usize = 256;
 /// The kept file is at most this long; a longer one is read as empty.
 const FOLDERS_FILE_BYTES: u64 = 128 * 1024;
 
-/// The `~/harnesses/<name>` folders this lamp has seen on each computer
-/// (`serve --new-folder`): made by Harness on a `--new`, or found there
+/// The machines project folder made by Harness or found on each computer
 /// already. Kept in a file of the tasks folder, so a restart doesn't ask
 /// `--new` again. Only a shortcut: a folder missing from it costs one
 /// `--new` that Harness refuses as there already, and the hand-over then

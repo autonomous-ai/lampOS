@@ -310,9 +310,6 @@ pub struct Settings {
     pub names_checked: bool,
     /// Save only the face seen speaking this exact request.
     pub remember_speaker: bool,
-    /// The person at the lamp may say yes or no to being named in Who was
-    /// here (`LAMP_WHO_WAS_HERE_NAMES=on`, [`crate::known_faces::TELL`]).
-    pub who_visits: bool,
     /// A face added from a photo is asked about, and its person's yes or
     /// no told to the eyes (`LAMP_PHOTO_FACES=on`, [`crate::photo_faces`]).
     pub photo_faces: bool,
@@ -396,11 +393,6 @@ pub fn arguments_from_environment() -> Vec<String> {
         ) {
             flags.push(crate::remember_speaker::FLAG.to_owned());
         }
-        flags.extend(crate::known_faces::visits_arguments(
-            std::env::var(crate::known_faces::VISITS_ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ));
         if crate::photo_faces::on() {
             flags.push(crate::photo_faces::FLAG.to_owned());
         }
@@ -611,12 +603,6 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             && flag == crate::remember_speaker::FLAG
         {
             settings.remember_speaker = true;
-            flags = rest;
-        }
-        if let [flag, rest @ ..] = flags
-            && flag == crate::known_faces::VISITS_FLAG
-        {
-            settings.who_visits = true;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
@@ -1320,7 +1306,7 @@ pub enum Route {
     /// (`--skills-dir`): a made skill run now asks it there
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
-    /// Remember or forget a face, or say yes or no to being named, through
+    /// Remember or forget a face through
     /// the eyes on this socket, as switched; with the onboarding file, if
     /// any, which a face saved tells (#3740).
     Faces(PathBuf, crate::known_faces::FaceSwitches, Option<PathBuf>),
@@ -1403,15 +1389,12 @@ pub const LIGHT_OR_VOLUME_BARE: [&str; 10] = [
     "light_cooler",
 ];
 
-/// The face functions' switches. The yes and no to being named need the
-/// memory too: only with it is a line's scope a known person's (the face
-/// cache), so without it every yes would be refused while still asked for.
+/// The face functions' switches.
 fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
     crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
         record: crate::known_faces::record_told_on(),
-        visits: settings.who_visits && settings.memory.is_some(),
         at_setup: false,
         // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
         // #5485): only with names checked.
@@ -3030,9 +3013,6 @@ fn run_call_with_scope(
         Route::Faces(socket, ..) if crate::photo_faces::is_tool(&call.name) => {
             ("the eyes", crate::photo_faces::run(socket, call))
         }
-        // A yes to being named is taken only from the line's own admitted
-        // scope, the named person's (#1997): none, revoked or narrowed to
-        // the room is nobody's.
         Route::Faces(_, _, onboarding) if call.name == crate::onboarding::learn_later::DECLINED => {
             (
                 "the walk",
@@ -3943,168 +3923,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #1997 (Third's guard): a yes to being named reaches the eyes only
-    /// from the named person's own admitted scope; the room's, another
-    /// person's, one narrowed to the room (#2008) or none is refused with
-    /// nothing sent. A no is sent from any scope. Neither is run unheard, nor
-    /// with the switch off.
     #[test]
-    fn a_yes_to_being_named_is_taken_only_from_the_named_persons_own_scope() {
-        use crate::known_faces::{DONT_TELL, FaceSwitches, NOT_SURE_WHOSE_YES, TELL};
-        use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-        let dir = std::env::temp_dir().join(format!("tools-visits-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-        let heard = sent.clone();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let answer = if line.contains("visits_yes") {
-                    "{\"visits\":\"yes\"}\n"
-                } else {
-                    "{\"visits\":\"no\"}\n"
-                };
-                heard.lock().unwrap().push(line.trim().to_owned());
-                stream.write_all(answer.as_bytes()).unwrap();
-            }
-        });
-        let on = FaceSwitches {
-            checked: false,
-            visits: true,
-            remember_speaker: false,
-            at_setup: false,
-            record: false,
-            rename_yes: false,
-            name_learn_fix: false,
-            face_no_ask: false,
-            face_save_known_only: false,
-            face_question: false,
-        };
-        let route = Route::Faces(socket.clone(), on, None);
+    fn retired_visit_tools_are_unavailable_and_not_offered() {
+        use crate::known_faces::{DONT_TELL, FaceSwitches, TELL};
+        let route = Route::Faces(PathBuf::from("/no/eyes"), FaceSwitches::default(), None);
+        let tools = crate::known_faces::tools_checked(true);
         let call = |name: &str| ToolCall {
             id: String::new(),
             name: name.into(),
             args: json!({"name": "Sam"}),
         };
-        let scoped = |route: &Route, name: &str, scope: ScopeSnapshot, narrowed: bool| -> Value {
-            let owner = RequestScope::new(
-                RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
-                    session: 1,
-                    request: 1,
-                },
-                scope,
-            );
-            let lease = owner.lease();
-            if narrowed {
-                lease.narrow_to_room();
-            }
-            run_call_scoped(route, &call(name), 1, true, &lease).1.0
-        };
-        let taken = std::mem::take::<Vec<String>>;
-        // Sam's own scope: the yes reaches the eyes.
-        let told = scoped(&route, TELL, ScopeSnapshot::of("Sam"), false);
-        assert_eq!(told["ok"], true, "{told}");
-        assert_eq!(
-            taken(&mut sent.lock().unwrap()),
-            [r#"{"visits_yes":"Sam"}"#]
-        );
-        // Anyone else's, or nobody's: refused, nothing sent.
-        for (scope, narrowed) in [
-            (ScopeSnapshot::room(), false),
-            (ScopeSnapshot::of("Alex"), false),
-            (ScopeSnapshot::of("Sam"), true),
-        ] {
-            let told = scoped(&route, TELL, scope.clone(), narrowed);
-            assert_eq!(told["error"], NOT_SURE_WHOSE_YES, "{scope:?} {narrowed}");
-        }
-        assert_eq!(
-            run_call(&route, &call(TELL), 1, true).1.0["error"],
-            NOT_SURE_WHOSE_YES
-        );
-        assert!(sent.lock().unwrap().is_empty());
-        // A no from the room's scope is sent.
-        let told = scoped(&route, DONT_TELL, ScopeSnapshot::room(), false);
-        assert_eq!(told["ok"], true, "{told}");
-        assert_eq!(taken(&mut sent.lock().unwrap()), [r#"{"visits_no":"Sam"}"#]);
-        // Unheard (a text, a line the lamp wrote), or with the switch off:
-        // neither reaches the eyes.
         for name in [TELL, DONT_TELL] {
             let unheard = run_call(&route, &call(name), 1, false).1.0;
             assert_eq!(unheard["error"], FACES_IN_PERSON, "{name}");
-            let off = Route::Faces(socket.clone(), FaceSwitches::default(), None);
-            assert_eq!(
-                scoped(&off, name, ScopeSnapshot::of("Sam"), false),
-                unavailable()
-            );
+            assert_eq!(run_call(&route, &call(name), 1, true).1.0, unavailable());
+            assert!(tools.iter().all(|tool| tool.name != name));
         }
-        assert!(sent.lock().unwrap().is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// #1997: the switch is the worker's `--who-visits`, after the names',
-    /// and only then, with the memory (whose face cache gives a line its
-    /// person), are the yes and the no offered and routed.
-    #[test]
-    fn the_yes_and_no_to_being_named_are_offered_only_with_the_switch() {
-        let flags = |rest: &[&str]| {
-            let mut flags = vec![
-                crate::remember::FLAG,
-                "/run/lampos-memory/memory.sock",
-                crate::known_faces::FLAG,
-                "/run/lampos-eyes/who.sock",
-            ];
-            flags.extend(rest);
-            flags.into_iter().map(String::from).collect::<Vec<_>>()
-        };
-        let names = |settings: &Settings| {
-            declared(settings)
-                .into_iter()
-                .map(|tool| tool.name)
-                .collect::<Vec<_>>()
-        };
-        let visits = [crate::known_faces::TELL, crate::known_faces::DONT_TELL];
-        let on = flags(&[
-            crate::known_faces::NAMES_FLAG,
-            crate::known_faces::VISITS_FLAG,
-        ]);
-        let (settings, rest) = take(&on).unwrap();
-        assert!(settings.who_visits && settings.names_checked && rest.is_empty());
-        for name in visits {
-            assert!(names(&settings).iter().any(|told| told == name), "{name}");
-            assert!(matches!(
-                route(&settings, name),
-                Route::Faces(_, switches, _) if switches.visits && switches.checked
-            ));
-        }
-        // Without the memory, no line is a known person's: neither is offered,
-        // and a call reaches the eyes as switched off.
-        let forgetful = Settings {
-            memory: None,
-            ..settings.clone()
-        };
-        for name in visits {
-            assert!(names(&forgetful).iter().all(|told| told != name), "{name}");
-            assert!(matches!(
-                route(&forgetful, name),
-                Route::Faces(_, switches, _) if !switches.visits
-            ));
-        }
-        let (settings, _) = take(&flags(&[])).unwrap();
-        assert!(!settings.who_visits);
-        for name in visits {
-            assert!(names(&settings).iter().all(|told| told != name), "{name}");
-        }
-        assert_eq!(
-            crate::known_faces::visits_arguments(Some("on")),
-            [crate::known_faces::VISITS_FLAG]
-        );
-        assert!(crate::known_faces::visits_arguments(Some("yes")).is_empty());
-        assert!(crate::known_faces::visits_arguments(None).is_empty());
     }
 
     /// #799: a function the link would refuse is left out and named; the
@@ -4219,7 +4053,6 @@ mod tests {
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
-            who_visits: false,
             photo_faces: false,
             mark: Some("/var/lib/lampos-voice/session".into()),
             onboarding: Some("/var/lib/lampos-voice/onboarding.json".into()),
@@ -4561,7 +4394,6 @@ mod tests {
                 who: Some("/run/lampos-eyes/who.sock".into()),
                 names_checked: false,
                 remember_speaker: false,
-                who_visits: false,
                 photo_faces: false,
                 mark: None,
                 onboarding: None,

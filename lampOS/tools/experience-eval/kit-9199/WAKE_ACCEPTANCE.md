@@ -54,7 +54,7 @@ A new microphone recording would be needed; this suite does not start one.
 ## Input and detector contract
 
 - Hearing bar 0.90; grid step 10 ms; supplementary-grid wake gate 0.03;
-  `LAMP_NAME_INPUT_GAIN=off`; `--quiet-below` omitted; no rescue or stop model.
+  `LAMP_NAME_INPUT_GAIN=off`; no stop model.
 - Pinned detector source `94dd487e85df5a97aaa0abff00391dfa1506a7b8`, built fresh
   locally with Rust 1.96.0, release mode and locked dependencies. The CLI checks
   the binary hash and copies the runner into the output directory.

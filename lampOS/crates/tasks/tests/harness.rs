@@ -118,9 +118,7 @@ impl Rig {
             reply_named: false,
             resume_closed: false,
             restart_daemon: false,
-            absolute_folder: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -3478,153 +3476,6 @@ fn only_the_name_taken_refusal_is_asked_again_and_only_once() {
     assert_eq!(new_projects(&rig).len(), 1);
 }
 
-/// A launch to the `~/harnesses/lamp-tasks` folder, as
-/// `--targets-from-machines` writes it.
-fn home_launch() -> Launch {
-    let mut request = launch();
-    request.target.project = "~/harnesses/lamp-tasks".into();
-    request
-}
-
-/// Harness's `new --json` reply, with the folder the agent works in.
-fn created_in(cwd: &str) -> Value {
-    let mut reply = created();
-    reply["agent"]["project"] = json!({"cwd": cwd});
-    step(reply)
-}
-
-/// `serve --absolute-folder` (P4 step 1): Harness asks the computer for its
-/// home on each `~/…` folder, one more round trip through the relay. Once
-/// a `new` there showed the folder it started in, the next hand-over to
-/// that computer sends the absolute folder; the first still goes as `~/…`.
-/// Off, every one goes as the target names it, as before.
-#[test]
-fn a_home_folder_is_sent_absolute_once_the_computer_showed_its_home() {
-    for (switch, second) in [
-        (true, "/Users/lee/harnesses/lamp-tasks"),
-        (false, "~/harnesses/lamp-tasks"),
-    ] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = switch;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [created_in("/Users/lee/harnesses/lamp-tasks")]}
-        }));
-        let cli = rig.cli();
-        let started = LaunchOutcome::Created {
-            agent_id: AGENT.into(),
-        };
-        assert_eq!(cli.launch(&home_launch()), started, "{switch}");
-        assert_eq!(cli.launch(&home_launch()), started, "{switch}");
-        assert_eq!(
-            new_projects(&rig),
-            ["~/harnesses/lamp-tasks", second],
-            "{switch}"
-        );
-        // The home learned serves any `~/…` folder on that computer.
-        let mut other = home_launch();
-        other.target.project = "~/code/site".into();
-        assert_eq!(cli.launch(&other), started, "{switch}");
-        let third = if switch {
-            "/Users/lee/code/site"
-        } else {
-            "~/code/site"
-        };
-        assert_eq!(new_projects(&rig)[2], third, "{switch}");
-    }
-}
-
-/// A `new` sent in a learned home that fails forgets the home: the next
-/// hand-over goes as `~/…` again, so a home that moved costs one, never
-/// every one. Nothing is asked twice.
-#[test]
-fn a_failed_new_in_a_learned_home_forgets_it() {
-    let mut rig = Rig::new();
-    rig.config.absolute_folder = true;
-    rig.config.folder_missing = true;
-    rig.plan(json!({
-        "machines": {"default": true},
-        "new": {"each": [
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            {"stdout":"{\"ok\":false,\"error\":\"CWD_NOT_FOUND\"}\n", "exit": 1},
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-        ]}
-    }));
-    let cli = rig.cli();
-    let started = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    assert_eq!(cli.launch(&home_launch()), started);
-    assert_eq!(cli.launch(&home_launch()), not_sent("folder_missing"));
-    assert_eq!(cli.launch(&home_launch()), started);
-    assert_eq!(
-        new_projects(&rig),
-        [
-            "~/harnesses/lamp-tasks",
-            "/Users/lee/harnesses/lamp-tasks",
-            "~/harnesses/lamp-tasks"
-        ]
-    );
-}
-
-/// Only a plain absolute home, from an `ok` reply for that computer whose
-/// folder ends in the target's own words, is learned; anything else leaves
-/// the next hand-over as `~/…`. A target that is already absolute, or a
-/// project name, is sent as it is.
-#[test]
-fn only_a_plain_home_from_that_computer_is_learned() {
-    let other_machine = {
-        let mut reply = created();
-        reply["machineId"] = json!("fedcba9876543210fedcba9876543210");
-        reply["agent"]["project"] = json!({"cwd": "/Users/lee/harnesses/lamp-tasks"});
-        step(reply)
-    };
-    let no_project = step(created());
-    for first in [
-        created_in("/Users/lee/elsewhere/lamp-tasks"),
-        created_in("/harnesses/lamp-tasks"),
-        created_in("/Users/../lee/harnesses/lamp-tasks"),
-        created_in("/Users//lee/harnesses/lamp-tasks"),
-        created_in("Users/lee/harnesses/lamp-tasks"),
-        created_in("~/harnesses/lamp-tasks"),
-        created_in("/Users/le\u{7}e/harnesses/lamp-tasks"),
-        created_in(&format!("/{}/harnesses/lamp-tasks", "a".repeat(500))),
-        other_machine,
-        no_project,
-    ] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = true;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [first.clone(), step(created())]}
-        }));
-        let cli = rig.cli();
-        let _ = cli.launch(&home_launch());
-        assert_eq!(
-            cli.launch(&home_launch()),
-            LaunchOutcome::Created {
-                agent_id: AGENT.into()
-            },
-            "{first}"
-        );
-        assert_eq!(new_projects(&rig)[1], "~/harnesses/lamp-tasks", "{first}");
-    }
-    for project in ["/srv/work/lamp-tasks", "fixture-project"] {
-        let mut rig = Rig::new();
-        rig.config.absolute_folder = true;
-        rig.plan(json!({
-            "machines": {"default": true},
-            "new": {"each": [created_in("/Users/lee/harnesses/lamp-tasks")]}
-        }));
-        let mut request = launch();
-        request.target.project = project.into();
-        let cli = rig.cli();
-        cli.launch(&request);
-        cli.launch(&request);
-        assert_eq!(new_projects(&rig), [project, project]);
-    }
-}
-
 /// The journal lines one launch says, with the rig's journal kept.
 fn journal_of(rig: &mut Rig, request: &Launch) -> (LaunchOutcome, Vec<String>) {
     let journal = Arc::new(Mutex::new(Vec::new()));
@@ -5335,10 +5186,10 @@ fn close_now_passes_now_with_the_same_guards_as_close() {
     assert!(rig.calls().is_empty());
 }
 
-/// `serve --new-folder` (subdarren-P3 part 1), with its file in the rig.
-fn new_folder_rig() -> Rig {
+/// Use the machines project with its file in the rig.
+fn machines_project_rig() -> Rig {
     let mut rig = Rig::new();
-    rig.config.new_folder = Some(rig.root.path().join("folders-seen.json"));
+    HarnessSwitches::default().apply(&mut rig.config, rig.root.path(), true);
     rig
 }
 
@@ -5374,12 +5225,12 @@ fn new_args(rig: &Rig) -> Vec<Value> {
         .collect()
 }
 
-/// The first hand-over to a `~/harnesses/<name>` folder asks Harness to make
-/// it (`--new <name>`), so it is made and trusted, and nothing else in the
+/// The first hand-over to the machines project asks Harness to make
+/// it (`--new lamp-tasks`), so it is made and trusted, and nothing else in the
 /// call changes; every later one names the folder, as before.
 #[test]
-fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
+    let rig = machines_project_rig();
     rig.plan(
         json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}]}}),
     );
@@ -5453,14 +5304,14 @@ fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
 /// and later ones name it at once. With or without the folder in
 /// Harness's words.
 #[test]
-fn with_new_folder_a_folder_already_there_still_works() {
+fn with_machine_targets_a_folder_already_there_still_works() {
     for folder in [
         Some("~/harnesses/lamp-tasks"),
         Some("/Users/lee/harnesses/lamp-tasks"),
         None,
     ] {
         let refusal = project_exists("lamp-tasks", folder);
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({
             "machines": {"default": true},
             "new": {"each": [refusal, {"default":true}, {"default":true}]}
@@ -5491,8 +5342,8 @@ fn with_new_folder_a_folder_already_there_still_works() {
 /// The folders seen are kept in the tasks folder: a restarted part names a
 /// folder it saw before, and asks `--new` only for one on another computer.
 #[test]
-fn with_new_folder_the_folders_seen_survive_a_restart() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_folders_seen_survive_a_restart() {
+    let rig = machines_project_rig();
     rig.plan(json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}, {"default":true}]}}));
     assert!(matches!(
         rig.cli().launch(&in_made_folder()),
@@ -5520,7 +5371,7 @@ fn with_new_folder_the_folders_seen_survive_a_restart() {
 /// A `new` that failed otherwise, or never answered, marks nothing: the next
 /// hand-over asks `--new` again, and nothing is asked twice in one.
 #[test]
-fn with_new_folder_another_failure_marks_nothing() {
+fn with_machine_targets_another_failure_marks_nothing() {
     let exists = project_exists("lamp-tasks", None);
     for failure in [
         json!({"exit":1,"stdout":"{\"ok\":false,\"error\":\"SPAWN_FAILED\"}\n"}),
@@ -5528,7 +5379,7 @@ fn with_new_folder_another_failure_marks_nothing() {
         json!({"exit":5,"stdout":exists["stdout"]}),
         json!({"exit":1,"stdout":"{\"error\":\"PROJECT_EXISTS\"}\n"}),
     ] {
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({"machines":{"default":true},"new":{"each":[failure, {"default":true}]}}));
         let cli = rig.cli();
         assert_eq!(
@@ -5583,7 +5434,7 @@ fn from_the_machines() -> Launch {
 
 /// #5541: a target written by `--targets-from-machines` names
 /// `~/harnesses/lamp-tasks`, which nothing else makes. With that switch on,
-/// and `--new-folder` off as in the product, the first hand-over asks
+/// the first hand-over asks
 /// Harness to make the folder (`--new lamp-tasks`) and starts; later ones
 /// name it.
 #[test]
@@ -5612,12 +5463,9 @@ fn a_target_from_the_machines_has_its_folder_made_on_the_first_hand_over() {
     assert!(root.join(NEW_FOLDER_FILE).exists());
 }
 
-/// Hand-written targets keep today's behaviour unless `--new-folder` is
-/// set: with `--targets-from-machines` on, another `~/harnesses/<name>`
-/// folder is sent as it is; and with neither switch, the machines' folder
-/// is sent as it is too, so a refusal is the same as before.
+/// Other folders are sent unchanged.
 #[test]
-fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
+fn only_the_machines_folder_is_made() {
     let mut rig = Rig::new();
     let root = rig.root.path().to_owned();
     HarnessSwitches::default().apply(&mut rig.config, &root, true);
@@ -5639,116 +5487,13 @@ fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
     );
     assert_eq!(new_args(&rig)[0][4], "~/harnesses/lamp-tasks");
     assert!(!root.join(NEW_FOLDER_FILE).exists());
-
-    // `--new-folder` set: every made folder, as #5121 has it.
-    let mut rig = Rig::new();
-    let root = rig.root.path().to_owned();
-    let switches = HarnessSwitches {
-        new_folder: true,
-        ..Default::default()
-    };
-    switches.apply(&mut rig.config, &root, true);
-    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-    assert!(matches!(
-        rig.cli().launch(&by_hand),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(new_args(&rig)[0][4], "--new");
-    assert_eq!(new_args(&rig)[0][5], "my-project");
-}
-
-/// Only `~/harnesses/<name>` with a name Harness keeps as it is is asked
-/// for with `--new`; any other folder or a bare name goes as before, and
-/// without the switch nothing changes.
-#[test]
-fn new_folder_is_only_for_a_folder_harness_would_make_and_only_when_set() {
-    for project in [
-        "~/code/lamp-tasks",
-        "/Users/lee/harnesses/lamp-tasks",
-        "~/harnesses/Lamp Tasks",
-        "~/harnesses/a/b",
-        "~/harnesses/-x",
-        "~/harnesses/.x",
-        "~/harnesses/..",
-        "~/harnesses/",
-        "~/harnesses/café",
-        "lamp-tasks",
-    ] {
-        let rig = new_folder_rig();
-        let mut request = in_made_folder();
-        request.target.project = project.into();
-        rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-        assert!(
-            matches!(rig.cli().launch(&request), LaunchOutcome::Created { .. }),
-            "{project}"
-        );
-        assert_eq!(new_args(&rig)[0][4], project, "{project}");
-        assert!(!rig.root.path().join("folders-seen.json").exists());
-    }
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
-    assert!(matches!(
-        rig.cli().launch(&in_made_folder()),
-        LaunchOutcome::Created { .. }
-    ));
-    assert_eq!(new_args(&rig)[0][4], "~/harnesses/lamp-tasks");
-}
-
-/// `serve --new-folder` and `serve --absolute-folder` together: the first
-/// hand-over to a `~/harnesses/<name>` folder goes as `--new <name>`, which
-/// names no folder to make absolute, and its reply still shows the
-/// computer's home (`<home>/harnesses/<name>`). Later hand-overs to a `~/…`
-/// folder on that computer go absolute, the plain-folder ask after
-/// `PROJECT_EXISTS` included.
-#[test]
-fn new_folder_and_absolute_folder_work_side_by_side() {
-    let mut rig = new_folder_rig();
-    rig.config.absolute_folder = true;
-    rig.plan(json!({
-        "machines": {"default": true},
-        "new": {"each": [
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            created_in("/Users/lee/harnesses/lamp-tasks"),
-            created_in("/Users/lee/code/site"),
-            project_exists("other", None),
-            created_in("/Users/lee/harnesses/other"),
-        ]}
-    }));
-    let cli = rig.cli();
-    let started = LaunchOutcome::Created {
-        agent_id: AGENT.into(),
-    };
-    let mut site = home_launch();
-    site.target.project = "~/code/site".into();
-    let mut other = home_launch();
-    other.target.project = "~/harnesses/other".into();
-    for request in [&home_launch(), &home_launch(), &site, &other] {
-        assert_eq!(cli.launch(request), started, "{}", request.target.project);
-    }
-    let folders: Vec<_> = new_args(&rig)
-        .iter()
-        .map(|args| match args[4].as_str().unwrap() {
-            "--new" => format!("--new {}", args[5].as_str().unwrap()),
-            folder => folder.to_owned(),
-        })
-        .collect();
-    assert_eq!(
-        folders,
-        [
-            "--new lamp-tasks",
-            "/Users/lee/harnesses/lamp-tasks",
-            "/Users/lee/code/site",
-            "--new other",
-            "/Users/lee/harnesses/other",
-        ]
-    );
 }
 
 /// A kept file that can't be read is none seen: one `--new`, refused as
 /// there already, and the hand-over still starts in the folder.
 #[test]
-fn with_new_folder_an_unreadable_file_costs_one_ask() {
-    let rig = new_folder_rig();
+fn with_machine_targets_an_unreadable_file_costs_one_ask() {
+    let rig = machines_project_rig();
     fs::write(rig.root.path().join("folders-seen.json"), b"not json").unwrap();
     rig.plan(json!({
         "machines": {"default": true},

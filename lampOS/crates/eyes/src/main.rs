@@ -1105,7 +1105,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             lamp_eyes::who::Familiar::Close => lamp_msgs::FamiliarLevel::Close,
         })
     }
-    /// A yes or no to being named in Who was here (#1997), saved, and what
+    /// A yes or no to being named (#1997), saved, and what
     /// the voice is answered; the journal says which, never the name.
     fn visits_reply(people: &mut People, name: &str, yes: bool) -> serde_json::Value {
         let said = if yes { "yes" } else { "no" };
@@ -1682,7 +1682,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             } else {
                 People::open(people_path.clone())?
             };
-            // Who was here's names (#1997): those who said yes, as they are now.
+            // Visitor naming permission (#1997): those who said yes, as they are now.
             if let Some(known) = &arguments.known_file {
                 lamp_eyes::who::keep_tellable(
                     &lamp_eyes::who::tellable_of(known),
@@ -2794,7 +2794,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
-                    // Who was here's names (#1997): a yes only from the known
+                    // Visitor naming permission (#1997): a yes only from the known
                     // face at the lamp now, so nothing elsewhere can say yes for
                     // someone; a no at any time, since it only narrows.
                     Some(Ask::VisitsYes(_) | Ask::VisitsNo(_))

@@ -2304,7 +2304,6 @@ fn the_muted_wait_tells_the_asleep_face_of_the_guards_mute_only_while_it_holds()
             None::<TapFace<fn() -> Option<Asleep>>>,
             None::<SleepFace<fn() -> Option<Asleep>>>,
             None,
-            None,
             Some(guard.clone()),
             None,
             |on_state, gate| {
@@ -2434,7 +2433,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         None,
         None,
         None,
-        None,
         |on_state, gate| {
             let boot = crate::process::new_boot().unwrap();
             on_state(PrivacyState::Allowed, boot, 1)?;
@@ -2494,7 +2492,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         Some(face),
-        None,
         None,
         None,
         None,

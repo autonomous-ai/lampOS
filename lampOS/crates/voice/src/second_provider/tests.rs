@@ -11517,7 +11517,7 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
 /// model and the call are on their way. The held line is never declared a
 /// yes to being named (or any other grant), and one called anyway runs for
 /// no one: the lease is A's held one, whoever is seen by the time it runs.
-/// A no (`dont_tell_others_i_was_here`) is still declared and still runs.
+/// A refusal passes the held-line guard. This fixture supplies legacy tool names.
 #[tokio::test]
 async fn a_held_lines_yes_runs_for_no_one_though_the_face_is_back_before_the_call() {
     use crate::memory_scope::{FaceCache, GAP, ScopeLease};
@@ -11829,7 +11829,6 @@ fn every_function_that_grants_or_keeps_for_someone_is_withheld_from_a_held_line(
         .chain(crate::known_faces::tools_for(
             crate::known_faces::FaceSwitches {
                 checked: true,
-                visits: true,
                 remember_speaker: false,
                 at_setup: false,
                 record: false,
@@ -11842,6 +11841,11 @@ fn every_function_that_grants_or_keeps_for_someone_is_withheld_from_a_held_line(
         ))
         .chain(crate::photo_faces::tools())
         .map(|tool| tool.name)
+        // Legacy visit tools are never offered but still pass through the same refusal checks.
+        .chain([
+            crate::known_faces::TELL.to_owned(),
+            crate::known_faces::DONT_TELL.to_owned(),
+        ])
         .chain([crate::remember::FORGET_EVERYTHING.to_owned()])
         .collect();
     for name in &names {

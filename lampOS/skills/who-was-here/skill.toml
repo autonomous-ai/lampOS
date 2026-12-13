@@ -11,11 +11,8 @@ kind = "installable"
 version = "1.0.0"
 tool = "who_was_here"
 
-# What it may read and use, and nothing more: the room's presence, its note
-# to the model, and whether a visit's face was one the eyes know, never whose
-# (with LAMP_WHO_WAS_HERE_KNOWN=on), and the name of someone who said yes to
-# being named (with LAMP_WHO_WAS_HERE_NAMES=on too; docs/skills.md). No light, no body, no
-# look.
+# The record uses room/presence only. The existing permission and words
+# for known faces remain in the package format, but no identities are read.
 [permissions]
 topics = ["room/presence"]
 speak = true
@@ -31,8 +28,8 @@ say = "Answer from the lamp's record below whether anyone was at the lamp while 
 
 # What it says (#940): the record told to the model after its note, in its
 # own words. {within}, {who}, {long}, {when}, {names}, {last}, {ago},
-# {time}, {hours} and {minutes} are filled in; each line has only its own
-# slots, each once.
+# {time}, {hours} and {minutes} are the allowed slots. The named and plural
+# variants are validated for compatibility and never selected.
 [history.words]
 record = "The lamp's record of the room over the last {within}, times only, from its eyes and ears: it never knows who anyone was, and keeps no picture."
 record_known = "The lamp's record of the room over the last {within}, times only, from its eyes and ears: it never knows who anyone was, only whether its eyes knew a face, someone who asked it to remember them, and keeps no picture."

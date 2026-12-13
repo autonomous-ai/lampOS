@@ -293,8 +293,7 @@ impl Audio {
     pub const TYPE: &str = "lamp_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
-    /// Legacy 20 ms audio blocks for `lamp-name --sleep-source`.
-    /// The voice no longer publishes audio on this topic.
+    /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
     /// docs/control.md "The speaker"): the same header and `json+pcm` payload
@@ -2881,7 +2880,7 @@ pub fn stop_topics() -> Vec<(&'static str, Declaration)> {
     vec![(StopHeard::TOPIC, StopHeard::declaration())]
 }
 
-/// Legacy sleep source recognized by `lamp-name --sleep-source`.
+/// Legacy sleep audio declaration retained for clients.
 pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }
