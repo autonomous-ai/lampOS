@@ -616,8 +616,6 @@ pub enum Overdue {
 pub struct Gates {
     /// A reminder is held for its moment.
     pub reminder: bool,
-    /// The lamp's agent is still wording the news.
-    pub wording: bool,
     /// Not quiet enough: someone spoke, or the lamp did, too lately.
     pub not_quiet: bool,
     /// Nobody seen at the lamp, nor heard lately.
@@ -638,7 +636,6 @@ impl Gates {
     pub fn reason(self) -> Option<&'static str> {
         [
             (self.reminder, "reminder_waiting"),
-            (self.wording, "agent_wording"),
             (self.not_quiet, "speech_not_paused"),
             (self.nobody, "nobody_there"),
             (self.room_busy, "room_busy"),

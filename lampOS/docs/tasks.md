@@ -761,7 +761,7 @@ names: each read of a task's agent (`tasks: read of task N found it STATE in
 X ms`, or `failed (KIND) after X ms`); news held and why, once for each
 reason (`lamp-voice: task news held: task N, REASON, X ms since it
 landed`, the reason the first gate shut: `reminder_waiting`,
-`agent_wording`, `speech_not_paused`, `nobody_there`, `room_busy`,
+`speech_not_paused`, `nobody_there`, `room_busy`,
 `lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
