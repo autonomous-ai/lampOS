@@ -171,34 +171,16 @@ pub struct EchoEvidence {
     pub silent_at_echo: Option<u16>,
 }
 
-/// What the skip of [`EchoObserver::skip_while_render_silent`] did: capture
-/// blocks observed, of them skipped, and of those the ones whose search or
-/// held alignment's fit would have run, which are the skips that saved work.
-/// A block in a quiet room with nothing held is skipped, but would have cost
-/// nothing anyway.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Skipped {
-    pub observed: u64,
-    pub skipped: u64,
-    pub saved: u64,
-}
-
 /// Render history. The length is a power of two so indexing is a mask.
 struct History {
     samples: [i16; HISTORY],
     /// Samples ever written.
     total: u64,
-    /// One past the newest sample that was not zero: every sample from here
-    /// on is zero. Zero if none ever was.
-    sounded: u64,
 }
 impl History {
     fn push(&mut self, sample: i16) {
         self.samples[(self.total as usize) & (HISTORY - 1)] = sample;
         self.total += 1;
-        if sample != 0 {
-            self.sounded = self.total;
-        }
     }
     /// The sample with absolute index `index`, which must still be held.
     fn at(&self, index: u64) -> i64 {
@@ -274,12 +256,6 @@ pub struct EchoObserver {
     sweep: i64,
     /// Which rivals of the held alignment are fitted next.
     rival: i64,
-    /// Skip the search while the render it would read is all zeros
-    /// ([`EchoObserver::skip_while_render_silent`]).
-    skip_silent: bool,
-    /// What the skip did since construction ([`Skipped`]): kept through a
-    /// reset, so a run can say how often it applied.
-    counts: Skipped,
     latest: Option<EchoEvidence>,
     /// The held alignment's age when the render at it is silent this block
     /// ([`EchoEvidence::silent_at_echo`]).
@@ -331,7 +307,6 @@ impl EchoObserver {
             render: History {
                 samples: [0; HISTORY],
                 total: 0,
-                sounded: 0,
             },
             raw: Window {
                 samples: [0; WINDOW],
@@ -346,39 +321,15 @@ impl EchoObserver {
             alignment: None,
             sweep: 0,
             rival: 0,
-            skip_silent: false,
-            counts: Skipped::default(),
             latest: None,
             silent_at: None,
             render_blocks: [Level::FLOOR; RENDER_PEAK_BLOCKS],
         }
     }
-    /// Forget everything but [`Self::skip_while_render_silent`] and the
-    /// counts of [`Self::skipped`]. Call wherever the echo canceller is reset.
     pub fn reset(&mut self) {
-        let (skip_silent, counts) = (self.skip_silent, self.counts);
         *self = Self::new();
-        (self.skip_silent, self.counts) = (skip_silent, counts);
     }
 
-    /// What [`Self::skip_while_render_silent`] did since construction.
-    pub fn skipped(&self) -> Skipped {
-        self.counts
-    }
-
-    /// While every render sample any alignment would read is zero (the
-    /// speaker given silence), the search finds nothing whatever the
-    /// microphone hears: the render under every alignment is below
-    /// [`SILENT_RMS`]. With this on, it is not run then, and the evidence is
-    /// the same: no echo, the held alignment's age in `silent_at_echo`, and
-    /// the search's place moved on as the search would have. Without it, a
-    /// silent speaker still costs, every block: a room loud enough to search
-    /// (a fan, an office) pays for the search, and once the lamp has spoken
-    /// since the last reset, a room of any level pays for fitting the held
-    /// alignment's copies. Off by default.
-    pub fn skip_while_render_silent(&mut self, on: bool) {
-        self.skip_silent = on;
-    }
     /// The evidence of the most recent capture block, if any since reset.
     pub fn latest(&self) -> Option<EchoEvidence> {
         self.latest
@@ -416,7 +367,6 @@ impl EchoObserver {
 
     /// One microphone block before and after cancellation.
     pub fn capture(&mut self, raw: &CaptureBlock, clean: &CaptureBlock) -> EchoEvidence {
-        self.counts.observed += 1;
         let reduce = |reducer: &mut Reducer, block: &CaptureBlock| -> [i16; BLOCK] {
             let mut reduced = [0; BLOCK];
             for (target, group) in reduced
@@ -666,29 +616,6 @@ impl EchoObserver {
                 self.alignment = None;
                 self.sweep = 0;
             }
-        }
-        if self.skip_silent
-            && self.render.sounded as i64 <= self.captured as i64 - WINDOW as i64 + low
-        {
-            // Nothing the search reads is the lamp's: what it would find.
-            if raw_energy >= SILENT_ENERGY {
-                self.sweep = match self.candidate(low, newest, self.sweep + SWEEP) {
-                    Some(_) => self.sweep + SWEEP,
-                    None => 0,
-                };
-                self.rival = (self.rival + RIVALS) % (2 * RIVAL_REACH / RIVAL_STEP);
-            }
-            self.silent_at = self
-                .alignment
-                .as_ref()
-                .map(|alignment| alignment.age_blocks);
-            self.counts.skipped += 1;
-            // Only a loud room is searched, and only a held alignment is
-            // fitted: a quiet block with neither cost nothing to skip.
-            if raw_energy >= SILENT_ENERGY || self.alignment.is_some() {
-                self.counts.saved += 1;
-            }
-            return None;
         }
         let mut fitted = None;
         // A silent capture matches nothing and must not unseat an alignment.
@@ -967,95 +894,5 @@ mod tests {
         assert!(heard.iter().all(|&h| h == Heard::Over), "{heard:?}");
         let onset = u64::from(Confirmation::EVALUATED.onset_blocks);
         assert_eq!(yielded, Some(start + onset - 1));
-    }
-
-    /// The same scene through an observer that skips and one that does not:
-    /// its echo 110 ms late, a quiet room, a loud one (a fan) from 1.5 s to
-    /// 4 s with someone speaking in it from 2 s to 2.6 s, then quiet again.
-    /// Every block's evidence, and where each search has got, are the same,
-    /// and the skipping one skipped the loud silence.
-    #[test]
-    fn skipping_while_the_render_is_silent_changes_no_evidence() {
-        let mut searching = EchoObserver::new();
-        let mut skipping = EchoObserver::new();
-        skipping.skip_while_render_silent(true);
-        let mut matched = 0;
-        for block in 0..600u64 {
-            let render: RenderBlock = std::array::from_fn(|index| {
-                lamp((block * RENDER_SAMPLES as u64 + index as u64) as f64 / 24_000.0) as i16
-            });
-            let capture: CaptureBlock = std::array::from_fn(|index| {
-                let sample = block * CAPTURE_SAMPLES as u64 + index as u64;
-                let seconds = sample as f64 / 16_000.0;
-                let room = if (1.5..4.0).contains(&seconds) {
-                    1_600.0
-                } else {
-                    4.0
-                };
-                let talker = if (2.0..2.6).contains(&seconds) {
-                    3_000.0
-                } else {
-                    0.0
-                };
-                (-0.5 * lamp(seconds - 0.11)
-                    + room * noise(2, sample)
-                    + talker * noise(3, sample / 2))
-                .round() as i16
-            });
-            if block == 300 {
-                // A reset keeps the switch, and the counts.
-                searching.reset();
-                skipping.reset();
-            }
-            searching.render(&render);
-            skipping.render(&render);
-            let expected = searching.capture(&capture, &capture);
-            assert_eq!(
-                skipping.capture(&capture, &capture),
-                expected,
-                "block {block}"
-            );
-            assert_eq!(
-                (skipping.sweep, skipping.rival, skipping.echo_delay()),
-                (searching.sweep, searching.rival, searching.echo_delay()),
-                "block {block}"
-            );
-            matched += usize::from(expected.echo.is_some());
-        }
-        assert!(skipping.skip_silent);
-        assert!(matched > 50, "the echo was matched {matched} times");
-        // The silences, each less the render's 520 ms reach (none after the
-        // reset, or before the lamp first spoke): 324 of 600 blocks.
-        let skipped = skipping.skipped();
-        assert_eq!((skipped.observed, skipped.skipped), (600, 324));
-        // All but the 39 of the quiet start, before the lamp first spoke and
-        // so with nothing held, saved work.
-        assert_eq!(skipped.saved, 324 - 39);
-        assert_eq!(
-            searching.skipped(),
-            Skipped {
-                observed: 600,
-                ..Skipped::default()
-            }
-        );
-    }
-
-    /// A quiet room with nothing held: the speaker's silence is skipped, but
-    /// no search or fit would have run, so the skip saved nothing (the
-    /// reviewer on #1322).
-    #[test]
-    fn a_quiet_room_with_nothing_held_is_skipped_but_saves_nothing() {
-        let mut skipping = EchoObserver::new();
-        skipping.skip_while_render_silent(true);
-        for block in 0..600u64 {
-            skipping.render(&[0; RENDER_SAMPLES]);
-            let capture: CaptureBlock = std::array::from_fn(|index| {
-                (4.0 * noise(2, block * CAPTURE_SAMPLES as u64 + index as u64)).round() as i16
-            });
-            skipping.capture(&capture, &capture);
-        }
-        let skipped = skipping.skipped();
-        assert_eq!((skipped.observed, skipped.saved), (600, 0));
-        assert!(skipped.skipped > 580, "{skipped:?}");
     }
 }

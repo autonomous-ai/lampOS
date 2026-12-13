@@ -1950,10 +1950,6 @@ fn worker_command(
             role,
             var(crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT).as_deref(),
         ))
-        .envs(quiet_evidence_worker_environment(
-            role,
-            var(crate::quiet_pace::EVIDENCE_ENVIRONMENT).as_deref(),
-        ))
         .envs(unstarted_frame_drop_worker_environment(
             role,
             var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
@@ -3360,15 +3356,6 @@ fn face_sticky_worker_environment(
         .then_some((crate::known_faces::STICKY_ENVIRONMENT, "on"))
 }
 
-// The echo evidence's skip (#705), to the one worker that runs it: capture.
-fn quiet_evidence_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::quiet_pace::EVIDENCE_ENVIRONMENT, "on"))
-}
-
 // A reopen's wait for the speaker's clock (#7224), to the capture worker
 // only.
 fn unstarted_frame_drop_worker_environment(
@@ -3691,7 +3678,6 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-        crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -4181,7 +4167,6 @@ mod tests {
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-            crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
@@ -5249,12 +5234,6 @@ mod tests {
                         "LAMP_KERNEL_CLOCK",
                         ["provider", "second"].as_slice(),
                     ),
-                    // The echo evidence's skip, the capture worker's.
-                    (
-                        quiet_evidence_worker_environment,
-                        "LAMP_QUIET_EVIDENCE",
-                        ["capture"].as_slice(),
-                    ),
                     // A reopen's wait for the clock, the capture worker's.
                     (
                         unstarted_frame_drop_worker_environment,
@@ -5586,7 +5565,6 @@ mod tests {
                     crate::follows_face::ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
-                    crate::quiet_pace::EVIDENCE_ENVIRONMENT,
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
@@ -5695,7 +5673,6 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
-                    || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
@@ -6123,7 +6100,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_BY_DEFAULT=on",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_QUIET_GOING_ON_SAME_ONE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
                     "LAMP_RELAY_ROUTES=on",
@@ -6230,11 +6206,7 @@ mod tests {
             ),
             (
                 "capture",
-                vec![
-                    "LAMP_CAPTURE_CORES=6-7",
-                    "LAMP_QUIET_EVIDENCE=on",
-                    "LAMP_VAD_INPUT=linear",
-                ],
+                vec!["LAMP_CAPTURE_CORES=6-7", "LAMP_VAD_INPUT=linear"],
             ),
             (
                 "ring",

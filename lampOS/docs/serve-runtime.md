@@ -444,7 +444,7 @@ lamp-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B blo
 - `reference`: each reference packet accepted and each block's step. Both
   render into the canceller and the echo evidence's observer.
 - `canceller`: all of `EchoProcessor::capture`. That is AEC3, and also the
-  echo evidence's search (the work `LAMP_QUIET_EVIDENCE` skips) and the
+  echo evidence's search and the
   steady reference, so a large `canceller` is not AEC3 alone.
 - `detector`: the speech detector; `encode`: the frame's encode and send.
 - `rest of pass`: the rest of each pass (control, sockets, authority).
@@ -496,24 +496,11 @@ on every 10 ms block while the lamp says nothing: it searches up to 32
 alignments of the speaker's sound against the microphone on a block louder
 than -60 dBFS (a fan, an office), and, once the lamp has spoken since the
 last canceller reset, it fits the held alignment on every block, in a room
-of any level. With `LAMP_QUIET_EVIDENCE=on` (off unless set, passed on to
-the capture worker only) neither is run while every sample of the speaker's
-sound they would read, the last 520 ms, is zero. They could find nothing
-then: the evidence is the same block for block (no echo, the held
-alignment's age, the search's place moved on), which a test runs both ways
-to show. With the switch on, capture says once a minute in the journal how
-often it applied: `the echo search was skipped on 5700 of 6000 blocks in the
-last 60 s, 4100 of them loud or with an alignment held`. Only the second
-number saved work: a quiet room with nothing held is skipped, but would not
-have been searched. Measured on a laptop (`measure_a_silent_render_block`), the
-evidence took 12-15 us a block in a -26 dBFS room, with or without an
-alignment held, and 4.4 us in a quiet room with one held; 1.4-1.8 us with
-the skip.
+of any level.
 
 On lamp-4ace on 2026-10-17 capture rose from 7 % to 17-19 % of a core
-(#705, 11:46). What caused that is not known yet. By these numbers the
-evidence is at most a part of it; the A/B with the switch on lamp-4ace will
-say how much. The canceller itself is not it either: on lamp-75c9 it took
+(#705, 11:46). The contribution of the echo search is unknown. On
+lamp-75c9 the canceller took
 203 us a block (p50) with the lamp's echo playing and 124 us in the silence
 after it (`lamp-audio bench-aec-fixture`). A laptop is no guide to that
 second figure: on x86 the canceller's filters decay into subnormal floats in
