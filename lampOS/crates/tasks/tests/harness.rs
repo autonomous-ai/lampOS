@@ -119,7 +119,6 @@ impl Rig {
             resume_closed: false,
             restart_daemon: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -5187,10 +5186,10 @@ fn close_now_passes_now_with_the_same_guards_as_close() {
     assert!(rig.calls().is_empty());
 }
 
-/// `serve --new-folder` (subdarren-P3 part 1), with its file in the rig.
-fn new_folder_rig() -> Rig {
+/// Use the machines project with its file in the rig.
+fn machines_project_rig() -> Rig {
     let mut rig = Rig::new();
-    rig.config.new_folder = Some(rig.root.path().join("folders-seen.json"));
+    HarnessSwitches::default().apply(&mut rig.config, rig.root.path(), true);
     rig
 }
 
@@ -5226,12 +5225,12 @@ fn new_args(rig: &Rig) -> Vec<Value> {
         .collect()
 }
 
-/// The first hand-over to a `~/harnesses/<name>` folder asks Harness to make
-/// it (`--new <name>`), so it is made and trusted, and nothing else in the
+/// The first hand-over to the machines project asks Harness to make
+/// it (`--new lamp-tasks`), so it is made and trusted, and nothing else in the
 /// call changes; every later one names the folder, as before.
 #[test]
-fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
+    let rig = machines_project_rig();
     rig.plan(
         json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}]}}),
     );
@@ -5305,14 +5304,14 @@ fn with_new_folder_the_first_hand_over_asks_harness_to_make_the_folder() {
 /// and later ones name it at once. With or without the folder in
 /// Harness's words.
 #[test]
-fn with_new_folder_a_folder_already_there_still_works() {
+fn with_machine_targets_a_folder_already_there_still_works() {
     for folder in [
         Some("~/harnesses/lamp-tasks"),
         Some("/Users/lee/harnesses/lamp-tasks"),
         None,
     ] {
         let refusal = project_exists("lamp-tasks", folder);
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({
             "machines": {"default": true},
             "new": {"each": [refusal, {"default":true}, {"default":true}]}
@@ -5343,8 +5342,8 @@ fn with_new_folder_a_folder_already_there_still_works() {
 /// The folders seen are kept in the tasks folder: a restarted part names a
 /// folder it saw before, and asks `--new` only for one on another computer.
 #[test]
-fn with_new_folder_the_folders_seen_survive_a_restart() {
-    let rig = new_folder_rig();
+fn with_machine_targets_the_folders_seen_survive_a_restart() {
+    let rig = machines_project_rig();
     rig.plan(json!({"machines":{"default":true},"new":{"each":[{"default":true}, {"default":true}, {"default":true}]}}));
     assert!(matches!(
         rig.cli().launch(&in_made_folder()),
@@ -5372,7 +5371,7 @@ fn with_new_folder_the_folders_seen_survive_a_restart() {
 /// A `new` that failed otherwise, or never answered, marks nothing: the next
 /// hand-over asks `--new` again, and nothing is asked twice in one.
 #[test]
-fn with_new_folder_another_failure_marks_nothing() {
+fn with_machine_targets_another_failure_marks_nothing() {
     let exists = project_exists("lamp-tasks", None);
     for failure in [
         json!({"exit":1,"stdout":"{\"ok\":false,\"error\":\"SPAWN_FAILED\"}\n"}),
@@ -5380,7 +5379,7 @@ fn with_new_folder_another_failure_marks_nothing() {
         json!({"exit":5,"stdout":exists["stdout"]}),
         json!({"exit":1,"stdout":"{\"error\":\"PROJECT_EXISTS\"}\n"}),
     ] {
-        let rig = new_folder_rig();
+        let rig = machines_project_rig();
         rig.plan(json!({"machines":{"default":true},"new":{"each":[failure, {"default":true}]}}));
         let cli = rig.cli();
         assert_eq!(
@@ -5435,7 +5434,7 @@ fn from_the_machines() -> Launch {
 
 /// #5541: a target written by `--targets-from-machines` names
 /// `~/harnesses/lamp-tasks`, which nothing else makes. With that switch on,
-/// and `--new-folder` off as in the product, the first hand-over asks
+/// the first hand-over asks
 /// Harness to make the folder (`--new lamp-tasks`) and starts; later ones
 /// name it.
 #[test]
@@ -5464,12 +5463,9 @@ fn a_target_from_the_machines_has_its_folder_made_on_the_first_hand_over() {
     assert!(root.join(NEW_FOLDER_FILE).exists());
 }
 
-/// Hand-written targets keep today's behaviour unless `--new-folder` is
-/// set: with `--targets-from-machines` on, another `~/harnesses/<name>`
-/// folder is sent as it is; and with neither switch, the machines' folder
-/// is sent as it is too, so a refusal is the same as before.
+/// Other folders are sent unchanged.
 #[test]
-fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
+fn only_the_machines_folder_is_made() {
     let mut rig = Rig::new();
     let root = rig.root.path().to_owned();
     HarnessSwitches::default().apply(&mut rig.config, &root, true);
@@ -5496,8 +5492,8 @@ fn only_the_machines_folder_is_made_unless_new_folder_is_set() {
 /// A kept file that can't be read is none seen: one `--new`, refused as
 /// there already, and the hand-over still starts in the folder.
 #[test]
-fn with_new_folder_an_unreadable_file_costs_one_ask() {
-    let rig = new_folder_rig();
+fn with_machine_targets_an_unreadable_file_costs_one_ask() {
+    let rig = machines_project_rig();
     fs::write(rig.root.path().join("folders-seen.json"), b"not json").unwrap();
     rig.plan(json!({
         "machines": {"default": true},

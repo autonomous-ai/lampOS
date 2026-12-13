@@ -1192,13 +1192,6 @@ pub struct CliConfig {
     pub restart_daemon: bool,
     /// File recording the machines project folder seen on each computer.
     pub new_folder: Option<PathBuf>,
-    /// With [`Self::new_folder`] set, only a target naming this folder has
-    /// it made; `None`: every `~/harnesses/<name>` folder. `serve
-    /// --targets-from-machines` sets it to the folder its targets name
-    /// ([`crate::runtime::MACHINES_PROJECT`]) when `--new-folder` is off, so
-    /// a target it wrote always gets its folder (#5541) and a hand-written
-    /// one goes as before.
-    pub new_folder_only: Option<String>,
     /// `serve --reply-named` (#6274): the file in the tasks folder where
     /// the sessions the lamp itself started or handed work to are kept, by
     /// id, name and last use only ([`crate::session_index`]), so a named
@@ -1292,7 +1285,6 @@ impl CliConfig {
             resume_closed: false,
             restart_daemon: false,
             new_folder: None,
-            new_folder_only: None,
             session_index: None,
             journal: None,
             calls: None,
@@ -1490,8 +1482,7 @@ impl Cli {
             || also.is_some_and(|cancel| cancel.load(Ordering::Acquire))
     }
 
-    /// Whether `target`'s folder is seen on its computer (`serve
-    /// --new-folder`).
+    /// Whether the target folder has been seen on its computer.
     fn folder_seen(&self, target: &Target) -> bool {
         self.folders
             .lock()
@@ -1623,16 +1614,11 @@ impl Cli {
             args.push(launch.target.project.clone().into());
             args.len() - 1
         });
-        // `serve --new-folder`: a `~/harnesses/<name>` folder this lamp has
-        // not seen on that computer is asked for as `--new <name>`, so
-        // Harness makes it and trusts it ([`NewFolder`]).
+        // Ask Harness to create and trust only the machines project.
         let new_name = project_at
-            .filter(|_| self.config.new_folder.is_some())
             .filter(|_| {
-                self.config
-                    .new_folder_only
-                    .as_ref()
-                    .is_none_or(|only| *only == launch.target.project)
+                self.config.new_folder.is_some()
+                    && launch.target.project == crate::runtime::MACHINES_PROJECT
             })
             .and_then(|at| Some((at, made_name(&launch.target.project)?)))
             .filter(|_| !self.folder_seen(&launch.target));
@@ -1680,24 +1666,23 @@ impl Cli {
             if new_name.is_some() {
                 "as a new project (--new), so Harness makes it"
             } else {
-                folder
-                    .as_ref()
-                    .map_or("none (a cloud agent)", |folder| folder.kind)
+                match project_at {
+                    None => "none (a cloud agent)",
+                    Some(_) if launch.target.project.starts_with("~/") => {
+                        "home-relative (~/), so Harness asks the computer for its home"
+                    }
+                    Some(_) if launch.target.project.starts_with('/') => {
+                        "absolute, as the target names it"
+                    }
+                    Some(_) => "as a project name",
+                }
             },
         );
-        // A `--new <name>` (`serve --new-folder`) names no folder to send
-        // absolute, so its failure forgets no home; an ok one still shows
-        // the computer's home, its cwd being `<home>/harnesses/<name>`.
-        if let Some(folder) = &folder {
-            let learned = folder.learned && new_name.is_none();
-            self.learn_home(&launch.target, learned, &reply);
-        }
         let left = until.saturating_duration_since(Instant::now());
         // `--new <name>` made the folder, or Harness says it is there
         // already: either way it is on that computer from now on, and later
         // hand-overs name it. A folder already there is asked once more as
-        // the folder itself, as it was before `--new-folder`, in what is
-        // left of the bound. Any other answer marks nothing, so the next
+        // the configured folder within the time left. Any other answer marks nothing, so the next
         // hand-over asks `--new` again.
         if let (Some((at, name)), Ok(answered)) = (new_name, &reply) {
             if answered.success {
@@ -1759,11 +1744,7 @@ impl Cli {
                 // project being there (Thirteen's P3 on #6504).
                 let mut again = args.clone();
                 if let Some(at) = again.iter().position(|arg| arg == "--new") {
-                    let plain = folder.as_ref().map_or_else(
-                        || launch.target.project.clone(),
-                        |folder| folder.sent.clone(),
-                    );
-                    again.splice(at..at + 2, [plain.into()]);
+                    again.splice(at..at + 2, [launch.target.project.clone().into()]);
                 }
                 self.openclaw_first_prompt(launch, &again, outcome, until, seen)
             }
@@ -5416,7 +5397,7 @@ fn said_of_stderr(stderr: &[u8], prompt: &str, machines: &BTreeSet<String>) -> O
 }
 
 /// The project name whose folder Harness makes as `~/harnesses/<name>`,
-/// when `project` is that folder (`serve --new-folder`). Only a name Harness
+/// when `project` is that folder. Only a name Harness
 /// keeps as it is (openharness `projectName`: letters, digits, `.`, `_` and
 /// `-`, no `.` or `-` at either end, at most 64), so `--new <name>` makes
 /// exactly this folder; any other folder is never asked for so.
@@ -5454,8 +5435,7 @@ const MOST_FOLDERS_SEEN: usize = 256;
 /// The kept file is at most this long; a longer one is read as empty.
 const FOLDERS_FILE_BYTES: u64 = 128 * 1024;
 
-/// The `~/harnesses/<name>` folders this lamp has seen on each computer
-/// (`serve --new-folder`): made by Harness on a `--new`, or found there
+/// The machines project folder made by Harness or found on each computer
 /// already. Kept in a file of the tasks folder, so a restart doesn't ask
 /// `--new` again. Only a shortcut: a folder missing from it costs one
 /// `--new` that Harness refuses as there already, and the hand-over then

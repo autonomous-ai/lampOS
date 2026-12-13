@@ -985,19 +985,9 @@ give such a target its folder. A folder target,
 any other refusal, a timeout or a second refusal is never asked again,
 so nothing can start twice, and a named target's hand-overs all start.
 
-**`serve --new-folder`** (subdarren-P3 part 1, off unless set;
-`--targets-from-machines` turns it on for the folder its targets name,
-`~/harnesses/lamp-tasks`, alone, #5541): Claude Code
-and Codex ask the person to trust a folder Harness didn't make ("Do you
-trust this folder?"), and Harness pre-trusts only a folder it made itself
-(`harness new --help`: "Claude Code and Codex ask the person to trust a
-folder Harness did not make"). On lamp-c0a4 on 3 November the first task to
-a new, empty `~/harnesses/lamp-tasks` waited at that question, read as
-`needs-input`, until someone pressed it. With the switch, a folder target
-of exactly `~/harnesses/<name>` (`<name>` of ASCII letters, digits, `.`,
-`_` and `-`, no `.` or `-` at either end, at most 64 bytes: a name Harness
-keeps as it is, so it makes exactly that folder) that this lamp hasn't
-seen on that computer is sent as `--new <name>` in place of the folder
+**`serve --targets-from-machines`** asks Harness to create and trust
+`~/harnesses/lamp-tasks` the first time the lamp hands work to that
+folder on each computer. The lamp sends `--new lamp-tasks`
 (`harness new claude --machine <id> --new lamp-tasks --name … --mode auto
 --json --task …`), so Harness makes the folder and trusts it. Then:
 - **made** (`new` succeeded, started or pending): the folder is marked
@@ -1724,8 +1714,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (lamp-4ace's today; a folder, not the name `lamp-tasks`, which Harness
     would refuse from the second hand-over on. Nothing else makes it, so
     the first hand-over to each computer asks Harness to make it, as
-    `--new lamp-tasks`, as `serve --new-folder` does but for this folder
-    alone unless `--new-folder` is set (#5541; before it, every first
+    `--new lamp-tasks` for this folder alone (#5541; before it, every first
     hand-over to a fresh computer failed `CWD_NOT_FOUND`, lamp-a63e on 6
     Nov). A refusal for it is said with `--folder-missing`) and
     `ENGINE`
