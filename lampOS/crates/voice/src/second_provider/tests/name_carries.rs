@@ -2464,3 +2464,36 @@ async fn the_words_rule_reads_a_line_said_by_the_name_with_the_names_own_words()
         );
     }
 }
+
+/// The name as speech-to-text misheard it in a short line, after a greeting
+/// at most, is the name alone (#9784: on lamp-9adf, 13 Dec, "Hello, ma'am."
+/// and "Alam." were answered at once and their replies landed on the
+/// question); a line with any other word, or a question, is not.
+#[test]
+fn a_short_line_that_is_the_name_misheard_is_the_name_alone() {
+    for alone in [
+        "Hello, ma'am.",
+        "Hello, ma\u{2019}am.",
+        "Aram.",
+        "Alam.",
+        "Hey, Lam.",
+        "Halan.",
+        "Oh hi Lam",
+    ] {
+        assert!(name_heard_as(alone), "{alone:?}");
+    }
+    for not in [
+        "Thank you, ma'am.",
+        "Ma'am?",
+        "Lamb for dinner tonight?",
+        "Lamb chops.",
+        "Lamb.",
+        "Okay, lamb.",
+        "Hello.",
+        "",
+        "Hang on.",
+        "I Land",
+    ] {
+        assert!(!name_heard_as(not), "{not:?}");
+    }
+}
