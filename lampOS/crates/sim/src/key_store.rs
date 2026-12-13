@@ -402,12 +402,24 @@ pub(crate) fn send_check(
 /// The one line the start says about the relay key in use: accepted, refused (401/403), or set but the relay could not check
 /// it now (no answer, 402/429, or nothing to ask). Never the key.
 pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
+    relay_start(curl, key, url).0
+}
+
+/// [`relay_start_line`], and whether it is bad news a person must see on the terminal (a refusal, or no answer): the quiet start
+/// shows only those; an accepted or unchecked key is only in the log.
+pub fn relay_start(curl: &str, key: &str, url: Option<&str>) -> (String, bool) {
     match check_with(curl, "relay", key, url) {
-        Checked::Works => "relay key: accepted by the relay (its allowance is not checked)".to_owned(),
-        Checked::NotChecked => "relay key: set".to_owned(),
-        Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
-        Checked::Unknown(why) => format!(
-            "relay key: set, the relay could not check it now ({why}): try again; is the network, or LAMP_RELAY_URL, right?"
+        Checked::Works => ("relay key: accepted by the relay (its allowance is not checked)".to_owned(), false),
+        Checked::NotChecked => ("relay key: set".to_owned(), false),
+        Checked::Refused => (
+            "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
+            true,
+        ),
+        Checked::Unknown(why) => (
+            format!(
+                "relay key: set, the relay could not check it now ({why}): try again; is the network, or LAMP_RELAY_URL, right?"
+            ),
+            true,
         ),
     }
 }
@@ -1105,6 +1117,24 @@ mod tests {
                 said.contains(word) && !said.contains(KEY) && !said.contains('\n'),
                 "{code}: {said}"
             );
+        }
+    }
+
+    /// Only a refusal or no answer is for the quiet start's terminal; an accepted key stays in the log.
+    #[test]
+    fn only_a_refusal_or_no_answer_is_for_the_terminal() {
+        let dir = folder("relay-start-terminal");
+        for (code, terminal) in [
+            ("200", false),
+            ("401", true),
+            ("403", true),
+            ("402", true),
+            ("429", true),
+            ("000", true),
+            ("500", true),
+        ] {
+            let (line, bad) = relay_start(&stub(&dir, code), KEY, None);
+            assert_eq!(bad, terminal, "{code}: {line}");
         }
     }
 
