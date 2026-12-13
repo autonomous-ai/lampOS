@@ -2029,7 +2029,13 @@ each), the asked line is told in 204 → 208 of n = 276 owner asks (1211) and
 236 → 242 of n = 317 (1208m), each gain a pure append, none lost; the two
 passes agree on all n = 652 turns; told lines a turn 4.92 → 5.75 / 5.77,
 told-line bytes a turn mean 303 → 347 / 304 → 350, p90 +4 / +10, max
-unchanged. Off, byte for
+unchanged. With `LAMP_MEMORY_TOLD_FOLLOW` too, the follow runs after the
+fill: a filled line is never moved by a change moving up, and its bytes are
+not counted in the follow's room, so every line either switch tells alone is
+told with both, in the same order
+(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
+the told drop trace (`LAMP_MEMORY_LOOKUP_DEBUG`) is taken after the fill, so
+a filled line is never traced as dropped. Off, byte for
 byte as before (`remember::tests::told_meaning_fill_tells_more_marked_lines_only_in_places_left`,
 `told_meaning_fill_keeps_the_rooms_places`).
 

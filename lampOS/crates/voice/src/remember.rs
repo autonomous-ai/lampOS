@@ -13832,6 +13832,10 @@ fn journal_told_traced(
         .filter(|line| !found.iter().any(|told| told.1 == line.1))
         .take(left)
         .collect();
+    // Their ids: [`TOLD_FOLLOW_ENVIRONMENT`] below never moves one nor
+    // counts its bytes, so a line the fill told is told as with the fill
+    // alone.
+    let filled: Vec<u64> = more.iter().map(|line| line.1).collect();
     found.extend(more);
     for (id, shares) in placing {
         if !found.iter().any(|line| line.1 == id) {
@@ -13847,7 +13851,9 @@ fn journal_told_traced(
     // already told below it moves up), and its `next` (their line said just
     // after it) right after it; at most [`FOLLOW_MOST`] lines added, each
     // only while the told lines' text stays within `most` lines of
-    // [`HIT_CHARS`], so no line told without the switch gives way.
+    // [`HIT_CHARS`], so no line told without the switch gives way. A line
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`] told is never moved and its bytes
+    // are not counted: it is told as with the fill alone.
     let mut current: Vec<u64> = vec![];
     // The lines added there, counted apart (`HitsCount::linked`).
     let mut added_ids: Vec<u64> = vec![];
@@ -13894,14 +13900,18 @@ fn journal_told_traced(
             ) else {
                 continue;
             };
-            if at_newer > at_older {
+            if at_newer > at_older && !filled.contains(newer) {
                 let line = found.remove(at_newer);
                 found.insert(at_older, line);
             }
             current.push(*newer);
         }
         let room = most * HIT_CHARS;
-        let mut bytes: usize = found.iter().map(|line| line.2.len()).sum();
+        let mut bytes: usize = found
+            .iter()
+            .filter(|line| !filled.contains(&line.1))
+            .map(|line| line.2.len())
+            .sum();
         let mut told: Vec<u64> = found.iter().map(|line| line.1).collect();
         let mut added = 0;
         // A change of a line sharing a word that the cap cut goes after
@@ -37565,6 +37575,101 @@ mod tests {
         );
         set_told_meaning_for_test(false);
         set_hits_told_for_test(false);
+    }
+
+    /// Every told switch on together (told-batch: alias, follow, the
+    /// meaning fill, places 20, noticed in rank, dated day, the drop trace):
+    /// each line the fill or the follow tells alone is still told, in the
+    /// same order, with both on. The follow's byte room never counts a
+    /// filled line's bytes (here 5 lines of 150 bytes and a 150-byte next
+    /// line fit 6 lines of `HIT_CHARS` only without the filled line's), a
+    /// filled line is never moved, and no told line is traced as dropped.
+    /// Made-up names only.
+    #[test]
+    fn every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        // 150 bytes each, sharing no word with the ask past `text`'s own.
+        let line = |id: u64, text: &str| {
+            let mut heard = format!("{text} ");
+            while heard.len() < 150 {
+                heard.push('z');
+            }
+            json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":heard,"said":"Okay."})
+        };
+        let mut entries = vec![
+            line(1, "The wedding is in June"),
+            line(2, "Lorcan will give the toast"),
+            line(3, "The wedding cake is chocolate"),
+        ];
+        entries[0]["next"] = line(20, "We picked lilies for the tables");
+        entries[2]["changed_by"] = line(21, "Scratch the chocolate cake, lemon it is");
+        for (id, text) in [
+            (4, "We booked the old mill by the river"),
+            (5, "Aunt Rose is flying in"),
+            (6, "The band plays folk songs"),
+            (7, "The florist is called Bloom"),
+            (8, "Dinner is at seven"),
+        ] {
+            let mut entry = line(id, text);
+            entry["meant"] = json!(true);
+            entries.push(entry);
+        }
+        let answer = json!({"ok":true,"aliases":["Lorcan"],"entries":entries});
+        let told = |fill: bool, follow: bool| {
+            set_told_meaning_fill_for_test(fill);
+            set_told_follow_for_test(follow);
+            let mut dropped = vec![];
+            let ids = journal_told_traced(
+                &answer,
+                heard,
+                Some("p-1"),
+                today,
+                None,
+                &[],
+                &[],
+                6,
+                false,
+                TOLD_MEANING_MOST,
+                &mut dropped,
+            )
+            .map(|(_, _, ids)| ids)
+            .unwrap();
+            set_told_follow_for_test(false);
+            set_told_meaning_fill_for_test(false);
+            (ids, dropped)
+        };
+        let ons: [fn(bool); 8] = [
+            set_hits_told_for_test,
+            set_told_meaning_for_test,
+            set_told_alias_for_test,
+            set_hits_places_20_for_test,
+            set_noticed_in_rank_for_test,
+            set_told_dated_day_for_test,
+            set_told_trace_for_test,
+            dates::set_told_for_test,
+        ];
+        ons.iter().for_each(|on| on(true));
+        let (fill, _) = told(true, false);
+        let (follow, _) = told(false, true);
+        let (both, dropped) = told(true, true);
+        ons.iter().for_each(|on| on(false));
+        assert_eq!(fill, vec![1, 2, 3, 4, 5, 6]);
+        assert_eq!(follow, vec![1, 20, 2, 3, 4, 5]);
+        assert_eq!(both, vec![1, 20, 2, 3, 4, 5, 6]);
+        for alone in [&fill, &follow] {
+            let kept: Vec<u64> = both
+                .iter()
+                .copied()
+                .filter(|id| alone.contains(id))
+                .collect();
+            assert_eq!(&kept, alone, "left out or moved");
+        }
+        let dropped: Vec<u64> = dropped.iter().map(|(id, _)| *id).collect();
+        assert_eq!(dropped, vec![7, 8]);
+        assert!(dropped.iter().all(|id| !both.contains(id)));
     }
 
     /// `LAMP_MEMORY_TOLD_MEANING_FILL`: with `LAMP_MEMORY_TOLD_MEANING`,

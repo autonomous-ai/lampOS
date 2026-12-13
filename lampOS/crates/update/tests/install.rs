@@ -10706,13 +10706,13 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "LAMP_MEMORY_DONE_YES_AGAIN",
         "LAMP_MEMORY_NOTICED_IN_RANK",
         "LAMP_MEMORY_TOLD_LATER_HOLDS",
-        "LAMP_MEMORY_TOLD_ALIAS",
-        "LAMP_MEMORY_TOLD_DATED_DAY",
         "LAMP_MEMORY_HITS_PLACES_20",
-        "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
         "LAMP_MEMORY_RECALL_ALSO",
+        "LAMP_MEMORY_TOLD_ALIAS",
         "LAMP_MEMORY_TOLD_FOLLOW",
         "LAMP_MEMORY_TOLD_MEANING_FILL",
+        "LAMP_MEMORY_TOLD_DATED_DAY",
+        "LAMP_NEXT_WEEKDAY_NEXT_WEEK",
     ] {
         let line = format!("Environment={switch}=on");
         for (unit, text) in install::PRODUCT {
