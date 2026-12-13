@@ -386,11 +386,18 @@ impl SpeakerControlIo for SpeakerReceipts {
 #[test]
 fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() {
     let (_directory, bus) = bus();
-    let (mut owner, current, permit) = active_reply();
+    // Open the bus reporter before starting the 100 ms output permit.
+    let reporter = evidence(&bus);
+    let (mut owner, mut current, permit) = active_reply();
+    current.voice_level = 37;
+    current.media.spoken_audio = true;
     let turn = current.owner;
+    let session = current.cloud.session;
     let mut reply = Some(current);
     let mut trace = SessionState::default();
-    trace.action_evidence = Some(evidence(&bus));
+    let (feed, rows) = m2_receipts::Feed::channel(4);
+    trace.m2 = Some(feed);
+    trace.action_evidence = Some(reporter);
     trace.receipts.admitted(turn, monotonic_us()).unwrap();
     trace.receipts.dispatched(turn, 1).unwrap();
     let mut pending = Some(PendingSpeaker {
@@ -402,7 +409,7 @@ fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() 
         report_due_us: monotonic_us() + 100_000,
     });
     let mut snapshot = owner.snapshot(now()).unwrap();
-    let at = monotonic_us();
+    let accepted_at = monotonic_us();
     let mut receipts = SpeakerReceipts(VecDeque::from([WorkerEvent::Playback {
         owner: turn,
         turn: turn.turn(),
@@ -411,8 +418,8 @@ fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() 
         end_sample: cursor(240),
         queued_frames: 240,
         accepted_frames: 240,
-        observed_at_us: at,
-        queue_observed_at_us: at,
+        observed_at_us: accepted_at,
+        queue_observed_at_us: accepted_at,
     }]));
     let mut mask = PlaybackMask::new(TurnTaking::VadOnly);
     service_speaker_control(
@@ -492,6 +499,17 @@ fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() 
     let evidence = trace.action_evidence.as_mut().unwrap();
     assert_eq!(evidence.ledger.context(monotonic_us()), Context::Unknown);
     assert_eq!(evidence.reporter.totals().reserved, 0);
+    let write = serde_json::to_value(rows.try_recv().unwrap()).unwrap();
+    assert_eq!(write["request"], turn.turn());
+    assert_eq!(write["session"], session);
+    assert_eq!(write["sequence"], 1);
+    assert_eq!(write["chunk_accepted"], 240);
+    assert_eq!(write["end_us"], accepted_at + 10_000);
+    assert_eq!(write["level"], 37);
+    assert_eq!(write["answer"], true);
+    let reset = serde_json::to_value(rows.try_recv().unwrap()).unwrap();
+    assert_eq!(reset["kind"], "reset");
+    assert!(rows.try_recv().is_err());
 }
 
 #[test]
