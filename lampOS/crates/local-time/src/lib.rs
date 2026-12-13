@@ -87,8 +87,8 @@ impl Drop for HeldQuietWindow {
 }
 
 /// A lamp's own quiet hours, local minutes from `from` up to `to`, across
-/// midnight when `to` comes first: the owner's setting ([`quiet_window`])
-/// and lamp-control's `--quiet-hours`. [`QuietWindow::DEFAULT`] is the one
+/// midnight when `to` comes first: the owner's setting ([`quiet_window`]).
+/// [`QuietWindow::DEFAULT`] is the one
 /// the app offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuietWindow {
