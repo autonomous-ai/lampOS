@@ -4492,6 +4492,72 @@ mod tests {
         assert_eq!(nexts, 1, "{narrow}");
     }
 
+    /// `changes` and `follow_ms` (pre-review round 4 on the told-batch): a
+    /// found kept record is no exchange, so it gets no `next` and no
+    /// `changed_by` though an exchange of theirs follows it just after,
+    /// and it spends none of the room left: a found exchange's next line
+    /// that fits exactly is still said.
+    #[test]
+    fn a_found_kept_record_gets_no_linked_line_and_spends_no_room() {
+        let (_scratch, mut store) = Scratch::new("kept-no-link");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        let start = NOW - 60 * MINUTE;
+        let kept = send(
+            &mut store,
+            json!({"op":"remember","person":person,"at_unix_ms":start,
+                "text":"my gecko Waffles is four"}),
+        );
+        assert_eq!(kept["ok"], true, "{kept}");
+        for (at, heard) in [
+            (start + MINUTE, "he eats crickets"),
+            (start + 10 * MINUTE, "the gecko tank is warm"),
+            (start + 11 * MINUTE, "it needs a new lamp"),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":at,"heard":heard,"said":"ok"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let bytes = |line: &Value| {
+            ["heard", "said", "text"]
+                .iter()
+                .map(|field| line[field].as_str().map_or(0, str::len))
+                .sum::<usize>()
+        };
+        let search = |max_bytes: usize| {
+            json!({"op":"search","person":person,"query":"gecko","max_bytes":max_bytes,
+                "follow_ms":5 * MINUTE,"changes":true})
+        };
+        let wide = send(&mut store, search(4096));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{wide}");
+        let of = |entries: &[Value], kind: &str| {
+            entries.iter().find(|e| e["kind"] == kind).cloned().unwrap()
+        };
+        let found = of(entries, "kept");
+        assert_eq!(found["id"], kept["id"], "{wide}");
+        assert_eq!(found.get("next"), None, "{wide}");
+        assert_eq!(found.get("changed_by"), None, "{wide}");
+        let exchange = of(entries, "exchange");
+        assert_eq!(exchange["next"]["heard"], "it needs a new lamp", "{wide}");
+        // Room for both found lines and the exchange's next line only.
+        let room = bytes(&found) + bytes(&exchange) + bytes(&exchange["next"]);
+        let narrow = send(&mut store, search(room));
+        let entries = narrow["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{narrow}");
+        assert_eq!(of(entries, "kept").get("next"), None, "{narrow}");
+        assert_eq!(
+            of(entries, "exchange")["next"]["heard"],
+            "it needs a new lamp",
+            "{narrow}"
+        );
+    }
+
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so
     /// they take no place of an older line within the limit.
     #[test]

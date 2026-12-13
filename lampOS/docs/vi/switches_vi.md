@@ -694,7 +694,8 @@ có tác dụng cùng `LAMP_MEMORY_HITS_MEANING`: lần tìm gộp của chính 
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và lamp-memory hỏi tìm theo nghĩa bằng câu đó thay cho
 `query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
-`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn. Trí nhớ từ chối
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
+`LAMP_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
@@ -711,8 +712,9 @@ hỏi được kể ở 204 → 214 trên n = 276 câu (13 chủ, 1211) và 236 
 n = 317 câu (16 chủ, 1208m) ở cả hai lần, không mất câu nào. Mọi câu tăng đều
 do xếp lại thứ hạng, không phải chỉ nối thêm: ở 0 trên 10 câu tăng (1211) và 0
 trên 14 câu tăng (1208m) các dòng kể khi tắt là phần đầu của các dòng kể khi
-bật, và các dòng kể được xếp lại ở 233 trên 302 lượt (1211) và 271 trên 350
-lượt (1208m). Tắt so với tắt, hai lần chạy khác
+bật; một dòng kể của bản tắt bị bỏ ở 157 trên 302 lượt (1211) và 180 (`SQ`) hay
+181 (`SR`) trên 350 lượt (1208m), chỉ thứ tự đổi ở 76 (1211) và 90 (1208m) lượt
+(`batch/batchcmp.py` trên `SQ0`/`SQ1`, `SR0`/`SR1`). Tắt so với tắt, hai lần chạy khác
 nhau ở 0 trên 302 và 1 trên 350 lượt, không câu nào đổi kết quả. Số dòng kể mỗi
 lượt 4,92 → 4,92 (1211) và 4,92 → 4,91 (1208m); trung bình 303-305 byte kể mỗi
 lượt, khi tắt và khi bật. Lần tìm của chính người đó, tắt →
@@ -723,6 +725,8 @@ lần) p50 18 → 29 và 17 → 19 ms, p90 34 → 43 và 18 → 29 ms, tối đa
 nào bị cắt. Chưa đo trên đèn (trên các đèn 1208j, cả lần
 tìm gợi ý khi bật tìm theo nghĩa mất p50 ~280 ms, xem hàng của `LAMP_MEMORY_HITS_MEANING`), nên một ROW
 phải đếm các dòng `hits meaning cut`. Tắt thì yêu cầu như trước, từng byte.
+Một ROW trên art có công tắc này quyết định nó có được giữ bật không: nếu nó không
+giúp, hoặc các đèn cắt nhiều lần tìm theo nghĩa hơn, dòng của nó trong unit bị bỏ.
 
 `LAMP_MEMORY_TOLD_MEANING` (#9388; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
@@ -788,8 +792,8 @@ n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng k�
 304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
 `LAMP_MEMORY_TOLD_FOLLOW`, phần follow chạy sau phần lấp chỗ: dòng được lấp
 không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
-là lời đổi ý, và byte của nó không
-tính vào chỗ của follow (`most` dòng `HIT_CHARS`), nên mọi dòng mà từng công tắc
+là lời đổi ý, và ký tự của nó không
+tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
 kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
 (`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
 dấu vết dòng bị bỏ (`LAMP_MEMORY_LOOKUP_DEBUG`) lấy sau phần lấp chỗ, nên dòng
@@ -1071,10 +1075,9 @@ dòng nào của họ đặt tên ("my friend" mà không có "my friend X"), lo
 đi ("dog" với "our greyhound Comet"), và dòng không nêu tên ("he only eats
 crickets"). Khi tắt, yêu cầu và các dòng kể của giọng nói y như trước, từng byte.
 lamp-memory không có công tắc: nó nay luôn trả `aliases` cho mọi `search` có
-`alias`, nên "từng byte" chỉ đúng ở phía giọng nói; lần tìm kia có `alias`, của
-`recall` khi bật `LAMP_MEMORY_LOOKUP_FOCUS`, cũng nhận `aliases`, và giọng nói bỏ
-qua nó (`remember::days_answer` dựng câu trả lời cho model chỉ từ `entries`). Kiểm
-thử:
+`alias`, nên "từng byte" chỉ đúng ở phía giọng nói; một `recall` có `alias` (khi
+bật `LAMP_MEMORY_LOOKUP_FOCUS`) được mở rộng bằng các tên nhưng không trả `aliases`.
+Kiểm thử:
 `remember::tests::a_line_naming_the_name_a_role_stands_for_is_told_only_with_the_switch`,
 `remember::tests::the_told_alias_switch_never_reaches_the_rooms_search`,
 `the_alias_request_is_never_an_overall_asks`, `days_protocol::tests::the_alias_names_are_read_once_and_only_when_alias_is_asked`,

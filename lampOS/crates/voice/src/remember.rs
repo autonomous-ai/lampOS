@@ -10947,7 +10947,7 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
 /// meaning found, then the extra places' lines) take their next lines only
 /// meaning found, in the answer's order, up to the cap. Each comes after
 /// every line told without the switch, so none of those is left out or
-/// moved, theirs or the room's. On 19938's bench on the Mac Studio, not lamp
+/// moved, theirs or the room's. On the fill bench (fill/FA*, FB*) on the Mac Studio, not lamp
 /// hardware (memory-builder `bench-offline`, model-free), owner asks had
 /// the asked line in their own search, places left free and it not told:
 /// past the first two lines only meaning found. With the switch the asked
@@ -11584,7 +11584,7 @@ pub const TOLD_FOLLOW_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_FOLLOW";
 static TOLD_FOLLOW_SWITCH: OnceLock<bool> = OnceLock::new();
 /// A next line follows a told one when said at most this long after it.
 pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
-/// The most next lines one turn's own told lines gain.
+/// The most lines (next lines and changes) one turn's own told lines gain.
 pub const FOLLOW_MOST: usize = 2;
 #[cfg(test)]
 thread_local! {
@@ -13911,7 +13911,7 @@ fn journal_told_traced(
     // only while the told lines' text stays within `most` lines of
     // [`HIT_CHARS`] characters; it is added after the lines told without
     // the switch, never in place of one. A line
-    // [`TOLD_MEANING_FILL_ENVIRONMENT`] told is never moved and its bytes
+    // [`TOLD_MEANING_FILL_ENVIRONMENT`] told is never moved and its characters
     // are not counted: it is told as with the fill alone.
     let mut current: Vec<u64> = vec![];
     // The lines added there, counted apart (`HitsCount::linked`).
