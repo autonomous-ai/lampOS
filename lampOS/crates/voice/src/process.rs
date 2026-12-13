@@ -3844,6 +3844,8 @@ fn second_route_worker_environment(
         crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
         // A make while another is made waits its turn (#7679).
         crate::make_queue::ENVIRONMENT,
+        // A standing trigger ask forced to make_skill (#10046).
+        crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
@@ -4313,6 +4315,7 @@ mod tests {
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::make_queue::ENVIRONMENT,
+            crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::made_skill::REACTIONS_ENVIRONMENT,
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
@@ -5875,6 +5878,7 @@ mod tests {
                     || name == crate::make_skill_agent::GUIDE_ENVIRONMENT
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
                     || name == crate::make_queue::ENVIRONMENT
+                    || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::made_skill::REACTIONS_ENVIRONMENT
@@ -6370,6 +6374,7 @@ mod tests {
                     "LAMP_SKILL_RECURRING_TOLD=on",
                     "LAMP_SKILL_YES_CARRY=on",
                     "LAMP_SPEAKING_READ_LOOKS=on",
+                    "LAMP_STANDING_MAKE_ASKED=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",
                     "LAMP_TASKS_AFTER_NEWS=on",
                     "LAMP_TASKS_BEHIND=on",
