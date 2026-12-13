@@ -1269,15 +1269,6 @@ pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
 /// talk out; `Heeding::counting_only_turned_speakers`).
 pub const TURNED_SPEAKING_ENVIRONMENT: &str = "LAMP_TURNED_SPEAKING";
 
-/// Where the worker reads whether a face turned to the lamp lets a line out
-/// only when it is seen speaking it, or the line is in the conversation's
-/// voice: `on`, and nothing else. A face read and never seen speaking the
-/// line is nobody turned to the lamp, and the line, held, is talk for the
-/// room (lamp-52e6 on 24 Oct at 05:31: with a still face turned to it, two
-/// other voices' desk talk was answered and the room never read busy;
-/// `worker::Heeding::needing_the_turned_face_to_speak`).
-pub const TURNED_FACE_SPEAKS_ENVIRONMENT: &str = "LAMP_TURNED_FACE_SPEAKS";
-
 /// Where the worker reads whether two faces make the room busy only when
 /// they stay: `on`, and nothing else. With `LAMP_NAME_OR_FOLLOW_UP`, two
 /// faces in view make the room busy only when the eyes' newest look and at
@@ -2075,10 +2066,6 @@ pub type Remembered = Arc<
 /// began (`worker::Heeding::telling_the_name`, `crate::called`): asked
 /// after the request is judged, with its request.
 pub type NameNote = Arc<dyn Fn(u64) -> Option<&'static str> + Send + Sync>;
-/// Each of the staff a line's own words ask by name to do something, in
-/// the order they are asked, or none (`LAMP_TASKS_NAMED_ASK`,
-/// `crate::agent_tasks::named_ask`).
-pub type NamedAsk = Arc<dyn Fn(&str) -> Vec<&'static str> + Send + Sync>;
 /// The skill a heard line asks what it uses, by name, or none
 /// (`crate::make_skill_local::read_back_heard`, V2 on #6413).
 pub type ReadBackAsked = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -2531,9 +2518,6 @@ struct Shared {
     /// Whether a line is an unnamed follow-up to words that asked nothing
     /// ([`Engine::telling_unasked_follow_ups`]).
     unasked_follow_up: Option<Busy>,
-    /// With `LAMP_TASKS_NAMED_ASK=on`: whom a line's words ask by name
-    /// ([`Engine::asking_by_name`]).
-    named_ask: Option<NamedAsk>,
     /// Which skill a heard line asks what it uses: read back in code
     /// before round 1 ([`Engine::reading_back_by_words`]).
     read_back_asked: Option<ReadBackAsked>,
@@ -6241,7 +6225,6 @@ impl Engine {
                 untied: None,
                 someone_elses: None,
                 unasked_follow_up: None,
-                named_ask: None,
                 read_back_asked: None,
                 skill_named: None,
                 made_named: None,
@@ -9052,22 +9035,6 @@ impl Engine {
         self
     }
 
-    /// With `LAMP_TASKS_NAMED_ASK=on` (#1722): a line whose own words ask
-    /// one of the staff by name (`named`) has its round 1 call of
-    /// `start_agent_task` given to that one, whoever the call named; one
-    /// that asks several has each call kept with the asked agent it names,
-    /// and only a call naming nobody or one not asked given to an asked
-    /// one ([`given_to_the_named`]); and
-    /// each line's journal says what became of its named ask, with no
-    /// words ([`named_ask_line`]). The chat's first round is made to call
-    /// it by `net::Chat::forcing`. Before any turn only.
-    pub fn asking_by_name(mut self, named: NamedAsk) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.named_ask = Some(named);
-        }
-        self
-    }
-
     /// A heard line that asks what a skill on the lamp uses, needs, does or
     /// reaches by its name (`asked`: "what does desk check use?") has that
     /// skill read back in code before round 1, as a `make_skill` call with
@@ -10496,11 +10463,6 @@ impl Engine {
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
                 }
-            }
-            // Woken by its name, this line inside the wait for one
-            // (migrate-P2): read when the rule judges the line.
-            ProviderInput::WokenByName { request, at_us, .. } => {
-                crate::attention::mark_woken_by_name(request, at_us);
             }
             // Begun while onboarding waits for a call (#3504): read by the
             // turn's task once its words are in.
@@ -14393,9 +14355,6 @@ async fn spoken(
             parked.take();
         }
         crate::thread::close_now(Some(request));
-        // An ask with the lamp's agent is stopped too: its answer is never
-        // told, and is cancelled if it already waits (Heron's P2 4 on #7509).
-        crate::agent_asks::forget();
         // A reminder's ring this line cut is held, not rung once more.
         let _ = shared.emit(ProviderOutput::StopAnswered { request }).await;
         // A line of theirs, answered by the lamp's own stop line: they went
@@ -14557,14 +14516,6 @@ async fn spoken(
     if empty || held || heeded.is_some() {
         if let Ok(mut last) = shared.held_last.lock() {
             *last = Some(request);
-        }
-        // A held line's named ask is said, as an answered one's is.
-        if let Some(named) = shared.named_ask.as_ref().filter(|_| !empty) {
-            shared.named_ask_said(named_ask_held_line(
-                request,
-                &named(&text),
-                text.split_whitespace().count(),
-            ));
         }
         // Left unanswered: a line held by the rule is not talk, nor are no
         // words at all, which are a sound (as a short sound already is).
@@ -17847,8 +17798,7 @@ fn prepared_on(
             // 2); a line named by a note alone isn't begun early's to stand.
             crate::tools::make_skill_asked::heard_named(
                 &words,
-                crate::attention::called_by_name_on(&words, true)
-                    || crate::attention::marked_woken_by_name(request).is_some(),
+                crate::attention::called_by_name_on(&words, true),
             );
             // And whether lamp-name heard the name as the line began, for
             // the look's force on these words, never an older line's
@@ -18010,7 +17960,7 @@ impl Shared {
         eprintln!("{line}");
     }
 
-    /// A named-ask journal line said (`LAMP_TASKS_NAMED_ASK`), and kept
+    /// A named-ask journal line said and kept
     /// for a test that asked for it.
     fn named_ask_said(&self, line: String) {
         #[cfg(test)]
@@ -18258,122 +18208,6 @@ fn function_name(name: &str) -> String {
     } else {
         "other".to_owned()
     }
-}
-
-/// The journal's line for what became of a line's named ask
-/// (`LAMP_TASKS_NAMED_ASK`, #1722), once its round 1 has answered: the
-/// agents its words name, in order, or none and how many words they were;
-/// whether round 1 called `start_agent_task`, as it was told to, or what it
-/// did instead; and, for each agent a call was given to
-/// ([`given_to_the_named`]), whether one such call named another agent
-/// (`true`) or each named nobody (`false`). No words.
-fn named_ask_line(
-    request: u64,
-    named: &[&str],
-    words: usize,
-    called: &[&str],
-    set: &[(bool, &str)],
-) -> String {
-    if named.is_empty() {
-        return format!(
-            "lamp-voice second: request {request}: named ask: no match ({words} words)"
-        );
-    }
-    let agent = named.join(", ");
-    let start = crate::agent_tasks::START;
-    if !called.contains(&start) {
-        let did = if called.is_empty() {
-            "answered in words".to_owned()
-        } else {
-            format!("called {}", called.join(", "))
-        };
-        return format!(
-            "lamp-voice second: request {request}: named ask: matched {agent}, not applied: round 1 {did}, not {start}"
-        );
-    }
-    // Grouped by the agent given to, in the order first given.
-    let mut given: Vec<(bool, &str)> = Vec::new();
-    for &(another, to) in set {
-        match given.iter_mut().find(|(_, agent)| *agent == to) {
-            Some(group) => group.0 |= another,
-            None => given.push((another, to)),
-        }
-    }
-    let set: String = given
-        .iter()
-        .map(|(another, to)| {
-            let named = if *another { "another agent" } else { "nobody" };
-            format!("; the call named {named}, given to {to}")
-        })
-        .collect();
-    format!("lamp-voice second: request {request}: named ask: matched {agent}{set}")
-}
-
-/// [`named_ask_line`] for a line held back, which no round answers.
-fn named_ask_held_line(request: u64, named: &[&str], words: usize) -> String {
-    if named.is_empty() {
-        return named_ask_line(request, named, words, &[], &[]);
-    }
-    format!(
-        "lamp-voice second: request {request}: named ask: matched {}, not applied: the line is held",
-        named.join(", ")
-    )
-}
-
-/// The round 1 calls of `start_agent_task` given to one of `asked`, the
-/// agents a named ask's words name, in order: each given call, whether it
-/// named another agent (`true`) or nobody (`false`), and to whom. A call
-/// that already names one of `asked` is kept. With one asked, every other
-/// call goes to it. With several (the reviewer on #2410: "ask Codex to
-/// check the build and ask Claude Code to write a poem"), a call naming
-/// nobody, or an agent the words don't ask, goes to the first asked, in
-/// word order, that no round 1 call names yet, or else the first asked:
-/// so a line's two tasks, one naming Codex and one nobody, go one to each.
-fn given_to_the_named(
-    calls: &mut [net::ToolCall],
-    asked: &[&'static str],
-) -> Vec<(bool, &'static str)> {
-    let Some(&first) = asked.first() else {
-        return Vec::new();
-    };
-    let who = |call: &net::ToolCall| {
-        call.args
-            .get(crate::agent_tasks::WHO)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    let mut named: Vec<&'static str> = calls
-        .iter()
-        .filter(|call| call.name == crate::agent_tasks::START)
-        .filter_map(|call| {
-            let who = who(call)?;
-            asked.iter().copied().find(|agent| *agent == who)
-        })
-        .collect();
-    let mut given = Vec::new();
-    for call in calls
-        .iter_mut()
-        .filter(|call| call.name == crate::agent_tasks::START)
-    {
-        let who = who(call);
-        if who.as_deref().is_some_and(|who| asked.contains(&who)) {
-            continue;
-        }
-        let agent = asked
-            .iter()
-            .copied()
-            .find(|agent| !named.contains(agent))
-            .unwrap_or(first);
-        named.push(agent);
-        match call.args.as_object_mut() {
-            Some(args) => {
-                args.insert(crate::agent_tasks::WHO.to_owned(), Value::from(agent));
-            }
-            None => call.args = serde_json::json!({ crate::agent_tasks::WHO: agent }),
-        }
-        given.push((who.is_some(), agent));
-    }
-    given
 }
 
 /// The journal's line for a held line asked its one round: no words.
@@ -23329,14 +23163,13 @@ async fn answer(
         carrying.ended();
     }
     // Whether the line names the lamp, known without the model: the name
-    // in its words, its name detector's note, or a wake by name before it
+    // in its words or its name detector's note
     // (#7346: after the first usage-limit line, only such a line hears it).
     let named = heard
         && (crate::attention::called_by_name_on(&said, true)
             || notes.iter().any(|note| {
                 [crate::called::NOTE, crate::called::NOTE_HEARD_AS].contains(&note.as_str())
-            })
-            || crate::attention::marked_woken_by_name(request).is_some());
+            }));
     // `LAMP_MAKE_SKILL_ASKED`'s force reads a make past the lamp's name
     // heard as another word on a line that names the lamp alone
     // ([`past_the_name_heard_as`], #8022 case 2): it sees only the messages.
@@ -23606,12 +23439,6 @@ async fn answer(
     // The line a skill was matched in, for whether the lamp's last words
     // asked of that skill ([`lamp_awaits_answer_for`]); none, no copy.
     let named_said = skill_named.as_ref().map(|_| said.clone());
-    // Whom the line's own words ask by name (`LAMP_TASKS_NAMED_ASK`): told
-    // once, after round 1 answers.
-    let mut named_ask = shared
-        .named_ask
-        .as_ref()
-        .map(|named| (named(&said), said.split_whitespace().count()));
     // The agent the line's own words name for the work (#6547 (1b)): its
     // round 1 is held, and asked again once if it hands nothing over.
     let named_agent = shared
@@ -27101,15 +26928,6 @@ async fn answer(
                     &calls,
                     quoted,
                 );
-            }
-            // Round 1 of a named ask: its hand-over goes to the agent named,
-            // and the journal says what became of it (#1722).
-            if round == 1
-                && let Some((named, count)) = named_ask.take()
-            {
-                let set = given_to_the_named(&mut calls, &named);
-                let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
-                shared.named_ask_said(named_ask_line(request, &named, count, &names, &set));
             }
             // Before the unfinished last words are said.
             if !calls.is_empty() {

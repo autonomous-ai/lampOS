@@ -212,7 +212,6 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -332,7 +331,6 @@ fn the_faces_page_reads_names_and_removes_one() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -498,7 +496,6 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -629,7 +626,6 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -695,7 +691,6 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -963,7 +958,6 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1142,7 +1136,6 @@ fn a_restart_from_the_app_is_the_helpers_answered_first_and_refused_under_an_upd
         restart: Some(socket),
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1224,7 +1217,6 @@ fn a_shutdown_from_the_app_is_the_helpers_answered_once_and_refused_under_an_upd
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1334,7 +1326,6 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1415,12 +1406,9 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// `LAMP_SIGNED_OUT`: `system.info` and `lamp.health` read the state from
-/// `account/state`. No state at all (an older lamp-cloud), a state of signed
-/// in, and the switch off (the state said for the voice alone, with
-/// `LAMP_SERVICES=on`) say no field.
+/// Service login state stays off the app's status messages.
 #[test]
-fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
+fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
     use lamp_msgs::{AccountState, Health};
     let root = tempfile::tempdir().unwrap();
     let places = lamp(&root.path().to_path_buf());
@@ -1454,7 +1442,6 @@ fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -1494,13 +1481,8 @@ fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
             },
         )
         .unwrap();
-    // The switch off: said on the bus for the voice, not to the app.
-    lamp_cloud::signed_out::tell_the_app(false);
     assert!(said(&mut real, "system.info").get("account").is_none());
     assert!(said(&mut real, "lamp.health").get("account").is_none());
-    lamp_cloud::signed_out::tell_the_app(true);
-    assert_eq!(said(&mut real, "system.info")["account"], "signed_out");
-    assert_eq!(said(&mut real, "lamp.health")["account"], "signed_out");
 }
 
 /// #7447: `lamp.health` passes `lamp/health`'s `items` and `missing`
@@ -1560,7 +1542,6 @@ fn health_passes_every_part_and_the_missing_ones_through() {
         restart: None,
         guard: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,

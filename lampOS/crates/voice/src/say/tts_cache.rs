@@ -16,7 +16,7 @@
 //! cache makes room by its oldest files, never the owner's current lines
 //! (#4883, [`MOST_FILES`]).
 use super::SOUND_RATE;
-use crate::language::{Language, WOKEN_BY_NAME_LINE};
+use crate::language::Language;
 use crate::speaker_stream::Feed;
 use sha2::{Digest, Sha256};
 use std::{
@@ -347,10 +347,6 @@ pub struct TtsCache {
     render_in: Option<RenderIn>,
     /// The owner's language, when not English (#4473 (c)).
     owners: Option<Language>,
-    /// `LAMP_SLEEP_HEARS_NAME=on` (migrate-P2): the line a wake by name says
-    /// is warmed ([`Self::wake_line`]). Off, it is neither warmed nor kept
-    /// from going.
-    hears_name: bool,
     /// [`Self::keeping_outage_lines`].
     outage_lines: bool,
     /// [`Self::keeping_offline_rings`].
@@ -388,7 +384,6 @@ impl TtsCache {
             render,
             render_in: None,
             owners: None,
-            hears_name: false,
             outage_lines: false,
             offline_rings: false,
             rendering: Mutex::new(std::collections::HashSet::new()),
@@ -471,13 +466,6 @@ impl TtsCache {
         self
     }
 
-    /// The lamp hears its name while it sleeps (migrate-P2): the line that
-    /// wake says is warmed too.
-    pub fn hearing_its_name(mut self, on: bool) -> Self {
-        self.hears_name = on;
-        self
-    }
-
     /// The outage's line again (#8235): an English lamp warms the
     /// failed turn's line (`language::TURN_LOST`), which its release has no
     /// file for, and the second route's down line, said by a turn of the
@@ -510,15 +498,12 @@ impl TtsCache {
     }
 
     /// The lines warmed at start: the owner's fixed lines first, when the
-    /// owner's language is not English, then [`WARM`], the English fallback,
-    /// and with [`Self::hearing_its_name`] the wake's English on an English
-    /// lamp. Without it the wake's line is no line of this cache's.
+    /// owner's language is not English, then [`WARM`], the English fallback.
     pub fn warm_lines(&self) -> Vec<&'static str> {
         self.owners
             .into_iter()
             .flat_map(Language::fixed_lines)
             .chain(WARM.iter().copied())
-            .chain(self.hears_name.then(|| self.wake_words()))
             .chain(
                 (self.outage_lines && self.owners.is_none())
                     .then_some([
@@ -537,19 +522,6 @@ impl TtsCache {
                     .flatten(),
             )
             .collect()
-    }
-
-    /// What a wake by name says, if it is kept (migrate-P2): one file read,
-    /// never rendered, so a wake never waits on the network. In the owner's
-    /// words only: a line not kept yet is the "hm?", not English to someone
-    /// who speaks another language.
-    pub fn wake_line(&self) -> Option<Vec<i16>> {
-        self.kept(self.wake_words())
-    }
-
-    fn wake_words(&self) -> &'static str {
-        self.owners
-            .map_or(WOKEN_BY_NAME_LINE, Language::woken_by_name)
     }
 
     /// The fixed line `english` in the owner's language, if it is kept:
@@ -1793,9 +1765,6 @@ pub fn built_from_environment() -> Option<TtsCache> {
     let settled = |cache: TtsCache| {
         cache
             .speaking(crate::language::at_start())
-            .hearing_its_name(
-                crate::sleep_capture::Mode::from_environment() == crate::sleep_capture::Mode::On,
-            )
             .keeping_outage_lines(true)
             .keeping_offline_rings(crate::offline_rings::on())
     };
@@ -2021,48 +1990,6 @@ mod tests {
         assert_eq!(
             vietnamese.ring_clip(false),
             Some(vec![words.len() as i16; 2_400])
-        );
-    }
-
-    /// migrate-P2: the wake's line is warmed only for a lamp that hears its
-    /// name, in the owner's words or the English on an English lamp. Off, the
-    /// lines warmed are as before. Never rendered to be said, and a line only
-    /// in English on another language's lamp is not said.
-    #[test]
-    fn the_wake_by_names_line_is_warmed_only_with_the_switch_and_read_not_rendered() {
-        let dir = scratch("wake-en");
-        let (english, calls) = counted(&dir, "Rachel");
-        assert_eq!(english.warm_lines(), WARM);
-        let english = english.hearing_its_name(true);
-        assert_eq!(english.wake_line(), None);
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "not kept: nothing asked");
-        assert_eq!(english.warm_lines()[..WARM.len()], *WARM);
-        assert_eq!(english.warm_lines()[WARM.len()], "Yes?");
-        english.warm(&["Yes?"]).unwrap();
-        assert_eq!(english.wake_line(), Some(vec![4; 2_400]));
-        let dir = scratch("wake-vi");
-        let (off, _) = counted(&dir, "Rachel");
-        let off = off.speaking(Some(Language::Vietnamese));
-        assert!(!off.warm_lines().contains(&"Dạ?"));
-        assert_eq!(
-            off.warm_lines().len(),
-            Language::Vietnamese.fixed_lines().count() + WARM.len()
-        );
-        let (vietnamese, calls) = counted(&dir, "Rachel");
-        let vietnamese = vietnamese
-            .speaking(Some(Language::Vietnamese))
-            .hearing_its_name(true);
-        assert_eq!(vietnamese.warm_lines().last(), Some(&"Dạ?"));
-        assert!(!vietnamese.warm_lines().contains(&"Yes?"));
-        vietnamese.warm(&["Yes?"]).unwrap();
-        assert_eq!(vietnamese.wake_line(), None, "the English isn't said");
-        calls.store(0, Ordering::SeqCst);
-        assert_eq!(vietnamese.wake_line(), None);
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
-        vietnamese.warm(&["Dạ?"]).unwrap();
-        assert_eq!(
-            vietnamese.wake_line(),
-            Some(vec!["Dạ?".len() as i16; 2_400])
         );
     }
 

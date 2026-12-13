@@ -1,30 +1,15 @@
-//! The lamp signed out (`LAMP_SIGNED_OUT`, `docs/cloud.md`, "Signed out"): a
-//! lamp removed and added again keeps running on its old login, and the ping
-//! sends that same login, so it can't get a new one by itself. Several
-//! rejected pings in a row are this state; only a rejection counts. A timeout,
-//! a failed connection or a failing backend says nothing about the login, so
-//! it neither counts nor starts the count again. Nothing is wiped and setup is
-//! not reset: the state ends when a ping is accepted, or at a restart with a
-//! new login (setup's writes reach this process only through a restart, as
-//! its credentials are handed in at start).
+//! Count rejected logins for the services' sign-out wipe. Only a rejection
+//! counts. A timeout or failing backend neither counts nor starts the count
+//! again. A successful ping or a new login after restart ends the spell.
 use lamp_msgs::AccountState;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::watch;
 
-/// The switch, exactly `on`. Off unless set.
-pub const ENVIRONMENT: &str = "LAMP_SIGNED_OUT";
-
-/// Rejected pings in a row that mean signed out: at one every 15 s, the twelfth
-/// comes 2 min 45 s after the first. A login check that fails for a minute or
-/// two, as when the backend restarts, must not make the lamp tell a person to
-/// set it up again, and past that the lamp has been silent long enough that
-/// saying why is what matters. Turns refused meanwhile have the voice's own
-/// handling.
+/// Twelve rejected pings at 15 s intervals span 2 min 45 s.
 pub const REJECTED_IN_A_ROW: u32 = 12;
 
 /// How often the state is said on the bus; its lifespan is three of these.
@@ -33,27 +18,6 @@ const SAY_EVERY: Duration = Duration::from_secs(5);
 /// The answer the backend refuses a login with. Nothing else is a rejection:
 /// no other refusal says it is this login that is no longer accepted.
 const REJECTED_STATUS: u16 = 401;
-
-pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Whether the app is told of a sign-out (`system.info`'s and
-/// `lamp.health`'s `account`): with [`ENVIRONMENT`] on alone. With
-/// `LAMP_SERVICES=on` and the switch off, `account/state` is still said, so
-/// the voice removes the owner's kept voice print with the services' tokens,
-/// and the app is told nothing new.
-static TOLD_TO_THE_APP: AtomicBool = AtomicBool::new(false);
-
-/// Set once at start, from [`on_from_environment`].
-pub fn tell_the_app(on: bool) {
-    TOLD_TO_THE_APP.store(on, Ordering::Relaxed);
-}
-
-/// [`tell_the_app`]'s setting.
-pub fn told_to_the_app() -> bool {
-    TOLD_TO_THE_APP.load(Ordering::Relaxed)
-}
 
 /// What one ping's answer says of the login.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

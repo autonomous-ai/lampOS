@@ -116,10 +116,6 @@ pub struct Real {
     /// with `LAMP_APP_MAKE_SKILL=on` and the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
-    /// lamp-voice's app-make socket, for a skill written in the owner's
-    /// app, with `LAMP_SKILL_WRITTEN=on` and the skills page
-    /// (`crate::make_skill::write`).
-    pub write_skill: Option<PathBuf>,
     /// The Skills Store's owner upload, for a made skill sent there
     /// (`LAMP_SKILLS_SHARE=on` with the skills page, fourteen-P13).
     pub share: Option<crate::share::Store>,
@@ -453,7 +449,6 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         guard: None,
         harness_sign_in: None,
         make_skill: None,
-        write_skill: None,
         share: None,
         services: None,
         control: None,
@@ -929,17 +924,6 @@ impl Lamp for Real {
         )
     }
 
-    fn account(&mut self) -> Option<&'static str> {
-        if !crate::signed_out::told_to_the_app() {
-            return None;
-        }
-        self.latest(lamp_msgs::AccountState::TOPIC)
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<lamp_msgs::AccountState>().ok())
-            .filter(|state| state.signed_out)
-            .map(|_| "signed_out")
-    }
-
     fn recovery(&self) -> bool {
         self.places
             .run
@@ -1105,10 +1089,6 @@ impl Lamp for Real {
 
     fn skill_secrets(&self) -> Option<std::path::PathBuf> {
         crate::skill_secrets::product()
-    }
-
-    fn write_skill(&self) -> Option<PathBuf> {
-        self.write_skill.clone()
     }
 
     fn share(&self) -> Option<crate::share::Store> {
@@ -1431,7 +1411,6 @@ mod tests {
             guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1522,7 +1501,6 @@ mod tests {
             guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1622,7 +1600,6 @@ mod tests {
             guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,
@@ -1735,7 +1712,6 @@ mod tests {
             guard: None,
             harness_sign_in: None,
             make_skill: None,
-            write_skill: None,
             share: None,
             services: None,
             control: None,

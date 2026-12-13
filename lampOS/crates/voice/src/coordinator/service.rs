@@ -1042,10 +1042,6 @@ mod tests {
         crate::app_make::serve(
             &path,
             None,
-            crate::app_make::On {
-                make: true,
-                written: false,
-            },
             crate::made_skill::Keeping {
                 directory: dir.join("made"),
                 program: dir.join("no-pack"),
@@ -1054,7 +1050,6 @@ mod tests {
             },
             Some(asks),
             no_model,
-            dir.join("skills"),
             |_| true,
         )
         .unwrap();

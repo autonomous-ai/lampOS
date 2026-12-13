@@ -213,14 +213,10 @@ pub async fn run(
     );
     let note = crate::agent_tasks::session_note(&place).map_or(0, |note| note.len());
     let history = std::env::var(HISTORY_ENVIRONMENT).is_ok_and(|value| value == "on");
-    let forced = crate::agent_tasks::named_ask_on();
-    if forced {
-        chat.forcing(worker::named_asks(place.clone()));
-    }
     let staff = worker::staff_noting(place);
     let default = "Claude Code";
     println!(
-        "handover {label}: {count} functions, start_agent_task's description {} B, the note {note} B, staff_note={}, history={history}, named_ask={forced}, {} lines, {runs} runs each",
+        "handover {label}: {count} functions, start_agent_task's description {} B, the note {note} B, staff_note={}, history={history}, named_ask=false, {} lines, {runs} runs each",
         start.map_or("absent".to_owned(), |len| len.to_string()),
         crate::staff_note::take(&crate::staff_note::arguments_from_environment()).0,
         LINES.len()

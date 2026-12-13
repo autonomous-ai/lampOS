@@ -131,7 +131,7 @@ test('missing, filtered, cumulative and local-only Doctor evidence cannot create
   }
 });
 test('routing consent and skill permission reviews append versioned draft cases to existing KRs',()=>{
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1744);
+  assert.equal(context.window.LampFeatures.features.length,419);assert.equal(O.krs.length,1741);
   const groups=[
     ['agent_own_model_route_2026_11_27','work.routing',12],
     ['spoken_desk_consent_2026_11_27','action.look_at_my_desk.selection',9],
@@ -196,7 +196,7 @@ test('Store publication prerequisites stay separate from installed-app outcomes 
   assert.equal(review.cases.find(item=>item.id==='version_signing_and_retry').basis,'proposed_reference');
   assert.ok(Object.isFrozen(review)&&Object.isFrozen(review.cases)&&review.cases.every(Object.isFrozen));
   assert.deepEqual(Array.from(O.krs.filter(kr=>kr.caseReviews?.includes(review)),kr=>kr.id).sort(),ids.slice().sort());
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1744);
+  assert.equal(context.window.LampFeatures.features.length,419);assert.equal(O.krs.length,1741);
   const evidence=lamp('synthetic-publisher');
   evidence.storeReports=[{status:1,data:{review_status:'approved',visibility:'public',public_requested:true}},
     {status:1,data:{}},{error_code:'skill_version_exists'}];
@@ -262,7 +262,7 @@ test('posture predictions authored fixtures and stop receipts cannot fill outcom
   }
 });
 test('key coordination and sign-in routing changes append draft cases without reversioning earlier contracts',()=>{
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1744);
+  assert.equal(context.window.LampFeatures.features.length,419);assert.equal(O.krs.length,1741);
   const groups=[
     ['model_key_coordination_2026_11_27','app_operation.keys.set.acceptance',10,18],
     ['spoken_sign_in_admission_2026_11_27','action.sign_in_computer.selection',9,11],
@@ -345,7 +345,7 @@ test('task snapshots launch receipts told and skill events cannot create fulfill
   }
   const review=reviews.find(item=>item.id==='task_history_coverage_2026_11_27');
   assert.equal(review.cases.find(item=>item.id==='failed_latest_publish_advances_ack').knownGap,true);
-  assert.equal(O.krs.length,1744);assert.equal(context.window.LampFeatures.features.length,420);
+  assert.equal(O.krs.length,1741);assert.equal(context.window.LampFeatures.features.length,419);
 });
 test('restart-notice cases remain versioned draft metadata without adding measurements or changing denominators',()=>{
   const expected=['work.failure',...['eligibility','execution','effect','usefulness','guardrails'].map(suffix=>`skill.task-news.${suffix}`)].sort();
@@ -499,8 +499,8 @@ const sourceWatchReviews=new Map(sourceWatchKrs.flatMap(kr=>kr.caseReviews)
   .filter(review=>sourceWatchIds.includes(review.id)).map(review=>[review.id,review]));
 test('eight pinned source reviews add cases without feature IDs targets or evidence adapters',()=>{
   assert.deepEqual([...sourceWatchReviews.keys()].sort(),sourceWatchIds.slice().sort());
-  assert.equal(O.krs.length,1744);
-  assert.equal(context.window.LampFeatures.features.length,420);
+  assert.equal(O.krs.length,1741);
+  assert.equal(context.window.LampFeatures.features.length,419);
   assert.equal(context.window.LampHardwareFeatures.features.length,64);
   let cases=0;
   for(const review of sourceWatchReviews.values()) {
@@ -600,7 +600,7 @@ test('setup trial receipts cannot create measured outcomes or disclose personal 
   const reviews=O.byId['connections.setup'].caseReviews.filter(review=>ids.includes(review.id));
   assert.deepEqual(Array.from(reviews,review=>review.id).sort(),ids.slice().sort());
   assert.equal(reviews.reduce((total,review)=>total+review.cases.length,0),16);
-  assert.equal(O.krs.length,1744);
+  assert.equal(O.krs.length,1741);
   for(const review of reviews) {
     assert.equal(review.sourceCommit,'2c1447d3ad368692498674722544259eb8d69233');
     assert.equal(review.contractState,'draft');
@@ -634,16 +634,16 @@ test('setup trial receipts cannot create measured outcomes or disclose personal 
 test('turn wire reviews preserve prior contracts and add only three draft accounting KRs',()=>{
   const added='evaluation_signal.voice.turn_accounting';
   const prior=O.krs.filter(kr=>kr.inventoryId!==added);
-  assert.equal(prior.length,1741);
-  // Frozen IDs, objectives, attribution, targets, states and adapters at fb20984dbd excluding the retired action.ask_agent.
+  assert.equal(prior.length,1738);
+  // Frozen IDs, objectives, attribution, targets, states and adapters at fb20984dbd excluding the retired action.ask_agent and app_operation.skills.write.
   const stable=prior.map(k=>({id:k.id,objective:k.objective,inventoryId:k.inventoryId,
     sourceMetric:k.sourceMetric,target:k.target,targetState:k.targetState,contractState:k.contractState,adapter:k.adapter}))
     .sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   assert.equal(createHash('sha256').update(JSON.stringify(stable)).digest('hex'),
-    'e3e385ee6a844562d8547f4acde77fc541992d905e9d0530943d1dfb3101d6b6');
+    '5358bf2fc611608e741e41bfb51e41d5bb47c7f134a2811bc87625040dd3d814');
   const features=context.window.LampFeatures;
   assert.equal(features.sourceCommit,'fb20984dbdf39c09da929e8504a102028ddff125');
-  assert.equal(features.features.length,420);
+  assert.equal(features.features.length,419);
   assert.equal(features.features.find(feature=>feature.id===added).trigger,'scheduled');
   const groups=[
     ['evaluation_signal.voice.turn_record','turn_record_v2_2026_11_29',8],

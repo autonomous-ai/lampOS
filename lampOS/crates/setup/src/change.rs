@@ -97,14 +97,13 @@
 //!   process, by its peer credentials ([`privacy_light_refused`]). The
 //!   reset's plan wipes the folder, so a reset gives red. `lamp-cloud` sends
 //!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide;
-//! - the owner's Loudness boost (`speaker_boost`, the app's Advanced,
+//! - the owner's Loudness boost (`speaker_boost`,
 //!   `docs/setup.md`): [`lamp_msgs::speaker_boost::DROPIN`] on the image's
 //!   speaker unit, root's, 0644, exactly its text, written or removed as
 //!   lamp-peek's drop-in is; once answered, lamp-update's lock, then
 //!   `daemon-reload` and a `start` of the unit, so the card takes its level
 //!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
-//!   boot and each return of the card, so the level is kept. `lamp-cloud`
-//!   sends it only with `LAMP_SPEAKER_BOOST=on`. The reset's plan removes it.
+//!   boot and each return of the card. The reset's plan removes it.
 use crate::serve::{Config, Files, Save, write_private};
 use lamp_update::quiet::{Heard, QUIET, Quiet};
 use serde_json::{Value, json};

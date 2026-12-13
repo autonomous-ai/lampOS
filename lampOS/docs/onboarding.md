@@ -203,11 +203,7 @@ run. Existing `setup_step` and `redo_setup` provider tools still follow
 `LAMP_ONBOARDING` and its file setting; they are not removed by this failure.
 Repair the file and restart Voice to recover the automatic walk.
 
-With `LAMP_SECOND_WHILE_THEY_APPLY=on` (#6218, off unless set), the second
-route offers `setup_step` only while the walk is under way, as the
-coordinator tells the worker with each turn; `redo_setup` is offered as
-before, and a late `setup_step` still reaches the walk's runner by its name
-([switches.md](switches.md)).
+The second route offers `setup_step` and `redo_setup` even after the walk ends.
 
 `order` names the walk's steps, each a stable step ID at most once, and must
 hold `where_you_sit` and `who_you_are` (the shipped order is just those two,
@@ -804,8 +800,7 @@ eat") is the yes, `look_at_my_desk` with no offer before it; "stop looking"
 `with_the_voice_offer_off_no_request_is_offered_the_desk_offer`). With it on, the offer never comes
 during setup's walk: on the second route `offer_desk_noticing` is left out
 of every chat request while the walk is under way
-(`onboarding::under_way_now`), always, not behind
-`LAMP_SECOND_WHILE_THEY_APPLY`, and given again once it ends (test
+(`onboarding::under_way_now`) and given again once it ends (test
 `the_desk_offer_is_never_made_during_setups_walk`).
 
 **Without the yes** (the first builder, c6948639068): Without your yes, the lamp still keeps, on the lamp only, how long you've sat at the desk; it sends nothing. Once a

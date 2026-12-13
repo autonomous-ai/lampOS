@@ -724,16 +724,6 @@ fn run() -> Result<()> {
                 lamp_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
-        // worker sleep DIR PARENT WORKER DEVICE: the sleep capture
-        // (migrate-P2, `LAMP_SLEEP_HEARS_NAME`), under its name grant alone.
-        #[cfg(target_os = "linux")]
-        [command, role, dir, parent, worker, device] if command == "worker" && role == "sleep" => {
-            let parent = parse_boot(parent)?;
-            let worker = parse_boot(worker)?;
-            let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
-            channels.connect(Path::new(dir), role, true)?;
-            lamp_voice::sleep_worker::run_alsa(channels, parent, device)?;
-        }
         [command, role, dir, parent, worker, extra, flags @ ..] if command == "worker" && role == "provider" => {
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
@@ -954,7 +944,6 @@ fn run() -> Result<()> {
             let (eye_strong, flags) = lamp_voice::ring_sight::take_strong(flags);
             let (head_touch, flags) = lamp_voice::ring_head::take(flags);
             let (light_requests, flags) = lamp_voice::ring_light::take(flags);
-            let (skill_light_speaking, flags) = lamp_voice::ring_light::take_speaking(flags);
             let (light_keep, flags) = lamp_voice::ring_light::take_keep(flags);
             let (every_pulse, flags) = lamp_voice::ring_light::take_every_pulse(flags);
             let (output_caps, flags) = lamp_voice::ring_caps::take(flags);
@@ -973,7 +962,6 @@ fn run() -> Result<()> {
                     eye_strong,
                     head_touch,
                     light_requests,
-                    skill_light_speaking,
                     light_keep,
                     every_pulse,
                     output_caps,
@@ -1047,7 +1035,6 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
                 | Control::RingHold { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. },
             ) => {

@@ -2823,6 +2823,7 @@ With the switch:
   condition, so that a match that is no name ("I'm Irish.") costs
   nothing. The journal says "they gave their
   name, and the model is told to keep it".
+  A save by the model checks the name and that one
   face is in view, but not that the face is the speaker's.
 - **On the second route, a known face giving another name asks first**
   (`LAMP_NAMES_RENAME_ASKED=on`, off unless set, #5485; on in the product

@@ -989,8 +989,7 @@ fn a_run_with_its_egress_socket_is_named_its_way_out_and_one_without_is_not() {
 }
 
 /// A run lamp-tasks starts itself in its own folder with a fresh home of
-/// its own and no way out (a live ask with a linked service's read,
-/// `lamp_tasks::skill_make::AskRunner`): its home named by the caller's
+/// its own and no way out: its home named by the caller's
 /// `LAMP_NS_HOME`, as a make's is, becomes Hermes's make's home
 /// (`LAMP_NS_MAKE`, `HERMES_HOME` under it), the run still held (`--net`,
 /// `LAMP_NS_NET=run`, its token from its file) and given no way out.

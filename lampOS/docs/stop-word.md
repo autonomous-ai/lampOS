@@ -682,14 +682,13 @@ cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
   it, with the voice unit's environment over the file. The default file
   is the product's `/etc/lampOS/voice/second.json`. Nothing prints a key:
   only the host the words go to. It refuses to run with
-  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS`, `LAMP_STOP_WORDS_KEYTERM`
-  or `LAMP_STOP_WORDS_GAIN_DB` set: those are its options.
+  `LAMP_STOP_WORDS_AUDIO`, `LAMP_STOP_WORDS_COUNTS` or `LAMP_STOP_WORDS_KEYTERM` set: those are its options.
 - **`--keyterm`** asks every stream with the stop words as key terms, as
   the voice does with `LAMP_STOP_WORDS_KEYTERM=on`: "Stop", "Wait",
   "Hold on", "Hang on", "Enough" and "Pause", first among the unit's own
   (`stop_words::with_key_terms`). **`--gain-db N`** raises the `aec_only`
   (`processed`) source by N dB, over 0 and at most 24, clipped at full
-  scale, as `LAMP_STOP_WORDS_GAIN_DB` does (`StopWords::with_gain`); the
+  scale for replay (`StopWords::with_gain`). The
   other sources are never raised. Both are the first builder's on #2602
   (21 Oct 23:44), after #2661's replay: the stop path wrote the lamp's own
   story on `pre_aec` and `aec_linear` and no played "Stop.", and on

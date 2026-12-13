@@ -770,8 +770,7 @@ pub fn may_speak(bus: Option<&Bus>, now_us: u64) -> bool {
     !asleep
 }
 
-/// The say service's socket, as the voice's own worker finds it for its
-/// other asks (`agent_asks`): the default one.
+/// The say service's default socket.
 fn socket() -> PathBuf {
     PathBuf::from(crate::say::DEFAULT_SOCKET)
 }

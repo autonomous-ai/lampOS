@@ -225,15 +225,6 @@ pub fn update_done(language: Option<Language>) -> &'static str {
     language.map_or(UPDATE_DONE, |language| UPDATE_DONE_WORDS[language.column()])
 }
 
-/// What a lamp woken by its name says in place of its "hm?"
-/// (`LAMP_SLEEP_HEARS_NAME=on`, migrate-P2, the design owner on #4877): only
-/// from the speech cache ([`crate::say::tts_cache::TtsCache::wake_line`]).
-pub const WOKEN_BY_NAME_LINE: &str = "Yes?";
-
-/// [`WOKEN_BY_NAME_LINE`] in Vietnamese, Japanese, Chinese, Korean, French and Danish. Kept
-/// out of [`FIXED_LINES`]: a say of "Yes?" isn't this line, and stays "Yes?".
-const WOKEN_BY_NAME_WORDS: [&str; 6] = ["Dạ?", "はい？", "嗯？", "네?", "Oui ?", "Ja?"];
-
 /// A due timer's line when it rings with no link (`LAMP_OFFLINE_RINGS`,
 /// #8632): the usage limit's words (`second_provider::LIMIT_TIMER_DONE`).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
@@ -1059,11 +1050,6 @@ impl Language {
             .map(|(_, words)| words[self.column()])
     }
 
-    /// What a lamp woken by its name says in this language (migrate-P2).
-    pub fn woken_by_name(self) -> &'static str {
-        WOKEN_BY_NAME_WORDS[self.column()]
-    }
-
     /// Every fixed line in this language, for the speech cache to warm.
     pub fn fixed_lines(self) -> impl Iterator<Item = &'static str> {
         FIXED_LINES
@@ -1540,9 +1526,6 @@ mod tests {
             Some("Bắt đầu khôi phục cài đặt gốc.")
         );
         assert!(crate::say::tts_cache::WARM.contains(&lamp_msgs::RESET_STARTING));
-        assert_eq!(Language::Vietnamese.woken_by_name(), "Dạ?");
-        // A say of "Yes?" is no wake's line: it stays as it was asked.
-        assert_eq!(Language::Vietnamese.fixed(WOKEN_BY_NAME_LINE), None);
         assert_eq!(
             Language::Vietnamese.fixed(lamp_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")

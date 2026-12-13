@@ -399,7 +399,6 @@ impl State {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {

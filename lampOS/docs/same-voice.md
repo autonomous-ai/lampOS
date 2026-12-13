@@ -742,8 +742,7 @@ prints for the services alone:
   not, so those prints also reach the services' judge and the owner's
   enrolled print (`owner_voice::offer`); in the private
   room the join's own prints reach neither, #8003), a line
-  kept unjudged, the turned face's
-  sign (`LAMP_TURNED_FACE_SPEAKS`), the Policy's `like_asker` (`addressed.rs`),
+  kept unjudged, the Policy's `like_asker` (`addressed.rs`),
   the memory that follows a face (`LAMP_MEMORY_FOLLOWS_FACE`), and
   `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
   `LAMP_SAME_VOICE_CALLER_ONLY` shapes only which prints are the

@@ -202,8 +202,7 @@ pub type Force = Arc<dyn Fn(&[Message]) -> Option<Forced> + Send + Sync>;
 
 /// A function a request must call ([`Force`]), and the one value one of
 /// its string parameters may take, if any: that parameter is then told
-/// only that value and is required (`LAMP_TASKS_NAMED_ASK`: `who` is the
-/// agent the words name, #1722). A function without that parameter is
+/// only that value and is required. A function without that parameter is
 /// told as declared. With `fields`, the function is told only those
 /// parameters, all required (the approve round of
 /// `LAMP_SKILL_WRITE_YES`: `approve_id` and `answer`, #6921).
@@ -611,8 +610,7 @@ impl Chat {
 
     /// A request whose messages `force` names a function for, when that
     /// function is among those it is given, must call it (`tool_choice`,
-    /// the OpenAI form, which DeepSeek takes; `LAMP_TASKS_NAMED_ASK`,
-    /// #1722), with the one value it names for a parameter, if it names
+    /// the OpenAI form, which DeepSeek takes), with the one value it names for a parameter, if it names
     /// one ([`Forced::only`]). Never with `only`. Set once: a second call
     /// changes nothing.
     pub fn forcing(&self, force: Force) {

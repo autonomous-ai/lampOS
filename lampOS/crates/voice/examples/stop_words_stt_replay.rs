@@ -18,7 +18,7 @@
 //! - `--keyterm` asks with the stop words as key terms, as the voice does
 //!   with `LAMP_STOP_WORDS_KEYTERM=on` ([`stop_words::with_key_terms`]).
 //! - `--gain-db N` raises the `aec_only` (`processed`) source by N dB, over 0
-//!   and at most 24, as the voice does with `LAMP_STOP_WORDS_GAIN_DB`
+//!   and at most 24 for replay
 //!   ([`StopWords::with_gain`]); the other sources are never raised.
 //!
 //! - `--second-config` is the voice's own second route (default the
@@ -196,7 +196,6 @@ fn run(args: Vec<String>) -> Result<()> {
         stop_words::AUDIO_ENVIRONMENT,
         stop_words::COUNTS_ENVIRONMENT,
         stop_words::KEYTERM_ENVIRONMENT,
-        stop_words::GAIN_ENVIRONMENT,
     ] {
         if std::env::var_os(name).is_some() {
             return Err(format!("{name} is set: unset it for a replay"));

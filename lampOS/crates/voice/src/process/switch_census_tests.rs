@@ -802,11 +802,7 @@ fn every_switch_the_workers_read_reaches_a_worker_or_says_why_not() {
     let Census { read, .. } = census();
     // The scan sees the switches it must: one by its const, one by a path
     // from another crate.
-    for sure in [
-        "LAMP_MEMORY_REPLACES",
-        "LAMP_MEMORY_STABLE_ID",
-        "LAMP_TASKS_NAMED_ASK",
-    ] {
+    for sure in ["LAMP_MEMORY_REPLACES", "LAMP_MEMORY_STABLE_ID"] {
         assert!(read.contains_key(sure), "the census misses {sure}");
     }
     let allowed: BTreeSet<&str> = NOT_PASSED.iter().map(|(name, _)| *name).collect();

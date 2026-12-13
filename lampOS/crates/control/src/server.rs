@@ -401,10 +401,7 @@ impl Shared {
     /// yes, the voice's record naming the skill. Anything else marks none.
     ///
     /// `{"mint": {"ask": ["<code>-read", ...], "run", "expires_in_ms"?}}`
-    /// instead: a live spoken ask lamp-tasks runs on the lamp's agent
-    /// (`LAMP_SERVICES_TO_AGENT`), minted as the skill
-    /// `lamp_services::VOICE_ASK_SKILL` for exactly the linked service
-    /// grants asked ([`crate::runs::SkillYes::ask_grants`]), never another.
+    /// instead: a live spoken ask is refused by [`crate::runs::SkillYes::ask_grants`].
     ///
     /// `{"mint": {"try": ["speak", ...], "run", "expires_in_ms"?}}` instead
     /// (#8157): a make's tried run of a draft, minted as

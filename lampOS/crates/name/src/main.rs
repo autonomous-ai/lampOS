@@ -51,9 +51,8 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --moving-least  a hearing that began while the body played a gesture (body/gesture),
                 or within 0.8 s after, is said only at this higher bar, over --least, to 1.
                 LAMP_NAME_MOVING_LEAST=on is --moving-least 0.99. Off unless set
-  --sleep-source  also listen to mic2/sleep_audio, the second microphone's sound the voice
-                publishes only while a hand's sleep listens for the name alone
-                (LAMP_SLEEP_HEARS_NAME, docs/name.md); the same models and bars. Off unless set
+  --sleep-source  also listen to legacy mic2/sleep_audio with the same models and bars.
+                The current voice does not publish there. Off unless set
   --bus-root    the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
 
 It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
@@ -67,9 +66,7 @@ long a step took: for trying the models where they are installed. With --quiet-b
 rests as the program would, and says how many steps rested. It touches no bus.";
 
 /// The next block from the microphone's topic, or with `--sleep-source`
-/// from the sleep's too (migrate-P2): at most one of them publishes at a
-/// time, the microphone's while the voice listens and the sleep's while a
-/// hand's sleep listens for the name alone. Without it, as always.
+/// from the legacy sleep topic too.
 fn next_block(
     sound: &mut lamp_bus::Subscriber,
     sleep: Option<&mut lamp_bus::Subscriber>,

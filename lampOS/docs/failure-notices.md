@@ -56,7 +56,7 @@ No wording or voice has been approved.
 
 | Field | Rule |
 |---|---|
-| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830, `LAMP_SERVICE_DOWN_LINE`), `signed_out` (`LAMP_SIGNED_OUT`), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
+| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830, `LAMP_SERVICE_DOWN_LINE`), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
 | `language` | A BCP 47 tag, matched exactly. `en` does not satisfy `en-US` |
 | `transcript` | The words in the recording, 1 to 240 bytes, no control characters. Kept for records and review; never sent anywhere to be spoken |
 | `voice`, `voice_revision` | What produced the recording, 1 to 64 bytes each |
@@ -213,7 +213,7 @@ one of the rule's signs that need no words covers it, as
 start, a head tap just before it, a computer's turn, a call within 15 s before
 it, or the lamp's own answer ended within 20 s of it. Anything else is held
 and is told nothing, as a sound let through is (`offline_no_call_no_line`). The
-outage's own line, and "back online" and "signed out", are no answer: they
+outage's own line and "back online" are no answer: they
 open no 20 s window, so a remark after one is judged as if the lamp had not
 spoken. #8235 then holds for the person who called: every called line of an
 outage says its line. Before 11 Dec, with the switch off, every turn was as above, the release's files only.
@@ -242,7 +242,7 @@ reminder told, not a line of this table.
 **Back online.** When the link is ready again after an outage in which the
 line was said, "I'm back online." (`back_online`) is owed for 60 s
 (`BACK_ONLINE_OWED_US`). It is said once by a turn the lamp takes for itself
-with no input (`commit_own_line`, local-only like the offline turn; it says the signed-out line too), only
+with no input (`commit_own_line`, local-only like the offline turn), only
 when nothing holds the lamp (no turn, nothing queued or pending, not paused,
 the microphone allowed) and the room is quiet as for a reminder. Someone
 answered first, a new outage, or the minute passing let it go unsaid. Both
@@ -315,52 +315,6 @@ the new kind goes onto a lamp only with, or after, the build that knows it.
 answering, speech over the service line's playback can reach the second
 voice's speech-to-text, as speech over any of the lamp's speech can; that is
 inside heard-always's own scope.
-
-## Signed out: the lamp's login is no longer accepted
-
-With `LAMP_SIGNED_OUT=on`, in `lamp-voice`'s and `lamp-cloud`'s environments,
-a lamp removed and added again says why it has gone quiet. `lamp-cloud` decides
-(`cloud.md`, "Signed out") and says so on `account/state`; the voice reads it
-once a second (`coordinator/signed_out.rs`). A spoken reply needs that same
-login, so the words can only come from a kept recording: "I've been signed out.
-Please set me up again in the app."
-
-- **Once a spell, with nothing asked, to someone at the lamp.** A turn the lamp
-  takes for itself (`commit_own_line`, as "back online" is), when someone is
-  there or spoke just now (`reminders::someone_here`), nothing holds the lamp,
-  the microphones are allowed and the room is quiet as for a reminder. So it
-  isn't said at night or to an empty room: if nobody comes within a minute
-  (`UNASKED_OWED_US`) it is let go, and the line said when someone talks covers
-  the rest. It counts as said once the speaker has taken some of it or it
-  retired: a Stop before that leaves it owed. A state that goes missing and comes
-  back in the same spell owes nothing more. A spell already 5 minutes old when the voice first reads it
-  (`SAID_UNASKED_WITHIN_S`) is a voice restarted in it, and is not said again
-  unasked; `lamp-cloud` keeps the spell's start across its own restarts.
-- **Again when someone talks, at most once in 5 minutes** (`HEARD_LINE_EVERY_US`).
-  Each line of speech heard is a local-only turn; the first in that time says
-  it, so a TV beside a lamp that can't sign back in doesn't get it after every
-  sentence. Other lines, a sound let through and a scrap too short to be a
-  request get the offline breath alone.
-- **Nothing is sent.** No turn goes to the service, and nothing the lamp starts
-  itself (a reminder, a setup step, a skill's ask) begins: they wait as while
-  paused. Unlike a refusal (above) there is no minute's try: only `lamp-cloud`
-  ending the spell lets turns go again.
-- **Ends** when `account/state` says signed in, or stops being said: a stopped
-  or older `lamp-cloud` never holds a turn. No "back online" follows.
-- With no recording, a person who spoke gets the sigh below, under the same
-  bound, and the lamp's own turn is silent and let go. `failure_notice_capability` says `signed_out`. The
-  voice's health warns while it lasts (`bus_out::signed_out`).
-
-**Not yet on a lamp.** No clip is rendered or pinned: a notices release with
-`signed_out` goes onto a lamp only with, or after, a build that knows the kind,
-as for the kinds above. In the owner's language the line comes from the speech
-cache when it was kept before the login was refused, and from the file
-otherwise. Off unless set.
-
-**What is not stopped:** with the Live route, the provider link's own
-reconnecting; and the speech cache's retries of lines it has not rendered, which
-stay bounded as they are. The product's second route opens its connections only
-as a line begins, so a held line opens none.
 
 ## Verified, and not
 
