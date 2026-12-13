@@ -2187,11 +2187,17 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   rule for every line that carries the voice's word: a run now
   (`make_skill`'s `run`, every caller of `made_run::asked_here`, through
   `made_run::ran_named`) and a call of the skill's own function or
-  `use_skill` (`tools::ask_with_context`'s `just_made_for`; a tool name is
-  matched to the make by its name, `_` for `-`, or the `tool` its
-  installed `skill.toml` names, at most 64 KiB read; only a call to a
-  skills folder is read for it, never the executive's own, such as a
-  light). Such a line says `just_made: true` (`tools::JUST_MADE`) and
+  `use_skill` (`tools::ask_with_context`'s `just_made_for`). A run now
+  must name the make by its folder name exactly; a tool's call must call
+  the `tool` the make's own installed `skill.toml` declares (at most
+  64 KiB read), as lamp-skills runs a call as the skill that declares
+  that tool. A function merely written like the make's name (`dim_now`
+  for `dim-now`) may be another skill's tool and is never it, and a make
+  that declares no tool is named only by a run now (the reviewer-lead's
+  P2-1 on #10328). Only a call to a skills folder is read for it, never
+  the executive's own, such as a light. No words are matched: within the
+  window, any model's run of the newest make on the owner's heard line
+  counts. Such a line says `just_made: true` (`tools::JUST_MADE`) and
   keeps `spoken_ask: false`: lamp-skills runs it (`lamp_skills::Named::JustMade`)
   but never hands it over as asked aloud, so each send of that run waits
   for its own spoken yes, even when the voice's record of spoken asks

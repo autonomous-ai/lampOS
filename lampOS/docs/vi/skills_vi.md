@@ -3246,10 +3246,16 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   phòng (không bao giờ là tin nhắn từ app hay lượt tự nói của đèn), vẫn
   được chạy khi kỹ năng là lần tạo mới nhất của chủ đèn trong cuộc trò
   chuyện này, trong 10 phút (`just_made::run_named_here`, một quy tắc
-  chung). Tên hàm khớp với lần tạo khi trùng tên (coi `_` như `-`), hoặc
-  khi `tool` trong `skill.toml` đã cài của kỹ năng đó ghi đúng tên hàm
-  (đọc tối đa 64 KiB); chỉ lời gọi tới thư mục kỹ năng mới được xét, không
-  bao giờ công cụ riêng của executive như đèn. Dòng gửi lamp-skills ghi
+  chung). Chạy ngay phải gọi đúng tên thư mục của lần tạo; lời gọi hàm
+  phải gọi đúng `tool` mà `skill.toml` đã cài của chính lần tạo đó khai
+  báo (đọc tối đa 64 KiB), vì lamp-skills chạy lời gọi như kỹ năng khai
+  báo hàm đó. Một hàm chỉ viết giống tên lần tạo (`dim_now` cho `dim-now`)
+  có thể là `tool` của kỹ năng khác nên không bao giờ được tính, và lần
+  tạo không khai báo `tool` chỉ được gọi tên qua chạy ngay (P2-1 của
+  Reviewer-lead trên #10328). Chỉ lời gọi tới thư mục kỹ năng mới được
+  xét, không bao giờ công cụ riêng của executive như đèn. Không có từ ngữ
+  nào được so khớp: trong khoảng thời gian đó, mọi lần model chạy lần tạo
+  mới nhất trên câu nghe được của chủ đèn đều được tính. Dòng gửi lamp-skills ghi
   `just_made: true` và giữ `spoken_ask: false`: lamp-skills chạy nó
   (`lamp_skills::Named::JustMade`) nhưng không bao giờ đánh dấu là chủ đèn
   đã nói tên, nên mỗi lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng,

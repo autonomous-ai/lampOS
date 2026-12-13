@@ -3444,6 +3444,7 @@ fn just_made_for(
         crate::just_made::run_named_here(
             spoken_ask,
             crate::skill_named::function_of(&call.name, &call.args),
+            true,
             request,
             heard,
             lease,
@@ -5206,6 +5207,15 @@ mod tests {
             name: crate::use_skill::NAME.into(),
             args: json!({"skill": "fixture_task_skill"}),
         };
+        // The make's installed skill.toml declares its tool.
+        let installed = schedule_directory("run-just-made-installed");
+        std::fs::create_dir_all(installed.join("fixture-task-skill")).unwrap();
+        std::fs::write(
+            installed.join("fixture-task-skill").join("skill.toml"),
+            "tool = \"fixture_task_skill\"\n",
+        )
+        .unwrap();
+        crate::just_made::set_installed_here(Some(installed.clone()));
         lamp_services::task_no_yes::set_here(Some(true));
         // The private room on: the make is kept for whoever speaks.
         crate::person::set_private_room_for_test(Some(true));
@@ -5226,8 +5236,10 @@ mod tests {
         // The private room off: a line with no owner (a guest's) is not.
         crate::person::set_private_room_for_test(Some(false));
         assert_eq!(line_of(&own), false);
+        crate::just_made::set_installed_here(None);
         crate::person::set_private_room_for_test(None);
         lamp_services::task_no_yes::set_here(None);
+        std::fs::remove_dir_all(installed).unwrap();
     }
 
     /// #10046 (pre-review 2): the two call sites that carry the line's
@@ -5286,6 +5298,15 @@ mod tests {
             name: name.into(),
             args,
         };
+        // Each make's installed skill.toml, which declares its tool.
+        let installed = dir.join("installed");
+        std::fs::create_dir_all(installed.join("fixture-task-skill")).unwrap();
+        std::fs::write(
+            installed.join("fixture-task-skill").join("skill.toml"),
+            "tool = \"fixture_task_skill\"\n",
+        )
+        .unwrap();
+        crate::just_made::set_installed_here(Some(installed.clone()));
         lamp_services::task_no_yes::set_here(Some(true));
         crate::person::set_private_room_for_test(Some(true));
         crate::just_made::made_for_test("fixture-task-skill");
@@ -5325,9 +5346,7 @@ mod tests {
         };
         assert_eq!(word(&dir, &lit), false);
         // A tool named only in the newest make's installed skill.toml.
-        let installed = dir.join("installed");
         std::fs::create_dir_all(installed.join("desk-mail-check")).unwrap();
-        crate::just_made::set_installed_here(Some(installed.clone()));
         crate::just_made::made_for_test("desk-mail-check");
         let written = call("written_desk_mail", json!({}));
         let asked = || {

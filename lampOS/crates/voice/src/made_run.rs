@@ -958,8 +958,8 @@ fn ran_named(
     lease: Option<&crate::memory_scope::ScopeLease>,
     was_off: bool,
 ) -> Result<bool, String> {
-    let just_made =
-        !was_off && crate::just_made::run_named_here(spoken_ask, name, request, heard, lease);
+    let just_made = !was_off
+        && crate::just_made::run_named_here(spoken_ask, name, false, request, heard, lease);
     ran_by(folder, name, spoken_ask, just_made)
 }
 

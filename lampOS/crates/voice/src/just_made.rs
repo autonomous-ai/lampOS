@@ -580,14 +580,19 @@ pub(crate) fn forget_if(
     told
 }
 
-/// Whether `function` runs `newest`, a made skill's name: the same name
-/// with `_` for `-` (a run now's name, or `use_skill`'s), or the tool its
-/// installed `skill.toml` names (one file, at most 64 KiB read, only when
-/// there is a newest make and the names differ).
-fn is_newest(function: &str, newest: &str) -> bool {
+/// Whether `function` runs `newest`, a made skill's name, and no other
+/// skill (the reviewer-lead's P2-1 on #10328): a run now names the skill by
+/// its folder name, so only that name exactly (`by_tool` false); a tool's
+/// call names it by its function, which lamp-skills runs as the skill whose
+/// `skill.toml` declares it, so only the tool `newest`'s installed
+/// `skill.toml` declares (one file, at most 64 KiB read). A function merely
+/// written like the name (`dim_now` for `dim-now`) may be another skill's
+/// own tool, and a skill that declares no tool has no function a call can
+/// run: neither is it.
+fn is_newest(function: &str, by_tool: bool, newest: &str) -> bool {
     use std::io::Read as _;
-    if function.replace('_', "-") == newest.replace('_', "-") {
-        return true;
+    if !by_tool {
+        return function == newest;
     }
     const MOST: u64 = 64 * 1024;
     let file = installed_directory().join(newest).join("skill.toml");
@@ -624,14 +629,16 @@ pub(crate) fn set_installed_here(here: Option<std::path::PathBuf>) {
     INSTALLED_HERE.with(|cell| *cell.borrow_mut() = here);
 }
 
-/// The skill the owner's newest make in `events` (oldest first, as
-/// [`Conversations::of`] gives them) names for a run in `request`: "that
-/// new skill", "the one you just made" and "it" (#10046, gap U2, the
-/// owner's yes on #9961: right after a make, "Run that new skill now" was
-/// refused `lamp_skills::NOT_NAMED`, as the heard words named no skill in
-/// full, #8475). None with nothing made, and none when the newest make was
-/// made in `request` itself: the owner asked for the make in that turn,
-/// not yet for its run. An older make once another was made is never it.
+/// The owner's newest make in `events` (oldest first, as
+/// [`Conversations::of`] gives them), the one skill a model's run in
+/// `request` may be taken as named by (#10046, gap U2, the owner's yes on
+/// #9961: right after a make, "Run that new skill now" was refused
+/// `lamp_skills::NOT_NAMED`, as the heard words named no skill in full,
+/// #8475). No words are matched: within the window, any model's run of it
+/// on a heard line of the owner counts ([`run_named_here`]). None with
+/// nothing made, and none when the newest make was made in `request`
+/// itself: the owner asked for the make in that turn, not yet for its run.
+/// An older make once another was made is never it.
 pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
     events
         .iter()
@@ -641,8 +648,9 @@ pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
         .map(|made| made.name.as_str())
 }
 
-/// Whether a model's run of a made skill (`function`, its name or its
-/// tool, [`is_newest`]) is the owner's newest make here ([`named_make`]),
+/// Whether a model's run of a made skill (`function`: its folder name for
+/// a run now, or a tool's function, `by_tool`, [`is_newest`]) is the
+/// owner's newest make here ([`named_make`]),
 /// taken as named though the heard words named it in no full call
 /// (`spoken_ask` false, `tools::spoken_ask_here`; none with
 /// `LAMP_TASK_NO_YES` off, and never then). The one rule for every route
@@ -661,6 +669,7 @@ pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
 pub fn run_named_here(
     spoken_ask: Option<bool>,
     function: &str,
+    by_tool: bool,
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
@@ -680,7 +689,7 @@ pub fn run_named_here(
     // Still in the made skills' index (not removed since) and on, read
     // only for the one that matched.
     let named = newest
-        .filter(|newest| is_newest(function, newest))
+        .filter(|newest| is_newest(function, by_tool, newest))
         .filter(|newest| {
             made_directory().is_none_or(|directory| {
                 made_skill::entries(&directory)
@@ -1343,7 +1352,7 @@ mod tests {
 
     /// #10046 (the pre-review of 7d286cf7dc, P2 and P3): on the lamp, the
     /// rule ([`run_named_here`]) takes the owner's newest make as named on
-    /// their heard line, by its tool written with `_`, and not: in the
+    /// their heard line, run now by its name, and not: in the
     /// make's own request, on a line not heard, for a named ask (`spoken_ask`
     /// true, which needs no help), with `LAMP_TASK_NO_YES` off (no word),
     /// once it is turned off (a stray call never turns it back on), or once
@@ -1361,7 +1370,7 @@ mod tests {
         crate::person::set_private_room_for_test(Some(true));
         made_in_for_test("desk-mail-check", 3);
         let rule = |spoken_ask: Option<bool>, request: u64, heard: bool| {
-            run_named_here(spoken_ask, "desk_mail_check", request, heard, None)
+            run_named_here(spoken_ask, "desk-mail-check", false, request, heard, None)
         };
         assert!(rule(Some(false), 4, true));
         // The make's own turn ("make it and run it"): the make, not a run.
@@ -1379,6 +1388,54 @@ mod tests {
         assert!(!rule(Some(false), 4, true));
         MADE_HERE.with(|here| *here.borrow_mut() = None);
         set_state_here(None);
+        crate::person::set_private_room_for_test(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The reviewer-lead's P2-1 on #10328: a run is taken as the newest
+    /// make's only by the make's own name (a run now) or its own declared
+    /// tool (a tool's call), never by a function merely written like its
+    /// name, which may be another skill's tool: here the newest make
+    /// `desk-mail-check` declares `written_desk_mail`, and another skill's
+    /// tool is `desk_mail_check`. Fails on the old `_` for `-` match.
+    #[test]
+    fn only_the_newest_makes_own_name_or_tool_is_it_never_a_look_alike() {
+        let (root, keeping) = keeping("just-made-tool");
+        made_here(&keeping, &[("desk-mail-check", true)]);
+        let state = root.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let installed = root.join("installed");
+        for (name, tool) in [
+            ("desk-mail-check", "written_desk_mail"),
+            ("mail-desk", "desk_mail_check"),
+        ] {
+            std::fs::create_dir_all(installed.join(name)).unwrap();
+            std::fs::write(
+                installed.join(name).join("skill.toml"),
+                format!("tool = \"{tool}\"\n"),
+            )
+            .unwrap();
+        }
+        MADE_HERE.with(|here| *here.borrow_mut() = Some(keeping.directory.clone()));
+        set_state_here(Some(state));
+        set_installed_here(Some(installed.clone()));
+        crate::person::set_private_room_for_test(Some(true));
+        made_in_for_test("desk-mail-check", 3);
+        let rule = |function: &str, by_tool: bool| {
+            run_named_here(Some(false), function, by_tool, 4, true, None)
+        };
+        assert!(rule("written_desk_mail", true));
+        assert!(!rule("desk_mail_check", true));
+        assert!(!rule("desk-mail-check", true));
+        assert!(rule("desk-mail-check", false));
+        assert!(!rule("desk_mail_check", false));
+        // A make that declares no tool: no call of a function is it.
+        std::fs::write(installed.join("desk-mail-check").join("skill.toml"), "").unwrap();
+        assert!(!rule("desk_mail_check", true));
+        assert!(rule("desk-mail-check", false));
+        MADE_HERE.with(|here| *here.borrow_mut() = None);
+        set_state_here(None);
+        set_installed_here(None);
         crate::person::set_private_room_for_test(None);
         let _ = std::fs::remove_dir_all(&root);
     }

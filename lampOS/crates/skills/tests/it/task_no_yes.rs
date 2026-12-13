@@ -79,6 +79,43 @@ fn store_task_skill(skills: &Path) {
     .unwrap();
 }
 
+/// A skill `pear-made`, made here by voice with code of its own (not from
+/// the Store), whose run hands a task over, in `skills`: what the `run` op
+/// runs now.
+fn made_task_skill(skills: &Path) {
+    let folder = skills.join("pear-made");
+    fs::create_dir_all(folder.join("scripts")).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: pear-made\ndescription: Checks the pears.\nmade: here\nmade_by: voice\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        "version = \"1.0.0\"\ngrants = [\"light\"]\ntool = \"pear_made\"\n\
+         [[do]]\ntask = { task = \"Check the pears\", run = \"scripts/main.py\" }\n",
+    )
+    .unwrap();
+    fs::write(folder.join("scripts/main.py"), "print('pear')\n").unwrap();
+    // Put on by the manage helper (`install_made`): its record, not the
+    // Store's.
+    let installed = lamp_skills::package::Installed {
+        sha256: "ef".repeat(32),
+        manifest: lamp_skills::package::Manifest {
+            format: 1,
+            name: "pear-made".into(),
+            version: "1.0.0".into(),
+            files: Vec::new(),
+        },
+        from_store: false,
+    };
+    fs::write(
+        folder.join(lamp_skills::package::INSTALLED_FROM),
+        serde_json::to_vec(&installed).unwrap(),
+    )
+    .unwrap();
+}
+
 /// lamp-skills started with a skill's tasks and `LAMP_TASK_NO_YES` on, its
 /// calls the voice's (`voice`: `LAMP_SKILLS_ANY_ASKER`, the tests' stand-in
 /// for its cgroup) or another program's, and a stand-in lamp-tasks that
@@ -92,6 +129,7 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
     let root = dir.path();
     let skills = root.join("skills");
     store_task_skill(&skills);
+    made_task_skill(&skills);
     let state = root.join("state");
     fs::create_dir_all(&state).unwrap();
     let tasks = root.join("tasks.sock");
@@ -124,6 +162,8 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
         )
         .env(lamp_skills::task::ENVIRONMENT, "on")
         .env(lamp_skills::TASK_NO_YES_ENVIRONMENT, "on")
+        // A made skill's code on, so `pear-made` may hand its task over.
+        .env(lamp_skills::task::MADE_ENVIRONMENT, "on")
         .args([
             "--dir".as_ref(),
             skills.as_os_str(),
@@ -242,6 +282,40 @@ fn the_voices_just_made_call_runs_a_task_unmarked() {
         .expect("the just-made call's run handed over");
     assert_eq!(handed["skill"], "pear-probe", "{handed}");
     assert_eq!(handed["grants"], json!(["light"]), "{handed}");
+    assert!(
+        handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
+        "{handed}"
+    );
+    assert!(
+        lines.recv_timeout(Duration::from_millis(500)).is_err(),
+        "one run handed over"
+    );
+}
+
+/// The reviewer-lead's P3-1 on #10328: the `run` op (a run now of a skill
+/// made here, `lamp_voice::made_run::OP`) holds `just_made` as a tool's
+/// call does: with `spoken_ask` false alone it is refused
+/// [`lamp_skills::NOT_NAMED`]; with the voice's `just_made` it runs and is
+/// handed over, never marked `asked_aloud`. Fails on a `run_now_call` that
+/// read `just_made` as a named ask, or that refused it.
+#[test]
+fn the_voices_just_made_run_now_runs_a_task_unmarked() {
+    let (_dir, socket, _running, lines) = start(true);
+    let unnamed = call(
+        &socket,
+        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false}),
+    );
+    assert_eq!(unnamed["error"], lamp_skills::NOT_NAMED, "{unnamed}");
+    assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
+    let just_made = call(
+        &socket,
+        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": true}),
+    );
+    assert_eq!(just_made["ok"], true, "{just_made}");
+    let handed = lines
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the just-made run now's run handed over");
+    assert_eq!(handed["skill"], "pear-made", "{handed}");
     assert!(
         handed.get(lamp_skills::task::ASKED_ALOUD).is_none(),
         "{handed}"
