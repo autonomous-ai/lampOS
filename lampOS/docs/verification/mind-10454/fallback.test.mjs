@@ -35,9 +35,13 @@ function run(n, k, v, extra = {}) {
   voice.push({ at: (t + 20) * 1000, status: 200 });
   return fallback(raw, log.map((x) => JSON.stringify(x)).join('\n'), voice);
 }
-test('strict window, 80 percent, minimum eight and one-marker tolerance', () => {
+test('strict window, 80 percent, minimum five and one-marker tolerance', () => {
   for (const [n, k, v, ok] of [
-    [7, 7, 7, false],
+    [4, 4, 4, false],
+    [5, 4, 4, true],
+    [5, 3, 3, false],
+    [5, 4, 2, false],
+    [7, 7, 7, true],
     [8, 7, 7, true],
     [9, 7, 7, false],
     [10, 8, 7, true],

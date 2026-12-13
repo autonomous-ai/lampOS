@@ -1,4 +1,4 @@
-// Read-only block evidence for #10454 c7673106656. No gate writes.
+// Read-only block evidence for #10454 c7673335627. No gate writes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,10 +34,10 @@ export function fallback(raw, log, voice) {
     assert(Number.isFinite(v.at) && Number.isInteger(v.status) && v.status >= 0 && v.status <= 999);
   const markers = voice.filter((v) => within(v.at));
   const ok = markers.filter((v) => v.status === 200).length;
-  const eligible = n >= 8 && answered * 5 >= 4 * n && Math.abs(ok - answered) <= 1;
+  const eligible = n >= 5 && answered * 5 >= 4 * n && Math.abs(ok - answered) <= 1;
   return {
     basis: 'block-level',
-    authority: 'c7673106656',
+    authority: 'c7673335627',
     collection_sha256: sha(raw),
     adapter_sha256: sha(log),
     questions: n,
