@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, statSync, writeFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { guard, recorder } from './guard.mjs';
-import { series } from './blocks.mjs';
+import { setTimeout as pause } from 'node:timers/promises';
+import { series, closeWindow } from './blocks.mjs';
 import { prepare, stagesOf } from './scorer.mjs';
 import { markers } from './report.mjs';
 import { choice } from './choice.mjs';
@@ -84,6 +85,7 @@ async function main() {
     },
     play: async (spec) => {
       const batch = await p.play(spec);
+      if (batch.length) await closeWindow(g, clock, batch.at(-1).end, pause);
       await stable();
       return batch;
     },

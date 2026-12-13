@@ -123,3 +123,18 @@ reply nor a task dispatch. A missing or ambiguous receipt cannot verify a
 route. A tool round must precede a final answer. Report a task pass only if
 the newly prepared task was accepted and observed on Hermes. Keep raw
 material private. Share aggregate figures and exact code and binary hashes.
+
+## Temporary profile and timing boundary
+
+The holder sets `LAMP_VOICE_LOOPBACK_SERVICES=on` and
+`LAMP_SECOND_DEEPSEEK_BASE_URL=http://127.0.0.1:8791/v1` for this arm.
+Require both sessions ready at GET /health on port 8791. The tasks state
+and store directories remain private to lampos (0700). Its temporary file
+is 0600. Verify that the adapter can distinguish both choices and absence
+without broadening access to the store. A permission failure may look like
+autonomous. Stop if the setting cannot be read.
+
+After the last clip in each block, keep the setting unchanged until the
+pinned reader's 25-second window has closed on the lamp clock. Only the
+remaining part of that window is waited out. This keeps a subsequent check
+or task from being scored against the preceding question.

@@ -65,3 +65,19 @@ test('stop and restore run independently even after failed start or partial bloc
   assert.equal((await series(g, io)).code, 1);
   assert.deepEqual(events, []);
 });
+
+import { closeWindow } from './blocks.mjs';
+test('close the last native scoring window before the next check or task', async () => {
+  const { g } = rig();
+  let now = 1800000005100;
+  const clock = async () => now;
+  const wait = async (ms) => {
+    now += ms;
+  };
+  await closeWindow(g, clock, '1800000005.000000001', wait);
+  assert(now > 1800000030000);
+  await closeWindow(g, clock, '1800000005', () => assert.fail());
+  await assert.rejects(closeWindow(g, clock, '1800000030', async () => {}));
+  await assert.rejects(closeWindow({ ...g, left: () => 46000 }, clock, '1800000030', wait));
+  await assert.rejects(closeWindow({ ...g, uncertain: () => true }, clock, '1800000030', wait));
+});

@@ -112,3 +112,20 @@ export async function series(g, io) {
     complete,
   };
 }
+
+// The pinned reader accepts events up to 25 s past the last clip. A new
+// warm check inside that interval would look like another answer to A14.
+export async function closeWindow(g, clock, end, pause) {
+  const boundary = Math.ceil(Number(end) * 1000) + 25001;
+  assert(Number.isSafeInteger(boundary));
+  let left = boundary - (await clock());
+  assert(left <= 25001);
+  if (left <= 0) return;
+  while (left > 0) {
+    assert(!g.uncertain() && g.left() > stopReserve + left);
+    const step = Math.min(left, 250);
+    await pause(step);
+    left -= step;
+  }
+  assert(!g.uncertain() && (await clock()) >= boundary);
+}
