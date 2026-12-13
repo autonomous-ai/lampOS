@@ -7037,6 +7037,58 @@ fn tmpfiles_make_lock_folders_the_parts_accept_and_the_voices_sessions_folder() 
     assert!(voice.contains("/var/lib/lampOS/voice/sessions/${INVOCATION_ID}"));
 }
 
+/// The voice's shared state folders exist before its first start, with the
+/// same ownership the journal keep and the eyes use at runtime.
+#[test]
+fn the_voice_makes_its_shared_state_before_its_first_start() {
+    let unit = |name| {
+        install::PRODUCT
+            .iter()
+            .find(|(unit, _)| *unit == name)
+            .unwrap()
+            .1
+    };
+    let voice = unit("lamp-voice.service");
+    let eyes = unit("lamp-eyes.service");
+    let field = |key| {
+        eyes.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap()
+    };
+    let eyes_path = format!("/var/lib/{}", field("StateDirectory="));
+    assert_eq!(
+        Path::new(lamp_voice::owner_voice::FACES).parent().unwrap(),
+        Path::new(&eyes_path)
+    );
+    for (path, mode, user, group) in [
+        (lamp_voice::setup_journal::KEPT, "0700", "root", "root"),
+        (
+            eyes_path.as_str(),
+            field("StateDirectoryMode="),
+            field("User="),
+            field("Group="),
+        ),
+    ] {
+        let install = format!("/usr/bin/install -d -m {mode} -o {user} -g {group} {path}");
+        let command = if path == lamp_voice::setup_journal::KEPT {
+            format!("ExecStartPre=+/bin/sh -c 'test -d {path} || {install}'")
+        } else {
+            format!("ExecStartPre=+{install}")
+        };
+        assert!(voice.lines().any(|line| line == command), "{command}");
+        assert!(
+            voice.lines().any(|line| {
+                line.strip_prefix("ReadWritePaths=").is_some_and(|paths| {
+                    paths
+                        .split_whitespace()
+                        .any(|writable| writable.trim_start_matches('-') == path)
+                })
+            }),
+            "voice does not name {path} writable"
+        );
+    }
+}
+
 /// The reviewer on #1913, 19:50: the tmpfiles install writes are recorded,
 /// so a build's newer tmpfiles reach the lamp.
 #[test]
