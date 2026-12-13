@@ -568,7 +568,7 @@ impl Chat {
 
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
-        let (client, kept) = chat_client(&opens)?;
+        let (client, kept) = chat_client(&opens, base_url)?;
         Ok(Self {
             client,
             opens,
@@ -737,7 +737,7 @@ impl Chat {
     ) -> Result<ChatStream> {
         let body = self.body_without(messages, only, without);
         let own = match watch.and_then(Watch::own_opens) {
-            Some(opens) => Some((fresh_client_watched(&opens)?, opens)),
+            Some(opens) => Some((fresh_client_watched(&opens, &self.url)?, opens)),
             None => None,
         };
         let (client, opens) = match &own {
@@ -1315,7 +1315,7 @@ mod tests {
     }
 
     async fn ask(url: &str, latch: Option<&std::sync::atomic::AtomicBool>) -> Result<u16> {
-        let (client, _) = chat_client(&Opens::default()).unwrap();
+        let (client, _) = chat_client(&Opens::default(), url).unwrap();
         super::super::post_chat(
             &client,
             url,
