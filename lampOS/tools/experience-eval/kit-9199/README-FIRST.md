@@ -326,6 +326,45 @@ on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
 call and the exact frozen-kit device drill remain open. Existing run pins
 continue to select the prior kit.
 
+**Timer dispatch component (not yet invoked by the row).**
+`lamp/timer-dispatch.sh WRAPPER WRAPPER_SHA BINARY BINARY_SHA GENERATION KEY`
+checks the frozen wrapper's root-owned path and full hash, validates the
+numeric keys and canonical binary path, then starts one named transient
+service: `ee9784-timer-GENERATION-KEY`. The command uses `systemd-run --wait
+--pipe --collect --service-type=exec`, User=root, RuntimeMaxSec=60s,
+TimeoutStopSec=5s, KillMode=control-group, Restart=no and UMask=0077.
+Password prompting is disabled. The service receives null stdin and stderr;
+stdout carries only the wrapper's final numeric receipt. The manager runs
+`timeout --signal=KILL 40s /bin/sh WRAPPER create BINARY BINARY_SHA GENERATION KEY`.
+The child wrapper checks the binary path/hash before invoking Rust.
+
+The dispatcher bounds its waiting client to 70 seconds; its caller must bound
+the whole dispatcher, including path/hash work, to 75 seconds. It accepts
+creation only when the waiting client exits zero and supplies exactly the
+state-1 receipt, including the u64 bounds. Every other outcome reports
+`TIMER-DISPATCH-INCOMPLETE`. There is no automatic retry or service cancellation
+in this component. The caller must retain the operation key before dispatch
+and keep the generation/ledger recovery obligation after a missing reply.
+The Rust helper serializes creation with put-back and checks generation closure,
+including a job that starts after put-back has begun.
+
+A transient service is owned by the service manager; `--pipe` forwards standard
+I/O without making it a scope or a session child ([systemd-run manual](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)).
+Client/SSH loss can close the reply pipe; this is incomplete communication,
+not proof that the manager job ended or that no timer exists. The Rust helper
+writes its result after its durable ledger work, and the wrapper writes its
+public receipt after validating that result. Manager lifetime and client-loss
+behavior still require the Linux drill.
+
+Eight host controls inspect the exact command/properties and exercise the
+real creation wrapper with manager/utility stand-ins and actual file locks:
+success, malformed inputs/paths/pins, a busy creation lock, manager errors,
+missing/wrong receipts and a client timeout after an early receipt. They
+establish host command handling only, not real systemd ownership, Linux
+process-group termination, or runner-death recovery. The existing row and
+watchdog still use their earlier path; staging and full recovery integration
+remain open, and operational runner pins are unchanged.
+
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
 inactive. Put-back restarts an originally active updater, explicitly stops an
