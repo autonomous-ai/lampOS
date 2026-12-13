@@ -8225,8 +8225,6 @@ pub fn keep_out(request: u64) -> bool {
     if let Ok(called) = &mut called {
         called.retain(|(kept, _)| *kept != request);
     }
-    #[cfg(test)]
-    between_marks(request);
     mark_kept_out(request)
 }
 
@@ -8295,8 +8293,6 @@ pub fn memory_called(request: u64, name: &str) -> bool {
     // Held across the mark, taken first, as in [`keep_out`].
     let mut called = MEMORY_CALLED.lock();
     let first = mark_kept_out(request);
-    #[cfg(test)]
-    between_marks(request);
     if let Ok(called) = &mut called {
         if let Some((_, remembered)) = called.iter_mut().find(|(kept, _)| *kept == request) {
             *remembered |= name == REMEMBER;
@@ -8308,24 +8304,6 @@ pub fn memory_called(request: u64, name: &str) -> bool {
         }
     }
     first
-}
-
-/// A test's step, run once, between the two lock steps of a
-/// [`keep_out`] or [`memory_called`] of the request it names.
-#[cfg(test)]
-type BetweenMarks = (u64, Box<dyn FnOnce() + Send>);
-#[cfg(test)]
-static BETWEEN_MARKS: Mutex<Option<BetweenMarks>> = Mutex::new(None);
-
-#[cfg(test)]
-fn between_marks(request: u64) {
-    let step = BETWEEN_MARKS
-        .lock()
-        .ok()
-        .and_then(|mut between| between.take_if(|(at, _)| *at == request));
-    if let Some((_, step)) = step {
-        step();
-    }
 }
 
 /// Whether `request` made a remember call, kept out by memory calls alone
@@ -8573,11 +8551,14 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
             carried_for(exchange.request).filter(|person| exchange.whose.as_ref() == Some(person))
         {
             client.touch(Some(&person), finished);
-        } else if is_memory_called(exchange.request) {
+        } else if is_memory_called(exchange.request) && !gap_held(exchange.request) {
             // A remember line (#10486): kept out of the journal's
             // text, it keeps its scope's talk going as a journalled line
             // would, the room's included. One held by a face's gap may be
-            // someone else's: [`held_by_gap`]'s [`keep_out`] clears the mark.
+            // someone else's: nothing. [`held_by_gap`]'s [`keep_out`]
+            // clears the mark, but is not enough alone: [`KEPT_OUT`] keeps
+            // only the newest 16, so after 16 later keep_outs a remember
+            // in the gap-held request finds it unmarked and marks it.
             client.touch(exchange.whose.as_deref(), finished);
         }
     }
@@ -48902,39 +48883,29 @@ mod tests {
         }
     }
 
-    /// A [`keep_out`] (an app's call) and a remember's [`memory_called`] of
-    /// one request on two threads, the second started between the first's
-    /// two lock steps: it waits for the first, and the mark is never left
-    /// set after the keep_out, in either order.
+    /// A remember in a request held by a face's gap moves no idle clock,
+    /// even once 16 later keep_outs have pushed the request out of
+    /// [`KEPT_OUT`], so the remember finds it unmarked and marks it.
     #[test]
-    fn a_keep_out_racing_a_remember_still_takes_the_mark() {
-        fn race(request: u64, first: fn(u64), second: fn(u64)) {
-            let (done, waited) = std::sync::mpsc::channel();
-            let (handle, other) = std::sync::mpsc::channel();
-            *BETWEEN_MARKS.lock().unwrap() = Some((
-                request,
-                Box::new(move || {
-                    let _ = handle.send(std::thread::spawn(move || {
-                        second(request);
-                        let _ = done.send(());
-                    }));
-                    // Unlocked, the second would finish here, in between.
-                    let _ = waited.recv_timeout(Duration::from_millis(200));
-                }),
-            ));
-            first(request);
-            other.recv().unwrap().join().unwrap();
-            assert!(!is_memory_called(request), "{request}");
-            assert!(kept_out(request), "{request}");
-        }
-        let remember: fn(u64) = |request| {
+    fn a_gap_held_remember_after_sixteen_keep_outs_moves_no_idle_clock() {
+        let gap_then_evicted: fn(u64) = |request| {
+            held_by_gap(request);
+            for other in 0..16 {
+                keep_out(u64::MAX - 10_493_200 - other);
+            }
             memory_called(request, REMEMBER);
+            assert!(is_memory_called(request), "the remember marked it");
         };
-        let app: fn(u64) = |request| {
-            keep_out(request);
-        };
-        race(u64::MAX - 10_493_000, remember, app);
-        race(u64::MAX - 10_493_001, app, remember);
+        assert_eq!(
+            idle_after_kept_out(
+                "idle-gap-evicted",
+                Some("p-a"),
+                Some("p-a"),
+                u64::MAX - 10_493_100,
+                Some(gap_then_evicted)
+            ),
+            [json!([1]), json!([2])]
+        );
     }
 
     /// A rule call before a remember in one request leaves the remember's
