@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.99 · 13 December 2026
+
+- The virtual lamp's bundle checks the relay key it is given and says what to do next for the bundle you installed (#10441). The library is unchanged.
+
 ## 0.1.98 · 13 December 2026
 
 - `lm sim`'s lamp now stands as a recorded lamp stands: its joint angles in `body/joint_states` are
