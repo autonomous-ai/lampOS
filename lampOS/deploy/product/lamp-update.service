@@ -65,7 +65,7 @@ Environment=LAMP_SKILL_TASKS=on
 # /etc/lampOS/update.env like the two above. lamp-tasks reads the same name. On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
 # Codex and Claude Code on the lamp (#9646, #9647, docs/install.md "Codex and Claude Code on the lamp"): `tap` lets
-# the app's tap install each, never a round on its own; on in the product after ROW #9646/#9647 (11-12 Dec), with
+# the app's tap install each, never a round on its own; on in the product after ROW #9646/#9647 (11-13 Dec), with
 # OpenClaw on. Off, what an install left is taken out.
 Environment=LAMP_CODEX_ON_LAMP=tap
 Environment=LAMP_CLAUDE_ON_LAMP=tap

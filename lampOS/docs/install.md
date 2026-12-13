@@ -3286,7 +3286,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    own, and no product lamp has them installed until that tap.
    - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
      `lamp-update.service`'s environment, `tap` there in the product
-     (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145, 11-12 Dec <ROW-LINK>, with OpenClaw on);
+     (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145,
+     11-12 Dec, and on lamp-52e6 build 19938, 13 Dec:
+     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895,
+     with OpenClaw on);
      `tap` exactly lets a tap install the agent, any other value or none is
      off. Each needs OpenClaw on (its Node runs npm, and lamp-cloud's
      forwarder token exists with it). Off, a round that reached the channel
