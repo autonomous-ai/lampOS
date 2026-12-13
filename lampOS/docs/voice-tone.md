@@ -151,20 +151,7 @@ isn't taken here: it sends a person's voice to a server for every line.
 
 ## What reads it
 
-`voice/tone` is the voice's. **Mood reads it**, with `LAMP_MOOD_TONE=on`,
-beside how the near face seems (`humans/seems`, #2353): two topics, one per
-sense, and Mood reads both (Ten's 10:47 on #1722).
-- **A glad line** is a smile: a little energy and warmth, sharing the smile's
-  cooldown.
-- **A down line** is someone low: two minutes' quiet while a face is near.
-  So someone low who says so is kept company even when the face reads
-  `unsure`, as FER+ did for a held long face on lamp-75c9 (Ten, 11:20).
-- **A surely lively voice** with neither adds half a smile's energy.
-- **Each sense makes its own:** a line's tone neither adds to the face's run
-  of reads nor breaks it.
-
-The bars and the rest are in [mood.md](mood.md). The skills don't read it
-yet.
+`voice/tone` is published by the voice. Mood does not subscribe to it.
 
 ## Tests
 

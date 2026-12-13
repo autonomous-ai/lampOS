@@ -378,81 +378,6 @@ sounds the lamp's own sound may count as speech after the ask, and such a
 stop then goes as `on` decided. The rig drives that clock only from the
 person's score, so only the lamp shows it (the reviewer's P3 on #1352).
 
-**The lamp's own motors take no turn (`LAMP_MOTION_KEEPS_ANSWER=on`, #1712's
-B; off unless set, and it needs `LAMP_BUS=on`).** A joint that moves makes a
-sound the microphone takes for a voice. On lamp-4ace at 04:34 on 20 Oct the
-thinking pose's elbow sank 2.5 s into a slow first answer, a line with no
-words began with it, and it took the turn from the request in flight: the
-answer was cut, and the 0-word line was held. That sound goes on for as
-long as the joint moves, so the wait above takes it as a line that goes
-on. With the switch, the voice reads the body's joints (`body/joint_states`,
-about 12.5 times a second, `crate::body_motion`):
-- a joint that moves, or is sent, 4 servo counts or more between two of the
-  body's messages (50 counts a second) is moving, from the message before
-  the one that showed it (`MOVED_RADIANS`; the thinking head moves at 50 a
-  second and the base at 100, a held servo's jitter is a count or two);
-- while an answer is awaited and none of it has sounded (the person's
-  input ended, no provider audio), a new sound whose start (its first block
-  to its trigger) began within a move, or 100 ms after one (`MARGIN_US`), is
-  the lamp's own sound and is let go, as its playout would be. The answer
-  goes on, and the service records `input_let_go_body_moving` with the
-  move's span (`body_heard` in `crates/voice/src/coordinator.rs`);
-- a move that began after the sound's start is not its: the lamp turning
-  to a voice is the voice's;
-- the lamp's name heard with it is still a call, as for the wait above;
-- until the body has said where it was at the sound's trigger, the sound
-  waits, at most 120 ms after it (`WAITS_US`), under the 200 ms the
-  admission has to decide. A body silent 300 ms (not running, or no arm)
-  holds nothing, and a line is heard as before;
-- not while the lamp sounds: there the duplex hears what is its own, and a
-  person cutting in over a nod still yields it.
-
-Each message is dated by its wall-clock time on the voice's clock, since
-the body's own `at_us` counts from its start. The cost: a person who
-starts speaking just as the lamp moves, while it thinks, is let go at
-that start; the rest of what they say begins a new line once the move is
-over. A move is under a second.
-
-**The asker's voice isn't the motors (`LAMP_MOTION_VOICE=record|on`, the
-first builder on #1722, 21 Oct 03:27; off unless set; the asker's level
-comes from the asker-first rule, which always records it).** The rule above
-was built on that one 04:34 line, whose level was never recorded. On
-lamp-4ace on 21 Oct its 168 let-gos all fell on played lines (within 0.2 s
-before to 0.3 s after one), and at 03:11 the rest of "my name is" was let
-go four times as the body turned to the voice. The resting sway is
-inaudible on mic2 (-84 dBFS, the same as stillness, 40 dB under speech);
-the big moves (turning to a voice, standing for a question) are still to
-be measured, with a person at the arm.
-- A sound the rule finds begun as a joint moved is read on its own speech
-  blocks, from its first read to the rule's decision, against the asker's
-  level as the asker-first rule keeps it: the middle of their own speech
-  blocks, away from the lamp's echo (`AskerFirst::levels_since`).
-- With at least 6 of its own speech blocks, and their upper tenth no more
-  than 6 dB under the asker's (`motion_voice::MARGIN`, asker-first's, until
-  the big moves are measured), it is the asker's
-  (`crate::motion_voice`). The upper tenth, as asker-first judges: a voice's
-  loud blocks are its words, and a motor's whine is flat. On 6 to 10 blocks
-  it's about the loudest, so this leans to keeping (a few loud motor blocks
-  over a quiet hum pass it). `record` writes the middle too, so the bar can
-  be set on either before `on` (Fourth's P3 2 on #2371).
-- Decided once for each sound: a sound kept is not judged again when a
-  later rule holds it and it's seen on more blocks (the reviewer's P3 1).
-- `record`: it is let go as before, and `input_let_go_body_moving` also
-  carries `asker_level`, `heard_level`, `heard_upper_tenth`, `blocks` and
-  `would_keep`, so the bar comes from real lines.
-- `on`: the asker's goes on to the rules after this one, as if the body
-  were still (`input_kept_body_moving`, with the same levels).
-- Without the asker's level (asker-first off, or too little of the request
-  heard), or with too few blocks of its own, it is let go as before.
-- No new wait: it judges the blocks the sound has when the rule decides,
-  inside its wait for the body's word.
-- **Reading `record`'s lines:** `lamp-voice-eval motion-voice SESSIONS
-  --plays SCENES` lines each let-go up with the played lines and gives the
-  bar that keeps the lines and lets the rest go (`voice-eval.md`).
-- **The known cost of `on`:** a motor sound as loud as the asker is
-  theirs too, as at 04:34 if that line was so loud. It goes on to the
-  answer wait, which lets it go only if it ends or goes quiet first.
-
 **Counting it** (#1866). On lamp-4ace after a played test, for both routes,
 with `lamp-voice-eval` from the ARM64 build:
 
@@ -530,10 +455,6 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       checked as the person the line is for. At the desk that is almost
       always them, and their "not now" is no room's talk. The record says
       `own_line_theirs` once, and the journal says so.
-    - **The body's motors:** a sound decided this way isn't taken for the
-      body's motors by the rule after it (`LAMP_MOTION_KEEPS_ANSWER`), as
-      the lamp's name isn't. Welcome back turns the head before its hello,
-      so a "not now" begun as it turns would otherwise be lost there.
     - **The eyes' rate:** with a face in view they look about four times a
       second. A 0.6 s "Not now." then has two or three looks, at the edge
       of the three it needs. So a very short line may still wait as the

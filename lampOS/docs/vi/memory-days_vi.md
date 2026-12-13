@@ -348,31 +348,12 @@ giữ chính câu nghe được, dạng "They said: …" (tối đa 300 byte). M
 đề nghị giữ lần hai giữ câu mà lời đề nghị đầu nói đến (#5276, N6). Chi tiết:
 [memory.md](../memory.md), "What is kept is what was said".
 
-Với `LAMP_MEMORY_ASK_NEAR_HEARD=on` (C37, lamp-06c1, 5/11; tắt nếu không đặt,
-chỉ đường thứ hai), trên câu có yêu cầu ghi nhớ, khi mọi từ khóa trong câu `remember` của mô hình mà không
-nghe thấy đều là cách viết gần với một từ đã nghe (cùng chữ cái đầu, đổi tối đa
-một nửa số chữ, tối đa hai từ như vậy: "ranunculus" thay cho "renunculus" nghe
-được), lamp không giữ ngay. Lệnh được giữ lại chờ lời "có" của cùng người đã
-biết, mắt thấy họ nói, trong 60 giây, và mô hình hỏi một lần "Is that
-ranunculus?". Lời "có" giữ câu của mô hình; "không", câu khác hay im lặng thì
-không giữ gì. Câu có đủ từ đã nghe được giữ ngay; một từ không gần từ nào đã
-nghe thì vẫn giữ câu nghe được như trên. Không áp dụng cho lời sửa
-(`replaces`), khi không biết là ai, hay khi mắt không đọc ai đang nói. Một từ
-chỉ khác từ đã nghe ở biến tố tiếng Anh (-s, -es, -ed, -ing: "likes", "liking"
-cho "like", "peanuts" cho "peanut") hay cách viết Anh-Mỹ ("favorite color" cho
-"favourite colour") được coi là đã nghe, không hỏi gì. Câu không yêu cầu ghi
-nhớ thì không bao giờ bị giữ chờ: với `LAMP_KEEP_QUIETLY`, một từ không nghe
-thấy thì không giữ gì, như trước, nên lời "có" về cách viết không thành sự đồng
-ý ghi nhớ. Trước đây lamp giữ "They said: … renunculus" trong khi nói
-"ranunculus", và không hỏi.
-
 Với `LAMP_MEMORY_UNSURE_NOT_KEPT=on` (#7739; tắt nếu không đặt, chỉ đường thứ
 hai; bật trong bản sản phẩm), câu lamp không chắc đã nghe đúng thì không được
 giữ, và lamp không hỏi gì. Đây là quy tắc "không hỏi" của chủ sản phẩm ngày
 18/11: "An unsure line is simply not acted on, with no 'did you say…?'". Sự
 nghi ngờ đến từ chính mô hình, không từ danh sách từ nào phán xét lời người
-nói: lời của vòng trả lời nghi ngờ điều đã nghe, hoặc câu của mô hình có cách
-viết gần với một từ đã nghe. Một `remember` mà chính vòng của nó nghi ngờ thì
+nói. Một `remember` mà chính vòng của nó nghi ngờ thì
 không chạy, và mô hình được báo là không giữ gì, phải nói ngắn gọn cho người
 đó biết, không kèm câu hỏi ("I didn't catch that well enough to keep it."), và
 dừng câu trả lời ở đó, không hỏi gì (không "did you say …?", không bảo nói lại,
@@ -383,10 +364,7 @@ dừng câu trả lời ở đó, không hỏi gì (không "did you say …?", k
 một lời "có" sau đó không giữ gì. Vì lần giữ ấy đã được nói lại, lamp nói rõ
 là rốt cuộc chưa lưu: mô hình được báo nếu vòng đó còn gọi lệnh khác, nếu không
 lamp tự nói câu "Sorry, I didn't keep that after all." bằng ngôn ngữ của chủ.
-Với `LAMP_MEMORY_ASK_NEAR_HEARD` bật, lần giữ có từ viết gần từ đã nghe như
-trên thì không chạy và không hỏi gì, chỉ nói câu ấy; khi công tắc đó tắt (bản
-sản phẩm), cách viết gần ("Ngoc" cho "Ngok" nghe được) vẫn được giữ như trước
-(P2 của Twelve). Mô tả của `remember` nói không giữ từ còn nghi ngờ và nói,
+Mô tả của `remember` nói không giữ từ còn nghi ngờ và nói,
 không kèm câu hỏi, là chưa nghe đủ rõ để lưu; ghi chú của `LAMP_KEEP_QUIETLY`
 nói từ còn nghi ngờ thì không giữ và không hỏi. Lần giữ rõ ràng vẫn được giữ
 như trước. Câu hỏi "chắc chưa?" trước "forget everything" vẫn còn. Nhật ký
@@ -531,14 +509,9 @@ phòng có `more`; với memory cũ không có `more`, khi hai phần cộng l�
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
 
-## Lời sửa mới hơn xếp trước (`LAMP_MEMORY_NEWER_FIRST`)
+## Lời sửa mới hơn xếp trước (`newer_first`)
 
-Khi bật `LAMP_MEMORY_NEWER_FIRST=on` (kế hoạch đưa ý tưởng của Tiers vào Days
-của người phụ trách trí nhớ, 3/11, phần P1; tắt nếu không đặt; ý tưởng phỏng
-theo cách memory-tiers thay thế bằng "bằng chứng mới hơn của chính chủ",
-[memory-tiers.md](../memory-tiers.md)), `search` hay `recall` của một lần
-truy xuất sẽ có thêm `"newer_first":true` (P4, voice gửi trường này; một
-`recall` không có truy vấn thì không, dù kho cũng trả lời nó ở đó).
+Days nhận `"newer_first":true` trong `search` hoặc `recall`.
 Trong các bản ghi truy vấn đã tìm được cho một người đã nhận ra, một câu mới
 hơn sửa một câu cũ hơn được xếp trước trong `search`, và câu cũ có
 `"earlier":true`; `recall` vẫn giữ thứ tự thời gian và chỉ thêm `earlier`.
@@ -817,38 +790,9 @@ trường mới, và một lần ghi không nêu trường nào hoạt động n
   Memory cũ từ chối một `service_record` mang trường mới (trường yêu cầu của
   nó đóng), nên bên ghi chỉ gửi chúng khi công tắc của mình bật.
 
-### Bản ghi liên kết: `linked.sock` (lát 1b, `LAMP_MEMORY_LINKED_SOCKET`, tắt)
+### Bản ghi liên kết
 
-Đường ghi builder đầu tiên chọn trên #6811 (16/11, 17:0x), dạng lai mà người
-dùng chọn: một socket hẹp, có kiểu, tự kiểm tra chủ, nằm cạnh socket chính,
-cho bản ghi đọc của agent từ lamp-services. Voice ghi bản ghi việc, ghi của
-agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ voice nêu
-được người. Hiện chưa có ai ghi vào `linked.sock`.
-
-- **Công tắc.** `LAMP_MEMORY_LINKED_SOCKET` trong môi trường của lamp-memory:
-  `on` mở socket, cùng `--memory-days`; không đặt, rỗng hoặc `off` thì đóng
-  và không nói gì. Giá trị khác, hoặc `on` mà không có `--memory-days`, được
-  nói một lần trong journal và socket vẫn đóng (`server::linked_switch`,
-  `open_linked` trong `application.rs`). Tắt ở cả hai unit; không unit nào
-  đặt nó.
-- **Socket.** `linked.sock` cạnh `--socket`
-  (`/run/lampos-memory/linked.sock` trên lamp), quyền 0660, thuộc nhóm
-  `lampos-linked` trong `/etc/group` (điều kiện 4: nhóm nêu ai được ghi).
-  Được tạo như socket quên của app: dưới một tên riêng, đặt quyền và nhóm,
-  rồi mới chuyển vào chỗ. Không tạo được (không có nhóm đó, hoặc user của
-  memory không gán được nhóm) thì nói `the linked socket is not open: …` và
-  memory vẫn phục vụ. Muốn bật cần trước: trình cài đặt tạo nhóm
-  `lampos-linked`, đưa `lampos-memory` vào nhóm
-  (`SupplementaryGroups=lampos-linked` trong `lamp-memory.service`, để memory
-  gán được nhóm đó cho socket), và đặt công tắc trong `lamp-memory.service`.
-  lamp-services hiện chạy bằng root nên kết nối được dù thế nào: socket
-  không kiểm tra thông tin của bên kết nối, nên nhóm không thêm gì với
-  lamp-services và chỉ giữ mọi phần không phải root khác ở ngoài. Các unit chưa có gì trong số đó:
-  `SupplementaryGroups` nêu một nhóm chưa có sẽ làm unit không chạy.
-- **Một lệnh, `linked_record`.** Socket chỉ cho qua một object
-  `{"op":"linked_record",…}` có nêu `source_kind` (dạng chữ) và không có
-  `person` (`protocol::linked`); mọi thứ khác bị từ chối `not_allowed` (hoặc
-  `bad_kind`) và không bao giờ tới kho:
+Socket chính nhận lệnh `linked_record` không có trường `person`.
 
   ```json
   {"op":"linked_record","source_kind":"agent","task":"t-tasks-7","run":"run-1","n":0,
@@ -860,7 +804,7 @@ agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ vo
   Mọi trường đều bắt buộc, và không nhận trường nào khác. `summary` phải
   nói việc đã làm: thiếu thì `bad_request`, trống sau khi làm gọn thì
   `empty` (`Days::linked_record_put`), nên hàng của agent luôn có những từ
-  mà lệnh quên một điều khớp được. Socket chính cũng nhận lệnh này. Một bản
+  mà lệnh quên một điều khớp được. Một bản
   ghi `agent` đưa thẳng vào kho (`service_record`) không có summary, hỏi
   trước một lệnh quên một điều của chủ nó, bị từ chối `forgotten`
   (`refuse_forgotten`): không có từ nào để khớp, kho không biết được nó
@@ -884,23 +828,6 @@ agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ vo
   điểm việc sớm hơn đồng hồ của memory quá 5 s bị từ chối `bad_time`, để một
   thời điểm tương lai không vượt qua được lần quên sau đó. Trả lời là
   `{"ok":true,"status":…,"key":"a-<run>-<n>"}`.
-- **Bên ghi không bao giờ chờ lâu** (điều kiện 3). Một yêu cầu một kết nối,
-  `LINKED_PATIENCE` (250 ms) để gửi và 250 ms để nhận câu trả lời; rồi kết
-  nối kết thúc. Server phục vụ từng client một, nên bên ghi bị kẹt giữ các
-  lệnh gọi memory của voice tối đa 250 ms, không phải 2 s của socket chính.
-  Giới hạn và bỏ của chính bên ghi (cùng hộp chờ của nó) thuộc lát 4.
-- **Đếm bản bị bỏ.** Mỗi bản ghi không được giữ được đếm theo lý do
-  (`LinkedDrops`: `no_owner`, `forgotten`, `refused` cho mọi từ chối khác,
-  `late` khi yêu cầu không gửi hay câu trả lời không được nhận kịp) và nói
-  trong một dòng journal kèm số đếm, ví dụ `linked socket: linked_record
-  person=everyone refused error=no_owner; dropped: no_owner=1 forgotten=0
-  refused=0 late=0`. Không ghi nội dung nào.
-- **Quay về bản cũ.** Bản build cũ không có `linked.sock` và không có
-  `linked_record` (`unknown_op`); bản ghi đã giữ là hàng `agent` bình thường
-  mà bản cũ bỏ qua như lát 1 đã nói. Không quay về trước lát 1 khi công tắc
-  của một bên ghi liên kết đang bật, trừ khi các hàng liên kết đã được xoá
-  hết trước (quên tất cả, hoặc lệnh xoá của chính công tắc đó): lệnh quên
-  một điều của bản cũ không đọc `summary`, nên không xoá được chúng.
 
 ### Hộp chờ liên kết của voice (lát 2, dưới `LAMP_SERVICE_RECORDS`)
 
@@ -929,8 +856,7 @@ trong sản phẩm: #8017 đưa nó vào ở trạng thái tắt, theo phán quy
 đầu tiên ngày 27/11 (18:21, trên #8017) rằng một bước thử thay thế trên Mac
 không thể bật một tính năng phụ thuộc cảm biến, và nó sẽ bật trong một pull
 request bật riêng sau bước thử của chủ trên lamp-06c1. Dòng sdk
-(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1; `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`) vẫn
-tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lampos-linked`.
+(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1.
 
 - **Giới hạn riêng.** Tối đa 16 thay đổi chờ, tách khỏi 32 của bản ghi
   connector, để một loạt tin việc hay lời nhắc không bao giờ đẩy mất bản ghi
@@ -1584,7 +1510,7 @@ phòng:
 
 ## Ý tưởng của Tiers trong Days: PROFILE và STRENGTH bật trong bản sản phẩm
 
-`LAMP_MEMORY_NEWER_FIRST`, `LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
+`LAMP_MEMORY_STRENGTH` và `LAMP_MEMORY_PROFILE`
 (kế hoạch ý tưởng Tiers của người phụ trách trí nhớ, 3/11; mỗi công tắc chỉ
 nhận `on`, chỉ với Days) được bật trong unit voice của bản sản phẩm từ 5/11
 theo quyết định của người phụ trách trí nhớ, và tắt cho bản ứng viên ngày 6/11
@@ -1592,13 +1518,8 @@ theo quyết định của người phụ trách trí nhớ, và tắt cho bản
 trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `LAMP_MEMORY_STRENGTH`
 bật lại sau khi bài phát thử trên lamp-06c1 ngày 6/11 cho thấy mục đã giữ 579
 mang `strength:"maybe"` và câu trả lời đọc nó cho "Am I doing pottery?" (#5503,
-[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)). `LAMP_MEMORY_NEWER_FIRST` vẫn tắt:
-khi `LAMP_MEMORY_REPLACES` và `LAMP_KEEP_QUIETLY` bật, một lời sửa nói khi
-phát thử hoặc thay thế câu cũ, hoặc được giữ một mình, nên `earlier:true` không
-đạt tới được khi phát thử. Khi bật, một lời
-sửa nói trong lúc trò chuyện
-("thật ra bây giờ là trà xanh") được trả về trước câu cũ mà nó sửa, và câu cũ
-mang `earlier`; một điều nói như "có lẽ" hay một dự định được đánh dấu
+[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
+Một điều nói như "có lẽ" hay một dự định được đánh dấu
 `maybe` hay `plan`, nên đèn không nói như thể nó đã xong hay đã đặt; và ghi chú
 phiên dành 600 byte đầu cho sở thích và các điều đã giữ của người đó. Cần
 lamp-memory cùng bản build, điều mà bản cài sản phẩm luôn mang theo
@@ -1761,8 +1682,7 @@ chính đèn) không được xét giọng, nên dấu hiệu là của câu tr�
 được giữ, thuộc về căn phòng trước khi kể hay lưu gì. Chỉ có tác dụng khi quy
 tắc giữ dấu hiệu đó (`LAMP_JOIN_CUT_WORDS` hoặc `LAMP_SECOND_NAME_CARRIES`, cả
 hai đều bật trong sản phẩm) và việc kiểm tra cùng giọng đang chạy (bộ lấy dấu
-giọng đã khởi động, đèn là giọng duy nhất, và một trong `LAMP_SPOKEN_TO`,
-`LAMP_QUIET_GOING_ON_SAME_ONE`,
+giọng đã khởi động, đèn là giọng duy nhất, và `LAMP_SPOKEN_TO` hoặc
 `LAMP_MEMORY_FOLLOWS_FACE` bật): thiếu một trong hai, không gì có thể cho thấy
 giọng khác, nên công tắc không làm gì, mặt khác trong khung hình vẫn giữ câu
 cho căn phòng như trước, và nhật ký ghi một lần lúc khởi động là thiếu gì

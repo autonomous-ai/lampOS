@@ -4209,7 +4209,7 @@ impl Attention {
     /// going on, whether or not `spoken_to` is on: lamp-52e6 and lamp-4ace
     /// run without it, and there [`Self::played_on_the_conversation_alone`]
     /// is never true. The going-on holds read this one
-    /// (`LAMP_GOING_ON_SAME_ONE`, `LAMP_QUIET_GOING_ON_SAME_ONE`; 20 Oct at
+    /// (`LAMP_GOING_ON_SAME_ONE`; 20 Oct at
     /// 22:4x).
     pub fn played_only_as_going_on(&self) -> bool {
         self.going_on_alone && matches!(self.verdict, Some(Verdict::Play(_)))

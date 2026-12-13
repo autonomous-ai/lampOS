@@ -76,31 +76,12 @@ fn reference_meta(timing: &ReferenceTiming) -> diagnostics::ReferenceMeta {
     }
 }
 
-/// With `LAMP_QUIET_EVIDENCE=on`, how often capture says in the journal how
-/// many blocks the echo evidence's search was skipped on (#705), so a run
-/// with the switch can say how often it applied.
+/// Interval for capture diagnostics.
 const EVIDENCE_SAID_EVERY: Duration = Duration::from_secs(60);
 
 /// Whether capture says its line now: only with the switch, once a minute.
 fn evidence_due(on: bool, since: Duration) -> bool {
     on && since >= EVIDENCE_SAID_EVERY
-}
-
-/// The journal's line for [`EVIDENCE_SAID_EVERY`]: since the last line, the
-/// blocks processed, skipped, and of those the ones that saved work (a loud
-/// room searched or an alignment held fitted, [`lamp_audio::evidence::Skipped`]).
-fn evidence_line(
-    now: lamp_audio::evidence::Skipped,
-    then: lamp_audio::evidence::Skipped,
-    over: Duration,
-) -> String {
-    let blocks = now.observed.saturating_sub(then.observed);
-    let skipped = now.skipped.saturating_sub(then.skipped);
-    let saved = now.saved.saturating_sub(then.saved);
-    format!(
-        "lamp-voice: capture: the echo search was skipped on {skipped} of {blocks} blocks in the last {} s, {saved} of them loud or with an alignment held (LAMP_QUIET_EVIDENCE=on)",
-        over.as_secs()
-    )
 }
 
 /// How long a microphone closed by a stall may stay closed before the
@@ -758,9 +739,6 @@ fn capture_loop<D: CaptureDevice>(
     // Blocks sent, and of those with the linear output for the stop words,
     // since the last minute's line: the rest went without it.
     let mut words_said = (Instant::now(), 0u64, 0u64);
-    let evidence_skip = crate::quiet_pace::evidence_skipped();
-    echo.skip_evidence_while_render_silent(evidence_skip);
-    let mut evidence_said = (Instant::now(), echo.evidence_skipped());
     let mut speech = SpeechProbability::default();
     let mut dsp_epoch = 1u64;
     let mut last_diagnostic = 0;
@@ -1470,14 +1448,6 @@ fn capture_loop<D: CaptureDevice>(
                     .control
                     .send(WorkerEvent::ReferenceClock { timing })?;
                 last_diagnostic = monotonic_us();
-            }
-            if evidence_due(evidence_skip, evidence_said.0.elapsed()) {
-                let counts = echo.evidence_skipped();
-                eprintln!(
-                    "{}",
-                    evidence_line(counts, evidence_said.1, evidence_said.0.elapsed())
-                );
-                evidence_said = (Instant::now(), counts);
             }
             if evidence_due(vad_linear, vad_said.0.elapsed()) {
                 let (since, blocks, linear) = vad_said;
@@ -3418,25 +3388,6 @@ fn finish_tick(started: Instant) {
 #[cfg(test)]
 mod evidence_line_tests {
     use super::*;
-
-    #[test]
-    fn the_journal_says_the_blocks_skipped_since_its_last_line() {
-        use lamp_audio::evidence::Skipped;
-        let now = Skipped {
-            observed: 7_000,
-            skipped: 6_100,
-            saved: 4_500,
-        };
-        let then = Skipped {
-            observed: 1_000,
-            skipped: 400,
-            saved: 400,
-        };
-        assert_eq!(
-            evidence_line(now, then, Duration::from_millis(60_400)),
-            "lamp-voice: capture: the echo search was skipped on 5700 of 6000 blocks in the last 60 s, 4100 of them loud or with an alignment held (LAMP_QUIET_EVIDENCE=on)"
-        );
-    }
 
     /// Said only with the switch, and then once a minute.
     #[test]

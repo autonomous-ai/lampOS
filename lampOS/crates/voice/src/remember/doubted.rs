@@ -64,11 +64,9 @@ pub const SKIPPED: &str = "a remember was not run: its own round's words doubt w
 /// with no 'did you say…?'"). On, a keep its own round doubts is told
 /// [`NOT_KEPT_NO_ASK`]; a keep the round right after it doubts is taken
 /// back and never held for a yes ([`UNDONE_NO_ASK_NOTE`], with
-/// [`UNDOES_ENVIRONMENT`]); a keep with a near spelling of a heard word is
-/// not kept and nothing is asked (`heard::near_not_kept_told`, in place of
-/// `heard::NEAR_ENVIRONMENT`'s ask); and `remember`'s description says not
+/// [`UNDOES_ENVIRONMENT`]). The description of `remember` tells the model not
 /// to ask about a word it doubts (`super::REMEMBER_DESCRIBED_UNSURE`). The
-/// doubt is the model's own: its words, or its sentence against the words
+/// doubt comes from what the model says about the words it
 /// heard. "Forget everything" and its "sure?" are untouched.
 pub const UNSURE_ENVIRONMENT: &str = "LAMP_MEMORY_UNSURE_NOT_KEPT";
 
@@ -430,7 +428,7 @@ fn distance(a: &[char], b: &[char]) -> usize {
 /// Whether `asked` sounds like a mishearing of `kept`, both lower case:
 /// not the same word, the same first letter, and at most half the longer
 /// one's letters changed ("renunctinus" and "ranunculus").
-pub(super) fn misheard_as(kept: &str, asked: &str) -> bool {
+fn misheard_as(kept: &str, asked: &str) -> bool {
     let (kept, asked): (Vec<char>, Vec<char>) = (kept.chars().collect(), asked.chars().collect());
     kept != asked
         && kept.len() >= 4

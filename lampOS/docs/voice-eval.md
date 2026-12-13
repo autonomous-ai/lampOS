@@ -588,9 +588,8 @@ numbers are printed. What each count means: `group-talk.md`, "Counting it".
     sudo lamp-voice-eval motion-voice /var/lib/lampOS/voice/sessions \
         --plays scenes/*.txt [--offset-us N] [--json]
 
-For `LAMP_MOTION_VOICE=record` (`group-talk.md`, "The asker's voice isn't
-the motors"): each `input_let_go_body_moving` (and `input_kept_body_moving`,
-with `on`) in the sessions given, one folder each or a folder of them, with
+For archived sessions, this lists each `input_let_go_body_moving` and
+`input_kept_body_moving` event in one session folder or a folder of them, with
 the sound's level, the asker's, how far under it is in decibels,
 `would_keep`, and whether a played line was sounding at its onset.
 - **The plays** (`--plays`, repeatable): the scenes' `#PLAY_US START ...`
