@@ -2137,15 +2137,8 @@ fn the_product_lets_the_app_pick_the_privacy_lights_look() {
     );
 }
 
-/// CAM++ one way only (`LAMP_SAME_VOICE_CONFIRMS`, the memory owner's
-/// decision of 4 Nov) stays off in the product: the lead's ruling of 11 Nov
-/// (#1711) keeps the lead's 20 Oct ruling, as CAM++'s weights are trained on
-/// VoxCeleb, whose training data is not cleared for commercial use. It turns
-/// on only with a speaker model whose training data is cleared. No product
-/// unit, nor the generic voice, sets it or its bar; the voice keeps the
-/// services-only prints.
 #[test]
-fn the_product_voice_does_not_confirm_the_known_person_by_their_voice() {
+fn the_product_limits_voice_prints_to_services() {
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -2164,25 +2157,6 @@ fn the_product_voice_does_not_confirm_the_known_person_by_their_voice() {
             "the voice lacks {line}"
         );
     }
-    assert!(
-        !voice
-            .iter()
-            .any(|set| set.starts_with("Environment=LAMP_SAME_VOICE_CONFIRM")),
-        "the lead's 11 Nov ruling (#1711): off until a speaker model whose training data is cleared for commercial use"
-    );
-    for other in [
-        "lamp-voice.service",
-        "lamp-cloud.service",
-        "lamp-update.service",
-        "lamp-services.service",
-    ] {
-        assert!(!unit(other).contains("LAMP_SAME_VOICE_CONFIRM"), "{other}");
-    }
-    let generic = include_str!("../../../deploy/units/lamp-voice.service");
-    assert!(
-        !generic.contains("LAMP_SAME_VOICE_CONFIRMS"),
-        "the generic voice"
-    );
 }
 
 /// A don't-know about the person's own kept thing recalls first

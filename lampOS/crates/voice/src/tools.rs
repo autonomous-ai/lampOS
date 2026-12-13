@@ -1986,8 +1986,7 @@ fn named_beside(settings: &Settings, key: &str) -> BTreeSet<String> {
 
 /// `use_skill`'s note that this call already ran `skill`
 /// ([`crate::use_skill::ran`]), but none for a skill whose tools file gives
-/// it a search ([`search_walk`], as the second route's note and walk read
-/// it): a search is several calls of its skill in one turn, each look's
+/// it a search ([`search_walk`]): a search is several calls of its skill in one turn, each look's
 /// answer telling the model to call again with the next place
 /// (look-for-things' `[search]`, a reader's P2 on #5505).
 ///
@@ -2281,40 +2280,6 @@ pub fn run_call(
     heard: bool,
 ) -> (&'static str, (Value, bool)) {
     run_call_with_scope(route, call, request, heard, None)
-}
-
-/// The Engine's own confirmation cache follows a successful heard deletion.
-/// This is separate from the persisted services enrollment. The runner already
-/// checked authority; the original admitted identity survives face deletion.
-pub(crate) fn forget_confirmation_voice(
-    owner: &crate::same_voice::OwnerVoice,
-    name: &str,
-    face_person: Option<&str>,
-    heard: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    told: &Value,
-) {
-    if !heard || told.get("error").is_some() {
-        return;
-    }
-    if name == crate::remember::FORGET_EVERYTHING {
-        // An app's live context lines go too (`LAMP_APP_MEMORY`, #7415).
-        crate::app_context::forget_with_everything(name, told);
-        if let Some(lease) = lease
-            && lease.everything_marked()
-            && (told["forgotten"] == true || told["note"] == "I was keeping nothing of them.")
-            && let Some(person) = lease.admitted_person()
-        {
-            owner.forget_person(person);
-        }
-    } else if name == crate::known_faces::FORGET
-        && told["ok"] == true
-        && let Some(person) = face_person
-    {
-        // On a room line the eyes only accept the requested name when its
-        // normalized person matches the face actually seen saying that line.
-        owner.forget_person(person);
-    }
 }
 
 pub fn run_call_scoped(
@@ -3804,7 +3769,6 @@ mod tests {
                 speakers: vec![speaker.to_owned()],
                 known: crate::speaking_faces::known_with_face(&known),
                 enrollment: None,
-                by_voice: false,
             })
         };
         seen(request, "f2");

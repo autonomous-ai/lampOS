@@ -2154,7 +2154,7 @@ mod same_caller {
                 services_prints_while(
                     &mut heeding.lock().unwrap(),
                     crate::services::Linked::told(false),
-                    prints_every_line(false, false, gate),
+                    prints_every_line(false, gate),
                 );
             }
             crate::person::set_private_room_for_test(None);

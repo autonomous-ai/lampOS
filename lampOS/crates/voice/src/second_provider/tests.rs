@@ -70,7 +70,6 @@ mod stage_clocks_test;
 mod task_yes_in_code;
 mod task_yes_words;
 mod unplayed_join;
-mod voice_confirms;
 mod wake_not_name;
 mod words_after_cap;
 use futures_util::stream::{self, BoxStream};

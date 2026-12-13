@@ -143,7 +143,6 @@ async fn a_new_turn_or_privacy_change_revokes_setup_posting_authority() {
         captured: true,
         setup_words: Some(setup_words_digest("start setup")),
         enrollment_generation: crate::remember_speaker::generation(),
-        confirmation_generation: None,
     };
     assert!(setup_authorized(&engine.shared, turn));
     assert_ne!(
