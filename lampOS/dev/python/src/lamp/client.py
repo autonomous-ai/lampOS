@@ -1302,7 +1302,7 @@ class Lamp:
         return "the body gave no reason"
 
     def _asleep(self, deadline: float | None = None) -> str | None:
-        """Whether the lamp sleeps now, as its body's night latch reads it (expression/state:
+        """Whether the lamp sleeps now according to Expression (expression/state:
         enabled and asleep), said with the skill that holds its nights (expression/sleep_claim);
         None while awake, or on a lamp that doesn't say. Each read takes a second at most, and
         nothing past ``deadline``: with no time left, it isn't asked."""

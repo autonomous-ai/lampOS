@@ -753,8 +753,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def expression(asleep: bool) -> dict[str, Any]:
-    """expression/state as Expression says it (lamp_msgs/ExpressionState): ``asleep`` is what the
-    body's night latch reads."""
+    """expression/state as Expression says it (lamp_msgs/ExpressionState)."""
     return {
         "stamp": {"clock_id": "boot-1203", "at_us": 5_000_000_000, "seq": 1}, "enabled": True,
         "behaviours": ["sleeping"] if asleep else ["breathing"],

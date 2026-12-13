@@ -29,7 +29,7 @@ struct SocketTest {
 }
 
 impl SocketTest {
-    fn new(server: ActionServer, caller_caps: bool, enabled: bool) -> Self {
+    fn new(server: ActionServer, enabled: bool) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         // Short enough for a Unix socket path on macOS as well as Linux.
         let root = Scratch(PathBuf::from(format!(
@@ -51,7 +51,7 @@ impl SocketTest {
         receiver.set_nonblocking(true).unwrap();
         // Leave credentials absent unless a test explicitly enables them.
         // This also exercises the fail-closed path when no caller is known.
-        let door = Door::new(receiver, caller_caps, Some(990), reporter);
+        let door = Door::new(receiver, reporter);
         Self {
             door,
             sender,
@@ -120,7 +120,7 @@ fn move_datagram(step_ms: u32) -> Vec<u8> {
 
 #[test]
 fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyMood, true);
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
@@ -157,7 +157,7 @@ fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
 
 #[test]
 fn mood_socket_refuses_invalid_unknown_and_unplayable_commands_once() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyMood, true);
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
@@ -208,7 +208,7 @@ fn mood_socket_refuses_invalid_unknown_and_unplayable_commands_once() {
 
 #[test]
 fn arbitration_reports_the_actual_intake_choice_and_never_revises_an_earlier_receipt() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyMood, true);
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
@@ -241,43 +241,8 @@ fn arbitration_reports_the_actual_intake_choice_and_never_revises_an_earlier_rec
 }
 
 #[test]
-fn caller_caps_still_cap_unknown_callers_without_turning_a_cap_into_a_refusal() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, true, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
-    let bytes =
-        format!(r#"{{"gesture":"nod","source":"lamp-voice/{PRIVATE}","priority":"person"}}"#);
-    test.send(bytes.as_bytes());
-    let intake = test
-        .door
-        .mood(&mut buffer, &moves, &mut sent, true, None)
-        .unwrap();
-    assert_eq!(intake.asker.priority(), Priority::Idle);
-    assert_eq!(
-        intake.cut,
-        Some(("unknown".into(), Priority::Person, Priority::Idle))
-    );
-    assert_eq!(
-        test.receipt("gesture", ActionOutcome::Done, None).caller,
-        ActionCaller::Unknown
-    );
-    test.no_event();
-    // The same capped request loses to an earlier conversation request.
-    test.send(bytes.as_bytes());
-    let held = Some((&lamp_body::clips::NOD, Priority::Conversation));
-    let intake = test
-        .door
-        .mood(&mut buffer, &moves, &mut sent, true, held)
-        .unwrap();
-    assert_eq!(Some(intake.selection.unwrap().kept), held);
-    test.receipt("gesture", ActionOutcome::Refused, Some(ActionReason::Busy));
-    test.no_event();
-}
-
-#[test]
 fn gaze_socket_reports_each_sight_and_malformed_datagram_once() {
-    let mut test = SocketTest::new(ActionServer::BodyGaze, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyGaze, true);
     let mut buffer = [0; 160];
     for bytes in [
         &br#"{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}"#[..],
@@ -319,36 +284,11 @@ fn gaze_socket_reports_each_sight_and_malformed_datagram_once() {
 }
 
 #[test]
-fn gaze_caller_denial_is_observed_before_parsing_without_trusting_json_identity() {
-    let mut test = SocketTest::new(ActionServer::BodyGaze, true, true);
-    for bytes in [
-        &br#"{"face":null}"#[..],
-        br#"{"face":null,"source":"lamp-eyes/private_intake_marker"}"#,
-    ] {
-        test.send(bytes);
-        assert!(matches!(
-            test.door.gaze(&mut [0; 160]).unwrap(),
-            GazeIntake::Denied(None)
-        ));
-        assert_eq!(
-            test.receipt(
-                "gaze",
-                ActionOutcome::Refused,
-                Some(ActionReason::NotAllowed)
-            )
-            .caller,
-            ActionCaller::Unknown
-        );
-        test.no_event();
-    }
-}
-
-#[test]
 fn observation_off_preserves_socket_intake_without_receipts() {
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
-    let mut moods = SocketTest::new(ActionServer::BodyMood, false, false);
+    let mut moods = SocketTest::new(ActionServer::BodyMood, false);
     for (bytes, expected) in [
         (
             &br#"{"mood":"reading","level":128,"toward":0.5}"#[..],
@@ -367,7 +307,7 @@ fn observation_off_preserves_socket_intake_without_receipts() {
         assert_eq!(intake.heard, expected);
         moods.no_event();
     }
-    let mut gaze = SocketTest::new(ActionServer::BodyGaze, false, false);
+    let mut gaze = SocketTest::new(ActionServer::BodyGaze, false);
     gaze.send(br#"{"face":null}"#);
     assert!(matches!(
         gaze.door.gaze(&mut [0; 160]).unwrap(),
@@ -377,8 +317,8 @@ fn observation_off_preserves_socket_intake_without_receipts() {
 }
 
 #[test]
-fn legacy_gaze_truncation_without_caller_caps_is_not_changed_by_observation() {
-    let mut test = SocketTest::new(ActionServer::BodyGaze, false, true);
+fn legacy_gaze_truncation_is_not_changed_by_observation() {
+    let mut test = SocketTest::new(ActionServer::BodyGaze, true);
     let mut bytes = br#"{"face":null}"#.to_vec();
     bytes.resize(160, b' ');
     bytes.extend_from_slice(PRIVATE.as_bytes());
@@ -398,7 +338,7 @@ fn legacy_gaze_truncation_without_caller_caps_is_not_changed_by_observation() {
 #[cfg(target_os = "linux")]
 #[test]
 fn an_oversized_mood_is_consumed_and_reported_only_once() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyMood, true);
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
@@ -418,86 +358,9 @@ fn an_oversized_mood_is_consumed_and_reported_only_once() {
     test.no_event();
 }
 
-#[cfg(target_os = "linux")]
-#[test]
-fn truncated_credential_datagrams_are_consumed_refused_and_reported_once() {
-    for server in [ActionServer::BodyMood, ActionServer::BodyGaze] {
-        let mut test = SocketTest::new(server, true, true);
-        caller::pass_credentials(&test.door.socket).unwrap();
-        let mut buffer = vec![
-            0;
-            if server == ActionServer::BodyMood {
-                lamp_body::moves::MOST_DATAGRAM
-            } else {
-                160
-            }
-        ];
-        test.send(&vec![b' '; buffer.len() + 1]);
-        let error = match server {
-            ActionServer::BodyMood => test
-                .door
-                .mood(
-                    &mut buffer,
-                    &lamp_body::moves::Loaded::default(),
-                    &mut lamp_body::moves::Sent::default(),
-                    false,
-                    None,
-                )
-                .err()
-                .unwrap(),
-            _ => test.door.gaze(&mut buffer).err().unwrap(),
-        };
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        let operation = if server == ActionServer::BodyMood {
-            "unknown"
-        } else {
-            "gaze"
-        };
-        test.receipt(
-            operation,
-            ActionOutcome::Refused,
-            Some(ActionReason::BadRequest),
-        );
-        test.no_event();
-        assert_eq!(
-            test.door.gaze(&mut buffer).err().unwrap().kind(),
-            io::ErrorKind::WouldBlock
-        );
-        test.no_event();
-    }
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn socket_credentials_keep_the_existing_gaze_permission_decision() {
-    let mut test = SocketTest::new(ActionServer::BodyGaze, true, true);
-    caller::pass_credentials(&test.door.socket).unwrap();
-    test.send(br#"{"face":null}"#);
-    let intake = test.door.gaze(&mut [0; 160]).unwrap();
-    let me = Caller {
-        pid: std::process::id(),
-        uid: rustix::process::getuid().as_raw(),
-        unit: std::fs::read_to_string("/proc/self/cgroup")
-            .ok()
-            .and_then(|text| caller::unit_of(&text)),
-    };
-    let (outcome, reason) = if sight_from(Some(&me), Some(990)) {
-        assert!(matches!(intake, GazeIntake::Seen(_)));
-        (ActionOutcome::Done, None)
-    } else {
-        assert!(matches!(intake, GazeIntake::Denied(Some(ref who)) if who == &me));
-        (ActionOutcome::Refused, Some(ActionReason::NotAllowed))
-    };
-    assert_eq!(
-        test.receipt("gaze", outcome, reason).caller,
-        Reporter::caller(Some(&me))
-    );
-    test.no_event();
-}
-
 #[test]
 fn first_and_repeated_socket_intake_latency() {
-    let mut test = SocketTest::new(ActionServer::BodyMood, false, true);
+    let mut test = SocketTest::new(ActionServer::BodyMood, true);
     let moves = lamp_body::moves::Loaded::default();
     let mut sent = lamp_body::moves::Sent::default();
     let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];

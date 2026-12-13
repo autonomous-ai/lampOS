@@ -20,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "lamp-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch] [--offline-face]\n\
+const USAGE: &str = "lamp-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch]\n\
 lamp-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
 lamp-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
 lamp-expression catalogue\n\
@@ -41,7 +41,6 @@ only its own answer does (#1672); its name stirs it, settling back with no answe
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
---offline-face draws listening as not ready while lamp/online says the lamp is offline.\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
 reads /var/lib/lampOS/skills/startle/skill.toml without it, replay none. No other startle.\n\
 LAMP_REMARK_GLANCE=on glances once, with the startle's move, when someone in a busy room said\n\
@@ -53,7 +52,6 @@ struct Arguments {
     command: String,
     enabled: bool,
     kernel_clock: bool,
-    offline_face: bool,
     bus_root: Option<PathBuf>,
     clock: Option<String>,
     catalogue: Option<PathBuf>,
@@ -110,7 +108,6 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
                 "--kernel-clock",
                 "--head-touch",
                 "--zone",
-                "--offline-face",
             ]
             .contains(&option.as_str()),
             "replay" => [
@@ -134,10 +131,6 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
         }
         if option == "--enable" {
             out.enabled = true;
-            continue;
-        }
-        if option == "--offline-face" {
-            out.offline_face = true;
             continue;
         }
         if option == "--kernel-clock" {
@@ -404,9 +397,6 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     }
     if remark_glance {
         service = service.with_remark_glance(&bus)?;
-    }
-    if args.offline_face {
-        service = service.with_offline_face(&bus);
     }
     // The character's energy level, under the body's own switch (#6893).
     if lamp_body::energy_in::enabled_from_environment() {

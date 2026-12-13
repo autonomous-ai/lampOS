@@ -1039,25 +1039,6 @@ fn catalogue_compatible_extra_clips_need_no_engine_changes() {
     assert!(has(&out, "nod in a pause") && has(&out, "small extra nod"));
 }
 
-/// #830: while the lamp cannot reach the internet, listening is not drawn
-/// as ready; online again, it is, at once.
-#[test]
-fn offline_listening_is_not_drawn_as_ready() {
-    let mut engine = engine();
-    heartbeat(&mut engine, 10_000, Voice::Thinking);
-    let listen = |engine: &mut Engine, at: u64| {
-        send(
-            engine,
-            Input::Voice(voice(at, at + 2, Voice::Listening, VoiceEvent::Interrupted)),
-        );
-        engine.tick(at).light.unwrap().face
-    };
-    engine.set_offline(true);
-    assert_eq!(listen(&mut engine, 270_000), ExpressionFace::Unavailable);
-    engine.set_offline(false);
-    assert_eq!(listen(&mut engine, 370_000), ExpressionFace::Listening);
-}
-
 /// The energy level (#6893): level 1, and 0 (nothing said), keep the
 /// catalogue's own gap between two pause nods; level 5 lets the next come
 /// 3 s after the last, never sooner. Its vetoes are the clip's, untouched.

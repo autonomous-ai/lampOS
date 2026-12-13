@@ -262,9 +262,6 @@ struct Look {
     /// Of those, the ones turned to the lamp (`facing`), for a line the lamp
     /// began itself (#2287's follow-up, [`SpeakingFaces::turned_speakers`]).
     turned: Vec<String>,
-    /// The faces turned to the lamp whose mouth read still (`no`), for
-    /// [`SpeakingFaces::turned_only_silent`].
-    turned_silent: Vec<String>,
     /// The faces turned to the lamp whose mouth was not read (`unknown`, or
     /// not judged at all) in this look.
     turned_unread: Vec<String>,
@@ -495,11 +492,6 @@ impl SpeakingFaces {
                     .collect()
             })
             .unwrap_or_default();
-        let turned_silent = turned_faces
-            .iter()
-            .filter(|face| state(face) == Some(SpeakingState::No))
-            .map(|face| face.id.clone())
-            .collect();
         let turned_unread = turned_faces
             .iter()
             .filter(|face| !matches!(state(face), Some(SpeakingState::Yes | SpeakingState::No)))
@@ -568,7 +560,6 @@ impl SpeakingFaces {
             still_meshed,
             near,
             turned,
-            turned_silent,
             turned_unread,
             turned_pose,
             speaker_pose,
@@ -1144,52 +1135,6 @@ impl SpeakingFaces {
         )
     }
 
-    /// Whether the only faces turned to the lamp from `from` to `to` were
-    /// seen not speaking: one turned to it read still in at least half of the
-    /// looks, none turned to it read speaking in any look (a real asker's
-    /// mouth reads still between words: the reviewer-lead's P2 on #2546),
-    /// and none turned to it went unread in any look. Someone at the lamp looking at a screen
-    /// beside it while two other people talk is not talking to it (lamp-4ace,
-    /// 21 Oct 14:00, `LAMP_TURNED_SPEAKING`). A mouth the eyes could not read
-    /// says nothing, so with `LAMP_EYES_SPEAKING` off this is never true.
-    pub fn turned_only_silent(&self, from: Instant, to: Instant) -> bool {
-        let unread = self.looks.lock().map_or(true, |looks| {
-            looks
-                .kept
-                .iter()
-                .any(|look| look.at >= from && look.at <= to && !look.turned_unread.is_empty())
-        });
-        !unread && self.turned_not_seen_speaking(from, to)
-    }
-
-    /// Whether the faces turned to the lamp from `from` to `to` were read and
-    /// none was seen speaking: one turned to it read still in at least half
-    /// of the looks, and none turned to it read speaking in any look. As
-    /// [`Self::turned_only_silent`], but a look whose turned mouth went
-    /// unread spoils nothing, so a still face the eyes miss now and then is
-    /// still read. A face turned to the lamp whose mouth
-    /// was never read in the window (as with `LAMP_EYES_SPEAKING` off) says
-    /// nothing, so never true while one is there (the reviewer-lead's P2 on
-    /// #3305: a still face beside it does not speak for it).
-    pub fn turned_not_seen_speaking(&self, from: Instant, to: Instant) -> bool {
-        let spoke_or_unread = self.looks.lock().map_or(true, |looks| {
-            let during = || {
-                looks
-                    .kept
-                    .iter()
-                    .filter(|look| look.at >= from && look.at <= to)
-            };
-            during().any(|look| !look.turned.is_empty())
-                || during()
-                    .flat_map(|look| &look.turned_unread)
-                    .any(|id| !during().any(|look| look.turned_silent.contains(id)))
-        });
-        !spoke_or_unread
-            && !self
-                .counted(from, to, |look| look.turned_silent.clone())
-                .is_empty()
-    }
-
     /// How many looks from `from` to `to` read a face turned to the lamp
     /// speaking while it faced the lamp: the turned face read `yes`, its
     /// pitch inside `said_to_me::PITCH_DEG` and not looking away when the
@@ -1210,8 +1155,7 @@ impl SpeakingFaces {
 
     /// Whether a face was seen speaking from `from` to `to`: read `yes` in
     /// at least one look, a face turned to the lamp with `turned`
-    /// (`LAMP_SAID_TO_ME`, #7442). One `yes` is a face seen speaking, as
-    /// [`Self::turned_not_seen_speaking`] takes it; no [`FEWEST_LOOKS`], so
+    /// (`LAMP_SAID_TO_ME`, #7442). One `yes` suffices without [`FEWEST_LOOKS`], so
     /// a short line's one or two looks still tell. A mouth never read, or no
     /// look at all, is no face seen speaking.
     pub fn seen_speaking_between(&self, from: Instant, to: Instant, turned: bool) -> bool {
@@ -2881,67 +2825,28 @@ mod tests {
         (eyes, from, from + EVERY * looks.len() as u32)
     }
 
-    /// Per face (the reviewer-lead's P2 on
-    /// #3305): a second face turned to the lamp whose mouth is never read
-    /// keeps the sign though the first is read still; a face read still
-    /// with a few unread looks among them is still not speaking.
+    /// #7891, request 65: a turned face unread in all eight looks supplies
+    /// no speaking evidence for `LAMP_SAID_TO_ME`, even beside a still face.
     #[test]
-    fn a_turned_face_never_read_is_not_spoken_for_by_a_still_one() {
-        let not_seen = |looks: &[&[TurnedFace]]| {
+    fn a_turned_face_never_read_speaking_is_not_seen_speaking() {
+        let evidence = |looks: &[&[TurnedFace]]| {
             let (eyes, from, to) = turned_seen(looks);
-            eyes.turned_not_seen_speaking(from, to)
+            (
+                eyes.seen_speaking_between(from, to, true),
+                eyes.turned_speaking_facing_looks(from, to),
+            )
         };
-        let unknown: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Unknown), true)];
-        assert!(!not_seen(&[unknown; 4]), "f2 unknown");
-        let absent: &[TurnedFace] = &[("f1", Some(No), true), ("f2", None, true)];
-        assert!(!not_seen(&[absent; 4]), "f2 with no speaking read");
-        let still: &[TurnedFace] = &[("f1", Some(No), true)];
         let missed: &[TurnedFace] = &[("f1", Some(Unknown), true)];
-        assert!(
-            not_seen(&[still, missed, still, still, missed, still]),
-            "f1 with a few unread looks"
-        );
-        assert!(!not_seen(&[missed; 4]), "f1 never read");
-    }
-
-    /// `LAMP_TURNED_SPEAKING` (lamp-4ace, 21 Oct 14:00): the faces turned to
-    /// the lamp are all silent only when one read still in half the looks,
-    /// none turned to it spoke, and none turned to it went unread.
-    #[test]
-    fn only_silent_faces_turned_to_the_lamp_are_told_apart() {
-        let only_silent = |looks: &[&[TurnedFace]]| {
-            let (eyes, from, to) = turned_seen(looks);
-            eyes.turned_only_silent(from, to)
-        };
-        let at_the_desk: &[TurnedFace] = &[("f1", Some(No), true)];
-        assert!(only_silent(&[at_the_desk; 4]), "someone at the desk, still");
-        // Two other people speaking, turned away: still only the silent one.
-        let talking: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Yes), false)];
-        assert!(only_silent(&[talking; 4]));
-        // The one turned to it speaks: someone talking to the lamp.
-        let speaking: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Yes), true)];
-        assert!(!only_silent(&[speaking; 4]));
-        // A real asker: speaking in 2 looks of 5, still between words in 3.
-        let between: &[TurnedFace] = &[("f1", Some(No), true)];
-        let word: &[TurnedFace] = &[("f1", Some(Yes), true)];
-        assert!(!only_silent(&[between, word, between, word, between]));
-        let alone: &[TurnedFace] = &[("f1", Some(Yes), true)];
-        assert!(!only_silent(&[alone; 4]));
-        // A mouth not read says nothing, in any look.
-        let unknown: &[TurnedFace] = &[("f1", Some(Unknown), true)];
-        assert!(!only_silent(&[unknown; 4]));
-        let not_judged: &[TurnedFace] = &[("f1", None, true)];
-        assert!(!only_silent(&[not_judged; 4]));
-        assert!(!only_silent(&[
-            at_the_desk,
-            at_the_desk,
-            at_the_desk,
-            &[("f1", Some(No), true), ("f3", Some(Unknown), true)],
-        ]));
-        // Nobody turned to the lamp, or too few looks: nothing to tell.
-        let turned_away: &[TurnedFace] = &[("f1", Some(No), false)];
-        assert!(!only_silent(&[turned_away; 4]));
-        assert!(!only_silent(&[at_the_desk; 2]));
+        let beside: &[TurnedFace] = &[("f1", Some(No), true), ("f2", Some(Unknown), true)];
+        let unjudged: &[TurnedFace] = &[("f1", None, true)];
+        let still: &[TurnedFace] = &[("f1", Some(No), true)];
+        let away: &[TurnedFace] = &[("f1", Some(Yes), false)];
+        let spoke: &[TurnedFace] = &[("f1", Some(Yes), true)];
+        assert_eq!(evidence(&[missed; 8]), (false, 0), "request 65");
+        assert_eq!(evidence(&[beside; 4]), (false, 0));
+        assert_eq!(evidence(&[still, missed, still, unjudged]), (false, 0));
+        assert_eq!(evidence(&[away; 4]), (false, 0));
+        assert_eq!(evidence(&[missed, spoke, missed, still]), (true, 1));
     }
 
     /// A face speaking in at least half of the line's looks spoke through
@@ -2972,8 +2877,7 @@ mod tests {
     /// looks, `no` in 3 and left its mouth unread in 2 (as request 22 on
     /// lamp-52e6: "3 of 8"). Counted over every look, unread ones count
     /// against it, so no face was seen speaking it, though the faces topic
-    /// had it speaking; `turned_not_seen_speaking` took the same marks as
-    /// speaking. With `LAMP_SPEAKING_READ_LOOKS` the unread looks say
+    /// had it speaking. With `LAMP_SPEAKING_READ_LOOKS` the unread looks say
     /// nothing: it read `yes` in half the looks its mouth was read, so it
     /// spoke the line. A face read `yes` less often than `no` still did not,
     /// and too few looks are still too few.

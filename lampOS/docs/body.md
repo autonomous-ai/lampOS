@@ -28,7 +28,7 @@ run on a lamp.
 - It writes three registers: the goal position (42) of those three joints,
   in one sync write, and once at start their goal speed (46) and acceleration
   (41), so that the servo itself is slow whatever this process sends. Unless
-  it was given a pose to stand in, `--torque on` or `--overload release`, it
+  it was given a pose to stand in or `--torque on`, it
   writes torque only off, on all five, as a run ends on a surprise or a start
   is refused for heat or load (see "When it stops"), and on to a head or
   base found without torque on a lamp found standing, to fold it (below). With
@@ -151,7 +151,7 @@ stop (unless `--let-go-at-stop on`, below), on a refusal to start (one for a hot
 already, one of a lamp found standing lets go once it has folded, and one of a
 lamp found folded with its head or base out of range lets go and waits to be
 set straight under `--refused-let-go`, on by default, below), or
-under `--overload release`, where torque is already off. A
+during an overload rest, where torque is already off. A
 standing lamp whose shoulder or elbow cannot be read (`Stop::BadTemperature`,
 below), or is found too warm, is not let go up, where it falls, nor left up
 held, where it may heat on: it folds down first, then is let go.
@@ -164,7 +164,7 @@ was folding for, or else on that surprise, and lets go folded
 (`a_surprise_while_a_standing_lamp_folds_keeps_it_folding_then_lets_go`:
 the head at 70, or reading 150 and 5 by turns, as it folds). A wire lost
 for half a second, an arm goal the guard refuses, a position that cannot
-be read, and a hand or `--overload release` letting go still end it at
+be read, and a hand or an overload letting go still end it at
 once. A status byte that changes is the servo's own protection, and a goal
 turns a servo that cut itself out back on: that joint is written no goal
 from then on, not even the hold at the end. A head or base joint so
@@ -1105,11 +1105,6 @@ the shoulder (servo 2) and the elbow (servo 3):
 - With `LAMP_BODY_PRESENCE=on` (#7301, "Someone at the lamp" below) a
   standing lamp also stays up while `room/presence` says someone is there,
   for at most 15 quiet minutes. It never stands a folded lamp for them.
-- Asleep for the night with `LAMP_NIGHT_STAYS_FOLDED=on` (#5156, "On the
-  bus" below), a folded lamp is not raised by the voice listening or
-  thinking alone, nor by a bare name hit Expression refused; a tap, a
-  face, an answer, or its name once Expression says `waking` still raise
-  it (#5158).
 - The way is one number from 0, folded, to 1, stood up. It moves at most the
   whole way in `--stand-seconds` (5 without it; 2 to 20), reaching that speed
   in half a second, and the two joints follow it eased at both ends, so
@@ -1420,7 +1415,6 @@ second (`presence_in.rs`):
     person still there, and stands again when spoken to or called;
   - by heat: not once the shoulder or the elbow reads 55 (`bus_out::WARM`),
     so it folds before the strain guard's hot sit-down at 69;
-  - never in its night rest (`Asked::night`);
   - never through a fold of its own: a lamp resting after a load, heat or
     tracking retreat, unplugged, unable to lift or seated (#4501) is not
     kept up, and the window presence last gave it ends then, so it does not
@@ -1984,7 +1978,7 @@ and eased out as it ends. On by default; there is no flag.
   it stands, a held place too: nothing new, and nothing dropped and taken
   again once the wire answers
   (`a_wire_failing_mid_lean_keeps_the_lean_as_it_stands`). Every arm check stays as it was: its load bound, its tracking, its warmth, and
-  `--limp` and `--overload release`.
+  `--limp` with its protection for the arm during a rest.
 - **A hand on the arm.** Under `--give-way`, a shoulder or an elbow that
   stops pushing against a hand is held where the hand has it. While the
   lamp wants to lean and the hand still reads on that joint (a load over
@@ -2635,20 +2629,6 @@ Off unless exactly `on`; on in the product (row-6893h on lamp-52e6, 15 Nov, leve
   starts from none, and one held at `--speed` eases its pull off. The `--speed` cap itself
   still cuts sharply.
 
-### Gestures that start and stop at rest (`LAMP_BODY_SCURVE`)
-
-Off unless exactly `on`, and only with `LAMP_BODY_ENERGY=on` (it needs the stretch's ceiling above); off, a gesture is played
-as it is today. Its recorded frames were joined by a straight line, so a clip cut from a recording that ends in a big last step
-(`caring` 30 counts in 50 ms, `acknowledge` 33, `excited` 30, `sleepy` 23, `surprised` 20) arrived at nothing at speed, and the
-speed jumped at every stretched step. On, **the same frames** are joined by a monotone cubic (Fritsch-Carlson,
-`Clip::at_shaped`, `clips::Shape`): every frame is hit at its time by all five joints, so no pose, reach or anti-tip check of
-the frames changes; a joint between two frames stays between them (no overshoot); its speed is 0 at the first and last frame and
-at any frame where it holds or turns, and has no jump of speed anywhere else but at the few frames described below. A cubic that goes from rest to its cruise, or from a slow step to a fast one, peaks above the fast step's mean speed, and the quicker clips of energy levels 2 to 5 already sit at the servo's speed, so lengthening every such step cost up to 214 ms (laugh at level 5; the first release's "20 ms" held only at level 1). So a step in the middle of a clip that the cubic would push over the servo's speed is given the straight line's way instead, its two ends eased toward its own mean speed (a quarter at a time, never past it): the same frames at the same times, a jump of speed at that frame as today (3 of 2,354 steps at level 1, 4% at level 5). Only the two steps at a clip's ends, which must start and stop at rest, are ever lengthened, by the least that keeps them under the servo's speed: **no built-in clip is more than 23 ms longer at any energy level 1 to 5** (sleepy at levels 3 to 5; 18 clip, level and whole plays grow at all; the test holds it to 25 ms). `energy::longest_us`, which lamp-skills waits on, counts the longer of the two lengths. First motion comes at most 11 ms later than on the straight line. What it cannot do: the last step of a cut recording is still that
-many counts in that much time, now arriving at rest. Shifts at rest and the wholes play the same way; moves from files and
-skills too (the same `Clip`); the fold, stand and wake (already smoothstep) and the ease out are untouched. The anti-tip check (`cog.rs`) reads the frames, and the cubic leaves the straight segment between two frames (it stays between them in each joint), so the 75c9 ROW's journal is where any refusal would show.
-
-The same switch softens the pose follower's top speed (`follow_step`; looks, gaze, mood poses, app poses). With `LAMP_BODY_ENERGY` the pull already slews, but the speed is then clamped at `--speed` while the pull is still at its most, so the acceleration falls from its full size to nothing in one step (1,776 counts a second squared in a 600-count sweep at `--speed 300`, against a slew of 216). With `LAMP_BODY_SCURVE` the pull starts to fall, at the slew, once the speed it would still gain while falling to nothing is more than the room under the cap, so the speed comes to the cap with no acceleration left: no step of acceleration over one slew, from rest to the cap and back; the top speed is 98.6% of the cap and a 600-count there-and-back arrives 2 steps (40 ms) later. It only slows a joint that is speeding up; the pull toward a goal, braking and a joint at rest are as before.
-
 ### Moves from files
 
 With `--moves DIR` (#940, [skills.md](skills.md)) the body also reads the
@@ -2895,40 +2875,6 @@ so they are the conversation's.
 The journal line says who asked, when the datagram said (`(asked by
 skill:stretch-break)`). Without the switch, a gesture asked while another
 plays is dropped whoever asks, as before.
-
-#### Who asks, from the kernel: `--caller-caps on` (#3504, phase 0)
-
-Any process in group `lampos` may write to the mood socket, and a datagram
-may say any `source` and `priority`. With `--caller-caps on` (off unless
-given) the body asks the kernel who sent each datagram (`SO_PASSCRED`,
-`lamp_ipc::caller`) and holds a gesture or a move to the most its systemd
-unit may ask at, whatever it says, if it runs as that unit's user
-(`lamp_msgs::MOST_BY_UNIT`):
-
-| Unit | Runs as | At most |
-|------|---------|---------|
-| `lamp-voice` | root | person |
-| `lamp-cloud`, `lamp-actions` | lampos | conversation |
-| `lamp-skills`, `lamp-control` | lampos | skill |
-| `lamp-addons`, `lamp-expression` | lampos | idle |
-| root's other helpers | root | what they ask |
-| anyone else, or a known unit run as another user | | idle |
-
-A unit is named only from `/system.slice/` or `/lampos.slice/`, so a login
-user's own `systemd-run --user --unit=lamp-voice` is nobody's. Its
-`source` becomes the unit's name before what it said
-(`lamp-skills/skill:dance`, `unknown`, `root`). A cut is said once a minute
-per unit: `lamp-body: lamp-skills asked at person, held to skill`. The cap
-holds whatever `--arbitration`, since a skill's gesture asked at
-`conversation` would otherwise outlast a conversation beginning. Moods are
-taken as before, and so is `{"quiet":…}` (#7689), which only lamp-voice
-sends. **Owed at this switch's switch-on** (App Only's 20:27 on #8408): take
-`quiet` from lamp-voice or root only, since today any `lampos` writer's
-`{"quiet":false}` would end the care hold early; tested by a `quiet` from
-another unit's credentials being dropped. The gaze socket takes a sight only from `lamp-eyes` or
-`lamp-skills` run as `lampos`, or from root, and drops any other, said once
-a minute. A datagram too long for the body's buffer is refused whole. No
-product unit passes it yet.
 
 #### Held by lamp-control: `--lease-socket` (#3504, phase 0)
 
@@ -3227,13 +3173,11 @@ four rows, "Without it" is what `off` leaves.
 | `--wake on` (default) | with `--home`, a joint found out of where it may start but within 400 counts of home is brought home slowly before anything else; an arm found off its way, or up on it with its head pitched farther than waking brings back, is folded first, elbow then shoulder, telling systemd how long each move takes (#5693); one whose fold would tip is let go for a hand to fold it with `--refused-let-go` when its shoulder and elbow were both found without torque, and kept held and refused otherwise; in the run, a joint held 30 to 50 counts short of its goal, still, rests where it is (see "Waking") | such a joint is refused | on or off |
 | `--let-go-at-stop on\|off` (default off; the factory's, #1682) | asked to stop (SIGINT or SIGTERM), a lamp that got down, its head within 20 counts of home and its arm of its folded counts (inside the tracking bound and the arm's goal step, so an arm left a little short of folded keeps holding), has its last goals written and is then let go, torque off on all five, so that `lamp-body-measure` can read it at rest; a standing lamp folds first, as always, and one that did not get down in time keeps holding (`asked_to_stop_standing_it_folds_first_and_only_then_lets_go_with_let_go_at_stop`, `asked_to_stop_folded_at_rest_it_lets_go_only_with_let_go_at_stop`, `asked_to_stop_with_its_elbow_short_of_folded_it_keeps_holding_with_let_go_at_stop`). A let-go run (with it, no `--home`, so no `--stand`, and no `--torque on`), all it writes being torque off, may take `--folded-arm SHOULDER,ELBOW` alone; then it is not refused for a head found outside its start window (lamp-0c89 rested at pitch 1755, under 1760, held with torque on) when its shoulder and elbow are each found within 20 counts of those, the same bound the let-go at a stop uses: it is let go at once, torque off on all five and no goal written, stays let go until asked to stop, and its report says why in `let_go_outside_window`. Its arm found standing, no `--folded-arm`, or any other run is refused there as before, nothing written (`a_let_go_run_outside_the_window_with_its_arm_folded_writes_torque_off_only`, `a_let_go_run_outside_the_window_standing_or_without_folded_counts_is_refused`, `a_run_that_is_not_only_a_let_go_outside_the_window_is_still_refused`). The folded counts must come from a read the person confirmed was folded, never from this run's own read of where the arm is now. The product's unit never passes it | a stop keeps the lamp held, torque on, until the power goes | on or off |
 | `--refused-let-go on\|off` (default on, #2602) | a lamp found folded whose start is refused only because the head or the base is found out of where it may start (the head outside its start window when not waking, a joint farther from home than the start reach, or than `WAKE_REACH` (400) when waking) is let go instead of left as it was: torque off on the three it commands, and on the shoulder and the elbow too with `--stand`, no goal written. Each step while let go (every 100 ms) is watched with what it asks of a person, so the body's diagnostic on the bus is an error with that sentence and state `starting`, sent once per change, not with each read (#2938, the Reviewer-lead's P3 on #2940): every waiting step is passed on, the report goes when what it says changes, and the same again only every 2 s (`WAITING_RESEND`), so that `lamp-health`, which takes a part as stale after 5 s, still has it fresh (`a_body_let_go_reports_once_per_change_and_slowly_again`); the voice says the sentence aloud once, and again when called by name, with `LAMP_BODY_ASK=on` ([speaking-first.md](speaking-first.md)) ("My head is tipped too far. Please move it gently back toward the middle, and I will start by myself."; "twisted" for the roll, "My base is turned too far" for the yaw), the journal says it once, and the first watched step says READY to systemd so the wait is not killed as a slow start. Once pitch, roll and yaw have been inside the start's own bounds, and all five still (3 counts a read at most), for ten reads in a row (a second), it takes hold where they are (goal, then torque, as `--torque on`) and starts as it would have, `--wake` bringing the head home slowly, each wake step watched; a joint that moves as it is taken hold of is let go again and waited for. Only what gravity already holds is let go (#2938): a head found tipped up out of range (its pitch under the range, the side it lifts toward, against its weight) keeps its torque, since let go it would drop onto the base or a hand; the roll, the base and a folded arm are let go, and it says "My head is tipped up too far, and I am holding it so it does not drop. I need someone to help me set it straight." (`refused_with_its_head_tipped_up_it_keeps_holding_the_head`). Ten minutes after it first let go in the run (`WAIT_ASKING`; a failed take-hold does not restart it), nobody having set it straight, it stops asking: it stays let go, reads every 0.5 s instead of 100 ms, and its diagnostic says "Nobody has set me straight, so I have stopped asking. I am let go, and I will start by myself once I am set straight."; set straight then, it still starts (`nobody_setting_it_straight_it_stops_asking_and_reads_less`). **A joint still held while the rest waits is judged by the run's own bounds** (El's P2 on #2940): a head tipped up keeps its pitch held, so that pitch counts steps over its load bound (`load_steps`) and at its temperature bound (`temperature_steps`) as the run does, and over either the wait ends on that stop (`Load` or `Temperature`) rather than pushing or heating on unchecked (`a_head_held_while_it_waits_is_judged_by_the_runs_load_and_heat`). **A shoulder that stops short while lowered on waking** (El's lamp-06c1 case, 22 Oct: lowered from 2,149 for 2,050, settled 2,140, past `Standing::FOUND_SLACK`, so every start ended on `Tracking` and systemd gave up after three) is let go too: the shoulder and the elbow, the head held where it is and judged by the same bounds, asking "My arm is not folded all the way down. Please fold it gently down, and I will start by myself.", and once a hand has folded it (the shoulder within `FOUND_SLACK` of folded, all still, for a second) it takes hold and starts again, the head judged then as any start's (`a_shoulder_that_stops_short_while_lowered_is_let_go_and_waited_for`). Any other stop while lowering ends the run as before. **An arm joint found limp outside its window** at a `--torque on` start (#6834: a customer lamp's elbow sagged to 3,226, its window 1,740..=2,991, after a stop let it go, so every start ended on `Window` within a second and systemd gave up) is never given that goal; what the start took hold of is let go again, as it was found, and it asks the same "My arm is not folded all the way down…", starting by itself once the shoulder is within `FOUND_SLACK` of folded and both arm joints are inside their windows, all still, for a second (`an_arm_joint_found_limp_outside_its_window_asks_to_be_folded_and_starts_once_it_is`). It does not drive the joint back into its window itself: a goal outside an arm joint's window is never written, and a person folds it. Off, it ends on `Window` as before (`an_arm_joint_taken_hold_of_outside_its_window_is_not_given_that_goal`). **A start after a wait is watched from its first step** (the Reviewer-lead's P2 on #3168): the wait has sent READY=1, so systemd's 5 s watchdog is armed; a shoulder lowered then is watched each step, and the run's schedule counts from the steps already taken, so its first step is due a tick later, never the wait's steps later (`a_shoulder_lowered_in_a_start_after_a_wait_is_watched_each_step`, `after_a_wait_its_run_is_watched_without_a_gap`; lamp-52e6's `Watchdog timeout` 4.4 s after taking hold). Asked to stop while let go, it ends let go (`Cancelled`). A lamp found up, a home given outside the start window, or any other refusal is refused as before. The exit report's `refused_let_go` holds what it last asked (`refused_for_its_pose_it_lets_go_says_so_and_stays_let_go_while_out_of_range`, `set_back_in_range_it_takes_hold_where_it_is_and_starts_by_itself`, `found_standing_out_of_range_it_is_refused_as_before_and_not_let_go`, `the_ranges_waited_for_are_the_starts_own_bounds`). It does not walk a joint home from farther than `--wake` already does: within 400 counts that is waking's job | refused with torque left as it was: on lamp-e82d a head knocked 1,060 counts from home kept torque on, systemd gave up after three starts, and only a power cut let a hand set it straight | on or off |
-| `--overload release` | any joint at a load of 800 (80% of `--force-limit` for a joint held to one) for 1.5 s: torque off on all five for 120 s, then held where they are and the head brought home slowly; a second time within ten minutes ends the run, torque off (see "Letting go under overload") | torque is written off only as a run ends on a surprise | release |
 | `--gaze-socket PATH` with `--gaze Y,P` | where the eyes report, and the signed counts of yaw and pitch that a half-picture is worth; the socket without `--gaze`, `--gaze-reach` given or not (a factory `lamp.env` before its gaze is measured, as the product unit passes it) is gaze off, said at start (thirteen-P1), or the product's turn `760,555` under `LAMP_BODY_GAZE_DEFAULT=on` (on in the product unit, #8344) | never looks | 900 either way |
 | `--gaze-reach Y,P` | the farthest the gaze takes yaw and pitch; the yaw may be wider than `--reach`'s | 250,120 | 500, 200 |
 | `--look-at-name on` (default) | the lamp's name heard on the bus taken as being spoken to for two seconds, and with nobody in view one small glance once it stands (see "Turning to a call") | a call is not taken | on or off |
 | `--idle on` (default) | a standing lamp at rest shifts a little now and then | off | on or off |
 | `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except lamp-control's `replace`, which ends one at `skill` or lower (see "Gestures") | on or off |
-| `--caller-caps on` | who asks is the kernel's word: a gesture or a move is held to its unit's most, and the gaze socket takes sights from the eyes, skills or root only (see "Who asks, from the kernel") | as before: any process in group `lampos` may ask at any priority and send a sight | on or off |
 | `--lease-socket ABSOLUTE_PATH` | lamp-control may hold the body for up to 30 s at a time, renewed, while the lamp's own life stands back (see "Held by lamp-control") | no lease: nobody can ask the lamp's own life to stand back | a short absolute path |
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `lamp-control.service` as `lampos`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
@@ -3605,35 +3549,6 @@ three seconds, nothing kept or a bus it cannot reach is not asleep, and is no wa
 either: a folded lamp stays down until a mood or somebody in front of it
 stands it up. Without the switch nothing is read.
 
-**Asleep for the night** (#5156). With `LAMP_NIGHT_STAYS_FOLDED=on` (off
-by default and in the product, until a lamp check), a body that can reach
-the bus also reads `expression/state` at most every quarter of a second
-(`src/night_in.rs`): only Expression (the topic's publisher `expression`),
-enabled, saying `asleep` true within the half second a state lasts, as the
-voice's night face reads it ([bedtime-morning.md](bedtime-morning.md)).
-While Expression says so and the lamp is folded (its awake time over), the
-body latches the night's sleep. Latched, the voice listening or thinking
-alone is rest to the body: the lamp stays folded through a line in the
-room not meant for it, as a sleeping creature stays curled up at a sound
-(on lamp-06c1 it stood for each of three night lines and stayed up about
-80 s). The latch is held through Expression's own end of its rest the
-moment the voice listens, which is why it is set before the line. It lets
-go, and the lamp rises as ever, at its name heard (`name/heard`, with
-`--look-at-name`), a tap that wakes a hand's sleep, a face in front of it
-(company), or the lamp answering (`speaking`, or a skill's `reading`). It
-also lets go once Expression has not said asleep for 120 s
-(`body::NIGHT_LAPSE`): awake for the morning, or gone quiet, so a stale
-sleep never keeps the lamp folded for good. A night line and Expression's
-settling again 30 s after it fit well inside that, and the bound counts
-from the last time it said asleep or, while latched, the voice last
-listened or thought: Expression is kept awake through a night talk, so a
-TV or two people up for minutes don't let the latch go mid-talk (the
-Reviewer-lead's P2 on #5158). The journal says when it latches
-(`asleep for the night and folded`), each line slept through
-(`the voice listens and it stays folded`), and why it let go. A call at
-night stands the lamp as a call by day does; a softer stir for it is not
-built. Without the switch nothing is read and the body is as before.
-
 The loop that talks to the servos never waits for the bus. It hands
 every fourth step to a thread of its own, which has room for sixteen; a
 step that finds no room is let go and counted, and the count is written
@@ -3857,8 +3772,7 @@ weight, and held on the mood pose alone it stayed up through the gesture's
 return; the rest then kept that pose for 2.5 minutes. A stall a hand
 carried in a gesture is held as with no gesture. Torque is never written
 off for that. A joint that stops again within
-6 counts of where it last stopped is held again (it still stops pushing,
-which `--overload release` counts on) but not counted in `stalls` and not
+6 counts of where it last stopped is held again but not counted in `stalls` and not
 logged; a joint that has moved freely away, unloaded, for a second forgets
 that place, so a later stall there is counted. On lamp-4ace on 2026-10-15 a standing shoulder
 resting short of its goal under its own weight was counted and logged twice
@@ -3975,7 +3889,7 @@ head and base go limp, as V1 did, while the arm keeps holding.** The hardware te
 slump rather than let a servo be damaged. Under a hand that would strain a
 servo it lets go, as the old runtime did, and never holds on. Until 2026-10-14 a joint that gave way only had its
 goal set to where it was, its torque left on. On lamp-52e6 that day, run
-with `--give-way stay --overload release`, a person could not push the
+with `--give-way stay` and the old overload option, a person could not push the
 head at all and feared breaking it: the journal shows the roll moved from
 2,019 to 1,958 at a load of 256 and the yaw from 2,035 to 1,986 at 188,
 each giving way by its goal while the servo held stiff. On V1 a hard hand
@@ -3991,11 +3905,7 @@ pinned, the overload cut-off took over and torque went off on every
 servo, so the lamp slumped, and was taken again 120 s later
 (`retry_s`). The shoulder and the elbow had no fixed contact floor there
 (their off-playback floors were load 57% and a lag of 14 and 12
-degrees), but the cut itself dropped them with the rest. V1's overload
-rule alone (80% for 1.5 s) is `--overload release` here, and under a
-600 force limit it does not trip on the base: what made V1 go limp under
-a hand was this contact path. This body does the same, and its slump is
-the one `--overload release` makes ("Letting go under overload"):
+degrees), but the cut itself dropped them with the rest. The body handles contact as follows.
 
 - **Stopping.** Head pitch over 650, head roll over 750 or base yaw over
   550 of 1,000 (with `--force-limit`, the yaw's floor is 55% of that
@@ -4021,8 +3931,7 @@ the one `--overload release` makes ("Letting go under overload"):
   and brought home slowly, as after an overload; the arm, which never
   moved, is not lowered and its stand is kept. The arm held through
   those 5 s keeps the overload rule (the main loop's `trip_at` level for
-  `OVERLOAD_STEPS` steps in a row, whether or not `--overload release` is
-  on): a person pressing the limp head down into a standing lamp strains
+  `OVERLOAD_STEPS` steps in a row). A person pressing the limp head down into a standing lamp strains
   the shoulder or the elbow, and one that trips lets go of all five as an
   overload does, a second entry in `released`, its 120 s rest and its
   second-within-ten-minutes end, rather than let a servo be damaged. The
@@ -4035,8 +3944,7 @@ the one `--overload release` makes ("Letting go under overload"):
   need longer: through run 8 on lamp-52e6 (2026-10-15 14:14 to 14:21,
   the slump included) the shoulder and the elbow read 44 to 48 °C, far
   under the 69 at which the body stops, and a hand on the base for a
-  second or two warms nothing. A slump from overload (`--overload
-  release`) still rests 120 s. The
+  second or two warms nothing. A slump from arm overload still rests 120 s. The
   report counts it in `released` and, per joint, in `released_by_hand`
   (pitch, roll, yaw); the log says so. A first version (2026-10-15 13:41
   on lamp-52e6) let go of the base alone: the head did not slump, as the
@@ -4044,7 +3952,7 @@ the one `--overload release` makes ("Letting go under overload"):
 - **A hand never ends the run.** Pushed again once it is up, or while it
   is brought up (a load or a tracking that would end the wake), it lets
   go again, as often as it is pushed: the rule that ends the run on a
-  second trip within ten minutes is `--overload release`'s alone. On
+  second trip within ten minutes applies only to arm overloads. On
   lamp-52e6 the first version's run ended on the base's load (236) with a
   hand still on it after it was taken again.
 - **Found far off at start.** A base further from home than waking
@@ -4063,7 +3971,7 @@ the one `--overload release` makes ("Letting go under overload"):
 - **Asked to stop** while slumped, the body leaves the lamp as it lies,
   torque off, as under overload.
 
-`--overload release` (V1's overload rule, below) is unchanged. There is no chime: the body has no speaker.
+There is no chime. The body has no speaker.
 
 Five tests against the simulated servos and one for the option: a short
 push gives way and comes back, and so does a head moved for half a
@@ -4175,34 +4083,12 @@ takes. Tests:
 
 ## Letting go under overload
 
-Not yet tried on any lamp, by a hand or otherwise. Everything in this
-section is what the code does against simulated servos.
+During a hand's five-second rest under `--limp on`, the shoulder and
+elbow keep holding the lamp up. The body still monitors them for overload.
 
-`--overload release`, off unless given. Without it the body does exactly
-what it did before, write for write, and writes torque off to all five
-only as a run ends on a surprise ("When it stops"; with `--limp on` a hand makes the same slump of the head and the
-base, the arm still holding: "Giving way to a hand").
-
-The hardware team's view, given through the owner's builder: the old
-runtime's answer to a servo pushed hard is the best protection these
-servos have. That runtime (`hal/drivers/motors/overload.py`,
-`robots/lamp/servo_overload.json` on `main`) cut torque when a joint read
-at least 800 of 1,000 for 1.5 s, kept it off for 120 s and then tried
-again. V1 measured what it guards against: free motion peaks at 87% for
-under 0.3 s; a hand holding a joint reads 94 to 100%
-([v1-verdicts.md](v1-verdicts.md), HAL-4.4). This body does the same:
-
-- **When.** Any of the five joints reads a load of at least 800 on 75
-  steps in a row (1.5 s). A step whose read or write failed breaks the
-  row, as in V1. A joint held to a force limit (`--force-limit`) cannot
-  read much more than that limit, so 800 would never trip on it; V1 says
-  so of itself ("a force-limited joint can never read the 800 that trips
-  the cut-off"). For those joints (the base's turn, and the shoulder and
-  the elbow of a lamp that may stand) the level is 80% of the limit, the
-  same share of what the joint may push with that 800 is of a joint
-  without one: 480 at lamp-4ace's 600. lamp-4ace's own movements reached
-  508 at the elbow for moments in a scene with the cap; none held 480 for
-  1.5 s, but nothing longer than one scene has been read.
+- **When.** Either held arm joint reaches a load of 800 on 75 steps in a
+  row (1.5 s). For a standing arm with a force limit the threshold is 80%
+  of the limit, for example 480 at lamp-4ace's 600.
 - **Letting go.** Nothing more is asked of the joints. Torque off
   (register 40, 0) is written to all five, each acknowledged; one that
   does not acknowledge is tried again on the next step. The lamp slumps.
@@ -4262,34 +4148,6 @@ under 0.3 s; a hand holding a joint reads 94 to 100%
 - **A second time within ten minutes** of the first, it lets go as before
   and the run ends there, torque off (`overload` in the report): a joint
   that keeps fighting should be looked at, not tried again.
-
-**With `--give-way`.** Both rules time 1.5 s, and the order is this. A
-commanded joint over its load bound (150 to 240) for 120 ms gives way long
-before either (V1's contact floor of 550 to 750 for 60 ms, too); with
-`--limp on` one still pushed a second later makes the lamp slump, as
-this rule would. The stall rule
-counts from a load of 100 while the joint does not move, and a load
-climbing to 800 passes 100 first, so the stall rule normally acts first
-and the joint stops pushing. A joint told to stop on the very step it
-would trip starts its count again, and trips only if it stays loaded for
-another 1.5 s: something is pushing it. A standing arm over its own load
-bound for 120 ms is sent back down first; at 1.5 s, before the 2 s that
-would end the run, it lets go. So on the head and the base this rule is
-the last of the guards, and on the shoulder and the elbow, which carry
-the lamp, it is the one that acts on a sustained push.
-
-Three tests against the simulated servos: an elbow at 800 for 1.6 s lets
-go of all five, the torque-off packets byte for byte; nothing is written
-for 120 s although the lamp is spoken to; each joint is then given its
-goal where it slumped and then its torque; a head that drooped 250 counts,
-and like lamp-52e6's stops 32 short of a goal it lifts to, is lifted a
-count a write at most, never away from home, and woken where it settles,
-its home moved 32; the arm stays where it slumped; and the same load
-again some 7 s after it woke ends the run with torque off. 800 for 1.4 s
-does nothing, and the writes are those of a run without the option. A
-standing lamp's elbow at 500 under a force limit of 600 lets go, and ends
-with torque off when asked to stop while it rests; without the limit 500
-does nothing. One for the option.
 
 **Not shown:** that any of it is right on a lamp. No hand has tried it;
 whether a slumping lamp falls somewhere it should not (on V1 an arm let

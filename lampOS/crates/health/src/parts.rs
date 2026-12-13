@@ -168,9 +168,8 @@ pub fn online(reports: &BTreeMap<String, Kept>, now: Instant, stale_after: Durat
 /// the link down: the internet answering is the link's trouble, not the
 /// lamp's, so the lamp is online, from `reach`; the internet not answering
 /// is offline, from `reach`, the verdict the voice waits for before it says
-/// so (El on #1247). With no verdict yet, nobody knows, which Expression
-/// takes for online, so its offline face never shows before the probe has
-/// spoken. The link not down: as given.
+/// so (El on #1247). With no verdict yet the state is unknown. When the
+/// link is up the original report stands.
 pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
     match (online.online, verdict) {
         (Some(false), None) => Online {

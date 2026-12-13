@@ -2809,9 +2809,9 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceTone` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Said by the voice with `LAMP_VOICE_TONE=on` (voice-tone.md). `tone_topics()` lists it
+A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Retained for compatibility. The voice no longer publishes it. `tone_topics()` lists it
 
-- **Published by:** Voice, with `LAMP_VOICE_TONE=on`
+- **Published by:** Legacy topic, no current publisher
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `VoiceTone` (`crates/msgs/src/lib.rs`):
@@ -4252,7 +4252,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/MemoryForgot` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). Said by memory with `--bus-root`, after the asker's answer; read by the voice's tone baselines. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it
+Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). Said by memory with `--bus-root`, after the asker's answer; read by the second route for conversation summaries. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it
 
 - **Published by:** Memory, with `--bus-root`
 - **Listened to by:** not said in docs/bus.md
