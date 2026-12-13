@@ -20,7 +20,11 @@ unsafe room, unexpected activity, missing coverage or identity drift.
 
 ### Original 32
 
-Retain candidate1 945184d4 unchanged. Two pairs in both directions times
+Retain candidate1 trials.tsv unchanged
+(`945184d469f7582fa98ff60f7afd474434a343c8a1efaf67c8ba720fc44aae0c`).
+Offline check on 13 Dec verified the 64 WAV hashes, order, question samples,
+minimum span 1.811 s and 12 dB reduction. Gate3 passed 15 synthetic tests.
+These checks cover the original playlist only. Two pairs in both directions times
 two question scripts give eight blocks. Rotate 1234, 2341, 3412, 4123
 twice. Each trial begins with a fresh direct question by A and its short
 audible answer. The second line is one of the following.
@@ -70,11 +74,18 @@ Require a usable comparison on a window probe to claim guard coverage.
 Never infer a threshold crossing from a rounded number.
 
 For K report accepted bare names, actual acknowledgments, B inside 15 s,
-B admitted and B answered as separate counts. Track a fresh 20 s window
-from the worker's opening event and owner, its origin and expiry, whether
-B used it and whether a B reply renewed it. Separate a 15 s carry from a
-20 s window even when both clocks overlap. If only timestamps or audio
-are available mark opening and renewal unknown. Count any incidental
+B admitted and B answered as separate counts. Follow
+[Hear's attribution check](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672793740).
+Begin without a live prior window. Match A's active admission, timeout
+marker, answered verdict and complete positive receipts. On B, record the
+worker path in precedence order (direct, 20 s, 15 s, other), elapsed ms
+since the lamp's last words and comparison status. A same-caller 20 s
+decision with matching elapsed time establishes use of A's new window
+even if held. A direct call cannot prove it. Without path evidence leave
+use unknown. Keep B's audible reply and projected renewal separate.
+Proving use of B's renewal needs a later line outside A's window and
+inside B's without intervening answers or direct calls. Mark renewal use
+unmeasured on these pairs. Count any incidental
 reply as unwanted. Publish counts and scoped IDs only. Keep unresolved
 evidence visible and separate from confirmed silence. No guard-off
 counterfactual or shipping conclusion from this one arm.
