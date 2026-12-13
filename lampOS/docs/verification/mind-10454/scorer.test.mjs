@@ -349,3 +349,89 @@ for (const mode of ['delayed', 'duplicate', 'outside', 'mismatch', 'future'])
     );
     assert.equal(report.rows.filter((r) => r.cue).length, mode === 'delayed' ? 20 : 0);
   });
+
+for (const arm of ['codex', 'claude', 'direct'])
+  test(
+    'overnight segment retains position, joins delayed decision and filters cumulative ' + arm,
+    (t) => {
+      const { run: dir, env, code } = fixture(t);
+      mkdirSync(join(dir, 'bus'));
+      const save = (k, x) => writeFileSync(join(dir, k + '.json'), JSON.stringify(x));
+      const base = 1800000000000;
+      const phase = arm === 'direct' ? 'before' : 'long',
+        list = arm === 'claude' ? 'long' : 'sealed';
+      const block = arm === 'direct' ? 1 : 3,
+        position = list === 'long' ? 23 : (block - 1) * 10 + 1;
+      const id = ids[position - 1],
+        epoch = 1,
+        leg = list === 'long' ? 'loop' : arm === 'direct' ? 'control' : 'sealed';
+      const common = { phase, arm, list };
+      save('child', { ...common, from: base });
+      save('collection', {
+        ...common,
+        complete: true,
+        segment: 2,
+        blocks: [{ arm, block, ids: [id], start_ms: base, end_ms: base + 59000, epoch, leg }],
+        plays: [
+          {
+            block,
+            id,
+            position,
+            leg,
+            epoch,
+            start: '1800000000',
+            end: '1800000004',
+            rtt_ms: 4,
+            completed: true,
+            last: 3000,
+            target_request: 1,
+            category: categories[Math.floor((position - 1) / 20)],
+          },
+        ],
+      });
+      topic(dir, 'turn', 'Turn', {}, [[34400000, { request: 1, verdict: 'answered' }]]);
+      topic(dir, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
+      topic(dir, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, [
+        [35160000, { request: 1, start_us: 35200000, end_us: 35220000, level: 0.1 }],
+      ]);
+      save('numeric-stages', [{ turn: 1, decided_at_us: 33900000, first_answer_audio_ms: 1300 }]);
+      save('voice', arm === 'direct' ? [] : [{ at: base + 4800, status: 200 }]);
+      if (arm !== 'direct')
+        writeFileSync(
+          join(dir, 'adapter.jsonl'),
+          [-60000, 4300, 59000]
+            .map((ms) =>
+              JSON.stringify({
+                engine: arm,
+                time: (base + ms) / 1000,
+                chat: true,
+                status: 200,
+                first_ms: 300,
+                done_ms: 500,
+                chars: 10,
+              }),
+            )
+            .join('\n'),
+        );
+      const run = (out, ...flags) =>
+        execFileSync(
+          process.execPath,
+          [join(code, 'night-score.mjs'), dir, join(dir, out), ...flags],
+          { env, stdio: 'pipe' },
+        );
+      run('scored');
+      const read = (k) => JSON.parse(readFileSync(join(dir, k, 'report.json'))).rows[0];
+      const r = read('scored');
+      assert.equal(r.position, position);
+      assert.equal(r.answer_ms, 2200);
+      assert.equal(r.actual, arm);
+      assert(r.verified);
+      assert.throws(() => run('scored'));
+      if (arm !== 'direct') {
+        rmSync(join(dir, 'adapter.jsonl'));
+        run('timed', '--timing-only');
+        assert.equal(read('timed').actual, 'unknown');
+        assert.equal(read('timed').verified, false);
+      }
+    },
+  );

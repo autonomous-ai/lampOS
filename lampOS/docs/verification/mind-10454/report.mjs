@@ -81,7 +81,7 @@ export function route(arm, requests, voice) {
   return { ...evidence, actual: arm };
 }
 
-export function report(blocks, plays, scored, requests, voice) {
+export function report(blocks, plays, scored, requests, voice, allowed = arms) {
   assert(plays.length === scored.length);
   const ordered = (arr) =>
     arr.every((r, i) => Number.isFinite(r.at) && (!i || arr[i - 1].at <= r.at));
@@ -89,7 +89,7 @@ export function report(blocks, plays, scored, requests, voice) {
   const rows = plays.map((p, i) => {
     const b = blocks.find((b) => b.block === p.block);
     const r = scored[i];
-    assert(b && r.id === p.id && r.block === p.block && [...arms, 'direct'].includes(b.arm));
+    assert(b && r.id === p.id && r.block === p.block && [...allowed, 'direct'].includes(b.arm));
     const common = {
       assigned: b.arm,
       category: p.category,

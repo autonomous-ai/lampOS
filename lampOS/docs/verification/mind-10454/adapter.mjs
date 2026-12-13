@@ -11,13 +11,14 @@ const failures = new Set([
 const count = (x) => Number.isSafeInteger(x) && x >= 0;
 const ms = (x) => Number.isFinite(x) && x >= 0;
 
-export function normalize(raw) {
+export function normalize(raw, engine = 'claude') {
+  assert(engine === 'claude' || engine === 'codex');
   const rows = [];
   for (const line of raw.split('\n')) {
     if (!line.trim()) continue;
     const x = JSON.parse(line);
     assert(x.chat === true && Number.isFinite(x.time) && x.time >= 1e9 && x.time < 1e10);
-    assert(x.engine === null || x.engine === 'claude');
+    assert(x.engine === null || x.engine === engine);
     assert(ms(x.done_ms) && (x.first_ms === null || ms(x.first_ms)));
     assert(count(x.calls ?? 0) && count(x.tools ?? 0) && count(x.chars));
     assert(x.resume === undefined || typeof x.resume === 'boolean');
@@ -27,7 +28,7 @@ export function normalize(raw) {
       if (x.engine === null) assert(x.kind === 'pass' && x.reason == null);
       else assert(x.kind === 'fail' && failures.has(x.reason));
     } else {
-      assert(x.status === 200 && x.engine === 'claude' && x.kind == null && x.reason == null);
+      assert(x.status === 200 && x.engine === engine && x.kind == null && x.reason == null);
       assert(tool || x.chars > 0);
     }
     rows.push({
