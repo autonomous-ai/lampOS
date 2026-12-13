@@ -94,15 +94,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "action.dont_tell_others_i_was_here",
-      "kind": "action",
-      "title": "Dont tell others i was here",
-      "source": "crates/voice/src/known_faces.rs",
-      "line": 2502,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); LAMP_WHO_WAS_HERE_NAMES (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
       "id": "action.end_role",
       "kind": "action",
       "title": "End role",
@@ -658,15 +649,6 @@ window.LampFeatures = {
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2373,
       "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_NOW (product: not set); registry conditions and runtime readiness also apply.",
-      "trigger": "on_demand"
-    },
-    {
-      "id": "action.tell_others_i_was_here",
-      "kind": "action",
-      "title": "Tell others i was here",
-      "source": "crates/voice/src/known_faces.rs",
-      "line": 2492,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); LAMP_WHO_WAS_HERE_NAMES (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {

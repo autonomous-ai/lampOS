@@ -1,6 +1,6 @@
 ---
 name: who-was-here
-description: Call when someone asks whether anyone was at the lamp while they were away - "was anyone here while I was out?", "did someone come by?", "has anyone been at my desk?". The lamp answers from its record of the room over the last twelve hours, times only: when someone was there and for about how long. It never knows who; with its switch on, at most that someone was a person the lamp knows, and with names on, the name of someone who said yes to being named. Only when asked.
+description: Call when someone asks whether anyone was at the lamp while they were away - "was anyone here while I was out?", "did someone come by?", "has anyone been at my desk?". The lamp answers from its record of the room over the last twelve hours, times only: when someone was there and for about how long. It cannot identify visitors. Only when asked.
 ---
 
 # Who was here

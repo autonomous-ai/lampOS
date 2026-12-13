@@ -19592,11 +19592,9 @@ type SightRead = (
 /// line held only by a known face's gap (the reviewer's P2s on #2449 and
 /// #2616): it may not be theirs. That is every function the memory runs
 /// ([`crate::remember::is_tool_with`]), and every one of the eyes' that
-/// keeps, forgets or says yes for someone: their face, a yes to being named
-/// in Who was here (run as the line's cached person, so a held line would
-/// save the absent person's consent), and a yes to a face added from a photo.
-/// Only the eyes' two refusals stay, `dont_tell_others_i_was_here` and
-/// `photo_face_no`: a no grants nothing, whoever says it.
+/// keeps, forgets or says yes for someone. The legacy visitor permission
+/// names still follow these guards when called without being offered.
+/// A refusal grants nothing, whoever says it.
 const MEMORY_CALLS: &[&str] = &[
     crate::remember::RECALL,
     crate::remember::REMEMBER,

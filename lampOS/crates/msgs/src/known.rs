@@ -23,7 +23,7 @@ pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
 /// The eyes' file of names that may be said to others: `tellable` beside
 /// the known file (`lamp-eyes`, `who::tellable_of`), the names of those who
-/// said yes, one a line, kept current by the eyes. Read by Who was here and
+/// said yes, one a line, kept current by the eyes. Read by
 /// guard mode in `lamp-skills`, and by `lamp-cloud` as it sends guard
 /// mode's named text (#1997, #2562).
 pub fn tellable_of(known: &std::path::Path) -> std::path::PathBuf {

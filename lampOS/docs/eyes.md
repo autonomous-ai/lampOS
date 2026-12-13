@@ -1482,8 +1482,9 @@ this room" until someone asks to be recognised.
   The voice reads it as it reads `known`, so whatever access a deploy gives
   the voice to `known` it needs to `known-face` too (the voice runs as root
   on lamp-4ace and in the product unit).
-- **Named in Who was here, only with their yes** (#1997, the lead's yes on
-  20 Oct; nothing asks it until the voice's question is built):
+- **Permission to name a visitor in guard mode** (#1997, #2562).
+  The eyes still accept these socket requests. The voice does not offer
+  tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
@@ -1500,63 +1501,13 @@ this room" until someone asks to be recognised.
     cold, so a `who` or `list` ask leaves the file as it was.
     There's no file when nobody said yes. A new remembering, even under a
     name that had a yes, starts without one: the prints are whoever is at
-    the lamp then, so the voice asks again. The reset wipes their record,
+    the lamp then. The reset wipes their record,
     and `tellable` lives in `/run`.
-  - lamp-skills reads `tellable`, read-only, for Who was here's names
-    ([skills.md](skills.md)).
+  - lamp-skills reads `tellable`, read-only, for [guard mode](guard-mode.md).
 - **The voice** (`crates/voice/src/known_faces.rs`, when
   `LAMP_EYES_WHO_SOCKET` names the socket):
   - The model has two functions, `remember_my_face` and `forget_my_face`,
     each with the name. They are called only when the person asks.
-  - With `LAMP_WHO_WAS_HERE_NAMES=on` (the worker's `--who-visits`, after
-    `--names-checked`; #1997), two more: `tell_others_i_was_here` and
-    `dont_tell_others_i_was_here`, each with the name, sent to the eyes as
-    `visits_yes` and `visits_no`. Off, neither is offered.
-    - Someone just remembered is asked once whether the lamp may tell
-      anyone who asks when they've been at the desk, by name
-      (`known_faces::ASK_TO_NAME`); they can also say so, or take it back,
-      in their own words later.
-    - **Nothing asked** (`LAMP_FACE_NO_ASK=on`; the first builder 19:47,
-      18 Nov: `ASK_TO_NAME` is in the no-asks rule). Past setup, a
-      remembering that would carry that question carries none: the voice
-      sends the eyes `visits_yes` for the name just kept, as a yes would
-      (the eyes take it only for that face at the lamp now), and in the
-      question's place the model says once "I'll mention you stopped by.
-      Say 'keep my visits private' to undo." (`known_faces::VISITS_UNDO`,
-      `no_ask_visits`), after the visits line when visits are counted. If
-      the eyes don't take it, nothing is asked and the undo is not said.
-      "Keep my visits private" is the existing no,
-      `dont_tell_others_i_was_here`, whose description names it with the
-      switch on. Faces kept from a photo are never at the lamp as they are
-      kept, so they get no yes this way. The setup walk's visits ask, after
-      its first save (`at_setup`), is the setup walk's own part, worked on
-      apart from this switch: it is asked there as before, with or without
-      it. Off, the question as before
-      (`known_faces::tests::with_no_ask_being_named_is_taken_and_the_undo_said_once`).
-    - **A yes only from the named person's own scope** (Third on #1997).
-      It's taken only when the request's admitted scope
-      (`memory_scope::ScopeLease`) is that person's, and not narrowed to the
-      room by the speaking face. "That person's" is the memory id of the
-      name (`known_faces::memory_person`): with `LAMP_MEMORY_STABLE_ID`, the
-      id the eyes gave that name, so someone renamed A to B can say yes as
-      B, and a new face later saved as A (a `-2` id) is not theirs to agree
-      for (#5150's P3; `whose_yes`). With the room's scope, someone else's, or
-      none, it's refused with nothing sent, and the model is told not to ask
-      again then (`known_faces::NOT_SURE_WHOSE_YES`). The eyes' own check,
-      the face at the lamp now, stays under it.
-    - **Its limit:** the scope says whose face was in view as the line
-      began, not who spoke. Someone off camera saying "yes, you can tell
-      people when they've been here" for the person in view is taken. Only
-      a face seen speaking that isn't the known person's narrows the line
-      to the room (`LAMP_SECOND_SPEAKING_FACE=on`, the second route, off by
-      default). The person in view hears the lamp confirm, and can say no.
-    - **Only with the memory** (`LAMP_MEMORY_SOCKET`): the scope is a known
-      person's only through the memory's face cache, so without it neither
-      function is offered and nobody is asked.
-    - **A no from anyone at the lamp,** since it only narrows.
-    - Like the face functions, neither is run for a text or a line the
-      lamp wrote. The journal names nobody: "someone the lamp knows said
-      yes to being named in Who was here", or why a yes wasn't taken.
   - A forget that waits for set-aside files (#1586) is told as what it is,
     never "My eye could not do that just now": forgotten, or not known by
     that name, and that a few old face records the lamp couldn't read are

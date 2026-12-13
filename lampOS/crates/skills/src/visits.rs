@@ -5,7 +5,7 @@
 //! none (`docs/presence.md`). What showed someone is kept as one yes or no
 //! a spell: whether a face did, or only a voice (`by`, #1771).
 use lamp_msgs::{RoomPresence, SeenBy};
-// A name is filled in one pass, never read as a slot, as the voice fills
+// A value is filled in one pass, never read as a slot, as the voice fills
 // its skills' words (#940).
 use lamp_voice::skill_words::fill;
 use serde::Deserialize;
@@ -173,18 +173,6 @@ pub struct Visits {
     last: Option<(u64, bool)>,
 }
 
-/// How a spell's person is said: as someone, someone the lamp knows, or
-/// with the name of someone who said yes to being named.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Telling {
-    Someone,
-    Known,
-    Named,
-}
-
-/// The most names kept for one spell.
-const MOST_NAMES: usize = 4;
-
 impl Visits {
     /// A value of `room/presence` at `at_us`. A spell begins when someone
     /// comes and ends when the value says nobody, back at the moment the
@@ -233,43 +221,11 @@ impl Visits {
         {
             self.spells.pop_front();
         }
-        let oldest = self.spells.front().map_or(u64::MAX, |(from, _, _)| *from);
-        self.known.retain(|from| *from >= oldest);
-        self.names.retain(|(from, _)| *from >= oldest);
         while self.unseen.len() > MOST
             || self.unseen.front().is_some_and(|(_, until)| *until < since)
         {
             self.unseen.pop_front();
         }
-    }
-
-    /// The eyes knew the face at the lamp during the spell going on, if one
-    /// is.
-    pub fn known_here(&mut self) {
-        if let Some((from, None, _)) = self.spells.back()
-            && !self.known.contains(from)
-        {
-            self.known.push(*from);
-        }
-    }
-
-    /// The eyes knew `name`, someone who said yes to being named, at the
-    /// lamp during the spell going on, if one is.
-    pub fn named(&mut self, name: &str) {
-        let Some((from, None, _)) = self.spells.back() else {
-            return;
-        };
-        let from = *from;
-        let here = self.names.iter().filter(|(of, _)| *of == from);
-        if here.clone().count() < MOST_NAMES && !here.clone().any(|(_, kept)| kept == name) {
-            self.names.push((from, name.to_owned()));
-        }
-    }
-
-    /// Only the names still in `tellable` (the eyes' word, now) are kept: a
-    /// no, a forget or a reset lets the rest go.
-    pub fn keep_names(&mut self, tellable: &[String]) {
-        self.names.retain(|(_, name)| tellable.contains(name));
     }
 
     /// What the record says of the last `within_us` before `now_us`, in
@@ -282,21 +238,6 @@ impl Visits {
         when: impl Fn(u64) -> String,
         words: &Words,
     ) -> String {
-        self.told_as(now_us, within_us, when, Telling::Someone, words)
-    }
-
-    /// [`Visits::told`], with `Known` each spell the eyes knew the face in
-    /// said as "someone the lamp knows", never who; with `Named` too, a
-    /// spell with names kept said with them.
-    pub fn told_as(
-        &self,
-        now_us: u64,
-        within_us: u64,
-        when: impl Fn(u64) -> String,
-        telling: Telling,
-        words: &Words,
-    ) -> String {
-        let marked = telling != Telling::Someone;
         let Some((last_us, someone)) = self.last else {
             return words.no_record.clone();
         };
@@ -305,29 +246,11 @@ impl Visits {
         let mut lines: Vec<(u64, String)> = Vec::new();
         for (from, until, face) in &self.spells {
             // A voice with no face: someone passing or out of view.
-            let names: Vec<&str> = if telling == Telling::Named {
-                self.names
-                    .iter()
-                    .filter(|(of, _)| of == from)
-                    .map(|(_, name)| name.as_str())
-                    .collect()
+            let who = &words.someone;
+            let (was, has_been) = if *face {
+                (&words.was, &words.still)
             } else {
-                Vec::new()
-            };
-            let who = match names.as_slice() {
-                [] if marked && self.known.contains(from) => words.known.clone(),
-                [] => words.someone.clone(),
-                [one] => (*one).to_owned(),
-                [rest @ .., last] => {
-                    fill(&words.and, &[("names", &rest.join(", ")), ("last", last)])
-                }
-            };
-            let many = names.len() > 1;
-            let (was, has_been) = match (*face, many) {
-                (true, false) => (&words.was, &words.still),
-                (true, true) => (&words.were, &words.still_many),
-                (false, false) => (&words.heard, &words.still_heard),
-                (false, true) => (&words.heard_many, &words.still_heard_many),
+                (&words.heard, &words.still_heard)
             };
             let line = |text: &str, long_us: u64| {
                 fill(
@@ -374,13 +297,7 @@ impl Visits {
             .iter()
             .filter(|(_, until, _)| until.is_some_and(|until| until >= since))
             .count();
-        let head = if telling == Telling::Named {
-            &words.record_named
-        } else if marked {
-            &words.record_known
-        } else {
-            &words.record
-        };
+        let head = &words.record;
         let mut told = fill(head, &[("within", &length(within_us, words))]);
         for (_, line) in lines {
             told.push('\n');
@@ -492,29 +409,11 @@ mod tests {
             let seeing = now_us <= last_us + LASTS_US;
             let mut lines: Vec<(u64, String)> = Vec::new();
             for (from, until, face) in &visits.spells {
-                let names: Vec<&str> = if telling == Telling::Named {
-                    visits
-                        .names
-                        .iter()
-                        .filter(|(of, _)| of == from)
-                        .map(|(_, name)| name.as_str())
-                        .collect()
+                let who = "someone";
+                let (was, has_been) = if *face {
+                    ("was at the lamp", "has been at the lamp")
                 } else {
-                    Vec::new()
-                };
-                let who = match names.as_slice() {
-                    [] if marked && visits.known.contains(from) => {
-                        "someone the lamp knows".to_owned()
-                    }
-                    [] => "someone".to_owned(),
-                    [one] => (*one).to_owned(),
-                    [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-                };
-                let many = names.len() > 1;
-                let (was, has_been) = match (*face, many) {
-                    (true, false) => ("was at the lamp", "has been at the lamp"),
-                    (true, true) => ("were at the lamp", "have been at the lamp"),
-                    (false, false) => (
+                    (
                         "was heard near the lamp, not seen,",
                         "has been heard near the lamp, not seen,",
                     )
@@ -567,24 +466,8 @@ mod tests {
                 .iter()
                 .filter(|(_, until, _)| until.is_some_and(|until| until >= since))
                 .count();
-            let mut told = if telling == Telling::Named {
-                format!(
-                    "The lamp's record of the room over the last {}, from its eyes and ears: times, \
-                     and a name only for someone who said yes to being named to others; anyone \
-                     else its eyes knew is someone the lamp knows, anyone else someone, and it keeps \
-                     no picture.",
-                    length(within_us)
-                )
-            } else if marked {
-                format!(
-                    "The lamp's record of the room over the last {}, times only, from its eyes and \
-                     ears: it never knows who anyone was, only whether its eyes knew a face, someone \
-                     who asked it to remember them, and keeps no picture.",
-                    length(within_us)
-                )
-            } else {
-                format!(
-                    "The lamp's record of the room over the last {}, times only, from its eyes and \
+            let mut told = format!(
+                "The lamp's record of the room over the last {}, times only, from its eyes and \
                      ears: it never knows who anyone was, and keeps no picture.",
                 length(within_us)
             );
@@ -623,32 +506,16 @@ mod tests {
     }
 
     /// Values every 2 s from `from` to `to` (seconds), all saying `someone`
-    /// by `by`, and with `then` done at the first.
-    fn hold(
-        visits: &mut Visits,
-        (from, to): (u64, u64),
-        someone: bool,
-        by: Option<SeenBy>,
-        then: &[&str],
-    ) {
+    /// by `by`.
+    fn hold(visits: &mut Visits, (from, to): (u64, u64), someone: bool, by: Option<SeenBy>) {
         for second in (from..to).step_by(2) {
             visits.seen(someone, 0, by, second * S);
-            if second == from {
-                for name in then {
-                    match *name {
-                        "known" => visits.known_here(),
-                        name => visits.named(name),
-                    }
-                }
-            }
         }
     }
 
     /// The third move of "Everything is a skill" (#940) is a move, not a
     /// change: who was here's words, filled from their slots, are what
-    /// lamp-skills said before, byte for byte, for every line: each head,
-    /// each spell seen or heard, one or many, ended or going on, a name,
-    /// names, someone the lamp knows, a stretch unseen, not seeing now,
+    /// lamp-skills said before, byte for byte, for each spell seen or heard, a stretch unseen,
     /// nobody else, no record, each length, and each time with and without
     /// the local time of day.
     #[test]
@@ -667,12 +534,8 @@ mod tests {
         hold(&mut away, (1_400, 1_500), true, face);
         hold(&mut away, (1_500, 1_600), false, None);
         // Nothing from 1 600 s to 2 000 s: a stretch unseen.
-        hold(&mut away, (2_000, 2_010), false, None, &[]);
-        hold(&mut away, (2_010, 9_212), true, voice, &["Alpha", "Beta"]);
-        let mut many = Visits::default();
-        hold(&mut many, (0, 100), true, face, &["Alpha", "Beta"]);
-        let mut one_heard = Visits::default();
-        hold(&mut one_heard, (0, 100), true, voice, &["Delta"]);
+        hold(&mut away, (2_000, 2_010), false, None);
+        hold(&mut away, (2_010, 9_212), true, voice);
         let mut heard = Visits::default();
         hold(&mut heard, (0, 100), true, voice);
         let mut here = Visits::default();
@@ -692,31 +555,21 @@ mod tests {
         let mut all = String::new();
         for (visits, now_us) in cases {
             for within_us in [M, 135 * M, 12 * 60 * M] {
-                for telling in [Telling::Someone, Telling::Known, Telling::Named] {
-                    let said = visits.told_as(now_us, within_us, ago(now_us), telling, &words);
-                    let before =
-                        before::told_as(visits, now_us, within_us, before::ago(now_us), telling);
-                    assert_eq!(said, before);
-                    let when = super::when(now_us, local, &words);
-                    let said = visits.told_as(now_us, within_us, when, telling, &words);
-                    let before = before::told_as(
-                        visits,
-                        now_us,
-                        within_us,
-                        before::when(now_us, local),
-                        telling,
-                    );
-                    assert_eq!(said, before);
-                    all.push_str(&said);
-                    all.push('\n');
-                }
+                let said = visits.told(now_us, within_us, ago(now_us), &words);
+                let before = before::told_as(visits, now_us, within_us, before::ago(now_us));
+                assert_eq!(said, before);
+                let when = super::when(now_us, local, &words);
+                let said = visits.told(now_us, within_us, when, &words);
+                let before =
+                    before::told_as(visits, now_us, within_us, before::when(now_us, local));
+                assert_eq!(said, before);
+                all.push_str(&said);
+                all.push('\n');
             }
         }
         // Every line was said at least once.
         for line in [
             "times only, from its eyes and ears: it never knows who anyone was, and keeps",
-            "only whether its eyes knew a face",
-            "a name only for someone who said yes",
             "has no record",
             "- someone was at the lamp for",
             "- someone was heard near the lamp, not seen, for",

@@ -6209,11 +6209,10 @@ a gap, only while all of these hold:
   `forget_my_face`, `tell_others_i_was_here` and `photo_face_yes`;
   `Services::chat_without`), and any of them written anyway is refused and
   told why (`run_tool`), even if the face is back by the time it runs: the
-  line's scope is fixed as it is admitted. So a held line grants nothing,
-  and a yes to being named in Who was here said out of view is never saved
-  as the absent person's consent. Only the two refusals,
-  `dont_tell_others_i_was_here` and `photo_face_no`, stay: a no grants
-  nothing, whoever says it. It is told no memory note and no memory hits
+  line's scope is fixed as it is admitted. A photo refusal (`photo_face_no`)
+  remains available. The former visitor tools are never offered. An
+  unsolicited `tell_others_i_was_here` still meets the held-line check and
+  `dont_tell_others_i_was_here` still reaches the unavailable response. It is told no memory note and no memory hits
   (`LAMP_SECOND_MEMORY_HITS`), and its scope runs no one's held forget
   (`forget_asker`, #2340); the reviewer's P2s on #2449 and #2616. It is told
   the conversation as it stood, its exchanges, as before.

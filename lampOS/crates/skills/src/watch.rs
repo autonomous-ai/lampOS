@@ -40,7 +40,7 @@
 //!   me to" or "someone I don't know", never a name, unless names are on.
 //! - **Names** (#2562 item 1, with [`NAMES_ENVIRONMENT`] on and
 //!   `known_faces = true`). A known face whose person said yes to being
-//!   named, the eyes' `tellable` that Who was here reads
+//!   named, the eyes' `tellable` file
 //!   (`crate::known::tellable_in`), is named: "Minh and someone the lamp
 //!   knows came in at 18:10". The file is read as the text goes, never as
 //!   the face is seen, so a yes taken back before then names nobody. Only
@@ -108,7 +108,7 @@ pub const VOICE_FRESH_US: u64 = 3_000_000;
 /// own unit, so this is not the only gate.
 pub const FROM_APP_ENVIRONMENT: &str = "LAMP_GUARD_FROM_APP";
 /// `on` names, in a visit's text, a known face whose person said yes to
-/// being named: the eyes' `tellable`, as Who was here reads it
+/// being named: the eyes' `tellable` file
 /// (`crate::known::tellable_in`), read again as the text is made; off
 /// unless set (#2562 item 1, the first builder's ruling of 22 Oct).
 pub const NAMES_ENVIRONMENT: &str = "LAMP_GUARD_NAMES";

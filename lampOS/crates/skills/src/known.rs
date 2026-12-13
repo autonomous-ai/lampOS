@@ -11,22 +11,7 @@ pub const MARK_FRESH: Duration = Duration::from_secs(2);
 /// room for any letters.
 const MOST_NAME_BYTES: usize = 160;
 
-/// Whether Who was here's switch is on.
-pub fn marking() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// Where Who was here's names are switched on (#1997, the lead's yes 20
-/// Oct): beside [`ENVIRONMENT`], a visit by someone who said yes to being
-/// named to others is told with their name. `on` only.
-pub const NAMES_ENVIRONMENT: &str = "LAMP_WHO_WAS_HERE_NAMES";
-
-/// Whether Who was here's names are switched on.
-pub fn naming() -> bool {
-    std::env::var(NAMES_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The eyes' file of names Who was here and guard mode may say, and how it
+/// The eyes' file of names guard mode may say, and how it
 /// is read: one copy, in `lamp_msgs::known`, which `lamp-cloud` reads too
 /// as it sends guard mode's named text (#2562).
 pub use lamp_msgs::known::{tellable_in, tellable_of};
@@ -107,7 +92,7 @@ mod tests {
             .unwrap()
             .set_modified(old)
             .unwrap();
-        assert_eq!(name_in(&known, MARK_FRESH), None, "past Who was here's 2 s");
+        assert_eq!(name_in(&known, MARK_FRESH), None, "past the 2 s bound");
         assert_eq!(
             name_in(&known, fresh).as_deref(),
             Some("Alpha"),
@@ -162,7 +147,7 @@ mod tests {
         assert_eq!(person_in(&known, fresh), None, "stale: nobody known");
     }
 
-    /// #1997: the names Who was here may say are the eyes' `tellable`
+    /// #1997: the names guard mode may say are the eyes' `tellable`
     /// beside the known file, one a line; none without the file, or with one
     /// larger than twenty names.
     #[test]
