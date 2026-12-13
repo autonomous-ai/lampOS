@@ -2837,8 +2837,8 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
             - on.matches(NET_ENV).count()
             - on.matches(HOME_ENV).count()
             - on.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count() + 1,
-        "only the comment names the switch"
+        NS_TEXT.matches("LAMP_").count(),
+        "the added lines name no switch"
     );
     assert!(!NS_TEXT.contains(NET_ENV) && !NS_TEXT.contains(MODEL_SOCKET));
 }
@@ -3236,7 +3236,7 @@ fn both_switches_on_make_both_edits() {
             - both.matches(NET_ENV).count()
             - both.matches(HOME_ENV).count()
             - both.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count() + 2
+        NS_TEXT.matches("LAMP_").count() + 1
     );
 }
 
