@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenes, score  # noqa: E402
 import journal_counts
 import speaker_client
+import timer_client
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # user@host from the team's lamp table (lamphost.sh, set by run.sh / row-9784.sh); no lamp is kept in the repo.
@@ -338,7 +339,22 @@ def quiet_gap(last_end_lamp, offset, gap=22.0):
         time.sleep(d)
 
 
+def timer_transport(command, timeout):
+    try:
+        result = subprocess.run(SSH + [command], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError() from None
+    return result.returncode, result.stdout, result.stderr
+
+
 def actions(name, args):
+    if name == "set_timer" and "EVAL_TIMER_GENERATION" in os.environ:
+        if args != {"text": scenes.REMINDER_TEXT, "seconds": 450} or scenes.REMINDER_AT_SECONDS != 450:
+            raise RuntimeError("timer fixture arguments incomplete")
+        out = timer_client.dispatch(os.environ["EVAL_TIMER_GENERATION"], LOG, timer_transport)
+        log("ACTIONS set_timer (direct Schedule fixture)")
+        return out
     command = (f"receipt create {shlex.quote(json.dumps(args))}\n" if name == "set_timer" else
                f"call {name} {shlex.quote(json.dumps(args))} '{{\"everyone\":true}}'\n")
     timeout = 30
@@ -712,6 +728,8 @@ def run_main():
               "clock_uncertainty_s": timing_uncertainty, "journal_unmatched_lines": FOLLOW_DROPPED,
               "journal_capture_complete": journal_capture_complete,
               "measurement": {"duration_s": round(duration, 3), "complete": rc == 0 and duration > 0}}
+    if "EVAL_TIMER_GENERATION" in os.environ:
+        result["timer_fixture"] = timer_client.metadata()
     if args.measure_cpu:
         import cpu_metrics
         result["lamp_cpu"] = cpu_metrics.interval(cpu_before, cpu_after, duration)

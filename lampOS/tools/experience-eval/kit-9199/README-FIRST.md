@@ -365,6 +365,41 @@ process-group termination, or runner-death recovery. The existing row and
 watchdog still use their earlier path; staging and full recovery integration
 remain open, and operational runner pins are unchanged.
 
+**Host timer client (13 December, not enabled by the row).** When
+`EVAL_TIMER_GENERATION` is present, `run.py` routes only the fixed scene-D
+450-second fixture through `timer_client.py`. An empty/invalid generation or
+different fixture fails; it never falls back to Actions. Without this setting,
+the existing Actions receipt route is unchanged. Other Actions calls are
+unchanged in either mode. The row does not set this variable or stage the
+required artifacts yet; setting it manually does not establish a prepared stage.
+
+The client exclusively creates a mode-0600 `LOG.timer-KEY.intent.json`, flushes
+and syncs the file and its parent directory, and only then makes one transport
+attempt. The record holds the generation, random operation key and full source,
+binary, wrapper and dispatcher pins. These are correlation identifiers, not
+credentials. It passes the fixed staged dispatcher a 75-second remote command
+bound and gives the host transport 80 seconds. A client timeout is incomplete
+communication; it does not cancel or prove termination of the manager job.
+
+Exit zero, empty stderr and one bounded numeric state-1 receipt are all required.
+Duplicate fields, wrong operation/version, non-integers and out-of-range
+identities fail. Before returning the existing numeric Actions-shaped envelope,
+the client exclusively writes and syncs `LOG.timer-KEY.receipt.json` and its
+directory. Any persistence failure fails the call and retains available files;
+a partially written or unsynced receipt is not proof of completion. Nothing
+retries creation, removes retained evidence or cancels a timer here. Restoration
+still needs the lamp's retained generation ledger, even after a lost host reply.
+
+Played result records include `timer_fixture` with the selected implementation
+and pins when the setting is present. This is configuration provenance, not
+evidence that creation, restoration or voice readiness succeeded. In particular,
+a failed warmup may record the selection without ever creating a timer.
+Eighteen host controls use injected transport and synthetic records; no SSH,
+manager, lamp, playback or ARM64 executable is run. Full staging, watchdog,
+saved-state/readiness integration and Linux lifetime checks remain open.
+The [runner-death drill card](RUNNER-DEATH-DRILL.md) is a files-only proposal
+for that later integration read, not an executable run approval.
+
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
 inactive. Put-back restarts an originally active updater, explicitly stops an
