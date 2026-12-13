@@ -34,11 +34,11 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 - `lm sim`'s light starts warm white at level 1, as a lamp does before anyone sets one (it was
   orange, level 2).
 
-## 0.1.97 · not released yet
+## 0.1.97 · 13 December 2026 (shipped inside 0.1.98)
 
 - `eyes/near` is a public topic: the near face's height as a share of the picture's, said by the eyes (#10152).
 
-## 0.1.96 · not released yet
+## 0.1.96 · 13 December 2026 (shipped inside 0.1.98)
 
 - `peek/monitor` is a public topic: whether lamp-peek runs in monitor mode, on or off (#10152).
 
