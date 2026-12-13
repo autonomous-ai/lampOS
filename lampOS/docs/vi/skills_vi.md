@@ -2012,8 +2012,7 @@ sau:
     make_skill call: not said, asked again with make_skill offered", và khi
     lần hỏi lại kết thúc, "the waiting line with no make call was not said;
     asked again with make_skill: <ms> ms, <cách nó kết thúc>", thời gian
-    thêm của nó. Lịch sử được để nguyên (`LAMP_LATE_ANSWER_LET_GO`, #7583,
-    là việc riêng). Việc
+    thêm của nó. Lịch sử được để nguyên. Việc
     giữ lại chỉ tốn thời gian ở lượt mà các message đã mang một trong các
     câu đó (lượt sau một lần tạo): phần mở đầu câu trả lời được giữ đến
     khi hai câu đã kết thúc mà không có câu đầu của một câu tạo, hoặc đến

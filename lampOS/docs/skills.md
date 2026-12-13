@@ -5653,7 +5653,7 @@ gone ([switches.md](switches.md)). What happens:
     with make_skill offered", and once the retry ends, "the waiting line
     with no make call was not said; asked again with make_skill: <ms> ms,
     <how it ended>", its added time. History is left as it is
-    (`LAMP_LATE_ANSWER_LET_GO`, #7583, is apart from this). The hold
+    throughout. The hold
     costs time only on a turn whose messages already carry one of those
     lines (a turn after a make): the
     reply's opening is held until two sentences have ended without a

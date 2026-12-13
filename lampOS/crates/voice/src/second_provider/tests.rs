@@ -15056,13 +15056,12 @@ const LATE_MAKE: &str = "Make a skill that tells me a joke every morning.";
 /// without, the search outlasts the gap and is let go. Request 1's output
 /// is kept in the thread as the worker keeps it, and the make's chat is
 /// given the history as the worker gives it (`worker::system_message`).
-/// `let_go`: `LAMP_LATE_ANSWER_LET_GO` (`Engine::letting_go_late_answers`).
 /// The product unit's switches otherwise: `LAMP_HISTORY_KEEPS_CALLS`,
 /// `LAMP_SAID_AS_HEARD`, `LAMP_CUT_IN_TOLD`, `LAMP_JOIN_CUT_WORDS` (judged
 /// not joined: path A, the ask joined into the make line, is not this rig's)
 /// and `LAMP_CUT_ASK_ANSWERED`, all on. Gives the make's chat, as asked,
 /// and what the make's turn said.
-async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<String>) {
+async fn holding_line_rig(answered: bool) -> (Vec<Message>, Vec<String>) {
     let _one = crate::provider_worker::tests::one_thread();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     let mut chats = vec![vec![
@@ -15113,8 +15112,7 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
     .joining_cut_words(Arc::new(|_, _| {
         Joined::Not("path B alone: not joined".to_owned())
     }))
-    .answering_cut_words_a_decline_leaves(true)
-    .letting_go_late_answers(let_go);
+    .answering_cut_words_a_decline_leaves(true);
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
@@ -15169,39 +15167,12 @@ async fn holding_line_rig(let_go: bool, answered: bool) -> (Vec<Message>, Vec<St
     (make, said)
 }
 
-/// Whether any of `messages` but the last (the line asked) tells `words`,
-/// in the system message's thread text or as a message.
-fn told_before_the_line(messages: &[Message], words: &str) -> bool {
-    messages[..messages.len() - 1]
-        .iter()
-        .any(|message| format!("{message:?}").contains(words))
-}
-
-/// lamp-9adf (path B, Fourteen's edge run, 17 Nov 18:18): the ask cut on
-/// its holding line stayed in the thread with only "Let me search that."
-/// for its answer, so the make's chat was given it, in the system
-/// message's thread text and as an exchange, with no mark it was never
-/// answered, and the model answered it about 25 s later inside the make's
-/// turn. With `LAMP_LATE_ANSWER_LET_GO=on` the exchange is left out of the
-/// make's history entirely: neither the ask nor the holding line reaches
-/// its model.
-#[tokio::test]
-async fn an_ask_left_on_its_holding_line_is_not_given_to_the_next_turn_as_unanswered() {
-    let (make, said) = holding_line_rig(true, false).await;
-    assert!(
-        !told_before_the_line(&make, LATE_ASK),
-        "request 1's ask, left on its holding line, is given to request 2: {make:#?}"
-    );
-    assert!(!told_before_the_line(&make, LATE_HOLDING), "{make:#?}");
-    assert_eq!(said, ["Okay, I'll make a morning joke skill."]);
-}
-
-/// The switch off: the ask left on its holding line is given to the next
+/// The ask left on its holding line is given to the next
 /// turn as an exchange answered by the holding line (what lamp-9adf did on
 /// 17 Nov), told once, as history (#6218).
 #[tokio::test]
-async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn() {
-    let (make, _) = holding_line_rig(false, false).await;
+async fn an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn() {
+    let (make, _) = holding_line_rig(false).await;
     let at = make
         .iter()
         .position(|message| message == &Message::user(LATE_ASK))
@@ -15209,11 +15180,11 @@ async fn with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_t
     assert_eq!(make[at + 1], Message::assistant(LATE_HOLDING), "{make:#?}");
 }
 
-/// The switch on, an ask whose search answered and whose answer was said
+/// An ask whose search answered and whose answer was said
 /// to its turn's end keeps its exchange: the next turn is given it whole.
 #[tokio::test]
 async fn an_ask_answered_after_its_search_is_still_given_to_the_next_turn() {
-    let (make, said) = holding_line_rig(true, true).await;
+    let (make, said) = holding_line_rig(true).await;
     let at = make
         .iter()
         .position(|message| message == &Message::user(LATE_ASK))
