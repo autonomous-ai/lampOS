@@ -3,11 +3,11 @@
 ## Background
 
 Your program can publish its own topics, for other programs and Mirror to read.
-Use your own prefix. Never publish on a lamp's sensor topics; on `lm sim`, that is how you play the room.
+Use your own prefix, never a lamp's sensor topics.
 
 ## Before you start
 
-Finish [Services](03-services.md).
+Finish [Services](03-services.md). Either lamp does.
 
 ## Publish and read back
 

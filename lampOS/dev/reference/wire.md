@@ -2,8 +2,8 @@
 
 Python has the library. Any other language talks to the lamp's bridge itself: one WebSocket,
 JSON messages. This page is all of it. A whole program: [hello.mjs](../examples/hello.mjs), in
-Node 22 or newer with no packages. From `lampOS/dev`, use your lamp's name, or the
-`export LAMP=…` line `lm sim` prints:
+Node 22 or newer with no packages. From `lampOS/dev`, use your lamp's name, or
+`127.0.0.1:8765` for the [virtual lamp](../../sdk/README.md#try-it-without-a-lamp-the-virtual-lamp):
 
 ```sh
 export LAMP=lamp-1a2b.local
@@ -27,7 +27,7 @@ demo/hello: {"text":"hi","from":"node"}
 
 ## Connect
 
-Open `ws://<lamp>:8765` (`lm sim` has its own port: use the `host:port` it prints as it is) and ask for the subprotocol `foxglove.websocket.v1`. It is
+Open `ws://<lamp>:8765` (the virtual lamp: `ws://127.0.0.1:8765`) and ask for the subprotocol `foxglove.websocket.v1`. It is
 [Foxglove's WebSocket protocol](https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md),
 so a Foxglove client library for your language works too. No password: the lamp takes whoever
 is on its Wi-Fi once **Connect SDK** is on.

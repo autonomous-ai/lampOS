@@ -4,6 +4,7 @@ The app's existing **Connect SDK** setting (`control.set`) is the kit switch.
 Turn it on to start Bridge; turn it off to stop Bridge. There is no new app
 row, pairing step, or user SSH command. Organisers can additionally use root's
 `lamp-setup kit on|off`; it changes the same setting, not an override.
+A simulated lamp has no such setting: the one-line simulator starts with the kit on.
 
 The sole stored choice is
 `/etc/systemd/system/lamp-control.service.d/developer.conf`, containing exactly
@@ -113,13 +114,6 @@ links; it creates none. Foreign wiring is preserved/refused, while other owned
 links are still cleaned. Reload debt is written first; the installer itself
 starts nothing. An already-enabled Connect SDK choice is read directly by the
 new runtime and Bridge unit on their next start.
-
-The original dangling-link failure was a filesystem-consumer failure. In
-systemd v252, the [drop-in loader](https://github.com/systemd/systemd/blob/v252/src/core/load-dropin.c#L90-L110)
-calls [config_parse](https://github.com/systemd/systemd/blob/v252/src/shared/conf-parser.c#L271-L284),
-which logs ENOENT at debug level and returns zero. A dangling .conf link adds
-no settings and does not itself fail unit loading. The new lifecycle removes
-that dependency entirely rather than relying on missing-target behavior.
 
 The combined product reset plan has 68 paths within the 96-path bound; it also
 retains the whole-person-folder and Voice-mark cleanup from #9332. Its new

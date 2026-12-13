@@ -7,8 +7,7 @@ speaker's volume, the camera, the microphone and the eyes' count of who is in
 view. A developer pairs it and drives it with the same SDKs and lamp-mcp as a
 real lamp, with no special mode. Design: [simulator-lamp.md](../../docs/simulator-lamp.md).
 
-Linux first (the real `lamp-body` runs only on Linux, and the bus is Unix
-sockets). Not a replacement for a lamp check: it moves no real servo and
+Linux and macOS (the bus is Unix sockets). Not a replacement for a lamp check: it moves no real servo and
 draws no real ring.
 
 ## Quick start

@@ -1,7 +1,7 @@
 # Tutorials
 
-Three tracks, each a few minutes a step. [Set up](../README.md#1-set-up) first; with no lamp,
-`lm sim` is your lamp for Parts 1 and 3.
+Three tracks, each a few minutes a step, on a lamp or a simulated one.
+[Set up](../README.md#1-set-up) first.
 
 ## Part 1: CLI
 

@@ -33,9 +33,9 @@ with lamp.connect(timeout=5):
 Answer: Hello
 ```
 
-On `lm sim` it prints `Answer: This is a stand-in answer: no model runs on the simulated lamp.`
+A simulated lamp has no model: `Answer: Time for a short walk.`
 Add `persona=False` for a plain model answer.
-`lm sim` answers at once. A lamp needs time for the model. Ask for light first with
+A real lamp needs time for the model. Ask for light first with
 `lamp.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.
 
 Next → [Think slow](09-think-slow.md)
