@@ -71,6 +71,7 @@ async function main() {
     await select.check(arm);
     assert.equal(await invocation('voice'), vid);
   };
+  let startup;
   const result = await series(
     g,
     {
@@ -80,8 +81,27 @@ async function main() {
         await api.hermes();
       },
       start: async () => {
+        startup = 'selection';
         if (paired) await select.begin();
-        await rec.start();
+        startup = 'recorder';
+        try {
+          await rec.start();
+        } catch (error) {
+          // Only fixed labels leave this boundary. Never copy child output.
+          const failures = [
+            'bus_hash',
+            'bus_root',
+            'namespace',
+            'bus_directory',
+            'pgrep',
+            'record_missing',
+            'record_multiple',
+          ];
+          const status = error?.exitStatus;
+          if (Number.isInteger(status)) startup = failures[status - 61] ?? 'recorder';
+          throw error;
+        }
+        startup = 'player';
         await p.start();
       },
       stop: p.stop,
@@ -134,6 +154,7 @@ async function main() {
     phase,
     p.ids,
   );
+  if (result.reason === 'start') result.startup = startup;
   json('collection.json', result);
   if (g.uncertain() || result.code === 2) return 2;
   arm = 'autonomous';

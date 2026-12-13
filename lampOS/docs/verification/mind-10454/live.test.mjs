@@ -57,7 +57,10 @@ export function guard(){
        for(const s of Object.values(subs))s.resolve();
        log('stopped');
        if(process.env.FAIL==='stop')throw Error('simulated');
-     }else log('started');
+     }else {
+       log('started');
+       if(process.env.FAIL==='recorder')throw Object.assign(Error('discard-me'),{exitStatus:66});
+     }
      return;
    }
    if(last.includes('lampos sh')){
@@ -75,6 +78,7 @@ export function guard(){
 }
 `;
 for (const [phase, fault, code, count] of [
+  ['before', 'recorder', 2, 0],
   ['before', '', 0, 10],
   ['after', '', 0, 10],
   ['paired', '', 0, 200],
@@ -158,7 +162,12 @@ for (const [phase, fault, code, count] of [
     assert.equal(existsSync(join(run, 'began')), phase === 'paired');
     assert.equal(existsSync(join(run, 'restored')), phase === 'paired');
     assert(!read('collection.json').includes('synthetic'));
-    assert(!read('judge.jsonl').includes('discard-me'));
+    if (fault === 'recorder') {
+      assert.equal(data.startup, 'record_missing');
+      assert.equal(data.reason, 'start');
+      assert(!read('collection.json').includes('discard-me'));
+      assert(!existsSync(join(run, 'judge.jsonl')));
+    } else assert(!read('judge.jsonl').includes('discard-me'));
     if (!fault) {
       const rows = read('judge.jsonl')
         .trim()

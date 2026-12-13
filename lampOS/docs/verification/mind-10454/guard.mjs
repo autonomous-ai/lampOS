@@ -110,7 +110,8 @@ export function guard(t0, end) {
         expired = true;
       }
     }
-    if (expired || bytes > limit || code !== 0 || (!cleanup && cancelled)) throw Error('child');
+    if (expired || bytes > limit || code !== 0 || (!cleanup && cancelled))
+      throw Object.assign(Error('child'), { exitStatus: expired ? null : code });
     return Buffer.concat(chunks);
   }
   return {
@@ -192,10 +193,10 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
         [
           'set -eu',
           'umask 077',
-          'test "$(sha256sum ' + bus + ' | cut -d " " -f 1)" = ' + busHash,
-          'test -d ' + root,
-          'mkdir ' + ns,
-          'mkdir ' + ns + '/bus',
+          'test "$(sha256sum ' + bus + ' | cut -d " " -f 1)" = ' + busHash + ' || exit 61',
+          'test -d ' + root + ' || exit 62',
+          'mkdir ' + ns + ' || exit 63',
+          'mkdir ' + ns + '/bus || exit 64',
           'setsid nohup ' +
             bus +
             ' --root ' +
@@ -208,7 +209,11 @@ export function recorder(g, { LAMP_SSH: host, MIND_BUS: bus, MIND_ROOT: root }) 
             ns +
             '/bus.log 2>&1 </dev/null &',
           'sleep 4',
-          'test "$(pgrep -fc \'' + pattern + '\')" = 1',
+          'rc=0',
+          "n=$(pgrep -fc '" + pattern + "') || rc=$?",
+          '[ "$rc" = 0 ] || [ "$rc" = 1 ] || exit 65',
+          '[ "$n" != 0 ] || exit 66',
+          '[ "$rc" = 0 ] && [ "$n" = 1 ] || exit 67',
           '',
         ].join('\n'),
       );
