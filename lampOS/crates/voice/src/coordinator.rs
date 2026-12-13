@@ -5399,7 +5399,7 @@ fn spawn_rig(
     // And whether the person's light is kept across a restart
     // (`LAMP_LIGHT_KEEP=on`, #1464).
     let ring_keep = crate::ring_light::keep_arguments_from_environment();
-    // And, on a dev lamp, every pulse played (`LAMP_RING_EVERY_PULSE=on`).
+    // The ring always enforces the per-asker pulse limit. No override is passed.
     let ring_every_pulse = crate::ring_light::every_pulse_arguments_from_environment();
     let ring_caps = crate::ring_caps::arguments_from_environment();
     if lifetime.continuous() {
