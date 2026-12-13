@@ -2823,43 +2823,6 @@ With the switch:
   condition, so that a match that is no name ("I'm Irish.") costs
   nothing. The journal says "they gave their
   name, and the model is told to keep it".
-- **On the second route, an ask with a name calls it**
-  (`LAMP_SECOND_REMEMBER_ASKED=on`, off by default; the owner's try on
-  lamp-4ace, 23 Oct 18:30). There "Lamp, remember my face, I'm …" was
-  given every function and its first round called `take_a_look`. The
-  spelled name after it called nothing, and the lamp said it knew the
-  face while the eyes held no one. With the switch, names checked and the
-  eyes' who socket, a line whose own words plainly ask the lamp to
-  remember the speaker's face or who they are, at a sentence's start
-  after a greeting or the lamp's name and an optional "please" or "can,
-  could, would or will you" ("remember my face", "remember me", "remember
-  who I am", "remember what I look like", "learn my face", "save my face",
-  "remember my name"; `known_faces::asks_to_remember`) and give their name
-  (`known_faces::gives_a_name`) has its first round sent with
-  `tool_choice` naming `remember_my_face`. The name is still checked, so
-  one not in their words is refused, and the model asks them to spell it.
-  The ask is read past the lamp's name too
-  (`second_provider::forced_past_the_name`, #8022): "Hey, Lynn, remember
-  my face, I'm …" on a line that names the lamp, never "Hey, Anna, …" said
-  to a person.
-  Not forced, the model's as before:
-  - an ask with no name;
-  - a name in the line after an ask, since the thread doesn't say the two
-    lines were the same person's;
-  - a line with a refusal anywhere in it ("I don't want you to remember my
-    face", "I'd rather you didn't", "You cannot remember my face", any word
-    ending in "n't", and the same written without the apostrophe);
-  - the phrase further into a sentence: reported speech ("She said remember
-    my face"), a question whether the lamp knows them ("Do you still
-    remember me?"), "Help me remember my name tag", or an ask said another
-    way ("I want you to remember my face");
-  - a bare question ("Remember me?");
-  - someone else's face, and a round after a call;
-  - Vietnamese, which `gives_a_name` doesn't read (reviewer-three's P2s on
-    #3298).
-
-  The line that names one of the staff (`LAMP_TASKS_NAMED_ASK`) is forced
-  first. A forced save, like the model's, checks the name and that one
   face is in view, but not that the face is the speaker's.
 - **On the second route, a known face giving another name asks first**
   (`LAMP_NAMES_RENAME_ASKED=on`, off unless set, #5485; on in the product

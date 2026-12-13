@@ -2019,16 +2019,6 @@ fn speaker_named_self(name: &str, said: &str) -> bool {
     !name.is_empty() && spelled_runs(body) == [name.concat()]
 }
 
-/// Where the second route reads whether a line asking the lamp to remember
-/// the person's face, with their name, must call [`REMEMBER`] (`on` only;
-/// [`asks_to_remember`]).
-pub const ASKED_ENVIRONMENT: &str = "LAMP_SECOND_REMEMBER_ASKED";
-
-/// Whether [`ASKED_ENVIRONMENT`] is on.
-pub fn asked_on() -> bool {
-    std::env::var(ASKED_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// What asks the lamp to remember the speaker's own face or who they are.
 /// Only their own: "remember her face" and "remember my friend" are not.
 const ASKS_TO_REMEMBER: &[&[&str]] = &[
@@ -6584,7 +6574,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_SECOND_REMEMBER_ASKED`: a plain ask to remember the speaker's
+    /// A plain ask to remember the speaker's
     /// own face or who they are, never a refusal or a question of what the
     /// lamp knows (reviewer-three's six lines on #3298 among them).
     #[test]

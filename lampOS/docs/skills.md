@@ -4584,7 +4584,7 @@ gone ([switches.md](switches.md)). What happens:
      above, with the line's kept `named`): the keep ask
      (`LAMP_MEMORY_KEEP_ASKED`), the schedule ask, the reminders
      question (both always on), the skill ask
-     (`tools::skill_asked`) and the face ask (`LAMP_SECOND_REMEMBER_ASKED`)
+     (`tools::skill_asked`)
      all go through it, and `make_asked` reads the same `past_the_name`.
      The named agent ask (`LAMP_TASKS_NAMED_ASK`) and a known face's other
      name (`LAMP_NAMES_RENAME_ASKED`) read the whole line, not its
