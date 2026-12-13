@@ -5,6 +5,7 @@ import sys
 import unittest
 
 import test_deadman_bound as support
+from test_recovery_state import snapshot
 
 
 class RecoveryWatchdog(support.Deadman):
@@ -37,6 +38,10 @@ class RecoveryWatchdog(support.Deadman):
             'print(\'{"code":0,"delivery":0,"due_unix_ms":0,"id":0,"revision":7,"state":2,"version":1}\')\n')
         self.wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} {helper} "$@"\n')
         self.wrapper_pin = hashlib.sha256(self.wrapper.read_bytes()).hexdigest()
+        (self.sd/'state-before.txt').write_text(snapshot())
+        (self.sd/'state-observed.txt').write_text(snapshot())
+        (self.sd/'state.sh').write_text(f'#!/bin/bash\ncat {self.sd}/state-observed.txt\n')
+        (self.sd/'state-compare.sh').write_text((support.KIT/'lamp/state-compare.sh').read_text())
         (self.sd/'back.sh').write_text(self.generate('back'))
 
     def generate(self, name, arg=''):
@@ -97,6 +102,23 @@ class RecoveryWatchdog(support.Deadman):
         result, _ = self.run_script('watch')
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.w/'timer-stopped').exists())
+
+    def test_changed_saved_state_keeps_obligation_without_reverting_user_state(self):
+        observed = snapshot().replace('"muted":false', '"muted":true')
+        (self.sd/'state-observed.txt').write_text(observed)
+        (self.w/'now').write_text('1600')
+        result, _ = self.run_script('watch')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.w/'timer-stopped').exists())
+        self.assertEqual((self.sd/'state-observed.txt').read_text(), observed)
+        self.assertTrue((self.sd/'state-before.txt').exists())
+
+    def test_matching_incomplete_snapshots_never_release_stage(self):
+        for name in ('state-before.txt', 'state-observed.txt'):
+            (self.sd/name).write_text('build 19817\nSTATE-READ\n')
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.sd.exists())
 
 
 # Inherited legacy tests belong to Deadman and run separately; this fixture uses

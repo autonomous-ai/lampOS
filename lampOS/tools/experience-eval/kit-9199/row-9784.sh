@@ -373,6 +373,12 @@ receipt restore
 # Restore exactly the supported stable ActiveState; never turn an originally stopped updater on.
 if [ "\$U" = active ]; then systemctl restart lamp-update; else systemctl stop lamp-update; fi
 [ "\$(systemctl show -p ActiveState --value lamp-update)" = "\$U" ]
+if [ -d $SD/recovery-assets ]; then
+  # Compare validated saved state before releasing any recovery obligation.
+  [ -s $SD/state-before.txt ] && [ -s $SD/state.sh ] && [ -s $SD/state-compare.sh ]
+  timeout -k 1s 8s /bin/bash $SD/state.sh >$SD/state-now.txt
+  timeout -k 1s 3s /bin/sh $SD/state-compare.sh $SD/state-before.txt $SD/state-now.txt >$SD/state-equal.json
+fi
 mv -n $SD \$AS/staged; test ! -e $SD
 echo "\$(date +%H:%M) seventh row-9784 AB on $LAMP: put back (\${WHO:-dead-man}): $CONF drop-ins and $SD off" >>/home/$LAMP_USER/loans.txt
 echo "ASIDE \$(du -sh /var/lib/ee9784-aside 2>/dev/null | cut -f1)"

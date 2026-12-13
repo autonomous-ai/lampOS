@@ -384,6 +384,25 @@ checks remain open. Six synthetic reconciliation controls exercise the generated
 scripts, alongside the legacy dead-man controls. These are host-only tests,
 not Linux lifetime or measured recovery evidence.
 
+**Saved-state admission (13 December).** A stage using the new recovery
+assets now requires a saved `state-before.txt`, its frozen collector and
+`state-compare.sh`. After unit/updater restoration, while still holding the
+recovery lock, put-back captures state under eight seconds plus one second kill
+grace and compares it under three seconds plus one second grace. Only complete,
+validated, identical snapshots permit the stage to move aside. Missing files,
+unknown mute, missing units/speaker cards, duplicate fields, malformed values
+and differences keep the obligation. A person's changed mute or speaker setting
+is observed and retained, never reverted to manufacture a pass.
+
+The collector keeps all reported Speaker channels and distinguishes regular
+runtime files from symbolic links (hashing the link target). Failed runtime
+inventory does not emit the completion marker. The comparator requires six
+active executable identities, one build, both speaker cards, known mute and a
+bounded valid runtime-file inventory; output is numeric success only. Eight
+saved-state/collector controls and eight watchdog controls use private fixtures.
+The protected baseline/staging caller and current-invocation readiness are still
+separate integration work. None of these controls establishes device recovery.
+
 **Recovery artifact staging (13 December, caller wiring still pending).**
 `lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
 and a 32-character generation. The caller already holds the recovery lock on
