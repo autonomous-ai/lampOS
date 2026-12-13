@@ -2141,6 +2141,12 @@ order is kept. A written turn is the same from the chat on.
     the name first, set off as a call (`attention::begins_with_the_name`,
     so not "Lamp is broken."), at most 3 words after it
     (`NAME_FIRST_MORE`) ("Lamp. So", "Lamp, can", "Hey Lamp, what's").
+    Or they are the name as speech-to-text misheard it, after greetings at
+    most (`name_heard_as`, `NAME_HEARD_AS`: "lam", "alam", "aram", "halan",
+    "ma'am"; never "lamb"), not a question: "Hello, ma'am.", "Alam." (#9784:
+    on lamp-9adf, 13 Dec, build 20165, these were answered at once and 5
+    replies landed on scene B's question after them; their words were read
+    with `LAMP_SHORT_LINE_TEXT`). Such a line waits as a call does.
     Never a line whole as it is (`whole_already`, El's P2: "Lamp, stop."
     waited 2.5 s): a stop or "never mind" (`says_stop`, the stop words'
     list), a question past the name ("Hey Lamp, what's the time?"), or two

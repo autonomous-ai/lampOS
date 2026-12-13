@@ -2409,3 +2409,36 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
         Some("Hey Lamp. What time is it?")
     );
 }
+
+/// The name as speech-to-text misheard it in a short line, after a greeting
+/// at most, is the name alone (#9784: on lamp-9adf, 13 Dec, "Hello, ma'am."
+/// and "Alam." were answered at once and their replies landed on the
+/// question); a line with any other word, or a question, is not.
+#[test]
+fn a_short_line_that_is_the_name_misheard_is_the_name_alone() {
+    for alone in [
+        "Hello, ma'am.",
+        "Hello, ma\u{2019}am.",
+        "Aram.",
+        "Alam.",
+        "Hey, Lam.",
+        "Halan.",
+        "Oh hi Lam",
+    ] {
+        assert!(name_heard_as(alone), "{alone:?}");
+    }
+    for not in [
+        "Thank you, ma'am.",
+        "Ma'am?",
+        "Lamb for dinner tonight?",
+        "Lamb chops.",
+        "Lamb.",
+        "Okay, lamb.",
+        "Hello.",
+        "",
+        "Hang on.",
+        "I Land",
+    ] {
+        assert!(!name_heard_as(not), "{not:?}");
+    }
+}
