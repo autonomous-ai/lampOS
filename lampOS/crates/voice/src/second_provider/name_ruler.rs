@@ -252,7 +252,7 @@ impl Ruler {
     /// segment whose sound is whole with them is sent for its second read,
     /// on a stream of its own from `services`. Within a tokio runtime.
     pub fn sound(&self, services: &Arc<dyn Services>, request: u64, samples: &[i16], end_us: u64) {
-        self.sound_heard_by(|| services.listen_in(None), request, samples, end_us);
+        self.sound_heard_by(|| services.listen(), request, samples, end_us);
     }
 
     /// [`Self::sound`], each second read on the stream `listen` opens.

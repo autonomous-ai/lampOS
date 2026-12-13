@@ -151,7 +151,7 @@ fn play_seen(switches: Switches, lines: &[Line]) -> Vec<bool> {
         .unwrap()
         .count_only_talk(true);
     let mut heeding = Heeding::new(true, true, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     if held {
         heeding.holding_untied();
     }

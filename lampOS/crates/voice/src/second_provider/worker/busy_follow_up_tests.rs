@@ -90,7 +90,7 @@ fn play_all(renews: bool, decline_silent: bool, no_face: bool, steps: &[Step]) -
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     let mut heeding = Heeding::new(true, true, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.measuring_windows_from_start();
     if renews {
         heeding.renewing_busy_follow_ups();

@@ -634,7 +634,7 @@ async fn a_played_answer_after_words_let_go_keeps_the_conversation_going() {
     let heeding = Arc::new(Mutex::new(Heeding::new(false, false, None, None)));
     {
         let mut heeding = heeding.lock().unwrap();
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.needing_name_or_follow_up();
     }
     let (release, hold) = tokio::sync::oneshot::channel();

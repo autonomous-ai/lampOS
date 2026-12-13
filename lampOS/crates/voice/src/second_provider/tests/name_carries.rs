@@ -396,7 +396,6 @@ async fn a_name_is_never_carried_across_sessions_or_a_stop() {
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         });
         engine.submit(audio_at(2, 3_000_000));
         engine.submit(ended(2, false));
@@ -1249,7 +1248,6 @@ async fn looking_at_its_name_a_held_call_keeps_its_carry_for_a_line_not_joined()
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         });
         tokio::time::sleep(Duration::from_secs(long_s)).await;
         *now.lock().unwrap() += Duration::from_secs(long_s);

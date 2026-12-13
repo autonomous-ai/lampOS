@@ -6151,42 +6151,6 @@ fn a_line_in_a_computers_window_is_answered_on_the_second_route() {
     );
 }
 
-/// `LAMP_SECOND_TURN_LANGUAGE`: the line a person begins in a computer's
-/// turn that asked for `multi` is sent to the second route with it, on
-/// its Start; with the switch off the ask is dropped and the Start is the
-/// lamp's own, as for a turn that asked for nothing.
-#[test]
-fn a_line_in_a_turn_that_asked_for_a_language_carries_it_only_with_the_switch_on() {
-    use crate::turn_language::TurnLanguage;
-    let _one = super::pilot_faults::one_session();
-    let asked = r#"{"skill":"control","turn":"start","expires_in_ms":60000,"language":"multi"}"#;
-    let plain = r#"{"skill":"control","turn":"start","expires_in_ms":60000}"#;
-    for (start, armed, expected) in [
-        (asked, true, Some(TurnLanguage::Multi)),
-        (asked, false, None),
-        (plain, true, None),
-    ] {
-        crate::turn_language::force_for_test(Some(armed));
-        let (run, _, _, _) = computers_turn_started_with(false, true, start);
-        crate::turn_language::force_for_test(None);
-        let languages: Vec<_> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start { language, .. } => Some(*language),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            languages,
-            vec![expected],
-            "{start} armed {armed}: {}",
-            run.summary()
-        );
-    }
-}
-
 #[test]
 fn a_computers_end_with_its_id_cuts_the_answer_awaited() {
     use crate::say::{Answer, Outcome};

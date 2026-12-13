@@ -642,8 +642,7 @@ pub enum Words {
     TurnStart {
         prompt: Option<String>,
         after: Option<u64>,
-        /// The language the turn is heard in (`language`, one value:
-        /// [`crate::turn_language`]); none is the lamp's own, as always.
+        /// Legacy language request, accepted and ignored.
         language: Option<crate::turn_language::TurnLanguage>,
     },
     /// lamp-control asks for the turn it opened as `id` to be ended
@@ -923,8 +922,7 @@ struct Wire {
     #[serde(default)]
     after: Option<u64>,
     /// With `turn: "start"` only: the language the turn is heard in
-    /// ([`crate::turn_language::TurnLanguage`], a closed set), ignored
-    /// unless `LAMP_SECOND_TURN_LANGUAGE=on`.
+    /// ([`crate::turn_language::TurnLanguage`], a closed set), validated but ignored.
     #[serde(default)]
     language: Option<String>,
     /// A computer's mute: `false` holds one, `true` lifts it
