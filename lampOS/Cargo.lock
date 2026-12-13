@@ -2958,11 +2958,13 @@ name = "lamp-sim"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "getrandom 0.4.3",
  "jpeg-encoder",
  "lamp-bus",
  "lamp-eyes",
  "lamp-ipc",
  "lamp-msgs",
+ "lamp-tasks",
  "objc2",
  "objc2-avf-audio",
  "objc2-foundation",

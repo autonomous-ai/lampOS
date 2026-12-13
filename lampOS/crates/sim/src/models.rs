@@ -17,6 +17,8 @@ pub const DETECTOR: &str = "face_detection_yunet_2023mar.onnx";
 pub const MESH: &str = "face_mesh_v2.onnx";
 pub const BLENDSHAPES: &str = "face_blendshapes.onnx";
 pub const SFACE: &str = lamp_eyes::who::MODEL_FILE;
+/// The voice's same-voice model (CAM++, 3D-Speaker).
+pub const SAME_VOICE: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
 
 #[derive(serde::Deserialize)]
 struct Pins {
@@ -220,6 +222,13 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_secs(60));
         });
         gives_up(&format!("http://{at}/model.onnx"), "=http", "stalled");
+    }
+
+    #[test]
+    fn the_same_voice_model_is_a_pinned_https_release_file() {
+        let pin = pin_of(SAME_VOICE).unwrap();
+        assert!(pin.url.starts_with("https://") && pin.url.ends_with(SAME_VOICE));
+        assert!(pin.bytes > 1_000_000 && pin.sha256.len() == 64);
     }
 
     #[test]
