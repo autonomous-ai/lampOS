@@ -65,8 +65,11 @@ Environment=LAMP_SKILL_TASKS=on
 # /etc/lampOS/update.env like the two above. lamp-tasks reads the same name. On in the product (13 Nov).
 Environment=LAMP_SKILL_DEFAULT_AGENT=on
 # Codex and Claude Code on the lamp (#9646, #9647, docs/install.md "Codex and Claude Code on the lamp"): `tap` lets
-# the app's tap install each, never a round on its own; on in the product after ROW #9646/#9647 (11-13 Dec). Each
-# needs OpenClaw, always on under Harness, for its Node. Off, what an install left is taken out.
+# the app's tap install each, never a round on its own; each needs OpenClaw, always on under Harness, for its Node.
+# On in the product after ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec (lampOS PR 9947, comment
+# 7664944895). No round switches this unit: a lamp in a home takes both from /etc/lampOS/update.env, which every
+# build carries among its settings. Set here, each wins over that file; anything but `tap` is off. Off, what an
+# install left is taken out.
 Environment=LAMP_CODEX_ON_LAMP=tap
 Environment=LAMP_CLAUDE_ON_LAMP=tap
 

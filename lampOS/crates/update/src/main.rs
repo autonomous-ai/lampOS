@@ -1335,13 +1335,13 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         }
     }
     // Codex and Claude Code (#9646, #9647): on only with their switch `tap`
-    // and OpenClaw on for this `serve` (its Node; always on under Harness),
-    // by a `serve` that acts; installed only on the app's tap, never by a
-    // round on its own.
-    let taps = lamp_update::tap_install::ENGINES.map(|engine| {
-        matches!(openclaw, Some((true, _)))
-            && lamp_update::tap_install::switch_on(std::env::var(engine.switch).ok().as_deref())
-    });
+    // (`switches.taps`: lamp-update's environment, else the carried
+    // /etc/lampOS/update.env) and OpenClaw on for this `serve` (its Node;
+    // always on under Harness), by a `serve` that acts; installed only on
+    // the app's tap, never by a round on its own.
+    let taps = switches
+        .taps
+        .map(|on| on && matches!(openclaw, Some((true, _))));
     // Hermes's schedule (#5978): each install watched while it runs, the
     // voice heard from the start, so speech freezes it and a lost privacy
     // reading stops it; one watch for Hermes's and OpenClaw's both (#6226).

@@ -37,6 +37,7 @@ fn a_product_lamp_wants_all_three_by_the_builds_defaults() {
             gateway_by_default: false,
             cdn_feed: false,
             hermes_gateway: false,
+            taps: [false; 2],
         };
         let wanted = wanted(true, switches, &none);
         assert!(wanted.harness.on);
@@ -98,6 +99,7 @@ fn an_image_with_none_asks_for_all_three_with_the_rounds_asks() {
         gateway_by_default: false,
         cdn_feed: false,
         hermes_gateway: false,
+        taps: [false; 2],
     };
     let wanted = wanted(true, switches, &none);
     let asked = ask_missing(&root, &records, &wanted).unwrap();
@@ -184,6 +186,7 @@ fn openclaw_s_gateway_unit_is_written_as_a_round_writes_it() {
         gateway_by_default: false,
         cdn_feed: false,
         hermes_gateway: false,
+        taps: [false; 2],
     };
     let wanted = wanted(true, switches, &none);
     assert_eq!(write_units(&root, &wanted), Ok(true));

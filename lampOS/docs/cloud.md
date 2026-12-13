@@ -949,8 +949,9 @@ not read is `failed`.
 
 `codex` and `claude` (#9646, #9647, part 2) are said as `openclaw` is, from
 their own records (`codex-install.json`, `claude-install.json`, without
-`node`), but only while their switch in lamp-update's unit is `tap`
-(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in the product since
+`node`), but only while their switch is `tap` in lamp-update's unit or,
+not set there, its carried `/etc/lampOS/update.env`
+(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in both in the product since
 ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145, 11-12 Dec, and
 on lamp-52e6 build 19938, 13 Dec:
 https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895) and

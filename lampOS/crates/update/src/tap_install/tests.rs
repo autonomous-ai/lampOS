@@ -242,13 +242,19 @@ fn a_tap_installs_and_a_round_alone_never_does() {
 }
 
 /// The switch: `tap` exactly; `on`, `off`, anything else or none is off.
-/// Neither is on by the build's own default (unset); the product's
-/// lamp-update unit sets each `tap` (#9646, #9647, after their ROW).
+/// Neither is on by the build's own default (unset, no carried file); the
+/// product's lamp-update unit and its carried switch file set each `tap`
+/// (#9646, #9647, after their ROW; crate::switches has the file's test).
 #[test]
 fn the_switch_is_tap_exactly_and_off_by_default() {
-    assert!(switch_on(Some("tap")));
+    use std::ffi::OsStr;
+    let root = tempfile::tempdir().unwrap();
+    let on = |value: Option<&str>| {
+        crate::switches::update_switch_is(root.path(), "LAMP_X", value.map(OsStr::new), TAP)
+    };
+    assert!(on(Some("tap")));
     for value in [None, Some("on"), Some("off"), Some("TAP"), Some("")] {
-        assert!(!switch_on(value), "{value:?}");
+        assert!(!on(value), "{value:?}");
     }
     const { assert!(!codex_install::PRODUCT_DEFAULT && !claude_install::PRODUCT_DEFAULT) };
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");

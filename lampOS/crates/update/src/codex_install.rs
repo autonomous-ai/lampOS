@@ -1,7 +1,7 @@
 //! Codex (OpenAI's Codex CLI) on the lamp, installed only on the app's tap
 //! (#9646 part 2; docs/install.md, "Codex and Claude Code on the lamp"):
 //! the [`ENGINE`] [`crate::tap_install`] installs. [`SWITCH`] in
-//! lamp-update's own unit, `tap` exactly, lets a tap install it; off by
+//! lamp-update's environment or its carried switch file, `tap` exactly, lets a tap install it; off by
 //! default ([`PRODUCT_DEFAULT`]), and never installed by a round on its own.
 //!
 //! The npm package `@openai/codex` [`VERSION`] and its linux-arm64 build
@@ -19,7 +19,8 @@ use crate::{
     tap_install::{self, Engine, Pin},
 };
 
-/// The switch, in lamp-update's own unit: `tap` exactly lets the app's tap
+/// The switch, in lamp-update's environment or its carried switch file
+/// (crate::switches::update_switches): `tap` exactly lets the app's tap
 /// install Codex; any other value, or none, is off.
 pub const SWITCH: &str = "LAMP_CODEX_ON_LAMP";
 /// Never on by a product lamp's own default: only a tap installs it.

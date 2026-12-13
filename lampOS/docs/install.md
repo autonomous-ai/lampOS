@@ -3285,7 +3285,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    the person taps install in the app**: no round installs either on its
    own, and no product lamp has them installed until that tap.
    - **Switches:** `LAMP_CODEX_ON_LAMP` and `LAMP_CLAUDE_ON_LAMP` in
-     `lamp-update.service`'s environment, `tap` there in the product
+     `lamp-update.service`'s environment or, not set there, its carried
+     switch file `/etc/lampOS/update.env` (`switches::update_switches`, as
+     `LAMP_APP_ENGINES` is but on `tap` exactly; no round rewrites the
+     unit, so a lamp already in a home takes them from the file), `tap` in
+     both in the product
      (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145,
      11-12 Dec, and on lamp-52e6 build 19938, 13 Dec:
      https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);

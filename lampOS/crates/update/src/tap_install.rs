@@ -4,8 +4,10 @@
 //! an [`Engine`] of constants. Shaped like [`crate::openclaw_install`]
 //! (#6226), with three differences:
 //!
-//! - **Only on a tap.** [`Engine::switch`] in lamp-update's own unit is off
-//!   unless `tap` exactly ([`switch_on`]); the product's unit sets it `tap`
+//! - **Only on a tap.** [`Engine::switch`], in lamp-update's environment
+//!   or its carried switch file `/etc/lampOS/update.env`
+//!   (crate::switches::update_switches, the environment winning), is off
+//!   unless [`TAP`] exactly; the product's unit and that file set it `tap`
 //!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false. With it `tap`, a round never installs the
 //!   agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
@@ -82,13 +84,9 @@ use std::{
 };
 
 /// The value of [`Engine::switch`] that lets the app's tap install the
-/// agent. Any other value, or none, is off.
+/// agent, in lamp-update's environment or its carried switch file
+/// (crate::switches::update_switch_is). Any other value, or none, is off.
 pub const TAP: &str = "tap";
-
-/// Whether a switch's value lets a tap install the agent: `tap` exactly.
-pub fn switch_on(value: Option<&str>) -> bool {
-    value == Some(TAP)
-}
 
 /// One package of the pinned tree, as [`Engine::lockfile`] must give it:
 /// its key in the lockfile's `packages` (`node_modules/<name>`), its
@@ -109,7 +107,8 @@ pub struct Engine {
     pub name: &'static str,
     /// As said in the journal.
     pub title: &'static str,
-    /// Its switch, in lamp-update's own unit: [`TAP`] exactly, else off.
+    /// Its switch, in lamp-update's environment or its carried switch file
+    /// (crate::switches::update_switches): [`TAP`] exactly, else off.
     pub switch: &'static str,
     /// Where the install is, in lamp-update's records (0600).
     pub record: &'static str,

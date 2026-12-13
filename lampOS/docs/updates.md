@@ -2858,7 +2858,11 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   path, #6685, read only with `LAMP_SKILL_TASKS` on) and
   `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp, as
   `LAMP_APP_ENGINES` is), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
-  CDN feed, #7728, on any lamp, as `LAMP_APP_ENGINES` is). No round rewrites lamp-update's own unit, so
+  CDN feed, #7728, on any lamp, as `LAMP_APP_ENGINES` is), and
+  `LAMP_CODEX_ON_LAMP=tap` / `LAMP_CLAUDE_ON_LAMP=tap` (Codex and Claude
+  Code on the app's tap, #9646, #9647, on any lamp, read as
+  `LAMP_APP_ENGINES` is but on `tap` exactly, `switches::update_switch_is`;
+  `on` is off for them, and `tap` turns no other switch on). No round rewrites lamp-update's own unit, so
   these lines in `lamp-update.service` never reached a lamp already in a
   home. lamp-update reads each switch at its start
   (`switches::update_switches`): set in its environment, `on` exactly, and
