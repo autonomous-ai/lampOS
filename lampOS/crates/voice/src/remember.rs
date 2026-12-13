@@ -11592,7 +11592,10 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// [`FOLLOW_MOST`] of them, each cut to [`HIT_CHARS`] and only while all
 /// told lines' text stays within the cap's own bound (`most` lines of
 /// [`HIT_CHARS`] characters: 3 lines, 6 with `LAMP_MEMORY_LOOKUP_FOCUS`,
-/// fewer when the room's lines take places), added after the lines
+/// fewer when the room's lines take places; the lines
+/// [`TOLD_MEANING_FILL_ENVIRONMENT`] filled are left out of that count, so
+/// with both on the told text can pass `most` x [`HIT_CHARS`] by up to
+/// [`FOLLOW_MOST`] x [`HIT_CHARS`], 2 x 160), added after the lines
 /// [`journal_told_up_to`] tells without the switch, never in their place. "what
 /// is Biscuit scared of?" tells "my dog Biscuit is a beagle" and now also
 /// "he's terrified of thunder", said two minutes after it. Their own side
@@ -11604,8 +11607,8 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// "scratch the" / "change of plan(s)" cue sharing a topic word), and a
 /// told line's change is told just before it, a cap-cut line's (one
 /// sharing a word) after the told lines, each marked as what holds now
-/// ([`TOLD_CURRENT_MARK`]), changes chosen before next lines, within the
-/// same [`FOLLOW_MOST`] and bound. Off, the request and the told lines
+/// ([`TOLD_CURRENT_MARK`]); a cap-cut line's change is chosen before any
+/// next line, within the same [`FOLLOW_MOST`] and bound. Off, the request and the told lines
 /// byte for byte as before. Read once.
 pub const TOLD_FOLLOW_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_FOLLOW";
 static TOLD_FOLLOW_SWITCH: OnceLock<bool> = OnceLock::new();
@@ -12012,8 +12015,8 @@ pub(crate) fn set_told_later_holds_for_test(on: bool) {
 /// "what was that thing with my darts mate?" and is told. Never the room's
 /// search, never an overall ask's recall. Off, the request and the told
 /// lines byte for byte as before on the voice's side (lamp-memory answers
-/// `aliases` to any search with `alias`, a recall's too; [`days_answer`]
-/// reads past it). Read once.
+/// `aliases` to any search with `alias`; [`days_answer`] reads past it).
+/// Read once.
 pub const TOLD_ALIAS_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_ALIAS";
 static TOLD_ALIAS_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
@@ -13893,10 +13896,8 @@ fn journal_told_traced(
     let first = (hits_places_20_on() && !every)
         .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
     // [`TOLD_MEANING_FILL_ENVIRONMENT`]: the lines only meaning found, in
-    // the answer's order, for the places left free below. Without
-    // `meant_on` none is found (each is left out as `no-shared-word`
-    // above), so the gate only says so.
-    let unshared: Vec<Found<'_>> = if meant_on && told_meaning_fill_on() {
+    // the answer's order, for the places left free below.
+    let unshared: Vec<Found<'_>> = if told_meaning_fill_on() {
         found.iter().filter(|line| !line.6).cloned().collect()
     } else {
         vec![]
@@ -40459,49 +40460,94 @@ mod tests {
         assert_eq!(ids, vec![1, 22]);
     }
 
-    /// `LAMP_MEMORY_TOLD_MEANING_FILL` (P3-5 on the told-batch): the first
-    /// pass over their answer, which asks no meant places, fills none:
-    /// a line only meaning found is told only by the pass that asks.
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (pre-review round 3 on the told-batch):
+    /// the changes of lines the cap cut stop at `FOLLOW_MOST` too, though
+    /// a third would fit the bound.
     #[test]
-    fn the_meaning_fill_fills_only_a_pass_asking_meant_places() {
-        const NOW: u64 = 1_792_000_000_000;
-        const DAY: u64 = 86_400_000;
-        let today = local_day(NOW, None);
-        let line = |id: u64, heard: &str| json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":heard,"said":"Okay."});
-        let mut entries = vec![line(1, "The wedding cake is chocolate")];
-        for mut entry in [
-            line(4, "Aunt Rose is flying in"),
-            line(5, "The band plays folk songs"),
-        ] {
-            entry["meant"] = json!(true);
-            entries.push(entry);
+    fn the_changes_of_cut_lines_stop_at_follow_most() {
+        let mut entries = vec![follow_line(1, 10, "the kayak trip")];
+        for id in 2..=4 {
+            let mut cut = follow_line(id, 10 * id, &format!("the kayak plan {id}"));
+            cut["changed_by"] = follow_line(20 + id, 5, &format!("scratch that, plan {id} is off"));
+            entries.push(cut);
         }
         let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
+        assert_eq!(ids, vec![1, 22, 23]);
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` (pre-review round 3 on the told-batch): a
+    /// change the search already placed above its older line stays there;
+    /// only one placed below it moves up.
+    #[test]
+    fn a_change_told_above_its_line_stays_above_it() {
+        let mut older = follow_line(2, 30, "the kayak plan for the lake");
+        older["changed_by"] = follow_line(22, 5, "scratch the kayak lake, the river instead");
+        let answer = json!({"ok":true,"entries":[
+            follow_line(22, 5, "scratch the kayak lake, the river instead"), older]});
+        let (ids, note) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![22, 2]);
+        assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_TOLD_FOLLOW` with `LAMP_MEMORY_TOLD_MEANING`
+    /// (pre-review round 3 on the told-batch): a line told only because
+    /// the memory found it by meaning brings neither its next line nor its
+    /// change.
+    #[test]
+    fn a_line_only_meaning_found_brings_no_next_line_nor_change() {
+        let mut meant = follow_line(2, 30, "the plan for the lake");
+        meant["meant"] = json!(true);
+        meant["next"] = follow_line(12, 28, "it rained the whole time");
+        meant["changed_by"] = follow_line(22, 5, "scratch the lake, the river instead");
+        let answer = json!({"ok":true,"entries":[follow_line(1, 10, "the kayak trip"), meant]});
         set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
         set_told_meaning_for_test(true);
-        set_told_meaning_fill_for_test(true);
-        let told = |meant| {
-            journal_told_up_to(
-                &answer,
-                "what did I say about the wedding?",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                6,
-                false,
-                meant,
-            )
-            .map(|(_, _, ids)| ids)
-            .unwrap()
-        };
-        let (first, second) = (told(0), told(TOLD_MEANING_MOST));
-        set_told_meaning_fill_for_test(false);
+        set_told_follow_for_test(true);
+        let told = journal_told_up_to(
+            &answer,
+            "kayak",
+            Some("p-1"),
+            local_day(FOLLOW_NOW, None),
+            None,
+            &[],
+            &[],
+            6,
+            false,
+            TOLD_MEANING_MOST,
+        );
+        set_told_follow_for_test(false);
         set_told_meaning_for_test(false);
+        set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
-        assert_eq!(first, vec![1]);
-        assert_eq!(second, vec![1, 4, 5]);
+        assert_eq!(told.map(|(_, _, ids)| ids), Some(vec![1, 2]));
+    }
+
+    /// `LAMP_MEMORY_HITS_MEANING_SENTENCE` (pre-review round 3 on the
+    /// told-batch): a search whose only new field is `meaning_query`, which
+    /// an older memory refuses, is asked again without it.
+    #[test]
+    fn a_search_with_only_meaning_query_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"search","query":"wedding","person":"p-1",
+            "meaning_query":"what did I say about the wedding?"});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("meaning_query").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [
+                line,
+                json!({"op":"search","query":"wedding","person":"p-1"})
+            ]
+        );
     }
 
     /// `LAMP_MEMORY_TOLD_DATED_DAY` (P3-5 on the told-batch): a recall
