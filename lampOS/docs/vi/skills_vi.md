@@ -4305,13 +4305,22 @@ cả hai người viết.
     $2.20" là mức dịch chuyển $2.20 của đồng coin $184, và "rises above
     $2.20" cũng được giữ nguyên; hoặc có "in", "per", "within", "a",
     "higher", "lower", "cheaper", "up", "down", "above", "below", "more",
-    "less", "from", "since" hay "off" trong 2 từ sau mốc: "$2.50 in a day",
-    "more than $2.20 higher"), mốc vượt theo chiều nào cũng được ("hits",
+    "less", "from", "since", "off", "over", "under", "past", "beyond", "on",
+    "versus", "vs", "against", "compared", "between" hay "relative" trong 2
+    từ sau mốc: "$2.50 in a day", "more than $2.20 over yesterday's
+    close"); từ ngay trước ngưỡng, bỏ qua từ chỉ chiều của "than", là một
+    động từ chỉ mức ("goes", "gets", "is", "trades", "price" và các từ tương
+    tự, `watch_mark::NOT_ASSET`), hoặc ngưỡng là "exceed(s)": từ khác
+    ("closes over", "stays over") thì giữ nguyên mốc; mốc vượt theo
+    chiều nào cũng được ("hits",
     "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
     hay một khoản tiền ("pay $2.20 rent");
   - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc
     ngược lại đến "if", "when", "me", "and", "of" và các từ tương tự
-    ("Bitcoin Cash"), và giá là số
+    ("Bitcoin Cash"), không bao giờ là đại từ ("if it's over": chữ "It" của
+    bất kỳ tiêu đề nào), và trước "of" chỉ có "the", "price", "value",
+    "cost", "a" hay "share" ("the price of Bitcoin Cash"; "the dividend of
+    Coca Cola" thì giữ nguyên), và giá là số
     `$` ở giữa của riêng các kết quả tìm kiếm có tiêu đề chứa mọi từ của tên
     đó (`watch_mark::price_in`), không bao giờ là số tính bằng nghìn đến
     nghìn tỷ ("$3.5T", "$3.6B.", "$45.6M,", "$12k" hoặc chữ; "$184 by" là
@@ -4324,7 +4333,7 @@ cả hai người viết.
   - lời nghe được là tiếng Anh và không nói đơn vị: không có chữ cái ngoài
     ASCII, không có "dollar", "cent", "point", "hundred" và các từ tương tự,
     không có phân số ("half", "quarter", "third(s)", "fifth(s)": "two and a
-    half" là $2.50), không có số có một hoặc ba chữ số sau dấu chấm hay dấu
+    half" là $2.50), không có số có số chữ số khác hai sau dấu chấm hay dấu
     phẩy ("2.2": "two point two" bị mất chữ "point"), và không có các chữ số của mốc
     viết liền ("over 220": chuyển giọng nói thành chữ đã chọn thang);
   - mốc lệch hơn 10 lần so với giá theo bất kỳ chiều nào (`watch_mark::FAR`),

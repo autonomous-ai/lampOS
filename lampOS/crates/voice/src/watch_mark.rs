@@ -78,7 +78,10 @@ const THAN_ABOVE: [&str; 4] = ["more", "higher", "greater", "above"];
 const THAN_BELOW: [&str; 4] = ["less", "lower", "cheaper", "below"];
 
 /// Words between a threshold and the asset it is of, never the asset's.
-/// No word of moving: that makes the mark a change ([`MOVES`]).
+/// No word of moving: that makes the mark a change ([`MOVES`]). One of them
+/// is also the word just before the threshold, past a way of "than", or the
+/// threshold is "exceed(s)": any other verb there ("declines more than",
+/// "is up over") leaves the mark.
 const NOT_ASSET: [&str; 11] = [
     "goes", "go", "gets", "get", "is", "trades", "trade", "price", "s", "the", "its",
 ];
@@ -99,7 +102,22 @@ const MOVES: &str = "\
     crashing increase increases increased increasing decrease decreases decreased \
     decreasing grow grows grew grown growing shrink shrinks shrank shrunk shrinking \
     fluctuate fluctuates fluctuated fluctuating vary varies varied varying up down by \
-    off difference gap spread";
+    off difference gap spread decline declines declined declining slip slips slipped \
+    slipping slump slumps slumped slumping tumble tumbles tumbled tumbling dive dives \
+    dived dove diving plummet plummets plummeted plummeting retreat retreats retreated \
+    retreating rebound rebounds rebounded rebounding bounce bounces bounced bouncing \
+    recover recovers recovered recovering advance advances advanced advancing pop pops \
+    popped popping dump dumps dumped dumping pump pumps pumped pumping edge edges edged \
+    edging add adds added adding shed sheds shedding widen widens widened widening narrow \
+    narrows narrowed narrowing pull pulls pulled pulling";
+
+/// Words that name no asset: "if it's over $2.20" may be any title's "It".
+const PRONOUNS: [&str; 7] = ["it", "this", "that", "they", "them", "these", "those"];
+
+/// The only words before an "of" that ends the asset's name, back to the
+/// condition's word: "the price of Bitcoin Cash", never "the dividend of
+/// Coca Cola", whose figure is no price.
+const OF_PRICE: [&str; 6] = ["the", "price", "value", "cost", "a", "share"];
 
 /// The words that begin a watch's condition ("tell me if ..."); [`MOVES`]
 /// are looked for after the last of them.
@@ -111,10 +129,11 @@ const BEFORE_ASSET: [&str; 10] = [
 ];
 
 /// Words just after a mark that make it a change, not a level ("$2.50 in a
-/// day", "more than $2.20 higher").
-const CHANGE_AFTER: [&str; 16] = [
+/// day", "more than $2.20 higher", "more than $2.20 over yesterday's close").
+const CHANGE_AFTER: [&str; 27] = [
     "in", "per", "within", "a", "higher", "lower", "cheaper", "up", "down", "above", "below",
-    "more", "less", "from", "since", "off",
+    "more", "less", "from", "since", "off", "over", "under", "past", "beyond", "on", "versus",
+    "vs", "against", "compared", "between", "relative",
 ];
 
 /// `request` with its one `$` mark told at its plausible scale, when `on`,
@@ -223,20 +242,43 @@ pub fn request_at_scale(
     {
         return Err("the mark is a change");
     }
-    let asset: Vec<String> = rest
+    let way = |word: &&str| THAN_ABOVE.contains(word) || THAN_BELOW.contains(word);
+    let verb = rest
         .iter()
         .rev()
-        .skip_while(|word| {
-            NOT_ASSET.contains(&word.as_str())
-                || THAN_ABOVE.contains(&word.as_str())
-                || THAN_BELOW.contains(&word.as_str())
-        })
-        .take_while(|word| !BEFORE_ASSET.contains(&word.as_str()))
+        .map(String::as_str)
+        .find(|word| !way(word));
+    if !threshold.starts_with("exceed") && !verb.is_some_and(|verb| NOT_ASSET.contains(&verb)) {
+        return Err("no verb of a level just before the threshold");
+    }
+    let named: Vec<&str> = rest
+        .iter()
+        .rev()
+        .map(String::as_str)
+        .skip_while(|word| NOT_ASSET.contains(word) || way(word))
+        .collect();
+    let end = named
+        .iter()
+        .position(|word| BEFORE_ASSET.contains(word))
+        .unwrap_or(named.len());
+    let asset: Vec<String> = named[..end]
+        .iter()
         .take(3)
-        .cloned()
+        .map(|word| (*word).to_owned())
         .collect();
     if asset.is_empty() {
         return Err("no asset named before the threshold");
+    }
+    if asset.iter().any(|word| PRONOUNS.contains(&word.as_str())) {
+        return Err("the asset is named by a pronoun");
+    }
+    if named.get(end) == Some(&"of")
+        && !named[end + 1..]
+            .iter()
+            .take_while(|word| !CONDITION.contains(word))
+            .all(|word| OF_PRICE.contains(word))
+    {
+        return Err("the watch is of something other than the asset's price");
     }
     let price = price_in(told.ok_or("no search answer of the request yet")?, &asset)
         .ok_or("no price of the asset in the search answer")?;
@@ -709,6 +751,9 @@ mod tests {
             "Tell me if Bitcoin Cash goes over $2.20 from here",
             "Tell me if Bitcoin Cash goes over $2.20 per day",
             "Tell me if Bitcoin Cash goes over $2.20 within the week",
+            "Tell me if Bitcoin Cash is more than $2.20 over yesterday's close",
+            "Tell me if Bitcoin Cash is more than $2.20 under its high",
+            "Tell me if Bitcoin Cash is more than $2.20 versus Litecoin",
         ] {
             assert_eq!(
                 super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
@@ -716,6 +761,80 @@ mod tests {
                 "{asked}"
             );
         }
+    }
+
+    /// Pre-review of the HOLD fix: a verb no list knows lands in the asset's
+    /// words, and a news title of the line's own search may echo it.
+    #[test]
+    fn only_a_verb_of_a_level_before_the_threshold_is_read() {
+        for (word, reason) in [
+            ("declines", "the mark is a change"),
+            ("wobbles", "no verb of a level just before the threshold"),
+        ] {
+            let told = json!({"results": [
+                {"title": format!("Solana {word} 4% as traders sell"),
+                 "text": "SOL fell to $148.30 from $154.50."},
+            ]});
+            assert_eq!(
+                super::request_at_scale(
+                    true,
+                    &format!("Tell me if Solana {word} more than $2.20"),
+                    Some(&format!("Tell me if Solana {word} more than two twenty.")),
+                    Some(&told)
+                ),
+                Err(reason),
+                "{word}"
+            );
+        }
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                "Tell me if Bitcoin Cash closes over $2.20",
+                Some(HEARD),
+                Some(&told)
+            ),
+            Err("no verb of a level just before the threshold")
+        );
+    }
+
+    #[test]
+    fn a_watch_of_another_figure_or_a_pronoun_is_never_read() {
+        let told = json!({"results": [
+            {"title": "Coca-Cola (KO) Stock Price", "text": "KO trades at $70.12."},
+        ]});
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                "Tell me if the annual dividend of Coca Cola goes over $2.20",
+                Some("Tell me if the annual dividend of Coca-Cola goes over two twenty."),
+                Some(&told)
+            ),
+            Err("the watch is of something other than the asset's price")
+        );
+        let told = json!({"results": [
+            {"title": "Is It Time to Buy Bitcoin Cash?", "text": "It trades at $184.23."},
+        ]});
+        assert_eq!(
+            super::request_at_scale(
+                true,
+                "Watch Bitcoin Cash's daily move and tell me if it's over $2.20",
+                Some("Watch Bitcoin Cash's daily move and tell me if it's over two twenty."),
+                Some(&told)
+            ),
+            Err("the asset is named by a pronoun")
+        );
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        assert_eq!(
+            request_at_scale(
+                true,
+                "Tell me if the price of Bitcoin Cash goes over $2.20",
+                Some(HEARD),
+                Some(&told)
+            )
+            .as_deref(),
+            Some("Tell me if the price of Bitcoin Cash goes over $220")
+        );
     }
 
     #[test]

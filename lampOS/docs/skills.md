@@ -8067,14 +8067,22 @@ the same code for both writers.
     to "if", "when", "once" or "whenever": "moves more than $2.20" is a move
     of $2.20 on a $184 coin, and "rises above $2.20" is left too; or "in",
     "per", "within", "a", "higher", "lower", "cheaper", "up", "down",
-    "above", "below", "more", "less", "from", "since" or "off" among the 2
-    words after the mark: "$2.50 in a day", "more than $2.20 higher"), a
+    "above", "below", "more", "less", "from", "since", "off", "over",
+    "under", "past", "beyond", "on", "versus", "vs", "against", "compared",
+    "between" or "relative" among the 2 words after the mark: "$2.50 in a
+    day", "more than $2.20 over yesterday's close"); the word just before
+    the threshold, past a way of "than", is a verb of a level ("goes",
+    "gets", "is", "trades", "price" and the like, `watch_mark::NOT_ASSET`),
+    or the threshold is "exceed(s)": any other ("closes over", "stays
+    over") leaves the mark; a
     mark crossed either way
     ("hits", "reaches": every reading has a direction for the check below)
     or a sum ("pay $2.20 rent");
   - the words before the threshold name an asset, at most its 3 nearest
     words read back up to "if", "when", "me", "and", "of" and the like
-    ("Bitcoin Cash"), and the
+    ("Bitcoin Cash"), never a pronoun ("if it's over": any title's "It"),
+    and before an "of" only "the", "price", "value", "cost", "a" or "share"
+    ("the price of Bitcoin Cash"; "the dividend of Coca Cola" is left), and the
     price is the middle `$` figure of only the search results whose title
     names every word of it (`watch_mark::price_in`), never one in thousands
     to trillions ("$3.5T", "$3.6B.", "$45.6M,", "$12k" or the word; "$184
@@ -8087,7 +8095,7 @@ the same code for both writers.
   - the line heard is English words with no unit: no letter outside ASCII,
     no "dollar", "cent", "point", "hundred" and the like, no fraction
     ("half", "quarter", "third(s)", "fifth(s)": "two and a half" is $2.50),
-    no number with one digit or three after its point or comma ("2.2":
+    no number with any count of digits but two after its point or comma ("2.2":
     "two point two" with its "point" dropped), and not the mark's digits
     run together ("over 220": speech to text already chose the scale);
   - the mark is more than 10 times off that price either way
