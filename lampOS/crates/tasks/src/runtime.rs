@@ -5890,8 +5890,11 @@ pub(crate) fn update_read_body(mut body: Value) -> Value {
 
 /// The lamp's default agent now, read at each call: [`lamp_default`], else
 /// the build's first switched on ([`lamp_order`]), else the lamp target's
-/// own engine. A skill's run with no Harness and a live ask read the same.
-fn default_engine_of(config: &Config, side: Option<LampSide>) -> crate::voice_ask::DefaultEngine {
+/// own engine. Used by a skill run without Harness.
+fn default_engine_of(
+    config: &Config,
+    side: Option<LampSide>,
+) -> Box<dyn Fn() -> Option<EngineKind> + Send + Sync> {
     let target = lamp_target_of(config);
     Box::new(move || {
         side.as_ref()
@@ -6037,9 +6040,6 @@ pub fn serve<C: Clock>(
     // A skill's run with no Harness account (#6685 PR 3): set below, once
     // the lamp's default agent can be read.
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
-    // The lamp's default agent for a live ask (`crate::voice_ask`): set
-    // below with the lamp's engines, whatever LAMP_SKILL_DEFAULT_AGENT says.
-    let ask_default: crate::voice_ask::DefaultEngineSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
@@ -6126,12 +6126,8 @@ pub fn serve<C: Clock>(
             // A voice make handed to the lamp's Hermes runs in the same
             // namespace as a skill's run (#6643, the first
             // builder's guard): with the same switch, or not at all.
-            match crate::skill_make::MakeHandOvers::lamp(
-                &home,
-                skill_harness.clone(),
-                ask_default.clone(),
-            )
-            .start(true, stop.clone())
+            match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
+                .start(true, stop.clone())
             {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
@@ -6182,7 +6178,6 @@ pub fn serve<C: Clock>(
         .as_ref()
         .filter(|later| later.engines && later.from_machines.is_some())
         .and_then(|later| later.lamp.clone());
-    let _ = ask_default.set(default_engine_of(&config, lamp_side.clone()));
     let lamp_has = |engine: EngineKind| {
         lamp_side
             .as_ref()

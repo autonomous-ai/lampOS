@@ -980,10 +980,8 @@ pub struct SkillRun {
     /// make's runner reads it back from the run's own folder
     /// ([`Runner::tell_words`]). Never a make's or a fixed write's.
     pub tells: bool,
-    /// Set to end the run at once, as at its deadline: by the lamp's own
-    /// ask for task news's line (`crate::voice_ask`, `news`), by a person's
-    /// ask that comes while it runs (#7765's follow-up's make cancel,
-    /// #7789, for an ask); and by a `{"op":"cancel","skill":...}` line on
+    /// Set to end the run at once, as at its deadline, by a
+    /// `{"op":"cancel","skill":...}` line on
     /// [`HAND_OVER_SOCKET`] for the skill's task or `run` step running
     /// there (#8475, [`CANCEL_OP`]), which ends its token first. A run so
     /// stopped is answered [`stopped_answer`].
@@ -1696,7 +1694,7 @@ pub fn tell_run_ended(skill: &str, run: &str, ok: bool) {
 }
 
 /// Publishes [`run_news`] where [`tell_runs_on`] says, when it checks; a
-/// voice ask's run is not a skill's and is not told.
+/// reserved `voice-ask` run is never reported as a skill.
 fn tell_run(
     skill: &str,
     run: &str,
@@ -1707,7 +1705,7 @@ fn tell_run(
         return;
     };
     let news = run_news(skill, run, stage, engine);
-    if skill == crate::voice_ask::SKILL || news.check().is_err() {
+    if skill == "voice-ask" || news.check().is_err() {
         return;
     }
     let mut out = out
@@ -1995,7 +1993,6 @@ impl Runner for HermesRunner {
                 Err(error) if error == rustix::io::Errno::INTR => {}
                 Err(_) => break None,
             }
-            // The lamp's own news ask cancelled by a person's: ended at once.
             if began.elapsed() >= run.deadline || run.cancelled() {
                 break None;
             }
@@ -3361,7 +3358,6 @@ impl HarnessRunner {
             engine.argument()
         );
         let stopping = self.stopping.get().cloned();
-        // The lamp's own news ask cancelled by a person's ends as at a stop.
         let stopped = || {
             run.cancelled()
                 || stopping
@@ -4003,7 +3999,6 @@ impl Runner for HarnessRunner {
         // serves its RPCs, not only its port, at most SERVING_WITHIN (#7170).
         let mut gateway = (harness.gateway)();
         let stopping = self.stopping.get().cloned();
-        // The lamp's own news ask cancelled by a person's ends as at a stop.
         let stopped = || {
             run.cancelled()
                 || stopping
@@ -7050,8 +7045,7 @@ mod tests {
         );
     }
 
-    /// A run cancelled (the lamp's own news ask, by a person's ask; the make
-    /// cancel of #7789) is killed at once, long before its deadline.
+    /// A cancelled run is killed at once, long before its deadline.
     #[test]
     fn a_cancelled_run_is_killed_at_once() {
         let dir = tempfile::tempdir().unwrap();
