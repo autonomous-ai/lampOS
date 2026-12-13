@@ -685,7 +685,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }));
     }
     {
-        threads.extend(stand_in_voice(real_voice.is_some(), &say, &bus));
+        // The lamp-expression lamp-sim runs itself (kit.rs), which this voice feeds; the container's own is fed by its real voice.
+        let own_expression = kit_port.is_some()
+            && !lamp_sim::real_voice::services_outside(args)
+            && bin.join("lamp-expression").is_file();
+        threads.extend(stand_in_voice(
+            real_voice.is_some(),
+            own_expression,
+            &say,
+            &bus,
+        ));
         let act = act.clone();
         let actions_bus = bus.clone();
         threads.push(spawn_named("volume socket", move || {
@@ -1440,6 +1449,7 @@ fn why_in(text: &str) -> String {
 /// reading beside a real one.
 fn stand_in_voice(
     real_voice: bool,
+    for_expression: bool,
     say: &Path,
     bus: &lamp_bus::Bus,
 ) -> Option<thread::JoinHandle<()>> {
@@ -1448,7 +1458,7 @@ fn stand_in_voice(
     }
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
-        if let Err(error) = voice::serve_say(&say, &bus) {
+        if let Err(error) = voice::serve_say(&say, &bus, for_expression) {
             eprintln!("lamp-sim: the say socket ended: {error}");
         }
     }))
@@ -1626,9 +1636,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
         let say = dir.join("say.sock");
-        assert!(stand_in_voice(true, &say, &bus).is_none());
+        assert!(stand_in_voice(true, false, &say, &bus).is_none());
         assert!(!say.exists() && bus.declaration("voice/privacy").unwrap().is_none());
-        assert!(stand_in_voice(false, &say, &bus).is_some());
+        assert!(stand_in_voice(false, false, &say, &bus).is_some());
         let started = std::time::Instant::now();
         while !say.exists() {
             assert!(started.elapsed() < Duration::from_secs(5), "no say socket");

@@ -85,7 +85,7 @@ fn main() -> std::io::Result<()> {
     );
     let say = root.join("say.sock");
     let voice_bus = bus.clone();
-    std::thread::spawn(move || voice::serve_say(&say, &voice_bus));
+    std::thread::spawn(move || voice::serve_say(&say, &voice_bus, false));
     let feed = mic_feed::start(&bus)?;
     // Subscribed before the programs start, so nothing is missed.
     let mut classes = bus.subscribe_typed(SoundClasses::TOPIC, "check", SoundClasses::TYPE)?;
