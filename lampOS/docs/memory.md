@@ -803,41 +803,12 @@ or another voice, keeps it the room's. Risk, accepted by the lamp-memory
 owner: **a silent guest sitting by hears the person's thread on a carried
 line** (its exchanges and running summary, never their saved memory).
 
-**Their own covered face** (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, off by
-default, C63(b)): on lamp-06c1 on 18 Nov (request 111) the owner put a hand
-over their face mid-conversation. Their print fell under the eyes' hold's bar,
-so the eyes let the name go while the box kept its id, and the one face at the
-desk read as "another face in view": "What do you remember about my food?" was
-the room's. With this switch, a line no face was seen speaking is still carried
-in their conversation going on when **the only face in view is the same
-unbroken eyes track as the face last named as them, alone in view**
-(`SpeakingFaces::own_track_alone`): the pair the voice last read from the
-eyes' known file names them and was read within 45 s; from that naming through
-the line's end every look is of the same boot and counts no face but that
-track (an empty look is no other face), the track is seen at least every
-1.5 s (the eyes' own life of a passing id) and in a look of the line, and a
-lost id the eyes say a new one follows is that new one. It acts on both carry
-paths (a line of theirs, and a line admitted as the room's). A second face,
-another face alone, a gap over 1.5 s, or the eyes starting again keeps the
-line the room's; everything else of the carry stands. It is for the carry
-only: it names no face, moves no known file and runs no forget or yes.
-
 **A track never brings back a name the eyes removed** (#9112, carried over
 from #9134). A box keeping its id is no proof it is still the same person:
-the next sitter can take the chair without the eyes seeing a gap. So the
-same track is a candidate only while the sight lookup still pairs the person
-with a face (`second_provider::own_track_face` returns nothing without that
-pair), with `LAMP_FACE_STICKY` on or off. Before this, with the switch on and
-STICKY off, once the eyes let A's name go with `f1` still in view, the track
-gave A back: the next line went on in A's conversation, and with
-`LAMP_SESSION_PERSON` or `LAMP_CONVERSATION_CARRIED_MEMORY` A's `recall` and
-`remember` ran for whoever sat there. Now that line is the room's, whatever
-those two switches say. The cost: the covered-face line of 18 Nov above is
-the room's again, as with the switch off. A fresh match names A or B on the
-same id as before (`person_scope_seen.rs`:
-`a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory`,
-`a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person`,
-`a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory`).
+the next sitter can take the chair without the eyes seeing a gap. Once the
+eyes drop the name, the track alone cannot reopen that person's thread or
+grant access to their memory. A fresh match can name a person on the same
+track.
 
 **The room's lines of the same conversation** (`LAMP_CONVERSATION_ROOM_LINES_TOLD=on`,
 #4339): a line still split off to the room's thread was unknown to the
@@ -6453,13 +6424,6 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   `remember::follow_face`). A line that showed someone else keeps every line
   where it was. Only a match anchors it: while the eyes' held mark is fresh,
   `follows_face::known_now` reads nobody, so nothing moves on a held name.
-- **The own-track carry is inert.** `LAMP_CONVERSATION_CARRIES_OWN_TRACK`
-  (#7869) carries a line on the owner's box once the eyes let the name go.
-  With STICKY the eyes keep the name on that box and let go only on a new
-  id or nobody near for 30 s, so its carry is off (`Engine::holding_sticky`); its switch is to be
-  removed once STICKY is the default. With STICKY off it also needs the
-  eyes still to pair the person with a face: a track alone never brings back
-  a removed name (#9112, "A track never brings back a name the eyes removed").
 
 **T9, a carried line is journalled,** only with `LAMP_CARRIED_JOURNAL=on`
 (off unless set, on in the product unit by the owner's call on #7933, 20 Nov

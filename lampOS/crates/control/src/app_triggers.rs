@@ -11,8 +11,7 @@
 //! (every 5 s; [`helps_of`]), so the voice's read-only `app_help` can say
 //! how an app is used before it runs. Nothing is offered to an app for it.
 //! Every installed app's name, title and one-line summary are told on
-//! `apps/installed` beside it ([`installed_of`]), so the voice can listen
-//! for the titles and say what each app does (`LAMP_APP_KNOWN`).
+//! `apps/installed` beside it ([`installed_of`]).
 use crate::server::Shared;
 use lamp_msgs::app_installed::{InstalledApp, InstalledApps};
 use lamp_msgs::{AppHelps, AppTook, AppTrigger, AppTriggers, AppsHelp, AppsTriggers};

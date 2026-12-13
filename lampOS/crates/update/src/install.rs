@@ -659,7 +659,7 @@ macro_rules! skill_file {
         )
     };
 }
-/// A core pilot's brief (`LAMP_CORE_VIA_AGENT`), written beside its
+/// A core pilot's brief, written beside its
 /// `agent.toml` from lamp-skills' own copy in its source
 /// (`crates/skills/src/core_agent/briefs`, pinned to
 /// `lamp_skills::core_agent::script` there): no skill folder of the

@@ -3517,20 +3517,6 @@ pub fn serve(
         spoken_declare
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
-    // The installed apps by name and what each does (`LAMP_APP_KNOWN`, the
-    // owner's ask of 30 Nov): read on a thread of its own, for speech to
-    // text's key terms and the app tools' section.
-    if crate::app_known::on()
-        && !files
-            .bus_root
-            .as_deref()
-            .is_some_and(crate::app_known::start)
-    {
-        eprintln!(
-            "lamp-voice second: there is no bus to read the installed apps on, so none is known by name ({})",
-            crate::app_known::ENVIRONMENT
-        );
-    }
     // An installed app's tools (`LAMP_APP_TOOLS`, #8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
@@ -4812,22 +4798,6 @@ pub fn serve(
             );
             engine = engine.carrying_skill_yes_from_question(true);
         }
-        // The face last named as them, the same unbroken track alone in
-        // view though the eyes no longer name it, carries (C63(b)).
-        if std::env::var(crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a line no face was seen speaking carries on the face last named as them while the same unbroken track is alone in view, the eyes no longer naming it (LAMP_CONVERSATION_CARRIES_OWN_TRACK)"
-            );
-            engine = engine.carrying_own_track(true);
-            if crate::known_faces::sticky_on() {
-                eprintln!(
-                    "lamp-voice second: LAMP_CONVERSATION_CARRIES_OWN_TRACK is inert while LAMP_FACE_STICKY holds the name"
-                );
-            }
-        }
-        engine = engine.holding_sticky(crate::known_faces::sticky_on());
     }
     // Where the eyes read speaking (`LAMP_EYES_SPEAKING=on`, #2377): a held
     // forget's yes counts only from the held person's face seen saying it.
@@ -5420,24 +5390,6 @@ pub fn serve(
             )
         }));
     }
-    // The last hour of what the lamp did, and why (#7757, LAMP_DID_KEEP, off):
-    // kept in memory for the look-up; nothing is read or kept off.
-    if crate::did_history::on() {
-        let kept = files
-            .bus_root
-            .as_deref()
-            .and_then(|root| lamp_bus::Bus::new(root).ok())
-            .and_then(|bus| crate::did_history::watch(&bus));
-        eprintln!(
-            "lamp-voice second: {} ({})",
-            if kept.is_some() {
-                "the last hour of what the lamp did is kept in memory, up to 200 actions"
-            } else {
-                "there is no bus to read what the lamp did from, so none is kept"
-            },
-            crate::did_history::ENVIRONMENT
-        );
-    }
     // The installed apps' help, read-only (#7415, LAMP_APP_HELP, off).
     if crate::app_help::on() {
         if app_help.is_some() {
@@ -5865,20 +5817,6 @@ pub fn serve(
         );
     }
     engine = engine.logging_cut_in_prompts(prompt_log);
-    // An answer to the lamp's own question is never left in silence by an
-    // empty reply: the lamp asks to hear it again, once
-    // (`LAMP_ANSWER_ASK_AGAIN=on`, Queue #4710 item 3). It reads the
-    // lamp's question from the thread, as a checked sound does.
-    let answer_again = std::env::var(crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
-    if answer_again {
-        eprintln!(
-            "lamp-voice second: a line answering the lamp's own question, answered with no words and no call, is said a short ask to hear it again, never twice in a row (LAMP_ANSWER_ASK_AGAIN)"
-        );
-    }
-    engine = engine.asking_again_for_answers(answer_again);
     // An ask cut short by a line let out whose answer only declines is
     // answered in its place, never let go silently
     // (`LAMP_CUT_ASK_ANSWERED=on`, #5961).
@@ -6515,22 +6453,7 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.judged_busy(request))
             }));
         }
-        // A decline of an answer to the lamp's own question from the
-        // person it asked is asked again (`LAMP_ANSWER_ASK_AGAIN`).
-        if answer_again {
-            let heeding = heeding.clone();
-            engine = engine.answering_the_asked_person(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.said_by_the_asked(request))
-            }));
-        }
-        engine = heeding_switches(
-            engine,
-            &heeding,
-            std::env::var(crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT)
-                .is_ok_and(|value| value == "on"),
-        );
+        engine = heeding_switches(engine, &heeding);
         if crate::remark_about_it::on() {
             eprintln!(
                 "lamp-voice second: in a busy room, a remark about the lamp is held, and an answer let out for its name in the room's sound alone opens no conversation (LAMP_REMARK_ABOUT_IT)"
@@ -7100,10 +7023,8 @@ pub fn serve(
             ),
         }
     }
-    // Whether the lamp just asked: for a checked sound, and for an empty
-    // answer to its question (`LAMP_ANSWER_ASK_AGAIN`). A sound is only
-    // checked with sounds checked, so the hook alone changes no sound.
-    if checked || answer_again {
+    // Whether the lamp just asked, for a checked sound.
+    if checked {
         let file = thread.clone();
         engine = engine.answering_the_lamp(Arc::new(move |request| {
             crate::thread::current(file.as_deref(), |thread| {
@@ -7114,8 +7035,7 @@ pub fn serve(
     }
     // Short replies carry (#8772): in a conversation going on, a
     // checked sound with a word in it is judged as a line, the lamp's last
-    // words a question or not. Its own hook: an empty answer is asked again
-    // only after the lamp's own question, as before.
+    // words a question or not.
     if checked {
         let file = thread.clone();
         engine = engine.carrying_short_sounds_in_conversation(Arc::new(move |_request| {
@@ -9435,12 +9355,6 @@ pub(crate) struct Heeding {
     /// The request judged last, if it began with the lamp's name said to a
     /// face turned to the lamp ([`named_to_a_face`]).
     named_faced: Option<u64>,
-    /// The request judged last, if the person the lamp asked said it
-    /// ([`asked_person_said`], `LAMP_ANSWER_ASK_AGAIN`).
-    asked_one: Option<u64>,
-    /// `LAMP_ANSWER_ASK_AGAIN=on`: only then is [`Self::asked_one`] judged,
-    /// so with it off nothing more runs per line.
-    answer_again: bool,
     /// How the eyes' looks are read for who spoke a line
     /// (`LAMP_SPEAKING_READ_LOOKS`; `LAMP_VOICE_SHORT_LINE_SPEAKER` off, as
     /// this worker is never passed it), as [`heeding_by_switches`] set them:
@@ -9480,8 +9394,6 @@ pub(crate) struct Heeding {
     /// The requests in `chain` put there only for having no tie to the
     /// lamp, for the journal ([`Self::chain_by`]).
     chain_untied: Vec<u64>,
-    /// `LAMP_BUSY_CALLED_STRICT=on` ([`crate::attention::Attention::narrow_the_call`]).
-    busy_called_strict: bool,
     /// `LAMP_REMARK_ABOUT_IT=on` ([`crate::remark_about_it`]).
     remark_about_it: bool,
     /// The last line held as a remark about the lamp ([`Self::remarked`]).
@@ -10111,9 +10023,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::SAME_SPEAKER_CARRIES_ENVIRONMENT) {
         heeding.carrying_the_same_speaker();
     }
-    if on(second::ANSWER_ASK_AGAIN_ENVIRONMENT) {
-        heeding.answer_again = true;
-    }
     // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
     // (process.rs), so the second route reads short lines with it off.
     heeding.looks_read = crate::speaking_faces::Reading {
@@ -10124,9 +10033,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
         heeding.attention.leave_mom_out_of_the_name(true);
     }
     heeding.always_answering_named();
-    if on(second::BUSY_CALLED_STRICT_ENVIRONMENT) {
-        heeding.narrowing_busy_calls();
-    }
     if on(crate::remark_about_it::ENVIRONMENT) {
         heeding.holding_remarks_about_it();
     }
@@ -10248,18 +10154,8 @@ pub(super) fn heeding_by_flags(heeding: &mut Heeding, flags: HeedingFlags) {
     }
 }
 
-/// The rule's two switches on `engine` and `heeding`, each on its own.
-/// `named_always` (#2191): a line that begins with
-/// the lamp's name, said to a face turned to the lamp, is answered in a busy
-/// room, the model asked once more on its `not_for_me`. `busy_called_strict`
-/// (`LAMP_BUSY_CALLED_STRICT=on`, #1712): in a busy room, a stand-in or the
-/// name not set off as a call is no call without the name heard or a face
-/// turned to the lamp.
-fn heeding_switches(
-    mut engine: Engine,
-    heeding: &Arc<Mutex<Heeding>>,
-    busy_called_strict: bool,
-) -> Engine {
+/// Answer a line named to a face even in a busy room (#2191).
+fn heeding_switches(mut engine: Engine, heeding: &Arc<Mutex<Heeding>>) -> Engine {
     // A line that begins with the lamp's name, said to a face turned to the
     // lamp, is answered in a busy room (#2191).
     {
@@ -10269,11 +10165,6 @@ fn heeding_switches(
                 .lock()
                 .is_ok_and(|heeding| heeding.named_to_a_face(request))
         }));
-    }
-    if busy_called_strict {
-        eprintln!(
-            "lamp-voice second: in a busy room, a stand-in for the lamp's name or the name not set off as a call counts only with the name heard or a face turned to the lamp (LAMP_BUSY_CALLED_STRICT)"
-        );
     }
     engine
 }
@@ -10314,22 +10205,6 @@ pub(crate) fn named_to_a_face(
             && *at <= began_us.saturating_add(NAME_STARTS_WITHIN_US)
     });
     turned == Some(true) && (heard_named || crate::attention::begins_with_the_name(heard))
-}
-
-/// Whether a line was said by the person the lamp asked, from its voice's
-/// `likeness` to the conversation's (`Voices::likeness_so_far`) and whether
-/// a face was `turned` to the lamp over it (`LAMP_ANSWER_ASK_AGAIN`, the
-/// first builder on Queue #4710): the same voice
-/// ([`crate::same_voice::SAME_FROM`] or more), or a face turned to the lamp,
-/// and never a voice printed as another's
-/// ([`crate::same_voice::DIFFERENT_BELOW`]) nor a face known turned away:
-/// a person who turns from the lamp to say a line is talking to someone
-/// else, even in the asked voice (Thirteen's P2 on #5078). Neither known:
-/// no.
-pub(crate) fn asked_person_said(likeness: Option<f32>, turned: Option<bool>) -> bool {
-    let another = likeness.is_some_and(|likeness| likeness < crate::same_voice::DIFFERENT_BELOW);
-    let same = likeness.is_some_and(|likeness| likeness >= crate::same_voice::SAME_FROM);
-    turned != Some(false) && !another && (same || turned == Some(true))
 }
 
 /// What let a line out, as the journal says it: the sign itself where the
@@ -11295,8 +11170,6 @@ impl Heeding {
             voice_ends_going_on: false,
             named_always: false,
             named_faced: None,
-            asked_one: None,
-            answer_again: false,
             looks_read: crate::speaking_faces::Reading::default(),
             chain: Vec::new(),
             said_until_free_us: None,
@@ -11308,7 +11181,6 @@ impl Heeding {
             caller_speaking: false,
             untied_line: None,
             chain_untied: Vec::new(),
-            busy_called_strict: false,
             remark_about_it: false,
             remarked: None,
             after_remark: false,
@@ -11852,13 +11724,6 @@ impl Heeding {
         } else {
             None
         }
-    }
-
-    /// In a busy room with nobody turned to the lamp, the text shows a call
-    /// only as the name set off as one, or with the name heard
-    /// (`LAMP_BUSY_CALLED_STRICT=on`).
-    pub(crate) fn narrowing_busy_calls(&mut self) {
-        self.busy_called_strict = true;
     }
 
     /// In a busy room, a remark about the lamp is held, and an answer let
@@ -12826,12 +12691,6 @@ impl Heeding {
     /// a face turned to the lamp, with the switch.
     pub(crate) fn named_to_a_face(&self, request: u64) -> bool {
         self.named_faced == Some(request)
-    }
-
-    /// Whether `request` was judged said by the person the lamp asked
-    /// ([`asked_person_said`]).
-    pub(crate) fn said_by_the_asked(&self, request: u64) -> bool {
-        self.asked_one == Some(request)
     }
 
     /// A line in another voice than the conversation's is no part of it
@@ -14830,17 +14689,6 @@ impl Heeding {
         let named_faced =
             self.named_always && named_to_a_face(&signs.names, began_us, heard, signs.turned);
         self.named_faced = named_faced.then_some(request);
-        // Said by the person the lamp asked (`LAMP_ANSWER_ASK_AGAIN`): the
-        // conversation's voice, or a face turned to the lamp with no other
-        // voice heard. Read without using up the line's one judgement.
-        self.asked_one = None;
-        if self.answer_again {
-            let likeness = self
-                .voices
-                .as_mut()
-                .and_then(|voices| voices.likeness_so_far(request));
-            self.asked_one = asked_person_said(likeness, signs.turned).then_some(request);
-        }
         attention.ended(request, ended_us);
         for &at in tapped.iter().filter(|&&at| at > began_us) {
             attention.head_tapped(at);
@@ -14919,9 +14767,6 @@ impl Heeding {
         let busy = signs.room == crate::room_told::Room::Busy;
         attention.set_room_busy(busy);
         attention.set_near(signs.near);
-        // `LAMP_BUSY_CALLED_STRICT=on`: in a busy room with nobody turned to
-        // the lamp, a stand-in or "Lamp is broken, …" is no call in itself.
-        attention.narrow_the_call(self.busy_called_strict && busy && signs.turned != Some(true));
         // `LAMP_NAME_REPEAT_NOT_A_CALL=on`: the name opening words that
         // repeat the line before's end is no call by its text (#3923).
         if let Some((count, gap_us)) = attention.call_taken_as_a_repeat() {
@@ -15236,8 +15081,6 @@ impl Heeding {
             signs.room
         };
         let busy = room == crate::room_told::Room::Busy;
-        self.attention
-            .narrow_the_call(self.busy_called_strict && busy && signs.turned != Some(true));
         // `LAMP_JOIN_CUT_WORDS`: who spoke it and how the room was, for a
         // join on no sign of a second person.
         self.keep_spoken(
@@ -19606,7 +19449,7 @@ mod tests {
     /// A line begun in a turn a computer opened (`crate::control_turn`) is
     /// answered on this route as a tap's would be, in a busy room too, with
     /// the product's rule: `--spoken-to`, strict, the name or a follow-up
-    /// needed, busy calls narrowed and remarks held; the line after it, and
+    /// needed and remarks held. The line after it, and
     /// the same line without the turn, are held.
     #[test]
     fn a_line_begun_in_a_computers_turn_is_answered_in_a_busy_room() {
@@ -19626,7 +19469,6 @@ mod tests {
             let mut heeding = Heeding::new(true, true, None, None);
             heeding.attention.speak_when_spoken_to(true);
             heeding.needing_name_or_follow_up();
-            heeding.narrowing_busy_calls();
             heeding.holding_remarks_about_it();
             heeding
         };
@@ -19658,7 +19500,7 @@ mod tests {
     /// turn's answer, and a room line nobody said to the lamp 36 s later was
     /// answered as the conversation going on, from the turn's exchange in
     /// the thread. With the product's rule (`--spoken-to`, strict, the name
-    /// or a follow-up needed, busy calls narrowed, remarks held), a line with
+    /// or a follow-up needed, remarks held), a line with
     /// no name after the lamp's words and the person's call goes on as the
     /// conversation; once the conversation is closed
     /// (`Thread::close_conversation`) the same line is held, in a quiet room
@@ -19693,7 +19535,6 @@ mod tests {
             heeding.as_the_only_voice(false, true, false);
             heeding.attention.speak_when_spoken_to(true);
             heeding.needing_name_or_follow_up();
-            heeding.narrowing_busy_calls();
             heeding.holding_remarks_about_it();
             heeding.called_at = Some(answered);
             let now_us = monotonic_us();
@@ -24973,32 +24814,6 @@ mod tests {
                 .is_some()
         );
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-    }
-
-    /// `LAMP_ANSWER_ASK_AGAIN` (the first builder on Queue #4710): a line is
-    /// the asked person's by the same voice or a face turned to the lamp,
-    /// never in a voice printed as another's.
-    #[test]
-    fn the_asked_person_is_the_same_voice_or_a_face_turned_to_the_lamp() {
-        use crate::same_voice::{DIFFERENT_BELOW, SAME_FROM};
-        assert!(super::asked_person_said(Some(SAME_FROM), None));
-        // The services' looser bar is not the conversation's: 0.60 alone
-        // is not the asked voice.
-        assert!(!super::asked_person_said(Some(0.60), None));
-        assert!(super::asked_person_said(None, Some(true)));
-        assert!(super::asked_person_said(Some(0.5), Some(true)));
-        // Another voice, even with a face turned to the lamp; or nothing
-        // known.
-        assert!(!super::asked_person_said(
-            Some(DIFFERENT_BELOW - 0.01),
-            Some(true)
-        ));
-        assert!(!super::asked_person_said(Some(0.5), Some(false)));
-        assert!(!super::asked_person_said(None, None));
-        // The asked voice with a face turned away: talking to someone else
-        // (Thirteen's P2 on #5078).
-        assert!(!super::asked_person_said(Some(SAME_FROM), Some(false)));
-        assert!(!super::asked_person_said(Some(1.0), Some(false)));
     }
 
     /// What the engine is told for a checked sound (17 October): the lamp's
@@ -32600,130 +32415,6 @@ mod tests {
         };
         let held = heeding.judge(9, (1_000_000_000, 1_003_000_000), heard, signs);
         (held, heeding.named_to_a_face(9))
-    }
-
-    /// The office lines the busy room let out as "the text shows it was
-    /// called" (#1712, the first builder on #1722 at 16:11).
-    const OFFICE_LINES: [&str; 5] = [
-        "Man, that meeting ran long.",
-        "Plan the sprint for tomorrow.",
-        "Mom, can you pick me up?",
-        "Lamp is broken, can you fix it?",
-        "Lamb for dinner tonight?",
-    ];
-
-    /// `LAMP_BUSY_CALLED_STRICT=on`: in a busy room, with no name heard and
-    /// nobody turned to the lamp, the office lines are held; without the
-    /// switch, or in a quiet room, they are judged as before.
-    #[test]
-    fn with_busy_called_strict_office_lines_are_no_call_in_a_busy_room() {
-        use crate::room_told::Room;
-        for heard in OFFICE_LINES {
-            assert_eq!(
-                busy_called_judged(false, Room::Busy, None, vec![], heard),
-                None,
-                "{heard}: let out without the switch"
-            );
-            assert_eq!(
-                busy_called_judged(true, Room::Busy, None, vec![], heard),
-                Some(crate::attention::BUSY_UNCALLED),
-                "{heard}"
-            );
-            assert_eq!(
-                busy_called_judged(true, Room::Quiet, None, vec![], heard),
-                busy_called_judged(false, Room::Quiet, None, vec![], heard),
-                "{heard}: a quiet room"
-            );
-        }
-    }
-
-    /// With the switch, the name set off as a call still calls the lamp in
-    /// a busy room, and a stand-in does with the name heard in the sound or
-    /// a face turned to the lamp.
-    #[test]
-    fn with_busy_called_strict_a_call_set_off_or_backed_still_counts() {
-        use crate::room_told::Room;
-        for heard in ["Hey Lamp, what time is it?", "Lamp, what's the weather?"] {
-            assert_eq!(
-                busy_called_judged(true, Room::Busy, None, vec![], heard),
-                None,
-                "{heard}"
-            );
-        }
-        let heard = "Mom, can you pick me up?";
-        let named = vec![(1_000_200_000, 0.95)];
-        assert_eq!(
-            busy_called_judged(true, Room::Busy, None, named, heard),
-            None
-        );
-        // Not a question: a face alone would leave it to the busy room's bar.
-        assert_eq!(
-            busy_called_judged(
-                true,
-                Room::Busy,
-                Some(true),
-                vec![],
-                "Man, turn the light on please."
-            ),
-            None
-        );
-    }
-
-    /// The rule always answers a line named to a face (#2191), and
-    /// `LAMP_BUSY_CALLED_STRICT` only narrows the call (#2257's review).
-    #[test]
-    fn the_strict_switch_turns_on_only_its_own_part() {
-        for strict in [false, true] {
-            // The rule's part by the switches, as the worker's start sets it
-            // (`heeding_by_switches`, #9963), the engine's by `heeding_switches`.
-            let mut rule = super::Heeding::new(true, false, None, None);
-            let on = |yes: bool| yes.then(|| "on".to_owned());
-            super::heeding_by_switches(&mut rule, &|name| match name {
-                crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT => on(strict),
-                _ => None,
-            });
-            let heeding = Arc::new(Mutex::new(rule));
-            let engine = super::heeding_switches(
-                Engine::new(
-                    Arc::new(Silent),
-                    Told::default,
-                    Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-                ),
-                &heeding,
-                strict,
-            );
-            let case = format!("LAMP_BUSY_CALLED_STRICT {strict}");
-            assert!(engine.shared.named_to_a_face.is_some(), "{case}");
-            let heeding = heeding.lock().unwrap();
-            assert!(heeding.named_always, "{case}");
-            assert_eq!(heeding.busy_called_strict, strict, "{case}");
-        }
-    }
-
-    /// One line judged in `room` by the strict rule, with
-    /// `LAMP_BUSY_CALLED_STRICT` when `on`: why it is held, if it is.
-    fn busy_called_judged(
-        on: bool,
-        room: crate::room_told::Room,
-        turned: Option<bool>,
-        names: Vec<(u64, f32)>,
-        heard: &str,
-    ) -> Option<&'static str> {
-        let mut heeding = super::Heeding::new(true, false, None, None);
-        if on {
-            heeding.narrowing_busy_calls();
-        }
-        let signs = super::Signs {
-            room,
-            going_on: false,
-            lamp_asked: false,
-            turned,
-            names,
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        heeding.judge(9, (1_000_000_000, 1_003_000_000), heard, signs)
     }
 
     /// `LAMP_TURNED_SPEAKING` (lamp-4ace, 21 Oct 14:00): in a busy room, a

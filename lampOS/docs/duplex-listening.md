@@ -458,23 +458,6 @@ to nothing ramps the reply back up over five chunks, 50 ms
 (`ONSET_FADE_RISE_CHUNKS`). The fade is applied before the speaker worker
 writes, so the canceller's reference is what was played.
 
-**With `LAMP_CUT_IN_KEEPS_LISTENING=on` (#2602, off unless set), a person
-who keeps trying is still heard within those 20 s.** On the Mac's replay
-of the coordinator's real path (22 Oct), a third line 3 to 19 s after two
-asides made no yield and no candidate, and the story played on over it;
-21 and 30 s after, it was heard. With the switch, a reply that has fallen
-back still yields to a voice over it that keeps going: 30 blocks in a row
-heard as a person over the lamp (`KEEPS_TRYING_BLOCKS`, 300 ms), then the
-yield's own onset, about 0.4 s in all. That person is scored to the
-detector as before the fallback, so the line commits and stops the story
-as any cut-in does. Only `Over` blocks count, and only after the lamp's
-own sound has been found again (`MATCHED_BLOCKS`), so the lamp's echo is
-never one; a word or a cough is shorter. A voice that keeps going and is
-never a line (a television) may cost at most two more fruitless yields
-(`KEEPS_TRYING_YIELDS`) before 20 s gives one back; then the reply falls
-back as without the switch. `duplex_policy` gives both numbers
-(`keeps_listening`).
-
 **With `LAMP_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has
 silenced the lamp, its talk in the clear is compared, before cancellation,
@@ -1495,10 +1478,6 @@ functions:
 | `a_yield_that_is_never_settled_is_given_up_at_its_deadline` | Resume at 60 blocks; the candidate ends as policy, not deadline or capacity |
 | `the_standard_hold_cannot_keep_a_candidate_through_a_yield` | Why the hold is longer |
 | `a_reply_that_twice_yields_to_nothing_masks_like_the_baseline_...` | The third time, no yield and no candidate |
-| `with_keeps_listening_a_third_line_soon_after_two_asides_stops_the_story` | `LAMP_CUT_IN_KEEPS_LISTENING=on`: a third line 5, 10 or 30 s after two asides yields, commits and ends the story as `user_interrupted` |
-| `without_keeps_listening_a_third_line_within_twenty_seconds_is_not_heard` | The switch off: 5 and 19 s after, no yield and no candidate; 21 s after, heard (the forgiven yield) |
-| `with_keeps_listening_the_lamps_own_voice_is_never_a_cut_in` | With the switch: 3,000 blocks of the lamp's own voice, a 25-block word, and 1,000 blocks of voice unexplained before the lamp's sound is found again after a third aside, none a yield |
-| `with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more` | With the switch: four tries that resume cost two more yields, then none |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |

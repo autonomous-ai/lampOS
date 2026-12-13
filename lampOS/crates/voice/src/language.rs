@@ -607,10 +607,8 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Undskyld, jeg nåede ikke at gøre det færdigt. Vil du spørge mig igen?",
         ],
     ),
-    // What it says when an answer to its own question gets no words
-    // (`LAMP_ANSWER_ASK_AGAIN`, off in the product; Queue #4710, item 3).
     (
-        crate::second_provider::ANSWER_AGAIN_LINE,
+        "Sorry, could you say that again?",
         [
             "Xin lỗi, bạn nói lại được không?",
             "ごめんね、もう一度言ってくれる？",

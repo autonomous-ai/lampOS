@@ -812,15 +812,9 @@ units stopped:
    it read level or pulses). The
    product's default reads all four lines, active-high, with no `head_rest`,
    until this step writes the unit's own (controls.md, "Each lamp's own head
-   pads"). On an MPR121 strip it is
-   `lamp-controls calibrate-touch` (controls.md, "Run without a lamp, then
-   qualify on one": First's on-lamp sequence), its output installed there,
-   but **that half is skipped while the base strip is off**: V2 doesn't use
-   the strip, at the project lead's decision (19 Oct), and `lamp-controls`
-   reads it only with `LAMP_CONTROLS_STRIP=on` ([controls.md](controls.md),
-   "The base strip is off"); `deploy/factory/steps.sh` then skips it, reading
-   the switch from `lamp-controls`' own environment, and finds the head pads
-   as on any lamp. `install` keeps a pins file changed on the lamp.
+   pads"). V2 skips calibration of the MPR121 base strip and finds the
+   head pads as on any lamp ([controls.md](controls.md), "The base strip
+   is off"). `install` keeps a pins file changed on the lamp.
 3. **The public keys** (still named "the update key" in the step's output).
    The update key, `/etc/lampOS/update/key.pub`, is the
    public half of the owner's signing key ([updates.md](updates.md)).

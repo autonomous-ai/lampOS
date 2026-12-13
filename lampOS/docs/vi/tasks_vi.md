@@ -6370,7 +6370,7 @@ Nhật ký ghi, chỉ bằng số và lý do, không bao giờ lời của tin h
 lần đọc agent của một việc (`tasks: read of task N found it STATE in X ms`,
 hoặc `failed (KIND) after X ms`); tin bị giữ và vì sao, một lần cho mỗi lý
 do (`lamp-voice: task news held: task N, REASON, X ms since it landed`, lý
-do là cổng đầu tiên đóng: `reminder_waiting`, `agent_wording`,
+do là cổng đầu tiên đóng: `reminder_waiting`,
 `speech_not_paused`, `nobody_there`, `room_busy`, `lamp_replying`,
 `turn_open`, `not_ready`); tin được kể (`task news told: task N, X ms after
 it landed`); và một câu ngắn được kể.

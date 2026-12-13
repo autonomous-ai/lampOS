@@ -116,8 +116,7 @@ pub struct AskLine {
     #[serde(default)]
     pub grants: Vec<String>,
     pub within_ms: u64,
-    /// The lamp's own ask for task news's line (`lamp_voice::news_agent`,
-    /// `LAMP_CORE_VIA_AGENT`'s `news`), no grant: a person's ask that comes
+    /// The lamp's own ask for task news's line, no grant: a person's ask that comes
     /// while it runs cancels it ([`answer`]). Never a person's.
     #[serde(default)]
     pub news: bool,

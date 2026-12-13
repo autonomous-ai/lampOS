@@ -1046,19 +1046,6 @@ pub(crate) const NO_WORDS_AGAIN_NOTE: &str = "(For you to know: they called you 
 /// silence after its name.
 pub(crate) const NO_WORDS_LINE: &str = "Sorry, I lost my words there. Could you ask me again?";
 
-/// Where the worker reads whether a spoken line that answers the lamp's own
-/// question ([`Engine::answering_the_lamp`]), answered with no words and no
-/// call, is said [`ANSWER_AGAIN_LINE`] rather than left in silence
-/// ([`Engine::asking_again_for_answers`]): `on`, and nothing else. On
-/// lamp-29e7 on 30 Oct 18:34 "Thin Place." after the lamp asked a colour got
-/// an empty answer, and the lamp said nothing for 150 s (Queue #4710,
-/// item 3).
-pub const ANSWER_ASK_AGAIN_ENVIRONMENT: &str = "LAMP_ANSWER_ASK_AGAIN";
-
-/// What the lamp says when its own question's answer gets no words and no
-/// call ([`ANSWER_ASK_AGAIN_ENVIRONMENT`]): once, never twice in a row.
-pub(crate) const ANSWER_AGAIN_LINE: &str = "Sorry, could you say that again?";
-
 /// How long a parked look's ask is kept on the second route
 /// (`LAMP_LOOK_OUTLASTS_WORDLESS`): the coordinator's wait for the lines
 /// that parked it ([`crate::sight::PARKED_LOOK_WAITS`]), then the look's
@@ -1313,12 +1300,6 @@ pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
 /// `Heeding::declining_silently`, #3945): `on`, and nothing else.
 pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
 
-/// Where the worker reads whether, in a busy room with nobody turned to the
-/// lamp, the text shows a call only as the name set off as one or with the
-/// name heard (#1712): `on`, and nothing else
-/// (`crate::attention::Attention::narrow_the_call`).
-pub const BUSY_CALLED_STRICT_ENVIRONMENT: &str = "LAMP_BUSY_CALLED_STRICT";
-
 /// Where the worker reads whether a face turned to the lamp is a sign only
 /// when it is not seen silent: `on`, and nothing else. The eyes' speaking
 /// faces are read for it (`LAMP_EYES_SPEAKING` on lamp-eyes): when the only
@@ -1378,16 +1359,6 @@ pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 /// ([`Engine::carrying_skill_yes_from_question`], #7148). `on`, and nothing
 /// else; off, as before.
 pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
-
-/// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a line no face was seen
-/// speaking is carried in the known person's conversation going on when the
-/// only face in view is the same unbroken eyes track as the face last named
-/// as them, alone in view, though the eyes no longer name it (a hand over
-/// their face mid-conversation; C63(b), lamp-06c1, 18 Nov;
-/// [`Engine::carrying_own_track`]). Since #9112 only while the sight lookup
-/// still pairs them with a face: a track never restores a removed name.
-/// `on`, and nothing else; off, as before.
-pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
 /// A one-face line read as its person's (#5522) (the voice's own copy
 /// of the eyes' speaking, `LAMP_EYES_SPEAKING`, not needed: off in the
@@ -2454,8 +2425,6 @@ struct Shared {
     run_on_after: Option<Duration>,
     /// [`Engine::asking_again_for_no_words`] (#3704).
     no_words_again: bool,
-    /// [`Engine::asking_again_for_answers`] (Queue #4710, item 3).
-    answer_again: bool,
     /// [`Engine::answering_cut_words_a_decline_leaves`] (#5961).
     cut_ask_answered: bool,
     /// The line let out whose cut words wait on its answer
@@ -2473,10 +2442,6 @@ struct Shared {
     /// or two voices by their prints ([`Joined::told_apart`]). Such a line
     /// is never held as a split one (#7976).
     cut_told_apart: Mutex<Option<(u64, u64)>>,
-    /// Whether a request was judged said by the person the lamp asked:
-    /// their voice, or a face turned to the lamp
-    /// ([`Engine::answering_the_asked_person`]).
-    asked_person: Option<Busy>,
     /// The lamp's own written turns may begin as late as
     /// [`WRITTEN_BEGIN_WITHIN`] ([`Engine::waiting_for_written`]).
     written_wait: bool,
@@ -3138,13 +3103,6 @@ struct Shared {
     /// end of its say-back as played and read by the short-line rule
     /// (`LAMP_SKILL_YES_CARRY`, [`Engine::carrying_skill_yes_from_question`]).
     skill_yes_carry: bool,
-    /// With [`Self::carries`], the face last named as the person, the same
-    /// unbroken track alone in view, is theirs for the carry
-    /// (`LAMP_CONVERSATION_CARRIES_OWN_TRACK`, [`Engine::carrying_own_track`]).
-    carries_own_track: bool,
-    /// `LAMP_FACE_STICKY` ([`Engine::holding_sticky`]): the eyes hold the
-    /// name themselves, so the own-track carry is inert.
-    face_sticky: bool,
     /// The session person (`LAMP_SESSION_PERSON`, [`Engine::keeping_session_person`]):
     /// while their face is in view, another face in view does not narrow
     /// their line to the room. None, off.
@@ -3337,37 +3295,6 @@ fn no_other_shown(
         Some(another) => eyes.looked_between(begun, finishing) && !another(),
         None => eyes.no_other_face_in_view(face, begun, finishing),
     }
-}
-
-/// [`Engine::carrying_own_track`] (`LAMP_CONVERSATION_CARRIES_OWN_TRACK`,
-/// C63(b)): with the switch on, the face last named as `person`, when it is
-/// the same unbroken track alone in view through the line
-/// ([`crate::speaking_faces::SpeakingFaces::own_track_alone`]) and not
-/// already `own_face`, the face the sight lookup names as theirs. A track
-/// cannot supply a missing person/face pairing (#9112). None off.
-fn own_track_face(
-    shared: &Shared,
-    eyes: &crate::speaking_faces::SpeakingFaces,
-    person: &str,
-    own_face: Option<&str>,
-    begun: Instant,
-    finishing: Instant,
-) -> Option<String> {
-    // An unchanged detector id is not identity evidence. After a weak
-    // print removes the name, neither a session nor a memory carry may
-    // reconstruct it from the track, with sticky off as well as on.
-    let own_face = own_face?;
-    // Sticky keeps its existing prohibition on track candidates: rely on
-    // the eyes' own identity decision (Friday's P2 on #7933).
-    if !shared.carries_own_track || shared.face_sticky {
-        return None;
-    }
-    eyes.own_track_alone(
-        |name| crate::known_faces::memory_person(name) == person,
-        begun,
-        finishing,
-    )
-    .filter(|track| own_face != track.as_str())
 }
 
 /// A known person's line read for the carry (#4339): no face found saying
@@ -6447,12 +6374,10 @@ impl Engine {
                 one_path_wait: None,
                 run_on_after: None,
                 no_words_again: false,
-                answer_again: false,
                 cut_ask_answered: false,
                 declined_in_place: Mutex::new(None),
                 split_before: Mutex::new(None),
                 cut_told_apart: Mutex::new(None),
-                asked_person: None,
                 written_wait: false,
                 look_waits_longer: false,
                 begin: begin_limits(false),
@@ -6657,8 +6582,6 @@ impl Engine {
                 scope_seen: false,
                 carries: None,
                 skill_yes_carry: false,
-                carries_own_track: false,
-                face_sticky: false,
                 session_person: None,
                 carried_saves: false,
                 carried_memory: false,
@@ -7422,27 +7345,6 @@ impl Engine {
     pub fn carrying_skill_yes_from_question(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.skill_yes_carry = on;
-        self
-    }
-
-    /// With [`Self::carrying_conversations`], allow the same unbroken eyes
-    /// track alone in view as a carry candidate
-    /// (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, C63(b)). The sight lookup
-    /// must already name a face for that person: a track never restores a
-    /// removed name (#9112), even with sticky off. The other carry checks
-    /// still apply; no face is named and no known file is moved.
-    pub fn carrying_own_track(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.carries_own_track = on;
-        self
-    }
-
-    /// `LAMP_FACE_STICKY=on` keeps [`Self::carrying_own_track`] inert. A
-    /// missing person/face pairing also prevents a track carry with this
-    /// switch off (#9112); the detector's box alone names nobody.
-    pub fn holding_sticky(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.face_sticky = on;
         self
     }
 
@@ -8909,22 +8811,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_ANSWER_ASK_AGAIN=on` ([`ANSWER_ASK_AGAIN_ENVIRONMENT`], Queue
-    /// #4710 item 3): a spoken line that answers the lamp's own question
-    /// ([`Self::answering_the_lamp`]), whose round gives no words and calls
-    /// nothing, with nothing said or called earlier in the turn, is said
-    /// [`ANSWER_AGAIN_LINE`], with no second chat round. Never a stop or
-    /// "never mind", a line naming someone else, a reminder or written
-    /// line, or when the lamp's last words were that line already; a line
-    /// by name [`Self::asking_again_for_no_words`] answers stays its.
-    /// Before any turn only.
-    pub fn asking_again_for_answers(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.answer_again = on;
-        }
-        self
-    }
-
     /// `LAMP_CUT_ASK_ANSWERED=on` ([`CUT_ASK_ANSWERED_ENVIRONMENT`], #5961):
     /// words cut short by a line let out, not joined to it nor told first
     /// in its answer, are kept while it is answered. If its answer only
@@ -8936,20 +8822,6 @@ impl Engine {
     pub fn answering_cut_words_a_decline_leaves(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.cut_ask_answered = on;
-        }
-        self
-    }
-
-    /// With [`Self::asking_again_for_answers`], `from` says whether a line
-    /// was said by the person the lamp asked (the conversation's voice, or a
-    /// face turned to the lamp, and no other voice shown): a `not_for_me`
-    /// the model gives such an answer to the lamp's question, as a call or
-    /// as its words, is said [`ANSWER_AGAIN_LINE`] in place of the decline
-    /// (the first builder on Queue #4710). Without it, every decline is
-    /// taken. Before any turn only.
-    pub fn answering_the_asked_person(mut self, from: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.asked_person = Some(from);
         }
         self
     }
@@ -13353,17 +13225,11 @@ async fn spoken(
                     .as_ref()
                     .filter(|(name, _)| crate::known_faces::memory_person(name) == person)
                     .map(|(_, face)| face.as_str());
-                // `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b)).
-                let own_track = shared
-                    .scope_seen
-                    .then(|| own_track_face(&shared, eyes, &person, own_face, begun, finishing))
-                    .flatten();
-                let carry_face = own_track.as_deref().or(own_face);
                 // `LAMP_SESSION_PERSON`: the session person's line, their own
                 // face (or the face the eyes follow as them) in view and no
                 // face not theirs seen speaking it, is read and kept as
                 // theirs whatever other face is in view; no carry is needed.
-                let own_in_view = eyes.face_followed_between(carry_face, begun, finishing);
+                let own_in_view = eyes.face_followed_between(own_face, begun, finishing);
                 let someone_elses =
                     crate::speaking_faces::someone_elses(&speakers, &person, pair.clone());
                 let matched = scope
@@ -13382,7 +13248,7 @@ async fn spoken(
                         ),
                         someone_elses,
                         others_in_view: looked
-                            && !eyes.no_other_face_in_view(carry_face, begun, finishing),
+                            && !eyes.no_other_face_in_view(own_face, begun, finishing),
                         any_face: looked && !eyes.no_other_face_in_view(None, begun, finishing),
                     };
                     session_judged(session, request, &line, (shared.clock)())
@@ -13394,7 +13260,7 @@ async fn spoken(
                     own_in_view,
                     someone_elses,
                     matched,
-                    carry_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
+                    own_face.is_some_and(|face| eyes.read_still_by_mesh(face, begun, finishing)),
                     crate::remember::guest::only_enrolled(&person),
                 ) {
                     crate::remember::guest::mark_line(request, true);
@@ -13411,7 +13277,7 @@ async fn spoken(
                         &shared,
                         eyes,
                         &speakers,
-                        carry_face,
+                        own_face,
                         (begun, finishing),
                         &person,
                         || {
@@ -13424,17 +13290,12 @@ async fn spoken(
                     .is_some_and(|keep_only| carry_into(&shared, scope, &person, keep_only));
                 if carried {
                     carried_past_silent = shared.past_silent.is_some();
-                    carried_face = carry_face.map(str::to_owned);
+                    carried_face = own_face.map(str::to_owned);
                     eprintln!(
                         "lamp-voice second: request {request}: no face was seen speaking it, in their conversation going on, {}: {} (LAMP_CONVERSATION_CARRIES)",
                         carried_as(&shared),
                         carried_told(scope)
                     );
-                    if own_track.is_some() {
-                        eprintln!(
-                            "lamp-voice second: request {request}: carried on their face as last named, the same unbroken track alone in view, the eyes no longer naming it (LAMP_CONVERSATION_CARRIES_OWN_TRACK)"
-                        );
-                    }
                 }
                 // Their known face the one face through it, none seen
                 // speaking it, no other voice in the conversation, and not
@@ -13534,8 +13395,8 @@ async fn spoken(
                     && one_face_forgets_on_yes()
                     && speakers.is_empty()
                     && eyes.looked_between(begun, finishing)
-                    && eyes.face_followed_between(carry_face, begun, finishing)
-                    && !eyes.no_other_face_in_view(carry_face, begun, finishing);
+                    && eyes.face_followed_between(own_face, begun, finishing)
+                    && !eyes.no_other_face_in_view(own_face, begun, finishing);
                 if two_faces_unspoken {
                     eprintln!(
                         "lamp-voice second: request {request}: their face and another in view, nobody seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
@@ -13696,10 +13557,6 @@ async fn spoken(
             .as_ref()
             .filter(|(name, _)| crate::known_faces::memory_person(name) == person)
             .map(|(_, face)| face.as_str());
-        // `LAMP_CONVERSATION_CARRIES_OWN_TRACK` (C63(b)): their face as last
-        // named, the same unbroken track alone in view, as above.
-        let own_track = own_track_face(&shared, eyes, &person, face, begun, finishing);
-        let face = own_track.as_deref().or(face);
         if speakers.is_empty()
             && no_other_shown(&shared, eyes, face, begun, finishing)
             && eyes.face_seen_between(
@@ -13716,11 +13573,6 @@ async fn spoken(
                 carried_as(&shared),
                 carried_told(lease)
             );
-            if own_track.is_some() {
-                eprintln!(
-                    "lamp-voice second: request {request}: carried on their face as last named, the same unbroken track alone in view, the eyes no longer naming it (LAMP_CONVERSATION_CARRIES_OWN_TRACK)"
-                );
-            }
             if prepared.take().is_some() {
                 eprintln!(
                     "lamp-voice second: request {request}: the chat begun on its early words is dropped: it was told as the room's"
@@ -16423,46 +16275,6 @@ fn holding_while_joining(shared: &Shared, held: Carried) -> bool {
     }
     put_in_flight(shared, held);
     true
-}
-
-/// A `not_for_me` (a call or its words) the model gave an answer to the
-/// lamp's question from the person it asked (`LAMP_ANSWER_ASK_AGAIN`, the
-/// first builder on Queue #4710): [`ANSWER_AGAIN_LINE`] said in place of
-/// the decline, unless something of the answer is already on its way, or
-/// the lamp's last words were that line ([`asked_again_last`]), when the
-/// decline is taken as before.
-async fn asked_again_for_a_decline(
-    queue: &mut Queue<'_>,
-    request: u64,
-    round: usize,
-) -> Result<(), Stop> {
-    let shared = queue.shared;
-    let again = shared.fixed(ANSWER_AGAIN_LINE);
-    if queue.started || asked_again_last(shared, again) {
-        eprintln!(
-            "lamp-voice second: request {request} chat round {round}: not_for_me on an answer to the lamp's question from the person it asked; taken: {} (LAMP_ANSWER_ASK_AGAIN)",
-            if queue.started {
-                "some of the answer is already said"
-            } else {
-                "its last words already asked again"
-            }
-        );
-        return Err(Stop::Declined);
-    }
-    eprintln!(
-        "lamp-voice second: request {request} chat round {round}: not_for_me on an answer to the lamp's question from the person it asked; not taken, said \"{again}\" (LAMP_ANSWER_ASK_AGAIN)"
-    );
-    queue.push(again.to_owned()).await
-}
-
-/// Whether the lamp's latest answer sent to the voice ([`Shared::lamp_said`])
-/// was `again`, its ask to hear an answer again (`LAMP_ANSWER_ASK_AGAIN`):
-/// then it is not asked twice in a row.
-fn asked_again_last(shared: &Shared, again: &str) -> bool {
-    shared
-        .lamp_said
-        .lock()
-        .is_ok_and(|said| said.1.trim() == again.trim())
 }
 
 /// What `request`'s answer is told of `earlier`, another person's words cut
@@ -24477,26 +24289,6 @@ async fn answer(
     // mind." is rightly answered with nothing (the Reviewer-lead's P2 on
     // #3712).
     let by_name = crate::attention::begins_with_the_name(&said) && !says_stop(&said);
-    // Whether an empty answer to the line may be said `ANSWER_AGAIN_LINE`
-    // (`LAMP_ANSWER_ASK_AGAIN`): a spoken line, not a stop or "never mind",
-    // naming no one else, right after the lamp's own question. Read once,
-    // as the line begins its chat.
-    let answers_the_lamp = shared.answer_again
-        && heard
-        && !says_stop(&said)
-        && named_ask.as_ref().is_none_or(|(named, _)| named.is_empty())
-        && shared.asked.as_ref().is_some_and(|asked| asked(request));
-    // And a decline of it, when the person the lamp asked said it.
-    let decline_asked_again = answers_the_lamp
-        && shared
-            .asked_person
-            .as_ref()
-            .is_some_and(|from| from(request));
-    // Whether a decline is asked again now: nothing yet called or forgotten
-    // in the turn (each `not_for_me` site reads this one rule).
-    let ask_again_instead = |called_earlier: bool, held_forget_ran: bool| {
-        decline_asked_again && !called_earlier && !held_forget_ran
-    };
     // The line's words, for whether it asks more than an answer at once
     // covers, and whether it asked for a reminder
     // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
@@ -26774,12 +26566,6 @@ async fn answer(
                                 match crate::not_speech::opens_not_for_me(held, false) {
                                     None => continue,
                                     Some(true) => {
-                                        if ask_again_instead(called_earlier, held_forget_ran) {
-                                            return asked_again_for_a_decline(
-                                                &mut queue, request, round,
-                                            )
-                                            .await;
-                                        }
                                         eprintln!(
                                             "lamp-voice second: request {request}: its reply opens with \"not for me\" on a line let out only as the conversation going on: taken as not_for_me, nothing said (LAMP_NOT_FOR_ME_WORDS)"
                                         );
@@ -27161,9 +26947,6 @@ async fn answer(
             // whole now, and said unless it is the decline.
             if let Some(held) = opening.take_if(|held| !held.is_empty()) {
                 if crate::not_speech::opens_not_for_me(&held, true) == Some(true) {
-                    if ask_again_instead(called_earlier, held_forget_ran) {
-                        return asked_again_for_a_decline(&mut queue, request, round).await;
-                    }
                     eprintln!(
                         "lamp-voice second: request {request}: its reply is \"not for me\" on a line let out only as the conversation going on: taken as not_for_me, nothing said (LAMP_NOT_FOR_ME_WORDS)"
                     );
@@ -27388,9 +27171,6 @@ async fn answer(
                         );
                     }
                 } else if crate::not_speech::opens_not_for_me(&held, true) == Some(true) {
-                    if ask_again_instead(called_earlier, held_forget_ran) {
-                        return asked_again_for_a_decline(&mut queue, request, round).await;
-                    }
                     eprintln!(
                         "lamp-voice second: request {request}: its reply is \"not for me\" on a line that may not be for the lamp: taken as not_for_me, nothing said (LAMP_DECLINE_SILENT)"
                     );
@@ -28192,13 +27972,6 @@ async fn answer(
                 let said = !faced && said_to_it(shared, request);
                 let named = faced || said;
                 if !named || std::mem::replace(&mut named_asked_again, true) {
-                    // The person the lamp asked, answering its question:
-                    // asked to say it again, not declined (Queue #4710).
-                    if ask_again_instead(!first_calls, held_forget_ran)
-                        && calls.iter().all(|call| call.name == NOT_FOR_ME)
-                    {
-                        return asked_again_for_a_decline(&mut queue, request, round).await;
-                    }
                     return Err(Stop::Declined);
                 }
                 // Called by name while faced (#2191): the decline is not
@@ -28480,32 +28253,6 @@ async fn answer(
                     "lamp-voice second: request {request} chat round {round}: no words again for a line begun with the lamp's name; said \"{NO_WORDS_LINE}\" (LAMP_NO_WORDS_AGAIN)"
                 );
                 queue.push(shared.fixed(NO_WORDS_LINE).to_owned()).await?;
-                return Ok(());
-            }
-            // No words and no call, after nothing said or called in the
-            // turn, to a line answering the lamp's own question: the lamp
-            // asks once to hear it again rather than go quiet
-            // (`LAMP_ANSWER_ASK_AGAIN`; lamp-29e7, 30 Oct 18:34: "Thin
-            // Place." after it asked a colour, then 150 s of silence). Not
-            // twice in a row: its last words that line, it stays silent.
-            if calls.is_empty()
-                && answers_the_lamp
-                && !called_earlier
-                && !held_forget_ran
-                && !queue.started
-                && !text.chars().any(char::is_alphanumeric)
-            {
-                let again = shared.fixed(ANSWER_AGAIN_LINE);
-                if asked_again_last(shared, again) {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: no words and no call for an answer to the lamp's question; its last words already asked again, so nothing is said (LAMP_ANSWER_ASK_AGAIN)"
-                    );
-                    return Ok(());
-                }
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: no words and no call for an answer to the lamp's question; said \"{again}\" (LAMP_ANSWER_ASK_AGAIN)"
-                );
-                queue.push(again.to_owned()).await?;
                 return Ok(());
             }
             // `LAMP_LOOK_BEFORE_WORDS`: the answer said it would look and

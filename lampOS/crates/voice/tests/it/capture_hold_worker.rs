@@ -277,7 +277,7 @@ impl Rig {
         recovery: ReferenceRecovery,
         stop_words: Source,
     ) -> Self {
-        let mut rig = Self::spawn(device_name, failed, recovery, stop_words, false, false);
+        let mut rig = Self::spawn(device_name, failed, recovery, stop_words, false);
         rig.handshake();
         rig
     }
@@ -291,23 +291,7 @@ impl Rig {
             ReferenceRecovery::Bounded,
             Source::Processed,
             false,
-            false,
             (false, true),
-        );
-        rig.handshake();
-        rig
-    }
-
-    /// The same, with the loop waiting on the microphone between passes
-    /// (`LAMP_CAPTURE_WAIT=on`, #705) or ticking.
-    fn start_waiting(device_name: &'static str, wait: bool) -> Self {
-        let mut rig = Self::spawn(
-            device_name,
-            (0, lamp_audio::device::errno::BUSY),
-            ReferenceRecovery::Off,
-            Source::Processed,
-            false,
-            wait,
         );
         rig.handshake();
         rig
@@ -321,7 +305,6 @@ impl Rig {
             ReferenceRecovery::Off,
             Source::Processed,
             true,
-            false,
         );
         rig.handshake();
         rig
@@ -334,7 +317,6 @@ impl Rig {
         recovery: ReferenceRecovery,
         stop_words: Source,
         record: bool,
-        wait: bool,
     ) -> Self {
         Self::spawn_holding(
             device_name,
@@ -342,7 +324,6 @@ impl Rig {
             recovery,
             stop_words,
             record,
-            wait,
             (false, false),
         )
     }
@@ -357,7 +338,6 @@ impl Rig {
         recovery: ReferenceRecovery,
         stop_words: Source,
         record: bool,
-        wait: bool,
         (hold_configure, reopen_hold): (bool, bool),
     ) -> Self {
         // A test that failed while holding it leaves it poisoned; the next
@@ -398,7 +378,6 @@ impl Rig {
         }
         let held = hold_configure.then(|| device.hold_next_configure());
         let path = directory.path.clone();
-        // Named, for `capture_wait_cost` to find its counts in /proc.
         let worker = std::thread::Builder::new()
             .name("capture".into())
             .spawn(move || {
@@ -414,7 +393,6 @@ impl Rig {
                     recovery,
                     lamp_audio::Reference::AsGiven,
                     stop_words,
-                    wait,
                 )
                 .map_err(|error| error.to_string())
             })
@@ -655,34 +633,10 @@ impl Rig {
                 sleep(Duration::from_micros(300));
             }
             self.accept(signal.render(tick));
-            // Stamped before the push: a worker waiting on the microphone
-            // (LAMP_CAPTURE_WAIT) may read the block before the push returns.
+            // Stamped before the push: a worker may read before the push returns.
             let at = monotonic_us();
             self.device.push(&signal.microphone(tick));
             self.pushed_at.push(at);
-            self.service();
-        }
-    }
-
-    /// The microphone holds a block every 10 ms for `ticks`, and the speaker
-    /// accepts each block's render `late` after it: a lamp's speaker sends
-    /// on its own clock, not beside each block.
-    fn stream_render(&mut self, signal: &Signal, ticks: usize, late: Duration) {
-        let from = self.pushed_at.len();
-        for tick in from..from + ticks {
-            let due = self.origin + TICK * tick as u32;
-            while Instant::now() < due {
-                self.service();
-                sleep(Duration::from_micros(300));
-            }
-            let at = monotonic_us();
-            self.device.push(&signal.microphone(tick));
-            self.pushed_at.push(at);
-            while Instant::now() < due + late {
-                self.service();
-                sleep(Duration::from_micros(300));
-            }
-            self.accept(signal.render(tick));
             self.service();
         }
     }
@@ -1311,7 +1265,6 @@ fn mute_during_the_wait(device_name: &'static str, errno: i32) {
         ReferenceRecovery::Off,
         Source::Processed,
         false,
-        false,
     );
     // Long enough for the first tries to fail: it is waiting.
     let until = Instant::now() + Duration::from_millis(600);
@@ -1581,7 +1534,6 @@ fn held_in_prepare(device_name: &'static str) -> (Rig, HeldCall) {
         ReferenceRecovery::Off,
         Source::Processed,
         false,
-        false,
         (true, false),
     );
     let held = rig.held.take().unwrap();
@@ -1709,176 +1661,28 @@ fn renewals_queued_while_the_microphone_opens_are_still_taken_in_order() {
     assert_eq!(frames.len(), 20);
 }
 
-/// With `LAMP_CAPTURE_WAIT=on` the running loop waits on the microphone
-/// instead of ticking, and hands on every block in order, at once; without
-/// it the microphone is never waited on: the old loop. One run, both states.
 #[test]
-fn the_loop_waits_on_the_microphone_only_with_the_switch() {
+fn the_capture_loop_ticks_without_waiting_on_the_microphone() {
     warm_up();
-    for wait in [false, true] {
-        let name = Microphone::Mic2.device();
-        let signal = Signal::new(62);
-        let mut rig = Rig::start_waiting(name, wait);
-        // Past the prime's start (20 blocks with render, as the next test
-        // says), then the two quiet blocks and as many again (#823).
-        rig.stream(&signal, 30);
-        // Two blocks with no render beside them: only the microphone wakes
-        // the loop, so it is waited on (with render, the speaker's socket
-        // mostly wakes it first).
-        rig.speaker_quiet(&signal, 2);
-        rig.stream(&signal, 30);
-        rig.settle(0);
-        let waits = rig.device.waits();
-        rig.end_with(Control::Stop);
-        let pushed_at = rig.pushed_at.clone();
-        let frames = rig.finish();
-        let (read_after_push, waited) = check(&frames, &pushed_at, 0);
-        eprintln!(
-            "LAMP_CAPTURE_WAIT {wait}: {waits} waits on the microphone, {} frames, read \
-             {read_after_push} us after the block was there, handed on {waited} us after (medians)",
-            frames.len()
-        );
-        if wait {
-            assert!(waits > 0, "{waits}");
-        } else {
-            assert_eq!(waits, 0);
-        }
-        assert!(read_after_push < 10_000, "{read_after_push}");
-    }
-}
-
-/// With the switch, a block is read as it arrives, not when the render comes
-/// (#1498's review): here the render comes 5 ms after each block. The
-/// scripted microphone hands over whole blocks, as the lamp's
-/// `plug:device_micro2` does. Of the 200 blocks after the first 20 (render
-/// beside them, so the prime has started), all but a few are read within
-/// 1 ms of being there.
-#[test]
-fn with_the_render_5_ms_after_each_block_all_but_a_few_blocks_are_read_within_a_ms() {
-    let late = Duration::from_millis(5);
-    warm_up();
-    let ticks = 200;
-    let signal = Signal::new(20 + ticks);
-    let mut rig = Rig::start_waiting(Microphone::Mic2.device(), true);
-    rig.stream(&signal, 20);
-    rig.stream_render(&signal, ticks, late);
+    let name = Microphone::Mic2.device();
+    let signal = Signal::new(62);
+    let mut rig = Rig::start(name);
+    rig.stream(&signal, 30);
+    rig.speaker_quiet(&signal, 2);
+    rig.stream(&signal, 30);
     rig.settle(0);
+    let waits = rig.device.waits();
     rig.end_with(Control::Stop);
     let pushed_at = rig.pushed_at.clone();
     let frames = rig.finish();
-    check(&frames, &pushed_at, 0);
-    let mut reads: Vec<u64> = frames[20..]
-        .iter()
-        .zip(&pushed_at[20..])
-        .map(|(frame, pushed)| frame.read_at - pushed)
-        .collect();
-    reads.sort_unstable();
+    let (read_after_push, waited) = check(&frames, &pushed_at, 0);
     eprintln!(
-        "render {late:?} after each block: {} blocks read {} us (median), {} us (p90), {} us (most) after they were there",
-        reads.len(),
-        reads[reads.len() / 2],
-        reads[reads.len() * 9 / 10],
-        reads[reads.len() - 1],
+        "{waits} waits on the microphone, {} frames, read \
+             {read_after_push} us after the block was there, handed on {waited} us after (medians)",
+        frames.len()
     );
-    assert_eq!(reads.len(), ticks);
-    // Without the switch the loop passes every 2 ms, so a block waits for the
-    // next pass: on ARM64, 105 of 200 more than 1 ms, the median 1,016 us
-    // (#1569 row 41). With it, a block is read as it arrives, but the runner
-    // can still take the capture thread off its core once or twice beside
-    // the rest of a pull request's tests: one or two blocks of 200 read 2.2
-    // to 3.4 ms late, the median 23 us. A few slow, never more.
-    let slow = reads.iter().filter(|read| **read > 1_000).count();
-    assert!(
-        slow <= ticks / 40,
-        "{slow} of {ticks} read more than 1 ms after they were there: {reads:?}"
-    );
-}
-
-/// The capture thread's time on a core (ns) and its voluntary and forced
-/// context switches, from /proc.
-fn capture_thread() -> (u64, u64, u64) {
-    for task in std::fs::read_dir("/proc/self/task").unwrap() {
-        let path = task.unwrap().path();
-        if std::fs::read_to_string(path.join("comm"))
-            .unwrap_or_default()
-            .trim()
-            != "capture"
-        {
-            continue;
-        }
-        let on_core = std::fs::read_to_string(path.join("schedstat")).unwrap();
-        let status = std::fs::read_to_string(path.join("status")).unwrap();
-        let count = |key: &str| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix(key))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap()
-        };
-        return (
-            on_core.split_whitespace().next().unwrap().parse().unwrap(),
-            count("voluntary_ctxt_switches:"),
-            count("nonvoluntary_ctxt_switches:"),
-        );
-    }
-    panic!("no capture thread");
-}
-
-/// The numbers for #705 (`--ignored --nocapture`, Linux), ticking and with
-/// `LAMP_CAPTURE_WAIT=on` in one run: the capture thread's wakeups and share
-/// of a core over 10 s quiet (silence from both) and 10 s talking (the test
-/// noise), and how long from a block being in the microphone to its frame
-/// being sent. The rig sends the render beside each block, so the numbers
-/// hold only when it comes with each block; how a block is read when it
-/// does not is
-/// `with_the_render_5_ms_after_each_block_all_but_a_few_blocks_are_read_within_a_ms`.
-#[test]
-#[ignore = "a measurement, 20 s"]
-fn capture_wait_cost() {
-    warm_up();
-    let ticks = 1_000;
-    let quiet = Signal {
-        base: vec![0.0; (2 * ticks + 8) * 480 + 24],
-    };
-    let talking = Signal::new(2 * ticks);
-    for wait in [false, true] {
-        let mut rig = Rig::start_waiting(Microphone::Mic2.device(), wait);
-        for (scene, signal) in [("quiet", &quiet), ("talking", &talking)] {
-            let from = rig.pushed_at.len();
-            let heard = rig.frames.len();
-            let (core_before, woke_before, forced_before) = capture_thread();
-            let started = Instant::now();
-            rig.stream(signal, ticks);
-            let seconds = started.elapsed().as_secs_f64();
-            let (core_after, woke_after, forced_after) = capture_thread();
-            rig.settle(0);
-            let sent = median(
-                rig.frames[heard..]
-                    .iter()
-                    .zip(&rig.pushed_at[from..])
-                    .map(|(frame, pushed)| frame.processed_at - pushed)
-                    .collect(),
-            );
-            let read = median(
-                rig.frames[heard..]
-                    .iter()
-                    .zip(&rig.pushed_at[from..])
-                    .map(|(frame, pushed)| frame.read_at - pushed)
-                    .collect(),
-            );
-            eprintln!(
-                "LAMP_CAPTURE_WAIT {wait} {scene}: {:.0} wakeups/s ({:.0} forced), {:.2} % of a core; \
-             block read {read} us and sent {sent} us after it was there (medians)",
-                (woke_after - woke_before) as f64 / seconds,
-                (forced_after - forced_before) as f64 / seconds,
-                (core_after - core_before) as f64 / seconds / 1e7,
-            );
-        }
-        rig.end_with(Control::Stop);
-        rig.finish();
-    }
+    assert_eq!(waits, 0);
+    assert!(read_after_push < 10_000, "{read_after_push}");
 }
 
 /// Turns the reopen hold on for one rig's capture worker, and off again
