@@ -2616,8 +2616,9 @@ tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một g�
 nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
 "lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12;
 bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các dòng trên cả
-652 câu hỏi đã phát: 0 dòng mất; ref vẫn được kể như cũ trên 593 câu có dòng ref
-(652 câu đã phát), U 204/276 và V 236/317; chạy lại base cũng khớp cả 652, nhiễu 0;
+302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của 1208m): 0
+dòng mất; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
+base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
 runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
 ~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
 nên không đo được phần được thêm).
