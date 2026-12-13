@@ -594,7 +594,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
-/// link refuses `recall` too. Since #2826 Dance's is reached through
+/// link refuses `recall` too, since `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
+/// `remember` as well. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -647,19 +648,24 @@ fn with_reports_on_dance_stays_at_the_bound() {
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
     // On a Live drop-in (not the product's route, #8785) Live's link refuses
-    // recall: with the product's memory profile its description is 1,056
-    // bytes, past Live's 1,024 (`LAMP_MEMORY_HITS_TOLD`'s opening,
-    // `remember::recall_tool`, beside the span and `history`), so a Live
-    // session has one fewer than its bound. Said here so a change on Live
-    // is seen.
+    // recall and remember: with the product's memory profile recall's
+    // description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s opening,
+    // `remember::recall_tool`, beside the span and `history`) and
+    // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
+    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`), both
+    // past Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`). The
+    // product's route holds its own 16,384
+    // (`second_provider::MOST_DESCRIPTION_BYTES`) and leaves none out
+    // (above), so a Live session has two fewer than its bound. Said here
+    // so a change on Live is seen.
     assert_eq!(
         live_refused,
-        [format!(
-            "{} (1056 bytes described)",
-            lamp_voice::remember::RECALL
-        )],
+        [
+            format!("{} (1097 bytes described)", lamp_voice::remember::REMEMBER),
+            format!("{} (1056 bytes described)", lamp_voice::remember::RECALL),
+        ],
     );
-    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 1, "{declared:?}");
+    assert_eq!(declared.len(), lamp_gemini::MAX_TOOLS - 2, "{declared:?}");
     assert!(
         declared
             .iter()
