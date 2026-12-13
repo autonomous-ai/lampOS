@@ -24,6 +24,15 @@ nó trong `docs/switches.md` cũng được xoá. Hôm đó các công tắc sau
 - tiến trình xét cuối lượt: các luồng không quay chờ, và chạy ở mức ưu tiên
   thời gian thực 10 (`WORKER_PRIORITY`);
 - camera theo quyền của mắt, cùng với micrô;
+- `LAMP_SECOND_OPEN_NAME`: câu có từ cuối dừng ngay trước một cái tên ("Hey
+  Lamp, my name is") được trả lời không sớm hơn 2,5 s sau khi câu kết thúc,
+  và cái tên nói tiếp theo được nối vào câu đó, nên hai phần được hỏi như một
+  câu (#2135);
+- `LAMP_NAME_FACE_OR_WORDS`: ở tuyến thứ hai, khi tên của đèn chỉ được nghe
+  thấy trong âm thanh của phòng với điểm dưới 0,95, nó chỉ được tính khi có
+  khuôn mặt quay về phía đèn hoặc lời trong câu gọi đèn; và một câu không có
+  lời mà lần nghe tên bị ngưỡng nghe khẽ gạt đi thì không cần nhìn lại lần
+  hai (#8136);
 - giọng khi mất mạng: câu báo mất mạng, nhịp thở màu hổ phách, "back online";
 - khi mất mạng lâu, mỗi lượt nói đều nghe câu báo, và `turn_lost` lấy từ bộ
   nhớ đệm giọng nói;
