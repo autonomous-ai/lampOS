@@ -352,7 +352,7 @@ log):
 sim: says: Welcome back
 sim: nods (3.1 s)
 sim: plays the move "kit-sway" (2.0 s): looks up 8°, turns right 18° and turns left 18°
-sim: light red, level 2
+sim: light red, level 1
 sim: does not play "moonwalk": not a gesture this body has
 ```
 

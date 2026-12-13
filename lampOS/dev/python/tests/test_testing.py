@@ -419,7 +419,7 @@ def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys
         with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
             assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}}) == {
                 "ok": True, "result": {"result": "My light is blue now."}}
-            assert bridge.kept["light/state"] == bridge.kept["light/drawn"] == {"on": True, "colour": "blue", "level": 2}
+            assert bridge.kept["light/state"] == bridge.kept["light/drawn"] == {"on": True, "colour": "blue", "level": 1}
             assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}}) == {
                 "ok": True, "result": {"result": "My light is already blue."}}
             assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "warm"}})["result"] == {

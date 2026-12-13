@@ -62,6 +62,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     const camera = options.flags.some((f) => f === '--camera' || f.startsWith('--camera='));
     const microphone = options.flags.includes('--microphone');
     options.dir = dir;
+    // This run's folder goes at the end; the models lamp-sim fetches once (the same-voice check's) stay for the next run.
+    options.models ??= join(homedir(), '.cache', 'lampos-sim', 'models');
     options.port ??= String(await freePort());
     options['twin-port'] ??= String((await portFree(8737)) ? 8737 : await freePort());
     options.flags.push('--try');

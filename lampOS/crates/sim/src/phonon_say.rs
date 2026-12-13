@@ -5,7 +5,7 @@
 //! that topic, so a keyless virtual lamp in a container really talks in the browser.
 //!
 //! Off unless `LAMP_SIM_PHONON_SOCKET` names the socket (the container's start sets it behind
-//! `LAMP_PHONON=on`) or lamp-sim started its own `lamp-phonon` (phonon_run.rs: the native bundle, on by default).
+//! no relay key) or lamp-sim started its own `lamp-phonon` (phonon_run.rs: the native bundle, on by default).
 //! `LAMP_SIM_SPEAKER=silent` leaves it out: none of its sound goes to this computer or a page.
 //!
 //! In the container, where the stand-in is not heard, a line asked while Phonon is not up YET (it has never
