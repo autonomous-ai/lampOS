@@ -20,14 +20,32 @@ hàng MCU, nên luồng cắt mặt cắt khung hình tại các điểm đó, c
 từ đỉnh đến đáy vùng khuôn mặt (`asd::decode_rows_for_faces`,
 `asd::rows::cut`), rồi libjpeg-turbo giải mã phần đó. Các hàng phía trên
 khuôn mặt không còn phải giải mã. Ảnh cắt mặt giống từng byte với cách giải
-mã cả chiều rộng như trước. Bộ đệm của phần cắt được xoá về 0 sau mỗi khung
-hình và khi camera đóng hoặc không còn quyền nhìn. Khung hình nào không cắt
-được (không có điểm khởi động lại ở mỗi hàng, không phải baseline, điểm đánh
-dấu sai thứ tự, dữ liệu bị cụt, libjpeg từ chối phần cắt) thì được giải mã
-cả chiều rộng như trước (`asd::decode_for_faces`), ghi một lần vào nhật ký:
-không bao giờ mất một khung hình mà cách cũ giải mã được. Dòng mỗi phút đếm
-số khung hình đã cắt theo hàng (`N by their faces' rows`) và số khung hình
-giải mã cả chiều rộng (`N whole-width`), mỗi số chỉ ghi khi lớn hơn 0.
+mã cả chiều rộng như trước, vì ảnh xám chỉ lấy từ một thành phần, không cần
+các hàng bên cạnh: ảnh xám của khung hình xám, hoặc kênh Y của khung hình
+YCbCr khi Y có hệ số lấy mẫu lớn nhất theo cả chiều ngang lẫn chiều dọc.
+`asd::rows::layout` xác định hệ màu như libjpeg (có APP0 JFIF là YCbCr; nếu
+không thì theo transform của APP14 Adobe, 1 là YCbCr, 0 là RGB; nếu không
+nữa thì theo ID thành phần, chỉ 'R', 'G', 'B' là RGB). Khung hình của camera
+không có cả hai marker, ID là 1, 2, 3 và Y lấy mẫu 2 x 1 (mọi khung hình đã
+ghi). Với khung hình RGB, ảnh xám dùng cả G và B, mỗi kênh được nội suy từ
+các hàng xung quanh, nên phần cắt sẽ khác ở mép (phép thử của người review
+trên khung hình RGB 4:2:0: khác 55 đến 88 điểm ảnh); khung hình có kênh màu
+lấy mẫu mịn hơn Y cũng vậy: cả hai đều không được cắt. Bộ đệm của phần cắt
+được xoá về 0 sau mỗi khung hình và khi camera đóng hoặc không còn quyền
+nhìn. Khung hình nào không cắt được (không có điểm khởi động lại ở mỗi hàng,
+không phải baseline, hệ màu không phải YCbCr hay xám, Y không có hệ số lấy
+mẫu lớn nhất, điểm đánh dấu sai thứ tự, dữ liệu bị cụt, libjpeg từ chối phần
+cắt) thì được giải mã cả chiều rộng như trước (`asd::decode_for_faces`):
+không bao giờ mất một khung hình mà cách cũ giải mã được. Nhật ký ghi mỗi lý
+do một lần (`asd::NotCut`: `a frame not cut to its faces' rows (why):
+decoded whole-width`, hoặc với khung hình không cách nào giải mã được, như
+một khung hình hỏng, `(why): not decoded whole-width either, counted
+undecoded`), nên một khung hình hỏng không che mất lý do khác. Dòng mỗi phút
+đếm số khung hình đã cắt theo hàng (`N by their faces' rows`) và số khung
+hình giải mã cả chiều rộng (`N whole-width`), mỗi số chỉ ghi khi lớn hơn 0.
+Khung hình có vùng khuôn mặt bắt đầu ở hàng điểm khởi động lại đầu tiên
+(không có gì phía trên để bỏ qua, giải mã nguyên khung hình) không được đếm
+vào số nào (`asd::ByRows`).
 
 Trên máy Mac, với các khung hình 1280 x 960 có mặt ở gần (19.346 khung hình
 của năm phiên ghi), mỗi lần giải mã mất ít thời gian hơn 17% đến 41%, mọi ảnh

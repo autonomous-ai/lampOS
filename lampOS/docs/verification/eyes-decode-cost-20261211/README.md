@@ -17,7 +17,7 @@ The recordings are in `lamp-vision-evals` on the builders' Mac
 ## The camera's restart intervals
 
 `restart_intervals.py` reads each JPEG's header up to its scan
-(`restart-intervals.txt`):
+(`restart-intervals.txt`; its colours added after #10241's review, 13 Dec):
 
 | Frames | Where (`data/`) | Size | DRI |
 |---|---|---|---|
@@ -31,6 +31,14 @@ since #10152 (12 Dec): 10 Dec's monitor run, with Light-ASD on (its
 `run.log` start line: "the camera at 25 a second"), 1,613 frames at
 1280 x 960 with `DRI` 80, and 9 Dec's `frames25.bin`, 20,692 at 640 x 480
 with `DRI` 40. The one rate changes no interval.
+
+Every frame with a header is YCbCr as libjpeg-turbo reads it, with neither a
+JFIF nor an Adobe marker: by its component IDs, 1, 2, 3. Y is sampled the
+finest (2 x 1, each colour 1 x 1). The cut is byte-exact only for such a
+frame or a grey one, and `asd::rows::layout` refuses any other since the
+review (an RGB frame's grey is made from G and B, upsampled from the rows
+around each), so every recorded frame is still cut and the figures below
+stand.
 
 ## 1280 x 960: the look frames
 
@@ -96,7 +104,7 @@ look's box (20,220) the same. `asd_rows_bench crops` on 9 Dec's capture:
 ## Files
 
 - `restart_intervals.py`, `restart-intervals.txt`: the camera's restart
-  intervals.
+  intervals and colours.
 - `looks-1280x960.txt`: `asd_rows_bench looks`, one line a recording.
 - `rerun-20261213.txt`: the 13 Dec re-run, both modes.
 - `pair_frames.py`, `compare_scores.py`, `capture-640x480.txt`: the 640 x 480
