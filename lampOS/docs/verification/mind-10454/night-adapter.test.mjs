@@ -24,3 +24,36 @@ test('only an exact startup record bypasses chat validation', () => {
     assert.throws(() => nightAdapter(raw, 'claude', blocks));
   }
 });
+
+import { report } from './report.mjs';
+const stopped = {
+  time: 1800000000.2, engine: 'claude', chat: true, status: 499,
+  chars: 0, first_ms: null, interrupt_ms: 71,
+};
+test('interrupted window cannot earn credit, steal the following receipt or cross segments', () => {
+  const start = 1800000000000;
+  const group = [{ ...blocks[0], block: 1, arm: 'claude', ids: ['story0', 'cut0'] }];
+  const success = JSON.parse(sample.trim().split('\n')[0]);
+  const raw = [{ ...success, time: stopped.time + 2 }, stopped, { ...stopped, time: stopped.time - 1 }]
+    .map((x) => JSON.stringify(x)).join('\n');
+  const { posts } = nightAdapter(raw, 'claude', group);
+  assert.deepEqual(posts.map((x) => x.status), [499, 200]);
+  const plays = group[0].ids.map((id, i) => ({
+    block: 1, id, start: String(1800000000.15 + i * 2), end: String(1800000000.55 + i * 2),
+    last: 300, target_request: i + 1, completed: true,
+  }));
+  const scored = plays.map(({ id, block, target_request }) =>
+    ({ id, block, request: target_request, answer_ms: 900, sound_ms: 890 }));
+  const { rows } = report(group, plays, scored, posts, [{ at: start + 3000, status: 200 }]);
+  assert.equal(rows[0].interrupted, true);
+  assert.equal(rows[0].verified, false);
+  assert.equal(rows[0].actual, 'unknown');
+  assert.equal(rows[1].verified, true);
+});
+test('contradictory interruption evidence fails closed', () => {
+  for (const change of [{ time: null }, { engine: null }, { chat: false }, { chars: 1 },
+    { first_ms: 1 }, { interrupt_ms: 0 }, { interrupt_ms: null }, { calls: 1 },
+    { reason: 'warming' }, { kind: 'fail' }, { done_ms: -1 }, { resume: 1 }]) {
+    assert.throws(() => nightAdapter(JSON.stringify({ ...stopped, ...change }), 'claude', blocks));
+  }
+});

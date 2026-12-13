@@ -50,6 +50,10 @@ export function route(arm, requests, voice) {
     return requests.length || voice.length
       ? { ...unknown, mismatch: true }
       : { actual: 'direct', agent_first_ms: null };
+  // Keep interrupted posts inside their own window even without a journal
+  // marker. They establish neither a completed answer nor a takeover.
+  if (requests.some((q) => q.status === 499))
+    return { ...unknown, ambiguous: true, interrupted: true };
   if (!voice.length) return { ...unknown, ambiguous: requests.length > 0 };
   if (!requests.length)
     return { ...unknown, fallback: voice.some((v) => v.status !== 200), ambiguous: true };

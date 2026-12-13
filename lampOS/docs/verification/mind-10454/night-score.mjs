@@ -124,6 +124,7 @@ try {
     timing_only: timing,
     snapshot_session_lost_ms: sessionLost,
     collection_sha256: sha(raw('collection.json')),
+    block_interruptions: control || timing ? null : posts.filter((p) => p.status === 499).length,
     stage_rows: stages.length,
     matched_stages: selected.length,
     ...summary,
