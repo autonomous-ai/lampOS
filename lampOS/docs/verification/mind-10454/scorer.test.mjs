@@ -1,54 +1,198 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {prepare,score,stats,stagesOf} from './scorer.mjs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { prepare, score, stats, stagesOf } from './scorer.mjs';
 
 test('median and nearest-rank tail retain slow fallback and skip only missing times', () => {
-  assert.deepEqual(stats([3300, null, 1900]), {n:2,median_ms:2600,p90_ms:3300});
-  assert.equal(stats([]).median_ms,null);
-  assert.equal(stats([10,9,8,7,6,5,4,3,2,1]).p90_ms,9);
+  assert.deepEqual(stats([3300, null, 1900]), { n: 2, median_ms: 2600, p90_ms: 3300 });
+  assert.equal(stats([]).median_ms, null);
+  assert.equal(stats([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]).p90_ms, 9);
 });
 
 test('stage projection drops all text, rejects a nonnumeric timing', () => {
-  assert.deepEqual(stagesOf('{"a":{"turn":2,"decided_at_us":10,"text":"discard"}}'),
-    [{turn:2,decided_at_us:10}]);
+  assert.deepEqual(stagesOf('{"a":{"turn":2,"decided_at_us":10,"text":"discard"}}'), [
+    { turn: 2, decided_at_us: 10 },
+  ]);
+  assert.deepEqual(stagesOf('{"a":{"turn":4,"decided_at_us":null}}'), []);
   assert.throws(() => stagesOf('{"a":{"turn":1,"decided_at_us":"bad"}}'));
 });
 
 function topic(dir, name, type, cadence, events) {
-  const topic = 'voice/'+name;
+  const topic = 'voice/' + name;
   const kind = name === 'timing' ? 'latest' : 'event';
-  const declaration = {type:'lamp_msgs/Voice'+type,kind,version:1,...cadence};
-  const rows = [{topic,declaration}];
+  const declaration = { type: 'lamp_msgs/Voice' + type, kind, version: 1, ...cadence };
+  const rows = [{ topic, declaration }];
   for (const [at_us, payload] of events) {
     const seq = rows.length;
-    const header = {boot:'ab'.repeat(8),topic,source:'voice',enc:'json',kind,type:declaration.type,
-      at_us,at_unix_ms:1800000000000+(at_us-30000000)/1000,seq};
-    if (name !== 'turn') Object.assign(payload, {stamp:{at_us,clock_id:'clock',sequence:seq},
-      session_id:'session', turn:payload.request});
-    rows.push({header,payload_b64:Buffer.from(JSON.stringify(payload)).toString('base64')});
+    const header = {
+      boot: 'ab'.repeat(8),
+      topic,
+      source: 'voice',
+      enc: 'json',
+      kind,
+      type: declaration.type,
+      at_us,
+      at_unix_ms: 1800000000000 + (at_us - 30000000) / 1000,
+      seq,
+    };
+    if (name !== 'turn')
+      Object.assign(payload, {
+        stamp: { at_us, clock_id: 'clock', sequence: seq },
+        session_id: 'session',
+        turn: payload.request,
+      });
+    rows.push({ header, payload_b64: Buffer.from(JSON.stringify(payload)).toString('base64') });
   }
-  writeFileSync(join(dir,'bus','voice_'+name+'.jsonl'),rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
+  writeFileSync(
+    join(dir, 'bus', 'voice_' + name + '.jsonl'),
+    rows.map((r) => JSON.stringify(r)).join('\n') + '\n',
+  );
 }
 
-test('real #9658 reader separates cue and answer, missing stage and missing reply', t => {
-  const dir = mkdtempSync(join(tmpdir(),'mind-test-'));
-  t.after(()=>rmSync(dir,{recursive:true}));
+test('real #9658 reader separates cue and answer, missing stage and missing reply', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mind-test-'));
+  t.after(() => rmSync(dir, { recursive: true }));
   const reader = prepare(dir);
-  mkdirSync(join(dir,'bus'));
-  topic(dir,'turn','Turn',{},[[34400000,{request:1,verdict:'answered'}],
-    [94400000,{request:2,verdict:'answered'}]]);
-  topic(dir,'timing','Timing',{period_ms:100,lifespan_ms:500},[]);
-  const playout = (request,start_us) => [start_us-40000,{request,start_us,end_us:start_us+20000,level:0.2}];
-  topic(dir,'playout','Playout',{period_ms:20,lifespan_ms:200},
-    [playout(1,35200000),playout(1,36200000),playout(2,95200000)]);
-  const plays = [0,1,2].map(i=>({block:1,id:'A'+i,last:2650,
-    start:String(1800000000+i*60),end:String(1800000004+i*60)}));
-  const rows = score(dir,reader,plays,[{turn:1,decided_at_us:34400100,words_ms:200,
-    chat_first_ms:900,cue_ms:800,first_answer_audio_ms:1800}]);
-  assert.deepEqual(rows.map(r=>r.sound_ms),[2550,2550,null]);
-  assert.deepEqual(rows.map(r=>r.answer_ms),[3550,null,null]);
-  assert.deepEqual(rows.map(r=>r.words_to_chat_ms),[700,null,null]);
+  mkdirSync(join(dir, 'bus'));
+  topic(dir, 'turn', 'Turn', {}, [
+    [34400000, { request: 1, verdict: 'answered' }],
+    [94400000, { request: 2, verdict: 'answered' }],
+  ]);
+  topic(dir, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
+  const playout = (request, start_us) => [
+    start_us - 40000,
+    { request, start_us, end_us: start_us + 20000, level: 0.2 },
+  ];
+  topic(dir, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, [
+    playout(1, 35200000),
+    playout(1, 36200000),
+    playout(2, 95200000),
+  ]);
+  const plays = [0, 1, 2].map((i) => ({
+    block: 1,
+    id: 'A' + i,
+    last: 2650,
+    start: String(1800000000 + i * 60),
+    end: String(1800000004 + i * 60),
+  }));
+  const rows = score(dir, reader, plays, [
+    {
+      turn: 1,
+      decided_at_us: 34400100,
+      words_ms: 200,
+      chat_first_ms: 900,
+      cue_ms: 800,
+      first_answer_audio_ms: 1800,
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.sound_ms),
+    [2550, 2550, null],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.answer_ms),
+    [3550, null, null],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.words_to_chat_ms),
+    [700, null, null],
+  );
+});
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { arms, talk } from './report.mjs';
+
+test('offline entry point joins all sixty endpoints to real native groups and route receipts', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mind-offline-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const save = (file, obj) => writeFileSync(join(dir, file + '.json'), JSON.stringify(obj));
+  mkdirSync(join(dir, 'bus'));
+  const blocks = [],
+    plays = [],
+    stages = [],
+    requests = [],
+    voice = [],
+    turns = [],
+    out = [];
+  for (const [k, arm] of arms.entries()) {
+    const block = k + 1,
+      start = 1800000000 + 1000 * k;
+    blocks.push({
+      block,
+      arm,
+      leg: 'talk',
+      switch_ms: 40,
+      check_ms: start * 1000 - 5000,
+      start_ms: start * 1000,
+      end_ms: (start + 900) * 1000,
+    });
+    function add(at, status) {
+      requests.push({
+        at,
+        arm,
+        status,
+        still: false,
+        tool: false,
+        first_ms: status === 200 ? 430 : null,
+      });
+      voice.push({ at: at + 500, status });
+    }
+    const status = arm === 'autonomous' ? 503 : 200;
+    add(start * 1000 - 4500, status);
+    for (const [i, id] of talk.entries()) {
+      const n = plays.length + 1,
+        at = start + i * 60,
+        mono = 30000000 + (at - 1800000000) * 1000000;
+      plays.push({
+        id,
+        block,
+        last: 3000,
+        start: String(at),
+        end: String(at + 4),
+        length_differs: false,
+      });
+      turns.push([mono + 4400000, { request: n, verdict: 'answered' }]);
+      out.push([
+        mono + 5160000,
+        { request: n, start_us: mono + 5200000, end_us: mono + 5220000, level: 0.1 },
+      ]);
+      add(at * 1000 + 4300, n === 19 ? 503 : status);
+      stages.push({
+        turn: n,
+        decided_at_us: mono + 4400000,
+        words_ms: 50,
+        chat_first_ms: 380,
+        first_answer_audio_ms: 800,
+      });
+    }
+  }
+  topic(dir, 'turn', 'Turn', {}, turns);
+  topic(dir, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
+  topic(dir, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, out);
+  save('collection', {
+    plays,
+    blocks,
+    complete: true,
+    look: 'deferred',
+    task: 'unmeasured',
+    reason: null,
+  });
+  save('voice', voice);
+  save('requests', requests);
+  save('numeric-stages', stages);
+  const scorePath = fileURLToPath(new URL('./score.mjs', import.meta.url));
+  execFileSync(process.execPath, [scorePath, dir, join(dir, 'out')]);
+  const got = JSON.parse(readFileSync(join(dir, 'out/report.json')));
+  assert.equal(got.rows.length, 60);
+  assert.deepEqual(
+    got.blocks.map((b) => b.verified.answer.n),
+    [15, 14, 15, 15],
+  );
+  assert.equal(got.blocks[1].assigned.answer.median_ms, 2200);
+  assert.equal(got.blocks[1].assigned.words_to_chat.p90_ms, 330);
+  assert(got.blocks.every((b) => b.check_verified && b.first_reply_verified));
 });
