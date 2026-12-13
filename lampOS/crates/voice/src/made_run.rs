@@ -614,7 +614,7 @@ pub fn asked(
     owner_hears: impl FnOnce() -> bool,
     task_agreed: impl FnOnce(&str) -> Result<Option<bool>, String>,
     writes_approved: impl FnOnce(&Asks) -> Option<(bool, bool)>,
-    run: impl FnMut(&str) -> Result<bool, String>,
+    mut run: impl FnMut(&str) -> Result<bool, String>,
 ) -> Value {
     asked_turning(
         ask,
@@ -622,20 +622,22 @@ pub fn asked(
         owner_hears,
         task_agreed,
         writes_approved,
-        run,
+        |skill, _| run(skill),
         None,
     )
 }
 
 /// [`asked`], with `turns`: a skill turned off is turned on for the ask
-/// ([`TurnsOn`]) once its other bounds hold, then run.
+/// ([`TurnsOn`]) once its other bounds hold, then run; `run` is told
+/// whether it was turned on for this ask (#10046: then it was off when
+/// asked, and a stray call is never named by the make, `ran_named`).
 pub fn asked_turning(
     ask: Ask<'_>,
     keeping: &Keeping,
     owner_hears: impl FnOnce() -> bool,
     task_agreed: impl FnOnce(&str) -> Result<Option<bool>, String>,
     writes_approved: impl FnOnce(&Asks) -> Option<(bool, bool)>,
-    mut run: impl FnMut(&str) -> Result<bool, String>,
+    mut run: impl FnMut(&str, bool) -> Result<bool, String>,
     turns: Option<TurnsOn<'_>>,
 ) -> Value {
     let Ask {
@@ -754,7 +756,7 @@ pub fn asked_turning(
         );
         turned_on = true;
     }
-    let mut ran = run(&made);
+    let mut ran = run(&made, turned_on);
     if let Some(turns) = turns.filter(|_| turned_on) {
         for _ in 0..crate::made_turn::RERUNS {
             if !matches!(&ran, Err(why) if why == STOPPED) {
@@ -764,7 +766,7 @@ pub fn asked_turning(
             eprintln!(
                 "lamp-voice: request {request}: a made skill still off just after its turn on: run again"
             );
-            ran = run(&made);
+            ran = run(&made, turned_on);
         }
         if matches!(&ran, Err(why) if why == STOPPED) {
             return crate::made_turn::turned_on_for_ask(&spoken, &crate::made_turn::just_on());
@@ -986,14 +988,9 @@ pub fn asked_here(
     };
     made_skill::drop_gone(&keeping);
     let manage = keeping.manage.clone();
-    // Whether the skill was off when asked, read before it is turned on
-    // for the ask (#10046, `ran_named`).
-    let was_off = std::cell::Cell::new(false);
     let is_off = |skill: &str| {
-        let off = crate::skill_about::turned_off(Path::new(crate::skill_about::STATE_DIR))
-            .is_ok_and(|off| off.contains(skill));
-        was_off.set(was_off.get() || off);
-        off
+        crate::skill_about::turned_off(Path::new(crate::skill_about::STATE_DIR))
+            .is_ok_and(|off| off.contains(skill))
     };
     let turn_on = |skill: &str| {
         let on = json!({ crate::made_turn::TURN_ON: skill });
@@ -1036,17 +1033,7 @@ pub fn asked_here(
             .map(|asks| asks.map(|asks| asks.approved))
         },
         |asks| crate::services::skill_writes_approved(Path::new(crate::services::FOLDER), asks),
-        |skill| {
-            ran_named(
-                skills,
-                skill,
-                spoken_ask,
-                request,
-                heard,
-                lease,
-                was_off.get(),
-            )
-        },
+        |skill, was_off| ran_named(skills, skill, spoken_ask, request, heard, lease, was_off),
         turns,
     )
 }
@@ -1516,7 +1503,7 @@ mod tests {
             owner,
             no_task,
             approved,
-            |skill| lamp.run(skill),
+            |skill, _| lamp.run(skill),
             turns,
         )
     }
@@ -1550,6 +1537,46 @@ mod tests {
         assert!(next.contains("running now"), "{next}");
         assert!(!next.contains("didn't run"), "{next}");
         assert!(!next.contains('?'), "nothing asked: {next}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #10046 (the pre-review of 3ac5be4583): `run` is told whether the
+    /// skill was turned on for this ask, on its first try and on a try
+    /// again, as `asked_here` hands it to `ran_named` (`was_off`), so a
+    /// stray call of a make off when asked is never named by it. Fails with
+    /// `asked_turning` telling `run` a constant.
+    #[test]
+    fn the_run_is_told_whether_the_skill_was_turned_on_for_the_ask() {
+        let (root, keeping) = space_lamp("run-told-off");
+        for off in [true, false] {
+            // Off: still off once just after its turn on, so tried again.
+            let lamp = Lamp::new(usize::from(off));
+            lamp.on.set(!off);
+            let told_off = std::cell::RefCell::new(Vec::new());
+            let is_off = move |_: &str| off;
+            let turn_on = |skill: &str| lamp.turn_on(skill);
+            let turn_off = |skill: &str| lamp.turn_off(skill);
+            let told = asked_turning(
+                ask("space facts"),
+                &keeping,
+                owner,
+                no_task,
+                approved,
+                |skill, was_off| {
+                    told_off.borrow_mut().push(was_off);
+                    lamp.run(skill)
+                },
+                Some(TurnsOn {
+                    is_off: &is_off,
+                    turn_on: &turn_on,
+                    turn_off: &turn_off,
+                    wait: std::time::Duration::from_millis(1),
+                }),
+            );
+            assert_eq!(told["ran"], true, "{told}");
+            let expected: &[bool] = if off { &[true, true] } else { &[false] };
+            assert_eq!(*told_off.borrow(), expected, "{told}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1620,7 +1647,7 @@ mod tests {
             owner,
             no_task,
             approved,
-            never,
+            |skill, _| never(skill),
             turns,
         );
         let why = told["error"].as_str().unwrap();
@@ -1634,7 +1661,7 @@ mod tests {
             owner,
             |_| Ok(Some(false)),
             approved,
-            never,
+            |skill, _| never(skill),
             Some(TurnsOn {
                 is_off: &is_off,
                 turn_on: &lamp_on,
