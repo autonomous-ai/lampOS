@@ -3776,8 +3776,6 @@ fn second_route_worker_environment(
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-        // A plain keep answered at once, with no second round (C59).
-        crate::keep_at_once::ENVIRONMENT,
         // A claimed action no call made is never said as it is (#5215).
         crate::action_claim::ENVIRONMENT,
         // And one worded its own way (#5215).
@@ -4284,7 +4282,6 @@ mod tests {
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-            crate::keep_at_once::ENVIRONMENT,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
             crate::made_not_on::ENVIRONMENT,
@@ -5851,7 +5848,6 @@ mod tests {
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
-                    || name == crate::keep_at_once::ENVIRONMENT
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
                     || name == crate::made_not_on::ENVIRONMENT
@@ -6150,7 +6146,6 @@ mod tests {
                     "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
-                    "LAMP_KEEP_ANSWERS_AT_ONCE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
                     "LAMP_KEEP_DATES=on",
                     "LAMP_KEEP_QUIETLY=on",

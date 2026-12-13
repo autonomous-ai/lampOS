@@ -2472,8 +2472,6 @@ struct Shared {
     recall_line: bool,
     /// [`Engine::saying_at_once`] (#2135).
     say_at_once: bool,
-    /// [`Engine::keeping_at_once`] (C59).
-    keep_at_once: bool,
     /// [`Engine::rendering_make_opening`] (#7554).
     make_opening_ahead: bool,
     /// [`Engine::checking_action_claims`] (#5215).
@@ -6029,6 +6027,9 @@ struct Turn {
 /// Whether a request was judged in a busy room (`worker::Heeding`).
 pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
+#[cfg(test)]
+const TEST_PENDING_VERDICT: &str = "test pending verdict";
+
 /// `LAMP_GOING_ON_CARRY_MAY_DECLINE`: whether a held request (the second) that
 /// answers a request's cut words in its place (the first) may be declined
 /// as the first could be ([`Engine::carrying_declines`]).
@@ -6494,7 +6495,6 @@ impl Engine {
                 checking_line: false,
                 recall_line: false,
                 say_at_once: false,
-                keep_at_once: false,
                 make_opening_ahead: false,
                 action_claims: false,
                 worded_claims: false,
@@ -8771,22 +8771,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_KEEP_ANSWERS_AT_ONCE=on` ([`crate::keep_at_once`], C59): a
-    /// spoken line that only asks to keep something, whose first round
-    /// called `remember` alone with no words, is answered with
-    /// [`crate::keep_at_once::KEPT`] once every call came back kept plainly,
-    /// and the turn ends with no second round. A keep failed, refused, held,
-    /// doubted or told with a note, other calls, the model's own words, or
-    /// more asked go on as without the switch. In an owner's language the
-    /// line is said in it only from its clip rendered ahead ([`FixedClips`]);
-    /// until then such turns ask round 2. Before any turn only.
-    pub fn keeping_at_once(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.keep_at_once = on;
-        }
-        self
-    }
-
     /// With a voice make offered (`LAMP_MAKE_SKILL=on`): the make's opening
     /// ([`crate::make_skill_agent::MAKE_OPENING`], #7554) rendered ahead in
     /// the owner's language as the worker starts ([`FixedClips`]), so a
@@ -10274,13 +10258,6 @@ impl Engine {
             (shared.wordless_resumes, crate::cut_in_wordless::BRIDGE),
             (shared.wordless_resumes, crate::cut_in_wordless::AGAIN),
             (shared.wordless_resumes, crate::cut_in_wordless::PAUSE),
-            // In English the keep's line is said by the voice as the turn's
-            // piece, as it always was; in the owner's language only from
-            // its clip (C59).
-            (
-                shared.keep_at_once && shared.language.is_some(),
-                crate::keep_at_once::KEPT,
-            ),
             // The one-face forget's "Okay, I'll keep it." (#8185), the same
             // way: in the owner's language only from its clip.
             (
@@ -21515,7 +21492,7 @@ fn one_face_answer(said: &str, offered_alone: bool) -> OneFaceAnswer {
 /// [`crate::remember::KEPT_IT_LINE`]'s clip, if it can be said now
 /// ([`Taken::KeptAtOnce`]): in English, empty, said by the voice as the
 /// turn's piece; in the owner's language, only its clip rendered ahead
-/// ([`FixedClips`]), as `LAMP_KEEP_ANSWERS_AT_ONCE`'s line is.
+/// ([`FixedClips`]).
 fn kept_line_clip(shared: &Shared) -> Option<Vec<i16>> {
     match shared.language {
         None => Some(Vec::new()),
@@ -28794,7 +28771,7 @@ async fn answer(
             // A line that only asks to keep, round 1's first calls all
             // `remember`, no words beside them: one whose every keep was
             // refused with nobody known speaking is said plainly by the lamp
-            // (#7877), with or without `LAMP_KEEP_ANSWERS_AT_ONCE`. Each
+            // (#7877). Each
             // condition kept apart, for the journal when one fails.
             let only_remember = !calls.is_empty()
                 && calls
@@ -28809,29 +28786,6 @@ async fn answer(
             };
             // What each `remember` was told, when every call is one.
             let mut refused_told: Vec<Value> = Vec::new();
-            // A plain keep answered at once (`LAMP_KEEP_ANSWERS_AT_ONCE`,
-            // C59): a spoken line that only asks to keep, round 1's first
-            // calls all `remember`, no words beside them. What each was told.
-            let may_keep_at_once = shared.keep_at_once
-                && heard
-                && first_calls
-                && !held_forget_ran
-                && !text.chars().any(char::is_alphanumeric)
-                && calls
-                    .iter()
-                    .all(|call| call.name == crate::remember::REMEMBER)
-                && crate::keep_at_once::only_keeps(&heard_words)
-                // What the calls kept covers all the line asked to keep:
-                // a word they left out is a further ask for round 2 (the
-                // Reviewer-lead's 09:56 P2 on #5594).
-                && crate::keep_at_once::covers(
-                    &heard_words,
-                    &calls
-                        .iter()
-                        .filter_map(|call| call.args["text"].as_str())
-                        .collect::<Vec<_>>(),
-                );
-            let mut kept_told: Vec<Value> = Vec::new();
             // Its own words doubt what was heard: a keep in it is not run
             // (#3504 finding N5).
             let doubted = crate::remember::doubted::doubts_what_was_heard(&text);
@@ -28883,14 +28837,6 @@ async fn answer(
                     shared.fixed(CHECKING)
                 );
                 queue.push(shared.fixed(CHECKING).to_owned()).await?;
-            }
-            // Words said, then these calls: the turn stands on its holding
-            // line until a later round speaks (`LAMP_LATE_ANSWER_LET_GO`).
-            if shared.late_answer_let_go.is_some()
-                && queue.started
-                && let Ok(mut holding) = shared.holding_line.lock()
-            {
-                *holding = Some(request);
             }
             let round_at = messages.len();
             messages.push(Message::assistant_calls_with(
@@ -29971,9 +29917,6 @@ async fn answer(
                 if may_answer_short || may_end_worded {
                     short_told.push(answer.told.clone());
                 }
-                if may_keep_at_once {
-                    kept_told.push(answer.told.clone());
-                }
                 if only_remember {
                     refused_told.push(answer.told.clone());
                 }
@@ -30227,49 +30170,6 @@ async fn answer(
                     "lamp-voice second: request {request} chat round {round}: the heard words started a made skill that speaks itself; no round 2, its own words come first"
                 );
                 return Ok(());
-            }
-            // Every call a plain keep the memory made (C59): the lamp says
-            // so itself, and the turn ends with no second round. One held,
-            // refused or answered anything else counts short, and the turn
-            // goes on as without the switch: its round 2 says what happened.
-            // In the owner's language the line is said only from its clip
-            // rendered ahead ([`FixedClips`]); not rendered yet, round 2 is
-            // asked as without the switch.
-            // An empty clip: English, said by the voice as the turn's piece.
-            let kept_line = match shared.language {
-                None => Some(Vec::new()),
-                Some(_) => shared.fixed_clips.kept(crate::keep_at_once::KEPT),
-            };
-            let plainly = may_keep_at_once
-                && kept_told.len() == calls.len()
-                && kept_told
-                    .iter()
-                    .all(|told| crate::keep_at_once::kept_plainly(told, &heard_words));
-            if plainly && let Some(clip) = kept_line {
-                let line = shared.fixed(crate::keep_at_once::KEPT);
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: {} keep(s) kept plainly for a line that only asks to keep; \"{line}\" said at once{}, and no round 2 is asked (LAMP_KEEP_ANSWERS_AT_ONCE)",
-                    calls.len(),
-                    if clip.is_empty() {
-                        ""
-                    } else {
-                        " from its clip rendered ahead"
-                    }
-                );
-                if clip.is_empty() {
-                    queue.push(line.to_owned()).await?;
-                } else {
-                    queue.push_clip(line, clip).await?;
-                }
-                return Ok(());
-            } else if plainly {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: the keep's line is not rendered ahead in the owner's language yet; round 2 answers (LAMP_KEEP_ANSWERS_AT_ONCE)"
-                );
-            } else if may_keep_at_once {
-                eprintln!(
-                    "lamp-voice second: request {request} chat round {round}: a keep was not kept plainly; round 2 says what happened (LAMP_KEEP_ANSWERS_AT_ONCE)"
-                );
             }
             // Every keep of a line that only asks to keep refused for want
             // of a known face (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`, #7877):

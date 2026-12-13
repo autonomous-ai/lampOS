@@ -5715,22 +5715,6 @@ pub fn serve(
         );
     }
     engine = engine.doing_at_the_limit(limit_local && language.is_none());
-    // A line that only asks to keep something, kept plainly, answered at
-    // once with no second round (`LAMP_KEEP_ANSWERS_AT_ONCE=on`, C59). In
-    // an owner's language, only from its clip rendered ahead in it.
-    let keep_at_once = crate::keep_at_once::on();
-    if keep_at_once {
-        eprintln!(
-            "lamp-voice second: a line that only asks to keep something, kept plainly, is answered at once with \"{}\" and no second round (LAMP_KEEP_ANSWERS_AT_ONCE){}",
-            crate::language::fixed_in(language, crate::keep_at_once::KEPT),
-            if language.is_some() {
-                ", from its clip rendered ahead; until then round 2 answers"
-            } else {
-                ""
-            }
-        );
-    }
-    engine = engine.keeping_at_once(keep_at_once);
     // A voice make offered: its opening for a bare make_skill call rendered
     // ahead in the owner's language (#7554).
     engine = engine.rendering_make_opening(

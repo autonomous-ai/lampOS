@@ -29,7 +29,6 @@ mod held_rename;
 mod held_save;
 mod history_keeps_calls;
 mod just_made_note;
-mod keep_at_once;
 mod keep_whole;
 mod limit_local;
 mod live_fact;
@@ -109,7 +108,7 @@ struct Script {
     /// A chat's first event waits this long (on the test's clock).
     first_event_after: Option<Duration>,
     /// Each chat's own first-event wait, in the order asked, before
-    /// `first_event_after` (C59's timing replay).
+    /// `first_event_after`.
     round_after: Mutex<VecDeque<Duration>>,
     /// Every sentence's first audio waits this long (on the test's clock).
     speech_after: Option<Duration>,

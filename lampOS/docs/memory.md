@@ -2555,26 +2555,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `person_scope_seen::a_lone_known_faces_line_takes_back_its_own_keep_its_next_round_doubts`,
   `memory_scope::tests::only_the_marked_own_keeps_forget_undoes_it`,
   `remember::doubted::tests`.
-- **A plain keep is answered at once** (`LAMP_KEEP_ANSWERS_AT_ONCE=on`,
-  the second route; off unless set, C59). A spoken line that only asks to
-  keep something ("Remember that my dentist is on Tuesday."), whose first
-  chat round called `remember` alone with no words, is answered "Okay,
-  I'll remember that." as soon as the memory answered a plain keep
-  (`"remembered": true`, no note, no correction, nothing held, no error)
-  and the calls' kept texts cover every content word of the line, a "not"
-  and a single letter among them (`keep_at_once::covers`); a line with a
-  question word or shape in it, English or Vietnamese, with or without
-  its "?" (`keep_at_once::asks_a_question`: "… in the drawer where are
-  they"), goes to round 2, as does a keep asked in words other than
-  English. In the owner's language the line is said from its clip rendered
-  ahead, with no second chat round: on lamp-06c1 on 5 Nov that round was
-  most of a keep turn's extra 2.1 s, the memory 39 ms. A keep that
-  failed, kept nothing, was
-  held, doubted or told with a note goes to round 2 as before, which says
-  what happened: it is never said kept. The scope and seen-speaker gates
-  run before the call, unchanged. Details and the timing replay:
-  second-voice.md. Tests: `keep_at_once::tests`,
-  `second_provider::tests::keep_at_once`.
 - **Plain facts are kept quietly, with few offers to keep**
   (`LAMP_KEEP_QUIETLY=on`, the second route; off unless set, on in the
   product unit since #5053). In lamp-06c1's long run of 30 Oct, 8 of the
