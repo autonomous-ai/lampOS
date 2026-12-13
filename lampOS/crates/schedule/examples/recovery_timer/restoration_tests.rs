@@ -288,6 +288,7 @@ fn cancellation_intent_and_done_commit_uncertainty_keep_exact_ownership() {
 #[test]
 fn missing_ledger_and_wrong_generation_never_claim_completion() {
     let f = Fixture::new();
+    fs::remove_dir_all(f.stage.join("intents")).unwrap();
     assert_eq!(
         run_at(&f.stage, &f.lock, SECOND, |_| panic!("no rpc")),
         Err(Incomplete::Generation)
@@ -509,4 +510,20 @@ fn child_death_keeps_inherited_lock_with_caller() {
     assert!(matches!(lock(&f.lock), Err(Incomplete::Busy)));
     drop(caller);
     assert!(lock(&f.lock).is_ok());
+}
+
+#[test]
+fn prepared_generation_without_a_timer_restores_without_schedule_calls() {
+    let mut f = Fixture::new();
+    let observation = run_at(&f.stage, &f.lock, GEN, |_| panic!("empty stage has no rpc")).unwrap();
+    assert_eq!(
+        observation,
+        Observation {
+            revision: 0,
+            candidate: None
+        }
+    );
+    assert!(f.stage.join("closed").exists());
+    assert!(disk_ledger(&f.stage).records.is_empty());
+    assert_eq!(f.run(KEY, false), Err(Incomplete::Generation));
 }
