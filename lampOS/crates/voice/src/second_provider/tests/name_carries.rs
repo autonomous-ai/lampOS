@@ -2423,7 +2423,7 @@ fn a_short_line_that_is_the_name_misheard_is_the_name_alone() {
         "Alam.",
         "Hey, Lam.",
         "Halan.",
-        "Oh hi Lam",
+        "Hi hi Lam",
     ] {
         assert!(name_heard_as(alone), "{alone:?}");
     }
@@ -2434,6 +2434,10 @@ fn a_short_line_that_is_the_name_misheard_is_the_name_alone() {
         "Lamb chops.",
         "Lamb.",
         "Okay, lamb.",
+        "Okay, ma'am.",
+        "OK, Lam.",
+        "Oh, ma'am.",
+        "Oh hi Lam",
         "Hello.",
         "",
         "Hang on.",

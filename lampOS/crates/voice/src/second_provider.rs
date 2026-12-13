@@ -6198,18 +6198,23 @@ fn name_alone(text: &str) -> bool {
 
 /// The lamp's name as speech-to-text wrote it for a played "Hey Lamp.",
 /// "Hi Lamp." or "Hello Lamp." on lamp-9adf, build 20165, 13 Dec (#9784,
-/// `LAMP_SHORT_LINE_TEXT`). Each was answered at once, and 5 of these lines'
-/// replies landed on the question said after them: "Hello, ma'am." (3),
-/// "Aram.", "Alam." (a 6th, "Hang on.", is a stop phrase and stays one). "Lam." is here too: a short line of it is not caught
+/// `LAMP_SHORT_LINE_TEXT`). Each was answered at once, and 5 of these
+/// lines' replies landed on the question said after them: "Hello,
+/// ma'am." (3), "Aram.", "Alam." (a 6th, "Hang on.", is a stop phrase and
+/// stays one). Source: Alex's journal, B1-B3 of
+/// `~/lamp-rows/seventh-9784/out-9adf-1213-201155-live`, its heard words in
+/// `~/lamp-rows/seventh-9784/shorttext-alex-all.txt` (6 of 6 O1s). "Lam." is here too: a short line of it is not caught
 /// as the name when no call's wait ended it ([`name_first`] needs "Lamp").
 /// Never "lamb": "Lamb." answers "chicken or lamb?" (the Reviewer-lead's P2-1
 /// on #10037).
 const NAME_HEARD_AS: &[&str] = &["lam", "alam", "aram", "halan", "ma'am", "ma\u{2019}am"];
 
 /// Whether a line is only the lamp's name as misheard ([`NAME_HEARD_AS`]),
-/// after greetings at most ([`crate::attention::GREETINGS`]): "Hello,
-/// ma'am.", "Hey, Lam.", "Alam.". Never a line with another word ("Thank
-/// you, ma'am.", "Lamb for dinner tonight?") nor a question ("Ma'am?").
+/// after calling greetings at most ([`crate::attention::HEY_GREETINGS`]:
+/// hey, hi, hello): "Hello, ma'am.", "Hey, Lam.", "Alam.". Never after
+/// "ok", "okay" or "oh", said all day ("Okay, ma'am."), nor a line with
+/// another word ("Thank you, ma'am.", "Lamb for dinner tonight?") nor a
+/// question ("Ma'am?").
 fn name_heard_as(text: &str) -> bool {
     if text.contains('?') {
         return false;
@@ -6221,7 +6226,7 @@ fn name_heard_as(text: &str) -> bool {
     let is = |word: &&str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
     let greetings = words
         .iter()
-        .take_while(|word| is(word, crate::attention::GREETINGS))
+        .take_while(|word| is(word, crate::attention::HEY_GREETINGS))
         .count();
     matches!(&words[greetings..], [word] if is(word, NAME_HEARD_AS))
 }
