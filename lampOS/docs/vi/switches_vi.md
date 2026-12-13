@@ -1711,3 +1711,16 @@ Cái giá: ai thật sự dừng sau "when I say hello", hoặc nói một câu 
 một đoạn riêng), sẽ được trả lời chậm hơn tối đa 1,3 s. Journal:
 `request N: unfinished words (say_trigger) held its end N ms, more speech came: yes/no`.
 Bản đầy đủ: [second-voice.md](../second-voice.md).
+
+
+## Thử bộ chuyển tiếp hội thoại cục bộ (#10454)
+
+Khi `LAMP_VOICE_LOOPBACK_SERVICES=on`, có thể đặt
+`LAMP_SECOND_DEEPSEEK_BASE_URL` thành `http://127.0.0.1:18454/v1` hoặc
+`http://[::1]:18454/v1` cho hội thoại DeepSeek. Địa chỉ phải dùng IP
+loopback, không kèm thông tin đăng nhập, truy vấn hay phần sau dấu thăng.
+Bộ chuyển tiếp nhận GET `/models` và POST `/chat/completions` dưới địa chỉ này,
+với mã thử `Bearer loopback-test`, nội dung hội thoại và khai báo công cụ,
+không nén. Nếu yêu cầu bị từ chối hoặc lỗi trước sự kiện đầu tiên, đèn dùng lại
+mô hình đã cấu hình. Không dùng cùng khóa hội thoại cá nhân. Tìm kiếm và các
+lượt xử lý bộ nhớ vẫn dùng địa chỉ HTTPS cũ. Bản sản phẩm tắt công tắc này.
