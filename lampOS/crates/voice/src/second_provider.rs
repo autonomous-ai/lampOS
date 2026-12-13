@@ -13783,8 +13783,7 @@ async fn spoken(
     // not a question, with nothing written for the name, is still not
     // answered on the hearing alone (#7918). On lamp-52e6 on 19 Nov
     // "Lamp?", heard at 0.917, was held so (#7891). Only one begun clear of
-    // the lamp's voice and its echo tail: in the product lamp-name runs
-    // without `--not-while-speaking`, and on lamp-4ace it heard the lamp's
+    // the lamp's voice and its echo tail: on lamp-4ace lamp-name heard the lamp's
     // own reply at 0.990 (the Reviewer-lead's P2 on #7994).
     let began_clear_of_the_lamp = !marks.over_the_lamps_voice
         && !own_echo::in_the_tail(

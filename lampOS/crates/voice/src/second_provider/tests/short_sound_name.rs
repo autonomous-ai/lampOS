@@ -125,8 +125,7 @@ async fn a_short_sound_without_a_hearing_at_the_bar_is_held_as_before() {
     }
 }
 
-/// The Reviewer-lead's P2 on #7994: in the product lamp-name runs without
-/// `--not-while-speaking`, and on lamp-4ace it heard the lamp's own reply
+/// The Reviewer-lead's P2 on #7994: on lamp-4ace lamp-name heard the lamp's own reply
 /// at 0.990. A short sound begun over the lamp's voice, or within the echo
 /// tail after its words ([`own_echo::TAIL_US`]), may be that reply heard
 /// back: held as before, the rule never asked, however high the hearing.

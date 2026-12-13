@@ -10,10 +10,7 @@
 //! - [`quiet`]: with `--quiet-below`, the models rest while the last
 //!   2.03 s held no sound, and give the same scores when it comes.
 //! - [`said`]: when a run of scores is one hearing, and what is said of it.
-//! - [`not_self`]: with `--not-while-speaking on`, a hearing that began
-//!   while the lamp itself spoke is not said.
-//! - [`rescue`]: with `--rescue-model`, a second name model rescues a call
-//!   the installed one half heard.
+//! - [`not_self`]: the common start of a name and near hearing.
 //!
 //! It keeps no sound and writes none down: samples are held for about a
 //! fifth of a second, until they are the numbers the models work on, and

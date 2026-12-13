@@ -3813,8 +3813,7 @@ record is written.
   as a cut-in over the lamp's answer with no English word
   (`End { cut_in }`, told to the rule before it judges). The turn then sends
   `ProviderOutput::Unclear` before its `TurnComplete`, with no chat asked
-  (`Engine::asking_again`). So the coordinator asks "Sorry?" in writing, and
-  hums for an empty one with `LAMP_UNCLEAR_HUM=on`, as for Live. With
+  (`Engine::asking_again`). The coordinator asks "Sorry?" in writing, as for Live. With
   `LAMP_MISHEARD_HUM=on` a misheard cut-in is sent with `cut_in: true`: the
   lamp hums its "hm?" with no model turn, and the first request asked within
   10 s is told it wasn't caught (`misheard_hum::NOTE`), once. Journal:
@@ -3823,7 +3822,6 @@ record is written.
   `second_provider`'s
   `a_line_held_as_unclear_is_told_and_a_misheard_cut_in_is_noted_next`, and
   the loop's
-  `an_empty_sorry_in_the_loop_hums_with_the_switch_and_only_then` and
   `with_the_switch_a_misheard_cut_in_hums_and_sends_no_model_turn`, each run
   on Live and on the second route alone.
 - **A holding-only answer is asked to go on**, as on Live
@@ -4148,8 +4146,7 @@ after a take-over, but now for every turn:
   On lamp-52e6 on 24 Oct, told the note, "Sorry, can you say that last
   part again?", said over the lamp's story, got `not_for_me` and silence.
   Two other people's talk over the lamp is left to `DECLINE_NOTE`'s
-  "plainly people talking to each other", and a yes to someone else
-  over it to `LAMP_OTHERS_ANSWER`; the busy-room holds are unchanged.
+  "plainly people talking to each other". The busy-room holds are unchanged.
   With `LAMP_CUT_IN_TOLD=on` such a line is told `cut_in_told::NOTE` with
   no note saying the opposite beside it. The journal adds `, only as the
   conversation going on: the model is told so` to `its answer is played`,
@@ -4198,22 +4195,7 @@ after a take-over, but now for every turn:
   (`not_speech::short_word`: "louder", "thanks", "stop"), is held before
   the model sees it (`worker::LONE_WORDS`): "What's the price of gold?"
   heard as "Surprise" was answered "Oh! I do like a surprise." "And
-  Paris?" is a question and goes on. **Someone else's answer**
-  (`LAMP_OTHERS_ANSWER=on`, `crate::others_answer`, #2136): such a line that
-  begins as a yes ("yes", "yeah", "yep", "yup") and asks nothing (no `?`),
-  began over the lamp's own answer (its Start's `over_the_lamps_voice`) and
-  answers nothing the lamp asked is held, `held back: it answers nothing the lamp asked and began
-  over the lamp's answer: someone else's answer`. In the 11:10 played test
-  on 20 Oct, A asked for a story by name; over it B asked "Daniel, are you
-  coming to the meeting at two?", never admitted, and A's "Yes, give me five
-  minutes." was answered "Five minutes, counting." with no timer set. When
-  the rule heard the question to the other person, it already holds the
-  reply (`Attention::began_at`); this is for when it heard only the reply.
-  A "no" over the lamp's answer is far more often a correction to it ("No,
-  the fox one."), and a question ("Yes, but who was he?") follows its
-  answer, so both go on (the reviewer's P2 on #2175). A "Yes, go on." to an
-  offer of the lamp's that isn't a question, said over its answer, is held
-  too, and a held cut-in has already stopped the lamp's answer.
+  Paris?" is a question and goes on.
   **Only the one it answered** (`LAMP_GOING_ON_SAME_ONE=on`,
   `crate::going_on_same_one`, #2191): in a busy room, such a line is held
   unless it answers the lamp's own question or, with
@@ -9873,8 +9855,7 @@ Reported by the builders:
   sound, but lamp-name heard the name in it at 0.917: judged as a line
   (#7891)" (lamp-52e6, 19 Nov: "Lamp?", its word back not the name, was
   held so). One begun over the lamp's voice or in its tail stays held:
-  in the product lamp-name runs without `--not-while-speaking`, and on
-  lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The worker reads
+  on lamp-4ace lamp-name heard the lamp's own reply at 0.990 (#7994). The worker reads
   hearings from `name/heard` whenever it has a bus (`second_provider::wordless_call`).
   Tests in `second_provider/tests/short_sound_name.rs`.
 - **The rule for whom it answers, and the head's taps:** with

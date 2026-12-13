@@ -7,7 +7,6 @@ use lamp_msgs::{
 use lamp_name::{
     hear::Hearer,
     moving::{self, DEFAULT_MOVING_LEAST, Moving},
-    not_self::Speaking,
     quiet::{self, Loudness, Quiet},
     rescue::Rescue,
     said::{Hearings, Stops},
@@ -45,8 +44,7 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 LAMP_NAME_NEAR=on is --near 0.5. Off unless set
   --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
                 as it comes, with the time of its sound: what the voice's words rule reads
-                (LAMP_NAME_WORDS, #9697). Never a step of sound from while the lamp spoke
-                (--not-while-speaking), and while the body moved only at --moving-least.
+                (LAMP_NAME_WORDS, #9697). While the body moves, only at --moving-least.
                 Nothing else changes. Off unless set
   --moving-least  a hearing that began while the body played a gesture (body/gesture),
                 or within 0.8 s after, is said only at this higher bar, over --least, to 1.
@@ -266,26 +264,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
                         .ok_or("--moving-least is a score from 0.5 to 1, over --least")?,
                 )
                 .is_some(),
-            "--sleep-source" => {
-                if value != Audio::SLEEP_TOPIC {
-                    return Err(format!("--sleep-source is {}", Audio::SLEEP_TOPIC));
-                }
-                sleep_source.replace(value).is_some()
-            }
-            "--not-while-speaking" => not_while_speaking
-                .replace(match value.as_str() {
-                    "on" => true,
-                    "off" => false,
-                    _ => return Err("--not-while-speaking is on or off".into()),
-                })
-                .is_some(),
-            // Given twice is said by `take`.
-            "--rescue-model" => {
-                absolute(&value)?;
-                rescue.take(&option, &value)?;
-                false
-            }
-            other if rescue.take(other, &value)? => false,
             other => return Err(format!("unknown option {other}")),
         };
         if twice {
@@ -503,17 +481,6 @@ fn report(
         .with("sound_lost", counted.lost)
 }
 
-/// ` after_speech_ms=N` for a hearing that began within 3 s after the lamp
-/// stopped speaking (0 inside it), so the lamp's own hearings say how far
-/// `not_self::TAIL` has to reach; nothing otherwise.
-fn after_speech(speaking: &Speaking, name: &NameHeard, now: Instant) -> String {
-    speaking
-        .after_speech(Duration::from_millis(u64::from(name.ago_ms)), now)
-        .map_or(String::new(), |after| {
-            format!(" after_speech_ms={}", after.as_millis())
-        })
-}
-
 /// Both event topics are shown alive while no name is heard, so that a
 /// quiet longer than the bus's lease never takes either for gone (#891).
 fn renew(heard: &mut Publisher, rising: &mut Publisher) {
@@ -602,12 +569,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         None => None,
     };
-    // When the lamp itself speaks, with `--not-while-speaking on`.
-    let mut voice = arguments
-        .not_while_speaking
-        .then(|| bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE))
-        .transpose()?;
-    let mut speaking = Speaking::default();
     // When the body moves, with `--moving-least` (#4208).
     let mut gestures = arguments
         .moving_least
@@ -672,20 +633,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     loop {
         let message = next_block(&mut sound, sleep_sound.as_mut())?;
         let now = Instant::now();
-        if let Some(voice) = voice.as_mut() {
-            while let Ok(Some(state)) = voice.recv(Duration::ZERO) {
-                if let Ok(state) = state.parse::<VoiceState>() {
-                    speaking.saw(state.state == Voice::Speaking, now);
-                }
-            }
-            if voice
-                .notices()
-                .iter()
-                .any(|notice| matches!(notice, Notice::SourceGone))
-            {
-                speaking.gone(now);
-            }
-        }
         if let Some(gestures) = gestures.as_mut() {
             while let Ok(Some(gesture)) = gestures.recv(Duration::ZERO) {
                 // The body's own shifts at rest and its look around are not
@@ -711,9 +658,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             let ago = call.map_or(Duration::from_millis(u64::from(name.ago_ms)), |call| {
                 now.saturating_duration_since(call)
             });
-            if !(voice.is_none() || speaking.lets_through(ago, now)) {
-                return false;
-            }
             match arguments.moving_least {
                 Some(bar) => moving.lets_through(name.score, bar, ago, now),
                 None => true,
@@ -888,22 +832,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 )),
             )
         {
-            let began = lamp_name::not_self::call_began(began_of(&name, now), near_began);
-            if voice.is_some() && speaking.covers(began, now) {
-                log(&format!(
-                    "passed over a hearing that began while the lamp spoke: score={:.3} began_ms_ago={}{}",
-                    name.score,
-                    name.ago_ms,
-                    after_speech(&speaking, &name, now)
-                ));
-            } else {
-                log(&format!(
-                    "passed over a hearing that began while the body moved: score={:.3} began_ms_ago={} under moving_least={}",
-                    name.score,
-                    name.ago_ms,
-                    arguments.moving_least.unwrap_or(1.0)
-                ));
-            }
+            log(&format!(
+                "passed over a hearing that began while the body moved: score={:.3} began_ms_ago={} under moving_least={}",
+                name.score,
+                name.ago_ms,
+                arguments.moving_least.unwrap_or(1.0)
+            ));
         } else if let Some(name) = name_said {
             total_heard += 1;
             counted.heard += 1;
@@ -929,12 +863,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         if let Some(publisher) = step_heard.as_mut() {
             for (of, score) in steps_said {
-                if says_step(
-                    voice.is_some() && speaking.covers(of, now),
-                    moving.covers(of, now),
-                    score,
-                    arguments.moving_least,
-                ) {
+                if says_step(moving.covers(of, now), score, arguments.moving_least) {
                     let step = NameHeard {
                         score: score.clamp(0.0, 1.0),
                         ago_ms: u32::try_from(now.saturating_duration_since(of).as_millis())
@@ -996,7 +925,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     counted.stops,
                     counted.rescued,
                     counted.lost,
-                    speaking.passed_over,
                     moving.passed_over,
                     loudest.map_or(String::new(), |(median, top)| format!(
                         " loudest_db_p50={median:.1} loudest_db_p99={top:.1}"
@@ -1681,19 +1609,6 @@ mod tests {
             }
         );
         assert_eq!(of("--help").unwrap(), None);
-        assert_eq!(
-            of("--models /m --quiet-below -55")
-                .unwrap()
-                .unwrap()
-                .quiet_below,
-            Some(-55.0)
-        );
-        assert!(
-            of("--models /m --not-while-speaking on")
-                .unwrap()
-                .unwrap()
-                .not_while_speaking
-        );
     }
 
     /// `--stop-least` (#828): the stop model's bar, in the program and in
@@ -2012,20 +1927,6 @@ mod tests {
             "--models /m --stop-least 1.5",
             "--models /m --stop-least high",
             "--models /m --stop-least 0.9 --stop-least 0.95",
-            "--models /m --quiet-below -10",
-            "--models /m --quiet-below -20",
-            "--models /m --quiet-below loud",
-            "--models /m --quiet-below -50 --quiet-below -60",
-            "--models /m --rescue-model /r.onnx",
-            "--models /m --rescue-model r.onnx --rescue-sha256 abababababababababababababababababababababababababababababababab",
-            "--models /m --rescue-sha256 abababababababababababababababababababababababababababababababab",
-            "--models /m --rescue-gate 0.5",
-            "--models /m --rescue-model /r.onnx --rescue-sha256 ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
-            "--models /m --rescue-model /r.onnx --rescue-sha256 abab",
-            "--models /m --rescue-model /r.onnx --rescue-sha256 abababababababababababababababababababababababababababababababab --rescue-gate 0.01",
-            "--models /m --rescue-model /r.onnx --rescue-model /s.onnx --rescue-sha256 abababababababababababababababababababababababababababababababab",
-            "--models /m --not-while-speaking yes",
-            "--models /m --not-while-speaking on --not-while-speaking off",
             "--models",
         ] {
             assert!(of(refused).is_err(), "{refused:?}");
