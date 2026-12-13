@@ -474,7 +474,11 @@ No binaries are staged or installed by this mode. A missing/mismatched receipt,
 missing world service, foreign runtime override or unverified process refuses
 before playback.
 
-The environment-only drop-ins reproduce the pinned kit's R0/R contract:
+The environment-only drop-ins reproduce the pinned kit's R0/R contract.
+The historical show script requires the `LAMP_VOICE_ASK_POLICY` field.
+It stays in these receipts for compatibility with that script. Voice builds
+after the #10173 observer removal ignore it. A matching environment field
+cannot establish that a policy comparison ran.
 
 | Unit / setting | R0 | R |
 |---|---|---|

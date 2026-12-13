@@ -283,7 +283,7 @@ fn runtime_folder(
 /// stalled lamp-controls' loop past the privacy reading's 50 ms and the real voice with it.
 pub fn bus_root(dir: &Path, runtime: Option<&OsStr>) -> PathBuf {
     // No lamp name in it, and a runtime folder whose own path is long is not used: a Unix socket's address holds 103 bytes and the
-    // longest socket under the bus (`<topic>/subs/<subscriber>.<pid>.<n>.sock`, `policy/decisions` with `voice_policy_ask`) needs
+    // socket suffix under the bus (`<topic>/subs/<subscriber>.<pid>.<n>.sock`) can use
     // about 56 of them, so a root of up to 44 leaves room.
     runtime_folder(dir, runtime, "lamp-sim-bus", 0)
         .filter(|path| path.as_os_str().len() <= 44)

@@ -4008,10 +4008,8 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
-        // The core loop (#9152): each line's verdict beside the policy's
-        // decision on it, each turn told the room from `world/state`, and
+        // The core loop (#9152): each turn told the room from `world/state`, and
         // goals set by voice on `goals/set`.
-        crate::policy_ask::ENVIRONMENT,
         crate::world_told::ENVIRONMENT,
         crate::policy_goals::ENVIRONMENT,
     ]
@@ -4440,7 +4438,6 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
-            crate::policy_ask::ENVIRONMENT,
             crate::world_told::ENVIRONMENT,
             crate::policy_goals::ENVIRONMENT,
         ] {
@@ -5746,7 +5743,6 @@ mod tests {
                     crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
                     crate::stop_words::LINE_TERMS_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
-                    crate::policy_ask::ENVIRONMENT,
                     crate::world_told::ENVIRONMENT,
                     crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
@@ -6412,7 +6408,6 @@ mod tests {
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",
-                    "LAMP_VOICE_ASK_POLICY=on",
                     "LAMP_VOICE_DAY_TALLY=on",
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
