@@ -7871,7 +7871,7 @@ fn conversation_with_gate_inner(
     // belong to.
     let mut room_floor = rig
         .faint_level
-        .map(|lowest| crate::room_floor::from_environment(lowest, monotonic_us()));
+        .map(|lowest| crate::room_floor::RoomFloor::new(lowest, monotonic_us()));
     let mut floor_recorded: Option<(u8, Option<u8>)> = None;
     let mut near = crate::room_floor::Near::from_environment();
     // Whether an utterance was said close to the lamp, for the scrap gate.

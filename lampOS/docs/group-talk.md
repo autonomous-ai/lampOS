@@ -39,27 +39,21 @@ after cancellation that morning, either way).
 -40 dBFS this removed the phantom utterances from across the office. It
 does nothing for people at the lamp.
 
-**The level follows the room** (`crates/voice/src/room_floor.rs`,
-`LAMP_FAINT_FLOOR_MAX_DB`). -40 was not enough in a working office: the
-talk at the next desks arrived at a median of -27 to -35 dBFS, every
-sentence of it lit the lamp up, and about thirty times in fifty minutes the
-lamp answered. Set to -28 by hand it heard a third as much and answered
-none of it. But a level right for that room at four in the afternoon turns
-a quiet voice away from an empty one at eight. With the environment
-variable set, the floor moves between `--faint-floor-db` and that highest
-level. It follows the speech that was not for the lamp: what the detector
-scores as speech outside any turn, and what was heard in turns that ended
-by themselves with the lamp saying nothing; never a turn the lamp
-answered, anything heard while it speaks, or a turn replaced by more talk.
-It sits three decibels above the middle of that as it fades (by half in
-about two and a half minutes), needs about three seconds of such speech to
-move at all, and is back at its lowest within about a quarter of an hour
-of a room emptying (six halvings take the most there can be under those
-three seconds). Each move of a decibel or more is in the record as
-`room_floor`, with `room_alone_dbfs`: where the room's talk alone would
-put the floor before the two limits. That number is recorded with a fixed
-floor too, so a room can be watched before the floor is let go in it.
-Host tests for the rule (`room_floor::tests`).
+**The speech floor is fixed** (`crates/voice/src/room_floor.rs`).
+The detector uses `--faint-floor-db` throughout the session. In a working
+office, speech from nearby desks measured a median of -27 to -35 dBFS.
+At -40 dBFS the lamp answered about thirty times in fifty minutes. Set
+to -28 by hand, it heard a third as much and answered none of it.
+
+The coordinator records the configured floor as `dbfs` in each
+`room_floor` record. It also records `room_alone_dbfs`, the unbounded
+estimate based on speech outside turns and speech in turns that ended
+without an answer. The estimate sits 3 dB above the median, with older
+samples losing half their weight in about two and a half minutes.
+It is `null` when fewer than about three seconds of weighted speech
+remain. The coordinator writes a record at the start, when the estimate
+appears or disappears, and when it changes by about a decibel or more.
+The estimate never adjusts the detector. See `room_floor::tests`.
 
 **A call under the floor is said in the journal** (#5540,
 `crates/voice/src/faint_named.rs`). A call said just under the floor opens
