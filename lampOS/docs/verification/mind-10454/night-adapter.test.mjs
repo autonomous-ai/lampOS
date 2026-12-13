@@ -57,3 +57,31 @@ test('contradictory interruption evidence fails closed', () => {
     assert.throws(() => nightAdapter(JSON.stringify({ ...stopped, ...change }), 'claude', blocks));
   }
 });
+
+test('partial 499s keep first-piece evidence without proving playback or taking the next turn', () => {
+  const base = 1800000000;
+  const partial = [
+    { ...stopped, time: base + 1, chars: 573, first_ms: 2194.6, interrupt_ms: 70.6, done_ms: 4423.7 },
+    { ...stopped, time: base + 7, chars: 840, first_ms: 1085.4, interrupt_ms: 36.7, done_ms: 3839 },
+  ];
+  const ok = JSON.parse(sample.trim().split('\n')[0]);
+  const raw = [stopped, ...partial, { ...ok, time: base + 13 }].map((r) => JSON.stringify(r)).join('\n');
+  const group = [1, 7, 13].map((s, i) => ({
+    block: i + 1, ids: ['x' + i], arm: 'claude', start_ms: (base + s) * 1000, end_ms: (base + s + 6) * 1000,
+  }));
+  const { posts } = nightAdapter(raw, 'claude', group);
+  assert.deepEqual(posts.map((p) => p.first_ms), [2194.6, 1085.4, 704.3]);
+  const plays = group.map(({ ids, block, start_ms }) => ({
+    block, id: ids[0], target_request: block, start: String(start_ms / 1000),
+    end: String(start_ms / 1000 + 0.5), last: 400, completed: block === 3,
+  }));
+  const scored = plays.map(({ block, id }) => ({ block, id, request: block, answer_ms: 2600, sound_ms: 2400 }));
+  const markers = group.map((b) => ({ at: b.start_ms + 2500, status: 200 }));
+  const { rows } = report(group, plays, scored, posts, markers);
+  assert.deepEqual(rows.map((r) => r.verified), [false, false, true]);
+  assert.deepEqual(rows.map((r) => r.completed), [false, false, true]);
+  for (const change of [{ chars: -1 }, { chars: 1.5 }, { first_ms: null }, { first_ms: -1 },
+    { done_ms: null }, { done_ms: 100 }, { calls: 1 }]) {
+    assert.throws(() => nightAdapter(JSON.stringify({ ...partial[0], ...change }), 'claude', group));
+  }
+});

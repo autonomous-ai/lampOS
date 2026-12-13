@@ -15,16 +15,22 @@ export function nightAdapter(raw, arm, blocks) {
       assert(Number.isFinite(x.time) && x.time >= 1e9 && x.time < 1e10);
       sessionLost.push(x.time * 1000);
     } else if (x.status === 499) {
-      // Only the pre-output interruption shape observed in c7677748052.
+      // A 499 can precede output or interrupt an open text stream. Neither proves delivery.
       assert(arm === 'claude' && x.engine === arm && x.chat === true);
       assert(Number.isFinite(x.time) && x.time >= 1e9 && x.time < 1e10);
-      assert(x.chars === 0 && x.first_ms === null && Number.isFinite(x.interrupt_ms) && x.interrupt_ms > 0);
+      assert(Number.isFinite(x.interrupt_ms) && x.interrupt_ms > 0);
+      if (x.chars === 0) assert(x.first_ms === null);
+      else {
+        assert(Number.isSafeInteger(x.chars) && x.chars > 0);
+        assert(Number.isFinite(x.first_ms) && x.first_ms >= 0);
+        assert(Number.isFinite(x.done_ms) && x.first_ms <= x.done_ms);
+      }
       for (const key of ['calls', 'kind', 'reason']) assert(!Object.hasOwn(x, key));
       assert(x.resume === undefined || typeof x.resume === 'boolean');
       assert(x.done_ms === undefined || (Number.isFinite(x.done_ms) && x.done_ms >= 0));
       assert(x.tools === undefined || (Number.isSafeInteger(x.tools) && x.tools >= 0));
       interrupted.push({
-        at: x.time * 1000, arm, status: 499, first_ms: null, tool: false,
+        at: x.time * 1000, arm, status: 499, first_ms: x.first_ms, tool: false,
         resume: x.resume ?? false, interrupt_ms: x.interrupt_ms,
       });
     } else {
