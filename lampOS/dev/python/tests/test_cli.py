@@ -4,13 +4,13 @@ exit code: 0 ok, 1 the call failed, 2 usage, 3 can't connect."""
 from __future__ import annotations
 
 import errno
-import itertools
 import json
 import re
 import socket
 import subprocess
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from conftest import STALL, FakeApps
@@ -233,25 +233,32 @@ def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
     assert 0.6 * really <= rate <= 1.5 * really, (out, really)
 
 
-def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at):
-    # RD-7: room/presence (kept, then 1 a second) read 1.82, then 1.43 a second; and a 1 a second
-    # topic said "no new messages" in its first second though one came.
-    stop = threading.Event()
+def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at, monkeypatch):
+    # RD-7: keep the real bridge and its initial kept value. Only the CLI sees this clock:
+    # a late first delivery on a busy runner can otherwise compress the next 400 ms interval.
+    now = 0.0
+    receive = lamp.client.Listener.__next__
+    ticks = iter((0.0, 0.8, 1.0, 1.2, 1.6, 2.0, 2.4))
 
-    def each_second():
-        # On a fixed schedule, 2.5 a second: a send made late on a loaded runner never pushes the next one later,
-        # so the rate stays 2.5 (a wait of 0.4 after each send drifted to 1.98 on CI, 12 Dec).
-        began = time.monotonic()
-        for sent in itertools.count(1):
-            if stop.wait(max(0.0, began + 0.4 * sent - time.monotonic())):
-                return
+    def deliver(listener):
+        nonlocal now
+        now = next(ticks)
+        if now == 1.0:
+            # One new message at the first report: no rate yet, but not silence either.
+            raise cli.Timeout()
+        if now > 0:
             bridge.emit("room/presence", PRESENCE)
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                return receive(listener)
+            except cli.Timeout:
+                if time.monotonic() >= deadline:
+                    pytest.fail("bridge did not deliver room/presence")
 
-    threading.Thread(target=each_second, daemon=True).start()
-    try:
-        code, out, _ = lm(capsys, "hz", "room/presence", "--seconds", "2.3", "--lamp", at)
-    finally:
-        stop.set()
+    monkeypatch.setattr(cli, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(lamp.client.Listener, "__next__", deliver)
+    code, out, _ = lm(capsys, "hz", "room/presence", "--seconds", "2.3", "--lamp", at)
     lines = out.splitlines()
     assert code == 0 and lines and "no new messages" not in out, out
     assert all(2.0 <= float(line.split()[2]) <= 3.0 for line in lines), out  # 2.5 a second
