@@ -4777,6 +4777,17 @@ pub fn serve(
             );
             engine = engine.greeting_its_name(true);
         }
+        // A short line's heard words journaled, on test lamps only (#9784).
+        if std::env::var(crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+        {
+            eprintln!(
+                "lamp-voice second: a short line that is answered has its heard words journaled, 80 characters at most (LAMP_SHORT_LINE_TEXT, test lamps only)"
+            );
+            engine = engine.journaling_short_lines(true);
+        }
         // Under the simple call, the name alone is held back by day too: the
         // lamp only looks, and a line within the stir's hold is said by it
         // (#9784); and a called name's line takes the line after it that

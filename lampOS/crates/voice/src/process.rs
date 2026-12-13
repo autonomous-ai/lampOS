@@ -3534,6 +3534,8 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // The name after any greeting is the name alone (#9995).
         crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
+        // A short line's heard words journaled, test lamps only (#9784).
+        crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
         lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
@@ -4134,6 +4136,7 @@ mod tests {
             crate::pause_join::ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
+            crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
             crate::second_provider::limit_local::ENVIRONMENT,
@@ -5560,6 +5563,7 @@ mod tests {
                     || name == crate::pause_join::ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
+                    || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
                     || name == crate::second_provider::limit_local::ENVIRONMENT
@@ -5975,6 +5979,7 @@ mod tests {
                     "LAMP_SERVICE_REDO=on",
                     "LAMP_SESSION_PERSON=on",
                     "LAMP_SHORT_DONE=on",
+                    "LAMP_SHORT_LINE_TEXT=on",
                     "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",
                     "LAMP_SKILL_ASK_SPEECH=on",

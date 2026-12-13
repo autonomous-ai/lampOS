@@ -2555,3 +2555,30 @@ async fn a_misheard_name_waits_for_the_question_and_the_question_is_said_by_it()
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(words(&asked[0]), "Okay, ma'am.");
 }
+
+/// `LAMP_SHORT_LINE_TEXT` (#9784) journals only a line of 1 to 3 words, cut
+/// to 80 characters: a call misheard ("Hey, Lamb.", "A lamp.") is kept, and
+/// a question or anything longer never is.
+#[test]
+fn a_short_lines_text_is_kept_and_a_longer_lines_never_is() {
+    for short in ["Lamp.", "Hey, Lamb.", "A lamp.", "Hello Lamp, Lamp."] {
+        assert_eq!(short_line_text(short).as_deref(), Some(short), "{short:?}");
+    }
+    assert_eq!(
+        short_line_text("  Hey Lamp.  ").as_deref(),
+        Some("Hey Lamp.")
+    );
+    for long in [
+        "",
+        " . ",
+        "Hey Lamp, what time is it?",
+        "What is one plus one?",
+    ] {
+        assert_eq!(short_line_text(long), None, "{long:?}");
+    }
+    let long_word = "a".repeat(200);
+    assert_eq!(
+        short_line_text(&long_word).map(|text| text.chars().count()),
+        Some(SHORT_LINE_MOST_CHARS)
+    );
+}

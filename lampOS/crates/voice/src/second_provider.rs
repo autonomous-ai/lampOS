@@ -2422,6 +2422,8 @@ struct Shared {
     /// The name after any greeting is the name alone, as a call
     /// ([`Engine::greeting_its_name`]).
     name_alone_greeted: bool,
+    /// A short line's heard words are journaled ([`Engine::journaling_short_lines`]).
+    short_line_text: bool,
     /// That line, while its answer waits ([`NameWait`]).
     name_waits: Mutex<Option<NameWait>>,
     /// With `LAMP_NAME_ALONE_LOOKS` and `LAMP_SIMPLE_CALL`: when a called
@@ -5606,6 +5608,26 @@ fn name_heard_as(text: &str) -> bool {
     matches!(&words[greetings..], [word] if is(word, NAME_HEARD_AS))
 }
 
+/// The most words of a line whose heard text `LAMP_SHORT_LINE_TEXT`
+/// journals ([`short_line_text`]).
+pub(crate) const SHORT_LINE_MOST_WORDS: usize = 3;
+
+/// The most characters of that text journaled ([`short_line_text`]).
+pub(crate) const SHORT_LINE_MOST_CHARS: usize = 80;
+
+/// A line's heard text to journal under `LAMP_SHORT_LINE_TEXT`: only for a
+/// line of 1 to [`SHORT_LINE_MOST_WORDS`] words, trimmed and cut to
+/// [`SHORT_LINE_MOST_CHARS`] characters; `None` for any longer line.
+fn short_line_text(text: &str) -> Option<String> {
+    let words = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|word| !word.is_empty())
+        .count();
+    (1..=SHORT_LINE_MOST_WORDS)
+        .contains(&words)
+        .then(|| text.trim().chars().take(SHORT_LINE_MOST_CHARS).collect())
+}
+
 /// The most words a greeted name may have ([`greeted_name_alone`]).
 const GREETED_NAME_MOST: usize = 4;
 
@@ -6010,6 +6032,7 @@ impl Engine {
                 night_rest: None,
                 name_alone_looks: false,
                 name_alone_greeted: false,
+                short_line_text: false,
                 name_waits: Mutex::new(None),
                 held_call: Mutex::new(None),
                 name_refused: Mutex::new(None),
@@ -7438,6 +7461,23 @@ impl Engine {
     pub fn greeting_its_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_alone_greeted = on;
+        }
+        self
+    }
+
+    /// With `LAMP_SHORT_LINE_TEXT=on` (#9784): a line of at most
+    /// [`SHORT_LINE_MOST_WORDS`] words that is answered, not held as the
+    /// name alone, has its heard words journaled, at most
+    /// [`SHORT_LINE_MOST_CHARS`] characters ([`short_line_text`]). It
+    /// journals heard text, so it is a privacy switch: never in the product
+    /// unit, only set by a kit's drop-in on a test lamp that hears synthetic
+    /// voices and no person, and taken off at the kit's put-back. Scene B's
+    /// replies to a call that landed on the question came from 2-word lines
+    /// that were not "[hey] Lamp" ([`name_first`]), and which words they were
+    /// is in no journal. Before any turn only.
+    pub fn journaling_short_lines(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.short_line_text = on;
         }
         self
     }
@@ -13304,6 +13344,16 @@ async fn spoken(
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
+    if !name_waits
+        && shared.short_line_text
+        && let Some(heard) = short_line_text(&text)
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: a short line is answered: heard {heard:?}, called {called}, said by a name {}, whole {} (LAMP_SHORT_LINE_TEXT)",
+            name_of.is_some(),
+            whole_already(&text)
+        );
+    }
     if name_waits {
         // Only the name, asleep for the night, resting through sounds
         // (#4285): held back, the lamp only stirs, so the wait is the
@@ -16800,6 +16850,10 @@ pub const NAME_CARRIES_ENVIRONMENT: &str = "LAMP_SECOND_NAME_CARRIES";
 /// Where the worker reads [`Engine::greeting_its_name`]: `on`, and nothing
 /// else.
 pub const NAME_ALONE_GREETED_ENVIRONMENT: &str = "LAMP_NAME_ALONE_GREETED";
+
+/// Where the worker reads [`Engine::journaling_short_lines`]: `on`, and
+/// nothing else.
+pub const SHORT_LINE_TEXT_ENVIRONMENT: &str = "LAMP_SHORT_LINE_TEXT";
 
 /// Where the worker reads whether, right after a start, a line's room not
 /// yet known only for want of history is taken as quiet for a join when the
