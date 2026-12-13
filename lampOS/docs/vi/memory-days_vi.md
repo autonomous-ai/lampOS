@@ -1682,8 +1682,7 @@ chính đèn) không được xét giọng, nên dấu hiệu là của câu tr�
 được giữ, thuộc về căn phòng trước khi kể hay lưu gì. Chỉ có tác dụng khi quy
 tắc giữ dấu hiệu đó (`LAMP_JOIN_CUT_WORDS` hoặc `LAMP_SECOND_NAME_CARRIES`, cả
 hai đều bật trong sản phẩm) và việc kiểm tra cùng giọng đang chạy (bộ lấy dấu
-giọng đã khởi động, đèn là giọng duy nhất, và một trong `LAMP_SPOKEN_TO`,
-`LAMP_QUIET_GOING_ON_SAME_ONE`,
+giọng đã khởi động, đèn là giọng duy nhất, và `LAMP_SPOKEN_TO` hoặc
 `LAMP_MEMORY_FOLLOWS_FACE` bật): thiếu một trong hai, không gì có thể cho thấy
 giọng khác, nên công tắc không làm gì, mặt khác trong khung hình vẫn giữ câu
 cho căn phòng như trước, và nhật ký ghi một lần lúc khởi động là thiếu gì
