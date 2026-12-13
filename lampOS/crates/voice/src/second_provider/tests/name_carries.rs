@@ -2748,3 +2748,169 @@ async fn words_rule_keeps_accepted_unjoined_held_call() {
         "{outcomes:?}"
     );
 }
+
+/// M2: use the worker's active rule, not a stubbed play decision.
+fn m2_call(played: &Arc<Script>, score: f32) -> (Engine, Arc<Mutex<Instant>>) {
+    use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
+    let bars = name_rule::Bars::from(Some("0.999,0.3,0.5,0.1,off,off,0.9")).unwrap();
+    let rule = Arc::new(name_ruler::Ruler::unread(bars));
+    rule.step(NAME_HEARD_US, score);
+    let mut heed = Heeding::new(true, false, None, None);
+    heed.as_the_only_voice(false, true, false);
+    heed.hearing_only_said_to_me();
+    heed.taking_simple_calls();
+    heed.ruling_by_name_words(Arc::clone(&rule));
+    let heed = Arc::new(Mutex::new(heed));
+    let kept = Arc::clone(&heed);
+    let (engine, now) = lamp_said(
+        played,
+        true,
+        &Judged::default(),
+        Some(Joined::Not(
+            "no voice check, and no one face was seen speaking both".to_owned(),
+        )),
+        &Kept::default(),
+    );
+    (
+        engine
+            .taking_simple_calls()
+            .judging_call_words(true)
+            .joining_a_called_names_line(true)
+            .looking_at_its_name(true)
+            .ruling_by_name_words(rule)
+            .heeding(Arc::new(move |request, window, words, continues, lead| {
+                heed.lock()
+                    .unwrap()
+                    .heed_led(request, window, words, continues, lead)
+            }))
+            .judging_kept_lines(Arc::new(move |request, window, words| {
+                kept.lock().unwrap().simple_lets_out(request, window, words)
+            })),
+        now,
+    )
+}
+
+/// #10460 c7671208613 and c7671383700. Synthetic greetings reproduce
+/// the measured best steps and raw word counts, never a person's words.
+#[tokio::test(start_paused = true)]
+async fn m2_daytime_names_get_one_fixed_answer_after_the_wait() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (row, score, count) in [
+        ("w55", 0.999875, 3),
+        ("w128", 0.959886, 2),
+        ("w288", 0.999437, 2),
+        ("w308", 0.999989, 2),
+        ("w363", 0.989586, 3),
+        ("w381", 0.996536, 2),
+        ("t29", 0.9999995, 3),
+        ("t98", 0.990514, 2),
+        ("t223", 0.955711, 2),
+        ("t251", 0.984358, 2),
+        ("t268", 0.999964, 3),
+        ("t278", 0.999991, 2),
+    ] {
+        let played = script(&[if count == 3 {
+            "Hey Lamp, Lamp."
+        } else {
+            "Hey Lamp."
+        }]);
+        let (engine, _) = m2_call(&played, score);
+        let (mut engine, told) = telling(engine);
+        say_the_name(&mut engine, true, true);
+        tokio::time::sleep(Duration::from_millis(4800)).await;
+        assert!(played.spoken.lock().unwrap().is_empty(), "{row}");
+        let events = turn_within(&mut engine, Duration::from_millis(400)).await;
+        assert!(
+            events.iter().any(|e| e.starts_with("audio:")),
+            "{row} {events:?}"
+        );
+        assert_eq!(played.spoken.lock().unwrap().concat(), "Yes?", "{row}");
+        assert!(asked(&played).is_empty(), "{row}");
+        assert_eq!(
+            *told.lock().unwrap(),
+            [(1, lamp_msgs::TurnVerdict::Answered)],
+            "{row}"
+        );
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn m2_pause_22_and_23_answer_the_question_without_acknowledging_the_name() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (row, gap, question, called) in [
+        (22, 3094, "What time is it in London?", true),
+        (22, 3094, "What time is it in London?", false),
+        (23, 3262, "What time is it?", true),
+        (23, 3262, "What time is it?", false),
+    ] {
+        let played = script(&["Hey Lamp.", question]);
+        *played.chats.lock().unwrap() = [vec![text("Noon."), Ok(ChatEvent::Done)]].into();
+        let (engine, now) = m2_call(&played, 0.95);
+        let (mut engine, told) = telling(engine);
+        say_the_name(&mut engine, called, true);
+        say_after(&mut engine, &now, Duration::from_millis(gap)).await;
+        let events = turn_within(&mut engine, Duration::from_secs(8)).await;
+        let asks = asked(&played);
+        assert_eq!(asks.len(), 1, "{row}");
+        assert!(
+            last_words(&asks[0])
+                .and_then(Message::words)
+                .is_some_and(|s| s.ends_with(question)),
+            "{row}"
+        );
+        assert!(events.iter().any(|e| e == "said:Noon."), "{row} {events:?}");
+        assert!(!events.iter().any(|e| e == "said:Yes?"), "{row}");
+        assert_eq!(
+            *told.lock().unwrap(),
+            [(2, lamp_msgs::TurnVerdict::Answered)],
+            "{row}"
+        );
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn m2_daytime_ack_requires_active_admission_and_daylight() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (first, score, night) in [
+        ("Hey Lamp.", 0.95, true),
+        ("OK Lamp.", 0.95, false),
+        ("Hey Lamp.", 0.12, false),
+        ("", 1.0, false),
+    ] {
+        let played = script(&[first]);
+        let (engine, _) = m2_call(&played, score);
+        let mut engine = engine.resting_through_sounds(Arc::new(move || night));
+        say_the_name(&mut engine, true, true);
+        let events = turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(
+            !events.iter().any(|e| e.starts_with("audio:")),
+            "{first} {events:?}"
+        );
+        assert!(asked(&played).is_empty());
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn m2_pause_different_speaker_never_receives_the_waiting_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for called in [false, true] {
+        let played = script(&["Hey Lamp.", "What time is it?"]);
+        let (engine, now) = m2_call(&played, 0.95);
+        let mut engine = engine.telling_one_speaker(
+            Arc::new(|_, _| Joined::Not("two voices (cosine 0.12)".to_owned())),
+            Arc::new(|_, _| {}),
+        );
+        say_the_name(&mut engine, called, true);
+        say_after(&mut engine, &now, Duration::from_millis(3094)).await;
+        let events = turn_within(&mut engine, Duration::from_secs(8)).await;
+        assert!(
+            !events.iter().any(|e| e.starts_with("audio:")),
+            "{called} {events:?}"
+        );
+        assert!(asked(&played).is_empty());
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}

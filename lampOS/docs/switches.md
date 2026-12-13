@@ -1487,9 +1487,18 @@ owner's rule of 11 Dec: features ship on), together, because each needs the
 other: both are set only under `LAMP_SIMPLE_CALL` with `LAMP_SECOND_NAME_CARRIES`. Their environment variables are gone, so their rows are gone too.
 Their journal lines keep their old tags, which the experience kit counts.
 
-- **The look** (was `LAMP_NAME_ALONE_LOOKS`, #9784, #9941): by day as at
-  night, a line that is only the lamp's name gets a look and no "Yes?", and
-  a line begun within 5 s (`NIGHT_NAME_CARRIES_FOR`) is said by the name.
+- **The look** (formerly `LAMP_NAME_ALONE_LOOKS`, #9784, #9941).
+  The lamp turns and waits 5 s (`NIGHT_NAME_CARRIES_FOR`) after a bare name.
+  On the M2 measurement build (#10460), an awake lamp whose active
+  `LAMP_NAME_WORDS` rule accepted that request says one fixed, localized
+  “Yes?” when the wait expires. There is no chat round. Night rest,
+  a missing or refused decision, and an inserted name stay silent.
+  The acknowledgment clears that name’s held carry. A question that
+  takes the wait gets its own turn instead. If the coordinator omitted
+  `Called`, an unjoined question can still use the original bare name’s
+  retained admission inside that wait. It cannot start an extra 15 s carry.
+  A positive different-speaker verdict prevents that name from authorizing
+  the question or being answered in its place.
   Why: on Finn the reply to the name at 2.5 s landed on the question said
   after a pause, 10 of B-9820's 102 known bad moments in 2.792 scene-hours
   (3.58 an hour, #9784 c7537861290). By day a called name held with the

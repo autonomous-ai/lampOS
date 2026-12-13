@@ -591,6 +591,15 @@ impl Ruler {
         self.rule_on(request, began_us, self.line(request), true)
     }
 
+    /// Only the active verdict already recorded for this request. Unlike
+    /// kept_call, never evaluate an opening on behalf of an unjudged line.
+    pub(super) fn accepted_at(&self, request: u64, began_us: u64) -> bool {
+        !self.kept.private.load(Ordering::SeqCst)
+            && held(&self.kept.kept_lines)
+                .iter()
+                .any(|line| line.request == request && line.settled == Some((began_us, Some(true))))
+    }
+
     /// The name admission for a kept request, without another journal row.
     /// Missing metadata or a read still pending is a hold, not no steps.
     /// None denotes an observed no-step decision; the active rule refuses it.

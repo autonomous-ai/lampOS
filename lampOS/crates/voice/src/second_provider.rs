@@ -14342,10 +14342,19 @@ async fn spoken(
     // words go before its own when they begin with the name, else "Lamp, "
     // does, unless its words begin with the name already; with no words of
     // its own, it is the name's line. Otherwise it is judged as its own.
+    let mut waiting_call = None;
     let name_of = match marks.name_of.lock().ok().and_then(|mut name| name.take()) {
         Some(name) => {
             let own = said.lock().map_or((0, 0), |said| *said);
-            said_by_the_name(&shared, request, name, own, text.trim().is_empty()).await
+            said_by_the_name(
+                &shared,
+                request,
+                name,
+                own,
+                text.trim().is_empty(),
+                &mut waiting_call,
+            )
+            .await
         }
         None => None,
     };
@@ -14419,6 +14428,7 @@ async fn spoken(
         && (name_of.is_none() || name_again)
         && !whole_already(&text)
         && (called || name_first(&text));
+    let mut waited_by_day = false;
     if name_waits {
         // Only the name, asleep for the night, resting through sounds
         // (#4285): held back, the lamp only stirs, so the wait is the
@@ -14427,8 +14437,8 @@ async fn spoken(
         let held = (called || name_alone(&text))
             .then(|| name_alone_held(&shared))
             .flatten();
-        let night = held.is_some();
-        let carries_for = if night {
+        waited_by_day = held == Some(NAME_LOOKS_HELD);
+        let carries_for = if held.is_some() {
             NIGHT_NAME_CARRIES_FOR
         } else {
             NAME_CARRIES_FOR
@@ -14859,6 +14869,21 @@ async fn spoken(
         );
         heeded = None;
     }
+    // Same retained admission as a called name below, but confined to
+    // the request that actually took its wait, in this session and privacy
+    // generation. A speaker guard or any other hold still wins.
+    if heeded == Some(SIMPLE_HELD)
+        && let Some((owner, began)) = waiting_call
+        && shared
+            .name_rule
+            .as_ref()
+            .is_some_and(|rule| rule.kept_call(owner, began) == Some(true))
+    {
+        eprintln!(
+            "lamp-voice second: request {request}: question in accepted name {owner}'s wait, let out (#10460)"
+        );
+        heeded = None;
+    }
     // Not joined to it (on a lamp the join of one person's two lines is
     // seldom shown: Finn, Nova and Alex, 10 Dec, 0-4 carried per block, with
     // or without the switch): the line after a called name held with the
@@ -15202,6 +15227,10 @@ async fn spoken(
     // #4285): held back, so the name only stirs it, and a TV's "Lamp." or a
     // name with nobody going on never wakes it. A line that goes on from
     // the name is said by it and answered as before, and wakes it.
+    // M2 (#10460): only an expired daytime wait on an actual bare name.
+    // Never speak for a shadow, a fabricated prefix, or the name carried
+    // into another request. Night rest wins even if it began during the wait.
+    let mut acknowledge_name = false;
     if heeded.is_none()
         && !echoed
         && !held
@@ -15209,7 +15238,20 @@ async fn spoken(
         && (called || name_alone(&text))
         && let Some(why) = name_alone_held(&shared)
     {
-        heeded = Some(why);
+        acknowledge_name = why == NAME_LOOKS_HELD
+            && waited_by_day
+            && shared.simple_call
+            && heed_ran
+            && name_of.is_none()
+            && !went_on
+            && !heard_own.trim().is_empty()
+            && shared.name_rule.as_ref().is_some_and(|rule| {
+                let began = said.lock().ok().map(|window| window.0);
+                began.is_some_and(|at| rule.accepted_at(request, at))
+            });
+        if !acknowledge_name {
+            heeded = Some(why);
+        }
     }
     // `LAMP_VOICE_DAY_SHED` (#7664): near the end of the lamp's day, a line
     // let out only as the conversation going on, by someone other than the
@@ -15333,6 +15375,22 @@ async fn spoken(
         } else if shared.heed.is_some() || marked {
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
+    }
+    if acknowledge_name && heeded.is_none() {
+        // The worker already admitted this turn. Use its ordinary follow-up
+        // window, not an additional carry for a name that stayed silent.
+        if let Ok(mut call) = shared.held_call.lock() {
+            call.take_if(|call| call.request == request);
+        }
+        let line = shared.language.map_or(
+            crate::language::WOKEN_BY_NAME_LINE,
+            crate::language::Language::woken_by_name,
+        );
+        eprintln!(
+            "lamp-voice second: request {request}: daytime name acknowledged after wait (#10460)"
+        );
+        say_fixed(&shared, request, line, "#10460").await;
+        return;
     }
     if empty || held || heeded.is_some() {
         if let Ok(mut last) = shared.held_last.lock() {
@@ -17570,6 +17628,7 @@ async fn said_by_the_name(
     name: NameWait,
     own: (u64, u64),
     wordless: bool,
+    waiting_call: &mut Option<(u64, u64)>,
 ) -> Option<SaidBy> {
     // Taken past its wait (`LAMP_NAME_ALONE_LOOKS`): only a line whose first
     // sound began inside it.
@@ -17647,8 +17706,15 @@ async fn said_by_the_name(
         }
         None => Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned()),
     };
-    // Not one person only for want of a sign, with no sign of a second
-    // (`LAMP_CALLED_NAME_JOINS`, below).
+    if shared.name_rule.is_some() && said.told_apart() {
+        // A positive mismatch must not substitute the name for a question
+        // or authorize the other speaker through the held-name path.
+        if let Ok(mut call) = shared.held_call.lock() {
+            call.take_if(|call| call.request == name.request);
+        }
+        return None;
+    }
+    // Missing evidence is distinct from positive evidence of another speaker.
     let no_sign = said.for_want_of_a_sign();
     let why = match said {
         Joined::Same(why) => Ok(why.to_owned()),
@@ -17731,6 +17797,24 @@ async fn said_by_the_name(
                     put_in,
                     late: false,
                 });
+            }
+            // A literal bare name also waits when the coordinator supplied
+            // no Called marker. Keep its own admission for this successor
+            // only. Do not start a new 15 s window or substitute its name.
+            if !called
+                && !wordless
+                && shared.simple_call
+                && shared.name_alone_looks
+                && shared.name_rule.is_some()
+                && !name.put_in
+                && heard_before.as_deref().is_some_and(name_alone)
+                && name.words_late_after.is_none()
+                && name.until_us >= own.0
+                && name.said_to != u64::MAX
+                && own.0 >= name.said_to
+            {
+                *waiting_call = Some((name.request, name.said_from));
+                return None;
             }
             if let Ok(mut cut) = shared.cut.lock()
                 && cut.is_none()
