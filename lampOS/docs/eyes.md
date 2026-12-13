@@ -404,6 +404,10 @@ still answers that it cannot.
 
 ### A full look (#836, off unless set)
 
+(Since #10242 the voice takes a look's picture from `camera/image` and asks
+the eyes for no still: "The voice's look from `camera/image`", below. What
+follows is the eyes' side, kept until the topic rule removes it.)
+
 At lamp-4ace on 2026-10-15 the owner held something up and asked "Hey Lamp,
 what do you see?". The picture that went with the look was the working
 frame, 320 by 240: the office, the person side-on, and nothing to tell what
@@ -515,11 +519,12 @@ No still within 2.5 s of the ask (no frame, a frame that does not decode)
 and there is none: the voice service's look then says the eye was shut
 (`NO_LOOK_NOTE`), rather than guess from nothing.
 
-**From `camera/image` instead** (`LAMP_LOOK_FROM_TOPIC=on` in the voice's
-unit, off unless set; #10152, the product owner's rule that every program
-but the eyes takes its pictures from the camera's topic). The voice never
-sends `{"look_full":ID}` and reads neither `--full-look-file` nor the sight
-file; the eyes make no still. The voice waits for the head itself, by the
+**The voice's look from `camera/image`** (#10152, the product owner's rule
+that every program but the eyes takes its pictures from the camera's topic;
+always so since #10242, with no switch). The voice never sends
+`{"look_full":ID}` and reads neither `--full-look-file` nor the sight file
+for a look; the eyes make no still for it, and no product part asks them
+for one now. The voice waits for the head itself, by the
 same rule as step 1 (`lamp_msgs::head_settle`, moved out of
 `full_look.rs` unchanged so both read one rule; without
 `--full-look-movement`, which the product doesn't pass), reading
@@ -542,10 +547,11 @@ a stream fallen back to 320 by 240 is not closed to try the full size
 (`full_look::Upgrade`) in the middle of a look, as with an asked still. The voice's
 side, its checks on each frame and its timing are in
 [second-voice.md](second-voice.md) ("A look's picture from
-`camera/image`") and the switch's row in [switches.md](switches.md). The
-eyes' `{"look_full":ID}` and `--full-look-file` stay until every reader has
-moved and a lamp run has confirmed it (#10152): then the still, and with it
-the sight file, can go.
+`camera/image`"). The eyes' side of `{"look_full":ID}` and
+`--full-look-file` stays, asked by no product part (the virtual lamp's
+stand-in eyes still answer the ask): its removal, and with it the sight
+file's once its last readers move, are follow-ups of the topic rule
+(#10152).
 
 The stream is not switched to a larger mode for the still and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to
@@ -654,13 +660,14 @@ voice. Compare it, and the eyes' processor time, at both sizes on lamp-4ace
 and lamp-52e6 and write the numbers here; if the full size is too slow,
 640x480 is the knob.
 
-On the voice service's side, a full look needs `LAMP_EYES_FULL_LOOK_FILE` ([speaking-first.md](speaking-first.md),
-"Taking a look"). The voice asks for a still when the lamp says it will
+On the voice service's side, since #10242 a look's still is not this one:
+the voice takes it from `camera/image` itself, when the lamp says it will
 look, or when a skill's tool that looks is called (#941), whatever the
-model says then. The two are turned on together: eyes with `--full-look`
-and a voice service without that file look with the working frame, as before. Privacy is as before: the still goes with the one look it
-was taken for, is on the lamp for at most 15 s, in memory, and is never kept
-or logged.
+model says then ("The voice's look from `camera/image`", above;
+[speaking-first.md](speaking-first.md), "Taking a look"). `--full-look`
+still sets the camera's size, which is the size of that frame. Privacy is
+as before: the still goes with the one look it was taken for, is on the
+lamp for at most 15 s, in memory, and is never kept or logged.
 
 #### A larger still for writing on paper (#941)
 
@@ -680,6 +687,10 @@ one message under `MAX_WIRE_BYTES`. Pictures with speech (`try_image`) stay
 at 64 KiB. The voice asks for a side with `LAMP_LOOK_FULL_SIDE=N` for every
 look, or for one look (`sight::Look::side_next`, a skill tool's
 `look = { side = N }` once #984 carries it; [speaking-first.md](speaking-first.md)).
+Since #10242 the voice takes its look's picture from `camera/image` and
+asks the eyes for no still, so no side is made: the picture is the
+camera's own frame, as large as `--full-look` runs it, and the voice's
+journal says a side was asked.
 What the model makes of it is set by its own media resolution:
 `small_pictures` (`MEDIA_RESOLUTION_LOW`) would undo the detail.
 
@@ -3083,7 +3094,8 @@ off nothing is declared, written or said. Code:
   in a folder of its own (`/run/lampos-eyes-image`, 0700, made by
   `lampos.conf`) that only the units reading the camera see: every other
   product unit has it in `InaccessiblePaths`, and a unit that moves onto
-  `camera/image` is given it by its own change (#10152). It is the
+  `camera/image` is given it by its own change (#10152): lamp-seen's, and
+  the voice's for take a look since #10242. It is the
   camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
   while it falls back after a failed open at that size), 320 by 240
   without a full look, 640 by 480 or 1280 by 720 while a computer's fast
@@ -3143,21 +3155,22 @@ off nothing is declared, written or said. Code:
   frame into memory (tmpfs), a mode set, a rename, and one small message,
   25 times a second, every frame the camera makes. The sight file and the looks are
   unchanged.
-- **Who reads it.** With `LAMP_LOOK_FROM_TOPIC=on` (off unless set), the
-  voice: subscribed as `voice_look` only while a look waits for its frame
-  (the eyes then keep their camera as it is), it takes a look's picture
-  from the topic, never from the eyes ("A full look", above;
-  [second-voice.md](second-voice.md)). It reads only
-  `/run/lampos-eyes-image/camera.jpg` from a message whose source is
-  `eyes`; it runs as root, so the folder's 0700 and the file's 0640 are no
-  bar to it. The product's `lamp-voice.service` hides that folder
-  (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303) while the switch
-  is off, as every product unit that runs as a part does (as `lampos` or
-  `lampos-memory`, and the voice; lamp-update's install test holds it) but
-  the eyes', which write it, and lamp-seen's, which reads it (#10393); root
-  helpers such as lamp-update and lamp-setup don't hide it. Under the hide the file is never
-  there and a look has no picture, so the switch's turning on lifts that
-  one hide in the same change (a host test holds the two together).
+- **Who reads it.** lamp-seen (#10393), and the voice (#10242): subscribed
+  as `voice_look` only while a look waits for its frame (the eyes then keep
+  their camera as it is), it takes a look's picture from the topic, never
+  from the eyes ("A full look", above; [second-voice.md](second-voice.md)).
+  It reads only `/run/lampos-eyes-image/camera.jpg` from a message whose
+  source is `eyes`; it runs as root, so the folder's 0700 and the file's
+  0640 are no bar to it. Every product unit that runs as a part hides that
+  folder (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303; as `lampos`
+  or `lampos-memory`) but the eyes', which write it, and lamp-seen's and
+  the voice's, which read it (lamp-update's install test holds it); root
+  helpers such as lamp-update and lamp-setup don't hide it. Under the hide
+  the file is never there and a look has no picture, so the voice's unit
+  does not hide it (a host test holds it). The privacy cost: the whole voice
+  unit, its workers included, can read every frame while the camera is
+  open, as root; it subscribes only while a look waits, and only the
+  look's thread reads the file.
 - **Where the sight file comes from, for comparison.** `--sight-file`
   (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
   (every 250 ms with a face in view, 500 ms while one sits still with

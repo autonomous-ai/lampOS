@@ -7401,19 +7401,31 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   their face silent and alone in view, is told their memory, and its
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
-- **A look's picture from `camera/image`** (`LAMP_LOOK_FROM_TOPIC=on`, off
-  unless set; #10152: the eyes own the camera and say each frame on
-  `camera/image`, and every other program takes its pictures from that
-  topic). Code: `look_topic.rs`, `body_link::EyesLink::look_full`,
-  `sight::{arguments_from_environment, full_look_file}`. With it on, a look
-  is always a full look (`sight::full_look_file` is the voice's own still),
-  whatever `LAMP_EYES_LOOK_FILE` or `LAMP_EYES_FULL_LOOK_FILE` say; the coordinator
-  never sends the eyes `{"look_full":ID}` and the worker is started with
-  `--eyes-look /run/lampos-voice/look.jpg --eyes-look-full` and never
-  `--eyes-sight`, so the voice reads neither the eyes' sight file nor their
-  look file. As the coordinator asks for the still (`ask_for_still`, at the
-  same moments as before), a thread of the voice's (`look_topic::TopicLook`)
-  subscribes to `camera/image` as `voice_look`
+- **A look's picture from `camera/image`** (#10152: the eyes own the camera
+  and say each frame on `camera/image`, and every other program takes its
+  pictures from that topic; shipped on by #10242, with no switch, under the
+  rule that a change ships switched on in the PR that adds it). Code:
+  `look_topic.rs`, `body_link::EyesLink::look_full`,
+  `sight::{looks, arguments_from_environment, Look::from_environment}`. A
+  voice given eyes (`LAMP_EYES_PERMIT_SOCKET`, `sight::looks`) takes a look,
+  and a look is always a full look whose still is the voice's own
+  (`/run/lampos-voice/look.jpg`): the coordinator never sends the eyes
+  `{"look_full":ID}`, and the worker is started with `--eyes-look
+  /run/lampos-voice/look.jpg --eyes-look-full`, so the voice reads neither
+  the eyes' sight file nor their full look's file for a look. Removed with
+  it: `LAMP_LOOK_FROM_TOPIC`, `LAMP_EYES_LOOK_FILE` and
+  `LAMP_EYES_FULL_LOOK_FILE` (the product unit sets none of them). Kept,
+  each a follow-up of the topic rule: the eyes' side of `{"look_full":ID}`
+  and `--full-look-file` (no product part asks for that still now; the
+  virtual lamp's stand-in eyes, `lamp_sim::eyes`, still answer it, and the
+  sim's voice gets no `camera/image` frame at the eyes' path, so its looks
+  go with the no-look note); `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the
+  eyes' sight file offered as someone begins to speak, off in the product);
+  and a side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`,
+  #941), which is not made: the frame is the camera's own size, and the
+  journal says so. As the coordinator asks for the still (`ask_for_still`,
+  at the same moments as before), a thread of the voice's
+  (`look_topic::TopicLook`) subscribes to `camera/image` as `voice_look`
   (`ImageRef::LOOK_SUBSCRIBER`), only while that look waits for its frame:
   the eyes keep their camera as it is while one listens by that name, as
   they did while their own still was asked for (eyes.md, "A full look").
@@ -7467,29 +7479,27 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`head_settle::GIVE_UP_US`, as the eyes do). The camera's permission is
   the eyes' (`EyesLink::permit`): a no (a mute, a privacy close, a ridden
   gap, the voice's end) drops the look waiting and removes the still at
-  once, before the eyes hear it; the still is also removed 15 s after it
+  once, before the eyes hear it, so no picture is taken while muted; the
+  still is also removed 15 s after it
   was kept, as the voice starts (whether or not the bus can be read) and
   at its end, and the product unit removes it after any stop, a kill
-  included (`ExecStopPost=`; the runtime folder is kept across stops). The
-  product unit hides the eyes' image folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
-  #10303, as every product unit that runs as a part does, as `lampos` or
-  `lampos-memory` and the voice, but the eyes' and lamp-seen's; lamp-update's
-  install test holds it) while the switch is off: under
-  that hide the file is never there, every frame is passed over (`no
-  file`) and every look goes with the no-look note, so the switch's
-  turning on lifts that one hide with it (a drop-in that sets the switch
-  resets `InaccessiblePaths=` and names the unit's other hide,
-  `-/dev/ttyACM0`, again). `look_topic::tests::the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off`
-  holds the shipped unit to that, however its lines are written; it reads
-  only the shipped unit, so a drop-in on a lamp that sets the switch and
-  keeps the hide passes every test, and every look then goes with `no
-  file`. Lifting the hide lets the whole voice unit, its workers included,
-  read every frame while the camera is open, as root: the switch's limit
-  to a look's wait is on the subscription, not on the access. A
-  side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`, #941)
-  is not made: the frame is the camera's own size, and the journal says
-  so. With the bus not readable the journal says so once and a look has no
-  picture; the eyes are still never asked. Journal, numbers only: `a
+  included (`ExecStopPost=`; the runtime folder is kept across stops).
+  **The product unit sees the eyes' image folder.** Every product unit that
+  runs as a part hides `/run/lampos-eyes-image` (`InaccessiblePaths=`,
+  #10303) but the eyes', which write it, lamp-seen's and, since #10242, the
+  voice's, which read it (lamp-update's
+  `only_the_eyes_see_camera_images_folder`); the voice's unit keeps its
+  other hide, `-/dev/ttyACM0`. Under that hide the file is never there,
+  every frame is passed over (`no file`) and every look goes with the
+  no-look note: `look_topic::tests::the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes`
+  holds the shipped unit to not hiding it, however its lines are written;
+  it reads only the shipped unit, so a drop-in on a lamp that hides the
+  folder again passes every test, and every look then goes with `no file`.
+  The privacy cost: with the hide lifted, the whole voice unit, its workers
+  included, can read every frame while the camera is open, as root; the
+  voice subscribes to `camera/image` only while a look waits, and only the
+  keeper's thread reads the file. With the bus not readable the journal
+  says so once and a look has no picture. Journal, numbers only: `a
   look's picture from camera/image: W by H, N bytes[, shrunk from B bytes
   in T ms], the head waited for M ms, captured K ms after the ask and J ms
   old when kept[, P passed over first]`, or `no look's picture from
@@ -7522,8 +7532,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   first (not measured on a lamp). The picture sent is the
   camera's own frame, about twice the bytes of the eyes' still (a median of
   136 KB against at most 64 KiB); what that adds to the chat's upload and
-  answer is not measured. Not shown on a lamp: host tests only
-  (`look_topic::tests::*`: the first frame captured after the head settled
+  answer is not measured. Host tests (`look_topic::tests::*`: the first
+  frame captured after the head settled
   and none before, and at 25 a second the frame after the reading that
   finds it settled; a frame said a moment after the one before taken under
   its message, never an earlier one; no body, no wait; the capture on the
@@ -7532,12 +7542,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   large shrunk to fit and kept; a no or a newer ask while a frame is taken
   keeping nothing; a no dropping the look and its still; given up at
   2.5 s, and removed after 15 s; a still left from before removed; the
-  product unit removing it after any stop; and a real bus root, the thread
+  product unit removing it after any stop and not hiding the eyes' image
+  folder; and a real bus root, the thread
   listening only while a look waits and keeping the frame said after the
-  ask; and `full_look::tests::a_look_listens_by_its_name_on_a_live_socket_only`
-  for the eyes). Owed before it goes on: a live check with the owner at a
-  lamp, this build with the switch unset and then on, and the bars in its
-  switches.md row.
+  ask; `body_link::tests::a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera`;
+  and `full_look::tests::a_look_listens_by_its_name_on_a_live_socket_only`
+  for the eyes). Its lamp check comes before the merge, on a test build of
+  the branch: the owner at lamp-6baf asks 3 to 5 "take a look" questions
+  and marks each answer right or wrong with one key (`scripts/10242/` in
+  lamp-vision-evals).
 - **The look by its own call.** In the product's voice unit, take a look's
   switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
   `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,
@@ -7548,7 +7561,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look runs of 11 Dec (switches.md), `LAMP_LOOK_ODD_WORDS` and
   `LAMP_LOOK_SAYS_AT_ONCE` (#9680). Each is still off unless
   set in the code, as each item below says. With a full look
-  (`LAMP_EYES_LOOK_FILE` and `LAMP_EYES_FULL_LOOK_FILE`), spoken turns are offered
+  (a voice given eyes, `LAMP_EYES_PERMIT_SOCKET`), spoken turns are offered
   `take_a_look`
   (`second_provider::LOOK_CALL`, `worker::chat_tools` with `look`; texts
   are not) and told "When you would look, call take_a_look"
@@ -7832,7 +7845,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`Engine::looking_for_skills`): the round's other calls are answered,
   the lamp says "Let me look." if nothing of the answer was said, and the
   turn ends there, with no round for the model to say it will look. The
-  coordinator asks the eyes once the answer's first audio plays or its
+  coordinator asks for the still once the answer's first audio plays or its
   reply ends, never before it, so the still holds up no answer; the
   picture goes in the look turn after it (`lamp_looks`) to this route's own
   session. A person who speaks first takes the turn and the look is
@@ -9649,13 +9662,12 @@ Reported by the builders:
 - **Facts not told:** the worker accepts the Gemini worker's flags, but
   sight and the camera facts are not told to the text model (the air is,
   above). A
-  written turn with `look` (the lamp taking a look) sends the eyes'
-  newest picture with its words, as an OpenAI image part (a JPEG `data:`
+  written turn with `look` (the lamp taking a look) sends the look's
+  still with its words, as an OpenAI image part (a JPEG `data:`
   URL) to this route's `llm_base_url` (the company relay and the model
-  behind it, not Gemini; Google's Gemini API with `LAMP_SECOND_CHAT=gemini`), read from `LAMP_EYES_LOOK_FILE` with the Live route's bounds (1 s
-  and 64 KiB; with `LAMP_EYES_FULL_LOOK_FILE`, a full look's still and 184 KiB; with
-  `LAMP_LOOK_FROM_TOPIC`, the voice's own still from `camera/image` with a
-  full look's bounds, "A look's picture from `camera/image`" above). The
+  behind it, not Gemini; Google's Gemini API with `LAMP_SECOND_CHAT=gemini`), read from the voice's own still from `camera/image`
+  (`--eyes-look`) with a full look's bounds (15 s from its capture and
+  184 KiB; "A look's picture from `camera/image`" above). The
   picture goes in that turn's first chat round only, never into a round
   after a tool, the thread or a later turn; a picture the chat refuses is
   asked once more with the no-look note, within the look's 5 s bound.

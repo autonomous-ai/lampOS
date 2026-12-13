@@ -1394,11 +1394,13 @@ coordinator (`LookAsked`), only for a call routed to the skills
 (`skills/`), never for another part's answer with that key. The
 coordinator takes the full look (#836) for that turn as it does when the
 lamp says it will look (`look_asked` with `"by":"tool"` in the record),
-but asks the eyes for the still (`look_full_asked`), at
-`LAMP_LOOK_FULL_SIDE` if set, only when the turn's first audio plays or
-its reply ends, whichever is first: the moment the model's "Let me take a
-look." would have come. The head is then moving, so the eyes wait for it
-to settle (`full_look.rs`). The still's wait counts from that ask, and
+but asks for the still (`look_full_asked`) only when the turn's first
+audio plays or its reply ends, whichever is first: the moment the model's
+"Let me take a look." would have come. The head is then moving, so the
+voice's keeper waits for it to settle before it takes the still from
+`camera/image` (`look_topic.rs`, #10152; `lamp_msgs::head_settle`). A side
+asked (`LAMP_LOOK_FULL_SIDE`, or the skill's own) is not made since
+#10242: the still is the camera's own frame. The still's wait counts from that ask, and
 the model's own "Let me take a look." asks nothing more. The look is
 the calling session's: no session is renewed while it is owed (at most
 `LOOK_BEGINS_WITHIN` plus `STILL_WAIT`), and if another session is the
@@ -1428,8 +1430,8 @@ itself: a function's answer to Gemini Live is words, and the call is
 answered at once while the still takes up to 2.5 s. If no still with
 this ask's id comes within `STILL_WAIT` (2.6 s), the look's turn goes with
 no picture and tells the model that it could not see and must say so,
-never guess (`NO_LOOK_NOTE`). Without `LAMP_EYES_FULL_LOOK_FILE` nothing of this
-happens and, as before, the model's own words are the look. A tool's name is one
+never guess (`NO_LOOK_NOTE`). A voice given no eyes (no
+`LAMP_EYES_PERMIT_SOCKET`) takes no look, and nothing of this happens. A tool's name is one
 skill's: the core skills take their names first, then the installable ones
 in their folders' order, and a skill whose tool's name is taken is not
 loaded, the journal saying whose it is (`lamp-skills: not loaded:
@@ -1489,9 +1491,8 @@ call from a request the voice judged noise or held is the voice's to stop,
 not this.
 
 Not done: a function in `run.py` is not
-run. The look happens only on a voice with its look on (`LAMP_EYES_LOOK_FILE`,
-with `LAMP_EYES_FULL_LOOK_FILE` for the full one); without the full one, only if
-the model's answer begins with those words. A `tools.json` left by a `lamp-skills` that was
+run. The look happens only on a voice given eyes
+(`LAMP_EYES_PERMIT_SOCKET`), whose look is always a full one (#10242). A `tools.json` left by a `lamp-skills` that was
 killed stays until it starts again; a call then is answered as not
 running. The test uses a folder of Desk tutor's shape.
 
