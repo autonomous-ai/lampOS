@@ -734,7 +734,14 @@ chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi 
 trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m), mỗi câu được
 thêm đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
 n = 652 lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
-304 → 350, p90 +4 / +10, tối đa không đổi. Tắt thì các dòng được kể như trước,
+304 → 350, p90 +4 / +10, tối đa không đổi. Khi bật cùng
+`LAMP_MEMORY_TOLD_FOLLOW`, phần follow chạy sau phần lấp chỗ: dòng được lấp
+không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, và byte của nó không
+tính vào chỗ của follow (`most` dòng `HIT_CHARS`), nên mọi dòng mà từng công tắc
+kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
+(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
+dấu vết dòng bị bỏ (`LAMP_MEMORY_LOOKUP_DEBUG`) lấy sau phần lấp chỗ, nên dòng
+được lấp không bao giờ bị ghi là bị bỏ. Tắt thì các dòng được kể như trước,
 từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
