@@ -95,19 +95,6 @@ These you can run on their own:
   file or a folder of them (a link, dangling or not), stops the next run
   before any change. Its stand-in test is `make-skill-test.sh`.
 
-- `cut-in-keeps.sh LABEL [ROUNDS]`, about 15 minutes for 3 rounds each way
-  (#2739, `LAMP_CUT_IN_KEEPS_LISTENING`): "Hey Lamp, tell me a long story
-  about a lighthouse keeper.", two asides that pause the story and let it
-  go on ("Hmm, interesting.", "What was that?"), then "Lamp, stop. Please
-  stop the story." about 5 s after the second. A `/run` drop-in sets the
-  switch off, then on, the voice restarted each time, and is removed on
-  exit. Per round it prints whether the third line was heard, whether the
-  story stopped (`user_interrupted`) and the gap from the line's start to
-  the stop, from the voice's session events; a round whose asides were not
-  two yields that resumed is not a trial. On passes when the line is heard
-  and the story stops within about 1 s (`$PLAYED_OUT/scenarios/cut-in-keeps-LABEL.txt`).
-  Its stand-in test is `cut-in-keeps-test.sh`.
-
 - `stop-lines.sh LABEL [ROUNDS]`, about 8 minutes a round
   (#4710): on the second route, a stop always gets "Okay, I'll stop there."
   (`LAMP_SPOKEN_STOP_ENDS`) and a cut-in that ended the answer with no words

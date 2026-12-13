@@ -8266,9 +8266,6 @@ fn conversation_with_gate_inner(
     // sentence ends held quiet, and a person heard in the lamp's own
     // silence. Off unless set; only with ears.
     let listen_gaps = duplex && crate::listen_gaps::on_from_environment();
-    // A person who tries again over a reply fallen back is still heard
-    // (#2602, `LAMP_CUT_IN_KEEPS_LISTENING=on`). Off unless set.
-    let keeps_listening = duplex && crate::turn_taking::cut_in_keeps_listening();
     // The reply lowered from the first block heard over it until the yield
     // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
     let onset_fade = duplex && crate::turn_taking::onset_fade();
@@ -8541,7 +8538,7 @@ fn conversation_with_gate_inner(
             "fruitless_yields_before_fallback":FRUITLESS_YIELDS,
             "fruitless_yield_forgiven_after_ms":crate::turn_taking::FORGIVE_FRUITLESS_US / 1_000,
             "onset_fade":onset_fade.then_some(json!({"floor_db":-12,"rise_ms":u64::from(crate::turn_taking::ONSET_FADE_RISE_CHUNKS) * 10})),
-            "keeps_listening":keeps_listening.then_some(json!({"over_blocks":crate::turn_taking::KEEPS_TRYING_BLOCKS,"more_fruitless_yields":crate::turn_taking::KEEPS_TRYING_YIELDS})),
+            "keeps_listening":null,
             "fruitless_counts_own_voice_only":counts_real.then_some(json!({"window":"onset run through the settling block","own":"own, or over not plain","person":"plain over, or clear"})),
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -8563,9 +8560,6 @@ fn conversation_with_gate_inner(
         }
         if listen_gaps {
             mask.listen_in_gaps();
-        }
-        if keeps_listening {
-            mask.keep_listening();
         }
         if onset_fade {
             mask.fade_at_onset();
