@@ -7,11 +7,12 @@
 //! its asks.tsv and log.txt) spoken standing asks got no
 //! `make_skill` (and across the day's
 //! live runs on Alex, Kai and Finn `keep_rule` was the most-called in its
-//! place): "When I say space news,
+//! place: the `words-no-call` lines of
+//! ~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/asks.tsv): "When I say space news,
 //! tell me the latest launch." called `remember` and promised it; "When I
 //! say top song, name Billboard's top hit." promised it with no call; "When
-//! I say rate check, …" searched and read a rate once; two watches
-//! searched and asked first. This asks the same words, each `--times` times
+//! I say rate check, …" searched and read a rate once; a watch (f02)
+//! searched and asked first, another (f15) called `start_agent_task`. This asks the same words, each `--times` times
 //! (1 to 20, 3 by default), as the product's second route asks them:
 //!
 //! - **Real:** the character (`PROVIDER_CONFIG`), the functions a spoken

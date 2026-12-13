@@ -4018,7 +4018,8 @@ cả hai người viết.
   "space news," I'll tell you the latest launch."; "When I say top song,
   …" không gọi gì mà vẫn hứa như vậy; "When I say rate check, …" tìm trên
   web và đọc tỷ giá một lần; "Tell me if Bitcoin goes above sixty
-  thousand." tìm rồi hỏi lại. Không skill nào được tạo. Mô tả của
+  thousand." tìm rồi hỏi lại. Không yêu cầu nào trong bốn yêu cầu này tạo ra skill
+  (`~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`). Mô tả của
   `make_skill` kể các trigger (giờ, người đến/đi, vỗ đầu …) nhưng không có
   câu nói hay giá trị trên web, và không nói skill đọc được web; việc theo
   dõi chỉ nằm ở tham số `request`, vì mô tả đã ở 1.018/1.024 byte của
@@ -4028,7 +4029,9 @@ cả hai người viết.
   route thứ hai), `remember` thêm `REMEMBER_TOLD`, `keep_rule` thêm
   `RULE_TOLD` (câu "how you should behave from now on" của nó khớp với
   "when I say X, do Y": đây là hàm được gọi nhiều nhất thay cho make trong
-  các lượt live của kit-10046), `web_search` thêm `SEARCH_TOLD`.
+  các lượt live của kit-10046 trên Alex, Kai và Finn, theo các dòng
+  `words-no-call` của
+  `~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/asks.tsv`), `web_search` thêm `SEARCH_TOLD`.
   `STANDING_TOLD` nói: một yêu cầu lâu dài là make, xét theo nghĩa, có hay
   không có chữ skill: một hành động của đèn vượt quá lời nói vào một giờ,
   do đèn tự bắt đầu (đọc, lấy dữ liệu, đèn, đầu hay tiếng ngân theo giờ hay

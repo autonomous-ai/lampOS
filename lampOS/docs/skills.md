@@ -7746,8 +7746,8 @@ the same code for both writers.
   I'll tell you the latest launch."; "When I say top song, name Billboard's
   top hit." called nothing and promised the same; "When I say rate check,
   …" searched and read a rate once; "Tell me if Bitcoin goes above sixty
-  thousand." searched and asked "Want me to set that up?". No skill was
-  made. `make_skill`'s description named a skill's triggers (a time,
+  thousand." searched and asked "Want me to set that up?". None of these
+  four made a skill (`~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`). `make_skill`'s description named a skill's triggers (a time,
   someone coming or going, a pat …) but neither a said phrase nor a web
   value, and what it can do (light, head, words, hum, a linked service)
   but not a read of the web; the watch was told only on its `request`,
@@ -7764,7 +7764,8 @@ the same code for both writers.
   `REMEMBER_TOLD`, `keep_rule` `RULE_TOLD` (its "how you should behave
   from now on … 'always'" fit "when I say X, do Y": `keep_rule` was the
   most-called function in place of a make across kit-10046's live runs on
-  Alex, Kai and Finn) and `web_search` `SEARCH_TOLD`. The line: a lamp
+  Alex, Kai and Finn, the `words-no-call` lines of
+  `~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/asks.tsv`) and `web_search` `SEARCH_TOLD`. The line: a lamp
   act beyond words said at a time, which the lamp starts by itself (a
   read, a fetch, its light, head or hum at a time or on a repeat, on a
   sensed event such as "when the air gets stuffy, flash the light red", a

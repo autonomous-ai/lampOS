@@ -173,7 +173,9 @@ pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start a 
 /// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
 /// its "how you should behave from now on" fit "when I say X, do Y" (the
 /// coordinator's count of kit-10046's live runs on Alex, Kai and Finn,
-/// 10 Dec 16:3x: `keep_rule` the most-called among the words-no-call).
+/// 10 Dec 16:3x: `keep_rule` the most-called among the `words-no-call`
+/// lines of ~/lamp-rows/skill-builder/kit-10046/out-10046-*-live-1210-*/
+/// asks.tsv).
 pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, even on a phrase (units, answer length, \
      what to call them, the words you greet them with), or a limit on speaking first (not \
      after 10 pm). A lamp act the lamp starts by itself is make_skill's, never this, even one \

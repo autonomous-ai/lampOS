@@ -9490,7 +9490,8 @@ RELAY.key` (1 to 20, 3 by default; `second_provider/probe/make_asks.rs`)
 asks, each in its own conversation after a "Hey Lamp." and its answer:
 
 - **Standing asks (38), pass on a `make_skill`** (at once, or on the yes:
-  Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf word
+  Leo's ruling, 10 Dec): kit-10046's twenty live asks from lamp-9adf (f01 to f10 and o01 to o10
+  of `~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/`) word
   for word, thirteen said starts and triggers the day's live runs on Kai,
   Alex and Finn kept as a rule or missed, a lamp act on a sensed event no
   product skill does ("When the air gets stuffy, flash the light red.":
@@ -9543,7 +9544,7 @@ sourced run. The lamp measures it: the kit's `#10191 make-call` END line
 (every make ask, made of all, with the misses by kind) in the ROW.
 
 **After `already_on`** (`after_already_on`: c01 and c02 with Welcome back
-on, at most two rounds after the model's make, scored on the words after
+on, at most five rounds in all (`ROUNDS`), scored on the words after
 it). The make's answer is a stand-in, not the product's path: it assumes
 the judge always names Welcome back and no other skill's undo is pending,
 so `already_on` is always fed with its undo offered, never the variant
