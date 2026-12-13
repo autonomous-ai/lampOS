@@ -138,8 +138,10 @@ pub const ENGINE: Engine = Engine {
     program: PROGRAM,
     config: &[],
     seeds: &[(SEED, SEED_TEXT)],
-    // The linux-arm64 build unpacks to 411 MB (and its musl twin, if npm
-    // puts that in too). Not measured on a lamp yet: 2 GiB.
+    // A floor, not a measure: on a lamp the install took 773 MiB of
+    // /var/lib, the linux-arm64 build and its musl twin both, the switch off
+    // freeing all of it (n=1, MEASURE lines of
+    // ~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log, 13 Dec).
     needs_free_kb: 2 * 1024 * 1024,
 };
 

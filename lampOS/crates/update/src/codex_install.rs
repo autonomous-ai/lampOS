@@ -144,8 +144,10 @@ pub const ENGINE: Engine = Engine {
     program: PROGRAM,
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
-    // The linux-arm64 build unpacks to 410 MB; npm's cache holds its
-    // tarball until npm ci ends. Not measured on a lamp yet: 2 GiB.
+    // A floor, not a measure: on a lamp the install took 392 MiB of
+    // /var/lib, the switch off freeing all of it (n=1, MEASURE lines of
+    // ~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log, 13 Dec), and
+    // npm's cache holds its tarball until npm ci ends.
     needs_free_kb: 2 * 1024 * 1024,
 };
 

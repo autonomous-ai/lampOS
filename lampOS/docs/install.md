@@ -3330,7 +3330,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`/var/lib/lampos-openclaw/node`), `--ignore-scripts --omit=dev`,
      bounded as OpenClaw's `npm ci`; its cache is removed when it ends. No
      Node there: `no_node`. Floors: 1 GiB of memory available (Hermes's),
-     2 GiB free in `/var/lib` (not measured on a lamp yet).
+     2 GiB free in `/var/lib` (a floor, above the 392 MiB and 773 MiB an
+     install took on a lamp, below).
    - **Where:** `/var/lib/lampos-codex` and `/var/lib/lampos-claude`
      (`lampos`'s, 0700; root writes in them only by descriptor, opened with
      no link followed, so a link `lampos` planted never redirects it):
@@ -3413,8 +3414,19 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      write only its fresh home and `/tmp`: the tap's agents are meant to run
      with their direct switch on, where each turn gets its own folder. The forwarder's `/v1/deepseek/responses` and
      `/v1/deepseek/v1/messages` are part 1 of each issue.
-   - **Not yet:** the RAM and disk an install takes
-     on a lamp, and that an uninstall frees it, are not measured yet. With
+   - **Measured on a lamp** (lamp-52e6 build 19938, 13 Dec, one install
+     and one switch-off of each, n=1: the MEASURE lines of
+     `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`): Codex took
+     392 MiB of `/var/lib`, Claude Code 773 MiB (its linux-arm64 build and
+     the musl twin npm puts in beside it); idle RAM about none (MemAvailable
+     moved 3 and 2 MiB, the whole lamp's noise, with no process of theirs
+     left running); the switch off freed all of it (du of each folder 392
+     → 0 and 773 → 0 MiB). A task's peak RSS (ps of its process groups
+     every 0.5 s, `row-A-1211a.log` in the same folder, lamp-b028 build
+     19145, 11 Dec, a sitting whose ROW is FAIL on its T1 task leg, part
+     3's, #9947): Codex
+     p50 151 / p90 157 MiB (n=9), Claude Code p50 204 / p90 205 MiB (n=7).
+   - **The one agent namespace:** with
      `LAMP_AGENT_NS=on` (no product unit sets it) the one agent namespace
      passes over a `codex` or `claude` whose wrapper is its tap install's,
      byte for byte (an earlier build's too), and keeps it (said once;
