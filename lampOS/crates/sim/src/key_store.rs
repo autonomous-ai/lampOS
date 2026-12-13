@@ -407,7 +407,7 @@ pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
     match check_with(curl, "relay", key, url) {
         Checked::Works => "relay key: valid".to_owned(),
         Checked::NotChecked => "relay key: set".to_owned(),
-        Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; put a valid LAMP_RELAY_KEY in .env".to_owned(),
+        Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
         Checked::Quota => "relay key: valid, but its quota or rate limit is used up (402/429): answers fail until it resets".to_owned(),
         Checked::Unknown(why) => format!(
             "relay key: set, the relay did not answer the check ({why}): is the network, or LAMP_RELAY_URL, right?"

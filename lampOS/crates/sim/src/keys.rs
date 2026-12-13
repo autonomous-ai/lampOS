@@ -426,6 +426,8 @@ pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String
 /// `~/.lampos/.env`.
 pub fn dotenv_paths(environment: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let mut paths = Vec::new();
+    // The tests' own folder may hold a .env of its own: they name theirs through `load_in`.
+    #[cfg(not(test))]
     if let Ok(here) = std::env::current_dir() {
         paths.push(here.join(".env"));
     }
@@ -435,76 +437,96 @@ pub fn dotenv_paths(environment: &dyn Fn(&str) -> Option<OsString>) -> Vec<PathB
     paths
 }
 
-/// What a `.env` holds for each key (`None`: not in it, or empty). A missing file is no keys. The file must be a
-/// regular file of yours, not a link; one that others can read is closed to them (mode 600) with one line, since
-/// the person is not asked to know to. Only the names of keys count, the other lines are not looked at.
-fn from_dotenv(path: &Path) -> Result<Vec<Option<String>>, Refusal> {
+/// What a `.env` holds for each key (`None`: not in it, or empty). A `.env` is a bystander: a missing one is no keys,
+/// and one that is a link, not yours, too big or not text is skipped with one line (it may be another project's), so
+/// it never fails the load. It is read first and closed to others (mode 600, one line) only when it names a key.
+fn from_dotenv(path: &Path) -> Vec<Option<String>> {
     let none = || vec![None; KEYS.len()];
+    let skip = |why: &str| {
+        eprintln!("lamp-sim: {} skipped ({why})", path.display());
+        none()
+    };
     let opened = fs::OpenOptions::new()
         .read(true)
         .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
         .open(path);
     let mut file = match opened {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(none()),
-        Err(error) => {
-            return Err(Refusal(format!(
-                "{} cannot be read ({}); it must be a plain file, not a link",
-                path.display(),
-                error.kind()
-            )));
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return none(),
+        Err(_) => return skip("a link or not readable"),
     };
-    let info = file.metadata().map_err(|error| {
-        Refusal(format!(
-            "{} cannot be read ({})",
-            path.display(),
-            error.kind()
-        ))
-    })?;
+    let Ok(info) = file.metadata() else {
+        return skip("not readable");
+    };
     if !info.is_file() || info.uid() != rustix::process::geteuid().as_raw() {
-        return Err(Refusal(format!(
-            "{} is not a plain file of yours; keys are read only from your own file",
-            path.display()
-        )));
+        return skip("not a plain file of yours");
     }
-    if info.mode() & 0o077 != 0 {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))
-            .map_err(|_| {
-                Refusal(format!(
-                    "{} can be read by others; run: chmod 600 {}",
-                    path.display(),
-                    path.display()
-                ))
-            })?;
-        eprintln!(
-            "lamp-sim: {} was readable by others; now mode 600",
-            path.display()
-        );
-    }
-    let mut bytes = read_bounded(&mut file, path)?;
+    let Ok(mut bytes) = read_bounded(&mut file, path) else {
+        return skip("too big");
+    };
     let mut found = none();
+    // The lower the rank, the sooner the name wins within a file (the short name before the old alias).
+    let mut ranks = vec![usize::MAX; KEYS.len()];
     if let Ok(text) = std::str::from_utf8(&bytes) {
         for line in text.lines() {
             let line = line.trim();
-            let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+            let line = line.strip_prefix("export").map_or(line, |rest| {
+                if rest.starts_with([' ', '\t']) {
+                    rest.trim_start()
+                } else {
+                    line
+                }
+            });
             let Some((name, value)) = line.split_once('=') else {
                 continue;
             };
-            let Some(at) = (0..KEYS.len()).find(|&at| variables(at).contains(&name.trim())) else {
+            let name = name.trim();
+            let Some((at, rank)) = (0..KEYS.len()).find_map(|at| {
+                variables(at)
+                    .iter()
+                    .position(|v| *v == name)
+                    .map(|rank| (at, rank))
+            }) else {
                 continue;
             };
+            if rank >= ranks[at] {
+                continue;
+            }
             let value = value.trim();
-            let value = [('"', '"'), ('\'', '\'')]
-                .iter()
-                .find_map(|(open, close)| value.strip_prefix(*open)?.strip_suffix(*close))
-                .unwrap_or(value);
+            let value = match value.chars().next() {
+                // A quoted value ends at its closing quote; what follows (a comment) is dropped.
+                Some(quote @ ('"' | '\'')) => value[1..]
+                    .split_once(quote)
+                    .map_or(value, |(inner, _)| inner),
+                // An unquoted one ends at a space then `#`.
+                _ => value
+                    .split_once(" #")
+                    .map_or(value, |(before, _)| before.trim_end()),
+            };
+            ranks[at] = rank;
             found[at] = Some(value.to_owned());
         }
     }
     bytes.iter_mut().for_each(|byte| *byte = 0);
-    Ok(found)
+    if found.iter().any(Option::is_some) && info.mode() & 0o077 != 0 {
+        use std::os::unix::fs::PermissionsExt;
+        if file
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .is_ok()
+        {
+            eprintln!(
+                "lamp-sim: {} was readable by others; now mode 600",
+                path.display()
+            );
+        } else {
+            eprintln!(
+                "lamp-sim: {} can be read by others; run: chmod 600 {}",
+                path.display(),
+                path.display()
+            );
+        }
+    }
+    found
 }
 
 /// The keys, from `environment` (a variable wins), a `.env` (the folder's, then `~/.lampos/.env`) and the file at
@@ -530,7 +552,7 @@ pub fn load_in(
     });
     let mut dotted = Vec::new();
     for path in dotenvs {
-        dotted.push(Filed(from_dotenv(path)?));
+        dotted.push(Filed(from_dotenv(path)));
     }
     let mut keys = Vec::new();
     for (at, (group, name, _)) in KEYS.iter().enumerate() {
@@ -1133,26 +1155,48 @@ mod tests {
         assert_eq!(Origin::DotEnv.to_string(), ".env");
     }
 
-    /// A `.env` others can read is closed (mode 600) and still read; a link or a file of another is refused.
+    /// A `.env` that names a key and others can read is closed (mode 600) and read; an unrelated one keeps its mode; a
+    /// link never fails the load, even with the key exported.
     #[test]
-    fn a_dot_env_others_can_read_is_closed_and_a_link_is_refused() {
+    fn a_dot_env_is_a_bystander_and_closed_only_when_it_holds_a_key() {
         let dir = folder("dotenv-mode");
         let loose = dotenv(
             &dir,
             "loose.env",
-            "LAMP_RELAY_KEY=test-key-not-real-loose\n",
+            "LAMP_RELAY_KEY=test-key-not-real-loose # team\n",
             0o644,
         );
-        let keys = load_in(&no_environment, None, std::slice::from_ref(&loose)).unwrap();
+        let other = dotenv(&dir, "other.env", "DATABASE_URL=postgres://x\n", 0o644);
+        let keys = load_in(&no_environment, None, &[other.clone(), loose.clone()]).unwrap();
         assert_eq!(keys.relay.unwrap().expose(), "test-key-not-real-loose");
         assert_eq!(fs::metadata(&loose).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(fs::metadata(&other).unwrap().mode() & 0o777, 0o644);
         let link = dir.join("link.env");
         let _ = fs::remove_file(&link);
         symlink(&loose, &link).unwrap();
-        let why = load_in(&no_environment, None, &[link]).unwrap_err().0;
+        let set = with(&[("LAMP_RELAY_KEY", "test-key-not-real-exported")]);
+        let keys = load_in(&set, None, std::slice::from_ref(&link)).unwrap();
+        assert_eq!(keys.relay.unwrap().expose(), "test-key-not-real-exported");
         assert!(
-            why.contains("not a link") && !why.contains("not-real-loose"),
-            "{why}"
+            load_in(&no_environment, None, &[link])
+                .unwrap()
+                .relay
+                .is_none()
+        );
+        // The short name wins over the old one in one file, whichever line is later.
+        let both = dotenv(
+            &dir,
+            "both.env",
+            "LAMP_RELAY_KEY=test-key-not-real-short\nLAMPOS_VOICE_RELAY_KEY=test-key-not-real-old\n",
+            0o600,
+        );
+        assert_eq!(
+            load_in(&no_environment, None, &[both])
+                .unwrap()
+                .relay
+                .unwrap()
+                .expose(),
+            "test-key-not-real-short"
         );
         let empty = dotenv(&dir, "empty.env", "LAMP_RELAY_KEY=\n", 0o600);
         assert!(
