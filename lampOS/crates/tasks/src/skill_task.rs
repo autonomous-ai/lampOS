@@ -702,13 +702,6 @@ pub trait Tokens {
     fn net_agreed(&self, _skill: &str, _sha256: &str, _grants: &[String]) -> bool {
         false
     }
-    /// A token for a live spoken ask's run `run` (`crate::voice_ask`,
-    /// `LAMP_SERVICES_TO_AGENT`): lamp-control mints exactly the linked
-    /// service `grants` asked, under its switch, or refuses. None by
-    /// default.
-    fn mint_ask(&self, _grants: &[String], _run: &str) -> Result<Minted, String> {
-        Err("no live ask's token on this lamp".into())
-    }
     /// A token for a make's tried run `run` (#8157, `crate::make_try`):
     /// lamp-control mints the draft's own `grants`, marked tried, so its
     /// linked service writes are answered from a stub and never sent.
@@ -785,17 +778,6 @@ impl ControlTokens {
 const MOST_ANSWER_BYTES: u64 = 64 * 1024;
 
 impl Tokens for ControlTokens {
-    fn mint_ask(&self, grants: &[String], run: &str) -> Result<Minted, String> {
-        self.mint_asked(
-            &json!({"mint": {
-                "ask": grants,
-                "run": run,
-                "expires_in_ms": RUN_LIFETIME.as_millis() as u64,
-            }}),
-            run,
-        )
-    }
-
     fn mint(&self, skill: &str, run: &str) -> Result<Minted, String> {
         self.mint_for(skill, run, false)
     }
@@ -1898,8 +1880,7 @@ pub const NOT_HELD_OFF: &str = "the lamp's Hermes can't be held off the network 
 /// it holds only a run Harness or its task entry starts in the run's own
 /// `skill-<run id>` folder, never one lamp-tasks starts itself (an agent
 /// skill's run, a run with keys, a held make). A run granted `net` goes
-/// by the one run path instead (`crate::skill_make::NetRunner`), and so
-/// does a live ask held off the network (`crate::skill_make::AskRunner`).
+/// by the one run path instead ([`crate::skill_make::NetRunner`]).
 pub const NOT_HELD_OFF_ONE_PATH: &str = "the lamp's Hermes can't be held off the network for a run lamp-tasks starts itself (lamp-update's one run path holds only a run started in its own skill-<run-id> folder), so nothing was started";
 
 /// Whether `wrapper` (a wrapper's text) carries [`WRAPPER_NET_LINES`].
@@ -3273,8 +3254,7 @@ impl HarnessRunner {
     /// A run on `engine` started by lamp-tasks itself by its wrapper's task
     /// entry (#6685 PR 3), `home` the wrapper's `HOME`: what
     /// [`Self::run_without_harness`] does once the default agent is known,
-    /// and a live ask's held run on the one run path
-    /// (`crate::skill_make::AskRunner`): in its own `skill-<run id>`
+    /// in its own `skill-<run id>`
     /// folder, which the one run path's wrapper holds off the network, a
     /// run with a fresh home of its own given it as a make's is
     /// ([`Self::fresh_home_named`]).

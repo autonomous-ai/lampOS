@@ -9246,8 +9246,7 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
     );
 }
 
-/// A run with a fresh home of its own and no way out (a live ask held off
-/// the network, `skill_make::AskRunner`) finds that home only by its
+/// A run with a fresh home of its own and no way out finds that home only by its
 /// agent's task entry, named in the wrapper's `LAMP_NS_HOME`: Harness
 /// passes the wrapper none of lamp-tasks' variables, so through Harness it
 /// would see the agent's lasting home. Refused before Harness is asked, no
@@ -11195,115 +11194,4 @@ fn a_reply_to_the_pane_reads_the_acknowledged_answer() {
         "{wait:?}"
     );
     assert!(!wait.contains(&json!("--program-token-file")));
-}
-
-/// lamp-control's tokens for a live ask on a gateway agent: never asked
-/// (a read is refused before any mint).
-#[derive(Default)]
-struct NoMint(Mutex<Vec<String>>);
-
-impl skill_task::Tokens for NoMint {
-    fn mint(&self, skill: &str, _: &str) -> Result<skill_task::Minted, String> {
-        self.0.lock().unwrap().push(skill.to_owned());
-        Err("not asked".into())
-    }
-    fn mint_ask(&self, grants: &[String], _: &str) -> Result<skill_task::Minted, String> {
-        self.0.lock().unwrap().push(grants.join(","));
-        Err("not asked".into())
-    }
-    fn end(&self, run: &str) {
-        self.0.lock().unwrap().push(format!("end {run}"));
-    }
-}
-
-/// The owner's ruling of 17 Nov ~17:55: a live ask goes to the lamp's
-/// default agent, never pinned to Hermes. `gateway`'s pick and turn, the
-/// lamp's Hermes stand-in for the held runner, service reads on.
-fn voice_asks(
-    gateway: lamp_tasks::skill_make::MakeGateway,
-    hermes: &Arc<MakeHermesStandIn>,
-    tokens: &Arc<NoMint>,
-    default: Option<EngineKind>,
-) -> lamp_tasks::voice_ask::Asks {
-    lamp_tasks::voice_ask::Asks {
-        switches: lamp_tasks::voice_ask::Switches { services: true },
-        held: hermes.clone(),
-        agent: Some(Arc::new(gateway)),
-        default_engine: Box::new(move || default),
-        tokens: tokens.clone(),
-        asking: AtomicBool::new(false),
-        news: Default::default(),
-    }
-}
-
-fn voice_ask_line(ask: &str, grants: &[&str], within_ms: u64) -> Vec<u8> {
-    serde_json::to_vec(&json!({"op":"voice_ask","ask":ask,"grants":grants,"within_ms":within_ms}))
-        .unwrap()
-}
-
-/// A linked service's read on an OpenClaw default is refused `no_services`
-/// in plain words: its gateway can't be held off the network or given the
-/// lamp's services for one run yet. Nothing is minted, started or run, on
-/// OpenClaw or the lamp's Hermes.
-#[test]
-fn a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs() {
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true}}));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    let asks = voice_asks(
-        make_gateway(&rig, EngineKind::Openclaw, true),
-        &hermes,
-        &tokens,
-        Some(EngineKind::Openclaw),
-    );
-    let mut told = 0;
-    let answered = lamp_tasks::voice_ask::answer(
-        &voice_ask_line("read me my latest emails", &["gmail-read"], 20_000),
-        &asks,
-        &work,
-        &mut || told += 1,
-    );
-    assert_eq!(answered["error"], lamp_tasks::voice_ask::NO_SERVICES);
-    let why = answered["message"].as_str().unwrap();
-    assert!(
-        why.starts_with("the lamp's default agent (openclaw) can't be held off the network"),
-        "{why}"
-    );
-    assert_eq!(told, 0);
-    assert_eq!(hermes.0.load(Ordering::Acquire), 0);
-    assert!(tokens.0.lock().unwrap().is_empty(), "nothing minted");
-    assert!(calls_of_verb(&rig, "new").is_empty());
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
-}
-
-/// A Hermes default keeps the lamp's Hermes as a make's (`MakeHermes`),
-/// with no Harness call; with Harness not looked yet on a lamp whose
-/// default is OpenClaw, the ask is refused `not_ready`, never run on
-/// Hermes.
-#[test]
-fn an_unlooked_openclaw_is_not_ready() {
-    let rig = Rig::new();
-    rig.plan(json!({"machines":{"default":true}}));
-    let work = make_work(&rig);
-    let hermes = Arc::new(MakeHermesStandIn::default());
-    let tokens = Arc::new(NoMint::default());
-    // Harness not set up yet: the pick is the lamp's Hermes, but the
-    // lamp's default agent is OpenClaw.
-    let unlooked = lamp_tasks::skill_make::MakeGateway::of(Arc::new({
-        let mut runner = HarnessRunner::lamp(rig.root.path(), SkillHarnessSlot::default());
-        runner.makes = true;
-        runner
-    }));
-    let asks = voice_asks(unlooked, &hermes, &tokens, Some(EngineKind::Openclaw));
-    let answered = lamp_tasks::voice_ask::answer(
-        &voice_ask_line("x", &["gmail-read"], 20_000),
-        &asks,
-        &work,
-        &mut || {},
-    );
-    assert_eq!(answered["error"], lamp_tasks::skill_make::NOT_READY);
-    assert_eq!(hermes.0.load(Ordering::Acquire), 0, "Hermes not run");
-    assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
 }

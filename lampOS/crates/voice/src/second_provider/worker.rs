@@ -320,11 +320,6 @@ impl Gate {
                 privacy_generation,
                 ..
             }
-            | ProviderInput::WokenByName {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::Written {
                 request,
                 privacy_generation,
@@ -447,8 +442,7 @@ impl Gate {
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
-                    | Control::ConnectReference { .. }
-                    | Control::NameGrant { .. },
+                    | Control::ConnectReference { .. },
                 ) => {
                     return Err(invalid("invalid second route provider control"));
                 }
@@ -3125,10 +3119,6 @@ pub fn serve(
             crate::long_make::after_start(&keeping.directory, crate::app_make::now_unix_ms());
         }
     }
-    // Linked reads go through this worker's tasks part.
-    if let Some(place) = &files.tools.tasks {
-        crate::agent_asks::set_tasks_dir(place.directory.clone());
-    }
     if own_key_report(own_keys_on, config.hosted.own_deepseek.is_some()).is_some() {
         report_own_key(
             files.bus_root.as_deref(),
@@ -3391,20 +3381,6 @@ pub fn serve(
         credentials.as_deref(),
         spoken_declare,
     )?;
-    // A line whose own words ask one of the staff by name to do something
-    // is handed over: its first round must call start_agent_task (#1722).
-    let named = tools
-        .tasks
-        .clone()
-        .filter(|_| crate::agent_tasks::named_ask_on())
-        .map(|place| {
-            eprintln!(
-                "lamp-voice second: a line that asks one of the staff by name to do something is handed over: its first round must call {} ({})",
-                crate::agent_tasks::START,
-                crate::agent_tasks::NAMED_ASK_ENVIRONMENT
-            );
-            named_asks(place)
-        });
     // Read here, before `tools` is handed on: a face rename held for its
     // yes needs names checked and the eyes (`LAMP_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();
@@ -3560,10 +3536,7 @@ pub fn serve(
     let net = match first_force(
         first_force(
             task_yes,
-            first_force(
-                named,
-                first_force(rename, first_force(make, first_force(keep, set))),
-            ),
+            first_force(rename, first_force(make, first_force(keep, set))),
         ),
         after_news,
     ) {
@@ -4098,12 +4071,6 @@ pub fn serve(
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
     let tasks_declined = tools.tasks.clone();
-    // Whom a line's words ask by name, with `LAMP_TASKS_NAMED_ASK=on`: its
-    // forced call goes to that one, and the journal says so (#1722).
-    let named_ask = tools
-        .tasks
-        .clone()
-        .filter(|_| crate::agent_tasks::named_ask_on());
     // The agent a line's words name for the work, with the tasks part: a
     // round 1 that hands nothing over is asked again once (#6547 (1b)).
     let named_agent = tools.tasks.clone();
@@ -5095,11 +5062,6 @@ pub fn serve(
             .calling_skills_named(Arc::new(move |heard: &str| named.heard(heard)))
             .knowing_made_names(Arc::new(move |said: &str| made.names_made(said)))
             .knowing_made_read(Arc::new(move |made: &str| read.reads_made(made)));
-    }
-    if let Some(place) = named_ask {
-        engine = engine.asking_by_name(Arc::new(move |words: &str| {
-            crate::agent_tasks::named_ask(&place, words)
-        }));
     }
     // With the setup walk: a line that spells the person's name while "who
     // you are" is open is told the read-back to say, the name as a word
@@ -6145,19 +6107,6 @@ pub fn serve(
                 heeding.opening_the_eyes(files.bus_root.as_deref());
             }
         }
-        // A face turned to the lamp lets a line out only when it is seen
-        // speaking it, or the line is in the conversation's voice
-        // (`LAMP_TURNED_FACE_SPEAKS=on`).
-        if std::env::var(crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a face turned to the lamp lets a line out only when it is seen speaking it or the line is in the conversation's voice; one read and not seen speaking is nobody turned to it, and the line held is talk for the room; with no mouths read, as before (LAMP_TURNED_FACE_SPEAKS)"
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
-        }
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
         // remark (`LAMP_SAID_TO_ME=on`, `crate::said_to_me`).
@@ -6964,39 +6913,6 @@ pub(crate) fn few_tools(
         });
     }
     given
-}
-
-/// What makes a spoken turn's first round call `start_agent_task`, with
-/// `LAMP_TASKS_NAMED_ASK=on` ([`crate::agent_tasks::named_ask`]): the last
-/// message is the person's, and its words ask one of the staff by name to
-/// do something. A round after a call ends with the call's result, never
-/// the person's words, and is asked as before. On lamp-4ace on 21 Oct, two
-/// of the staff read, the played asks of a poem by name were answered by
-/// the lamp itself or with `not_for_me` (#1722).
-///
-/// When the words ask exactly one of the staff, its `who` is told only
-/// that one, and must be given: on lamp-4ace in b0701 (#1722, 07:19),
-/// forced, "can you ask Claude Code on my office computer to …" went to
-/// Codex, the model's choice. When they ask two or more, it is still
-/// forced, and `who` is told as declared, so each task can go to its own
-/// (the reviewer on #2410).
-pub(crate) fn named_asks(place: crate::agent_tasks::Place) -> crate::second_provider::net::Force {
-    Arc::new(move |messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        match crate::agent_tasks::named_ask(&place, last.words()?)[..] {
-            [] => None,
-            [agent] => Some(crate::second_provider::net::Forced {
-                name: crate::agent_tasks::START,
-                only: Some((crate::agent_tasks::WHO, agent)),
-                fields: None,
-            }),
-            _ => Some(crate::second_provider::net::Forced {
-                name: crate::agent_tasks::START,
-                only: None,
-                fields: None,
-            }),
-        }
-    })
 }
 
 /// What makes a spoken turn's first round call `start_agent_task`, with
@@ -8907,11 +8823,6 @@ pub(crate) struct Heeding {
     held_in_conversation_us: Option<u64>,
     /// `LAMP_TURNED_SPEAKING=on` ([`Self::counting_only_turned_speakers`]).
     turned_speaking: bool,
-    /// `LAMP_TURNED_FACE_SPEAKS=on` ([`Self::needing_the_turned_face_to_speak`]),
-    /// and the request last judged whose turned face was so read as no
-    /// sign, for the room ([`crate::room_told::RoomTold::face_not_speaking`]).
-    turned_face_speaks: bool,
-    face_not_speaking: Option<u64>,
     /// `LAMP_SAID_TO_ME=on` ([`Self::hearing_only_said_to_me`]).
     said_to_me: bool,
     /// `LAMP_SAID_TO_ME_NAME_IN_LINE=on` ([`Self::naming_only_in_the_line`]).
@@ -9436,9 +9347,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(second::TURNED_SPEAKING_ENVIRONMENT) {
         heeding.counting_only_turned_speakers();
     }
-    if on(second::TURNED_FACE_SPEAKS_ENVIRONMENT) {
-        heeding.needing_the_turned_face_to_speak();
-    }
     if on(crate::said_to_me::ENVIRONMENT) {
         heeding.hearing_only_said_to_me();
         if on(crate::said_to_me::ASKED_LOOKS) {
@@ -9665,11 +9573,7 @@ fn line_between(began_us: u64, ended_us: u64) -> Option<(Instant, Instant)> {
 }
 
 /// Whether `eyes` saw only silent faces turned to the lamp from `began_us`
-/// to `ended_us`, by this process's clock; never without them. With
-/// `unread_spoils`, a turned mouth unread in any look says no
-/// ([`crate::speaking_faces::SpeakingFaces::turned_only_silent`]); without,
-/// a turned mouth the eyes judged and never read is not speaking either
-/// (`turned_never_seen_speaking`, #7891).
+/// to `ended_us`, by this process's clock; never without them.
 fn turned_only_silent(
     eyes: Option<&(
         Arc<crate::speaking_faces::SpeakingFaces>,
@@ -9677,14 +9581,12 @@ fn turned_only_silent(
     )>,
     began_us: u64,
     ended_us: u64,
-    unread_spoils: bool,
 ) -> bool {
     let Some((eyes, _)) = eyes else {
         return false;
     };
     match line_between(began_us, ended_us) {
-        Some((from, to)) if unread_spoils => eyes.turned_only_silent(from, to),
-        Some((from, to)) => eyes.turned_never_seen_speaking(from, to),
+        Some((from, to)) => eyes.turned_only_silent(from, to),
         None => false,
     }
 }
@@ -10509,7 +10411,6 @@ impl Heeding {
             after_remark: false,
             held_in_conversation_us: None,
             turned_speaking: false,
-            turned_face_speaks: false,
             said_to_me: false,
             said_to_me_name_in_line: false,
             asked_looks: false,
@@ -10517,7 +10418,6 @@ impl Heeding {
             follow_ups: false,
             follow_ups_after_the_answer: false,
             asked_first: None,
-            face_not_speaking: None,
             name_or_follow_up: false,
             simple_call: false,
             heard_call_takes_next: false,
@@ -11060,13 +10960,6 @@ impl Heeding {
     /// [`crate::speaking_faces::SpeakingFaces::turned_only_silent`]).
     pub(crate) fn counting_only_turned_speakers(&mut self) {
         self.turned_speaking = true;
-    }
-
-    /// A face turned to the lamp lets a line out only when it is seen
-    /// speaking the line, or the line is in the conversation's voice
-    /// (`LAMP_TURNED_FACE_SPEAKS=on`, [`Self::silence_turned`]).
-    pub(crate) fn needing_the_turned_face_to_speak(&mut self) {
-        self.turned_face_speaks = true;
     }
 
     /// A line not said to the lamp ([`crate::said_to_me::judge`]) has no
@@ -13020,18 +12913,6 @@ impl Heeding {
     /// the lamp not talking to it. The sign goes before the rule and the
     /// name's note read it (the reviewer-lead's P2 on #2546), and nothing
     /// fresh from the eyes (`None`) stays as it is.
-    ///
-    /// `LAMP_TURNED_FACE_SPEAKS`: the same when none of the faces turned to
-    /// it was seen speaking the line, read still or never read
-    /// ([`crate::speaking_faces::SpeakingFaces::turned_never_seen_speaking`],
-    /// #7891: "speaking in 0, unread in 8" is not seen speaking), unless the
-    /// line is in the conversation's voice ([`crate::same_voice::SAME_FROM`]
-    /// or over). The line, held, is then talk for the room
-    /// ([`crate::room_told::RoomTold::face_not_speaking`]). With no speaking
-    /// judged at all (`LAMP_EYES_SPEAKING` off), the face is a sign as
-    /// before: fail open, so a person alone at a lamp whose eyes can't read
-    /// mouths is still answered.
-    ///
     /// `LAMP_SAID_TO_ME` ([`Self::not_said_to_me`]) first: what it holds
     /// loses the face and the conversation as signs, and the rules below
     /// are not read (they hold a subset of it).
@@ -13042,29 +12923,11 @@ impl Heeding {
         if signs.turned != Some(true) {
             return;
         }
-        // With `LAMP_TURNED_FACE_SPEAKS` its policy decides alone: it holds
-        // whatever `LAMP_TURNED_SPEAKING` would, and more (the reviewer-lead's
-        // P2 on #3305: the old branch first skipped the voice and the room).
-        if !self.turned_face_speaks {
-            if self.turned_but_silent(said) {
-                eprintln!(
-                    "lamp-voice second: request {request}: the only faces turned to the lamp were seen silent through the line: nobody is turned to it (LAMP_TURNED_SPEAKING)"
-                );
-                signs.turned = Some(false);
-            }
-        } else if turned_only_silent(self.eyes.as_ref(), said.0, said.1, false) {
-            let likeness = self
-                .voices
-                .as_mut()
-                .and_then(|voices| voices.likeness_so_far(request));
-            if likeness.is_some_and(|likeness| likeness >= crate::same_voice::SAME_FROM) {
-                return;
-            }
+        if self.turned_but_silent(said) {
             eprintln!(
-                "lamp-voice second: request {request}: the face turned to the lamp was not seen speaking the line, nor is it in the conversation's voice: nobody is turned to it (LAMP_TURNED_FACE_SPEAKS)"
+                "lamp-voice second: request {request}: the only faces turned to the lamp were seen silent through the line: nobody is turned to it (LAMP_TURNED_SPEAKING)"
             );
             signs.turned = Some(false);
-            self.face_not_speaking = Some(request);
         }
     }
 
@@ -13308,7 +13171,7 @@ impl Heeding {
     /// `LAMP_TURNED_SPEAKING`: the only faces turned to the lamp were seen
     /// silent through `began_us..=ended_us` ([`turned_only_silent`]).
     fn turned_but_silent(&self, (began_us, ended_us): (u64, u64)) -> bool {
-        self.turned_speaking && turned_only_silent(self.eyes.as_ref(), began_us, ended_us, true)
+        self.turned_speaking && turned_only_silent(self.eyes.as_ref(), began_us, ended_us)
     }
 
     /// What the Policy's gate is told of `request`, as the Live worker
@@ -13625,11 +13488,6 @@ impl Heeding {
         let attention = &mut self.attention;
         for &at in tapped.iter().filter(|&&at| at <= began_us) {
             attention.head_tapped(at);
-        }
-        // Woken by its name, and this line began in the wait for one: told
-        // before its start is judged against the window (migrate-P2).
-        if let Some(woke) = crate::attention::marked_woken_by_name(request) {
-            attention.woken_by_name(woke);
         }
         // What the engine gave: a request going on from one cut short has
         // that one's words in front of its own (#1168).
@@ -14537,9 +14395,6 @@ impl Heeding {
         if let Ok(mut room) = crate::room_told::room().lock() {
             if talking_seen {
                 room.seen_talking(request);
-            }
-            if self.face_not_speaking == Some(request) {
-                room.face_not_speaking(request);
             }
             room.judged(request, verdict, seen.other_voice);
             if called {
@@ -17864,52 +17719,6 @@ mod tests {
             );
         }
         assert_eq!(super::doing_read(None, now_ms), None, "none on the bus");
-    }
-
-    /// migrate-P2, the product's route: with the coordinator's mark, a line
-    /// begun 8 s after a wake by name is answered in a busy room, with no
-    /// name, nobody turned and nothing going on; unmarked, or begun past the
-    /// wait, it is held as before. A mark for another request says nothing.
-    #[test]
-    fn a_line_marked_in_a_name_wakes_wait_is_answered_on_the_second_route() {
-        let busy = || Signs {
-            room: crate::room_told::Room::Busy,
-            going_on: false,
-            lamp_asked: false,
-            turned: None,
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        let woke = 100_000_000;
-        let line = "What time is it now";
-        let judged = |began: u64, marked: Option<u64>, request: u64| {
-            let mut heeding = Heeding::new(true, true, None, None);
-            if let Some(marked) = marked {
-                crate::attention::mark_woken_by_name(marked, woke);
-            }
-            heeding.judge(request, (began, began + 1_000_000), line, busy())
-        };
-        assert_eq!(judged(woke + 8_000_000, Some(9_700_001), 9_700_001), None);
-        assert_eq!(
-            judged(
-                woke + crate::attention::NAME_WOKE_LISTENS_US,
-                Some(9_700_002),
-                9_700_002
-            ),
-            None
-        );
-        assert!(
-            judged(
-                woke + crate::attention::NAME_WOKE_LISTENS_US + 1,
-                Some(9_700_003),
-                9_700_003
-            )
-            .is_some()
-        );
-        assert!(judged(woke + 8_000_000, None, 9_700_004).is_some());
-        assert!(judged(woke + 8_000_000, Some(9_700_005), 9_700_006).is_some());
     }
 
     /// #1712, the first builder at 16:43: the route's lines are judged as
@@ -28817,89 +28626,12 @@ mod tests {
         }
     }
 
-    /// `LAMP_TURNED_FACE_SPEAKS` (lamp-52e6, 24 Oct 05:31: with a still face
-    /// turned to the lamp, two other voices' desk talk was answered as
-    /// "someone is turned to the lamp"): with `LAMP_SPOKEN_TO`, in a room
-    /// not known to be busy, quiet, or busy, a line let out by a face turned
-    /// to the lamp is held when that face was read and never seen speaking
-    /// it, a look unread among them, or never read (#7891); let out when it
-    /// was seen speaking (its mouth still between words too), when no
-    /// speaking was read at all, or without the switch.
-    /// `LAMP_TURNED_SPEAKING` alone lets the still face
-    /// with one unread look through, as it did on the lamp.
-    #[test]
-    fn with_turned_face_speaks_a_turned_face_lets_out_only_a_line_it_is_seen_speaking() {
-        use crate::room_told::Room;
-        use lamp_msgs::SpeakingState::{No, Unknown, Yes};
-        let judged = |on: bool,
-                      turned_speaking: bool,
-                      room: Room,
-                      states: &[Option<lamp_msgs::SpeakingState>]| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let (now, now_us) = (Instant::now(), monotonic_us());
-            turned_face_looks(&eyes, now, 200, states, &mut 0);
-            let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(true, false);
-            heeding.seeing_speaking_faces(eyes, None);
-            if turned_speaking {
-                heeding.counting_only_turned_speakers();
-            }
-            if on {
-                heeding.needing_the_turned_face_to_speak();
-            }
-            let verdict = heeding.heed_signs(
-                9,
-                (now_us, now_us + 2_200_000),
-                "So are we still doing lunch at noon?",
-                turned_signs(room),
-            );
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            verdict
-        };
-        let still = [Some(No), Some(No), Some(Unknown), Some(No), Some(No)];
-        let speaking = [Some(Yes), Some(No), Some(Yes), Some(No), Some(No)];
-        for room in [Room::Unknown, Room::Quiet, Room::Busy] {
-            assert_eq!(
-                judged(false, false, room, &still),
-                None,
-                "{room:?}: without the switch"
-            );
-            assert_eq!(
-                judged(false, true, room, &still),
-                None,
-                "{room:?}: LAMP_TURNED_SPEAKING alone, one look unread"
-            );
-            assert!(
-                judged(true, false, room, &still).is_some(),
-                "{room:?}: a still face"
-            );
-            assert_eq!(
-                judged(true, false, room, &speaking),
-                None,
-                "{room:?}: the face speaks"
-            );
-            assert!(
-                judged(true, false, room, &[Some(Unknown)]).is_some(),
-                "{room:?}: its mouth never read (#7891)"
-            );
-            assert_eq!(
-                judged(true, false, room, &[None]),
-                None,
-                "{room:?}: no speaking read"
-            );
-        }
-        assert_eq!(
-            judged(true, false, Room::Busy, &still),
-            Some(crate::attention::BUSY_UNCALLED)
-        );
-    }
-
     /// `LAMP_SAID_TO_ME` (#7442, lamp-74ff, 17 Nov: a lip smack heard as
     /// one or two words while the owner faced the lamp was answered as
     /// "someone is turned to the lamp"). With the switch, a line facing the
     /// lamp is let out only when the turned face is seen speaking it and it
     /// has three words or more, a question or an ask; a lip smack is held in
-    /// one look or five, `LAMP_TURNED_FACE_SPEAKS` on or off, and so is a
+    /// one look or five, and so is a
     /// mouth never read. The lamp's name lets it out; the switch off as
     /// before. In a live conversation a short line needs a face seen
     /// speaking it, a longer one does not.
@@ -28908,7 +28640,6 @@ mod tests {
         use crate::room_told::Room;
         use lamp_msgs::SpeakingState::{No, Unknown, Yes};
         let judged = |on: bool,
-                      face_speaks: bool,
                       states: &[Option<lamp_msgs::SpeakingState>],
                       (looks, going_on): (u64, bool),
                       words: &str| {
@@ -28920,9 +28651,6 @@ mod tests {
             heeding.seeing_speaking_faces(eyes, None);
             if on {
                 heeding.hearing_only_said_to_me();
-            }
-            if face_speaks {
-                heeding.needing_the_turned_face_to_speak();
             }
             // One look (a 0.5 s smack) or all five.
             let ended_us = now_us + 200_000 + (looks - 1) * 400_000 + 100_000;
@@ -28937,16 +28665,14 @@ mod tests {
         let (still, speaking) = ([Some(No)], [Some(Yes), Some(No)]);
         for looks in [1, 5] {
             let facing = (looks, false);
-            for face_speaks in [false, true] {
-                for smack in ["Mm.", "Uh huh."] {
-                    assert!(
-                        judged(true, face_speaks, &still, facing, smack).is_some(),
-                        "{smack} in {looks} looks, LAMP_TURNED_FACE_SPEAKS {face_speaks}"
-                    );
-                }
+            for smack in ["Mm.", "Uh huh."] {
+                assert!(
+                    judged(true, &still, facing, smack).is_some(),
+                    "{smack} in {looks} looks"
+                );
             }
-            assert_eq!(judged(false, false, &still, facing, "Mm."), None, "off");
-            let held = |states: &[_], words| judged(true, false, states, facing, words).is_some();
+            assert_eq!(judged(false, &still, facing, "Mm."), None, "off");
+            let held = |states: &[_], words| judged(true, states, facing, words).is_some();
             assert!(held(&[Some(Unknown)], "Mm."), "a mouth never read");
             assert!(held(&speaking, "Mm."), "seen speaking, a short remark");
             // Seen speaking in one look is too few (#7891); in five, three.
@@ -28966,15 +28692,11 @@ mod tests {
         // In a live conversation, facing: a short line no face was seen
         // speaking has neither sign, so held; seen speaking, or longer, out.
         let going_on = (5, true);
-        assert!(judged(true, false, &still, going_on, "Uh huh.").is_some());
+        assert!(judged(true, &still, going_on, "Uh huh.").is_some());
+        assert_eq!(judged(false, &still, going_on, "Uh huh."), None, "off");
+        assert_eq!(judged(true, &speaking, going_on, "Uh huh."), None);
         assert_eq!(
-            judged(false, false, &still, going_on, "Uh huh."),
-            None,
-            "off"
-        );
-        assert_eq!(judged(true, false, &speaking, going_on, "Uh huh."), None);
-        assert_eq!(
-            judged(true, false, &still, going_on, "And tomorrow in Hanoi?"),
+            judged(true, &still, going_on, "And tomorrow in Hanoi?"),
             None
         );
         // While the lamp waits for a yes (a held rename, forget or save),
@@ -28982,7 +28704,7 @@ mod tests {
         // facing it seen speaking; with none waiting, held as before.
         let unread = [Some(Unknown)];
         let yes = |states: &[_], at, awaited| {
-            crate::said_to_me::awaiting_yes(awaited, || judged(true, false, states, at, "Yes."))
+            crate::said_to_me::awaiting_yes(awaited, || judged(true, states, at, "Yes."))
         };
         assert_eq!(yes(&unread, going_on, true), None, "a yes waits, going on");
         assert_eq!(
@@ -29214,7 +28936,7 @@ mod tests {
     /// the window, no conversation, was let through. The read saves neither
     /// `began_ms_ago` nor the line's length: the hearing is taken at its log
     /// time and the line as 3.1 s ending at request 156's, 28 s on. With 74ff's
-    /// switches (`LAMP_SAID_TO_ME`, `LAMP_TURNED_FACE_SPEAKS`), off it is named
+    /// switch (`LAMP_SAID_TO_ME`), off it is named
     /// by that hearing and let through as on 74ff; with
     /// `LAMP_SAID_TO_ME_NAME_IN_LINE` it is held.
     #[test]
@@ -29232,7 +28954,6 @@ mod tests {
             let mut heeding = super::Heeding::new(true, false, None, None);
             heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
-            heeding.needing_the_turned_face_to_speak();
             heeding.hearing_only_said_to_me();
             if name_in_line {
                 heeding.naming_only_in_the_line();
@@ -29960,15 +29681,9 @@ mod tests {
     /// and keeps every other switch the product sets (#9963).
     const OLDER_RULE: &[(&str, &str)] = &[(crate::second_provider::SIMPLE_CALL_ENVIRONMENT, "off")];
 
-    /// #7891's two switches, judged by the older rule ([`OLDER_RULE`]):
-    /// `LAMP_SAID_TO_ME`, on in the product, and `LAMP_TURNED_FACE_SPEAKS`,
-    /// off in it since the product owner's ruling of 26 Nov 2026
-    /// (`lamp-voice.service`), so the `with_both_switches_` tests turn it on
-    /// beside the product's own (#9963).
-    const BOTH_SWITCHES: &[(&str, &str)] = &[
+    const SAID_TO_ME_RULE: &[(&str, &str)] = &[
         (crate::second_provider::SIMPLE_CALL_ENVIRONMENT, "off"),
         (crate::said_to_me::ENVIRONMENT, "on"),
-        (crate::second_provider::TURNED_FACE_SPEAKS_ENVIRONMENT, "on"),
     ];
 
     /// The product unit is read as systemd reads it, one plain `NAME=VALUE`
@@ -30429,81 +30144,16 @@ mod tests {
         }
     }
 
-    /// #7891 fault 2 (lamp-74ff, 19 Nov 11:04:26, request 65): "Is it after
-    /// all?", in a busy room, was played as "someone is turned to the lamp"
-    /// while the face turned to it was read in every look and its speaking
-    /// never read ("speaking in 0, unread in 8"). With both switches on, as
-    /// the product runs, `LAMP_SAID_TO_ME` lets a line with the name heard
-    /// in its sound stand, and the face was then the name's second sign.
-    /// The face never read speaking is not seen speaking: no second sign,
-    /// the line held as the busy room's. The name at the line's start, the
-    /// name in its words as the product's call ("Hey Lamp, …"; a bare
-    /// "Lamp, …" is none with `LAMP_NAME_HEY_ONLY`), a look read speaking,
-    /// or no speaking read at all (`LAMP_EYES_SPEAKING` off) let it out as
-    /// before.
-    #[test]
-    fn with_both_switches_a_turned_face_never_read_speaking_is_no_sign_for_a_heard_name() {
-        use lamp_msgs::SpeakingState::{Unknown, Yes};
-        let _one = crate::provider_worker::tests::one_thread();
-        let judged = |states: &[Option<lamp_msgs::SpeakingState>], name_ms: u64, words: &str| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let (now, now_us) = (Instant::now(), monotonic_us());
-            let looks: Vec<[ProductFace; 1]> = (0..8)
-                .map(|look| [("f1", states[look % states.len()], None, None)])
-                .collect();
-            let looks: Vec<&[ProductFace]> = looks.iter().map(|look| &look[..]).collect();
-            product_looks(&eyes, now, 200, &looks, &mut 0);
-            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
-            let signs = super::Signs {
-                names: vec![(now_us + name_ms * 1_000, 0.92)],
-                ..turned_signs(crate::room_told::Room::Busy)
-            };
-            let verdict = heeding.heed_signs(65, (now_us, now_us + 3_400_000), words, signs);
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            verdict
-        };
-        let unread = [Some(Unknown)];
-        let mid_line = 1_800;
-        assert_eq!(
-            judged(&unread, mid_line, "Is it after all?"),
-            Some(crate::attention::BUSY_UNCALLED),
-            "request 65"
-        );
-        // The product's call words (`LAMP_NAME_HEY_ONLY`, #9963): out of a
-        // conversation "Hey Lamp" at the line's start is the call, and a
-        // bare "Lamp," is no call, here as the busy room's.
-        assert_eq!(
-            judged(&unread, mid_line, "Hey Lamp, is it after all?"),
-            None,
-            "the name in its words"
-        );
-        assert_eq!(
-            judged(&unread, mid_line, "Lamp, is it after all?"),
-            Some(crate::attention::BUSY_UNCALLED),
-            "a bare name in its words, with LAMP_NAME_HEY_ONLY"
-        );
-        assert_eq!(
-            judged(&[Some(Unknown), Some(Yes)], mid_line, "Is it after all?"),
-            None,
-            "seen speaking in a look"
-        );
-        assert_eq!(
-            judged(&[None], mid_line, "Is it after all?"),
-            None,
-            "no speaking read"
-        );
-    }
-
     /// #7891 fault 3 (lamp-74ff, 19 Nov 11:16:37, request 151): "They can
     /// do a and terminal. Hey. I terminate. Okay.", meeting talk across the
     /// table with no name and no window, was let through as "said to the
     /// lamp, facing and seen speaking" on one look of a speaking face (pitch
-    /// -18, looking). With both switches on it needs at least
+    /// -18, looking). With the said-to-me rule on it needs at least
     /// `said_to_me::FACING_LOOKS` looks reading the turned face speaking
     /// while facing. Three looks pass; "Hey, Lamp. What is one plus one?"
     /// (10:56:45) and a "Yes." while the lamp waits for one pass on one.
     #[test]
-    fn with_both_switches_facing_alone_needs_two_speaking_looks() {
+    fn with_said_to_me_facing_alone_needs_two_speaking_looks() {
         use lamp_msgs::SpeakingState::{No, Yes};
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |spoken: usize, words: &str| {
@@ -30517,7 +30167,7 @@ mod tests {
                 .collect();
             let looks: Vec<&[ProductFace]> = looks.iter().map(|look| &look[..]).collect();
             product_looks(&eyes, now, 200, &looks, &mut 0);
-            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
+            let mut heeding = product_heeding_with(eyes, SAID_TO_ME_RULE);
             let verdict = heeding.heed_signs(
                 151,
                 (now_us, now_us + 2_200_000),
@@ -30611,7 +30261,7 @@ mod tests {
     /// awaited, a person alone, an earlier line's mouth unread (unknown
     /// holds nothing), a lip smack, or the lamp having spoken since, pass.
     #[test]
-    fn with_both_switches_after_a_second_voice_facing_alone_is_held() {
+    fn with_said_to_me_after_a_second_voice_facing_alone_is_held() {
         use lamp_msgs::SpeakingState::{No, Unknown, Yes};
         let _one = crate::provider_worker::tests::one_thread();
         let face = |state| [("f1", Some(state), Some(0.0), Some(true))];
@@ -30630,7 +30280,7 @@ mod tests {
                 let mut seq = 0;
                 product_looks(&eyes, now, 200, &[before; 6], &mut seq);
                 product_looks(&eyes, now, 4_200, &[&talks[..]; 5], &mut seq);
-                let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
+                let mut heeding = product_heeding_with(eyes, SAID_TO_ME_RULE);
                 let earlier = heeding.heed_signs(
                     150,
                     (now_us, now_us + 2_600_000),
@@ -30704,14 +30354,14 @@ mod tests {
     /// #7891, the name heard only in the room's sound (lamp-74ff, 19 Nov
     /// 11:14:39, request 140, 17 words of meeting talk, the turned face read
     /// speaking and looking away; and head down over a phone, G1): with
-    /// both switches on, a name heard mid-line in the sound, not in the
+    /// the said-to-me rule on, a name heard mid-line in the sound, not in the
     /// words, should not exempt the line from the face rule, so the line is
     /// held and the face is no second sign for the name. Closed by
     /// Seventh's `said_to_me::named` fix (a sound-only name no longer
     /// stands); kept here so it passes once both land.
     #[test]
     #[ignore = "passes with Seventh's named() fix (#7891)"]
-    fn with_both_switches_a_name_heard_only_in_the_sound_keeps_the_face_rule() {
+    fn with_said_to_me_a_name_heard_only_in_the_sound_keeps_the_face_rule() {
         use lamp_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |pitch: f32, looking: Option<bool>, words: &str| {
@@ -30719,7 +30369,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             let face = [("f1", Some(Yes), Some(pitch), looking)];
             product_looks(&eyes, now, 200, &[&face[..]; 8], &mut 0);
-            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
+            let mut heeding = product_heeding_with(eyes, SAID_TO_ME_RULE);
             let signs = super::Signs {
                 names: vec![(now_us + 1_800_000, 0.95)],
                 ..turned_signs(crate::room_told::Room::Busy)
@@ -30742,13 +30392,13 @@ mod tests {
     }
 
     /// #7891, head down over a phone, talking into it (V2 at 12:04, the
-    /// proposal's G2): with both switches on, out of the window, the turned
+    /// proposal's G2): with the said-to-me rule on, out of the window, the turned
     /// face read speaking in four looks, 40 degrees down in three and 10 in
     /// the newest, is head down over the line: held. Its newest look alone
     /// read it facing. "Lamp, send it to her." head down, and a "Yes." while
     /// the lamp waits for one, pass.
     #[test]
-    fn with_both_switches_a_head_down_line_is_read_over_its_looks() {
+    fn with_said_to_me_a_head_down_line_is_read_over_its_looks() {
         use lamp_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |words: &str| {
@@ -30757,7 +30407,7 @@ mod tests {
             let down = |pitch: f32| [("f1", Some(Yes), Some(pitch), None)];
             let (low, level) = (down(40.0), down(10.0));
             product_looks(&eyes, now, 200, &[&low[..], &low, &low, &level], &mut 0);
-            let mut heeding = product_heeding_with(eyes, BOTH_SWITCHES);
+            let mut heeding = product_heeding_with(eyes, SAID_TO_ME_RULE);
             let verdict = heeding.heed_signs(
                 9,
                 (now_us, now_us + 1_800_000),
@@ -30777,168 +30427,6 @@ mod tests {
             None,
             "a yes awaited"
         );
-    }
-
-    /// `LAMP_TURNED_FACE_SPEAKS` (lamp-52e6, 24 Oct 05:31): desk talk between
-    /// two voices, neither saying the lamp's name, with someone at the lamp
-    /// turned to it and still, the room not yet known (as on the lamp). With
-    /// the switch none of it is answered, and the room is busy after the
-    /// third line within a minute; without it every line is answered, as on
-    /// the lamp. The same with `LAMP_TURNED_SPEAKING` on too, the face read
-    /// in every look or with one unread (the reviewer-lead's P2 on #3305).
-    #[test]
-    fn with_turned_face_speaks_desk_talk_past_a_still_face_is_held_and_makes_the_room_busy() {
-        let _one = crate::provider_worker::tests::one_thread();
-        use crate::room_told::Room;
-        use lamp_msgs::SpeakingState::{No, Unknown};
-        let run = |on: bool, turned_speaking: bool, still: &[Option<lamp_msgs::SpeakingState>]| {
-            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            let (now, now_us) = (Instant::now(), monotonic_us());
-            {
-                let mut room = crate::room_told::room().lock().unwrap();
-                *room = crate::room_told::RoomTold::new();
-                room.count_only_talk(true);
-            }
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(true, false);
-            heeding.seeing_speaking_faces(eyes.clone(), None);
-            if turned_speaking {
-                heeding.counting_only_turned_speakers();
-            }
-            if on {
-                heeding.needing_the_turned_face_to_speak();
-            }
-            let lines = [
-                "Did you get my message about the budget?",
-                "Yes, I'll read it after lunch.",
-                "Can we move the review to Thursday?",
-            ];
-            let mut seq = 0;
-            let mut seen = Vec::new();
-            for (request, line) in (1..).zip(lines) {
-                let at_ms = request * 10_000;
-                turned_face_looks(&eyes, now, at_ms + 200, still, &mut seq);
-                let said = (now_us + at_ms * 1_000, now_us + at_ms * 1_000 + 2_200_000);
-                let room = {
-                    let mut room = crate::room_told::room().lock().unwrap();
-                    room.heard(request, said.0);
-                    room.at(said.0)
-                };
-                let held = heeding.heed_signs(request, said, line, turned_signs(room));
-                let mut room = crate::room_told::room().lock().unwrap();
-                room.ended(request, said.1);
-                room.unanswered(request, said.1);
-                seen.push((held.is_some(), room.at(said.1 + 1)));
-            }
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            seen
-        };
-        let unread_once = [Some(No), Some(No), Some(Unknown), Some(No), Some(No)];
-        for (turned_speaking, still) in [
-            (false, &unread_once[..]),
-            (true, &unread_once[..]),
-            (true, &[Some(No)][..]),
-        ] {
-            assert_eq!(
-                run(true, turned_speaking, still),
-                [
-                    (true, Room::Unknown),
-                    (true, Room::Unknown),
-                    (true, Room::Busy)
-                ],
-                "LAMP_TURNED_SPEAKING {turned_speaking}, {still:?}"
-            );
-        }
-        assert_eq!(
-            run(false, false, &unread_once)
-                .iter()
-                .filter(|(held, _)| *held)
-                .count(),
-            0,
-            "as on the lamp"
-        );
-    }
-
-    /// `LAMP_TURNED_FACE_SPEAKS`: a line in the conversation's voice is let
-    /// out by a face turned to the lamp though the face was not seen speaking
-    /// it; another voice's line, past the same still face, is held. The same
-    /// with `LAMP_TURNED_SPEAKING` on too, the face read in every look or
-    /// with one unread (the reviewer-lead's P2 on #3305).
-    #[test]
-    fn with_turned_face_speaks_the_conversations_voice_still_counts_with_a_still_face() {
-        let _one = crate::provider_worker::tests::one_thread();
-        use lamp_msgs::SpeakingState::{No, Unknown};
-        let unread_once = [Some(No), Some(No), Some(Unknown), Some(No), Some(No)];
-        for (turned_speaking, still) in [
-            (false, &[Some(No)][..]),
-            (true, &[Some(No)][..]),
-            (true, &unread_once[..]),
-        ] {
-            conversations_voice_with_a_still_face(turned_speaking, still);
-        }
-    }
-
-    fn conversations_voice_with_a_still_face(
-        turned_speaking: bool,
-        still: &[Option<lamp_msgs::SpeakingState>],
-    ) {
-        use crate::room_told::Room;
-        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-        let (now, now_us) = (Instant::now(), monotonic_us());
-        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-        let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(true, false);
-        heeding.voices = Some(crate::same_voice::Voices::new(
-            Box::new(CarryVoice::default()) as Box<dyn crate::same_voice::Printer>,
-        ));
-        heeding.seeing_speaking_faces(eyes.clone(), None);
-        if turned_speaking {
-            heeding.counting_only_turned_speakers();
-        }
-        heeding.needing_the_turned_face_to_speak();
-        let mut seq = 0;
-        let mut line =
-            |heeding: &mut Heeding, request: u64, voice: i16, words: &str, turned: bool| {
-                let at_ms = request * 10_000;
-                if turned {
-                    turned_face_looks(&eyes, now, at_ms + 200, still, &mut seq);
-                }
-                heeding.hear(
-                    request,
-                    crate::second_provider::Heard::Began {
-                        over_the_lamps_voice: false,
-                    },
-                );
-                heeding.hear(
-                    request,
-                    crate::second_provider::Heard::Samples(&[voice; 48_000]),
-                );
-                heeding.hear(request, crate::second_provider::Heard::Ended);
-                let signs = super::Signs {
-                    turned: Some(turned),
-                    ..turned_signs(Room::Unknown)
-                };
-                let said = (now_us + at_ms * 1_000, now_us + at_ms * 1_000 + 2_200_000);
-                heeding.heed_signs(request, said, words, signs)
-            };
-        assert_eq!(
-            line(&mut heeding, 1, 1, "Lamp, what time is it?", false),
-            None,
-            "the call"
-        );
-        heeding.called_at = Some(Instant::now() - Duration::from_secs(60));
-        assert_eq!(
-            line(&mut heeding, 2, 1, "And what about tomorrow?", true),
-            None,
-            "the conversation's voice"
-        );
-        assert!(
-            line(&mut heeding, 3, -1, "Did you send the slides?", true).is_some(),
-            "another voice"
-        );
-        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
 
     /// `LAMP_JOIN_CUT_WORDS`: one person said a line cut short and the line
@@ -35914,75 +35402,6 @@ mod memory_observer {
         assert!(!request.contains("\"tools\""), "{request}");
     }
 
-    /// `LAMP_TASKS_NAMED_ASK` (#1722): with it, the first round of a line
-    /// that asks one of the staff by name must call `start_agent_task`; a
-    /// mention, a round after a call and a chat not forcing are asked as
-    /// before, with no `tool_choice`.
-    #[test]
-    fn a_named_ask_makes_the_first_round_call_start_agent_task_and_nothing_else_changes() {
-        use super::super::net::{Chat, Message};
-        let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let _staff = crate::agent_tasks::tests::STAFF_HELD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        crate::agent_tasks::hold_staff(&[("office-claude", "claude"), ("office-codex", "codex")]);
-        let place = crate::agent_tasks::Place {
-            directory: "/run/t".into(),
-            target: "office-claude".into(),
-            who: true,
-            lead_in: true,
-            asked: true,
-            accounts: false,
-            machine_names: false,
-            needs: None,
-            staff_note: true,
-            named_only: false,
-            correct: false,
-            questions: false,
-            now: false,
-            one_yes: false,
-            reply_named: false,
-            harness_status: false,
-            stop: false,
-            sign_in: false,
-            sign_in_app: false,
-        };
-        let tools = crate::agent_tasks::tools(&place);
-        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(crate::second_provider::worker::named_asks(place));
-        let ask = vec![
-            Message::system("You are a lamp."),
-            Message::user("Hey Lamp, ask Claude Code to write a two-line poem about the rain."),
-        ];
-        let mention = vec![
-            Message::system("You are a lamp."),
-            Message::user("Is Codex done?"),
-        ];
-        let mut after = ask.clone();
-        after.push(Message::tool("1", "{\"ok\": true}"));
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        assert_eq!(
-            choice(&forcing, &ask),
-            Some(serde_json::json!({"type": "function", "function": {"name": "start_agent_task"}}))
-        );
-        assert_eq!(choice(&forcing, &mention), None);
-        assert_eq!(choice(&forcing, &after), None);
-        // Off: no tool_choice. A request not forced is the same as off,
-        // word for word; a forced one's `who` is pinned (the test below).
-        for messages in [&ask, &mention, &after] {
-            assert_eq!(choice(&plain, messages), None);
-        }
-        for messages in [&mention, &after] {
-            assert_eq!(plain.wire(messages).2, forcing.wire(messages).2);
-        }
-        crate::agent_tasks::tests::forget_staff();
-    }
-
     /// `LAMP_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
     /// chat with its functions declared as the worker declares them with
     /// the full look ([`crate::second_provider::worker::chat_tools`]) and
@@ -36198,7 +35617,7 @@ mod memory_observer {
     }
 
     /// Both forces at once: each line is forced to its own function, the
-    /// named ask's first, as one chat takes only one force.
+    /// first match winning as one chat takes only one force.
     #[test]
     fn the_first_force_that_names_a_function_is_the_one_kept() {
         use super::super::net::{Force, Forced, Message};
@@ -36235,115 +35654,6 @@ mod memory_observer {
             one(&[Message::user("my face")]).map(|forced| forced.name),
             Some("remember_my_face")
         );
-    }
-
-    /// b0701 on lamp-4ace (#1722, 07:19): "can you ask Claude Code on my
-    /// office computer to write a short story …" was forced to
-    /// `start_agent_task` and went to Codex: the model filled in `who`.
-    /// The forced round is told only the named agent, and must give it;
-    /// over the lamp's voice, after a stop, as a conversation going on, the
-    /// same. Without forcing, the request is as before, both agents told.
-    #[test]
-    fn a_named_ask_tells_the_forced_round_only_the_agent_its_words_name() {
-        use super::super::net::{Chat, Message};
-        let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let _staff = crate::agent_tasks::tests::STAFF_HELD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        crate::agent_tasks::hold_staff(&[("office-claude", "claude"), ("office-codex", "codex")]);
-        let place = crate::agent_tasks::Place {
-            directory: "/run/t".into(),
-            target: "office-claude".into(),
-            who: true,
-            lead_in: true,
-            asked: true,
-            accounts: false,
-            machine_names: false,
-            needs: None,
-            staff_note: true,
-            named_only: false,
-            correct: false,
-            questions: false,
-            now: false,
-            one_yes: false,
-            reply_named: false,
-            harness_status: false,
-            stop: false,
-            sign_in: false,
-            sign_in_app: false,
-        };
-        let tools = crate::agent_tasks::tools(&place);
-        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(crate::second_provider::worker::named_asks(place));
-        let line = "Hey Lamp, can you ask Claude Code on my office computer to write a short story, about two hundred words, about a desk lamp that learns to sing?";
-        let quiet = vec![Message::system("You are a lamp."), Message::user(line)];
-        // Over the lamp's voice, after a stop, let out as the conversation
-        // going on: the notes go before the person's words.
-        let over = vec![
-            Message::system("You are a lamp."),
-            Message::user("Tell me a poem about the sea."),
-            Message::assistant("The sea rolls in"),
-            Message::system(crate::provider_worker::STOPPED_NOTE),
-            Message::system(crate::cut_in_told::NOTE),
-            Message::system(super::CONVERSATION_ALONE),
-            Message::user(line),
-        ];
-        let start = |body: &serde_json::Value| {
-            body["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|tool| tool["function"]["name"] == crate::agent_tasks::START)
-                .unwrap()["function"]["parameters"]
-                .clone()
-        };
-        for messages in [&quiet, &over] {
-            let body = forcing.wire(messages).2;
-            assert_eq!(
-                body["tool_choice"],
-                serde_json::json!({"type": "function", "function": {"name": "start_agent_task"}})
-            );
-            let parameters = start(&body);
-            assert_eq!(
-                parameters["properties"]["who"]["enum"],
-                serde_json::json!(["Claude Code"])
-            );
-            assert_eq!(parameters["required"], serde_json::json!(["task", "who"]));
-            // Off: both told, `who` left to the model, no tool_choice.
-            let before = plain.wire(messages).2;
-            assert!(before.get("tool_choice").is_none());
-            let parameters = start(&before);
-            assert_eq!(
-                parameters["properties"]["who"]["enum"],
-                serde_json::json!(["Claude Code", "Codex"])
-            );
-            assert_eq!(parameters["required"], serde_json::json!(["task"]));
-        }
-        // The reviewer on #2410: a line that asks two of the staff is still
-        // forced, but `who` is told both, so each task can go to its own.
-        let two = vec![
-            Message::system("You are a lamp."),
-            Message::user(
-                "Hey Lamp, ask Codex to check the build and ask Claude Code to write a poem.",
-            ),
-        ];
-        let body = forcing.wire(&two).2;
-        assert_eq!(
-            body["tool_choice"],
-            serde_json::json!({"type": "function", "function": {"name": "start_agent_task"}})
-        );
-        let mut unforced = body.clone();
-        unforced.as_object_mut().unwrap().remove("tool_choice");
-        assert_eq!(unforced, plain.wire(&two).2);
-        assert_eq!(
-            start(&body)["properties"]["who"]["enum"],
-            serde_json::json!(["Claude Code", "Codex"])
-        );
-        crate::agent_tasks::tests::forget_staff();
     }
 }
 

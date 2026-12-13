@@ -7698,12 +7698,6 @@ fn conversation_with_gate_inner(
     // A make still under way whose turn a stall cut: thinking with no turn
     // until its line, bounded (#7418).
     let mut make_held = MakeHeld::default();
-    // The lamp's agent's answer to a full read is said only while the
-    // owner is seen alone, looked at by the say client here
-    // (`LAMP_SERVICES_TO_AGENT`, `agent_asks`).
-    if lifetime.continuous() {
-        crate::agent_asks::count_faces_here();
-    }
     // Told at the first pause of a second, not after 15 s with no turn
     // (#560, `LAMP_TASK_NEWS_AT_PAUSE=on`).
     let news_at_pause = crate::task_news::at_pause(

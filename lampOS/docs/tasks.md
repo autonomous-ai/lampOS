@@ -3680,7 +3680,8 @@ with `serve --progress`, each one is said on `skills/tasks` instead (#7873,
 [msgs.md](msgs.md) `SkillTask`, for lamp-peek), `started` with its run id
 and the engine it began on (`skill_task::tell_run`, where `HarnessRunner`
 picks the engine, with Harness or without), then `ran` or `failed` when its
-runner ends (`run_on_token`). A make's and a voice ask's runs are not said.
+runner ends (`run_on_token`). Makes and the reserved
+`voice-ask` name are excluded from these reports.
 
 A made skill's `do.task` step (#6305, docs/skills.md, "A skill's task")
 hands its slower part to the lamp's own Hermes. lamp-skills sends one line
@@ -4894,49 +4895,12 @@ lamp-control's
 `a_tried_runs_grants_are_the_drafts_own` and
 `a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says`.
 
-### A live spoken ask on the make socket (`voice_ask`, off unless set)
+### Legacy requests on the make socket
 
-Lamp-voice sends a linked service read to the make socket as
-`{"op":"voice_ask","ask","grants","within_ms","news"}`. The socket
-refuses requests without a grant with `off`. It handles one read at a
-time alongside a make. The lamp's default agent is picked at each read
-(`skill_make::MakeGateway`, `HarnessRunner::make_agent`). Hermes runs
-the read as described below. OpenClaw refuses it with `no_services`
-before any mint (its gateway keeps the network and has no per-run
-lamp-services MCP server or token yet; [services.md](services.md)). A
-Hermes pick while lamp-tasks' read of the lamp's default
-(`runtime::default_engine_of`: `lamp_default`, set with the lamp's engines
-whatever `LAMP_SKILL_DEFAULT_AGENT` says) names another agent is refused
-`not_ready`. A
-failed pick returns `run_failed`. A read requires one `<code>-read` grant,
-`LAMP_SERVICES_TO_AGENT=on` and `LAMP_AGENT_SERVICES=on`. A write or a
-second grant returns `bad_request`. The run is held off the network with
-a token lamp-control mints for that grant and a fresh home
-config with `mcp_servers.lamp-services`. Hermes gets a fresh folder and home
-of its own, the person's words in its rules file (never its arguments), its
-answer read from `answer.md`, whitespace folded and at most 3,000 bytes,
-the folder removed and the token ended however it ends, at most 120 s.
-With lamp-update's one run path (`LAMP_SKILL_DEFAULT_AGENT=on`), whose
-wrapper holds off the network only a run in its own `skill-<run id>`
-folder, the held make's runner would be refused
-(`NOT_HELD_OFF_ONE_PATH`, lamp-9adf, 20 Nov), so an ask with a grant goes
-through `skill_make::AskRunner` instead: Hermes's wrapper started by
-lamp-tasks itself by its task entry (`HarnessRunner::run_task_entry`, as a
-skill's run with no Harness), in its own `skill-<run id>` folder (the
-wrapper reads its token file, gives `--net` and the run no way out), its
-fresh home the ask's own `make-<run id>/home`, named to the wrapper by
-`LAMP_NS_HOME` as a make's is. Never through Harness, which passes the
-wrapper none of lamp-tasks' variables: a run with a fresh home and no way
-out is refused there. Before any token is minted, the wrapper must take a
-run by its task entry and a make's home, and the agent namespace must show
-that home with the lasting one hidden (`HarnessRunner::takes_fresh_tasks`),
-or the ask is refused `no_namespace` and nothing starts. The path adds two
-small file reads, a folder, the token file and the task file before the
-start: no Harness launch, so a read starts as quickly as before. With the
-switch off, an ask with a grant runs on the held make's runner as before.
-When service reads are disabled, the socket refuses them with `off`
-([services.md](services.md), "Reads through the lamp's agent";
-[switches.md](switches.md)).
+The make socket replies `off` to any JSON object with `"op":"voice_ask"`,
+even during a make. It checks only the operation, sends no `started` reply,
+and starts no agent or token request. The socket still handles `skill_make`
+and `make_try`.
 
 ### A voice make on OpenClaw, through the one run path (#7245)
 
@@ -7134,8 +7098,8 @@ same as OpenClaw's skills. What is Hermes's own:
   turns share one environment), and one granted `net` gets its way out only
   at the fence, as a gateway agent's (`LAMP_TASK_NET_GATEWAY`). A voice make
   goes into the kept session too (`skill_make::MakeGateway::of_direct`), with
-  the guide's `lamp-skills pack` check as Hermes's own make has it. A live ask
-  (`voice_ask`), an agent skill's run and a run with keys or `net` through the
+  the guide's `lamp-skills pack` check as Hermes's own make has it.
+  An agent skill's run and a run with keys or `net` through the
   make's runners keep their path.
 - **No allow-list.** Hermes has no exec allow-list: the read before a skill run
   always says allowed, and nothing is put back. The approval policy above and
@@ -10619,129 +10583,6 @@ How often the model names the right one from speech is not measured on a
 lamp; from written requests, `provider-check --hand-overs` scores each
 hand-over's place and engine, not only that it started (#6547,
 `docs/tools.md`).
-
-### A named ask is a hand-over (off unless `LAMP_TASKS_NAMED_ASK=on`, #1722)
-
-On lamp-4ace on 2026-10-21, with two of the staff read (Claude Code and Codex,
-#2297), played asks such as "Hey Lamp, ask Claude Code to write a two-line poem
-about the rain." went to `not_for_me` or were answered by the lamp itself
-("poetry's mine to write, no need to ask anyone"), 0 to 3 of 3 per run. The
-person named who should do it; the lamp refused anyway.
-
-With `LAMP_TASKS_NAMED_ASK=on` (the voice passes it to the second route's
-worker only, through `second_route_worker_environment`, and that worker reads
-it; with the tasks part on), a spoken turn's first chat round whose last message is the person's words,
-and whose words ask one of the staff by name to do something, is sent with
-`tool_choice: {"type": "function", "function": {"name": "start_agent_task"}}`
-(`agent_tasks::named_ask`, `second_provider::worker::named_asks`,
-`net::Chat::forcing`). The model still writes the task; it can't decline the
-hand-over or do the work itself. A round after a call ends with the call's
-result and is asked as before.
-
-- **Asks:** "ask", "tell", "get" or "have" right before the agent's whole name
-  with "to" after it ("ask Claude Code to …", "tell Codex to …"), a place
-  allowed before "to" ("ask Claude Code on my office computer to …": the word
-  right after the name is "on", "at", "in" or "from", and "to" comes within
-  the 6 words after it), or "can", "could", "would" or "will" "you ask/get
-  <name> …".
-- **As speech to text hears them** (b0934 on lamp-4ace, 2026-10-21): the name
-  in any case and as misheard (`Kind::heard` beside `KINDS`): Claude Code as
-  "cloud code", "Claude Coat", "Claude Cold", "clawed code" or "ClaudeCode";
-  Codex as "code X", "codecs" or "Kodex". A misheard form counts only with
-  "ask" or "tell": "get" and "have" are for the true names ("Claude Code",
-  "ClaudeCode", "Codex"), since "I can't get codecs to work" is ordinary
-  English. "ask <name> …" with no "to" where a sentence starts ("Ask Claude
-  Code write a poem.", "…. Ask Codex, write a haiku."), unless a "?" or "."
-  comes right after the name ("Ask Claude Code? No, never mind." is none; a
-  comma is no stop). "asked", "sk" or "k" for "ask", only as the line's
-  first word, after nothing but "Hey Lamp," or the like ("Asked Claude Code
-  to …", "sk Claude Code to …"); "k" only with "to" after the name, since it
-  is also an "OK" ("K, Claude Code finished?" is none). After a subject it is a report and no ask ("I asked
-  Claude Code to do it yesterday, is it done?"). A line that opens "Asked
-  Claude Code to …" is taken as an ask even when the person meant a report.
-- **Not asks:** a mention ("I told Claude Code yesterday", "is Codex done?",
-  "what did Claude Code say?", "did you ask Codex to …", "tell Claude Code I'm
-  late", "Claude Code's answer", "get Codex's answer", "have Claude Code's PR
-  reviewed", "I'll ask Claude Code later"), a negation right before the verb
-  ("don't ask Claude Code to …", "do not tell …", "never ask Codex to …", "not
-  get …"), a question the person asks themself ("should I ask Claude Code to
-  …", "shall I …", "do I …"), a name not of the staff ("ask Devin to …" when
-  Devin isn't set up), a heard form with no asking word ("the cloud code is
-  broken", "a cold coat"), a clipped name ("Claude Co"; the staff's note still
-  hears it).
-  With none of the staff read, only Claude Code.
-- **The trade:** the rules can let through a line said to someone else (in a
-  quiet room without `LAMP_SPOKEN_TO`, or as a conversation going on). Today the
-  model can still say such a line wasn't for the lamp (`not_for_me`). When it
-  names an agent ("…, ask Claude Code to fix the build"), forcing takes that
-  away: it becomes a prepared hand-over and a question to the room. The heard
-  yes still guards the start: `start_agent_task` only prepares, and nothing
-  runs without a later yes heard within 120 s.
-- **Off:** the request is the same as before, word for word (a test compares
-  the bodies). `tool_choice` is never sent with a held line's named functions.
-- **The relay:** checked on lamp-06c1 on 2026-10-21 at 03:4x: the relay's
-  DeepSeek chat, thinking off, called the function `tool_choice` named on "What's two plus two?"
-  3 of 3, and none of 3 without it.
-- **Who does it** (played test b0701 on lamp-4ace, #1722, 2026-10-21 07:19):
-  forced, "Hey Lamp, can you ask Claude Code on my office computer to write a
-  short story …" went to Codex. The words matched (Claude Code). The force named
-  only the function, so the model chose `who`. Now the forced round's
-  `start_agent_task` is told only the agent the words name: `who` gets that one
-  value in its `enum` and is required (`net::Forced`). A round 1 call whose
-  `who` names another agent, or nobody, is given to the named agent before the
-  tasks part prepares it (`second_provider::Engine::asking_by_name`).
-- **Several asked** (the reviewer on #2410: "Hey Lamp, ask Codex to check the
-  build and ask Claude Code to write a poem." gave both calls to Claude Code):
-  `named_ask` gives every agent of the staff the words ask, once each, in the
-  order the words ask them. With two or more, round 1 is still forced to
-  `start_agent_task`, but `who` is told as declared, nothing pinned. Each
-  round 1 call whose `who` is one of the asked agents keeps it. A call that
-  names nobody, or an agent the words don't ask, goes to the first asked agent,
-  in word order, that no round 1 call names yet, or else the first asked
-  (`second_provider::given_to_the_named`). So a line's two tasks, one naming
-  Codex and one nobody, go one to each, not both to the first named.
-- **The journal**, once per line, with no words: `named ask: matched <agent>`
-  (several in word order: `matched Codex, Claude Code`), plus, for each agent
-  a call was given to, `; the call named another agent, given to <agent>` or
-  `; the call named nobody, given to <agent>`; `named ask: no match (<n> words)`;
-  `named ask: matched <agent>, not applied: round 1 called <functions>, not
-  start_agent_task` (or `answered in words`); and, for a line held back,
-  `named ask: matched <agent>, not applied: the line is held`.
-- **Over the lamp's voice** (b0701, request 58: "Hey Lamp, ask Codex to write
-  a haiku about coffee.", said while the lamp spoke, a stop phrase heard, then
-  `not_for_me`): every line the second route answers is forced the same way.
-  Over the lamp's voice, after a stop and as a conversation going on, its notes
-  go before the person's words, which stay last. That line's words match
-  (Codex), and the relay keeps `tool_choice` (above). So request 58 most likely
-  asked with other words than those. A stop phrase heard over the lamp abandons
-  the line then being heard until its end (`coordinator/hand.rs`, `cancel`, then
-  `InputAdmission::abandon_until_end`), so the next request can be only the rest
-  of what was said. The journal line now shows which: `no match` with its word
-  count, or `matched` and what round 1 did.
-
-**The probe** (`cargo run -p lamp-voice --example probe_handover`, run where
-the voice runs, as root, with the voice unit's tasks switches): each played ask
-as a spoken turn's first round, the system message, staff note, call note,
-functions and chat the second worker builds, with two of the staff held as the
-tasks part would answer. With `PROBE_HANDOVER_HISTORY=on`, each run first asks
-"tell me a story about a clever fox, at least eight sentences" and keeps the
-real answer in the thread as an exchange. It prints counts only. On lamp-06c1
-on 2026-10-21, 10 runs per line:
-
-| Wording | Story first | Rain poem | Sea poem | Haiku (Codex) |
-|---|---|---|---|---|
-| A (today's note) | no | 10/10 | 10/10 | 10/10 |
-| B (#2337, reverted) | no | 10/10 | 9/10 (1 self) | 10/10 |
-| C (rule first) | no | 10/10 | 10/10 | 10/10 |
-| A | yes | 10/10 | 10/10 | 10/10 |
-| B | yes | 10/10 | 10/10 | 9/10 (1 self) |
-| C | yes | 10/10 | 10/10 | 10/10 |
-| D (A, `LAMP_TASKS_NAMED_ASK=on`) | yes | 10/10 | 10/10 | 10/10 |
-
-So the probe doesn't reproduce lamp-4ace's 0 of 3: what the played run sends
-beyond it (the memory's notes, the skills' lines, the web search's functions,
-the name heard) isn't in it. D makes the hand-over not depend on that. Not
-played on a lamp yet.
 
 ## Progress on the bus (`serve --progress`, #732)
 
