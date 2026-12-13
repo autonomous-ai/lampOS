@@ -311,7 +311,7 @@ pub struct Line<'a> {
     /// (Sixth's row on lamp-52e6: 0 of 3, 0 of 2).
     pub cut_in_held: bool,
     /// With [`Self::cut_in_held`]: the line's words tie it to the exchange
-    /// under way (`untied_going_on::tied_read`), correct what was asked
+    /// under way (`untied_going_on::tied`), correct what was asked
     /// (`untied_going_on::corrects`), or are a short reply to the lamp's
     /// question.
     pub cut_in_tied: bool,

@@ -3713,12 +3713,6 @@ fn second_route_worker_environment(
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
         crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-        // Untied talk keeps no conversation going (#3882).
-        crate::untied_going_on::ENVIRONMENT,
-        // With `held`, a grace after the lamp's answer (#5124).
-        crate::untied_going_on::GRACE_ENVIRONMENT,
-        // With `held`, the caller's face seen speaking (#5124).
-        crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
@@ -4160,9 +4154,6 @@ mod tests {
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-            crate::untied_going_on::ENVIRONMENT,
-            crate::untied_going_on::GRACE_ENVIRONMENT,
-            crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
             crate::onboarding::walk_v2::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
@@ -5604,9 +5595,6 @@ mod tests {
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
-                    || name == crate::untied_going_on::ENVIRONMENT
-                    || name == crate::untied_going_on::GRACE_ENVIRONMENT
-                    || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
                     || name == crate::onboarding::walk_v2::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
@@ -6071,9 +6059,6 @@ mod tests {
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
                     "LAMP_TOLD_DATES=on",
                     "LAMP_TOLD_WHEN_ASKED=on",
-                    "LAMP_UNTIED_ANSWER_GRACE=on",
-                    "LAMP_UNTIED_CALLER_SPEAKING=on",
-                    "LAMP_UNTIED_GOING_ON=on",
                     "LAMP_VOICE_DAY_TALLY=on",
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",

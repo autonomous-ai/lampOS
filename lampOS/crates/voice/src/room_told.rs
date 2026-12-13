@@ -483,9 +483,6 @@ impl RoomTold {
             Some(crate::attention::Verdict::Hold(why))
                 if why == crate::going_on_same_one::HELD
                     || why == crate::turned_away::HELD
-                    // `LAMP_UNTIED_GOING_ON=held` (#5008): desk talk held
-                    // in a quiet room is what makes it busy.
-                    || why == crate::untied_going_on::HELD
                     || self.ends_sooner
                         && (why == crate::attention::BUSY_UNCALLED
                             || why == crate::attention::BUSY_NAMED_UNTURNED
@@ -2134,14 +2131,8 @@ mod tests {
         );
     }
 
-    /// #5008, lamp-52e6 on 3 Nov at 07:13 (stable 9610), seconds from a
-    /// known-quiet room: a call answered, then desk talk. Each desk line was
-    /// answered as the conversation going on, nothing was left alone, and
-    /// the room never formed. With `LAMP_UNTIED_GOING_ON=held` two untied
-    /// desk lines held are talk between people: the room is busy at the
-    /// second, as two left alone would make it. Any other hold is not.
     #[test]
-    fn untied_desk_lines_held_make_a_quiet_room_busy() {
+    fn not_spoken_to_holds_alone_do_not_make_a_quiet_room_busy() {
         let run = |why: &'static str| {
             let mut room = RoomTold::new();
             room.count_only_talk(true);
@@ -2161,11 +2152,6 @@ mod tests {
             }
             (room.at(336 * S), room.talked_past_the_lamp())
         };
-        assert_eq!(
-            run(crate::untied_going_on::HELD),
-            (Room::Busy, false),
-            "held untied desk talk is talk, and ends no conversation"
-        );
         assert_eq!(run(crate::attention::NOT_SPOKEN_TO).0, Room::Quiet);
     }
 

@@ -5,6 +5,13 @@
 Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
 ghi chú vẫn nằm sau các lượt hội thoại, cùng với giờ và thông tin về phòng.
 
+## Tiếp lời sau câu trả lời của đèn (13/12/2026)
+
+Đã bỏ thử nghiệm chặn câu tiếp lời không liên quan đến câu trả lời trước
+và hai ngoại lệ dựa vào khoảng thời gian 3 giây hoặc khuôn mặt người gọi
+đang nói. Cả ba đều tắt trong sản phẩm. Đèn vẫn đối chiếu từ ngữ khi
+người dùng chen lời để sửa hoặc hỏi về câu trả lời đang phát.
+
 ## Các công tắc đã bỏ ngày 11/12/2026
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm

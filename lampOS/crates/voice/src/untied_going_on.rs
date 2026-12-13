@@ -1,144 +1,4 @@
-//! A line let out only as the conversation going on, with no tie to the
-//! lamp, keeps no conversation going, on the second route (#3882), off
-//! unless `LAMP_UNTIED_GOING_ON=on`.
-//!
-//! On lamp-06c1 on 28 October, with the product unit's environment, made
-//! voices and no faces, desk talk after a conversation with the lamp was
-//! answered line after line: "Did you send the slides to Sam yet?", "Not
-//! yet, I'll do it after lunch.", "Are you coming to the meeting at four?".
-//! Each was let out only as "a conversation with the lamp is going on", and
-//! each answer opened a new exchange, so the next line fell inside the
-//! window again. A line begun over the lamp's answer was also exempt from
-//! the "may be people's talk" note, by its timing alone.
-//!
-//! With the switch, a line let out only as the conversation going on is
-//! *tied* to the lamp when it shows any of these ([`tied`]), else it is
-//! untied:
-//! - it answers the lamp's question, or names the lamp's own work (the
-//!   worker reads both);
-//! - its name, a face turned to the lamp or a near voice (such a line is
-//!   never let out only as going on);
-//! - it shares a content word, by stem or prefix, with the lamp's last
-//!   answer or with the line that answer was to ([`shares_a_word`]);
-//! - it refers back to what was said, or is a short "and X?"/"còn X?"
-//!   ([`refers_back`]).
-//! - it asks the lamp a question or for its light, sound or words, with no
-//!   sign of desk talk ([`asks_the_lamp`], [`desk_talk`]).
-//!
-//! An untied line's answer renews no window, and the line is told it may be
-//! people's talk even when it began over the lamp's answer.
-//!
-//! With `LAMP_UNTIED_GOING_ON=held` (#5008), an untied line is held, not
-//! told: the model gets no turn on it, and it counts as talk between people
-//! for the busy room. On lamp-52e6 on 3 Nov (stable 9610, 07:07 to 07:38),
-//! of 15 desk lines let out only as the conversation going on, told so or
-//! begun over the lamp's answer, the model answered 10: the note alone does
-//! not keep it out, and each answer kept the next line inside the window,
-//! so no busy room ever formed.
-//!
-//! `held` keeps the caller's own lines (#5110): in the first builder's 37
-//! owner and companion lines on lamp-52e6 (stable 9788, 3 Nov 18:43, a
-//! quiet room, #5085), OFF answered 37/37 and `held` 25/28, its three
-//! misses all held as untied. With `held` the worker also ties a line said
-//! right after the lamp's own answer, with nothing held between and in no
-//! sure other voice, that replies to it ([`replies_to_the_lamp`]:
-//! "Thanks.", "That's a good idea.") or asks a question
-//! ([`asks_right_after`]: "How long does it take?", "Any tips to sleep
-//! better tonight?"), and,
-//! anywhere in the conversation, a question of what or who the speaker's
-//! own is or was ([`asks_of_their_own`]: "Nice. And what was my sister's
-//! name again?", held as untied on lamp-52e6 on 5 Nov 08:07). With `on`,
-//! as before.
-
-/// Where the worker reads the switch. `on` or `held`.
-pub const ENVIRONMENT: &str = "LAMP_UNTIED_GOING_ON";
-
-/// With `held`, a grace after the lamp's own answer (#5124,
-/// `LAMP_UNTIED_ANSWER_GRACE=on`, off unless set): a line begun within
-/// [`ANSWER_GRACE`] of the end of the lamp's answer to the conversation's
-/// caller keeps the conversation's tie whatever its words, as a person who
-/// answers you right after you spoke is talking to you. One line an answer,
-/// never after a notice or a timer's line, never with another face seen
-/// speaking, and needs no voice print. On lamp-c0a4's busy_day (#4175's
-/// 3+3, 3 Nov), `held` held the caller's c03, "I don't know. I'll probably
-/// just work late tomorrow.", begun 2 s after the lamp's answer, and every
-/// line after it.
-pub const GRACE_ENVIRONMENT: &str = "LAMP_UNTIED_ANSWER_GRACE";
-
-/// How long after the lamp's answer ends a line keeps the tie with
-/// [`GRACE_ENVIRONMENT`].
-pub const ANSWER_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// What a line kept by the grace is let out as, for the journal.
-pub const GRACE_KEPT: &str = "begun within 3 s of the end of the lamp's answer to the conversation's caller, it keeps the conversation's tie by LAMP_UNTIED_ANSWER_GRACE";
-
-/// With `held`, the caller's face seen speaking (#5124, the first builder's
-/// lever (a), `LAMP_UNTIED_CALLER_SPEAKING=on`, off unless set): a line the
-/// eyes saw spoken by the conversation's caller's face, and by no other
-/// face, keeps the conversation's tie whatever its words and however long
-/// after the lamp's answer, so the caller's lines after desk talk are the
-/// caller's again. Never a face only in view, or turned to the lamp but
-/// silent: only the faces the eyes read speaking in at least half the looks
-/// through the line (`speaking_faces::SpeakingFaces::speakers`), none with
-/// no fresh look. On lamp-c0a4's busy_day (#4175's 3+3, 3 Nov), `held`
-/// held the caller's c04 to c06 after the colleagues' d11 and d12.
-pub const CALLER_SPEAKING_ENVIRONMENT: &str = "LAMP_UNTIED_CALLER_SPEAKING";
-
-/// What a line kept by the caller's face seen speaking is let out as, for
-/// the journal.
-pub const CALLER_SPEAKING_KEPT: &str = "the eyes saw the conversation's caller's face speaking it, and no other face: it keeps the conversation's tie by LAMP_UNTIED_CALLER_SPEAKING";
-
-/// What an untied line is held as, with `LAMP_UNTIED_GOING_ON=held`.
-pub const HELD: &str = "a conversation with the lamp is going on, but the line has no tie to the lamp: no reply to its question, no word of its last answer, no ask of the lamp";
-
-/// Whether the switch is on in this process's environment (`on` or `held`).
-pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether an untied line is held, not told (`held`, #5008).
-pub fn held() -> bool {
-    held_for(std::env::var(ENVIRONMENT).ok().as_deref())
-}
-
-/// Whether the grace after the lamp's answer is on in this process's
-/// environment (`on` only, [`GRACE_ENVIRONMENT`]).
-pub fn grace() -> bool {
-    grace_for(std::env::var(GRACE_ENVIRONMENT).ok().as_deref())
-}
-
-pub(crate) fn grace_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether the caller's face seen speaking keeps the tie in this process's
-/// environment (`on` only, [`CALLER_SPEAKING_ENVIRONMENT`]).
-pub fn caller_speaking() -> bool {
-    caller_speaking_for(std::env::var(CALLER_SPEAKING_ENVIRONMENT).ok().as_deref())
-}
-
-pub(crate) fn caller_speaking_for(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether a line begun at `began_us` began within [`ANSWER_GRACE`] of the
-/// end of the lamp's answer, played by `until_us` (both on the monotonic
-/// clock), and not before it: a line begun over the answer is not in it.
-/// Never with no answer played yet (`until_us` 0) or no start known.
-pub fn in_grace(began_us: u64, until_us: u64) -> bool {
-    began_us != 0
-        && until_us != 0
-        && began_us >= until_us
-        && began_us <= until_us.saturating_add(ANSWER_GRACE.as_micros() as u64)
-}
-
-pub(crate) fn on_for(value: Option<&str>) -> bool {
-    matches!(value, Some("on" | "held"))
-}
-
-pub(crate) fn held_for(value: Option<&str>) -> bool {
-    value == Some("held")
-}
+//! Word matching for corrections, questions and short replies during playback.
 
 /// Small words any line has, beside the memory's own list
 /// (`remember::SEARCH_COMMON`), which say nothing of what it is about.
@@ -272,24 +132,6 @@ const ASKS_OF_A_KNOWER: &[&str] = &[
     "will there",
 ];
 
-/// Words that, opening a question after any of [`ASK_LEADS`], ask what or
-/// who the speaker's own is or was, of the one who knows them: "And what
-/// was my sister's name again?" (#5110, `talk_sis-3`), "What's my wifi
-/// password?". Not of where a thing is ("Where's my charger?", asked of
-/// the room), and not of the one asked ("What was your sister's name?").
-/// Read with "what's" whole, as [`words_of`] keeps it. Only `held` reads
-/// them ([`asks_of_their_own`]).
-const ASKS_OF_THEIR_OWN: &[&str] = &[
-    "what was my",
-    "what were my",
-    "what is my",
-    "what's my",
-    "what are my",
-    "who was my",
-    "who is my",
-    "who's my",
-];
-
 /// Words that ask for the lamp's own work at a line's start, its light,
 /// sound and words: "Make the light a bit warmer.", "Turn the light down
 /// please.", "Play some music.", "Tell me a joke.", "Can you check Hanoi
@@ -356,12 +198,6 @@ const ASK_LEADS: &[&str] = &[
 /// [`ASKS_OF_A_KNOWER`] in a question, or [`LAMP_ASKS`] after any of
 /// [`ASK_LEADS`]; and it shows no desk talk ([`desk_talk`]).
 pub fn asks_the_lamp(heard: &str) -> bool {
-    asks_the_lamp_read(heard, false)
-}
-
-/// [`asks_the_lamp`], with `no_name_set_off` as [`desk_talk_read`] reads
-/// it.
-pub fn asks_the_lamp_read(heard: &str, no_name_set_off: bool) -> bool {
     let question = heard.contains('?');
     let asks = |part: &str| {
         let words = plain_words(part);
@@ -376,7 +212,7 @@ pub fn asks_the_lamp_read(heard: &str, no_name_set_off: bool) -> bool {
                 .iter()
                 .any(|phrase| rest.starts_with(&format!(" {phrase} ")))
     };
-    heard.split([',', '.', ';', '!', '?']).any(asks) && !desk_talk_read(heard, no_name_set_off)
+    heard.split([',', '.', ';', '!', '?']).any(asks) && !desk_talk(heard)
 }
 
 /// Words a line opens with that set off no name: "Okay, play some music.",
@@ -393,19 +229,10 @@ const NOT_NAMES: &[&str] = &[
 /// the meeting moved", "Ask Linh if she's coming".
 const TO_A_NAME: &[&str] = &["tell", "ask", "remind"];
 
-/// Whether `heard` shows it is said between people, whatever it asks:
-/// it turns to someone else ([`crate::turned_away::turns_to_another`]),
-/// calls "you guys", "hey" someone other than the lamp, or "anh"/"chị"/"em"
-/// someone at its start, sets off a name before a comma at its start
-/// ("Sam, should I bring an umbrella?"), or tells or asks someone by name.
-pub fn desk_talk(heard: &str) -> bool {
-    desk_talk_read(heard, false)
-}
-
 /// Whether `heard` opens with a word set off before a comma that may be
 /// someone's name: one word, in capitals, not one of [`NOT_NAMES`] ("Sam,
 /// …", but not "Okay, …" or "Lamp, …").
-pub fn opens_with_a_set_off_name(heard: &str) -> bool {
+fn opens_with_a_set_off_name(heard: &str) -> bool {
     heard.split_once(',').is_some_and(|(start, _)| {
         let start = start.trim();
         !start.contains(' ')
@@ -414,16 +241,12 @@ pub fn opens_with_a_set_off_name(heard: &str) -> bool {
     })
 }
 
-/// [`desk_talk`], where with `no_name_set_off` a word set off at the
-/// line's start ([`opens_with_a_set_off_name`]) is no sign of it: the
-/// worker says so when the rule's own reading of names finds no one else
-/// called there ([`crate::attention::addresses_someone_else_on`]), so the
-/// word is the lamp's name written as another ("Ma'am, tell me a joke.",
-/// "Look, …"). #5110, lamp-52e6 on 5 Nov 00:07: owner_b-2 ("its first
-/// word, set off, doesn't sound like it: not the name") and owner_b-3 were
-/// let out as the conversation going on, and held as untied. Its other
-/// signs stand.
-pub fn desk_talk_read(heard: &str, no_name_set_off: bool) -> bool {
+/// Whether `heard` shows it is said between people, whatever it asks:
+/// it turns to someone else ([`crate::turned_away::turns_to_another`]),
+/// calls "you guys", "hey" someone other than the lamp, or "anh"/"chị"/"em"
+/// someone at its start, sets off a name before a comma at its start
+/// ("Sam, should I bring an umbrella?"), or tells or asks someone by name.
+pub fn desk_talk(heard: &str) -> bool {
     let words = plain_words(heard);
     // "Anh Minh", "Chị Lan": a title, then a name; "Em muốn …" is the
     // speaker's own "I".
@@ -438,7 +261,7 @@ pub fn desk_talk_read(heard: &str, no_name_set_off: bool) -> bool {
         .collect::<Vec<_>>()
         .windows(2)
         .any(|pair| pair[0] == "hey" && words_of(pair[1]).trim() != "lamp");
-    let set_off_name = !no_name_set_off && opens_with_a_set_off_name(heard);
+    let set_off_name = opens_with_a_set_off_name(heard);
     let tells_a_name = heard
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -770,205 +593,6 @@ pub fn shares_a_word(heard: &str, said: &[&str]) -> bool {
         .any(|word| theirs.iter().any(|their| same_word(word, their)))
 }
 
-/// Words a line opens with in reply to what was just said to it: a thanks,
-/// or taking up the idea (#5110: `talk_day-5`'s "That's a good idea." and
-/// `talk_day-6`'s "Thanks. You're a good listener.", held on lamp-52e6;
-/// `talk_cook-6`'s "Perfect. I'll try that on Saturday.", held on
-/// lamp-52e6 on 5 Nov 12:21, answered with it off).
-const REPLIES: &[&str] = &[
-    "thanks",
-    "thank you",
-    "thank u",
-    "cheers",
-    "much appreciated",
-    "appreciate it",
-    "i appreciate it",
-    "that's a good idea",
-    "that's a great idea",
-    "that is a good idea",
-    "good idea",
-    "great idea",
-    "that sounds good",
-    "that sounds great",
-    "sounds good",
-    "sounds great",
-    "that makes sense",
-    "makes sense",
-    "that's helpful",
-    "that helps",
-    "good to know",
-    "that's good to know",
-    "you're right",
-    "got it",
-    "perfect",
-    "that's perfect",
-    "i'll try that",
-    "i will try that",
-    "cảm ơn",
-    "cám ơn",
-    "ý hay",
-    "hay đấy",
-    "đúng rồi",
-];
-
-/// Words before a reply that leave it a reply: "Okay, thanks.", "Oh, that
-/// makes sense.".
-const REPLY_LEADS: &[&str] = &[
-    "oh", "ah", "aw", "okay", "ok", "well", "yeah", "yes", "wow", "hmm", "alright", "lamp",
-];
-
-/// Whether `heard` opens in reply to what was just said to it
-/// ([`REPLIES`], after any of [`REPLY_LEADS`]), says no one's name right
-/// after ("Thanks Sam, …") and shows no desk talk ([`desk_talk`]). The
-/// worker asks it only of a line said right after the lamp's own answer:
-/// after a held desk line, a thanks may be a person's to another. With
-/// `no_name_set_off`, desk talk as [`desk_talk_read`] reads it.
-pub fn replies_to_the_lamp(heard: &str, no_name_set_off: bool) -> bool {
-    reply_names_someone(heard) == Some(false) && !desk_talk_read(heard, no_name_set_off)
-}
-
-/// Whether `heard` opens with a reply ([`REPLIES`], after any of
-/// [`REPLY_LEADS`]) that names someone right after it ("Thanks Sam, I'll
-/// send it after lunch."): a reply to them, not to the lamp, whenever it
-/// was said (#5124's grace).
-pub fn names_someone_after_a_reply(heard: &str) -> bool {
-    reply_names_someone(heard) == Some(true)
-}
-
-/// With `heard` opening with a reply, whether a name follows it; `None`
-/// when it opens with none.
-fn reply_names_someone(heard: &str) -> Option<bool> {
-    let words = words_of(heard);
-    let mut rest = words.as_str();
-    while let Some(lead) = REPLY_LEADS
-        .iter()
-        .find(|lead| rest.starts_with(&format!(" {lead} ")))
-    {
-        rest = &rest[lead.len() + 1..];
-    }
-    let reply = REPLIES
-        .iter()
-        .filter(|reply| rest.starts_with(&format!(" {reply} ")))
-        .max_by_key(|reply| reply.len())?;
-    // The words heard up to the reply's end, and the one after it: a word
-    // in capitals there, in the same sentence, is someone's name ("Thanks
-    // Sam", "Thanks, Linh"), unless it is the speaker or the lamp.
-    let opened = words[..words.len() - rest.len() + reply.len() + 1]
-        .split_whitespace()
-        .count();
-    let tokens: Vec<&str> = heard
-        .split_whitespace()
-        .filter(|token| token.chars().any(char::is_alphanumeric))
-        .collect();
-    let names_someone = tokens.get(opened).is_some_and(|next| {
-        let ends_a_sentence = tokens
-            .get(opened.wrapping_sub(1))
-            .is_some_and(|last| last.ends_with(['.', '!', '?']));
-        let word = words_of(next);
-        !ends_a_sentence
-            && next.chars().next().is_some_and(char::is_uppercase)
-            && !["i", "i'm", "i'll", "i've", "i'd", "lamp"].contains(&word.trim())
-    });
-    Some(names_someone)
-}
-
-/// Calls to more than one person: a question to them is not the caller's
-/// to the lamp ("What do you think, you guys?").
-const TO_MANY: &[&str] = &[
-    "you guys",
-    "you all",
-    "y'all",
-    "you two",
-    "both of you",
-    "everyone",
-];
-
-/// Words that open a question of the addressee's own doings when "you"
-/// and a verb follow: "Did you send …?", "Are you coming …?", "Can you
-/// pass me …?".
-const ASKS_ITS_DOINGS: &[&str] = &["did", "are", "can", "could", "will", "would", "have"];
-
-/// Verbs after those that ask the one addressed for a view, not of their
-/// doings: "Did you think about it?", "Would you suggest …?".
-const ASKS_A_VIEW: &[&str] = &[
-    "think",
-    "say",
-    "suggest",
-    "recommend",
-    "prefer",
-    "reckon",
-    "pick",
-];
-
-/// Words before a question's opening that leave it the same question:
-/// "So did you send it?", "Okay, how long does it take?".
-const QUESTION_LEADS: &[&str] = &[
-    "so", "and", "but", "then", "okay", "ok", "hey", "well", "oh", "um", "hmm", "lamp",
-];
-
-/// Whether `heard` is a question the worker may tie when it is said right
-/// after the lamp's own answer (the first builder's 01:23 ruling on #5400,
-/// 6 Nov): any question ("How long does it take?", "What would you do?",
-/// "Is that enough?", "Any tips to sleep better tonight?"), called to no
-/// more than one ([`TO_MANY`]), with no sign of desk talk
-/// ([`desk_talk_read`] with `no_name_set_off`), and no part asking of the
-/// addressee's own doings: [`ASKS_ITS_DOINGS`], "you", then a verb not in
-/// [`ASKS_A_VIEW`] ("Did you send the slides yet?", "Can you pass me the
-/// charger?"): the case `held` exists for. Only the call's seven openers:
-/// "Do you know how long it takes?" ties. lamp-52e6, 5 Nov 21:10 and 6 Nov
-/// 00:09: `talk_day-4` and `talk_cook-3` were held as untied, tied before
-/// only when they shared a word with the lamp's answer.
-pub fn asks_right_after(heard: &str, no_name_set_off: bool) -> bool {
-    let all = words_of(heard);
-    if !(heard.contains('?') || heard.contains('？'))
-        || TO_MANY
-            .iter()
-            .any(|call| all.contains(&format!(" {call} ")))
-        || desk_talk_read(heard, no_name_set_off)
-    {
-        return false;
-    }
-    let of_its_doings = |part: &str| {
-        let words = words_of(part);
-        let mut words: Vec<&str> = words.split_whitespace().collect();
-        while words
-            .first()
-            .is_some_and(|word| QUESTION_LEADS.contains(word))
-        {
-            words.remove(0);
-        }
-        matches!(words.as_slice(), [aux, "you", verb, ..]
-            if ASKS_ITS_DOINGS.contains(aux) && !ASKS_A_VIEW.contains(verb))
-    };
-    !heard
-        .split([',', '.', ';', '!', '?', '？'])
-        .any(of_its_doings)
-}
-
-/// Whether `heard` asks what or who the speaker's own is or was
-/// ([`ASKS_OF_THEIR_OWN`] opening any part of a question, after any of
-/// [`ASK_LEADS`]) with no sign of desk talk ([`desk_talk`]): "Nice. And
-/// what was my sister's name again?". With `held`, the worker ties such a
-/// line wherever it comes in the conversation, as the lamp is the one who
-/// keeps what the person told it. With `no_name_set_off`, desk talk as
-/// [`desk_talk_read`] reads it.
-pub fn asks_of_their_own(heard: &str, no_name_set_off: bool) -> bool {
-    let asks = |part: &str| {
-        let words = words_of(part);
-        let rest = ASK_LEADS
-            .iter()
-            .filter(|lead| words.starts_with(&format!(" {lead} ")))
-            .max_by_key(|lead| lead.len())
-            .map_or(words.as_str(), |lead| &words[lead.len() + 1..]);
-        ASKS_OF_THEIR_OWN
-            .iter()
-            .any(|phrase| rest.starts_with(&format!(" {phrase} ")))
-    };
-    heard.contains('?')
-        && heard.split([',', '.', ';', '!', '?']).any(asks)
-        && !desk_talk_read(heard, no_name_set_off)
-}
-
 /// Whether a line let out only as the conversation going on is tied to the
 /// lamp by its words: it refers back, shares a content word with what the
 /// lamp last said or the line that was to (`said`), or asks the lamp a
@@ -976,34 +600,12 @@ pub fn asks_of_their_own(heard: &str, no_name_set_off: bool) -> bool {
 /// ([`asks_the_lamp`]). The worker adds the lamp's question and its own
 /// work.
 pub fn tied(heard: &str, said: &[&str]) -> bool {
-    tied_read(heard, said, false)
-}
-
-/// [`tied`], with `no_name_set_off` as [`desk_talk_read`] reads it.
-pub fn tied_read(heard: &str, said: &[&str], no_name_set_off: bool) -> bool {
-    refers_back(heard) || shares_a_word(heard, said) || asks_the_lamp_read(heard, no_name_set_off)
+    refers_back(heard) || shares_a_word(heard, said) || asks_the_lamp(heard)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_switch_is_on_only() {
-        assert!(on_for(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!on_for(value), "{value:?}");
-        }
-    }
-
-    /// `held` is on and holds; `on` is on and only tells (#5008).
-    #[test]
-    fn held_is_on_and_holds() {
-        assert!(on_for(Some("held")) && held_for(Some("held")));
-        for value in [None, Some("on"), Some("off"), Some("HELD"), Some("hold")] {
-            assert!(!held_for(value), "{value:?}");
-        }
-    }
 
     /// The asker's corrections over the lamp's answer (the Reviewer-lead's
     /// row condition on #8689) correct; desk talk opening "No," or saying
@@ -1087,33 +689,6 @@ mod tests {
             "",
         ] {
             assert!(!asks_about_it(line), "{line}");
-        }
-    }
-
-    /// #5124's grace: `on` only, and a line begun from the answer's end to
-    /// 3 s after it, never over the answer or with none played.
-    #[test]
-    fn the_grace_is_on_only_and_three_seconds_after_the_answer() {
-        assert!(grace_for(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("held")] {
-            assert!(!grace_for(value), "{value:?}");
-        }
-        let end = 20_000_000;
-        assert!(in_grace(end, end));
-        assert!(in_grace(end + 2_000_000, end), "c03, 2 s after");
-        assert!(in_grace(end + 3_000_000, end));
-        assert!(!in_grace(end + 3_000_001, end));
-        assert!(!in_grace(end - 1, end), "over the answer");
-        assert!(!in_grace(end, 0), "no answer played");
-        assert!(!in_grace(0, end), "no start known");
-    }
-
-    /// #5124's caller seen speaking: `on` only.
-    #[test]
-    fn the_callers_face_speaking_is_on_only() {
-        assert!(caller_speaking_for(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("held")] {
-            assert!(!caller_speaking_for(value), "{value:?}");
         }
     }
 
@@ -1328,169 +903,5 @@ mod tests {
             "Did you send the slides to Sam yet?",
             &["It's sunny in Saigon, about thirty-three degrees."]
         ));
-    }
-
-    /// #5110: `talk_day-6`'s thank-you and `talk_day-5`'s "That's a good
-    /// idea." reply to what was just said; a thanks to someone by name, or
-    /// with desk talk, does not.
-    #[test]
-    fn replies_open_with_thanks_or_taking_up_the_idea() {
-        for line in [
-            "Thanks. You're a good listener.",
-            "Thank you, that was nice.",
-            "Okay, thanks a lot.",
-            "Oh, that makes sense.",
-            "That's a good idea. Any tips to sleep better tonight?",
-            "Sounds good, I'll try it.",
-            "Thanks, I'll try that.",
-            "Thanks Lamp.",
-            "Cảm ơn nhé.",
-            "Perfect. I'll try that on Saturday.",
-            "Okay, I'll try that tonight.",
-        ] {
-            assert!(replies_to_the_lamp(line, false), "{line}");
-        }
-        for line in [
-            "Thanks Sam, I'll send it after lunch.",
-            "Thanks, Linh.",
-            "Sam, thanks for the coffee.",
-            "Thanks, you guys.",
-            "No thanks.",
-            "I'm thankful it's Friday.",
-            "Did you send the slides to Sam yet?",
-            "Not yet, I'll do it after lunch.",
-            "Perfect, Sam.",
-            "I'll try the new place on Saturday.",
-        ] {
-            assert!(!replies_to_the_lamp(line, false), "{line}");
-        }
-    }
-
-    /// The first builder's 01:23 ruling on #5400 (6 Nov): every talk_*
-    /// follow-up question ties right after the lamp's answer, and so do
-    /// phrasings the kit never plays; a question of the addressee's own
-    /// doings, to many, to a name, or no question at all does not.
-    #[test]
-    fn a_question_right_after_the_answer() {
-        for line in [
-            "Maybe. What would you do?",
-            "That's a good idea. Any tips to sleep better tonight?",
-            "Ooh, that sounds nice. How long does it take?",
-            "And what do I need to buy for it?",
-            "Hmm, I don't have coconut milk. What can I use instead?",
-            "She loves hiking. Any ideas for the two of us?",
-            "Nice. And what was my sister's name again?",
-            "Is that enough?",
-            "How about you?",
-            "Did you think about it?",
-            "Where do I get them?",
-            "Really? Even in winter?",
-            "What's your take?",
-            "So would you recommend it?",
-            "Is that enough？",
-            "Do you know how long it takes?",
-            "Do you have a recipe for that?",
-            "That's your best one. How long does it take?",
-            "How long does your recipe take?",
-            "Nice. And what was your sister's name again?",
-        ] {
-            assert!(asks_right_after(line, false), "{line}");
-        }
-        for line in [
-            "Did you send the slides to Sam yet?",
-            "Are you coming to the meeting at four?",
-            "Can you pass me the charger? The white one.",
-            "Would you grab me a coffee?",
-            "Have you seen my keys?",
-            "So will you be at lunch?",
-            "Okay, could you close the door?",
-            "Sam, what do you think?",
-            "What do you think, you guys?",
-            "And you all?",
-            "Should I bring an umbrella, you guys?",
-            "I think you're right.",
-            "What would you do.",
-        ] {
-            assert!(!asks_right_after(line, false), "{line}");
-        }
-    }
-
-    /// #5110 (lamp-52e6, 5 Nov 00:07): a word set off at a line's start
-    /// that is no one's name, as the worker reads it, is no desk talk, and
-    /// the line's words tie it; its other signs of desk talk stand.
-    #[test]
-    fn a_set_off_word_that_is_no_name_ties_by_the_words() {
-        let said = [
-            "Lamp, what time is it in London?",
-            "Twenty-seven past ten at night in London, still Saturday.",
-        ];
-        for line in [
-            "Ma'am, tell me a joke.",
-            "Ma'am, I'm going out later. Do I need an umbrella?",
-            "Look, tell me a joke.",
-        ] {
-            assert!(opens_with_a_set_off_name(line), "{line}");
-            assert!(desk_talk(line) && !tied(line, &said), "{line}");
-            assert!(!desk_talk_read(line, true), "{line}");
-            assert!(tied_read(line, &said, true), "{line}");
-        }
-        for line in [
-            "Ma'am, did you send the slides to Sam yet?",
-            "Look, hey Sam, play some music.",
-            "Look, tell Sam the meeting moved to four.",
-        ] {
-            assert!(!tied_read(line, &said, true), "{line}");
-        }
-        for line in [
-            "Okay, tell me a joke.",
-            "Lamp, tell me a joke.",
-            "Tell me a joke.",
-        ] {
-            assert!(!opens_with_a_set_off_name(line), "{line}");
-        }
-    }
-
-    /// #5110 (Seventh, lamp-52e6, 5 Nov 08:07, sw5008f): `talk_sis-3`,
-    /// "Nice. And what was my sister's name again?", asks the lamp what it
-    /// knows of the person's own, after an answer sharing no word with it,
-    /// and was held as untied. A question of what or who the speaker's own
-    /// is or was asks the one who knows them; one about the one asked
-    /// ("your"), of where a thing is, a statement, or one with desk talk
-    /// does not. Only `held` reads it: `tied`, as `on` reads it, is
-    /// unchanged.
-    #[test]
-    fn a_question_of_the_speakers_own_asks_the_lamp() {
-        let said = [
-            "What should I cook tonight?",
-            "Try a warm noodle soup with ginger.",
-        ];
-        for line in [
-            "Nice. And what was my sister's name again?",
-            "What was my sister's name again?",
-            "What's my sister's name?",
-            "What is my wifi password?",
-            "Who was my doctor again?",
-            "Okay, what were my plans for Saturday?",
-            "Can you please... what's my sister's name?",
-        ] {
-            assert!(asks_of_their_own(line, false), "{line}");
-        }
-        assert!(!tied("Nice. And what was my sister's name again?", &said));
-        for line in [
-            "What was your sister's name again?",
-            "Where's my charger?",
-            "Sam, what was my sister's name again?",
-            "What was my sister's name again, you guys?",
-            "Hey Sam, what's my sister's name?",
-            "My sister's name was hard to spell.",
-            "What was my sister's name, I forget.",
-            "Did you send the slides to Sam yet?",
-            "What time is my meeting?",
-        ] {
-            assert!(!asks_of_their_own(line, false), "{line}");
-        }
-        // A set-off word the rule reads as no one's name is the lamp's.
-        let line = "Ma'am, what was my sister's name again?";
-        assert!(!asks_of_their_own(line, false) && asks_of_their_own(line, true));
     }
 }

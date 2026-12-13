@@ -2524,8 +2524,7 @@ order is kept. A written turn is the same from the chat on.
     answer within the minute says `AGAIN` and goes on, a third pauses
     (06c1's lamp check on #5430: request 13 was asked twice). A cut with
     nothing left to go on with is quiet and not counted. On the product's
-    switches (`LAMP_SPOKEN_TO` on, `LAMP_NAME_OR_FOLLOW_UP` and
-    `LAMP_UNTIED_GOING_ON` off) desk chatter held as said to nobody is not
+    switches (`LAMP_SPOKEN_TO` on, `LAMP_NAME_OR_FOLLOW_UP` off) desk chatter held as said to nobody is not
     talk (`room_told::RoomTold::held`), and chatter let out is answered, so
     a busy room comes only from lines the model leaves unanswered; the
     busy-room path waits on that (`room_told.rs`). It goes on
@@ -5022,8 +5021,8 @@ after a take-over, but now for every turn:
     (the Reviewer-lead's P2 on #7349, #7297's half). A line in the
     conversation's voice alone, with no face, renews nothing: the prints
     come after the windows are read, and are for the services alone in the
-    product. Another face, or two, renew nothing, nor does a line untied to the lamp
-    (`LAMP_UNTIED_GOING_ON`) or whose words open nothing. Journal: `the caller's own
+    product. Another face, or two, renew nothing, nor does a line whose words
+    open nothing. Journal: `the caller's own
     follow-up: it renews the call, and the model is told it is theirs
     (LAMP_BUSY_FOLLOW_UP_RENEWS)`;
   - such a line is told `worker::FOLLOW_UP_NOTE` in the place of
@@ -7019,7 +7018,7 @@ after a take-over, but now for every turn:
   only 20 s from the end of the lamp's words (LAMP_FOLLOW_UPS)` where they
   would have. On lamp-74ff after #8656, "And of Argentina?" 35 s after a
   short answer was answered by the thread's 45 s. The answer to a line let
-  out renews the window because the product leaves `LAMP_UNTIED_GOING_ON` off. In a busy room the
+  out renews the window. In a busy room the
   conversation goes on 20 s from the end of the lamp's words
   (`FOLLOW_UPS_GOING_ON_FOR`, `follows_on::WITHIN_US`), not 15
   (`BUSY_GOING_ON_FOR`), and the journal's `no conversation going on` says
@@ -7039,7 +7038,7 @@ after a take-over, but now for every turn:
   (`Heeding::over_the_answer_no_follow_up`). With no look, its words decide
   both look-free doors, the one cut-in and the one answer to the lamp's
   waiting question: a line tied to the exchange under way
-  (`untied_going_on::tied_read`), a correction of what was asked
+  (`untied_going_on::tied`), a correction of what was asked
   (`untied_going_on::corrects`: "No, I meant Spain."), a question about what
   is said (`untied_going_on::asks_about_it`: "Hold on, why did she leave the
   village?"), or, with the lamp's question asked, a short reply
@@ -7550,160 +7549,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   their face silent and alone in view, is told their memory, and its
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
-- **Untied talk keeps nothing going** (`LAMP_UNTIED_GOING_ON=on`,
-  `crate::untied_going_on`, #3882; off by default and not in the product
-  unit). On lamp-06c1 on 28 Oct, with the product unit's environment, made
-  voices and no faces, desk1's lines after one answered question ("Did you
-  send the slides to Sam yet?", "Not yet, I'll do it after lunch.", "Are
-  you coming to the meeting at four?") were each let out only as the
-  conversation going on, and each answer opened a new exchange
-  (`Thread::lamp_for`), so the next line fell inside the 45 s window again,
-  or the 20 s and busy room's 15 s after its words. A line begun over the
-  lamp's answer (timing only, the coordinator's `over_the_lamps_voice`) was
-  also exempt from the people's-talk note (`Heeding::conversation_note_for`).
-  With this switch, a line let out only as the conversation going on
-  (`Attention::played_on_the_conversation_alone`, so with `LAMP_SPOKEN_TO`:
-  no name, no call, no face turned, not near, no reply to the lamp's
-  question) is **tied** to the lamp when its words ask for the lamp's own
-  work (`Heeding::asks_its_work`), refer back (`untied_going_on::refers_back`:
-  "say that", "what about", "how about", "pardon", and Vietnamese "nói
-  lại", "lần nữa", "thì sao", "cái đó", "gì cơ", "đợi đã"; "that", "it",
-  "what", "why", "how", "when", "where", "who", "huh", "really", "again",
-  "more", "wait", "stop", "sorry", "đó", "nó", "hả", "sao" (so "tại sao"),
-  "khoan", "dừng", "xin lỗi" only in a line of four words or fewer, since
-  "Not yet, I'll do it after lunch." and "Sorry, did you send the slides
-  to Sam?" are any sentence's; a question of six words
-  or fewer opening "and" or "còn", as "And in Hanoi?" or "Còn Hà Nội?";
-  a word's `'s` is taken off, so "what's" and "that's" count), or share a
-  content word (three letters or more, not `remember::SEARCH_COMMON` or the
-  module's small words) with the newest exchange whose answer still
-  counts: the lamp's answer, its kept start and its end, and the line it
-  answered (`Thread::said_last_but`). Two words are shared when their stems
-  are the same (a plural's `s` or `es` off, "glasses" is "glass"; for an
-  English word "-y", "-er", "-est", "-ing", "-ed", "-ly" off with a doubled
-  consonant, so "sunny" is "sun", "hotter" "hot", "rainy" "rain"), or the
-  shorter, of four letters or more, begins the longer ("rain",
-  "rainfall"). It is tied too when it asks the lamp
-  (`untied_going_on::asks_the_lamp`, Tests on #4562): a question with a
-  part opening "should I", "do I", "can I", "is it", "is that", "is
-  there", "will it"… ("Should I bring an umbrella?", "Is that hot for
-  October?"; not "Are you coming to the meeting at four?"), or a part
-  opening, after "can you", "please", "okay"…, with the lamp's light,
-  sound or words ("make", "turn", "play", "tell", "check", "set", "dim",
-  "remind", "bật", "tắt", "kể"…; not "pass me"), unless the line shows desk
-  talk (`untied_going_on::desk_talk`: `turned_away::turns_to_another`,
-  "you guys", "hey" someone other than the lamp, "Anh"/"Chị"/"Em" then a
-  name at its start, a one-word name set off by a comma at its start, or
-  "tell"/"ask"/"remind" then a name). Otherwise it is untied, and:
-  - **No renewal (C2):** the request joins `Heeding::chain`, so its answer's
-    exchange and its words' end (`Did::Said`) are left out of the thread's
-    45 s, the 20 s after the lamp's words and a busy room's 15 s. The lamp still answers it if the
-    model does; the thread, memory and every other reader keep the
-    exchange as before.
-  - **Told it may be people's talk (C1):** it gets `CONVERSATION_ALONE`
-    even when it began over the lamp's answer, and with `LAMP_CUT_IN_TOLD`
-    the cut-in note is not told beside it (`Engine::telling_the_untied`).
-    A tied line begun over the answer ("Sorry, can you say that last part
-    again?") keeps the exemption.
-  The journal says `its answer is played: …, only as the conversation going
-  on, with no tie to the lamp: the model is told it may be people's talk,
-  and its answer keeps no conversation going (LAMP_UNTIED_GOING_ON)`, and
-  for a cut-in `it began over the lamp's answer, but has no tie to it: the
-  model is told it may be people's talk, not that it cut in
-  (LAMP_UNTIED_GOING_ON)`. A later line's journal of the lamp's answers
-  left out names what put them there: `LAMP_UNTIED_GOING_ON` when all were
-  untied lines, `non-renewing answers` when none were, both when mixed
-  (`Heeding::chain_by`). **Cost:** a person's own new, unrelated question
-  two turns in, with no name, no face and no word of the last answer, is
-  not answered; they say the name or face the lamp. Test:
-  `worker::tests::untied_talk_after_an_answer_keeps_no_conversation_going`
-  (desk1's four lines; "What about tomorrow?", "Say that again.", a shared
-  word, "And in Hanoi?", "Còn Hà Nội?", "Why?", "Tại sao?", "That's weird,
-  why?", "rain" after "rainy", the name and a reply to the lamp's question
-  still play and renew; #3895's eight lamp asks still play),
-  `tests::an_untied_line_begun_over_the_answer_is_not_told_it_cut_in` (no
-  cut-in note for an untied line, kept for a tied one), and the module's own
-  tests. Not yet tried on a lamp.
-  - **Held, not told** (`LAMP_UNTIED_GOING_ON=held`, #5008): everything
-    above, and an untied line is held as `untied_going_on::HELD` before
-    the model sees it (`Heeding::holding_untied`). On lamp-52e6 on 3 Nov
-    (stable 9610, product environment, desk-kit AMI clips after named
-    calls) no desk line was ever left alone by the rule: 15 were let out
-    only as the conversation going on, told so or begun over the answer,
-    and the model answered 10 of them; each answer kept the next line in
-    the window, so the busy room never formed. The hold counts as talk for
-    the busy room, as `LAMP_GOING_ON_SAME_ONE`'s does, so two held desk
-    lines make a quiet room busy. Journaled `its answer is held back: a
-    conversation with the lamp is going on, but the line has no tie to the
-    lamp: …`. Cost: an untied ask the module doesn't know ("Fetch me the
-    news.", 20 s after an answer about the weather) is held too. Tests: the
-    same worker test (desk1 all held; the follow-ups still play; #3895's
-    asks held unless tied) and
-    `room_told::tests::untied_desk_lines_held_make_a_quiet_room_busy`.
-  - **A grace after the lamp's answer** (`LAMP_UNTIED_ANSWER_GRACE=on`,
-    off, with `held` only; #5124, the first builder's lever (b)). On
-    lamp-c0a4's busy_day (#4175's 3+3, 3 Nov), `held` held the caller's
-    c03, "I don't know. I'll probably just work late tomorrow.", begun 2 s
-    after the lamp's answer and sharing no word with it, and every line
-    after it, the caller's c04 to c06 among them: the product's rules read
-    no voice print, so nothing else tied them. With the grace, a line begun
-    within 3 s of the end of the lamp's answer to the conversation's caller
-    (`untied_going_on::in_grace`, from `Did::Said`'s end, never over it) is
-    the caller's own (`Heeding::callers_own_line`), whatever its words, as a
-    person who answers you right after you spoke is talking to you. One
-    line an answer; never after a notice or a timer's line; never with
-    another face than the caller's seen speaking it; the sure other voice,
-    a reply naming someone ("Thanks Sam, …") and desk talk still hold it,
-    and it keeps no question: one that reaches it is one the rules read as
-    no ask of the lamp, asked of the one addressed ("Did you send the
-    slides to Sam yet?", "Ma'am, did you …", whose set-off word #5110 reads
-    as the lamp's name), so it keeps statements only ('?' or a
-    full-width '？'). Costs: a caller's untied question right after the
-    answer stays held. With no face seen, any statement begun within 3 s
-    of the answer is kept, whoever it is said to: "I'll be back after
-    lunch." said to a colleague in that gap is answered. A question STT
-    wrote with no '?' ("Did you send the slides to Sam yet") reads as a
-    statement, so in the gap it is kept and answered too. Tests
-    (`held_keeps_caller`): busy_day, off answers 8 of 8 lines, `held` 2
-    (c01, c02), the grace 3 (c03 kept; d11, begun in the grace, held as a
-    question and desk talk, and d12 and c04-c06 after it still held, as
-    the grace is one line an answer); 13 room lines held under `held`, 0
-    taken by the grace (desk lines begun 0.2 s and 2 s after the answer
-    among them); a statement in the gap is held with another face seen
-    speaking it and kept with none, and a question ending in '?' or '？'
-    is held (`the_grace_keeps_no_line_another_face_speaks_and_no_question`).
-    Not yet tried on a lamp. The caller's face
-    seen speaking across desk talk is lever (a), its own switch.
-  - **The caller's face seen speaking** (`LAMP_UNTIED_CALLER_SPEAKING=on`,
-    off, with `held` only; #5124, the first builder's lever (a)). On
-    busy_day, after the colleagues' d11 and d12 were held, the caller's
-    c04 to c06 were held too: the grace is one line an answer and nothing
-    else tied them. With the switch, a line the eyes saw spoken by the
-    conversation's caller's face, and by no other face
-    (`spoken_by_the_caller_alone`: the faces read speaking in at least half
-    the looks through the line, against `Heeding::caller_faces`, set at the
-    call), is the caller's own (`Heeding::callers_own_line`), anywhere in
-    the conversation and however many lines an answer. It trusts only a
-    face seen speaking the call itself (`Heeding::caller_faces_from_call`),
-    never the fallback's first face seen speaking a going-on line after a
-    call with none (#2341): that may be a colleague turned to the lamp
-    (the Reviewer-lead's P2 on #5440). Never a face only
-    in view, or turned to the lamp but read still; never with no fresh
-    look through the line (no face is read then); and the sure other
-    voice, desk talk and a reply naming someone still hold it. Unlike the
-    grace it keeps questions: the face is direct evidence of who spoke,
-    and the caller's questions after desk talk ("Maybe. What would you
-    do?") are what it is for. Cost: the caller's own untied question to a
-    colleague, with no sign of desk talk, is let out. The worker opens the
-    eyes' reader for it (`Heeding::opening_the_eyes`); with no speaking
-    read (`LAMP_EYES_SPEAKING` off on lamp-eyes) it changes nothing. Tests
-    (`held_keeps_caller`): busy_day with the eyes, all eight right with
-    both levers (c01-c06 answered, d11 and d12 held); every desk line of
-    busy_day and of #5110's quiet-room sets stays held with only the desk
-    face speaking, no face read, or the caller's face in view but still;
-    after a call with no face, a colleague's face taken by the fallback
-    keeps none of their desk questions.
-    Not yet tried on a lamp.
 - **The look by its own call.** In the product's voice unit, take a look's
   switches are on (#10030, #9680): `LAMP_LOOK_ASKED_ABOUT`,
   `LAMP_LOOK_ASKED_FORCED`, `LAMP_LOOK_BEFORE_WORDS`,

@@ -2491,10 +2491,6 @@ struct Shared {
     /// The note for the first line said after the lamp's own news
     /// ([`Engine::noting_after_news`], #8701).
     after_news: Option<NameNote>,
-    /// With `LAMP_UNTIED_GOING_ON=on`: whether such a line has no tie to the
-    /// lamp, so the spoken cut-in note is not told beside that note
-    /// ([`Engine::telling_the_untied`]).
-    untied: Option<Busy>,
     /// Whether a line let out only as the conversation going on is surely
     /// someone else's ([`Engine::telling_someone_elses`], #7664).
     someone_elses: Option<Busy>,
@@ -6205,7 +6201,6 @@ impl Engine {
                 name_note: None,
                 conversation_alone: None,
                 after_news: None,
-                untied: None,
                 someone_elses: None,
                 unasked_follow_up: None,
                 read_back_asked: None,
@@ -8980,17 +8975,6 @@ impl Engine {
     pub fn noting_after_news(mut self, note: NameNote) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.after_news = Some(note);
-        }
-        self
-    }
-
-    /// With `LAMP_UNTIED_GOING_ON=on` (#3882): whether a line let out only
-    /// as the conversation going on has no tie to the lamp. Such a line,
-    /// begun over the lamp's answer, is told only the conversation's note,
-    /// not the spoken cut-in's (`LAMP_CUT_IN_TOLD`). Before any turn only.
-    pub fn telling_the_untied(mut self, untied: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.untied = Some(untied);
         }
         self
     }
@@ -15278,18 +15262,7 @@ async fn spoken(
             "lamp-voice second: request {request}: the first thing said after the lamp's own news: the model is told a new request in it is handed over as any other"
         );
     }
-    // `LAMP_UNTIED_GOING_ON`: desk talk begun over the lamp's answer, with
-    // no tie to it, is told it may be people's talk, not that it cut in
-    // (#3882).
-    let cut_in = if !cut_in.is_empty()
-        && alone.is_some()
-        && shared.untied.as_ref().is_some_and(|untied| untied(request))
-    {
-        eprintln!(
-            "lamp-voice second: request {request}: it began over the lamp's answer, but has no tie to it: the model is told it may be people's talk, not that it cut in (LAMP_UNTIED_GOING_ON)"
-        );
-        Vec::new()
-    } else {
+    let cut_in: Vec<_> = {
         // Its words choose the note: a stop word with an ask is not told
         // the stop sentence (#7285).
         cut_in
