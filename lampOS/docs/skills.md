@@ -2197,8 +2197,12 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   P2-1 on #10328). Only a call to a skills folder is read for it, never
   the executive's own, such as a light. No words are matched: within the
   window, any model's run of the newest make on the owner's heard line
-  counts. Such a line says `just_made: true` (`tools::JUST_MADE`) and
-  keeps `spoken_ask: false`: lamp-skills runs it (`lamp_skills::Named::JustMade`)
+  counts. Such a line says `just_made: "<the make's name>"`
+  (`tools::JUST_MADE`) and keeps `spoken_ask: false`. lamp-skills takes
+  the word only for a run of that skill (`Named::for_skill`): when a
+  function runs another skill, such as one that took the same tool first
+  so the make's own copy was never loaded, the word is none and the call
+  is refused `NOT_NAMED`. It runs it (`lamp_skills::Named::JustMade`)
   but never hands it over as asked aloud, so each send of that run waits
   for its own spoken yes, even when the voice's record of spoken asks
   names the skill from a named ask a minute before (lamp-services frees a

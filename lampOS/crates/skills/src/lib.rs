@@ -3999,7 +3999,7 @@ pub const NOT_NAMED: &str = "Nothing ran: the person didn't name this skill, and
 
 /// The voice's word on its call of a skill (#8475, #10046), read from the
 /// call line from the voice's peer alone, never from the call's `args`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Named {
     /// Neither: a half match, or a model's call nobody named.
     #[default]
@@ -4007,33 +4007,48 @@ pub enum Named {
     /// The owner named it aloud (`lamp_voice::tools::SPOKEN_ASK`): it runs,
     /// its hand-over marked asked aloud ([`task_call_asked_aloud`]).
     Aloud,
-    /// The owner's newest make, taken as named by "that new skill"
+    /// The owner's newest make, by its name, taken as named for a model's
+    /// run of it on a heard line within the window
     /// (`lamp_voice::tools::JUST_MADE`, #10046): it runs, but is never
     /// handed over as asked aloud, so each of its sends keeps its own yes
     /// even when the voice's record names the skill from an earlier named
-    /// ask (the pre-review's P1 on 7d286cf7dc).
-    JustMade,
+    /// ask (the pre-review's P1 on 7d286cf7dc). A word for that skill
+    /// alone ([`Named::for_skill`]).
+    JustMade(String),
 }
 
 impl Named {
-    /// The word of a line saying `spoken_ask` and `just_made`, each `true`
-    /// only from the voice's peer; a named ask wins.
-    pub fn of(spoken_ask: bool, just_made: bool) -> Self {
+    /// The word of a line saying `spoken_ask` (`true`) and `just_made` (a
+    /// made skill's name), each only from the voice's peer; a named ask
+    /// wins.
+    pub fn of(spoken_ask: bool, just_made: Option<&str>) -> Self {
         match (spoken_ask, just_made) {
             (true, _) => Self::Aloud,
-            (false, true) => Self::JustMade,
-            (false, false) => Self::Not,
+            (false, Some(made)) => Self::JustMade(made.to_owned()),
+            (false, None) => Self::Not,
+        }
+    }
+
+    /// The word for a run of `skill`: a just-made word for another skill is
+    /// none, so a call whose function lamp-skills gives to a skill other
+    /// than the make (one that took the same tool first, so the make's own
+    /// copy was never loaded) runs nothing nobody named (the pre-review of
+    /// e4091148f5 on #10328).
+    pub fn for_skill(self, skill: &str) -> Self {
+        match self {
+            Self::JustMade(made) if made != skill => Self::Not,
+            word => word,
         }
     }
 
     /// Whether a run with a task goes ([`task_call_refused`]).
-    pub fn runs(self) -> bool {
-        self != Self::Not
+    pub fn runs(&self) -> bool {
+        *self != Self::Not
     }
 
     /// Whether its hand-over is the named ask's ([`task_call_asked_aloud`]).
-    pub fn aloud(self) -> bool {
-        self == Self::Aloud
+    pub fn aloud(&self) -> bool {
+        *self == Self::Aloud
     }
 }
 
@@ -13605,10 +13620,16 @@ not a name!
         assert!(task_call_asked_aloud(true, true, true, true));
         // #10046: the owner's newest make runs, never as asked aloud; a
         // named ask wins.
-        assert_eq!(Named::of(false, false), Named::Not);
-        assert_eq!(Named::of(true, true), Named::Aloud);
-        let just_made = Named::of(false, true);
-        assert_eq!(just_made, Named::JustMade);
+        assert_eq!(Named::of(false, None), Named::Not);
+        assert_eq!(Named::of(true, Some("pear-made")), Named::Aloud);
+        let just_made = Named::of(false, Some("pear-made")).for_skill("pear-made");
+        assert_eq!(just_made, Named::JustMade("pear-made".into()));
+        // A word for another skill is none.
+        assert_eq!(
+            Named::of(false, Some("pear-made")).for_skill("pear-probe"),
+            Named::Not
+        );
+        assert_eq!(Named::Aloud.for_skill("pear-probe"), Named::Aloud);
         assert_eq!(task_call_refused(true, true, true, just_made.runs()), None);
         assert!(!task_call_asked_aloud(true, true, true, just_made.aloud()));
         assert!(!Named::Not.runs() && Named::Aloud.runs() && Named::Aloud.aloud());

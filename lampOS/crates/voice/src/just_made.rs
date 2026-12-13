@@ -665,7 +665,11 @@ pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
 /// scope `lease`, `services::owner_of`: none for anyone else's line, but in
 /// the private room, `LAMP_PRIVATE_ROOM`, whoever speaks is the owner), for
 /// a make still in the made skills' index and not turned off now (a stray
-/// call never turns it back on).
+/// call never turns it back on). The make's name when it is, which the
+/// line says as [`crate::tools::JUST_MADE`]: lamp-skills takes the word
+/// only for a run of that skill, so a call its function gives to another
+/// skill (one that took the same tool first, so the make's own copy was
+/// never loaded) is no word (the pre-review of e4091148f5).
 pub fn run_named_here(
     spoken_ask: Option<bool>,
     function: &str,
@@ -673,14 +677,14 @@ pub fn run_named_here(
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
-) -> bool {
+) -> Option<String> {
     if !heard || spoken_ask != Some(false) {
-        return false;
+        return None;
     }
     // In memory first: with nothing made within the window, no owner, file
     // or index is read.
     if !with(|kept| kept.any_made(Instant::now())) {
-        return false;
+        return None;
     }
     let newest = crate::services::owner_of(lease).and_then(|person| {
         let events = with(|kept| kept.of(&person, Instant::now()));
@@ -697,11 +701,11 @@ pub fn run_named_here(
                     .any(|entry| entry["name"].as_str() == Some(newest))
             })
         })
-        .is_some_and(|newest| {
+        .filter(|newest| {
             !crate::skill_about::turned_off(&state_directory())
-                .is_ok_and(|off| off.contains(&newest))
+                .is_ok_and(|off| off.contains(newest))
         });
-    if named {
+    if named.is_some() {
         eprintln!(
             "lamp-voice: request {request}: a run of the skill the owner just made, taken as named, never as asked aloud (#10046)"
         );
@@ -1370,7 +1374,7 @@ mod tests {
         crate::person::set_private_room_for_test(Some(true));
         made_in_for_test("desk-mail-check", 3);
         let rule = |spoken_ask: Option<bool>, request: u64, heard: bool| {
-            run_named_here(spoken_ask, "desk-mail-check", false, request, heard, None)
+            run_named_here(spoken_ask, "desk-mail-check", false, request, heard, None).is_some()
         };
         assert!(rule(Some(false), 4, true));
         // The make's own turn ("make it and run it"): the make, not a run.
@@ -1422,8 +1426,13 @@ mod tests {
         crate::person::set_private_room_for_test(Some(true));
         made_in_for_test("desk-mail-check", 3);
         let rule = |function: &str, by_tool: bool| {
-            run_named_here(Some(false), function, by_tool, 4, true, None)
+            run_named_here(Some(false), function, by_tool, 4, true, None).is_some()
         };
+        // The word names the make itself, never the function.
+        assert_eq!(
+            run_named_here(Some(false), "written_desk_mail", true, 4, true, None).as_deref(),
+            Some("desk-mail-check")
+        );
         assert!(rule("written_desk_mail", true));
         assert!(!rule("desk_mail_check", true));
         assert!(!rule("desk-mail-check", true));

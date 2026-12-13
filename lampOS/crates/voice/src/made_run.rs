@@ -913,20 +913,20 @@ pub fn two_skills(on: &str, run: &str) -> Value {
 /// runs a made skill's task now only then (#8475, the first builder's P2
 /// on #8550); off, the line is as before. `just_made`: the owner's newest
 /// make here, taken as named ([`crate::just_made::run_named_here`],
-/// #10046), said as [`crate::tools::JUST_MADE`]: it runs, never as asked
-/// aloud.
+/// #10046), said by its name as [`crate::tools::JUST_MADE`]: it runs,
+/// never as asked aloud.
 pub fn ran_by(
     folder: &Path,
     name: &str,
     spoken_ask: Option<bool>,
-    just_made: bool,
+    just_made: Option<&str>,
 ) -> Result<bool, String> {
     let mut line = json!({ "op": OP, "skill": name });
     if let Some(spoken_ask) = spoken_ask {
         line[crate::tools::SPOKEN_ASK] = json!(spoken_ask);
     }
-    if just_made {
-        line[crate::tools::JUST_MADE] = json!(true);
+    if let Some(made) = just_made {
+        line[crate::tools::JUST_MADE] = json!(made);
     }
     let answer = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
@@ -945,8 +945,8 @@ pub fn ran_by(
 }
 
 /// [`ran_by`], with the owner's newest make in this conversation taken as
-/// named by "that new skill" too ([`crate::just_made::run_named_here`],
-/// #10046), for every caller of [`asked_here`]; never a skill that was off
+/// named too, for a model's run of it on the owner's heard line within the
+/// window ([`crate::just_made::run_named_here`], #10046), for every caller of [`asked_here`]; never a skill that was off
 /// when asked (`was_off`: turned on for the ask, [`asked_turning`], it is
 /// on by now, so a stray call is not named by it and is turned off again).
 fn ran_named(
@@ -958,9 +958,10 @@ fn ran_named(
     lease: Option<&crate::memory_scope::ScopeLease>,
     was_off: bool,
 ) -> Result<bool, String> {
-    let just_made = !was_off
-        && crate::just_made::run_named_here(spoken_ask, name, false, request, heard, lease);
-    ran_by(folder, name, spoken_ask, just_made)
+    let just_made = (!was_off)
+        .then(|| crate::just_made::run_named_here(spoken_ask, name, false, request, heard, lease))
+        .flatten();
+    ran_by(folder, name, spoken_ask, just_made.as_deref())
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
@@ -1197,7 +1198,7 @@ mod tests {
                 .unwrap();
                 serde_json::from_str::<Value>(&line).unwrap()
             });
-            assert_eq!(ran_by(&dir, "mail-made", spoken_ask, false), Ok(false));
+            assert_eq!(ran_by(&dir, "mail-made", spoken_ask, None), Ok(false));
             let line = served.join().unwrap();
             assert_eq!(line["op"], OP);
             assert_eq!(line["skill"], "mail-made");
@@ -1249,14 +1250,19 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             (
                 line[crate::tools::SPOKEN_ASK].as_bool(),
-                line.get(crate::tools::JUST_MADE).and_then(Value::as_bool),
+                line.get(crate::tools::JUST_MADE)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             )
         };
         crate::person::set_private_room_for_test(Some(true));
         // Nothing made yet: as before.
         assert_eq!(word("none", true, false), (Some(false), None));
         crate::just_made::made_for_test("mail-made");
-        assert_eq!(word("made", true, false), (Some(false), Some(true)));
+        assert_eq!(
+            word("made", true, false),
+            (Some(false), Some("mail-made".to_owned()))
+        );
         // Off when asked, so turned on for the ask: a stray call is not
         // named by it, and is turned off again when refused.
         assert_eq!(word("off", true, true), (Some(false), None));

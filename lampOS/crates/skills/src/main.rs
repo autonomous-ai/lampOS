@@ -3672,7 +3672,9 @@ fn run_now_call(
     };
     // A made skill's task run now only on the owner's named ask (#8475,
     // `LAMP_TASK_NO_YES`, the first builder's P2 on #8550): the voice says
-    // so on the `run` op itself, as on a tool's call.
+    // so on the `run` op itself, as on a tool's call; a just-made word only
+    // for this skill (#10046).
+    let named = named.for_skill(&skill);
     let no_yes = lamp_skills::task_no_yes_on();
     let has_task = run.calls.iter().any(|call| matches!(call, Call::Task(_)));
     if let Some(why) = lamp_skills::task_call_refused(no_yes, true, has_task, named.runs()) {
@@ -3996,6 +3998,9 @@ fn tool_call(
     // grants, unmarked, so each of its sends keeps its yes.
     let no_yes = lamp_skills::task_no_yes_on();
     let has_task = made.iter().any(|call| matches!(call, Call::Task(_)));
+    // A just-made word only for the skill this function runs (#10046): a
+    // make whose tool another skill took first was never loaded.
+    let named = named.for_skill(&run.skill);
     if let Some(why) = lamp_skills::task_call_refused(no_yes, voice, has_task, named.runs()) {
         eprintln!(
             "lamp-skills: {name} not run: the owner didn't name {} ({})",
@@ -4427,7 +4432,9 @@ fn listen(
                 // as asked aloud.
                 let named = lamp_skills::Named::of(
                     voice && call[lamp_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
-                    voice && call[lamp_voice::tools::JUST_MADE].as_bool() == Some(true),
+                    call[lamp_voice::tools::JUST_MADE]
+                        .as_str()
+                        .filter(|_| voice),
                 );
                 // A tool's call never names the app's kinds: those come by
                 // the `guard` op alone, held to its checks.

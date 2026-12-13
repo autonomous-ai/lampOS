@@ -3256,7 +3256,11 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   xét, không bao giờ công cụ riêng của executive như đèn. Không có từ ngữ
   nào được so khớp: trong khoảng thời gian đó, mọi lần model chạy lần tạo
   mới nhất trên câu nghe được của chủ đèn đều được tính. Dòng gửi lamp-skills ghi
-  `just_made: true` và giữ `spoken_ask: false`: lamp-skills chạy nó
+  `just_made: "<tên lần tạo>"` và giữ `spoken_ask: false`. lamp-skills chỉ
+  nhận lời đó cho lần chạy của đúng kỹ năng ấy (`Named::for_skill`): khi
+  hàm chạy một kỹ năng khác, như kỹ năng đã chiếm cùng `tool` trước nên bản
+  của lần tạo không được nạp, thì coi như không có lời và lời gọi bị từ
+  chối `NOT_NAMED`. lamp-skills chạy nó
   (`lamp_skills::Named::JustMade`) nhưng không bao giờ đánh dấu là chủ đèn
   đã nói tên, nên mỗi lần gửi của lần chạy đó vẫn chờ lời đồng ý riêng,
   kể cả khi bản ghi lời hỏi của giọng nói đã có tên kỹ năng từ một lần

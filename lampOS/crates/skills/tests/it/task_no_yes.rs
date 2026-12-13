@@ -261,20 +261,29 @@ fn only_the_voices_named_call_runs_a_task_and_is_handed_over_marked() {
 /// asks names the skill from an earlier named ask
 /// (`serve::tests::only_the_asked_runs_write_is_sent_with_no_yes`, its
 /// fresh record with no mark held). A `just_made` in the model's own args
-/// is never the voice's word. Fails on a lamp-skills that read
-/// `just_made` as a named ask, or that refused it.
+/// is never the voice's word, nor one that names another skill than the
+/// one the function runs. Fails on a lamp-skills that read `just_made` as
+/// a named ask, that refused it, or that took it for any skill.
 #[test]
 fn the_voices_just_made_call_runs_a_task_unmarked() {
     let (_dir, socket, _running, lines) = start(true);
     let in_args = call(
         &socket,
-        &json!({"op": "call", "name": "fruit_check", "args": {"just_made": true}, "spoken_ask": false}),
+        &json!({"op": "call", "name": "fruit_check", "args": {"just_made": "pear-probe"}, "spoken_ask": false}),
     );
     assert_eq!(in_args["ok"], false, "{in_args}");
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
+    // The word names another skill (a make whose tool `fruit_check` was
+    // taken first, so never loaded): no word for this run.
+    let another = call(
+        &socket,
+        &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-made"}),
+    );
+    assert_eq!(another["error"], lamp_skills::NOT_NAMED, "{another}");
+    assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
     let just_made = call(
         &socket,
-        &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": true}),
+        &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-probe"}),
     );
     assert_eq!(just_made["ok"], true, "{just_made}");
     let handed = lines
@@ -294,10 +303,11 @@ fn the_voices_just_made_call_runs_a_task_unmarked() {
 
 /// The reviewer-lead's P3-1 on #10328: the `run` op (a run now of a skill
 /// made here, `lamp_voice::made_run::OP`) holds `just_made` as a tool's
-/// call does: with `spoken_ask` false alone it is refused
-/// [`lamp_skills::NOT_NAMED`]; with the voice's `just_made` it runs and is
-/// handed over, never marked `asked_aloud`. Fails on a `run_now_call` that
-/// read `just_made` as a named ask, or that refused it.
+/// call does: with `spoken_ask` false alone, or a `just_made` naming
+/// another skill, it is refused [`lamp_skills::NOT_NAMED`]; with the
+/// voice's `just_made` naming it, it runs and is handed over, never marked
+/// `asked_aloud`. Fails on a `run_now_call` that read `just_made` as a
+/// named ask, that refused it, or that took it for any skill.
 #[test]
 fn the_voices_just_made_run_now_runs_a_task_unmarked() {
     let (_dir, socket, _running, lines) = start(true);
@@ -306,10 +316,15 @@ fn the_voices_just_made_run_now_runs_a_task_unmarked() {
         &json!({"op": "run", "skill": "pear-made", "spoken_ask": false}),
     );
     assert_eq!(unnamed["error"], lamp_skills::NOT_NAMED, "{unnamed}");
+    let another = call(
+        &socket,
+        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-probe"}),
+    );
+    assert_eq!(another["error"], lamp_skills::NOT_NAMED, "{another}");
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
     let just_made = call(
         &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": true}),
+        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-made"}),
     );
     assert_eq!(just_made["ok"], true, "{just_made}");
     let handed = lines
