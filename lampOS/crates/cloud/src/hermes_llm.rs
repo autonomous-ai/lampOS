@@ -1408,10 +1408,31 @@ pub async fn serve_when(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
+    serve_at(None, port, state, second_json, key, own, stop, say).await
+}
+
+/// [`serve_when`] with the relay's DeepSeek base given by the caller (`base`, an `https://` address) instead of worked out from
+/// `second.json`, which only ever names the company relay. For the desk forwarder example (the virtual lamp's agent on a
+/// developer's own relay address, `relay.url`): the lamp's own caller never gives one, so the key still goes only to the company relay.
+#[allow(clippy::too_many_arguments)]
+pub async fn serve_at(
+    base: Option<&str>,
+    port: u16,
+    state: Option<&Path>,
+    second_json: Option<&str>,
+    key: &str,
+    own: Option<OwnKeys>,
+    stop: impl std::future::Future<Output = ()>,
+    say: &mut dyn FnMut(&str),
+) {
     let started = async {
         let state = state.ok_or("no state folder for the local token")?;
         let token = token(state).map_err(|_| "the local token can't be kept")?;
-        let mut forwarder = Forwarder::new(&relay_base(second_json), key, &token)?;
+        let base = base.map_or_else(
+            || relay_base(second_json),
+            |base| base.trim_end_matches('/').to_owned(),
+        );
+        let mut forwarder = Forwarder::new(&base, key, &token)?;
         if lamp_skills::relay_share::on() {
             forwarder = forwarder.with_meter(state);
         }

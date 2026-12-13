@@ -10,7 +10,7 @@
 # 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 #
-# The lamp's agent answers with a stand-in until you give it your relay key (`lamp-sim keys set relay`):
+# The lamp's agent answers with a stand-in until you give it your relay key (`LAMP_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
 # then the next start fetches OpenClaw and its Node once and runs the real one, with no command or file tool.
 set -euo pipefail
 repo=autonomous-ai/lampOS
@@ -270,7 +270,8 @@ voice=
 if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   agent=--agent
   # voice-keys names which keys are set, never a value.
-  if "$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null | grep -q '^relay\.key: set'; then
+  have=$("$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null || true)
+  if printf '%s\n' "$have" | grep -q '^relay\.key: set'; then
     if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
       voice=--real-voice=second
     fi
@@ -283,7 +284,13 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
     ) >>"${log:-/dev/stderr}" 2>&1 &
     agent_in "$cache/bin/$name" || echo $! > "$cache/agent.fetching"
   else
-    tell "native-sim: no relay key: the lamp hears \"Hey Lamp\" and room sounds, not words ($cache/bin/$name/lamp-sim keys set relay)"
+    # Only a lamp-sim that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
+    if printf '%s\n' "$have" | grep -q '^\.env:'; then
+      how="put LAMP_RELAY_KEY=... in .env here, run this again"
+    else
+      how="$cache/bin/$name/lamp-sim keys set relay"
+    fi
+    tell "native-sim: no relay key: the lamp hears \"Hey Lamp\" and room sounds, not words ($how)"
   fi
 fi
 trap - EXIT
