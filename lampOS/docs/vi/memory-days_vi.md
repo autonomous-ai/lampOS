@@ -796,38 +796,9 @@ trường mới, và một lần ghi không nêu trường nào hoạt động n
   Memory cũ từ chối một `service_record` mang trường mới (trường yêu cầu của
   nó đóng), nên bên ghi chỉ gửi chúng khi công tắc của mình bật.
 
-### Bản ghi liên kết: `linked.sock` (lát 1b, `LAMP_MEMORY_LINKED_SOCKET`, tắt)
+### Bản ghi liên kết
 
-Đường ghi builder đầu tiên chọn trên #6811 (16/11, 17:0x), dạng lai mà người
-dùng chọn: một socket hẹp, có kiểu, tự kiểm tra chủ, nằm cạnh socket chính,
-cho bản ghi đọc của agent từ lamp-services. Voice ghi bản ghi việc, ghi của
-agent và nhắc nhở qua socket của chính nó (các lát sau), vì chỉ voice nêu
-được người. Hiện chưa có ai ghi vào `linked.sock`.
-
-- **Công tắc.** `LAMP_MEMORY_LINKED_SOCKET` trong môi trường của lamp-memory:
-  `on` mở socket, cùng `--memory-days`; không đặt, rỗng hoặc `off` thì đóng
-  và không nói gì. Giá trị khác, hoặc `on` mà không có `--memory-days`, được
-  nói một lần trong journal và socket vẫn đóng (`server::linked_switch`,
-  `open_linked` trong `application.rs`). Tắt ở cả hai unit; không unit nào
-  đặt nó.
-- **Socket.** `linked.sock` cạnh `--socket`
-  (`/run/lampos-memory/linked.sock` trên lamp), quyền 0660, thuộc nhóm
-  `lampos-linked` trong `/etc/group` (điều kiện 4: nhóm nêu ai được ghi).
-  Được tạo như socket quên của app: dưới một tên riêng, đặt quyền và nhóm,
-  rồi mới chuyển vào chỗ. Không tạo được (không có nhóm đó, hoặc user của
-  memory không gán được nhóm) thì nói `the linked socket is not open: …` và
-  memory vẫn phục vụ. Muốn bật cần trước: trình cài đặt tạo nhóm
-  `lampos-linked`, đưa `lampos-memory` vào nhóm
-  (`SupplementaryGroups=lampos-linked` trong `lamp-memory.service`, để memory
-  gán được nhóm đó cho socket), và đặt công tắc trong `lamp-memory.service`.
-  lamp-services hiện chạy bằng root nên kết nối được dù thế nào: socket
-  không kiểm tra thông tin của bên kết nối, nên nhóm không thêm gì với
-  lamp-services và chỉ giữ mọi phần không phải root khác ở ngoài. Các unit chưa có gì trong số đó:
-  `SupplementaryGroups` nêu một nhóm chưa có sẽ làm unit không chạy.
-- **Một lệnh, `linked_record`.** Socket chỉ cho qua một object
-  `{"op":"linked_record",…}` có nêu `source_kind` (dạng chữ) và không có
-  `person` (`protocol::linked`); mọi thứ khác bị từ chối `not_allowed` (hoặc
-  `bad_kind`) và không bao giờ tới kho:
+Socket chính nhận lệnh `linked_record` không có trường `person`.
 
   ```json
   {"op":"linked_record","source_kind":"agent","task":"t-tasks-7","run":"run-1","n":0,
@@ -908,8 +879,7 @@ trong sản phẩm: #8017 đưa nó vào ở trạng thái tắt, theo phán quy
 đầu tiên ngày 27/11 (18:21, trên #8017) rằng một bước thử thay thế trên Mac
 không thể bật một tính năng phụ thuộc cảm biến, và nó sẽ bật trong một pull
 request bật riêng sau bước thử của chủ trên lamp-06c1. Dòng sdk
-(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1; `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`) vẫn
-tắt: chưa có gì ghi vào nó, và trình cài đặt chưa tạo nhóm `lampos-linked`.
+(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1.
 
 - **Giới hạn riêng.** Tối đa 16 thay đổi chờ, tách khỏi 32 của bản ghi
   connector, để một loạt tin việc hay lời nhắc không bao giờ đẩy mất bản ghi

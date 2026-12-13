@@ -1073,38 +1073,9 @@ new fields yet, and a put that names none of them behaves as before.
   that carries the new fields (its request fields are closed), so a writer
   sends them only with its own switch on.
 
-### Linked records: `linked.sock` (slice 1b, `LAMP_MEMORY_LINKED_SOCKET`, off)
+### Linked records
 
-The write path the first builder chose on #6811 (16 Nov, 17:0x), the
-person's hybrid: a narrow, typed, owner-checked socket beside the main one,
-for lamp-services' agent-read records. The voice writes task, agent-write
-and reminder records over its own socket (later slices), because only it can
-name the person. Nothing writes to `linked.sock` yet.
-
-- **The switch.** `LAMP_MEMORY_LINKED_SOCKET` in lamp-memory's environment:
-  `on` opens it, with `--memory-days`; unset, empty or `off` leaves it
-  closed and says nothing. Any other value, or `on` without
-  `--memory-days`, is said once in the journal and the socket stays closed
-  (`server::linked_switch`, `application.rs` `open_linked`). Off in both
-  units; neither sets it.
-- **The socket.** `linked.sock` beside `--socket`
-  (`/run/lampos-memory/linked.sock` on a lamp), mode 0660, owned by the
-  group `lampos-linked` from `/etc/group` (condition 4: the group names who
-  may write). It is made as the app's forget socket is: under a private
-  name, given its mode and group, then moved into place. One it can't make
-  (no such group, or a group memory's user can't give) is said, `the linked
-  socket is not open: …`, and memory serves on. Turning it on needs, first:
-  the group `lampos-linked` created by the installer, `lampos-memory` in it
-  (`SupplementaryGroups=lampos-linked` in `lamp-memory.service`, so memory
-  may give the socket that group), and the switch in `lamp-memory.service`.
-  lamp-services runs as root today, so it can connect either way: the
-  socket checks no peer credentials, so the group adds nothing for
-  lamp-services and only keeps every other non-root part out. None of that is in the units yet: a
-  `SupplementaryGroups` naming a group that isn't there stops the unit.
-- **One op, `linked_record`.** The socket lets through only a
-  `{"op":"linked_record",…}` object that names its `source_kind` (a text)
-  and no `person` (`protocol::linked`); anything else is refused
-  `not_allowed` (or `bad_kind`) and never reaches the store:
+The main Days socket accepts an agent read with no `person` field.
 
   ```json
   {"op":"linked_record","source_kind":"agent","task":"t-tasks-7","run":"run-1","n":0,
@@ -1187,9 +1158,7 @@ stays off in the product: #8017 lands it dark, by the first builder's ruling
 of 27 Nov (18:21, on #8017) that a Mac stand-in leg cannot switch a
 sensor-dependent feature on, and it goes on in a separate switch-on pull
 request after the owner's leg on lamp-06c1. The sdk rows (`LAMP_SERVICE_RECORDS_SDK`) are on since the owner's call of
-27 Nov, their ROW owed on lamp-06c1. `linked.sock` (`LAMP_MEMORY_LINKED_SOCKET`)
-stays off: nothing writes to it yet, and the installer doesn't make
-`lampos-linked`.
+27 Nov, their ROW owed on lamp-06c1.
 
 - **Its own bound.** At most 16 changes wait, apart from the connector
   records' 32, so a burst of task or reminder news never pushes out a

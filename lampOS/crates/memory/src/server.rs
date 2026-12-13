@@ -22,16 +22,6 @@
 //! time. A `forget_person` from either is told on `memory/forgot` as a
 //! `forget_all` is.
 //!
-//! A third socket, `linked.sock` (the linked-service memory plan, slice
-//! 1b; `LAMP_MEMORY_LINKED_SOCKET`, off unless set; `docs/memory-days.md`
-//! "Linked records"), can be opened beside it for the group `lampos-linked`:
-//! mode 0660, and it takes `linked_record` only ([`protocol::linked`]),
-//! whose owner memory finds itself. Its writer never waits long: one
-//! request a connection, [`LINKED_PATIENCE`] to send it and to take the
-//! answer, then the client is dropped. Every record it drops (no owner, a
-//! forget that wins, any other refusal, or late) is counted
-//! ([`LinkedDrops`]) and said in one journal line with the counts.
-//!
 //! A file `ready` beside the socket says the process has its store open and
 //! is taking requests. Both are removed when the server ends in good order.
 //! A process that is killed leaves both; the next one clears them as it
@@ -52,7 +42,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -61,68 +51,6 @@ use std::{
 /// its answer.
 pub const PATIENCE: Duration = Duration::from_secs(2);
 
-/// How long a `linked.sock` client is waited for, to send its one request
-/// and to take its answer: short, so a stuck writer holds the voice's
-/// memory calls for no longer than this (the first builder's condition 3).
-pub const LINKED_PATIENCE: Duration = Duration::from_millis(250);
-
-/// The switch that opens `linked.sock` (with `--memory-days`): `on`, or off
-/// when unset, empty or `off`.
-pub const LINKED_SWITCH: &str = "LAMP_MEMORY_LINKED_SOCKET";
-/// The group `linked.sock` is owned by: who may write linked records.
-pub const LINKED_GROUP: &str = "lampos-linked";
-/// `linked.sock`'s name, beside the main socket.
-pub const LINKED_SOCKET_NAME: &str = "linked.sock";
-
-/// [`LINKED_SWITCH`]'s value: `Some(true)` for `on`, `Some(false)` for
-/// unset, empty or `off`; anything else is `None`, said, and the socket
-/// stays closed.
-pub fn linked_switch(value: Option<&str>) -> Option<bool> {
-    match value {
-        None | Some("" | "off") => Some(false),
-        Some("on") => Some(true),
-        Some(_) => None,
-    }
-}
-
-/// What `linked.sock` dropped, by why, since the server started: read by
-/// tests and said in the journal line of each drop.
-#[derive(Default, Debug)]
-pub struct LinkedDrops {
-    /// No known person's task row matched the record's task and run.
-    pub no_owner: AtomicU64,
-    /// A forget made after the record's deed took it.
-    pub forgotten: AtomicU64,
-    /// Any other refusal: not a `linked_record`, no source kind, a bad
-    /// field, a storage failure.
-    pub refused: AtomicU64,
-    /// The client did not send its request, or take its answer, in time.
-    pub late: AtomicU64,
-}
-
-impl LinkedDrops {
-    /// `no_owner=N forgotten=N refused=N late=N`.
-    pub fn line(&self) -> String {
-        format!(
-            "no_owner={} forgotten={} refused={} late={}",
-            self.no_owner.load(Ordering::Relaxed),
-            self.forgotten.load(Ordering::Relaxed),
-            self.refused.load(Ordering::Relaxed),
-            self.late.load(Ordering::Relaxed),
-        )
-    }
-
-    /// Counts one refusal by its `error`.
-    fn refused_with(&self, error: &str) {
-        match error {
-            "no_owner" => &self.no_owner,
-            "forgotten" => &self.forgotten,
-            _ => &self.refused,
-        }
-        .fetch_add(1, Ordering::Relaxed);
-    }
-}
-
 /// Which socket a client came on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Door {
@@ -130,8 +58,6 @@ enum Door {
     /// The app's and lamp-control's: `forget_person` and an app's
     /// `forget_app_facts` only.
     Forget,
-    /// `linked.sock`: `linked_record` only.
-    Linked,
 }
 
 /// A single owner answers requests; expensive model work never enters here.
@@ -178,11 +104,8 @@ pub struct Server {
     stop: Arc<AtomicBool>,
     /// Where a forget is told (`memory/forgot`), with `--bus-root`.
     forgot: Option<Mutex<ForgotOut>>,
-    /// The narrow sockets (the app's, `linked.sock`), their paths and
-    /// which each is.
+    /// The app's narrow socket, its path and its role.
     narrows: Vec<(UnixListener, PathBuf, Door)>,
-    /// What `linked.sock` dropped.
-    drops: Arc<LinkedDrops>,
 }
 
 /// Ends a running server from another thread.
@@ -317,7 +240,6 @@ impl Server {
             stop: Arc::new(AtomicBool::new(false)),
             forgot: None,
             narrows: Vec::new(),
-            drops: Arc::default(),
         })
     }
 
@@ -345,25 +267,6 @@ impl Server {
         self.open_narrow(socket, group, Door::Forget)
     }
 
-    /// Open `linked.sock` too (slice 1b), mode 0660 and owned by the group
-    /// `group` (a gid, [`LINKED_GROUP`]'s on a lamp): it takes
-    /// `linked_record` only. As [`Self::forget_socket`].
-    pub fn linked_socket(mut self, socket: &Path, group: u32) -> io::Result<Self> {
-        self.open_linked_socket(socket, group)?;
-        Ok(self)
-    }
-
-    /// [`Self::linked_socket`] in place: on an error the server is as it
-    /// was, so a linked socket that can't be made never stops memory.
-    pub fn open_linked_socket(&mut self, socket: &Path, group: u32) -> io::Result<()> {
-        self.open_narrow(socket, group, Door::Linked)
-    }
-
-    /// What `linked.sock` has dropped so far.
-    pub fn linked_drops(&self) -> Arc<LinkedDrops> {
-        Arc::clone(&self.drops)
-    }
-
     fn open_narrow(&mut self, socket: &Path, group: u32, door: Door) -> io::Result<()> {
         directory_of(socket)?;
         if socket == self.socket || self.narrows.iter().any(|(_, path, _)| path == socket) {
@@ -378,8 +281,7 @@ impl Server {
                 "that narrow socket is already open",
             ));
         }
-        let tag = if door == Door::Linked { "l" } else { "f" };
-        let listener = listen(socket, tag, 0o660, Some(group), || Ok(()))?;
+        let listener = listen(socket, "f", 0o660, Some(group), || Ok(()))?;
         // Polled together: none may block the loop on a client that left.
         listener.set_nonblocking(true)?;
         self.listener.set_nonblocking(true)?;
@@ -442,9 +344,6 @@ impl Server {
                 return Ok(());
             }
             match accepted {
-                Ok((stream, _)) if door == Door::Linked => {
-                    self.serve_linked(&stream, store, clock, log, health);
-                }
                 Ok((stream, _)) => {
                     self.serve(&stream, door == Door::Forget, store, clock, log, health);
                 }
@@ -499,58 +398,6 @@ impl Server {
             Ok((stream, address))
         });
         Ok((accepted, door))
-    }
-
-    /// A `linked.sock` client: one request, read and answered within
-    /// [`LINKED_PATIENCE`] each, then the connection ends. What is not
-    /// kept is counted and said in one line with the counts.
-    fn serve_linked(
-        &self,
-        stream: &UnixStream,
-        store: &mut (impl Memory + ?Sized),
-        clock: &mut dyn FnMut() -> u64,
-        log: &mut dyn FnMut(&str),
-        health: Option<&crate::health::State>,
-    ) {
-        let drops = &self.drops;
-        let late = |log: &mut dyn FnMut(&str), what: &str| {
-            drops.late.fetch_add(1, Ordering::Relaxed);
-            log(&format!(
-                "linked socket: dropped late ({what}); {}",
-                drops.line()
-            ));
-        };
-        let answer = match self.line_within(stream, &mut Vec::new(), LINKED_PATIENCE) {
-            Line::Whole(line) => match protocol::linked(&line) {
-                Ok(line) => {
-                    let mut answer = self.answer(&line, store, clock, health);
-                    answer.log = format!("linked socket: {}", answer.log);
-                    answer
-                }
-                Err(refusal) => refusal,
-            },
-            Line::TooLong => protocol::too_long(),
-            Line::Late { .. } => return late(log, "no request"),
-            Line::Closed => return,
-        };
-        let refused = serde_json::from_str::<serde_json::Value>(&answer.line)
-            .ok()
-            .filter(|value| value["ok"] != true)
-            .map(|value| value["error"].as_str().unwrap_or("").to_owned());
-        match &refused {
-            Some(error) => {
-                drops.refused_with(error);
-                log(&format!("{}; dropped: {}", answer.log, drops.line()));
-            }
-            None => log(&answer.log),
-        }
-        let mut line = answer.line.into_bytes();
-        line.push(b'\n');
-        if self.send_within(stream, &line, LINKED_PATIENCE).is_err() && refused.is_none() {
-            // Kept, but its answer was not taken: the writer will count it
-            // dropped on its side; said here too.
-            late(log, "answer not taken");
-        }
     }
 
     /// Answer this client's requests until it closes, goes quiet or stops
@@ -753,18 +600,5 @@ mod tests {
         assert_eq!(group_in(file, "lamp-ap"), None);
         assert_eq!(group_in(file, "broken"), None);
         assert_eq!(group_in(file, "x"), None);
-    }
-
-    /// `LAMP_MEMORY_LINKED_SOCKET`: off unless `on`; unset, empty and `off`
-    /// are off; anything else is said and stays off.
-    #[test]
-    fn the_linked_switch_is_off_unless_on() {
-        assert_eq!(linked_switch(None), Some(false));
-        assert_eq!(linked_switch(Some("")), Some(false));
-        assert_eq!(linked_switch(Some("off")), Some(false));
-        assert_eq!(linked_switch(Some("on")), Some(true));
-        for odd in ["On", "ON", "1", "true", "yes", " on"] {
-            assert_eq!(linked_switch(Some(odd)), None, "{odd}");
-        }
     }
 }
