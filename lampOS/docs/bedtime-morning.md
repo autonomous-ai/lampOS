@@ -304,20 +304,7 @@ Bedtime's rest step says so:
   woke and that it settled again (`woke at a night sound; the voice has
   rested 30 s again and no face is in view, so it settles again (1 of 3)`).
   A fourth sound leaves it awake, and leaving the window ends the waiting.
-- **The body through the sound.** With `LAMP_NIGHT_STAYS_FOLDED=on` in
-  lamp-body (#5156; off by default and in the product until a lamp check),
-  a folded lamp asleep for the night stays folded while the voice listens
-  or thinks, though Expression has already ended its rest: the body
-  latched the sleep before the line. A tap, a face, the lamp answering, or
-  its name once Expression has taken it (Expression says `waking`, which
-  with `name_requires_speech` needs a person's speech beside the name)
-  stand it as ever. A bare name hit Expression refused does not: lamp-name
-  alone sat lamp-06c1 up about 7 times in 2 h of an empty room (#5158).
-  The latch lets go once Expression has
-  not said asleep for 120 s with the voice at rest, so a long night talk
-  doesn't end it ([body.md](body.md), "Asleep for the night").
-  Without it, the body stands at the sound and stays up for its awake
-  time (90 s on the product).
+- **The body through the sound.** The body stands at the sound and stays up for its awake time (90 s on the product).
 - **The daily chance.** A re-settle makes no run and no daily claim: the
   bedtime trigger stays spent for the night, so it cannot fire twice. The
   skill's own next operation (a morning wake, a cancel), a reload that

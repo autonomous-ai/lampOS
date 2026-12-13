@@ -36,8 +36,7 @@ pub fn enabled() -> bool {
 
 /// Expression says its state every 200 ms and a state lasts 500 ms.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
-/// How long after it was said a state still counts, shared with the body's
-/// night latch.
+/// How long after it was said a state still counts.
 #[cfg(test)]
 const LASTS_US: u64 = ExpressionState::LASTS_US;
 

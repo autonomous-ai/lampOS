@@ -4450,8 +4450,6 @@ fn gesture_run_full(
                 aim: looking.map(|(_, yaw)| [yaw, 0.0]),
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -4587,8 +4585,6 @@ fn expression_run_with(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -4765,8 +4761,6 @@ fn speaking_run_with(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -5486,8 +5480,6 @@ fn rest_glances_watched(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -5565,8 +5557,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 aim: looking.then(|| [0.0, (steps * 11.4).clamp(0.0, down)]),
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: looking,
                 asleep: false,
                 woken: false,
@@ -6814,8 +6804,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -6893,8 +6881,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -6990,8 +6976,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -7417,31 +7401,6 @@ fn someone_there_does_not_stand_a_lamp_folded_for_its_load() {
     }
 }
 
-/// Presence never keeps a lamp up in its night rest: Expression saying
-/// asleep from 30 s, a standing lamp is kept up no longer and folds at the
-/// end of the window it had then, 90 s later.
-#[test]
-fn at_night_someone_there_does_not_keep_it_standing() {
-    let (_, _, folding, _, _) = at_rest_with(
-        true,
-        false,
-        4,
-        |at| Asked {
-            present: true,
-            quiet: false,
-            night: at >= Duration::from_secs(30),
-            ..Asked::default()
-        },
-        None,
-        None,
-    );
-    let folding = folding.expect("it never folded");
-    assert!(
-        (Duration::from_secs(119)..=Duration::from_secs(121)).contains(&folding),
-        "{folding:?}"
-    );
-}
-
 /// With someone there for ten minutes at the product's level 1 (the energy
 /// switch off): a shift at least every minute, livelier in the four after
 /// the talk, from 20 s apart after; half the moves or so sag the arm, only
@@ -7777,8 +7736,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     aim: None,
                     limp: false,
                     unseat: false,
-                    night: false,
-                    night_woke: false,
                     aim_from_home: false,
                     asleep: false,
                     woken: false,
@@ -7869,8 +7826,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -7968,8 +7923,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 replace: false,
                 queue: false,
@@ -10583,8 +10536,6 @@ fn called_run(
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,

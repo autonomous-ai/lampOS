@@ -920,15 +920,6 @@ const COMPANY_SIGHTS: u8 = 6;
 /// goes on; and a call this soon after the last one is let go.
 const CALLED_FOR: Duration = Duration::from_secs(2);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
-/// Under `LAMP_NIGHT_STAYS_FOLDED` (#5156): the night's sleep, latched
-/// while the lamp is folded ([`Asked::night`]), is let go once Expression
-/// has not said asleep for this long. Expression ends its rest the moment
-/// the voice listens and settles again 30 s after the voice rests
-/// (`docs/bedtime-morning.md`, "Settling again after a night sound"), so a
-/// night line and its settling fit well inside it; Expression awake in the
-/// morning, or gone quiet, holds the lamp folded no longer than this.
-pub const NIGHT_LAPSE: Duration = Duration::from_secs(120);
-
 /// Under `LAMP_BODY_PRESENCE` (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
@@ -1033,17 +1024,6 @@ pub struct Asked {
     /// button a second, or a health check started, since the lamp was
     /// seated. It may stand again.
     pub unseat: bool,
-    /// Expression says now that the lamp is asleep for the night
-    /// (`expression/state` `asleep`, `crate::night_in`, #5156). Only with
-    /// `LAMP_NIGHT_STAYS_FOLDED=on`; the body latches it while folded, so a
-    /// line not meant for it leaves it folded (see [`NIGHT_LAPSE`]).
-    pub night: bool,
-    /// Expression says now that it is waking (`expression/state`
-    /// `behaviours` has `waking`): from its name, taken only beside a
-    /// person's speech, or a touch, never a line alone. The night's latch
-    /// lets go on this, not on a bare name heard (#5158). Only with
-    /// `LAMP_NIGHT_STAYS_FOLDED=on`.
-    pub night_woke: bool,
     /// `aim` is counted from where the head and base were found at start,
     /// not from the pose (`{"look":{…,"from":"home"}}`, a computer's
     /// `joints`): the pose's offset is taken off ([`aim_from_home`]).
@@ -1120,8 +1100,6 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
         queue: false,
@@ -1155,8 +1133,6 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
         queue: false,
@@ -5678,8 +5654,6 @@ pub(crate) fn run_looking(
         aim: None,
         limp: false,
         unseat: false,
-        night: false,
-        night_woke: false,
         aim_from_home: false,
         replace: false,
         queue: false,
@@ -7401,13 +7375,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
-    // Under `LAMP_NIGHT_STAYS_FOLDED` (#5156, `Asked::night`): asleep for
-    // the night while folded, held through Expression's own end of its
-    // rest as a line begins; when Expression last said asleep; and whether
-    // a line is being slept through now, for the journal.
-    let mut night_latched = false;
-    let mut night_said: Option<Duration> = None;
-    let mut slept_through = false;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -7797,86 +7764,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (None, Some((mood, level, at))) if now.saturating_sub(at) < MOOD_STALE => (mood, level),
             _ => (Mood::Resting, 0),
         };
-        // Asleep for the night (#5156): latched while folded, so a line not
-        // meant for the lamp (the voice listening, or thinking, alone)
-        // leaves it folded, as a sleeping creature stays curled up at a
-        // sound in the room (CLAUDE.md rule 8). Expression ends its rest the
-        // moment the voice listens, so what it says now cannot be waited
-        // for: the latch was set before the line. A tap, a face, the lamp
-        // answering, or Expression waking (its name, taken only beside a
-        // person's speech, `name_requires_speech`) let go of it and stand
-        // it as ever. A bare name hit does not: lamp-name alone sat 06c1 up
-        // 7 times in 2 h of an empty room, each one Expression refused
-        // (#5158's night check). And so
-        // does Expression not saying asleep for `NIGHT_LAPSE`, gone quiet
-        // or awake for the morning. `Asked::night` is never true without
-        // the switch, and then nothing here changes.
-        // While the voice listens or thinks, Expression is kept awake (its
-        // rest ends at a line and settles 30 s after the voice rests), so
-        // the lapse doesn't run through a long night talk: the latch would
-        // let go mid-talk and the lamp sit up (the Reviewer-lead's P2 on
-        // #5158). It runs again once the voice rests.
-        if asked_now.night || (night_latched && matches!(mood, Mood::Listening | Mood::Thinking)) {
-            night_said = Some(now);
-        }
-        let stirred = if company {
-            Some("a face is in front of it")
-        } else if asked_now.woken {
-            Some("a tap woke it")
-        } else if asked_now.called && !night_latched {
-            Some("its name was heard")
-        } else if asked_now.night_woke {
-            Some("Expression woke it: its name, taken, or a touch")
-        } else if matches!(mood, Mood::Speaking | Mood::Reading) {
-            Some("it is answering")
-        } else if night_said.is_none_or(|at| now.saturating_sub(at) >= NIGHT_LAPSE) {
-            Some("Expression has not said asleep for the bound")
-        } else {
-            None
-        };
-        if night_latched && let Some(why) = stirred {
-            night_latched = false;
-            slept_through = false;
-            eprintln!(
-                "lamp-body: step {}: the night's sleep let go: {why}",
-                report.steps
-            );
-        } else if !night_latched
-            && stirred.is_none()
-            && asked_now.night
-            && standing.is_some()
-            && awake_until.is_none_or(|until| now >= until)
-        {
-            night_latched = true;
-            eprintln!(
-                "lamp-body: step {}: asleep for the night and folded: a line alone leaves it so",
-                report.steps
-            );
-        }
-        let sleeps_through = night_latched && matches!(mood, Mood::Listening | Mood::Thinking);
-        if sleeps_through && !slept_through {
-            eprintln!(
-                "lamp-body: step {}: asleep for the night: the voice {} and it stays folded",
-                report.steps,
-                if mood == Mood::Listening {
-                    "listens"
-                } else {
-                    "thinks"
-                }
-            );
-        }
-        slept_through = sleeps_through;
-        let (mood, level) = if sleeps_through {
-            (Mood::Resting, 0)
-        } else {
-            (mood, level)
-        };
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         if limits.look_at_name
             && asked_now.called
-            && !night_latched
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -8169,7 +8061,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if present
                 && stand > 0.0
                 && !kept_down
-                && !asked_now.night
                 && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
                 && report.last.is_none_or(|last| {
                     ARM.iter()
@@ -8180,7 +8071,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // Someone at the lamp (#7301): a lamp that is up stays up
                 // for them, as with the lease never standing a folded one,
                 // for no more than `QUIET_STAND` after the last talk or
-                // arrival, never in its night rest and never once an arm
+                // arrival, never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
                 awake_until = Some(now + up.awake);
