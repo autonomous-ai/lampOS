@@ -10948,13 +10948,14 @@ pub(crate) fn set_told_meaning_for_test(on: bool) {
 /// meaning found, in the answer's order, up to the cap. Each comes after
 /// every line told without the switch, so none of those is left out or
 /// moved, theirs or the room's. On 19938's bench on the Mac Studio, not lamp
-/// hardware (memory-builder `bench-offline`, model-free, 29 owner runs of
-/// nights 1211 and 1208m), 33 owner asks had the asked line in their own
-/// search, places left free and it not told: past the first two lines only
-/// meaning found. The switch tells it in 10 of them (440 -> 450 of n = 593
-/// asks, `bench-offline/fill/`), none lost, at about 0.8 more lines and 45
-/// more bytes a turn (n = 652 turns). Off, byte for byte as before. Read
-/// once.
+/// hardware (memory-builder `bench-offline`, model-free), owner asks had
+/// the asked line in their own search, places left free and it not told:
+/// past the first two lines only meaning found. With the switch the asked
+/// line is told in 204 -> 208 of n = 276 owner asks (night 1211's 13
+/// owners) and 236 -> 242 of n = 317 (1208m's 16 owners;
+/// `bench-offline/fill/scores-1213.txt`), none lost, at about 0.8 more
+/// lines and 44 / 46 more bytes a turn (n = 302 / 350 turns). Off, byte
+/// for byte as before. Read once.
 pub const TOLD_MEANING_FILL_ENVIRONMENT: &str = "LAMP_MEMORY_TOLD_MEANING_FILL";
 static TOLD_MEANING_FILL_SWITCH: OnceLock<bool> = OnceLock::new();
 
