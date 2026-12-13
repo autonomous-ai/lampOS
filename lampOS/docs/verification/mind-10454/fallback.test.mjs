@@ -14,7 +14,7 @@ const raw = JSON.stringify({
   })),
   plays: [1, 2].flatMap((block) => ids.map((id) => ({ block, id }))),
 });
-function run(n, k, v, extra = {}) {
+function run(n, k, v, extra = {}, resumes = []) {
   const log = Array.from({ length: n }, (_, i) => ({
     time: t + i,
     engine: 'claude',
@@ -27,8 +27,10 @@ function run(n, k, v, extra = {}) {
       : { status: 503, chars: 0, kind: 'fail', reason: 'timeout' }),
     ...extra,
   }));
-  log.push({ ...log[0], resume: true }, { ...log[0], time: t + 20 }, { ...log[0], time: t - 1 });
-  const voice = Array.from({ length: n }, (_, i) => ({
+  for (const [i, success] of resumes.entries())
+    log.push({ ...log[success ? 0 : n - 1], time: t + n + i, resume: true });
+  log.push({ ...log[0], time: t + 20 }, { ...log[0], time: t - 1 });
+  const voice = Array.from({ length: n + resumes.length }, (_, i) => ({
     at: (t + i) * 1000,
     status: i < v ? 200 : 503,
   }));
@@ -53,11 +55,32 @@ test('strict window, 80 percent, minimum five and one-marker tolerance', () => {
     const r = run(n, k, v);
     assert.deepEqual(
       [r.questions, r.answered, r.voice_answered, r.voice_fallback, r.resumes, r.eligible],
-      [n, k, v, n - v, 1, ok],
+      [n, k, v, n - v, 0, ok],
     );
   }
 });
 test('missing resume or inconsistent engine fails closed', () => {
   assert.throws(() => run(10, 9, 9, { resume: undefined }));
   assert.throws(() => run(10, 9, 9, { engine: null }));
+});
+test('through-2 counts result requests only for marker agreement', () => {
+  const r = run(14, 14, 16, {}, [true, true]);
+  assert.deepEqual(
+    [
+      r.questions,
+      r.answered,
+      r.resumes,
+      r.resumes_answered,
+      r.request_successes,
+      r.voice_answered,
+      r.eligible,
+    ],
+    [14, 14, 2, 2, 16, 16, true],
+  );
+  assert.equal(run(14, 14, 14, {}, [true, true]).eligible, false);
+  assert.equal(run(5, 3, 5, {}, [true, true]).eligible, false);
+  const mixed = run(5, 4, 5, {}, [true, false]);
+  assert.equal(mixed.request_successes, 5);
+  assert.equal(mixed.voice_fallback, 2);
+  assert(mixed.eligible);
 });

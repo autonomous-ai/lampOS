@@ -94,3 +94,33 @@ test('a later POST, event or marker cannot identify earlier playout even within 
     if (!valid) assert.equal(got.rows[0].agent_first_ms, null);
   }
 });
+
+test('successful tool and resume can agree at block level while the play stays unresolved', () => {
+  const block = { block: 2, arm: 'claude', ids: ['last'], start_ms: 1000, end_ms: 30000 };
+  const p = {
+    block: 2,
+    id: 'last',
+    target_request: 7,
+    start: 1,
+    end: 3,
+    last: 1800,
+    completed: true,
+  };
+  const score = { block: 2, id: 'last', request: 7, answer_ms: 2200, sound_ms: 2200 };
+  const posts = [
+    { at: 3200, arm: 'claude', status: 200, tool: true, first_ms: 200, resume: false },
+    { at: 4100, arm: 'claude', status: 200, tool: false, first_ms: 700, resume: true },
+  ];
+  for (const delay of [0, 124]) {
+    const markers = [
+      { at: 3400, status: 200 },
+      { at: 5000 + delay, status: 200 },
+    ];
+    const [r] = report([block], [p], [score], posts, markers).rows;
+    assert.equal(r.played, true);
+    assert.equal(r.request_match, true);
+    assert.equal(r.verified, delay === 0);
+    assert.equal(r.actual, delay === 0 ? 'claude' : 'unknown');
+    assert.equal(r.fallback, false);
+  }
+});
