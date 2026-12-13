@@ -601,8 +601,11 @@ pub fn load_in(
     for (key, url) in [(1, 2), (6, 7)] {
         if keys[key].is_some() && keys[url].is_some() && places[key] != places[url] {
             eprintln!(
-                "lamp-sim: {} ignored: it is not in the same place as its key",
-                variables(url)[0]
+                "lamp-sim: the address {} ({}) is ignored: a key is sent only to an address from its own place",
+                variables(url)[0],
+                keys[url]
+                    .as_ref()
+                    .map_or(String::new(), |k| k.origin().to_string())
             );
             keys[url] = None;
         }

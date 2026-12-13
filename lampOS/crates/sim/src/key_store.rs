@@ -281,9 +281,8 @@ pub fn remove(path: &Path, at: usize) -> Result<bool, Refusal> {
 pub enum Checked {
     Works,
     Refused,
-    /// The key is good but the service says its quota or rate limit is used up (402 or 429): kept, and said.
-    Quota,
-    /// Not 2xx, 401, 403, 402 or 429, or no way to ask: said, and nothing stored without `--no-check`.
+    /// Not 2xx, 401 or 403 (402 and 429 too: the check does not look at an allowance, so they say nothing of the key), or no
+    /// way to ask: said, and nothing stored without `--no-check`.
     Unknown(String),
     /// Nothing to ask (the DeepSeek address is not a secret).
     NotChecked,
@@ -395,22 +394,20 @@ pub(crate) fn send_check(
     match code.parse::<u16>() {
         Ok(200..=299) => Checked::Works,
         Ok(401 | 403) => Checked::Refused,
-        Ok(402 | 429) => Checked::Quota,
         Ok(0) | Err(_) => Checked::Unknown("the service could not be reached".to_owned()),
         Ok(other) => Checked::Unknown(format!("the service answered {other}")),
     }
 }
 
-/// The one line the start says about the relay key in use: `relay key: valid`, or refused (401/403), out of quota or rate
-/// (402/429), or set but the relay did not answer (or there was nothing to ask). Never the key.
+/// The one line the start says about the relay key in use: accepted, refused (401/403), or set but the relay could not check
+/// it now (no answer, 402/429, or nothing to ask). Never the key.
 pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
     match check_with(curl, "relay", key, url) {
         Checked::Works => "relay key: accepted by the relay (its allowance is not checked)".to_owned(),
         Checked::NotChecked => "relay key: set".to_owned(),
         Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
-        Checked::Quota => "relay key: set, the relay could not check it now (402/429): try again".to_owned(),
         Checked::Unknown(why) => format!(
-            "relay key: set, the relay did not answer the check ({why}): is the network, or LAMP_RELAY_URL, right?"
+            "relay key: set, the relay could not check it now ({why}): try again; is the network, or LAMP_RELAY_URL, right?"
         ),
     }
 }
@@ -624,10 +621,12 @@ pub fn command(
                 } else {
                     let relay = group == "relay" && key_name == "key";
                     let url = if key_name == "deepseek" || relay {
-                        crate::keys::load(&|_| None, Some(path)).ok().and_then(|k| {
-                            if relay { k.relay_url } else { k.deepseek_url }
-                                .map(|u| u.expose().trim().to_owned())
-                        })
+                        crate::keys::load_in(&|_| None, Some(path), &[])
+                            .ok()
+                            .and_then(|k| {
+                                if relay { k.relay_url } else { k.deepseek_url }
+                                    .map(|u| u.expose().trim().to_owned())
+                            })
                     } else {
                         None
                     };
@@ -640,9 +639,6 @@ pub fn command(
                 };
                 let said = match &checked {
                     Checked::Works => "the service accepted it",
-                    Checked::Quota => {
-                        "the service accepted it, but says its quota or rate limit is used up (402/429)"
-                    }
                     Checked::NotChecked => "not checked",
                     Checked::Refused => {
                         return Err(Refusal(format!(
@@ -1019,8 +1015,8 @@ mod tests {
             ("200", Checked::Works),
             ("401", Checked::Refused),
             ("403", Checked::Refused),
-            ("402", Checked::Quota),
-            ("429", Checked::Quota),
+            ("402", Checked::Unknown("the service answered 402".into())),
+            ("429", Checked::Unknown("the service answered 429".into())),
             ("500", Checked::Unknown("the service answered 500".into())),
             (
                 "000",
@@ -1051,13 +1047,15 @@ mod tests {
                 .contains(OTHER)
         );
         let (out, code) = run(&dir, &["set", "relay"], "429", OTHER);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 2, "{out}");
         assert!(
-            out.contains("quota or rate limit is used up") && !out.contains(OTHER),
+            out.contains("could not be checked")
+                && out.contains("--no-check")
+                && !out.contains(OTHER),
             "{out}"
         );
         assert!(
-            fs::read_to_string(dir.join("keys.toml"))
+            !fs::read_to_string(dir.join("keys.toml"))
                 .unwrap()
                 .contains(OTHER)
         );
@@ -1097,10 +1095,10 @@ mod tests {
         for (code, word) in [
             ("401", "refused"),
             ("403", "refused"),
-            ("402", "could not check"),
-            ("429", "could not check"),
-            ("000", "relay key: set, the relay did not answer"),
-            ("500", "relay key: set, the relay did not answer"),
+            ("402", "relay key: set, the relay could not check it now"),
+            ("429", "relay key: set, the relay could not check it now"),
+            ("000", "relay key: set, the relay could not check it now"),
+            ("500", "relay key: set, the relay could not check it now"),
         ] {
             let said = line(code);
             assert!(
