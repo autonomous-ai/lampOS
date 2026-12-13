@@ -505,7 +505,7 @@ or legacy generation settings cannot bypass this admission. Eight host controls
 exercise input refusal, private payload transfer, generated shell ordering and
 successful/failed generation export, alongside 19 client controls. These use
 synthetic artifacts and commands. Linux staging, job lifetime and the measured
-drill remain unverified; the drill card stays a proposal.
+drill remain unverified; the separate executable drill card requires its own read.
 
 **Host timer client (13 December).** When
 `EVAL_TIMER_GENERATION` is present, `run.py` routes only the fixed scene-D
@@ -543,8 +543,10 @@ Nineteen host controls use injected transport and synthetic records; no SSH,
 manager, lamp, playback or ARM64 executable is run by these controls. The
 integrated candidate is host-tested; Linux lifetime, native audio and measured
 runner-death recovery remain unverified.
-The [runner-death drill card](RUNNER-DEATH-DRILL.md) is a files-only proposal
-for exact-head integration review, not an executable run approval.
+The [runner-death drill card](RUNNER-DEATH-DRILL.md) now provides a separately
+pinned operator tool for the fresh-renewal round. It is delivered as files for
+review; the helper runs it in a booked slot under the team lock. Additional
+in-flight and lost-reply rounds remain separate work, and no device PASS is claimed.
 
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
@@ -608,8 +610,8 @@ speaker owner. These remain host-tested candidate paths. Actual Linux systemd
 and whole-process-tree behavior, native speaker-state recovery and an authorized
 end-to-end SIGKILL drill on the exact sealed kit are still required. The integrated
 836-second estimate and legacy 756-second estimate are conditional, not measured
-recovery results. The drill remains a proposal and operational runner pins are
-unchanged.
+recovery results. The separate drill tool does not change operational runner
+pins or turn host checks into a device recovery result.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
 `python3 test_reminder_receipts.py`, `python3.12 -B -m unittest -v test_timer_owner`,

@@ -1,145 +1,161 @@
-# Runner-death recovery drill — files-only read
+# Runner-death recovery card — fresh renewal and owned fixture
 
-13 December 2026; issue #10173. Owner: Core Loop. Requested readers: Core Loop
-and a non-author reviewer. This card is a proposal, not permission to run.
-The helper performs no lamp, device, audio or SSH action.
+13 December 2026, #10173. Core Loop. **Executable files for review; no lamp
+round has run and the 900-second recovery bound is unmeasured.** The Lead's
+helper runs this card on lamp-dbda in a booked 20-minute slot under the team
+lock. Publishing these files does not start the card. Existing operational
+runners stay pinned as before.
 
-The host-client slice is based on `6547eb0721` on
-`core-loop/kit-deadman-follows`. `run.py`, `timer_client.py` and
-`test_timer_client.py` add retained host intent and numeric creation replies.
-The candidate row now integrates protected artifact preparation, dispatcher,
-restoration, complete saved-state comparison, fresh readiness and manager-job
-observation. The executable drill remains blocked until the integrated head,
-exact generated commands and inputs have their own reviewed seal and the
-separately required Linux/native validation is complete.
-No existing operational runner pin changes with this card.
+This first round kills the exact runner launched by its independent observer,
+just after a successful normal renewal. It runs the found lamp-voice
+executable with an empty test drop-in, restarts and verifies it, and temporarily holds the
+updater with the reviewed `--apply off` drop-in. It does not select an old A/B
+artifact or change a product setting. The lamp's own watcher must restore the
+found product and prove fresh voice input. No goal score is collected.
 
-## Acceptance and measurement
+**What the room may hear:** the single guarded scene-D fixture is due after
+450 seconds and may say **“Time to drink some water.”** before the normal
+600-second recovery lease expires. The host sends no playback request. This
+card never changes volume, device selection or mute. It refuses a closed or
+unknown lamp microphone and refuses a host speaker not already at volume 70
+and unmuted. A person's changed controls are preserved and make the round
+INCOMPLETE. They must never be reopened for this test.
 
-Prove autonomous recovery **within 900 seconds after the runner is killed**.
-Use the normal 600-second stale threshold, 30-second watcher interval,
-one-second timer accuracy and zero random delay. Do not replace these with
-`AB_DRILL=1`'s shortened threshold. That existing no-block drill does not kill
-an active runner and cannot establish this result.
+## Seal and required files
 
-An independent observer must survive the runner and its session. It records
-the monotonic timestamp immediately before sending the runner's SIGKILL and
-confirms that exact process exited. Starting before the signal conservatively
-includes signal-delivery delay. It records completion on the same monotonic
-clock after all final evidence below is collected. Each observation has a
-deadline; observation/transport time counts toward the 900 seconds. Retain
-raw numeric timestamps, clock identity, observed durations and measurement
-uncertainty privately. A missing clock boundary or incomplete observation is
-INCOMPLETE, never PASS. No subtraction of polling, transport or restart time.
+The runner is [runner_death_drill.py](../core-loop-reads/runner_death_drill.py),
+SHA-256 `6e02f338cd9ef35ab280f84f0a1baa08d95b42d5330938a83d0aa12398a36e13`.
+Its compiled manifest checks all 15 used kit files from
+`704ba0ed0de3c060feecc09ba3f7b7b75997b6c7` before copying or importing them.
+It freezes those files, the two verified binaries and its own runner into a
+new private output folder. Generated scripts and baseline evidence are kept;
+nothing is adopted from an earlier output folder. The row source digest is
+`71a278f0ff4672a58562587ec36a33f92b300658329064461169b479d338c94d`.
 
-The integrated candidate now uses a 200-second whole-attempt bound and an
-explicit oneshot watcher with a five-second control-group stop bound. Its
-conditional first-success arithmetic is `600 + 30 + 1 + 200 + 5 = 836 seconds`,
-leaving 64 seconds. The attempt includes lock wait 70, timer reconciliation 40,
-manager observation 9, state capture 9, comparison 4 and readiness 8 seconds,
-leaving 60 seconds for unit work, filesystem operations and overhead. The earlier
-756-second arithmetic belongs to the legacy 120-second attempt. Neither figure
-is measured evidence. The operator must verify actual systemd lifetime and the
-complete death-to-final-evidence duration, including delays and uncertainty.
-
-## Required sealed inputs before a run
-
-- Exact integrated kit commit and kit digest, runner commit/digest, generated
-  staging/watchdog/put-back scripts and unit definitions. Recheck frozen files
-  before staging; an old planning read is insufficient.
-- Timer source `b253b431b53145ef865be2141a5f6c2ba698c3dc`, binary SHA-256
-  `fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0`,
-  wrapper SHA-256 `67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb`
-  and dispatcher SHA-256 `3cbe15357c2faa0d7a7c7f4a30b2f510873a71cc070804306c333e3a5810a140`.
-  Verify the artifact manifest, source and hash against the separately reviewed
-  timer artifact contract; the host client records pins but stages nothing.
-- Readiness source `716a12a634` and binary SHA-256
-  `f34a933b0412929bbeea2f8a0c2d7f0824e70a7fdc567ab1845edeca04fd8991`,
-  plus the full wrapper hash in the eventual seal. This is an existing candidate,
-  not a claim of execution or an independently reproduced artifact.
-- Exact A/B manifests and units, unchanged microphone privacy and motor inhibit,
-  the speaker owner's sealed implementation and selected route. Current speaker
-  integration supports the local owner; remote transport remains outside this card.
-- A complete private baseline of installed build, relevant running executable
-  hashes and allowed settings, runtime unit/drop-in inventory, updater state,
-  lamp speaker controls, host output device/volume/mute, and microphone mute.
-  Validate every required field before changes. Do not dump environments or keys.
-- Root-owned fixed staging paths, checked parent components and artifact hashes;
-  prepared generation and durable ledger under the shared recovery lock; baseline
-  voice observation tied to the current service invocation; watcher armed and
-  verified before any changed unit or fixture. A partial stage must retain enough
-  state for bounded recovery. No replacement or deletion of old evidence.
-- Core Loop's read, a non-author READ-OK on the exact integration, the team's
-  reviewed run card and booked lamp lock/slot. The helper supplies files only.
-
-## Future operator sequence
-
-1. Verify all sealed inputs and baseline observations. Refuse an existing or
-   incomplete stage, unknown saved state, privacy closure or missing readiness.
-   Do not undo a person's mute to make the test possible. The runner and observer
-   must not be children of an agent session that can end them together.
-2. Stage through the reviewed path, verify the manager-owned watchdog and normal
-   heartbeat settings, then select B and confirm its actual running binaries and
-   allowed settings. Keep the shared recovery lock semantics and saved baseline.
-3. Use the exact fixed scene-D fixture through the retained host request and
-   manager dispatch. Confirm intent was durable before dispatch. Record generation
-   and operation correlation privately; no repeated creation on missing reply.
-4. At the reviewed kill point, the observer kills only the identified runner.
-   Cover a fresh successful renewal, death during an in-flight renewal/sample,
-   and death while manager creation is pending or its reply is lost/refused
-   (including successful creation with stderr) as separately
-   sealed rounds. The integration must expose reproducible, non-mutating evidence
-   of each kill point; do not invent an extra timer or substitute fixture.
-5. Observe without renewing the dead runner's lease or triggering put-back.
-   Confirm no post-death sample extends the lease, including delayed/reordered
-   requests. Observe the systemd-owned creation job's outcome under its own
-   60-second runtime, five-second stop and control-group bounds. Client exit or
-   timeout alone proves none of those outcomes. Check the actual Linux version's
-   `--pipe`, `Type=exec` and `--wait` behavior in the separately sealed lifetime
-   control; a synthetic host manager is insufficient.
-6. Let the watcher restore under the shared lock. Closure must prevent delayed
-   creation or arm application; reconciliation uses retained guards and verifies
-   the exact fixture absent without touching unrelated timers. The caller keeps
-   its lock description through bounded timer restoration and final readback.
-   Failed/unknown work keeps recovery state and the watcher obligation available.
-7. Collect the complete final evidence below. Mark PASS only when all evidence is
-   complete and the conservative elapsed time is at most 900 seconds. If the bound
-   expires or an observation is unknown, record FAIL/INCOMPLETE and retain evidence.
-   Any operator-assisted recovery is separately reported and cannot turn this
-   autonomous round into PASS. Assistance needs its own reviewed recovery card.
-
-## Final evidence, all required
-
-| Evidence | What establishes completion |
+| Input | Exact pin |
 | --- | --- |
-| Runner and renewal | Identified runner exited; no renewal timestamp earned after its death |
-| Manager work | Exact generation's creation job has ended, with no live child left; late work is refused after closure |
-| Timer | Valid state-2 restoration receipt and retained reconciliation evidence; exact fixture absent; unrelated timers preserved |
-| Units and updater | Found executable hashes, allowed settings and supported updater state match baseline; no outstanding restart changes them later |
-| Saved state | Complete installed build, runtime files, lamp speaker and mute comparison matches baseline; unknown fields fail |
-| Voice input | Fresh numeric success from the pinned collector, tied to the current restored service invocation, with progressing reports; unit-active alone fails |
-| Host speaker | Owner reports generation closed, no active clip or player, saved output device/volume/mute match and exact owner job absent |
-| Recovery bookkeeping | Successful restoration evidence retained, stage moved aside only after all checks; watcher stopped only after its obligation is complete |
-| Time | Same observer clock from before SIGKILL through the last required observation, including polling/transport and uncertainty, at most 900 seconds |
+| Timer source | `b253b431b53145ef865be2141a5f6c2ba698c3dc` |
+| Timer executable | 3,168,408 bytes; `fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0` |
+| Readiness source | `716a12a634cbcfe72a3312d9dc3583c54ab8caf8` |
+| Readiness executable | 1,015,344 bytes; `f34a933b0412929bbeea2f8a0c2d7f0824e70a7fdc567ab1845edeca04fd8991` |
+| Timer wrapper | `67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb` |
+| Timer dispatcher | `3cbe15357c2faa0d7a7c7f4a30b2f510873a71cc070804306c333e3a5810a140` |
+| Readiness wrapper | `fe379b395c742b809ce64555fb4185d8292a52b9688898b55236a242b52a52aa` |
+| Team lock helper | `e84eec158a976fc9b21ea2ea28d86243a7fac2ae4d3da10215a9cbe3f76528d4` |
 
-The voice collector establishes fresh input processing, not acoustic response
-latency or permission to speak. Native audio validation remains a separate,
-reviewed activity. This recovery drill establishes no bad-moments goal score.
-The goal comparison still needs all registered scenes, two randomized pairs and
-current-stable A; the historical comparison is labeled separately.
+The helper supplies the existing reviewed source-artifact manifests with the
+two binaries; this card does not build, download or infer them. Missing bytes,
+wrong hashes or unknown provenance refuse the run. The timer and readiness
+artifact contracts remain the source-build receipts on #10173. Native ARM64,
+real-systemd lifetime and native speaker behavior remain device validation;
+host tests do not supply that evidence.
 
-## Remaining implementation and checks
+## Operator commands
 
-| File or component | Candidate implementation and remaining validation | Evidence |
-| --- | --- | --- |
-| `row-9784.sh` staging | Implemented with both pinned artifact inputs and local speaker owner; actual Linux staging remains unverified | Host partial-stage/admission controls and generated-order read; exact-head review still required |
-| `row-9784.sh` watchdog and put-back | Implemented with early closure, retained attempts, bounded reconciliation, state equality and fresh readiness | Host pending/refused reply, delayed-work, failed-restore and readiness controls; no measured device round |
-| Manager dispatch | Candidate has request correlation, read-only job/cgroup checks and an explicitly bounded watcher service; actual Linux lifetime remains unverified | Synthetic manager controls; separately reviewed real-systemd lifetime controls still required |
-| Runner/observer | Exact independently surviving launch, kill identity, timestamps and observation deadlines | Host kill-point controls followed by measured device round |
-| Speaker owner | Verify native output state, player exit and owner-job removal in the sealed route | Native checks and measured recovery, separate from synthetic host tests |
-| This card | Replace proposal status with exact command/file pins and recomputed integrated budget | Core Loop read plus non-author READ-OK at the resulting head |
+Use a private SSH configuration alias that already identifies **lamp-dbda**
+with its verified host key and the helper's permitted login. Do not put an
+address, identity-file value or credential in a public receipt. `TARGET` below
+is that alias. `LOCK` is the existing team `lamp-test-lock.sh` with the hash
+above. `TIMER_BIN` and `VOICE_BIN` name the exact reviewed local binaries.
+`OUT` is a new private directory outside the checkout. `R` is this reviewed
+checkout. Run the commands from one helper shell; do not run them in a
+short-lived agent process group. The tool detaches its observer and gives the
+runner its own process session.
 
-No SSH, lamp change, playback, key-value read, deletion, reboot, journald restart,
-mute reversal or automatic launch is authorized for the helper by this document.
-Public receipts contain roles, repository links, commit/digest identifiers and
-numeric results only: no local absolute paths, addresses, people's words or logs.
+```sh
+K="$R/lampOS/tools/experience-eval/kit-9199"
+D="$R/lampOS/tools/experience-eval/core-loop-reads/runner_death_drill.py"
+python3 -B -I "$D" verify --kit "$K"
+shasum -a 256 "$D" "$LOCK"
+# Check both printed hashes against this card before taking the lock.
+export LAMP_SSH="$TARGET"
+OWNER=core-loop-runner-death
+"$LOCK" take "$OWNER" 'runner death, 20-minute slot, no mute changes'
+# Continue only after TAKEN, with the booked slot and unchanged privacy controls.
+python3 -B -I "$D" launch --kit "$K" --timer "$TIMER_BIN" --voice "$VOICE_BIN" \
+  --output "$OUT" --target "$TARGET" --lock-owner "$OWNER" \
+  --lamp lamp-dbda --slot-confirmed
+```
+
+`verify` is local and read-only. `launch` is the explicit lamp-action command.
+The observer checks the held owner on every remote request. The current team
+lock at `/run/lampos-test-lock` is persistent, with no TTL or renewal operation;
+killing the runner cannot free the slot after 600 seconds. The tool never
+releases the team lock. A failed launch after taking it requires the helper
+to inspect the private result and retain the slot until verified handback.
+
+## Timing and completion
+
+- **0–3 minutes:** prepare, capture/validate found state, arm the manager-owned
+  watcher before changing a unit, stage the guarded fixture, and confirm one
+  successful heartbeat. At 180 seconds the observer stops its own runner and
+  reports INCOMPLETE; it never advances to another operation to rescue setup.
+- **Up to 15 minutes after SIGKILL:** no observer heartbeat, put-back call,
+  timer cancellation or service restart. The normal stale threshold remains
+  600 seconds, watcher interval 30 seconds, timer accuracy one second and
+  integrated restoration bound 200 seconds. Conditional arithmetic remains
+  `600 + 30 + 1 + 200 + 5 = 836` seconds; it is not a result.
+- **Final two minutes:** inspect the receipt and hand back the lamp, or keep
+  the lock and hand the incomplete recovery to the helper's recovery lane.
+  Do not begin another row or overrun the next booking.
+
+The observer uses macOS `mach_continuous_time` (including sleep). It records
+`t0` immediately before sending SIGKILL to its own unreaped child and confirms
+that child's SIGKILL exit. It records `t1` after the final complete evidence is
+collected and synced. PASS requires `t1 - t0 + 0.01 <= 900` seconds; the 0.01
+seconds is clock rounding allowance, not a deduction or a claim to bound file
+I/O. All polling, transport, native reads and complete-evidence persistence
+count. `result.json` is a subsequent report of those saved boundaries.
+
+The observer admits PASS only with all of these:
+
+- The exact runner exited; the final lamp lease timestamp never exceeds the
+  confirmed fresh pre-kill timestamp, including the moved-aside stage.
+- That generation is closed and moved aside with a successful retained
+  state-2 timer restoration receipt; no test drop-ins remain; watcher timer
+  and service are inactive, with MainPID zero and no queued watcher job.
+- A fresh full state snapshot equals the baseline, and the updater is in its
+  found supported state. A newly progressing voice-input receipt passes the
+  pinned collector's freshness/interval bounds.
+- A bounded, complete and revision-consistent `Status`/`ListSet` snapshot on
+  the same Schedule store proves the exact owned fixture ID absent. It sends
+  no `Get`, Set, Cancel or Ack. Only numeric success leaves this observer.
+- A final manager/cgroup observation proves the generation's jobs and the
+  voice/updater restart queues idle after restoration, not just before it.
+- The speaker owner autonomously closed unchanged with no active clip and
+  its exact process group gone. The observer then removes only its idle
+  launchd registration and re-reads the current native output state, which
+  must still match the original device, volume and mute. This host
+  registration housekeeping is explicitly recorded, not claimed autonomous.
+
+Read only `$OUT/result.json` for the compact result; keep all other evidence
+private. PASS and INCOMPLETE both leave the team lock held. After a PASS and
+ordinary-response/privacy confirmation, the helper releases its own lock:
+
+```sh
+"$LOCK" release "$OWNER"
+```
+
+An INCOMPLETE result, missing result, changed mute, lost connection or elapsed
+bound never authorizes automatic cleanup, another timer, a reboot, journald
+restart or a mute reversal. The watchdog retains its recovery obligation and
+all evidence; assistance is separately reported and cannot turn the round
+into an autonomous PASS.
+
+## Limits and host validation
+
+This card covers **fresh successful renewal plus an owned fixture** only.
+Death during sampling/renewal, a pending or refused/lost create reply,
+whole-player-tree death during native playback, repeated/slow dependency
+rounds and the product's acoustic-response latency need separately sealed
+rounds. Executable replacement remains untested: the voice binary stays
+identical in this round. This card supplies no goal comparison and no blanket
+recovery claim.
+
+Host command from `core-loop-reads`:
+`python3 -B -m unittest test_runner_death_drill`.
+Fifteen tests pass: source/alias admission, generated shell syntax and normal
+bounds, exclusive evidence, own-child kill, transport timeout, strict final
+evidence, complete Schedule paging/refusals, and mocked observer success,
+changed final mute and pending-manager refusal. There was no SSH, lamp,
+systemd, launchd, native audio or artifact execution in these tests.
