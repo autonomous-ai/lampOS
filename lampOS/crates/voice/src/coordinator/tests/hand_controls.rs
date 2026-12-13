@@ -2304,7 +2304,6 @@ fn the_muted_wait_tells_the_asleep_face_of_the_guards_mute_only_while_it_holds()
             None::<TapFace<fn() -> Option<Asleep>>>,
             None::<SleepFace<fn() -> Option<Asleep>>>,
             None,
-            None,
             Some(guard.clone()),
             None,
             |on_state, gate| {
