@@ -123,7 +123,8 @@ cho một dấu giọng. Với `LAMP_SAME_VOICE_MODEL` và
 đoán này, và chỉ khi các dịch vụ đang bật và có ít nhất một dịch vụ đã liên
 kết (một câu nghe được khi chưa liên kết gì thì không bao giờ được tạo dấu
 giọng, dù của khách hay của chủ đèn): khi đó mọi quy tắc hội thoại không
-đọc dấu giọng nào, như khi không có mô hình
+đọc dấu giọng nào, như khi không có mô hình, trừ cổng cùng người gọi (same
+caller), vốn có dấu giọng riêng ở nơi các dấu giọng này không được tạo
 ([same-voice.md](../same-voice.md), "For the services only"); khi đó, một chủ
 đèn đã có dấu giọng đăng ký thì câu nói được so với dấu giọng đó thay cho
 giọng của cuộc trò chuyện (`VoiceAsk::Owner`, same-voice.md, "The owner's
