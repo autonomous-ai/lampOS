@@ -421,6 +421,12 @@ fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
         VoiceState, VoiceTiming,
     };
     Some(match topic {
+        lamp_msgs::ExpressionGestureRequest::TOPIC => (
+            "gesture",
+            lamp_msgs::ExpressionGestureRequest::TYPE,
+            Kind::Event,
+            true,
+        ),
         VoiceTiming::TOPIC => ("voice", VoiceTiming::TYPE, Kind::Latest, true),
         VoiceProgress::TOPIC => ("progress", VoiceProgress::TYPE, Kind::Latest, true),
         PersonActivity::TOPIC => ("activity", PersonActivity::TYPE, Kind::Latest, true),

@@ -25,7 +25,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// that is still running could come back, and `lamp-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
-const STREAMS: usize = 22;
+const STREAMS: usize = 23;
 const CONTEXT_BYTES: usize = 16 * 1024;
 
 /// Arrival time is supplied separately to ingest. Stamps retain the source
@@ -34,6 +34,7 @@ const CONTEXT_BYTES: usize = 16 * 1024;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Input {
     Voice(VoiceTiming),
+    Gesture(lamp_msgs::ExpressionGestureRequest),
     Progress(VoiceProgress),
     Activity(PersonActivity),
     Playout(VoicePlayout),
@@ -134,6 +135,7 @@ impl Input {
     pub fn stamp(&self) -> &ClockStamp {
         match self {
             Self::Voice(v) => &v.stamp,
+            Self::Gesture(v) => &v.stamp,
             Self::Progress(v) => &v.timing.stamp,
             Self::Activity(v) => &v.stamp,
             Self::Playout(v) => &v.stamp,
@@ -161,6 +163,7 @@ impl Input {
     pub fn topic(&self) -> &'static str {
         match self {
             Self::Voice(_) => VoiceTiming::TOPIC,
+            Self::Gesture(_) => lamp_msgs::ExpressionGestureRequest::TOPIC,
             Self::Progress(_) => VoiceProgress::TOPIC,
             Self::Activity(_) => PersonActivity::TOPIC,
             Self::Playout(_) => VoicePlayout::TOPIC,
@@ -188,6 +191,7 @@ impl Input {
     fn stream(&self) -> usize {
         match self {
             Self::Voice(_) => 0,
+            Self::Gesture(_) => 22,
             Self::Activity(_) => 1,
             Self::Playout(_) => 2,
             Self::HeadDown { .. } => 3,
@@ -217,6 +221,7 @@ impl Input {
         self.stamp().check()?;
         match self {
             Self::Voice(v) => v.check()?,
+            Self::Gesture(v) => v.check()?,
             Self::Progress(v) => v.check()?,
             Self::Activity(v) => v.check()?,
             Self::Playout(v) => v.check()?,
@@ -344,6 +349,8 @@ pub struct Engine {
     marks: [Option<(u64, u64)>; STREAMS],
     /// The head with the lamp's own speech (#933).
     speech: crate::speaking::SpeechMotion,
+    // Reset only on a new session or turn, including across holds.
+    gesture_seen: bool,
     voice: Option<VoiceTiming>,
     delivery: Option<Delivery>,
     voice_since: u64,
@@ -451,6 +458,7 @@ impl Engine {
             fault: None,
             marks: [None; STREAMS],
             speech: Default::default(),
+            gesture_seen: false,
             voice: None,
             delivery: None,
             voice_since: 0,
@@ -976,6 +984,7 @@ impl Engine {
         }
         let age_limit = match &input {
             Input::Light { .. } => u64::MAX,
+            Input::Gesture(_) => lamp_msgs::ExpressionGestureRequest::MAX_US,
             Input::Voice(_) | Input::Progress(_) | Input::VoiceState { .. } => {
                 self.catalogue.timing.voice_stale_us
             }
@@ -1012,6 +1021,28 @@ impl Engine {
             }
         }
         match input {
+            Input::Gesture(g) => {
+                self.check_turn(&g.session_id, g.turn, g.request, true)?;
+                if self.gesture_seen
+                    || g.expression_session_id != self.session_id
+                    || now_us >= g.valid_until_us
+                    || !self.enabled
+                    || self.catalogue.speaking.is_none()
+                    || self
+                        .delivery
+                        .is_some_and(|d| d.held || g.stamp.at_us < d.active_since)
+                    || !self
+                        .voice
+                        .as_ref()
+                        .is_some_and(|v| matches!(v.state, Voice::Thinking | Voice::Speaking))
+                {
+                    return Err(Error(
+                        "gesture outside active reply or already accepted".into(),
+                    ));
+                }
+                self.gesture_seen = true;
+                self.speech.request_until = Some(g.valid_until_us);
+            }
             Input::Voice(voice) => self.accept_voice(now_us, voice, None)?,
             Input::Progress(progress) => self.accept_voice(
                 now_us,
@@ -1340,6 +1371,7 @@ impl Engine {
                 self.marks[1] = None;
                 self.marks[2] = None;
                 self.marks[13] = None;
+                self.marks[22] = None;
             }
             // Whoever cuts the lamp off is heard at once, as a turn of
             // their own. The lamp is still turning from what it was doing
@@ -1348,6 +1380,7 @@ impl Engine {
             let turning = self.interruption.take().filter(|_| !new_session);
             self.clear_transients();
             self.interruption = turning;
+            self.gesture_seen = false;
             self.retired_turn = false;
             self.cancelled = false;
             self.last_playout_end = None;
@@ -1848,6 +1881,9 @@ impl Engine {
             let speaking = mode == Voice::Speaking && !self.retired_turn && !asleep;
             let still = held || concentrating || !joints_fresh || self.interruption.is_some();
             let mut names = Vec::new();
+            if asleep || self.retired_turn {
+                self.speech.request_until = None;
+            }
             let motion = self
                 .speech
                 .step(rules, speaking, speech_level, still, now_us, &mut names);

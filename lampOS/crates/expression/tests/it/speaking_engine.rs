@@ -707,3 +707,157 @@ fn the_products_catalogue_nods_sways_and_settles_as_the_alive_one_does() {
     assert!(speaking.sway_yaw > 0.0, "the base sways between sentences");
     assert!(speaking.sway_roll.is_none());
 }
+
+// A rising syllable below the usual stress step, then a strong beat in
+// the same sentence. The request and automatic detector share one slot.
+fn requested_nod(case: &str) -> Vec<(u64, Output)> {
+    use lamp_msgs::{ExpressionGesture, ExpressionGestureRequest};
+    let mut lamp = Lamp::new(catalogue(true), Room::Quiet);
+    let mut output = Vec::new();
+    for i in 0..=60 {
+        let at = i * TICK;
+        let generation = if matches!(case, "hold" | "generation") && i >= 4 {
+            2
+        } else {
+            1
+        };
+        let held = case == "hold" && (4..8).contains(&i);
+        let cancelled = case == "cancel" && i >= 4;
+        let session = if case == "restart" && i >= 4 {
+            "voice-two"
+        } else {
+            "voice-one"
+        };
+        let timing = VoiceTiming {
+            stamp: lamp.stamp(at),
+            session_id: session.into(),
+            turn: 1,
+            request: 1,
+            state: if held || cancelled {
+                Voice::Listening
+            } else if i < 10 {
+                Voice::Thinking
+            } else {
+                Voice::Speaking
+            },
+            accepting_input: true,
+            event: if cancelled {
+                VoiceEvent::Cancelled
+            } else {
+                VoiceEvent::State
+            },
+            first_audio_us: None,
+        };
+        lamp.send(
+            at,
+            Input::Progress(VoiceProgress {
+                timing,
+                audio_generation: generation,
+                held,
+            }),
+        );
+        let stamp = lamp.stamp(at);
+        lamp.send(
+            at,
+            Input::Joints {
+                stamp,
+                value: JointState {
+                    name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    position: vec![0.0; 5],
+                    commanded: vec![],
+                    velocity: vec![],
+                    effort: vec![],
+                },
+            },
+        );
+        if (i == 1 && case != "baseline")
+            || (i == 15 && matches!(case, "duplicate" | "hold" | "generation"))
+        {
+            let turn = if case == "wrong" { 2 } else { 1 };
+            let request = ExpressionGestureRequest {
+                stamp: lamp.stamp(at),
+                session_id: "voice-one".into(),
+                expression_session_id: if case == "planner" {
+                    "old"
+                } else {
+                    "expression"
+                }
+                .into(),
+                turn,
+                request: turn,
+                name: ExpressionGesture::Nod,
+                valid_until_us: if case == "expiry" {
+                    300_000
+                } else {
+                    at + ExpressionGestureRequest::MAX_US
+                },
+            };
+            let accepted = lamp.engine.ingest(at, Input::Gesture(request)).is_ok();
+            assert_eq!(
+                accepted,
+                i == 1 && !matches!(case, "wrong" | "planner"),
+                "{case} at {at}"
+            );
+        }
+        if i >= 10 && !cancelled && case != "silent" {
+            let playout = VoicePlayout {
+                stamp: lamp.stamp(at),
+                session_id: session.into(),
+                turn: 1,
+                request: 1,
+                start_us: at,
+                end_us: at + TICK,
+                level: match i {
+                    30 => 0.42,
+                    48 => 0.9,
+                    _ => 0.3,
+                },
+            };
+            lamp.send(
+                at,
+                Input::Sound(VoiceSound {
+                    playout,
+                    audio_generation: generation,
+                }),
+            );
+        }
+        output.push((at, lamp.engine.tick(at)));
+    }
+    output
+}
+
+#[test]
+fn gesture_uses_one_speech_beat_and_shares_the_automatic_cooldown() {
+    let baseline = requested_nod("baseline");
+    assert_eq!(starts(&baseline, "nodding on a stressed word"), 1);
+    for case in ["valid", "duplicate"] {
+        let rows = requested_nod(case);
+        assert!(named(&rows[30].1, "requested nod"));
+        assert_eq!(starts(&rows, "requested nod"), 1);
+        assert_eq!(starts(&rows, "nodding on a stressed word"), 1);
+        assert_ne!(
+            rows[34].1.body.as_ref().unwrap().offsets,
+            baseline[34].1.body.as_ref().unwrap().offsets
+        );
+    }
+}
+
+#[test]
+fn gesture_never_survives_a_fence_or_speaks_for_another_turn() {
+    for case in [
+        "expiry",
+        "wrong",
+        "planner",
+        "cancel",
+        "hold",
+        "generation",
+        "restart",
+        "silent",
+    ] {
+        let rows = requested_nod(case);
+        assert!(starts(&rows, "requested nod") == 0, "{case}");
+        assert!(!named(&rows[30].1, "nodding on a stressed word"), "{case}");
+    }
+}

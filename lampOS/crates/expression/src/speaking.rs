@@ -187,6 +187,7 @@ pub(crate) struct SpeechMotion {
     paused: bool,
     spoke_since: Option<u64>,
     nod: Option<(u64, f64)>,
+    pub(crate) request_until: Option<u64>,
     nods: u64,
     /// A sway out and back: when it began and its size and side, a share
     /// of `sway_yaw`, negative to the other side.
@@ -278,6 +279,7 @@ impl SpeechMotion {
             .map_or(0, |last| now_us.saturating_sub(last))
             .min(200_000);
         self.last_us = Some(now_us);
+        self.request_until.take_if(|until| now_us >= *until);
         if still {
             // Held, concentrating or cut in on: nothing of its speech moves
             // the body, and nothing is owed when it ends.
@@ -346,13 +348,23 @@ impl SpeechMotion {
                 .is_some_and(|since| now_us.saturating_sub(since) >= ONSET_US);
             let gap = rules.nod_gap_us.max(rules.nod_spacing_us());
             let limit = rules.sentence_nods();
-            if stressed
+            // A requested nod can use a rising syllable below the automatic
+            // stress threshold. Both paths share one motion, onset and limits.
+            let requested_beat = self.request_until.is_some()
+                && self.sentence_voiced > 0
+                && level >= speaking_level
+                && level >= self.recent * rules.stress_rise
+                && level > self.sentence_level;
+            if (stressed || requested_beat)
                 && past_onset
                 && (limit == 0 || self.sentence_nods < limit)
                 && self
                     .nod
                     .is_none_or(|(at, _)| now_us.saturating_sub(at) >= gap)
             {
+                if self.request_until.take().is_some() {
+                    names.push("requested nod");
+                }
                 self.nods += 1;
                 self.sentence_nods += 1;
                 self.nod = Some((now_us, 0.7 + 0.3 * fraction(self.nods, 1)));

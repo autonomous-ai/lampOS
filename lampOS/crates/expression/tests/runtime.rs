@@ -1501,3 +1501,48 @@ fn the_liveliness_taken_is_said_and_nothing_with_mood_off() {
     assert_eq!(runtime::liveliness_line(&mut said, None, 200_000_000), None);
     assert!(runtime::liveliness_line(&mut said, Some(0.5), 200_000_001).is_some());
 }
+
+#[test]
+fn gesture_uses_its_own_five_second_lease_and_only_the_voice_event() {
+    use lamp_msgs::ExpressionGestureRequest as G;
+    let mut item = message(
+        G::TOPIC,
+        G::TYPE,
+        serde_json::json!({
+            "stamp":{"clock_id":"test","at_us":1000000,"sequence":1},
+            "session_id":"voice-one","expression_session_id":"expression",
+            "turn":1,"request":1,"name":"nod","valid_until_us":6000000
+        }),
+    );
+    item.header.kind = Kind::Event;
+    assert!(runtime::input_from_message(&item, 4_000_000, 4000, "test", 1).is_err());
+    item.header.source = G::SOURCE.into();
+    assert!(matches!(
+        runtime::input_from_message(&item, 4_000_000, 4000, "test", 1).unwrap(),
+        lamp_expression::Input::Gesture(_)
+    ));
+    assert!(runtime::input_from_message(&item, 6_001_000, 6001, "test", 1).is_err());
+    item.header.kind = Kind::Latest;
+    assert!(runtime::input_from_message(&item, 4_000_000, 4000, "test", 1).is_err());
+}
+
+#[test]
+fn only_enabled_speaking_planners_offer_the_gesture_listener() {
+    use lamp_msgs::ExpressionGestureRequest as G;
+    for (enabled, speaking) in [(true, true), (false, true), (true, false)] {
+        let root = Root::new();
+        let bus = Bus::new(&root.0).unwrap();
+        let mut catalogue = Catalogue::from_json(include_str!("../alive-behaviours.json")).unwrap();
+        if !speaking {
+            catalogue.speaking = None;
+        }
+        let _service = runtime::Service::new(&bus, catalogue, enabled, "test").unwrap();
+        let listeners = bus.subscribers(G::TOPIC).unwrap_or_default();
+        assert_eq!(
+            listeners
+                .iter()
+                .any(|s| s.listening && s.socket.starts_with("expression.")),
+            enabled && speaking
+        );
+    }
+}

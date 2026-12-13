@@ -1,6 +1,7 @@
 //! Bus transport around the injected-clock engine. No hardware is opened.
 use crate::{Catalogue, Engine, Input, Output};
 use lamp_bus::{Bus, Message, Publisher, Subscriber};
+use lamp_msgs::ExpressionGestureRequest as Gesture;
 use lamp_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState,
     Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech,
@@ -22,7 +23,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 16] = [
+pub const INPUTS: [(&str, &str); 17] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (PersonActivity::TOPIC, PersonActivity::TYPE),
@@ -39,6 +40,7 @@ pub const INPUTS: [(&str, &str); 16] = [
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
     (ScheduleDue::TOPIC, ScheduleDue::TYPE),
+    (Gesture::TOPIC, Gesture::TYPE),
 ];
 /// The head's topics (#711), and the voice's mute that says when the head
 /// put it to sleep, read only with `serve --head-touch`.
@@ -267,6 +269,7 @@ pub fn input_from_message(
     }
     let age_ms = now_unix_ms.saturating_sub(message.header.at_unix_ms);
     let limit_ms = match topic {
+        Gesture::TOPIC => Gesture::MAX_US / 1000,
         JointState::TOPIC => 500,
         Faces::TOPIC => 2_000,
         // Said every second and kept three (#711).
@@ -289,6 +292,14 @@ pub fn input_from_message(
         sequence,
     };
     Ok(match topic {
+        Gesture::TOPIC => {
+            if message.header.source != Gesture::SOURCE
+                || message.header.kind != lamp_bus::Kind::Event
+            {
+                return Err(invalid("gesture must be a voice event"));
+            }
+            Input::Gesture(message.parse()?)
+        }
         VoiceTiming::TOPIC => Input::Voice(message.parse()?),
         VoiceProgress::TOPIC => Input::Progress(message.parse()?),
         PersonActivity::TOPIC => Input::Activity(message.parse()?),
@@ -569,6 +580,7 @@ impl Service {
     ) -> io::Result<Self> {
         let resting = catalogue.face_levels.resting;
         let resumable = catalogue.resumable_voice;
+        let gestures = enabled && catalogue.speaking.is_some();
         // Make the root using the bus's directory permissions before locking.
         let state = bus.publisher_declared(
             ExpressionState::TOPIC,
@@ -588,6 +600,7 @@ impl Service {
                 // publications can continue serving legacy consumers without
                 // becoming input refusals here or acquiring mixed authority.
                 .filter(|(topic, _)| match *topic {
+                    Gesture::TOPIC => gestures,
                     VoiceTiming::TOPIC | VoicePlayout::TOPIC => !resumable,
                     VoiceProgress::TOPIC | VoiceSound::TOPIC => resumable,
                     _ => true,
