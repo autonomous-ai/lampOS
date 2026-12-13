@@ -13292,9 +13292,8 @@ async fn spoken(
     // greeting at most ("Hello, ma'am.", "Alam.", [`name_heard_as`]), is the
     // name alone too: answered at once, its reply landed on the question
     // said after it (#9784).
-    let called = called
-        || (shared.name_alone_greeted && greeted_name_alone(&text))
-        || name_heard_as(&text);
+    let called =
+        called || (shared.name_alone_greeted && greeted_name_alone(&text)) || name_heard_as(&text);
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
     let name_waits = shared.name_carries
         && (name_of.is_none() || name_again)
