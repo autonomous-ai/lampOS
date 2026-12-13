@@ -27,12 +27,12 @@ function difference(rows, other) {
   };
 }
 
-export function compare(paired, before, after) {
+export function compare(paired, before, after, subset = false) {
   assert(
     paired.phase === 'paired' &&
       paired.rows.length > 0 &&
       paired.rows.length <= 200 &&
-      paired.rows.length % 20 === 0,
+      (subset || paired.rows.length % 20 === 0),
   );
   const a = paired.rows.filter((r) => r.assigned === 'autonomous');
   const c = paired.rows.filter((r) => r.assigned === 'claude');

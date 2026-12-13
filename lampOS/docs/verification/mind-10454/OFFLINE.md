@@ -47,3 +47,30 @@ elapsed time at append and may extend past the next request. Sort by entry
 time. A call count indicates a tool round. The number of declared tools alone
 does not. The adapter status, selection and reason never substitute for a
 voice journal marker.
+
+### Post-run task exclusions under #10454 c7672363929
+
+The advance release applies to verified 8–10 at the first pair. Keep the
+reviewed checkpoint pin. For both arms' credited, takeover, reason, no
+timed answer and unresolved counts, run this separate command privately.
+
+```sh
+node split.mjs PAIRED_INPUT REPORT_JSON [ADMISSIONS_JSON]
+```
+
+Use the corresponding report.json for an even number of complete blocks.
+The optional final input is a private JSON object with vid from child.json,
+complete (boolean) and rows. Project every input_admitted in that invocation
+to turn, at_us and origin or admission_basis only. Set complete true only
+for verified continuous phase coverage. Never supply raw trace lines.
+The turn ledger identifies schedule_reminder and offline_ring as tasks.
+Missing origins with no positive task basis stay unknown. Without the
+projection, every task flag is unknown and only the inclusive result is usable.
+
+The reader converts monotonic admissions to lamp wall time with the
+voice/turn header offset range and millisecond rounding. It uses the
+same target start to clip end plus 25 seconds as report.mjs, capped at the
+next target and block end. The task flag is null on uncertain boundaries,
+missing coverage and skipped targets. The comparison drops both sides
+of any pair with a task or unknown on either side. Keep marks local and
+post aggregates only. This command never changes the gate or credit.
