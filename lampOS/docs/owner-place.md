@@ -2,8 +2,7 @@
 
 **What exists and what we take.** Before this, "find a coffee place near
 me" made the lamp ask where "near you" was, and it kept no place said
-earlier. A lamp had only its unit's static `LAMP_PLACE` ("Hanoi, Vietnam"),
-told beside every request, or the city its time zone names. We take the
+earlier. A lamp had only the city its time zone names. We take the
 app's settings path as the names and the zone already use it (`lamp-cloud`
 to root's helper `lamp-setup change`, `cloud.md` and `setup.md`, "Changed
 after setup"), the person's own folder (`/etc/lampOS/person/`) and the
@@ -108,12 +107,10 @@ On the second route (`LAMP_VOICE_ROUTE=second`), with the switch on:
   every text from the app, is told nothing of it. The file is read again
   for each such line, so a set or a clear holds from the next question.
   With none kept, nothing is told and the model asks where, as before.
-- **The lamp's place:** while one is kept, the unit's `LAMP_PLACE` is not
-  told beside every request, so the model is never given two places, and
-  the weather's function called with no place answers for the kept place's
-  rounded position, by its name (never looked up by name). A clear puts
-  `LAMP_PLACE` and the zone's city back. The time's "Here in …" stays the
-  unit's. In its place beside the time the model is told
+- **The lamp's place.** With a saved place, the weather function uses its
+  rounded position when asked without a place. Clearing it restores the
+  time zone's city. The time's "Here in …" always uses the zone. While
+  a place is saved the model is told
   `local_time::place_told_owner_kept`: that where they are is told beside a
   request that needs it, to ask which area they mean only when not sure it
   heard a place, and to say where it looked when nobody named it. So it is

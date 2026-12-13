@@ -3594,7 +3594,6 @@ fn second_route_worker_environment(
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
-        crate::local_time::PLACE_ENVIRONMENT,
         crate::second_provider::net::weather::ENVIRONMENT,
         // The weather's second lookup of a name that won't open (#7593).
         crate::second_provider::net::DOH_ENVIRONMENT,
@@ -5664,8 +5663,6 @@ mod tests {
                     "eleven_flash_v2_5"
                 } else if name == crate::second_config::KEY_TERMS_ENV {
                     "Hanoi"
-                } else if name == crate::local_time::PLACE_ENVIRONMENT {
-                    "Hanoi, Vietnam"
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
@@ -6126,7 +6123,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_BY_DEFAULT=on",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_PLACE=Hanoi, Vietnam",
                     "LAMP_QUIET_GOING_ON_SAME_ONE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
