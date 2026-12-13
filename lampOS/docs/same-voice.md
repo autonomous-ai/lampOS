@@ -747,8 +747,7 @@ prints for the services alone:
   room the join's own prints reach neither, #8003), the
   same speaker's carry and its held colleagues
   (`LAMP_SAME_SPEAKER_CARRIES`), a line kept unjudged, the turned face's
-  sign (`LAMP_TURNED_FACE_SPEAKS`), the asked person's answer
-  (`LAMP_ANSWER_ASK_AGAIN`), the Policy's `like_asker` (`addressed.rs`),
+  sign (`LAMP_TURNED_FACE_SPEAKS`), the Policy's `like_asker` (`addressed.rs`),
   the memory that follows a face (`LAMP_MEMORY_FOLLOWS_FACE`), and
   `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
   `LAMP_SAME_VOICE_CALLER_ONLY` shapes only which prints are the

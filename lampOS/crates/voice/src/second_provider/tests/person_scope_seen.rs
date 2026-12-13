@@ -110,12 +110,6 @@ thread_local! {
     /// `LAMP_CONVERSATION_CARRIED_MEMORY` ([`Engine::reading_carried`]) for
     /// the next [`lines_known`] on this thread, once.
     static CARRIED_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_CONVERSATION_CARRIES_OWN_TRACK` ([`Engine::carrying_own_track`])
-    /// for the next [`lines_known`] on this thread, once.
-    static OWN_TRACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_FACE_STICKY` ([`Engine::holding_sticky`]) for the next
-    /// [`lines_known`] on this thread, once.
-    static STICKY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same-voice check not running for the route
     /// ([`Engine::reading_carried_where_heard`]) for the next
     /// [`lines_known`] on this thread, once.
@@ -832,8 +826,6 @@ async fn lines_known(
     let mut engine = engine
         .saving_carried(saves)
         .reading_carried(CARRIED_MEMORY.with(|on| on.replace(false)))
-        .carrying_own_track(OWN_TRACK.with(|on| on.replace(false)))
-        .holding_sticky(STICKY.with(|on| on.replace(false)))
         .keeping_session_person(session_on)
         .reading_carried_where_heard(!CARRIED_UNHEARD.with(|unheard| unheard.replace(false)));
     if let Some(found) = DONT_KNOW_FOUND.with(|found| found.borrow_mut().take()) {
@@ -4188,7 +4180,6 @@ async fn held_umbrella_then_held_name_yes(
     after: &[&str],
     told_thread: bool,
 ) -> Outcome {
-    STICKY.with(|sticky| sticky.set(true));
     NAMED_LINES.with(|lines| lines.set(Some(held_after_line_one)));
     TOLD_THREAD.with(|told| told.set(told_thread));
     let mut chats = forget_umbrella_then(&[]);
@@ -7001,12 +6992,10 @@ fn a_one_face_forget_not_asked_says_why_in_the_journal() {
     );
 }
 
-/// #9112 supersedes C63(b)'s covered-face carry: after the eyes remove A's
-/// name, f1 may be the next sitter even without a detector gap. An own-track
-/// switch cannot restore A's conversation, with sticky off or on, or from
-/// either a still-cached A admission or a refreshed room admission.
+/// #9112: after the eyes remove A's name, the same detector id cannot
+/// restore A's conversation, even with a cached admission.
 #[tokio::test]
-async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
+async fn a_removed_name_never_carries() {
     let a = crate::remember::person_id("A");
     fn let_go(request: u64, known: &std::path::Path) {
         if request == 2 {
@@ -7014,45 +7003,17 @@ async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
             let _ = std::fs::remove_file(known_face_of(known));
         }
     }
-    for (what, on, covered, carried, named) in [
-        ("own-track-on", true, vec![("f1", false)], false, true),
-        // With `LAMP_FACE_STICKY` too, the eyes' let-go on her box is
-        // someone else's: never carried as hers (Friday's P2 on #7933).
-        ("own-track-sticky", true, vec![("f1", false)], false, true),
+    for (what, covered, named) in [
+        ("removed-name", vec![("f1", false)], true),
+        ("removed-name-other", vec![("f2", false)], true),
+        ("removed-name-two", vec![("f1", false), ("f2", false)], true),
+        ("removed-name-room", vec![("f1", false)], false),
         (
-            "own-track-sticky-room",
-            true,
-            vec![("f1", false)],
-            false,
-            false,
-        ),
-        ("own-track-other", true, vec![("f2", false)], false, true),
-        (
-            "own-track-two",
-            true,
+            "removed-name-room-two",
             vec![("f1", false), ("f2", false)],
-            false,
-            true,
-        ),
-        ("own-track-off", false, vec![("f1", false)], false, true),
-        ("own-track-room", true, vec![("f1", false)], false, false),
-        (
-            "own-track-room-off",
-            false,
-            vec![("f1", false)],
-            false,
-            false,
-        ),
-        (
-            "own-track-room-two",
-            true,
-            vec![("f1", false), ("f2", false)],
-            false,
             false,
         ),
     ] {
-        OWN_TRACK.with(|own| own.set(on));
-        STICKY.with(|sticky| sticky.set(what.starts_with("own-track-sticky")));
         let chats = vec![
             vec![text("Lunch, then."), Ok(ChatEvent::Done)],
             vec![text("Okay."), Ok(ChatEvent::Done)],
@@ -7087,11 +7048,7 @@ async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
                 "{what}: her opening line, seen said, hers"
             );
         }
-        let told = if carried {
-            Message::system(format!("for {:?}", Some(a.as_str())))
-        } else {
-            Message::system("for None")
-        };
+        let told = Message::system("for None");
         assert_eq!(got.asked[1], told, "{what}: the covered line");
     }
 }
@@ -7109,10 +7066,8 @@ fn identity_removed_after_first(line: u64, known: &std::path::Path) {
 const IDENTITY_MEMORY_LINE: &str = "What did I say about my doctor? We booked the Pine Hill Hotel.";
 
 fn identity_switches(switches: u8) {
-    OWN_TRACK.with(|on| on.set(switches & 1 == 0));
-    STICKY.with(|on| on.set(switches & 2 != 0));
-    SESSION.with(|on| on.set(switches & 4 == 0));
-    CARRIED_MEMORY.with(|on| on.set(switches & 8 == 0));
+    SESSION.with(|on| on.set(switches & 1 == 0));
+    CARRIED_MEMORY.with(|on| on.set(switches & 2 == 0));
 }
 
 /// A's seen opening starts a real test-local conversation. The next line
@@ -7163,11 +7118,11 @@ async fn identity_memory_lines(
 }
 
 /// An unchanged detector id cannot restore an identity the eyes revoked,
-/// including through SESSION or the carried-memory upgrade, with sticky
-/// off as well as on and before as well as after the next cache refresh.
+/// including through SESSION or the carried-memory upgrade, before
+/// as well as after the next cache refresh.
 #[tokio::test]
 async fn a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory() {
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             identity_switches(switches);
             let what = format!("removed-same-track-{switches}-{refresh}");
@@ -7217,7 +7172,7 @@ async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() 
             std::fs::write(known_face_of(known), "f1\n").unwrap();
         }
     }
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             for b in [false, true] {
                 identity_switches(switches);
@@ -7254,7 +7209,7 @@ async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() 
 #[tokio::test]
 async fn a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory() {
     let a = crate::remember::person_id("A");
-    for switches in 0..16 {
+    for switches in 0..4 {
         for refresh in [false, true] {
             for (state, next_view) in [
                 ("absent", vec![]),
@@ -7426,7 +7381,6 @@ async fn a_misread_on_the_session_persons_followed_face_stays_theirs_only_with_t
         Some(line > 1)
     }
     for (on, want) in [(true, Some(a.clone())), (false, None)] {
-        STICKY.with(|sticky| sticky.set(true));
         let got = session_lines(
             &format!("session-misread-{on}"),
             on,
@@ -9485,7 +9439,6 @@ async fn a_sticky_keep_sets_no_own_mark() {
     fn sticky_first(line: u64) -> Option<bool> {
         Some(line == 1)
     }
-    STICKY.with(|sticky| sticky.set(true));
     NAMED_LINES.with(|lines| lines.set(Some(sticky_first)));
     let mut chats = one_call(
         crate::remember::REMEMBER,
@@ -10914,7 +10867,6 @@ async fn a_name_held_sticky_beside_a_speaking_face_marks_no_guest() {
     fn held_after_the_first(line: u64) -> Option<bool> {
         Some(line > 1)
     }
-    STICKY.with(|sticky| sticky.set(true));
     assert!(
         !guest_line_marked(
             "guest-sticky",

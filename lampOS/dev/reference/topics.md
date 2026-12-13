@@ -3769,7 +3769,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/InstalledApps` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** not seen on the lamp read
 
-Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_installed::summary_of`: the help tidied, its first sentence, at most 120 characters cut at a word); at most 32 apps; written by lamp-control every 5 s, read by the voice only with `LAMP_APP_KNOWN=on` (the titles join speech to text's key terms, a running app's summary is told beside its title in the app tools' section); a topic of its own, so neither side one build apart changes; local, no audio (the owner's ask of 30 Nov, app-tools.md)
+Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_installed::summary_of`: the help tidied, its first sentence, at most 120 characters cut at a word); at most 32 apps; written by lamp-control every 5 s, local, no audio
 
 Fields of `InstalledApps` (`crates/msgs/src/app_installed.rs`):
 
@@ -5019,7 +5019,7 @@ Example values (made up from the type, not from a lamp):
 
 Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. It is for the lamp's own parts.
 
-One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, kept in memory for an hour (200 at most) by the voice, nothing else reads it (#7757)
+One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, no action history kept by the voice (#7757)
 
 Fields of `LampDid` (`crates/msgs/src/lamp_did.rs`):
 

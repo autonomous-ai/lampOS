@@ -2189,8 +2189,6 @@ pub struct Attention {
     /// "The lamp" said in passing is no call ([`called_by_name`],
     /// `LAMP_NAME_IN_PASSING=ignored`).
     name_in_passing_ignored: bool,
-    /// The text's call narrowed ([`Self::narrow_the_call`]).
-    call_narrowed: bool,
     /// A remark to the room is not a reply to the lamp in a busy room
     /// (`LAMP_REMARKS=on`, [`crate::remarks`], #829).
     remarks: bool,
@@ -4269,7 +4267,7 @@ impl Attention {
 
     /// Whether the text shows the lamp was called, as the rule reads it
     /// ([`called_by_name_on`] with `LAMP_NAME_IN_PASSING=ignored`, else
-    /// [`called`]), narrowed when [`Self::narrow_the_call`] said so.
+    /// [`called`]).
     /// With [`Self::not_calling_on_a_repeat`], the words read are
     /// [`Self::heard_as_a_call`]'s.
     fn called_in_text(&self) -> bool {
@@ -4283,18 +4281,10 @@ impl Attention {
         } else {
             called_with(heard, self.mom_out)
         };
-        read && !(self.call_narrowed && !self.named && !begins_with_the_name(heard))
-            // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
-            && (!self.hey_only || opens_with_hey(heard))
+        // `LAMP_NAME_HEY_ONLY`: words call the lamp only as "Hey Lamp".
+        read && (!self.hey_only || opens_with_hey(heard))
     }
 
-    /// With `LAMP_BUSY_CALLED_STRICT=on`, in a busy room with nobody turned
-    /// to the lamp (the second route says so before each line): the text
-    /// shows a call only as "Lamp" or "Lamb" set off as one
-    /// ([`begins_with_the_name`]), or with the name heard in the sound. A
-    /// stand-in ("Man, that meeting ran long.", "Mom, can you pick me up?")
-    /// or "Lamp is broken, …" alone is office talk (#1712, the first
-    /// builder on #1722 at 16:11).
     /// The request in hand was carried as the same speaker's conversation
     /// (`LAMP_SAME_SPEAKER_CARRIES`): a colleague's question held just
     /// before it was no question to them (the reviewer-lead on #3331).
@@ -4307,10 +4297,6 @@ impl Attention {
     /// unanswered ([`AFTER_QUESTION`]), however the room is.
     pub fn after_a_question(&self) -> bool {
         self.after_question
-    }
-
-    pub fn narrow_the_call(&mut self, narrowed: bool) {
-        self.call_narrowed = narrowed;
     }
 
     /// Whether the request in hand is someone else's, and why: with the

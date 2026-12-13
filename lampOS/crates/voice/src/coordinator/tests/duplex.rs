@@ -3693,11 +3693,8 @@ const BLOCKS_A_SECOND: usize = 500;
 /// A long story with two asides over it early on, each a yield the lamp
 /// went on after ("What was that?"), as on lamp-4ace on 20 October; then
 /// the story plays on to `gap_s` after the second aside began.
-fn story_after_two_asides(keeps_listening: bool, gap_s: usize) -> Harness {
+fn story_after_two_asides(gap_s: usize) -> Harness {
     let mut h = Harness::new(TurnTaking::Duplex, 40_000);
-    if keeps_listening {
-        h.mask.keep_listening();
-    }
     yields_over_a_story(&mut h, 2, &[(ONSET + 2, OVER)], (0, 0.0, None), gap_s);
     let (counts, fallen_back) = h.mask.duplex_summary().unwrap();
     assert_eq!(counts, (2, 0, 2));
@@ -3767,30 +3764,13 @@ fn a_line_over_the_story(h: &mut Harness, blocks: usize) -> bool {
     false
 }
 
-/// #2602, "Cutting in" (the first builder at 04:13, 22 Oct): with
-/// `LAMP_CUT_IN_KEEPS_LISTENING=on` a person who tries a third time, soon
-/// after two asides the lamp went on after, still stops the story, as a
-/// person stops for someone who keeps trying; and from 20 s on as before.
-#[test]
-fn with_keeps_listening_a_third_line_soon_after_two_asides_stops_the_story() {
-    for gap_s in [5, 10, 30] {
-        let mut h = story_after_two_asides(true, gap_s);
-        let old = h.old();
-        assert!(a_line_over_the_story(&mut h, 200), "{gap_s} s after");
-        assert_eq!(h.events("duplex_yield").len(), 3, "{gap_s} s after");
-        assert_eq!(h.events("duplex_commit").len(), 1, "{gap_s} s after");
-        assert_ne!(h.old(), old, "{gap_s} s after: the story went on");
-        assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
-    }
-}
-
-/// The switch off: the old rule. Within 20 s of the second aside the third
+/// Within 20 s of the second aside the third
 /// line makes no yield and no candidate, and the story plays on to the end
 /// of it; 21 s on, the forgiven yield lets it in.
 #[test]
-fn without_keeps_listening_a_third_line_within_twenty_seconds_is_not_heard() {
+fn a_third_line_within_twenty_seconds_is_not_heard() {
     for (gap_s, heard) in [(5, false), (19, false), (21, true)] {
-        let mut h = story_after_two_asides(false, gap_s);
+        let mut h = story_after_two_asides(gap_s);
         let old = h.old();
         let candidates = h.events("input_candidate").len();
         assert_eq!(a_line_over_the_story(&mut h, 200), heard, "{gap_s} s after");
@@ -3800,56 +3780,6 @@ fn without_keeps_listening_a_third_line_within_twenty_seconds_is_not_heard() {
             assert_eq!(h.events("input_candidate").len(), candidates);
         }
     }
-}
-
-/// With the switch, the lamp's own sound is never a cut-in: its voice the
-/// render explains, and a voice it can't explain yet because the lamp's
-/// sound has not been found again since it went on, however long either
-/// lasts. A word or a cough over the story is not one either.
-#[test]
-fn with_keeps_listening_the_lamps_own_voice_is_never_a_cut_in() {
-    let mut h = story_after_two_asides(true, 5);
-    let old = h.old();
-    let candidates = h.events("input_candidate").len();
-    let ticks = h.blocks(3_000, 0.99, Some(evidence(0, OWN)));
-    assert_eq!(dispatched(&ticks), 3_000);
-    // A word over the story, 250 ms: shorter than one who keeps going.
-    let mut ticks = h.blocks(25, 0.9, Some(evidence(0, OVER)));
-    ticks.extend(h.blocks(500, 0.99, Some(evidence(0, OWN))));
-    assert_eq!(dispatched(&ticks), 525);
-    assert_eq!(h.events("duplex_yield").len(), 2);
-    assert!(ticks.iter().all(|tick| tick.accepted.is_none()));
-    assert_eq!(h.old(), old);
-    // A third aside the lamp goes on after: its own sound starts unmatched.
-    // One harness at a time: each holds the scenario clock.
-    drop(h);
-    let mut h = story_after_two_asides(true, 5);
-    let old = h.old();
-    assert!(!a_line_over_the_story(&mut h, 60));
-    assert_eq!(h.events("duplex_resume").len(), 3);
-    let ticks = h.blocks(1_000, 0.95, Some(evidence(0, Some((0, 0)))));
-    assert_eq!(dispatched(&ticks), 1_000, "the lamp yielded to itself");
-    assert_eq!(h.events("duplex_yield").len(), 3);
-    assert!(ticks.iter().all(|tick| tick.accepted.is_none()));
-    assert_eq!(h.events("input_candidate").len(), candidates + 1);
-    assert_eq!(h.old(), old);
-}
-
-/// With the switch, a voice over the story that keeps going and is never
-/// a line (a television) pauses it at most twice more before 20 s forgives
-/// one: after that the story falls back as it did without the switch.
-#[test]
-fn with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more() {
-    let mut h = story_after_two_asides(true, 3);
-    let old = h.old();
-    for _ in 0..4 {
-        assert!(!a_line_over_the_story(&mut h, 60));
-        h.blocks(BLOCKS_A_SECOND, 0.99, Some(evidence(0, OWN)));
-    }
-    assert_eq!(h.events("duplex_yield").len(), 2 + 2);
-    assert_eq!(h.events("duplex_resume").len(), 2 + 2);
-    assert_eq!(h.old(), old);
-    assert!(h.events("turn_finished").is_empty());
 }
 
 /// A person's short aside, heard mostly plainly: eight blocks the render

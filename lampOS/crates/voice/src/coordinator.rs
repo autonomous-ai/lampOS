@@ -7743,9 +7743,6 @@ fn conversation_with_gate_inner(
     } else {
         None
     };
-    // Task news worded by the lamp's agent (`LAMP_CORE_VIA_AGENT`'s `news`):
-    // nothing is asked of it with the switch off.
-    let mut news_wordings = crate::news_agent::Wordings::from_environment();
     // A skill run's held write, read back for a spoken yes (#6432,
     // `LAMP_SKILL_TASKS=on`): none with the switch off.
     let mut run_writes = if lifetime.continuous() {
@@ -8269,9 +8266,6 @@ fn conversation_with_gate_inner(
     // sentence ends held quiet, and a person heard in the lamp's own
     // silence. Off unless set; only with ears.
     let listen_gaps = duplex && crate::listen_gaps::on_from_environment();
-    // A person who tries again over a reply fallen back is still heard
-    // (#2602, `LAMP_CUT_IN_KEEPS_LISTENING=on`). Off unless set.
-    let keeps_listening = duplex && crate::turn_taking::cut_in_keeps_listening();
     // The reply lowered from the first block heard over it until the yield
     // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
     let onset_fade = duplex && crate::turn_taking::onset_fade();
@@ -8544,7 +8538,7 @@ fn conversation_with_gate_inner(
             "fruitless_yields_before_fallback":FRUITLESS_YIELDS,
             "fruitless_yield_forgiven_after_ms":crate::turn_taking::FORGIVE_FRUITLESS_US / 1_000,
             "onset_fade":onset_fade.then_some(json!({"floor_db":-12,"rise_ms":u64::from(crate::turn_taking::ONSET_FADE_RISE_CHUNKS) * 10})),
-            "keeps_listening":keeps_listening.then_some(json!({"over_blocks":crate::turn_taking::KEEPS_TRYING_BLOCKS,"more_fruitless_yields":crate::turn_taking::KEEPS_TRYING_YIELDS})),
+            "keeps_listening":null,
             "fruitless_counts_own_voice_only":counts_real.then_some(json!({"window":"onset run through the settling block","own":"own, or over not plain","person":"plain over, or clear"})),
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -8566,9 +8560,6 @@ fn conversation_with_gate_inner(
         }
         if listen_gaps {
             mask.listen_in_gaps();
-        }
-        if keeps_listening {
-            mask.keep_listening();
         }
         if onset_fade {
             mask.fade_at_onset();
@@ -16547,24 +16538,6 @@ fn conversation_with_gate_inner(
                 news.begun(request, vec![key]);
             }
         }
-        // With `LAMP_CORE_VIA_AGENT`'s `news` (the first builder's 09:26):
-        // the news first in line is handed to the lamp's agent to word as
-        // soon as it is, and held at most 10 s for its line
-        // (`news_agent::Wordings::step`). Never begun mid-conversation (a
-        // turn open, or one in the last 15 s; the first builder's 09:57), and
-        // a person's ask that comes while it runs cancels it in lamp-tasks
-        // (`lamp_tasks::voice_ask`). Off, nothing is asked here.
-        let news_step = match task_news.as_mut() {
-            Some(news) if crate::news_agent::on() => {
-                let talking = crate::news_agent::in_conversation(
-                    reply.is_some() || admission.owns_stream(),
-                    clock,
-                    last_turn_us,
-                );
-                news_wordings.step(news.waiting(), Instant::now(), !talking)
-            }
-            _ => crate::news_agent::Step::Tell,
-        };
         // News of a settled agent that has waited
         // `task_news::WAITS_AT_MOST` (#8240, ten minutes since #8783): its
         // one short line only, at the first pause of
@@ -16667,7 +16640,6 @@ fn conversation_with_gate_inner(
                     let past = whole || short.is_some();
                     news.held(crate::task_news::Gates {
                         reminder: reminder_waiting,
-                        wording: !past && news_step == crate::news_agent::Step::Wait,
                         not_quiet: !pause || (!past && !quiet),
                         nobody: !there,
                         room_busy: !past && room_busy,
@@ -16724,7 +16696,6 @@ fn conversation_with_gate_inner(
             && overdue_short.is_none()
             && !reminder_waiting
             && news.waiting().is_some()
-            && (overdue_whole || news_step != crate::news_agent::Step::Wait)
             && overdue_pause
             && {
                 // The sign-in's news put first before anything is asked of
@@ -16800,17 +16771,11 @@ fn conversation_with_gate_inner(
                     "retold":news.retold(&told.key),
                     "at_pause":news_at_pause || crate::sign_in::is_news(&told.key),"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
             )?;
-            // The agent's line, only for the very news and note it worded;
-            // otherwise the note, as before.
-            let agent_turn = news_wordings.take_line(&told);
-            if let Some(journal) = crate::news_agent::journal(&news_step, agent_turn.is_some()) {
-                eprintln!("lamp-voice: {journal}");
-            }
             snapshot = commit_written_turn(
                 owner,
                 reply,
                 &mut provider_queue,
-                agent_turn.as_deref().unwrap_or(&told.note),
+                &told.note,
                 false,
                 "lamp_tells_news",
                 provider_session,

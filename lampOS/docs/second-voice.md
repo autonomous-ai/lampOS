@@ -242,7 +242,6 @@ each line plays exactly as before.
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
 | The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing, failed before any words, or had not begun within `LOOK_BEGIN_WITHIN` (5 s); after `live_fact::BRIDGE` when a piece said before the hold dangles (`LAMP_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
-| The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`LAMP_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
 | The second route's opening for a round 1 that is only a `make_skill` call for a new skill, with nothing said yet (#7554) | `make_skill_agent::MAKE_OPENING` ("I'll make it now.") | said as the turn's piece as the call's first argument is named its `request` (`ChatEvent::Argued`), or from its whole calls with no stream event; before the make answers and round 2 (skills.md) | rendered ahead by this route's voice in every language, English too, with `LAMP_MAKE_SKILL=on` (`FixedClips`), and played from that clip; not rendered yet, said by the voice as the turn's piece; never kept in the thread (`make_skill_agent::is_opening`) |
 | The first stand's touch-only ask and its beat before moving | `first_stand::ASK_TOUCH_ONLY` ("I'd like to stretch for the first time. Rest your hand on my head when you're ready."), `GOING` ("Okay, here I go.") | asked of the say service as `text`, the model told to say the words | the model told the owner's words (the say service swaps a `text` that is a fixed line, `language::at_start`); in another language the first stand asks only this one, never the spoken yes (body.md, Fourth's finding on #4710) |
@@ -361,15 +360,8 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   The lamp's zone is not one of them: `Asia/Ho_Chi_Minh` is Hanoi's too,
   so a place goes in `LAMP_SECOND_KEY_TERMS`.
 
-  **With `LAMP_APP_KNOWN=on`** (the owner's ask of 30 Nov), the installed
-  apps' titles, started or not, come last, as lamp-control tells them on
-  `apps/installed` (read every 5 s on a thread of the worker's own,
-  `app_known`): a "(beta)"-style suffix in brackets cut, Latin script
-  only, each a plain term once, within the same 49
-  (`key_terms::app_terms`). On lamp-9adf on 30 Nov "let's do squats with
-  Gym Coach" came back "Let's do plus with 10 codes.". The journal says
-  how many apps are known when the count changes, never a title. A keep-alive
-  every 5 s. Only final segments are kept. At the end of the line, when
+  The stream sends a keep-alive every 5 s. Only final segments are kept.
+  At the end of the line, when
   the words are already settled (final segments cover all the audio sent,
   and no interim words or `SpeechStarted` came after them), they are the
   transcript at once (`Transcript::settled`). An earlier `speech_final`
@@ -1438,52 +1430,6 @@ order is kept. A written turn is the same from the chat on.
   then, if needed, `no words again …; said "Sorry, …"`, so the played
   tests can count empty answers. Test:
   `an_empty_answer_to_a_line_said_by_name_is_asked_again_never_silence`.
-- **With `LAMP_ANSWER_ASK_AGAIN=on` an answer to the lamp's own question
-  never ends in silence from an empty reply** (off unless set; Queue #4710,
-  item 3). On lamp-29e7 on 30 Oct at 18:34 "Thin Place." after the lamp
-  asked a colour got an answer with no words, and the lamp said nothing for
-  150 s. With the switch, a spoken line heard right after the lamp's own
-  question in a conversation going on (`worker::lamp_just_asked`, the hook
-  a checked sound reads, `Engine::answering_the_lamp`; the worker installs
-  it when either switch is on), that is not a stop or "never mind" and
-  names no one else (`LAMP_TASKS_NAMED_ASK`), whose round gives no words
-  and calls nothing, with nothing said or called earlier in the turn (a
-  held forget's yes counts as a call), is answered "Sorry, could you say
-  that again?" (`second_provider::ANSWER_AGAIN_LINE`; in the owner's
-  language when one is chosen, "The fixed lines"). No second chat round is
-  asked, so it costs nothing on a turn that would otherwise be silent.
-  Never twice in a row: when the lamp's latest answer sent to the voice was
-  that line already, a second empty answer stays silent. A line by name
-  that `LAMP_NO_WORDS_AGAIN` answers stays its (asked once more, then its
-  sorry); a reminder, a written line and any other call end as before.
-  A `not_for_me` the model gives such an answer, as a call alone or as
-  words ("not for me", `LAMP_NOT_FOR_ME_WORDS` and `LAMP_DECLINE_SILENT`),
-  is said the same line in place of the decline when the person the lamp
-  asked said it (the first builder on Queue #4710):
-  `worker::asked_person_said`, the rule's reading as it judges the line
-  (`Engine::answering_the_asked_person`, installed with `--attention`):
-  the conversation's voice (`same_voice::SAME_FROM` or more against it,
-  read without using up the line's one judgement) or a face turned to the
-  lamp over it, and never a voice printed as another's
-  (`same_voice::DIFFERENT_BELOW`). Another person's line, one with neither
-  sign, or one after a stop stays declined, as does a decline after the
-  lamp's last words were that line already, or once some of the answer
-  was said. The worker says at start `a line answering the
-  lamp's own question, answered with no words and no call, is said a short
-  ask to hear it again, never twice in a row (LAMP_ANSWER_ASK_AGAIN)`; each
-  such turn's journal says `no words and no call for an answer to the
-  lamp's question; said "Sorry, could you say that again?"`, or `its last
-  words already asked again, so nothing is said`; a decline asked again
-  says `not_for_me on an answer to the lamp's question from the person it
-  asked; not taken, said "…"`. Tests:
-  `an_empty_answer_to_the_lamps_question_is_asked_again`,
-  `an_answer_outside_the_lamps_window_stays_silent`,
-  `a_stop_after_the_lamps_question_stays_silent`,
-  `a_not_for_me_to_the_lamps_question_from_the_asked_person_is_asked_again`,
-  `another_persons_not_for_me_stays_declined`,
-  `the_asked_person_is_the_same_voice_or_a_face_turned_to_the_lamp`,
-  `the_ask_again_is_never_said_twice_in_a_row`,
-  `the_ask_again_line_is_said_in_the_owners_language`.
 - **With `LAMP_SHORT_DONE=on` a light or volume ask that worked is
   answered with the call's own short line** (off unless set; #2877). On
   lamp-52e6 (Fifth's row 24, 22 Oct) the model still spoke about ten words
@@ -2197,9 +2143,9 @@ order is kept. A written turn is the same from the chat on.
     the name already (the kept sound put the name's words first, within
     `CARRY_AFTER_END`), and its window from the name's first sound,
     so the name heard there counts for it and earns the name note
-    (`LAMP_NAME_NOTE`), as a heard name does: that window, the name's
-    words and `LAMP_BUSY_CALLED_STRICT`'s evidence go to no line that
-    didn't show one speaker. It is asked with those words. A line said by
+    (`LAMP_NAME_NOTE`), as a heard name does. The window and the name's
+    words carry over only if the line showed one speaker. The lamp uses
+    those words for the request. A line said by
     the name with no words of its own is the name's line. The kept sound
     (`KeptSound`) never carries a waiting name's piece: it asks nothing
     of who spoke.
@@ -7016,8 +6962,7 @@ after a take-over, but now for every turn:
   `not_for_me{}` written as words still ends such a turn, the Live route is
   unchanged, and the speaking face (`LAMP_SECOND_SPEAKING_FACE`) is not
   read here. The rule's own text call (`attention::called`) still lets out
-  a line opening with a stand-in, with or without the switch; for that,
-  `LAMP_BUSY_CALLED_STRICT`, next.
+  a line opening with a stand-in, with or without the switch.
 - **A busy room ends a minute after its talk** when only talk counts
   (`--spoken-to`) and the lamp has not answered since. The first answer
   after the last talk starts a minute of its own, capped at three minutes
@@ -7237,29 +7182,6 @@ after a take-over, but now for every turn:
   is closed (`RoomTold::held`, the latest eight), not only the last: two
   held lines judged before either closes are both no talk
   (`two_held_lines_closed_after_both_verdicts_are_no_talk_past_the_lamp`).
-- **A busy room's call by the text, narrowed** (`LAMP_BUSY_CALLED_STRICT=on`;
-  with `--attention`). On #1712's branch the busy room let out "Man, that
-  meeting ran long.", "Plan the sprint for tomorrow.", "Mom, can you pick me
-  up?", "Lamp is broken, can you fix it?" and "Lamb for dinner tonight?" as
-  `CALLED_IN_TEXT` (the first builder on #1722, 16:11). With the switch,
-  `Heeding::judge` tells the rule, before each line, whether the room is busy
-  with nobody turned to the lamp (`Attention::narrow_the_call`); then the
-  text's call (`Attention::called_in_text`, read for the verdict, the
-  journal's sign and `called_for_itself`) counts only as "Lamp" or "Lamb"
-  set off as a call (`attention::begins_with_the_name`) or with the name
-  heard by `lamp-name` for the line (`Attention`'s `named`). Otherwise the
-  line is judged as one with no call: in the strict busy rule,
-  `BUSY_UNCALLED`. With a face turned to the lamp, in a quiet room, or
-  without the switch, nothing changes. A call set off later in the line
-  ("…, Lamp?") is narrowed too: it counts only with the name heard or a
-  face. Not narrowed: a bare call's own text (`Attention::call_shown`, for
-  the line after it) is read as before. The Live route is unchanged.
-  Two limits (#2257's review): "set off" leans on the text's comma, and
-  speech to text doesn't always write the pause, so "Lamp what time is it"
-  counts only with the name heard; and the name heard is the low bar
-  (`called::LEAST_SCORE`, 0.9), which the office's false hearings reach
-  (0.93 to 0.997, #829), so a stand-in with a false hearing still counts.
-  Narrower than without the switch, not closed.
 - **A repeat of the line before's end is no call by the text**
   (`LAMP_NAME_REPEAT_NOT_A_CALL=on`; with `--attention`; off in both
   units). On lamp-4ace on 30 Oct (build 8999, the product unit, a busy
@@ -7270,9 +7192,8 @@ after a take-over, but now for every turn:
   back again, and its "Lamp", opening a sentence, is a call by the name
   in passing's reading (`attention::called_by_name_on`), so it was let out
   as `CALLED_IN_TEXT`, and the conversation it opened answered the next two
-  desk lines. `LAMP_BUSY_CALLED_STRICT`, which would have narrowed it
-  ("Lamp is" is not set off), is off in the product unit. The words most
-  likely came twice because the last 1.5 s of an unanswered line's sound
+  desk lines. The words most likely came twice because the last 1.5 s
+  of an unanswered line's sound
   (`KEPT_SAMPLES`) goes into the next line's speech to text first when
   that line begins within `CARRY_AFTER_END` of its end, or within
   `KEEP_AFTER_END` when it goes on from it, and the line's own words had

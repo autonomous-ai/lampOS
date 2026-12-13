@@ -1,73 +1,5 @@
-//! A core skill's line through the lamp's agent (`LAMP_CORE_VIA_AGENT`:
-//! `on` for every group, or a list of [`Group`]s, `pilot,nudges`; off unless
-//! set, in no unit; the first builder's ruling of 19 Nov 05:42 on the
-//! pilot's scope and fallback, and 06:05: quick reactions stay DeepSeek's,
-//! and every other model-worded core line goes to the agent, group by
-//! group). Only [`PILOTS`]; Task news, the `news` group, is lamp-voice's
-//! (`lamp_voice::news_agent`). Off, nothing here is read and they load and
-//! run byte for byte as before.
-//!
-//! - **The middle form, for a core skill.** lamp-skills keeps the skill's
-//!   trigger, `[[while]]` guards, `most_a_day`, `[active]`, `[quiet]`,
-//!   `cooldown`, `rearm`, `wait`, budget, rest and stop exactly: they are
-//!   `skill.toml`'s own and never copied. Only what each fire says becomes
-//!   a `do.task` for the lamp's agent, the skill's own plain intent from its
-//!   `SKILL.md` ([`Task::task`]), with a run-time brief in its
-//!   `scripts/agent.py` ([`script`], the form of a voice make's
-//!   `lamp_voice::make_no_cannot` brief: one plain Python string).
-//! - **The variant** ([`OVERLAY`], `agent.toml` beside `skill.toml`): it
-//!   stands in for `grants`, `[[do]]` and `[[present.do]]` alone
-//!   ([`overlaid`]), and only while every one of its steps but the task is
-//!   `skill.toml`'s own, word for word, its grants none, its task the
-//!   pilot's words and its script [`script`]'s byte for byte. Anything else
-//!   and the skill loads as it is, with one journal line why. A core skill
-//!   carries a `do.task` only so (`crate::task::origin_refuses` is not
-//!   asked: its brief is compiled into this program, not a script from
-//!   elsewhere). Its task is pre-approved ([`pre_approved`]): no yes is
-//!   ever asked, and lamp-control mints its one-run token with no grant.
-//!   The day's bounds and one run at a time hold as for every `do.task`.
-//! - **The fallback, never late** ([`FALLBACK_WITHIN`], [`awaited`]): the
-//!   run's say waits for the agent's line at most 10 s from the fire, on
-//!   the run's own thread (never the trigger's); the line comes, it is said
-//!   as exact words in the say's place ([`with_line`]), with the look, the
-//!   light and the move as the say brings them. Not within 10 s, or the
-//!   agent down, not reached, refused, or answering
-//!   `-`, nothing, or more than one short line ([`heard`]), the skill's own
-//!   say is said at once, as with the switch off. A line that comes after
-//!   is dropped, never said late, and a failed run says nothing of its own.
-use crate::{Call, SAY_EXPIRES_MS, SAY_PRIORITY, Words};
-use std::{fs, path::Path, sync::mpsc, time::Duration};
-
-/// The switch, in lamp-skills and its manage helper: `on` for every
-/// [`Group`], or the groups' names with commas between (`pilot,nudges`).
-pub const ENVIRONMENT: &str = lamp_voice::news_agent::ENVIRONMENT;
-
-/// The groups the skills go on by, each by its own switch-on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Group {
-    /// Sip of water and Stretch break.
-    Pilot,
-    /// The other wellbeing and room nudges.
-    Nudges,
-}
-
-impl Group {
-    /// Its name in [`ENVIRONMENT`].
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Pilot => "pilot",
-            Self::Nudges => "nudges",
-        }
-    }
-}
-
-/// Whether [`ENVIRONMENT`]'s `value` turns `group` on: `on`, or a list
-/// naming it. Anything else, a typo or an unknown name, turns on nothing
-/// more.
-pub fn turns_on(value: Option<&str>, group: Group) -> bool {
-    // One rule with lamp-voice's `news` group.
-    lamp_voice::news_agent::turns_on(value, group.name())
-}
+//! Validate bundled pilot files for task approval and installation.
+use std::{fs, path::Path};
 
 /// One `do.task` of a pilot: for the line of its trigger `on` (a skill whose
 /// steps name their triggers), or of every fire.
@@ -86,26 +18,11 @@ pub const OVERLAY: &str = "agent.toml";
 /// (`lamp_voice::make_no_cannot::RUN`).
 pub const RUN: &str = lamp_voice::make_no_cannot::RUN;
 
-/// The longest a fire's say waits for the agent's line before the skill's
-/// own is said: the first builder's 10 s (05:42).
-pub const FALLBACK_WITHIN: Duration = Duration::from_secs(10);
-
-/// Where a pilot's task is said to come from in the owner's yes.
-pub const FROM: &str = "the lamp itself";
-
-/// The most characters of the agent's line: one short line.
-pub const MOST_LINE_CHARS: usize = 200;
-
-/// The most sentences of the agent's line.
-pub const MOST_LINE_SENTENCES: usize = 2;
-
 /// A core skill whose line may go through the lamp's agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pilot {
     /// Its folder's name.
     pub name: &'static str,
-    /// The switch-on it goes on by.
-    pub group: Group,
     /// What fires it, in plain words, for the brief.
     pub fire: &'static str,
     /// What the lamp says now, in plain words, for the brief.
@@ -124,7 +41,6 @@ const THIS_TASKS_LINE: &str = "the line this run's task names, for this moment";
 pub const PILOTS: [Pilot; 11] = [
     Pilot {
         name: "sip-of-water",
-        group: Group::Pilot,
         fire: "someone has sat at the desk a while, half an hour or more",
         says: "one short, friendly line suggesting a sip of water; no lecture, nothing about \
                health",
@@ -136,7 +52,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "stretch-break",
-        group: Group::Pilot,
         fire: "someone has been at the desk about fifty minutes without getting up, and the lamp \
                stretches",
         says: "one short, playful line, as an invitation to take a break, as the lamp stretches \
@@ -149,7 +64,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "stand-up",
-        group: Group::Nudges,
         fire: "someone has sat at the desk about seventy minutes without getting up, and the \
                lamp tilts toward them",
         says: "one short, friendly line inviting them to stand up and move about for a minute; \
@@ -162,7 +76,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "rest-your-eyes",
-        group: Group::Nudges,
         fire: "someone has looked at the screen about half an hour, and the lamp tilts and \
                softens its light",
         says: "one short, light line suggesting a rest for the eyes, perhaps looking at \
@@ -175,7 +88,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "sit-back",
-        group: Group::Nudges,
         fire: "someone has leaned in toward the desk a while, or sat back after the lamp's word",
         says: THIS_TASKS_LINE,
         tasks: &[
@@ -194,7 +106,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "posture",
-        group: Group::Nudges,
         fire: "the posture reading has read the last minute at the desk, two checks, as bad",
         says: THIS_TASKS_LINE,
         tasks: &[
@@ -233,7 +144,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "wind-down",
-        group: Group::Nudges,
         fire: "it is the hour before bedtime and someone has been at the desk twenty minutes, \
                and the lamp droops sleepily",
         says: "one short, gentle line suggesting they start to wind down for the night",
@@ -244,7 +154,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "comfort-break",
-        group: Group::Nudges,
         fire: "someone has sat at the desk a long while, an hour or more",
         says: "one short, light line, the way a friend would, that it is a good moment for a \
                short break; name no place and no reason, and nothing about health",
@@ -256,7 +165,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "meal-check",
-        group: Group::Nudges,
         fire: "someone has been at the desk through most of lunchtime or dinnertime, with nobody \
                else in view",
         says: THIS_TASKS_LINE,
@@ -277,7 +185,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "quiet-focus",
-        group: Group::Nudges,
         fire: "someone has just looked up after working quietly head down a good while",
         says: "one short, warm line of a few words, the way a friend would, that you noticed \
                their focus and it is nicely done; ask nothing, suggest nothing, and nothing about \
@@ -291,7 +198,6 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "stuffy-air",
-        group: Group::Nudges,
         fire: "the air at the desk has been stuffy for five minutes, and the lamp droops and dims",
         says: "one short, casual sentence that the air at the desk has turned stuffy, with at most \
                one practical suggestion, such as letting some fresh air in; no numbers, units or \
@@ -328,29 +234,8 @@ pub fn script(pilot: &Pilot) -> String {
     )
 }
 
-#[cfg(test)]
-thread_local! {
-    /// The switch as a test of this thread sets it, for every group.
-    static ON_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Whether the switch turns `group` on in this process.
-pub fn on(group: Group) -> bool {
-    #[cfg(test)]
-    if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
-        return on;
-    }
-    turns_on(std::env::var(ENVIRONMENT).ok().as_deref(), group)
-}
-
-/// The switch for this test's thread alone.
-#[cfg(test)]
-pub fn set_on_here(on: Option<bool>) {
-    ON_HERE.with(|here| here.set(on));
-}
-
 /// Whether the folder `dir` is a pilot's, named as its folder, with its
-/// variant exactly the lamp's own ([`variant`]), whatever the switch: its
+/// variant exactly the lamp's own ([`variant`]): its
 /// task is then pre-approved (the first builder, 19 Nov 08:57: "They're
 /// ours and have no grants"), so no yes is ever asked for it, aloud or of
 /// lamp-control, which mints its one-run token with no grant. Anything
@@ -373,23 +258,6 @@ pub fn pre_approved(dir: &Path) -> bool {
         .is_some_and(|table| matches!(variant(pilot, dir, &table), Ok(Some(_))))
 }
 
-/// The pilot `name`'s `skill.toml` as `table` with its variant in `dir`
-/// ([`OVERLAY`]) standing in for `grants`, `do` and `present.do`: none with
-/// the switch off, for a skill not a pilot, or with no variant; why not,
-/// for a variant that is not exactly the pilot's (the skill then loads as
-/// it is).
-pub fn overlaid(
-    name: &str,
-    dir: &Path,
-    table: &toml::Table,
-) -> Result<Option<toml::Table>, String> {
-    match pilot(name).filter(|pilot| on(pilot.group)) {
-        Some(pilot) => variant(pilot, dir, table),
-        None => Ok(None),
-    }
-}
-
-/// [`overlaid`] for `pilot`, whatever the switch.
 fn variant(pilot: &Pilot, dir: &Path, table: &toml::Table) -> Result<Option<toml::Table>, String> {
     let name = pilot.name;
     let text = match fs::read_to_string(dir.join(OVERLAY)) {
@@ -499,121 +367,6 @@ fn task_beside(
         return Err("every step but the task is skill.toml's own, word for word".into());
     }
     Ok(steps.clone())
-}
-
-/// What became of a fire's run, as its say waits for it ([`awaited`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Heard {
-    /// The agent's one short line, to say in the say's place.
-    Line(String),
-    /// Nothing to say of the agent's: why, for the journal.
-    Nothing(&'static str),
-}
-
-/// Why nothing of the agent's is said, for the journal.
-pub const NOTHING_TO_SAY: &str = "its agent had nothing to say (- or an empty answer)";
-/// The agent's line longer than one short line.
-pub const TOO_LONG: &str = "its agent's answer was more than one short line";
-/// The run not handed over, refused or failed.
-pub const NOT_RUN: &str = "its agent's run didn't run or didn't end well";
-
-/// The agent's line in its told sentences (`crate::task::told` of
-/// lamp-tasks' answer): one short line of at most
-/// [`MOST_LINE_SENTENCES`] sentences and [`MOST_LINE_CHARS`] characters;
-/// none (a lone `-`, an empty answer, a run that failed) is
-/// [`NOTHING_TO_SAY`], a longer one [`TOO_LONG`]: never something wrong.
-pub fn heard(told: Option<Vec<String>>) -> Heard {
-    let Some(lines) = told else {
-        return Heard::Nothing(NOTHING_TO_SAY);
-    };
-    let line = lines.join(" ");
-    if lines.len() > MOST_LINE_SENTENCES
-        || line.chars().count() > MOST_LINE_CHARS
-        || lines.iter().any(|said| said == crate::task::MORE_LINE)
-    {
-        return Heard::Nothing(TOO_LONG);
-    }
-    if line.trim().is_empty() {
-        return Heard::Nothing(NOTHING_TO_SAY);
-    }
-    Heard::Line(line)
-}
-
-/// What a fire says, once [`awaited`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Said {
-    /// The agent's line, in time.
-    Agent(String),
-    /// The skill's own say: why.
-    Fallback(String),
-}
-
-impl Said {
-    /// The journal's words, never the agent's.
-    pub fn journal(&self) -> String {
-        match self {
-            Self::Agent(line) => format!(
-                "its line through the lamp's agent: said its agent's line ({} characters)",
-                line.chars().count()
-            ),
-            Self::Fallback(why) => {
-                format!("its line through the lamp's agent: said its own line at once: {why}")
-            }
-        }
-    }
-}
-
-/// What the fire says: the agent's line if it comes on `from` within
-/// `within` of the fire (the product's [`FALLBACK_WITHIN`]), the skill's own
-/// at once otherwise: past `within`, the run gone without a word (its
-/// sender dropped: down, not reached, refused), or [`Heard::Nothing`]. The
-/// receiver is dropped with it, so a line after it is never said.
-pub fn awaited(from: mpsc::Receiver<Heard>, within: Duration) -> Said {
-    match from.recv_timeout(within) {
-        Ok(Heard::Line(line)) => Said::Agent(line),
-        Ok(Heard::Nothing(why)) => Said::Fallback(why.into()),
-        Err(mpsc::RecvTimeoutError::Timeout) => Said::Fallback(format!(
-            "its agent's line didn't come within {} s",
-            within.as_secs_f32()
-        )),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Said::Fallback(NOT_RUN.into()),
-    }
-}
-
-/// Whether `call` is a fire's say, which waits for the agent's line.
-pub fn is_line(call: &Call) -> bool {
-    matches!(call, Call::Say(_) | Call::Words(_))
-}
-
-/// `calls` as `said` has them: with the agent's line, the say is it, as
-/// exact words at the say's own priority (the look, the light and the move
-/// still made as the voice begins it); with the fallback, as they are.
-pub fn with_line(calls: Vec<Call>, said: &Said) -> Vec<Call> {
-    let Said::Agent(line) = said else {
-        return calls;
-    };
-    calls
-        .into_iter()
-        .map(|call| match call {
-            Call::Say(_) => Call::Words(Words {
-                words: line.clone(),
-                exact: true,
-                priority: SAY_PRIORITY,
-                expires_ms: SAY_EXPIRES_MS,
-                question: false,
-                may_end_unsaid: false,
-                count: None,
-            }),
-            Call::Words(words) => Call::Words(Words {
-                words: line.clone(),
-                exact: true,
-                question: false,
-                count: None,
-                ..words
-            }),
-            call => call,
-        })
-        .collect()
 }
 
 #[cfg(test)]
