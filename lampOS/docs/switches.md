@@ -1287,7 +1287,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_TASKS_SIGN_IN` | You can sign the lamp in to your computer agents by voice: it reads out a code to type and checks your email. |
 | `LAMP_TASKS_SIGN_IN_APP` | You can sign the lamp in to your computers from the app, which shows the code to type. |
 | `LAMP_TASKS_MACHINE_NAMES` | The lamp calls your computers by their own names when telling you which one has your task. |
-| `LAMP_TASKS_AFTER_NEWS` | A new job you ask for right after the lamp tells you a task is done is handed to your agent, not answered by the lamp. |
+| `LAMP_TASKS_AFTER_NEWS` | A new job you ask for right after the lamp tells you a task is done is handed to your agent, not answered by the lamp; while `LAMP_HARD_ASKS_TO_AGENT` is on (the product), the lamp's model chooses, told to hand it over. |
 | `LAMP_TASKS_NAMED_ASK` | Asking one of your computer's agents by name to do something hands the task straight to that agent. |
 | `LAMP_TASK_NEWS_RETELL` | If you talk over the lamp telling you a task finished, it tells you once more when the room is quiet. |
 | `LAMP_TASKS_NOW` | You can ask how any of your agents' recent work is going, or if one finished, and hear it at once. |
