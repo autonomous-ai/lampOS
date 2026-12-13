@@ -732,7 +732,10 @@ pub(crate) mod tests {
 
     /// A short folder of its own: a socket's whole path fits in 103 bytes.
     pub(crate) fn folder(tag: &str) -> PathBuf {
-        let dir = Path::new("/tmp").join(format!("hs-{tag}-{}", std::process::id()));
+        // Place's Debug includes the socket path. A PID like 11234 must not
+        // look like the code prefix the journal test checks for.
+        let pid = std::process::id().to_string().replace("1234", "12-34");
+        let dir = Path::new("/tmp").join(format!("hs-{tag}-{pid}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
