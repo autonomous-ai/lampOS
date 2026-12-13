@@ -1348,6 +1348,9 @@ impl<P: Printer> Voices<P> {
             _ if going_on => self.keep(print),
             _ => {
                 self.begin_afresh();
+                // Only an adopted print consumes the lamp turn's caller
+                // opportunity. A pending failure leaves it for the next line.
+                self.asker_next = false;
                 self.asker = Some(print.clone());
                 self.keep(print);
             }
@@ -1439,11 +1442,12 @@ impl<P: Printer> Voices<P> {
         }
         self.poll();
         // The first line let out after a lamp-made turn, with a print or one
-        // to come, begins the conversation ([`Self::lamp_turn`]). One with no
-        // print leaves it to the next.
+        // to come, begins the conversation ([`Self::lamp_turn`]). Keep the
+        // opportunity until adoption: an error or a clip ending too short
+        // leaves it to the next. Only the current answered request can adopt
+        // a late print, so an older result cannot replace a newer caller.
         let going_on =
             if self.asker_next && (self.print(request).is_some() || self.print_coming(request)) {
-                self.asker_next = false;
                 false
             } else {
                 going_on
@@ -1517,6 +1521,100 @@ mod tests {
             voices.heard(request, &[voice; 320]);
         }
         voices.ended(request);
+    }
+
+    fn assert_next_caller_holds_another_voice(voices: &mut Voices<StandIn>, request: u64) {
+        use crate::second_provider::same_caller::{Caller, Gate};
+        said(voices, request, 1, MOST_SAMPLES);
+        voices.decided(request, true, true);
+        said(voices, request + 1, -1, MOST_SAMPLES);
+        let other = voices
+            .like_asker(request + 1)
+            .expect("the usable answer sets the caller");
+        assert!(Gate::holds(Caller::Like(other)));
+        said(voices, request + 2, 1, MOST_SAMPLES);
+        let same = voices
+            .like_asker(request + 2)
+            .expect("caller remains known");
+        assert!(!Gate::holds(Caller::Like(same)));
+    }
+
+    #[test]
+    fn lamp_turn_failed_pending_print_leaves_the_next_caller_eligible() {
+        for caller_only in [false, true] {
+            let mut voices = Voices::new(StandIn {
+                slow: true,
+                ..StandIn::default()
+            })
+            .callers_only(caller_only);
+            voices.lamp_turn();
+            said(&mut voices, 1, 0, MOST_SAMPLES);
+            voices.decided(1, true, true);
+            voices.printer.slow = false;
+            voices.poll();
+            assert_next_caller_holds_another_voice(&mut voices, 2);
+        }
+    }
+
+    #[test]
+    fn lamp_turn_pending_clip_ending_short_leaves_the_next_caller_eligible() {
+        for caller_only in [false, true] {
+            let mut voices = Voices::new(StandIn::default()).callers_only(caller_only);
+            voices.lamp_turn();
+            voices.began(1, true);
+            voices.heard(1, &[1; 320]);
+            voices.decided(1, true, true);
+            voices.ended(1);
+            assert_next_caller_holds_another_voice(&mut voices, 2);
+        }
+    }
+
+    #[test]
+    fn lamp_turn_successful_pending_print_sets_the_caller_once() {
+        for caller_only in [false, true] {
+            let mut voices = Voices::new(StandIn {
+                slow: true,
+                ..StandIn::default()
+            })
+            .callers_only(caller_only);
+            voices.lamp_turn();
+            said(&mut voices, 1, 1, MOST_SAMPLES);
+            voices.decided(1, true, true);
+            voices.printer.slow = false;
+            voices.poll();
+            said(&mut voices, 2, -1, MOST_SAMPLES);
+            assert_eq!(voices.like_asker(2), Some(0.0));
+            // A later let-out going-on line cannot replace the first caller.
+            voices.decided(2, true, true);
+            assert_eq!(voices.like_asker(2), Some(0.0));
+        }
+    }
+
+    #[test]
+    fn lamp_turn_stale_pending_results_never_replace_a_newer_caller() {
+        for caller_only in [false, true] {
+            for old_voice in [0, -1] {
+                let mut voices = Voices::new(StandIn {
+                    slow: true,
+                    ..StandIn::default()
+                })
+                .callers_only(caller_only);
+                voices.lamp_turn();
+                said(&mut voices, 1, old_voice, MOST_SAMPLES);
+                voices.decided(1, true, true);
+                let stale = voices.printer.waiting.pop_front().unwrap();
+                voices.lamp_turn();
+                voices.printer.slow = false;
+                said(&mut voices, 2, 1, MOST_SAMPLES);
+                voices.decided(2, true, true);
+                voices.printer.waiting.push_back(stale);
+                voices.poll();
+                said(&mut voices, 3, -1, MOST_SAMPLES);
+                assert_eq!(voices.like_asker(3), Some(0.0));
+                voices.decided(3, true, true);
+                assert_eq!(voices.like_asker(3), Some(0.0));
+            }
+        }
     }
 
     /// #829, lamp-4ace on 18 October: a line's print is on its way while

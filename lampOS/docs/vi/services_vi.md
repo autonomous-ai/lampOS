@@ -3663,3 +3663,15 @@ cài với `LAMP_SERVICES=on` trong đó, như trong `lamp-cloud.service` và
 `lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
 trong `lamp-voice.service`, không có `--enable`, hash của kế hoạch reset) và `-p lamp-setup`
 (`tests/it/reset.rs`).
+
+### Chọn người gọi sau lượt do đèn chủ động bắt đầu (#10384)
+
+Khi bật bộ kiểm tra cùng người gọi, một lượt nhắc việc, tin tức hoặc kỹ năng do
+đèn chủ động bắt đầu sẽ xóa người gọi trước đó. Câu đầu tiên được trả lời có
+mẫu giọng dùng được sẽ xác định người gọi mới. Nếu yêu cầu tạo mẫu đang chờ
+bị lỗi, hoặc đoạn âm thanh kết thúc quá ngắn để tạo mẫu, câu được trả lời tiếp
+theo có mẫu hợp lệ vẫn được chọn. Kết quả đến muộn từ lượt chủ động trước đó
+không được thay thế người gọi mới. Phản hồi bằng văn bản trong cuộc hội thoại
+đang diễn ra vẫn giữ người gọi. Thay đổi này không ảnh hưởng đăng ký giọng hay
+phạm vi riêng tư của dịch vụ liên kết, không thêm I/O hoặc thời gian chờ trên
+đường trả lời. Chưa đo độ trễ phản hồi trên thiết bị cho thay đổi này.

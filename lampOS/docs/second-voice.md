@@ -6861,7 +6861,11 @@ after a take-over, but now for every turn:
         and the first line let out after it with a print, or one to come,
         begins it as a call's line would (`Voices::decided`): its print is
         the caller's, and the rest of the window is compared with that voice.
-        A line with no print leaves it to the next. Only `schedule_reminder`,
+        A line with no print leaves it to the next, including a pending
+        print that fails or a still-gathering clip that ends too short.
+        First-caller eligibility is consumed only when a usable print is
+        adopted, not when one is requested. A late result from a superseded
+        answer cannot replace the newer caller. Only `schedule_reminder`,
         `lamp_tells_news` and `skill_says` set `ProviderInput::Written.begins`;
         the dedicated reminder input also begins a conversation. The mark
         reaches the gate once the first answer audio is emitted, alongside

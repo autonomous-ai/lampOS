@@ -3606,3 +3606,14 @@ rest later." when someone comes, and the lines said; one read at a time
 behind another skipping at its own hour). `-p lamp-update` (the unit installed with `LAMP_SERVICES=on` in it, as in
 `lamp-cloud.service` and `lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` beside the
 pinned model in `lamp-voice.service`, no `--enable`, the reset plan's hash) and `-p lamp-setup` (`tests/it/reset.rs`).
+
+### Caller selection after a lamp-initiated turn (#10384)
+
+With the same-caller gate enabled, a reminder, news or skill turn that the lamp
+begins clears the earlier caller. Its first answered line with a usable print
+becomes the new caller. If that line's pending print fails, or its clip ends too
+short to print, the next successfully printed answered line remains eligible.
+A stale result from an earlier initiating turn cannot replace a newer caller.
+Ordinary written replies inside a conversation keep the caller. This changes
+no linked-service enrollment or privacy scope and adds no I/O or wait to the
+answer path. Hardware response latency remains unmeasured for this change.
