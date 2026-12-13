@@ -5741,12 +5741,12 @@ pub fn serve(
         // alone are heard by none of them.
         let hears = printing == Printing::ForEverything;
         let shows_another = hears;
-        // Under a sure hearing, a face or the name in the words (#8136):
+        // Below NEAR_SCORE, a face or the name in the words (#8136):
         // the line's start, closeness and a conversation going on no longer
         // count alone.
         eprintln!(
             "lamp-voice second: a hearing of the lamp's name only in the room's sound under {} counts only with a face turned to the lamp or its words calling it, busy room or not",
-            crate::attention::SURE_SCORE
+            crate::attention::NEAR_SCORE
         );
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
