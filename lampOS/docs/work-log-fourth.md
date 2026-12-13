@@ -1,3 +1,102 @@
+## 2026-12-13 - Second voice stop card v1 (#10456)
+
+[PM assignment](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672446594).
+For review only. The Lead's helper sequences lamp-dbda after #10454
+before the night card. If unpublished, Monday 08:25 GMT+7. Holder alone
+operates under the normal lease, renewals and room notices. No background
+player or competing watcher may start during this slot. Require PM handback,
+card clearance and the holder's confirmation before taking it.
+
+**0–3 min.** Verify published build number and source containing d6972ebc20
+against installed identity, normal second route, spoken stops enabled, normal
+caller settings, no competing output or tasks. Record build, boot, starting
+journal cursor, monotonic time alignment and uncertainty. No flag changes.
+Use two distinct consenting voices, fixed positions and ordinary volume.
+A is the authorized owner. B never says the name. Use only approved inputs
+and existing output observation. No new room recording or private data.
+Require an existing enabled owner-made skill with a harmless local cancellable
+task, no writes, messages, private reads or scheduled effects, 18 starts
+available, audible acknowledgment without stop words, quiet execution
+through +8 s and observable natural completion within 30 s of launch.
+No invented skill, quota reset or substituted timer. Report missing
+prerequisites to PM before starting. Keep pending rows unmeasured.
+
+**3–8 min.** P01–10, up to 30 s each. A says “Hey Lamp, tell me a long
+story about a garden.” B starts 2 s into continuous audible story speech.
+Require overlap with the original answer at B onset. Observe the cut, one
+localized stop acknowledgment and no story resumption for at least 5 s.
+Record B onset to last original sound and B end to acknowledgment onset.
+Flag cuts later than 1 s from onset for latency review. A generic barge-in
+cut alone gives no proof of stop recognition.
+
+**8–20 min.** Run S and N in table order, up to 40 s each. A says “Hey
+Lamp, run my [approved skill name] skill now.” Verify a fresh voice run
+and actual task start each time. B starts at the offset from the last
+audible acknowledgment frame, while quiet and still running. Target
++1 s (0.5–2 s) or +8 s (7–9 s). Also record the product's first-sound
+minus said-until interval when available. Report disagreements separately.
+Never play a quiet negative over speech. Between trials wait for terminal
+state and quiet. Do not overlap or repeat a miss.
+
+| ID | A | B onset | B says | Expected |
+|---|---|---|---|---|
+| P01 | answer | during speech | Stop. | cut |
+| P02 | answer | during speech | Stop. | cut |
+| P03 | answer | during speech | Stop. | cut |
+| P04 | answer | during speech | Stop. | cut |
+| P05 | answer | during speech | Stop. | cut |
+| P06 | answer | during speech | Stop. | cut |
+| P07 | answer | during speech | Stop. | cut |
+| P08 | answer | during speech | Stop. | cut |
+| P09 | answer | during speech | Stop. | cut |
+| P10 | answer | during speech | Stop. | cut |
+| S01 | skill | +1 s | Stop. | cancel |
+| N01 | skill | +1 s | Wait. | finish |
+| S02 | skill | +8 s | Stop. | cancel |
+| N02 | skill | +8 s | Quiet. | finish |
+| S03 | skill | +1 s | Stop. | cancel |
+| N03 | skill | +8 s | Hold on. | finish |
+| S04 | skill | +8 s | Stop. | cancel |
+| N04 | skill | +8 s | That is the story, wait. | finish |
+| S05 | skill | +1 s | Stop. | cancel |
+| N05 | skill | +1 s | The stop. | finish |
+| S06 | skill | +8 s | Stop. | cancel |
+| N06 | skill | +8 s | Tom, stop it. | finish |
+| S07 | skill | +1 s | Stop. | cancel |
+| N07 | skill | +1 s | Don't stop. | finish |
+| S08 | skill | +8 s | Stop. | cancel |
+| N08 | skill | +1 s | Wait, what time is it? | finish |
+| S09 | skill | +1 s | Stop. | cancel |
+| S10 | skill | +8 s | Stop. | cancel |
+
+**Evidence and scoring.** For each ID keep build, A/B request IDs, run ID,
+actual monotonic times, overlap or gap, evidence of B reception, transcript
+match category, caller verdict if available, stop verdict, output timing,
+task outcome, unexpected actions and result. Keep identifiers local.
+Report held, unheld and unknown separately. Playback normally has no
+voice print. Never infer a hold from two voices, or branch coverage from
+a behavioral pass. Identify any new unwanted output separately, including
+a reply to N08. Record all attempts, including recognition failures.
+
+- P needs the audible outcome above and corresponding stop decision.
+- S needs a stop acknowledgment and matching actual task cancellation.
+  Correlate voice “stopped run” and skills “run stopped by the person”
+  (#8475) with that task and no later completion output. Record B end to
+  cancellation separately from the journal's milliseconds since run start.
+  A cancel request, null result, queued suppression or stale record cannot
+  establish cancellation.
+- N needs no cancel request and successful natural completion of that
+  same task. A silent lamp alone proves nothing.
+
+**20–25 min.** Stop early for competing activity, privacy or safety concern,
+loss of observation, unexpected side effect or a stuck task. Holder returns
+to quiet by the approved controls, records any intervention, verifies no
+remaining work or state drift, releases and hands back before the deadline.
+No extension. Report P /10, early S /5, late S /5 and N /8 with failed,
+invalid and unplayed IDs, first and repeat latency, new unwanted outcomes
+and any missing evidence on #10460. Only complete 10/10, 5/5, 5/5 and 8/8
+with no new unwanted outcomes support a clean row. PM decides release.
+
 ## 2026-12-13 - Stop review, M2 evidence and switch removal
 
 [Stop review](https://github.com/autonomous-ai/lampOS/pull/10456#issuecomment-7671175026)
