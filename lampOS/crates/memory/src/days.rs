@@ -266,6 +266,17 @@ pub struct Wider<'a> {
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
     /// request: the person's lines are read once more inside it.
     pub alias: bool,
+    /// With `alias`, the names the ask's query stands for, read once by the
+    /// caller ([`Days::alias_names`]) that also answers them; None: read
+    /// here.
+    pub aliases: Option<&'a [String]>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times [`Days::alias_names`] read the store on this test's
+    /// thread.
+    pub(crate) static ALIAS_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The switch lamp-memory reads from its own environment: a found line's
@@ -1754,6 +1765,8 @@ impl Days {
     /// A `search` with `alias` also answers them (`aliases`, the voice's
     /// `LAMP_MEMORY_TOLD_ALIAS`).
     pub(crate) fn alias_names(&self, person: &Person, query: &str) -> Result<Vec<String>> {
+        #[cfg(test)]
+        ALIAS_READS.with(|reads| reads.set(reads.get() + 1));
         let mut statement = self.db.prepare_cached(
             "SELECT e.heard FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH '\"my\" OR \"our\" OR \"named\" OR \"called\"' AND e.person=?1 AND e.kind='exchange' AND e.active=1 ORDER BY e.at_unix_ms DESC LIMIT 400",
         )?;
@@ -1804,12 +1817,18 @@ impl Days {
         meant: Option<&[u64]>,
     ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
         // A query's words as searched, and its expression.
-        let words = |query: Option<&str>| -> Result<(Option<String>, Option<String>)> {
+        // `read`: the names given for it (`Wider::aliases`), or none read yet.
+        let words = |query: Option<&str>,
+                     read: Option<&[String]>|
+         -> Result<(Option<String>, Option<String>)> {
             let query = query.filter(|q| !q.trim().is_empty());
             // `alias`: the names a role in the query stands for, as more words.
             let widened = match query {
                 Some(query) if wider.alias => {
-                    let names = self.alias_names(person, query)?;
+                    let names = match read {
+                        Some(names) => names.to_vec(),
+                        None => self.alias_names(person, query)?,
+                    };
                     (!names.is_empty()).then(|| format!("{query} {}", names.join(" ")))
                 }
                 _ => None,
@@ -1824,12 +1843,12 @@ impl Days {
             });
             Ok((query, expression))
         };
-        let (query, expression) = words(ask.query)?;
+        let (query, expression) = words(ask.query, wider.aliases)?;
         let query = query.as_deref();
         // #9773: the other words, each the same way.
         let others = also
             .iter()
-            .map(|word| words(Some(word)))
+            .map(|word| words(Some(word), None))
             .collect::<Result<Vec<_>>>()?;
         let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
         // All common words: nothing, except a day asked with `day_lines`,

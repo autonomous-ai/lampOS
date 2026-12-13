@@ -97,7 +97,9 @@ pub(crate) fn set_told_for_test(on: bool) {
 /// Thursday 3 December was told as "(Wed 16 Dec)" and answered "Next
 /// Wednesday, the 16th, at two." (oswin-a42.p1); "next Friday" said on
 /// Friday 4 December as "(Fri 18 Dec)", answered "Wednesday the
-/// eighteenth" (eamon-a42.p1). Both meant next week's, 6 and 7 days on, as
+/// eighteenth" (eamon-a42.p1; answers: memory-builder
+/// `kit-corpus17f/out-rowbatch-2247001536/answers.tsv` and
+/// `out-rowbatch-0250551536/answers.tsv`). Both meant next week's, 6 and 7 days on, as
 /// the Vietnamese "thứ W tuần sau" is already read; the corpus's own
 /// tobias-w01 says "next Wednesday afternoon at two, so six days from
 /// now". It differs from off only when W is the day said or earlier in its

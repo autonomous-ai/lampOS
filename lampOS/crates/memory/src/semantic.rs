@@ -1720,9 +1720,9 @@ mod tests {
         let car = store.remember(&olivia(), NOW, "my car is blue").unwrap();
         ready(&mut store);
         store.enable_recall_fused();
-        let ids = |store: &mut Days, extra: &str| -> Vec<(u64, serde_json::Value)> {
+        let asked = |store: &mut Days, query: &str, extra: &str| -> Vec<(u64, serde_json::Value)> {
             let request = format!(
-                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"blue","limit":6,"fused":true,"meaning_within_ms":250,"meant":true{extra}}}"#
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"{query}","limit":6,"fused":true,"meaning_within_ms":250,"meant":true{extra}}}"#
             );
             let line = crate::days_protocol::answer(store, request.as_bytes(), NOW).line;
             let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
@@ -1735,6 +1735,7 @@ mod tests {
             found.sort_by_key(|(id, _)| *id);
             found
         };
+        let ids = |store: &mut Days, extra: &str| asked(store, "blue", extra);
         let before = vec![(car, serde_json::Value::Null)];
         assert_eq!(ids(&mut store, ""), before);
         assert_eq!(ids(&mut store, r#","meaning_query":"  ""#), before);
@@ -1750,6 +1751,11 @@ mod tests {
             ),
             want
         );
+        // A blank line heard asks meaning with the query: "meal" means the
+        // crab salad line, which a blank question would not find.
+        let meant = vec![(crab, serde_json::json!(true))];
+        assert_eq!(asked(&mut store, "meal", ""), meant);
+        assert_eq!(asked(&mut store, "meal", r#","meaning_query":"  ""#), meant);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
