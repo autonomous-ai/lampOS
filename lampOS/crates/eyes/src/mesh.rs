@@ -144,11 +144,6 @@ pub fn mouth_open(landmarks: &[f32]) -> Option<f32> {
     (tall.is_finite() && gap.is_finite() && tall > 1e-3).then(|| gap / tall)
 }
 
-/// `on` exactly meshes up to [`MOST_MESHED_FACES`] faces a look, largest
-/// first, instead of the largest only, so a second face's speaking reads its
-/// inner lips too (the first builder's 08:49 on Queue #3126). Off: the
-/// largest only, as before.
-pub const ALL_FACES_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ALL_FACES";
 /// With this `on` and `--full-look`, the mouths are cut from the frame at its
 /// own size ([`crop_full`]), so a seated face's eyes are counted in those
 /// pixels (#1711). Off in the product: a silent person at the desk read
@@ -156,10 +151,13 @@ pub const ALL_FACES_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ALL_FACES";
 /// person as a line's speaker (#3764, docs/eyes.md).
 pub const FULL_LOOK_ENVIRONMENT: &str = "LAMP_EYES_MOUTH_FULL_LOOK";
 
-/// Whether one more face is meshed this look: `spent` meshing so far, and
-/// `last` the last mesh's time, as the next one's estimate.
-pub fn more_faces(spent: std::time::Duration, last: std::time::Duration) -> bool {
-    (spent + last).as_millis() <= u128::from(EXTRA_MESH_BUDGET_MS)
+/// Mesh the first face among those tied for the greatest height.
+pub fn largest_face(heights: &[f32]) -> Option<usize> {
+    heights
+        .iter()
+        .enumerate()
+        .min_by(|a, b| b.1.total_cmp(a.1))
+        .map(|(index, _)| index)
 }
 
 /// With `--mouth-on-heard on`: the mesh runs only while the voice hears a

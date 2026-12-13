@@ -537,8 +537,7 @@ pub struct Config {
     /// (the tests pin a file of their own).
     pub model_bytes: u64,
     pub model_sha256: String,
-    /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second
-    /// (the eyes mesh up to three faces a look, four looks a second).
+    /// The mesh's own budget at ok, warm and hot: 20, 8 and 2 a second.
     pub mesh_each: [Duration; 3],
     /// The mesh model's size and SHA-256: [`MESH_MODEL_BYTES`] and
     /// [`MESH_MODEL_SHA256`].
