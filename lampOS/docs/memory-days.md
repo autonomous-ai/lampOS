@@ -769,21 +769,23 @@ nothing, is never stored as theirs, and one of anyone else's, or after the
 gap, changes nothing. Off, a run of carried lines longer than 45 seconds
 ended the person's conversation mid-talk (lamp-06c1, 5 Nov: about 97 s of
 them).
-A line whose request made a `remember`, `forget` or `forget_everything`
-call (`remember::memory_called`), also never journalled, counts the same
-way for its own scope, the room's included (`DaysJob::Touch`, #10486, no
-switch): before, a talk whose last 45 seconds were only such lines was
-ended at its last journalled line, before its running note was folded, and
-kept no talk note. A line kept out for anything else (a rule, role or
-record-source call to the memory, a reminder, an app call, a care line, an
-add-on's quoted line), held only by a face's gap, or of another scope (a
-person's remember in a room talk) does not. So a talk's end can be its
-last remember line's time: that line's words fold into the talk note like
-any other line's (the summary's rest does not filter kept-out lines, and
-mid-talk remember lines already did), and a queue-full loss is charged to
-the talk up to that time. A talk ended by a forget still keeps no note: the
-forget is counted, so its end is not kept. One whose scope had no note at
-its end logs a count only, never its words:
+A line whose request made a `remember` call (`remember::memory_called`),
+also never journalled, counts the same way for its own scope, the room's
+included (`DaysJob::Touch`, #10486, no switch): before, a talk whose last
+45 seconds were only such lines was ended at its last journalled line,
+before its running note was folded, and kept no talk note. A line kept out
+for anything else (a `forget` or `forget_everything`, which ends the talk
+or, refused, held or empty, would carry later lines into a talk that keeps
+no note; a rule, role or record-source call to the memory, a reminder, an
+app call, a care line, an add-on's quoted line), held only by a face's
+gap, or of another scope (a person's remember in a room talk) does not. So
+a talk's end can be its last remember line's time: that line's words fold
+into the talk note like any other line's (the summary's rest does not
+filter kept-out lines, and mid-talk remember lines already did), and a
+queue-full loss is charged to the talk up to that time. A talk ended by a
+forget still keeps no note: the forget is counted, so its end is not
+kept. One whose scope had no note at its end logs a count only, never its
+words:
 `talk note: none kept ... (no_note=N)`.
 A conversation with lost/failed writes is skipped for tidy-up rather than
 submitted in part. A conversation that reaches 64 exchanges (`SOURCE_IDS`,

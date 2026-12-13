@@ -8057,9 +8057,9 @@ static KEPT_OUT: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 /// and which must not stop a mark. The newest [`GAP_HELD_MOST`].
 static GAP_HELD: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 const GAP_HELD_MOST: usize = 64;
-/// Requests kept out of the journal by a memory call of their own, a
-/// remember or a forget ([`memory_called`]): their exchange still keeps its
-/// person's talk going (#10486). The newest [`GAP_HELD_MOST`].
+/// Requests kept out of the journal by a remember call of their own
+/// ([`memory_called`]): their exchange still keeps its scope's talk going
+/// (#10486). The newest [`GAP_HELD_MOST`].
 static MEMORY_CALLED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
 /// Begin journalling to the memory on this socket, and keeping the note
@@ -8253,21 +8253,23 @@ pub fn forget_called(request: u64, name: &str) -> bool {
     if !matches!(name, FORGET | FORGET_EVERYTHING) {
         return false;
     }
-    memory_called(request, name);
+    keep_out(request);
     OBSERVE_FORGETS.fetch_add(1, Ordering::AcqRel);
     true
 }
 
 /// The request made a memory call `name` that keeps its exchange out of the
-/// journal (`tools::keeps_out`, [`forget_called`]): [`keep_out`]. For a
-/// [`REMEMBER`], [`FORGET`] or [`FORGET_EVERYTHING`] only, its exchange,
-/// never journalled, still moves the writer's idle clock for its person's
-/// talk as a journalled one does ([`DaysJob::Touch`], #10486: a talk whose
-/// last 45 s were only remember lines was ended before its running note
-/// existed, so it kept no talk note); a rule, role or record-source call
-/// moves nothing. What [`keep_out`] returns.
+/// journal (`tools::keeps_out`): [`keep_out`]. For a [`REMEMBER`] only, its
+/// exchange, never journalled, still moves the writer's idle clock for its
+/// scope's talk as a journalled one does ([`DaysJob::Touch`], #10486: a
+/// talk whose last 45 s were only remember lines was ended before its
+/// running note existed, so it kept no talk note). A forget moves nothing:
+/// it ends the talk ([`DaysJob::End`]) or, refused, held or empty, would
+/// carry later lines into a talk that keeps no note ([`OBSERVE_FORGETS`]),
+/// losing their observation pass and talk note. Nor does a rule, role or
+/// record-source call. What [`keep_out`] returns.
 pub fn memory_called(request: u64, name: &str) -> bool {
-    if matches!(name, REMEMBER | FORGET | FORGET_EVERYTHING)
+    if name == REMEMBER
         && let Ok(mut called) = MEMORY_CALLED.lock()
         && !called.contains(&request)
     {
@@ -8279,8 +8281,8 @@ pub fn memory_called(request: u64, name: &str) -> bool {
     keep_out(request)
 }
 
-/// Whether `request` made a memory call that kept it out ([`memory_called`]).
-fn is_memory_called(request: u64) -> bool {
+/// Whether `request` made a remember call that kept it out ([`memory_called`]).
+pub(crate) fn is_memory_called(request: u64) -> bool {
     MEMORY_CALLED
         .lock()
         .is_ok_and(|called| called.contains(&request))
@@ -8522,7 +8524,7 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
         {
             client.touch(Some(&person), finished);
         } else if is_memory_called(exchange.request) && !gap_held(exchange.request) {
-            // A remember or forget line (#10486): kept out of the journal's
+            // A remember line (#10486): kept out of the journal's
             // text, it keeps its scope's talk going as a journalled line
             // would, the room's included. One held by a face's gap may be
             // someone else's: nothing.
@@ -15136,8 +15138,8 @@ enum DaysJob {
         person: Option<String>,
     },
     /// A line carried as `person`'s conversation going on, with
-    /// `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]), or a remember or
-    /// forget line of `person`'s scope, `None` the room's
+    /// `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]), or a remember
+    /// line of `person`'s scope, `None` the room's
     /// ([`memory_called`], #10486), finished at `finished`: never written,
     /// it keeps the writer's conversation of that same scope from idling
     /// out under it. Nothing is stored as theirs.
@@ -18179,7 +18181,7 @@ impl DaysClient {
     }
 
     /// A line carried as `person`'s conversation ([`carried_line`]), or a
-    /// remember or forget line of `person`'s scope, `None` the room's
+    /// remember line of `person`'s scope, `None` the room's
     /// ([`memory_called`]), finished at `finished`: the writer's
     /// conversation of that scope goes on. Never waits; nothing is written.
     fn touch(&self, person: Option<&str>, finished: Instant) {
@@ -21372,7 +21374,7 @@ fn days_writer(
                 }
                 hand_ons.done.fetch_add(1, Ordering::AcqRel);
             }
-            // A carried line, or a remember or forget line (#10486), of the
+            // A carried line, or a remember line (#10486), of the
             // conversation's own scope, before it idled out: it goes on. One
             // of any other scope's, or after the gap, starts and ends
             // nothing.
@@ -48683,10 +48685,12 @@ mod tests {
             .collect()
     }
 
-    /// A talk that goes quiet on a remember (or forget) line is not cut at
-    /// its last journalled line (#10486): the idle gap counts from the
-    /// remember line, a person's talk and the room's alike, so the talk is
-    /// still going when its running note is folded and its end keeps it.
+    /// A talk that goes quiet on a remember line is not cut at its last
+    /// journalled line (#10486): the idle gap counts from the remember line,
+    /// a person's talk and the room's alike, so the talk is still going when
+    /// its running note is folded and its end keeps it. A forget line moves
+    /// nothing: the talk idles out from its last journalled line, so later
+    /// lines are not carried into a talk that keeps no note.
     #[test]
     fn a_talk_ending_on_a_remember_line_idles_out_from_it() {
         let first = u64::MAX - 10_486_000;
@@ -48724,13 +48728,13 @@ mod tests {
                 first + 2,
                 Some(forgot)
             ),
-            [json!([1, 2])]
+            [json!([1]), json!([2])]
         );
     }
 
     /// A talk whose last line was journalled (`calls=none`) idles out from
     /// it as before; so does one whose last line was kept out for anything
-    /// a remember or forget (a reminder's, or a rule or role call's, routed
+    /// but a remember (a forget's, a reminder's, or a rule or role call's, routed
     /// to the memory too), a remember held only by a face's gap, whose line
     /// may be someone else's, or a person's remember in a room talk.
     #[test]

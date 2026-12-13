@@ -12583,6 +12583,8 @@ pub(crate) mod tests {
         let asked = memory.join().unwrap();
         assert_eq!(asked["op"], "remember");
         assert_eq!(asked["text"], "takes coffee black");
+        // Its line still moves its talk's idle clock (#10486).
+        assert!(crate::remember::is_memory_called(request));
         assert!(
             asked["at_unix_ms"]
                 .as_u64()

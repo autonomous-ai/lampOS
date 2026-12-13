@@ -5735,6 +5735,31 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// #10486, through the call site: a `remember` run here marks its
+    /// request memory-called (its line moves its talk's idle clock), not
+    /// only kept out; a `forget` is kept out but moves nothing.
+    #[test]
+    fn a_remember_answered_here_marks_its_request_memory_called() {
+        // No memory answers: the mark is made before the call runs.
+        let settings = Settings {
+            memory: Some(PathBuf::from("/nonexistent/memory-called.sock")),
+            ..Default::default()
+        };
+        for (request, name, called) in [
+            (10_486_201_u64, crate::remember::REMEMBER, true),
+            (10_486_202, crate::remember::FORGET, false),
+        ] {
+            let call = ToolCall {
+                id: "keep".into(),
+                name: name.into(),
+                args: json!({"text": "My bike is blue.", "about": "bike"}),
+            };
+            answer(&settings, &call, request, true);
+            assert!(crate::remember::kept_out(request), "{name}");
+            assert_eq!(crate::remember::is_memory_called(request), called, "{name}");
+        }
+    }
+
     /// Only a `remember` that kept nothing and holds nothing gives its line
     /// back: a keep that kept or is held for a yes, and any forget, never.
     /// An exchange kept out before the call (another keep or a forget in

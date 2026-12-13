@@ -1541,22 +1541,23 @@ phòng:
 - **Giữ bao lâu.** Đến khi bị quên: không hết hạn, kể cả khi các lượt trao
   đổi của nó đã hết hạn.
 - **Khi nào cuộc trò chuyện kết thúc.** 45 giây sau lượt cuối, kể cả lượt có
-  lệnh `remember`, `forget` hay `forget_everything`
-  (`remember::memory_called`): lượt đó không vào nhật ký nhưng vẫn dời đồng
-  hồ chờ của writer như một lượt được ghi, cho chính phạm vi của nó, kể cả
-  căn phòng (`DaysJob::Touch`, #10486, không có công tắc). Trước đây, cuộc
-  trò chuyện mà 45 giây cuối chỉ có lượt như vậy bị cắt trước khi có ghi
-  chú chạy, nên không giữ ghi chú nào. Lượt bị giữ ngoài nhật ký vì lý do
-  khác (lệnh rule, role hay nguồn hồ sơ gửi tới bộ nhớ, lời nhắc, lệnh của
-  app, lượt chăm sóc, lời trích của add-on), lượt chỉ được giữ nhờ khoảng
-  trống khuôn mặt, hay lượt của phạm vi khác (lệnh remember của một người
-  trong cuộc trò chuyện của căn phòng) thì không. Vì vậy cuộc trò chuyện có
-  thể kết thúc ở thời điểm lượt remember cuối: lời của lượt đó được gộp vào
-  ghi chú như mọi lượt khác (phần còn lại của bản tóm tắt không lọc lượt bị
-  giữ ngoài, và lượt remember giữa cuộc vốn đã được gộp), và một mất mát do
-  hàng đợi đầy được tính cho cuộc trò chuyện đến thời điểm đó. Cuộc trò
-  chuyện kết thúc bằng một lệnh forget vẫn không giữ ghi chú: lệnh forget
-  được đếm nên kết thúc của nó không được giữ. Khi phạm vi không có ghi chú
+  lệnh `remember` (`remember::memory_called`): lượt đó không vào nhật ký nhưng
+  vẫn dời đồng hồ chờ của writer như một lượt được ghi, cho chính phạm vi của
+  nó, kể cả căn phòng (`DaysJob::Touch`, #10486, không có công tắc). Trước
+  đây, cuộc trò chuyện mà 45 giây cuối chỉ có lượt như vậy bị cắt trước khi có
+  ghi chú chạy, nên không giữ ghi chú nào. Lượt bị giữ ngoài nhật ký vì lý do
+  khác (lệnh `forget` hay `forget_everything`, vốn kết thúc cuộc trò chuyện
+  hoặc, khi bị từ chối, bị giữ hay rỗng, sẽ kéo các lượt sau vào một cuộc trò
+  chuyện không giữ ghi chú; lệnh rule, role hay nguồn hồ sơ gửi tới bộ nhớ,
+  lời nhắc, lệnh của app, lượt chăm sóc, lời trích của add-on), lượt chỉ được
+  giữ nhờ khoảng trống khuôn mặt, hay lượt của phạm vi khác (lệnh remember của
+  một người trong cuộc trò chuyện của căn phòng) thì không. Vì vậy cuộc trò
+  chuyện có thể kết thúc ở thời điểm lượt remember cuối: lời của lượt đó được
+  gộp vào ghi chú như mọi lượt khác (phần còn lại của bản tóm tắt không lọc
+  lượt bị giữ ngoài, và lượt remember giữa cuộc vốn đã được gộp), và một mất
+  mát do hàng đợi đầy được tính cho cuộc trò chuyện đến thời điểm đó. Cuộc trò
+  chuyện kết thúc bằng một lệnh forget vẫn không giữ ghi chú: lệnh forget được
+  đếm nên kết thúc của nó không được giữ. Khi phạm vi không có ghi chú
   lúc kết thúc, nhật ký chỉ ghi một dòng đếm
   (`talk note: none kept ... (no_note=N)`), không có lời nào.
 - **Không kể khi không được hỏi.** Không có trong ghi chú đầu phiên. Lệnh
