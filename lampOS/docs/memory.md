@@ -1593,8 +1593,9 @@ conversation beyond its exchanges, and for how long:
   `remember` does this, and only for its own scope: a `forget` or
   `forget_everything` does not (it ends the talk, or would carry later
   lines into a talk that keeps no note), nor a rule or role call, nor a
-  person's remember in a room talk. A talk ended by a forget still keeps
-  no note.
+  person's remember in a room talk, nor a remember in a request that
+  also forgets, or is a reminder, app call or care line. A talk ended by a
+  forget still keeps no note.
 - **How long:** **until it is forgotten. Talk notes never expire**, not even
   after their own exchanges age out at 30 days (the lamp-memory owner's
   decision 1a).

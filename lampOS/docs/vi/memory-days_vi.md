@@ -1551,7 +1551,10 @@ phòng:
   chuyện không giữ ghi chú; lệnh rule, role hay nguồn hồ sơ gửi tới bộ nhớ,
   lời nhắc, lệnh của app, lượt chăm sóc, lời trích của add-on), lượt chỉ được
   giữ nhờ khoảng trống khuôn mặt, hay lượt của phạm vi khác (lệnh remember của
-  một người trong cuộc trò chuyện của căn phòng) thì không. Vì vậy cuộc trò
+  một người trong cuộc trò chuyện của căn phòng) thì không; lệnh remember
+  trong một yêu cầu cũng bị giữ ngoài vì một lý do trên, trừ lệnh rule, role
+  hay nguồn hồ sơ (một lệnh forget trong đó, hay lời nhắc, lệnh của app, lượt
+  chăm sóc, lời trích trước hoặc sau nó), cũng không. Vì vậy cuộc trò
   chuyện có thể kết thúc ở thời điểm lượt remember cuối: lời của lượt đó được
   gộp vào ghi chú như mọi lượt khác (phần còn lại của bản tóm tắt không lọc
   lượt bị giữ ngoài, và lượt remember giữa cuộc vốn đã được gộp), và một mất

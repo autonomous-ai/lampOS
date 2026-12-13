@@ -778,7 +778,10 @@ for anything else (a `forget` or `forget_everything`, which ends the talk
 or, refused, held or empty, would carry later lines into a talk that keeps
 no note; a rule, role or record-source call to the memory, a reminder, an
 app call, a care line, an add-on's quoted line), held only by a face's
-gap, or of another scope (a person's remember in a room talk) does not. So
+gap, or of another scope (a person's remember in a room talk) does not;
+nor does a remember in a request also kept out by any of these but a
+rule, role or record-source call (a forget in it, or a reminder, app call,
+care line or quoted line before or after it). So
 a talk's end can be its last remember line's time: that line's words fold
 into the talk note like any other line's (the summary's rest does not
 filter kept-out lines, and mid-talk remember lines already did), and a

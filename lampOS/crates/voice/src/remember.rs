@@ -8057,10 +8057,11 @@ static KEPT_OUT: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 /// and which must not stop a mark. The newest [`GAP_HELD_MOST`].
 static GAP_HELD: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 const GAP_HELD_MOST: usize = 64;
-/// Requests kept out of the journal by a remember call of their own
-/// ([`memory_called`]): their exchange still keeps its scope's talk going
-/// (#10486). The newest [`GAP_HELD_MOST`].
-static MEMORY_CALLED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+/// Requests first kept out of the journal by a memory call of their own
+/// ([`memory_called`]), with whether one was a remember: such a request's
+/// exchange still keeps its scope's talk going (#10486). The newest
+/// [`GAP_HELD_MOST`].
+static MEMORY_CALLED: Mutex<VecDeque<(u64, bool)>> = Mutex::new(VecDeque::new());
 
 /// Begin journalling to the memory on this socket, and keeping the note
 /// for new sessions; `known` is the eyes' known file, when the lamp knows
@@ -8213,8 +8214,18 @@ fn room_facts(socket: &Path, within: Duration) -> Option<lamp_msgs::Rules> {
 /// only by a known face's gap (`LAMP_FACE_GAP_HOLD`): its exchange stays out
 /// of the journal. Marking a request again keeps one entry, so a long
 /// answer marked at each piece pushes no other request out. True only when
-/// this call marked it: it was not kept out before.
+/// this call marked it: it was not kept out before. Kept out for anything
+/// but a memory call, a remember in it moves no talk's idle clock
+/// ([`memory_called`]).
 pub fn keep_out(request: u64) -> bool {
+    if let Ok(mut called) = MEMORY_CALLED.lock() {
+        called.retain(|(kept, _)| *kept != request);
+    }
+    mark_kept_out(request)
+}
+
+/// [`keep_out`]'s mark alone, for a memory call ([`memory_called`]).
+fn mark_kept_out(request: u64) -> bool {
     let Ok(mut kept_out) = KEPT_OUT.lock() else {
         return false;
     };
@@ -8267,25 +8278,36 @@ pub fn forget_called(request: u64, name: &str) -> bool {
 /// it ends the talk ([`DaysJob::End`]) or, refused, held or empty, would
 /// carry later lines into a talk that keeps no note ([`OBSERVE_FORGETS`]),
 /// losing their observation pass and talk note. Nor does a rule, role or
-/// record-source call. What [`keep_out`] returns.
+/// record-source call. Only a request first kept out by a memory call is
+/// marked: one already kept out as a care, reminder, app or quoted line is
+/// not, and a forget in it, or any later [`keep_out`], takes the mark away.
+/// What [`keep_out`] returns.
 pub fn memory_called(request: u64, name: &str) -> bool {
-    if name == REMEMBER
-        && let Ok(mut called) = MEMORY_CALLED.lock()
-        && !called.contains(&request)
-    {
-        if called.len() == GAP_HELD_MOST {
-            called.pop_front();
-        }
-        called.push_back(request);
+    if matches!(name, FORGET | FORGET_EVERYTHING) {
+        return keep_out(request);
     }
-    keep_out(request)
+    let first = mark_kept_out(request);
+    if let Ok(mut called) = MEMORY_CALLED.lock() {
+        if let Some((_, remembered)) = called.iter_mut().find(|(kept, _)| *kept == request) {
+            *remembered |= name == REMEMBER;
+        } else if first {
+            if called.len() == GAP_HELD_MOST {
+                called.pop_front();
+            }
+            called.push_back((request, name == REMEMBER));
+        }
+    }
+    first
 }
 
-/// Whether `request` made a remember call that kept it out ([`memory_called`]).
+/// Whether `request` made a remember call, kept out by memory calls alone
+/// ([`memory_called`]).
 pub(crate) fn is_memory_called(request: u64) -> bool {
-    MEMORY_CALLED
-        .lock()
-        .is_ok_and(|called| called.contains(&request))
+    MEMORY_CALLED.lock().is_ok_and(|called| {
+        called
+            .iter()
+            .any(|(kept, remembered)| *kept == request && *remembered)
+    })
 }
 
 /// The request was admitted held only by a known face's gap
@@ -48797,6 +48819,73 @@ mod tests {
                 Some(remembered)
             ),
             [json!([1]), json!([2])]
+        );
+        // A remember in a request already kept out as a reminder's, an
+        // app's or a care line's, or kept out by one after it.
+        let reminder_remember: fn(u64) = |request| {
+            keep_out(request);
+            memory_called(request, REMEMBER);
+        };
+        let remember_then_care: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+            keep_out(request);
+        };
+        // A remember and a forget in one request, refused, held or empty
+        // (counted in `OBSERVE_FORGETS` all the same), on either route and in
+        // either order.
+        let remember_forget_second: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+            forget_called(request, FORGET);
+        };
+        let remember_forget_live: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+            memory_called(request, FORGET);
+        };
+        let forget_then_remember: fn(u64) = |request| {
+            forget_called(request, FORGET_EVERYTHING);
+            memory_called(request, REMEMBER);
+        };
+        for (at, (name, mark)) in [
+            ("idle-reminder-remember", reminder_remember),
+            ("idle-remember-care", remember_then_care),
+            ("idle-remember-forget", remember_forget_second),
+            ("idle-remember-forget-live", remember_forget_live),
+            ("idle-forget-remember", forget_then_remember),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                idle_after_kept_out(
+                    name,
+                    Some("p-a"),
+                    Some("p-a"),
+                    first + 6 + at as u64,
+                    Some(mark)
+                ),
+                [json!([1]), json!([2])],
+                "{name}"
+            );
+        }
+    }
+
+    /// A rule call before a remember in one request leaves the remember's
+    /// mark: both are memory calls.
+    #[test]
+    fn a_rule_then_a_remember_still_moves_the_idle_clock() {
+        let rule_remember: fn(u64) = |request| {
+            memory_called(request, crate::rules::KEEP_RULE);
+            memory_called(request, REMEMBER);
+        };
+        assert_eq!(
+            idle_after_kept_out(
+                "idle-rule-remember",
+                Some("p-a"),
+                Some("p-a"),
+                u64::MAX - 10_486_200,
+                Some(rule_remember)
+            ),
+            [json!([1, 2])]
         );
     }
 
