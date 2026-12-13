@@ -4453,8 +4453,10 @@ with the known face's id the eyes keep beside the known file
   one in a pause is not until the talk comes back. `--mouth-on-heard`
   follows the same line, and voice/heard is not read. A model or bus that
   cannot be had is said once and the gate reads `voice/heard`, as without
-  the switch. The sound is in memory only, a window at a time, never
-  written, logged or said on
+  the switch. The sound is in memory only, at most 160 ms of it at a time
+  (the windows waiting for their burst of 4 and the samples not yet in a
+  window, in a buffer of 2,560 samples; one 32 ms window before #10240),
+  never written, logged or said on
   the bus; the journal says counts once a minute. Why: the voice's line
   detector is made for conversation turns; on 9 Dec's first two monitor
   runs its lines covered 73% and 86% of the played talk (172 and 201 of
@@ -4531,6 +4533,33 @@ with the known face's id the eyes keep beside the known file
       room unchanged, 193 of 221, 26 of 324, 12 of 183; the loud office 180
       of 222, 60 of 323, 17 of 178, against 177, 56 and 17 with every window
       read.
+    - **Quieter talk** (#10240's review; offline, the
+      `own_speech_sweep` example and the study's scoring): talk whose
+      windows all stay under -50 dBFS never wakes the model, so the four
+      recordings were turned down 10, 20 and 30 dB and read gated and with
+      every window read at the same level. As recorded, the talk's windows
+      are at -18 dBFS RMS, about a person at the lamp's microphone
+      (-18 dBFS on lamp 4ace, -33 on a0ae, [duplex-listening](duplex-listening.md)),
+      so 10 dB down is a soft-spoken person there and 20 and 30 dB down
+      softer or farther still. Against every window read, the gate misses
+      7 of 238 spans at full level (1.9% of their seconds), 5 of 243 at
+      10 dB down (1.7%), 12 of 231 at 20 dB (4.7%) and 11 of 188 at 30 dB
+      (6.6%); of those only one at 20 dB (1.4 s) and five at 30 dB (24.2 s)
+      had no window at or over -50 dBFS. The others were read: the model's
+      state, kept across the unread windows before them, left them just
+      under 0.98. Against the truth, alone talk caught by the eyes' spans
+      alone: the quiet room within a second either way (gated 172, 171,
+      172 and 170 of 221 at 0, 10, 20 and 30 dB down, against 170, 172,
+      171 and 169 with every window read); the loud office within a second
+      or better at 0 and 10 dB (176, 176 against 177, 173), and 14 and 17
+      seconds fewer at 20 and 30 dB (155 and 144 of 222 against 169 and
+      161). A bar of -60 dBFS reads
+      every one of those quiet spans but does not win the seconds back
+      (152 and 125 in the loud office; 172 and 167 in the quiet room)
+      and leaves fewer windows unread (25.5% of all four recordings'
+      windows at full level against 26.9%), so the bar stays -50 dBFS.
+      The voice's own parts, joined in the line, were not turned down in
+      this check.
     - **Bursts of 4** (`BURST_WINDOWS`): the windows wait until 4 have come
       and are read back to back, each into the spans at its own time, and
       each timed as one at a time would time it (from the block its first
@@ -4550,14 +4579,19 @@ with the known face's id the eyes keep beside the known file
       until the pause's first window is read (never past 0.2 s after the
       last speech window, `GAP_US`). In steady talk the newest window read
       is at most 124 ms behind the newest block, inside those 0.2 s, so a
-      look mid-talk still reads the line (bursts of 7 could fall 220 ms
-      behind and drop such looks; a check at build time keeps a burst's
-      4 x 32 ms under `GAP_US`). The 76 ms margin assumes no audio jitter
-      and a look at its block's own time, as the host test asks; on the
-      lamp a look, made a frame's latency after its frame, asks about the
-      frame's capture time, and the newest block may then be up to 20 ms
-      old, so there the margin is the frame's latency and 56 ms, less the
-      audio's jitter. Scored with each window's probability coming with its
+      look mid-talk still reads the line. The 76 ms margin assumes no audio
+      jitter and a look at its block's own time, as the host test asks; on
+      the lamp a look, made a frame's latency after its frame, asks about
+      the frame's capture time, and the newest block may then be up to
+      20 ms old, so there the margin is the frame's latency and 56 ms, less
+      the audio's jitter. A check at build time keeps a whole burst
+      (4 x 32 ms), a 20 ms block and 50 ms for that jitter within `GAP_US`:
+      bursts of 5 do not build (230 ms), and bursts of 6 could fall 188 ms
+      behind, 208 with the block, and drop such looks. Another keeps the
+      gate from leaving a window unread inside an open span: the hold's bar
+      is at or under the span's (0.05) and the hold at least as long as the
+      pause that ends a span (640 ms), so a span's quiet tail is always
+      read and the gate never cuts a span short. Scored with each window's probability coming with its
       burst's last: the quiet room 192 of 221, 24 of 324, 12 of 183 (one
       talk second fewer), the loud office 176 of 222, 55 of 323, 17 of 178;
       with the gate too, as the detector runs, 192, 25 and 12, and 178, 59
