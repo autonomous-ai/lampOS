@@ -760,3 +760,72 @@ fn a_poisoned_lock_holds_the_blocks_and_counts_the_windows_lost() {
     assert_eq!((feed.windows, feed.lost), (8, 8));
     assert!(reading_words(&feed).ends_with(", 8 lost to a poisoned lock"));
 }
+
+/// At a held block the burst waiting is read first: here its first window
+/// ends one span and the next two open another, which the break then ends.
+/// Both are kept with their own starts ([`Spans::closed`], what the WAV
+/// examples track); the last span's end alone, with the start of the span
+/// open before the block, would have made them one.
+#[test]
+fn a_break_reading_a_burst_ends_each_span_with_its_own_start() {
+    let mut script = vec![1.0; 5];
+    script.extend([0.0; 20]);
+    script.extend([1.0; 2]);
+    let mut feed = Feed::new(Carried::scripted(&script));
+    let mut spans = Spans::default();
+    let loud = [10_000i16; WINDOW];
+    for k in 0..27u64 {
+        feed.take(
+            &loud,
+            k,
+            (k + 1) * WINDOW_US,
+            false,
+            false,
+            false,
+            &mut spans,
+        );
+    }
+    // Windows 24 to 26 wait for their burst; the first span is still open.
+    assert_eq!(feed.windows, 24);
+    assert_eq!(spans.open_from_us(), Some(0));
+    assert_eq!(spans.closed().count(), 0);
+    feed.take(&loud, 27, 28 * WINDOW_US, false, false, true, &mut spans);
+    assert_eq!(feed.windows, 27);
+    assert_eq!(
+        spans.closed().collect::<Vec<_>>(),
+        vec![
+            (0, 5 * WINDOW_US),
+            (25 * WINDOW_US - PRE_US, 27 * WINDOW_US)
+        ]
+    );
+    assert_eq!((spans.open_from_us(), spans.opened), (None, 2));
+}
+
+/// The offline sweep's bar ([`Feed::with_gate_dbfs`]): at
+/// `f64::NEG_INFINITY` every window is read, silence too; at -60 dBFS a
+/// window at -55 is read that lamp-eyes' -50 leaves unread.
+#[test]
+fn the_sweeps_bar_reads_every_window_or_a_softer_one() {
+    let unread = |bar: Option<f64>, level: i16| {
+        let mut feed = Feed::new(Carried::scripted(&[]));
+        if let Some(bar) = bar {
+            feed = feed.with_gate_dbfs(bar);
+        }
+        let mut spans = Spans::default();
+        for k in 0..10u64 {
+            feed.block(&[level; WINDOW], k, (k + 1) * WINDOW_US, false, &mut spans);
+        }
+        assert!(feed.flush(&mut spans));
+        assert_eq!(feed.windows, 10);
+        feed.skipped
+    };
+    // A steady 58 is -55.04 dBFS.
+    let dbfs = window_dbfs(&[58.0 / 32_768.0; WINDOW]).unwrap();
+    assert!((dbfs + 55.04).abs() < 0.01, "{dbfs}");
+    assert_eq!(window_dbfs(&[]), None);
+    assert_eq!(unread(None, 58), 10);
+    assert_eq!(unread(Some(-60.0), 58), 0);
+    assert_eq!(unread(None, 0), 10);
+    assert_eq!(unread(Some(f64::NEG_INFINITY), 0), 0);
+    assert!(!loud_at(&[], f64::NEG_INFINITY));
+}

@@ -58,8 +58,11 @@
 //!   also makes the read's MFCCs ([`crate::asd::mfcc`]), as the stand-in
 //!   served them all the time, in place of the voice's socket; before the
 //!   hold is asked, the voice's restart before the block is split.
-//! - **Privacy:** the sound is in memory only, a window at a time (576
-//!   samples and the model's 256 numbers of state), and never written,
+//! - **Privacy:** the sound is in memory only, at most 160 ms of it at a
+//!   time (a buffer of 2,560 samples, in the topic's 20 ms blocks never
+//!   more than 2,304 of them: the windows waiting for their burst and the
+//!   samples not yet in a window; and the model's 64 samples of context and
+//!   256 numbers of state), and never written,
 //!   logged, sent or said on the bus. What is kept is the spans' times of
 //!   the last [`KEPT_US`] (and with `LAMP_EYES_ASD_MFCC=own` the read's
 //!   MFCCs of the last 2 s, in its ring). The journal says counts once a
@@ -172,15 +175,33 @@ pub const GATE_DBFS: f64 = -50.0;
 pub const GATE_HOLD_BAR: f32 = 0.05;
 /// ... within this many windows before it: 640 ms.
 pub const GATE_HOLD_WINDOWS: u32 = 20;
+// The gate never leaves a window unread inside an open span: a window that
+// keeps a span going (at or over OFF_BAR) also starts the gate's hold again
+// (GATE_HOLD_BAR is at or under OFF_BAR), and the hold lasts at least as
+// long as the pause that ends a span (HANGOVER_US), so the window that
+// closes a span is still read. A higher hold bar or a shorter hold would
+// leave a span's quiet tail unread and change where it ends.
+const _: () = assert!(GATE_HOLD_BAR <= OFF_BAR);
+const _: () = assert!(GATE_HOLD_WINDOWS as u64 * WINDOW_US >= HANGOVER_US);
 /// The windows of a burst, read back to back: 128 ms, its first window's
 /// probability up to 96 ms of sound later (100 ms in 20 ms blocks). In
 /// steady talk the newest window read is then at most 124 ms behind the
-/// newest block, well inside [`GAP_US`], so a look at that block's own time
-/// still reads the line (bursts of 6 would leave 188 ms, of 7 up to 220 ms,
-/// and looks mid-talk would read none: the assertion below keeps a burst
-/// under [`GAP_US`]).
+/// newest block (3 windows waiting and 28 ms not yet in one), and a look
+/// framed a block after that block asks about a time up to 144 ms past the
+/// newest window read: inside [`GAP_US`]'s 200 ms, so it still reads the
+/// line, with 56 ms to spare for the audio's jitter.
 pub const BURST_WINDOWS: usize = 4;
-const _: () = assert!(BURST_WINDOWS as u64 * WINDOW_US < GAP_US);
+/// The microphone topic's blocks: 20 ms.
+const BLOCK_US: u64 = 20_000;
+/// What the audio's jitter and the thread's waits may add to a burst's lag
+/// before a look mid-talk reads no line.
+const BURST_MARGIN_US: u64 = 50_000;
+// A burst's lag is under its whole length (BURST_WINDOWS - 1 windows
+// waiting, and less than a window not yet in one); with a look a block newer
+// and the margin it stays within GAP_US. Bursts of 5 (160 + 20 + 50 ms) do
+// not build; of 6 the lag alone could be 188 ms, 208 with the block, and
+// looks mid-talk would read none.
+const _: () = assert!(BURST_WINDOWS as u64 * WINDOW_US + BLOCK_US + BURST_MARGIN_US <= GAP_US);
 
 /// Whether the switch is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
@@ -201,8 +222,20 @@ pub fn reading() -> String {
 /// 1e-12)`, as the study's `gen_probs.py` measured it. A window's samples are
 /// a 16-bit count over 32768, so their squares and sum are exact in f64.
 pub fn loud(window: &[f32]) -> bool {
+    loud_at(window, GATE_DBFS)
+}
+
+/// [`loud`] against `bar_dbfs` in place of [`GATE_DBFS`]: every window but
+/// an empty one at `f64::NEG_INFINITY`.
+pub fn loud_at(window: &[f32], bar_dbfs: f64) -> bool {
+    window_dbfs(window).is_some_and(|dbfs| dbfs >= bar_dbfs)
+}
+
+/// A window's level as the gate measures it, `10 log10(mean square +
+/// 1e-12)` in dB under full scale; none for an empty one.
+pub fn window_dbfs(window: &[f32]) -> Option<f64> {
     if window.is_empty() {
-        return false;
+        return None;
     }
     let energy: f64 = window
         .iter()
@@ -211,7 +244,7 @@ pub fn loud(window: &[f32]) -> bool {
             sample * sample
         })
         .sum();
-    10.0 * (energy / window.len() as f64 + 1e-12).log10() >= GATE_DBFS
+    Some(10.0 * (energy / window.len() as f64 + 1e-12).log10())
 }
 
 /// The energy gate's memory: windows since the last one the model read at
@@ -228,9 +261,10 @@ impl Default for Gate {
 }
 
 impl Gate {
-    /// Whether the model reads `window`: in the hold, or loud enough.
-    fn reads(&self, window: &[f32]) -> bool {
-        self.since < GATE_HOLD_WINDOWS || loud(window)
+    /// Whether the model reads `window`: in the hold, or at or over
+    /// `bar_dbfs` ([`GATE_DBFS`] in lamp-eyes).
+    fn reads(&self, window: &[f32], bar_dbfs: f64) -> bool {
+        self.since < GATE_HOLD_WINDOWS || loud_at(window, bar_dbfs)
     }
 
     /// The model read a window at `probability`.
@@ -497,6 +531,12 @@ impl Spans {
     /// The last span's end, 0 before any ended.
     pub fn last_end_us(&self) -> u64 {
         self.closed.back().map_or(0, |(_, end)| *end)
+    }
+
+    /// The spans kept that have ended, oldest first, each its start and
+    /// end. One block can end more than one (a burst read at a break).
+    pub fn closed(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        self.closed.iter().copied()
     }
 
     /// The open span's start, if one is open.
@@ -803,8 +843,10 @@ pub struct Feed<P: Probability> {
     recent: VecDeque<i64>,
     /// The end of the last window read.
     last_window_end_us: Option<u64>,
-    /// The gate's memory.
+    /// The gate's memory, and its bar: [`GATE_DBFS`] save in an offline
+    /// check ([`Feed::with_gate_dbfs`]).
     gate: Gate,
+    gate_dbfs: f64,
     /// For the journal: windows read (the gate's unread ones too), and the
     /// time they took.
     pub windows: u64,
@@ -837,6 +879,7 @@ impl<P: Probability> Feed<P> {
             recent: VecDeque::with_capacity(RECENT_BLOCKS),
             last_window_end_us: None,
             gate: Gate::default(),
+            gate_dbfs: GATE_DBFS,
             windows: 0,
             spent: Duration::ZERO,
             breaks: 0,
@@ -847,6 +890,15 @@ impl<P: Probability> Feed<P> {
             bursts: 0,
             lost: 0,
         }
+    }
+
+    /// The gate's bar at `dbfs` in place of [`GATE_DBFS`], for an offline
+    /// check only (the `own_speech_sweep` example): `f64::NEG_INFINITY`
+    /// gives every window to the model, as lamp-eyes read them before
+    /// #10240. lamp-eyes itself never calls it.
+    pub fn with_gate_dbfs(mut self, dbfs: f64) -> Self {
+        self.gate_dbfs = dbfs;
+        self
     }
 
     /// The sound broke: the whole windows still waiting for their burst
@@ -1010,7 +1062,7 @@ impl<P: Probability> Feed<P> {
     /// the model's state kept and its context moved on.
     fn window(&mut self) -> Result<(f32, bool)> {
         let window = &self.samples[..WINDOW];
-        if !self.gate.reads(window) {
+        if !self.gate.reads(window, self.gate_dbfs) {
             self.model.skip(window);
             self.gate.passed();
             return Ok((0.0, false));
