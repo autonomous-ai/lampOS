@@ -19,10 +19,6 @@
 //!    sixteen embeddings: how likely it is that "stop", "wait" or "hold on"
 //!    has just been said (`docs/stop-word.md`). It costs about 24 µs a step
 //!    beside the name's 9–10 ms, and is loaded only when asked for.
-//! 5. With `--rescue-model`, a second name model of the same shape on the
-//!    same sixteen embeddings, trained on the lamp's own recordings, its
-//!    SHA-256 given beside it (`rescue.rs`, #1546). Loaded only when asked
-//!    for.
 use std::{
     collections::VecDeque,
     path::Path,
@@ -79,13 +75,11 @@ pub fn has_sha256(bytes: &[u8], expected: &str, whose: &str) -> Result<(), Strin
     }
 }
 
-/// One step's scores: the name's, and the stop and rescue models' when
-/// they are loaded.
+/// A step's name score and the stop score when that model is loaded.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Score {
     pub name: f32,
     pub stop: Option<f32>,
-    pub rescue: Option<f32>,
     /// How many steps before the one it is given in the name's score is
     /// of (#6114): 0 for the first grid's own, and for a later grid's on
     /// time; more for one a woken grid gave late ([`Grids::first`]). A
@@ -384,8 +378,6 @@ struct Models {
     name: Plan,
     /// `stop.onnx`, only with `--stop-least` ([`Hearer::with_stop`]).
     stop: Option<Plan>,
-    /// The rescue model, only with `--rescue-model` ([`Hearer::with_rescue`]).
-    rescue: Option<Plan>,
 }
 
 /// One grid of steps: the sound it has not yet made into frames, and the
@@ -501,9 +493,7 @@ impl Grids {
         if let Some(least) = self.least
             && self.heard_near(step, |name, _| name >= least)
         {
-            // The rescue is a second name model: its call is the same one.
             score.name = 0.0;
-            score.rescue = None;
         }
         if let Some(least) = self.stop_least
             && self.heard_near(step, |_, stop| stop.is_some_and(|stop| stop >= least))
@@ -568,7 +558,6 @@ fn higher(one: Score, other: Score) -> Score {
     Score {
         name: one.name.max(other.name),
         stop: max(one.stop, other.stop),
-        rescue: max(one.rescue, other.rescue),
         // The name's score is dated by the step it is of: the higher one's.
         late: if other.name > one.name {
             other.late
@@ -724,20 +713,11 @@ impl Stream {
                 ),
                 None => None,
             };
-            let rescue = match &models.rescue {
-                Some(rescue) => Some(
-                    *run(rescue, &[1, CONTEXT, EMBEDDING], &flat, "the rescue model")?
-                        .first()
-                        .ok_or("the rescue model: no score")?,
-                ),
-                None => None,
-            };
             scores.push((
                 position - CONTEXT,
                 Score {
                     name: *score.first().ok_or("name.onnx: no score")?,
                     stop,
-                    rescue,
                     late: 0,
                 },
             ));
@@ -759,7 +739,6 @@ impl Hearer {
                 embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
                 name: load(&directory.join(name), &[1, CONTEXT, EMBEDDING])?,
                 stop: None,
-                rescue: None,
             },
             streams: vec![Stream::new(0)],
             grids: Grids::new(1),
@@ -796,14 +775,6 @@ impl Hearer {
             STOP_SHA256,
             "the stop model's",
         )?);
-        Ok(self)
-    }
-
-    /// The rescue model at `path` as well (`rescue.rs`), checked by the
-    /// SHA-256 given for it and by a score for silence. Its scores come
-    /// beside the name's.
-    pub fn with_rescue(mut self, path: &Path, sha256: &str) -> Result<Self, String> {
-        self.models.rescue = Some(head(path, sha256, "the one given,")?);
         Ok(self)
     }
 
@@ -1043,7 +1014,6 @@ mod tests {
         Score {
             name,
             stop: None,
-            rescue: None,
             late: 0,
         }
     }
@@ -1107,7 +1077,6 @@ mod tests {
         let stop = |name, stop| Score {
             name,
             stop: Some(stop),
-            rescue: None,
             late: 0,
         };
         let mut both = Grids::new(2);
@@ -1284,20 +1253,18 @@ mod tests {
         }
     }
 
-    /// The stop and rescue scores are each the higher of the grids', and a
+    /// The stop score is the higher of the grids', and a
     /// grid without one leaves the other's.
     #[test]
     fn each_score_is_the_higher_of_the_grids() {
         let one = Score {
             name: 0.2,
             stop: Some(0.7),
-            rescue: None,
             late: 0,
         };
         let other = Score {
             name: 0.9,
             stop: Some(0.1),
-            rescue: Some(0.4),
             late: 0,
         };
         assert_eq!(
@@ -1305,7 +1272,6 @@ mod tests {
             Score {
                 name: 0.9,
                 stop: Some(0.7),
-                rescue: Some(0.4),
                 late: 0,
             }
         );
@@ -1327,9 +1293,7 @@ mod tests {
         );
     }
 
-    /// A head (the rescue model) loads only with the SHA-256 given for it,
-    /// and must score silence from 0 to 1: the repository's `stop.onnx`
-    /// stands in, being of the same shape.
+    /// The stop model must match its SHA-256 and score silence from 0 to 1.
     #[test]
     fn a_head_loads_only_with_the_sha256_given_for_it() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/stop/stop.onnx");
@@ -1340,12 +1304,9 @@ mod tests {
             why.contains(STOP_SHA256) && why.contains(&format!("not the one given, {wrong}")),
             "{why}"
         );
-        let missing = head(Path::new("/nonexistent/rescue.onnx"), STOP_SHA256, "x")
+        let missing = head(Path::new("/nonexistent/stop.onnx"), STOP_SHA256, "x")
             .err()
             .unwrap();
-        assert!(
-            missing.starts_with("/nonexistent/rescue.onnx: "),
-            "{missing}"
-        );
+        assert!(missing.starts_with("/nonexistent/stop.onnx: "), "{missing}");
     }
 }
