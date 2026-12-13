@@ -1,0 +1,105 @@
+import {spawn} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {setTimeout as pause} from 'node:timers/promises';
+import {performance} from 'node:perf_hooks';
+
+export function guard(t0, end) {
+  const now = Date.now();
+  assert(Number.isSafeInteger(t0) && t0*1000 <= now && end === t0+4200 && end*1000 > now);
+  const until = performance.now() + end*1000 - now;
+  let cancelled = false;
+  const left = () => Math.floor(Math.min(end*1000-Date.now(),until-performance.now()));
+  const active = new Set();
+  let uncertain = false;
+  function signal(id, sig) {
+    try { process.kill(-id, sig); return true; }
+    catch (e) { if (e.code !== 'ESRCH') uncertain = true; return e.code !== 'ESRCH'; }
+  }
+  function abort() {
+    cancelled = true;
+    for (const id of active) signal(id, 'SIGTERM');
+  }
+  async function run(cmd,args,{input='',env=process.env,timeout=10000,cleanup=false,
+                               capture=false,limit=4*1024*1024}={}) {
+    const ms = Math.min(timeout,left()-(cleanup ? 500 : 30000));
+    assert(ms > 0 && (cleanup || !cancelled));
+    const p = spawn(cmd,args,{detached:true,env,stdio:['pipe',capture?'pipe':'ignore','ignore']});
+    const id = p.pid;
+    if (id) active.add(id);
+    let bytes = 0;
+    const chunks = [];
+    p.stdout?.on('data', b => {
+      bytes += b.length;
+      if (bytes <= limit) chunks.push(b);
+      else if (id) signal(id,'SIGKILL');
+    });
+    p.stdin.on('error',()=>{});
+    p.stdin.end(input);
+    let expired = false;
+    const timer = setTimeout(()=>{expired=true; if(id) signal(id,'SIGKILL');},ms);
+    const code = await new Promise(resolve=>{
+      p.once('error',()=>resolve(-1));
+      p.once('exit',resolve);
+    });
+    clearTimeout(timer);
+    if (id) {
+      if (signal(id,0)) {
+        signal(id,'SIGTERM');
+        await pause(250);
+        if (signal(id,0)) signal(id,'SIGKILL');
+        for (let i=0;i<15 && signal(id,0);i++) await pause(100);
+        if (signal(id,0)) uncertain = true;
+        expired = true;
+      }
+      active.delete(id);
+    }
+    if (capture && !p.stdout.readableEnded) {
+      for (let i=0;i<20 && !p.stdout.readableEnded;i++) await pause(10);
+      if (!p.stdout.readableEnded) { p.stdout.destroy(); expired = true; }
+    }
+    if (expired || bytes > limit || code !== 0 || (!cleanup && cancelled)) throw Error('child');
+    return Buffer.concat(chunks);
+  }
+  return {left,run,abort,uncertain:()=>uncertain || active.size>0 || cancelled};
+}
+
+export const busHash = '0f8aafa8802e83f1a4a9bea7a24d6e5d4649b7ca2e38d52a4683f37afb4dff93';
+export function recorder(g, {LAMP_SSH:host,MIND_BUS:bus,MIND_ROOT:root}) {
+  assert(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(host ?? ''));
+  for (const path of [bus,root]) {
+    assert(/^\/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/?)+$/.test(path ?? '') && !path.includes('//'));
+  }
+  assert(bus.endsWith('/lamp-bus-lv'));
+  const ns = '/tmp/mind10454-'+randomBytes(16).toString('hex');
+  const pattern = '[l]amp-bus-lv.*record '+ns+'/bus ';
+  const ssh = (command,opts) => g.run('ssh',['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+    '-o','ConnectTimeout=5','-o','ServerAliveInterval=4','-o','ServerAliveCountMax=2',host,command],opts);
+  const shell = (input,cleanup=false) => ssh('sh -s',{input,cleanup,timeout:14000});
+  return {
+    ssh,
+    start:async()=>{
+      const seconds = Math.floor(g.left()/1000)-18;
+      assert(seconds>45);
+      await shell([
+        'set -eu','umask 077',
+        'test "$(sha256sum '+bus+' | cut -d " " -f 1)" = '+busHash,
+        'test -d '+root,'mkdir '+ns,'mkdir '+ns+'/bus',
+        'setsid nohup '+bus+' --root '+root+' record '+ns+'/bus voice/turn voice/timing voice/playout --seconds '+seconds+' --max-mb 200 >'+ns+'/bus.log 2>&1 </dev/null &',
+        'sleep 4',"test \"$(pgrep -fc '"+pattern+"')\" = 1",''
+      ].join('\n'));
+    },
+    stop:()=>shell([
+      'set -eu',"pattern='"+pattern+"'",
+      'pkill -TERM -f "$pattern" || [ "$?" = 1 ] || exit 2','sleep 2','rc=0',
+      'n=$(pgrep -fc "$pattern") || rc=$?',
+      '[ "$rc" = 1 ] && [ "$n" = 0 ] || exit 2',''
+    ].join('\n'),true),
+    pull:topic=>{
+      assert(['turn','timing','playout'].includes(topic));
+      return ssh('cat '+ns+'/bus/voice_'+topic+'.jsonl',
+        {capture:true,limit:200*1024*1024,timeout:45000});
+    },
+    ns
+  };
+}
