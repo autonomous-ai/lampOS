@@ -105,6 +105,30 @@ The expected file lists come from the individual inventories. Stop on a
 conflict, a changed list or a hash mismatch and review the difference.
 The output is build evidence only. It always leaves booking disabled.
 
+## Standalone consent fixture on the build host
+
+Run this control as the ordinary build user with a trusted native build
+of #10354. Use the digest from that build's receipt. The script SHA-256
+is `165db75f2e9ce42dbfafab7d8866f9c3c133515f6912e752d993cfa89ad2a1ff`.
+
+```sh
+python3 -B lampOS/tools/experience-eval/core-loop-reads/check_consent_fixture.py \
+  "$NATIVE_SKILLS" "$NATIVE_SKILLS_SHA256"
+```
+
+The script takes no state directory argument. It creates a private temporary
+parent, seeds camera and seen_more with distinct synthetic names and runs
+`consent-move` twice with an explicit fixture state path and umask 022.
+The second invocation sees an added name in each old file. Require the
+first copied decisions to stay unchanged, including inode and modification
+time. Check the caller owns the 0755 directory and both 0644 regular files.
+Each invocation has a ten-second timeout. Timings cover process launch
+through exit, excluding verification. Require `fixture_removed=true`.
+
+This control does not start services, install a skill or exercise the app.
+It cannot qualify root ownership, the privileged service pre-start, live
+reader isolation or recovery after interruption. Those checks remain open.
+
 ## Restoration requirements by row
 
 The reviewed kit writes ExecStart and Environment overrides. Those alone
