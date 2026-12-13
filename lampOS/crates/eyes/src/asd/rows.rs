@@ -1,11 +1,12 @@
 //! A camera frame cut to the faces' rows at its restart markers, before
-//! libjpeg-turbo decodes it (`LAMP_EYES_ASD_ROWS`).
+//! libjpeg-turbo decodes it for Light-ASD's crops
+//! ([`super::decode_rows_for_faces`], every frame the crop thread decodes).
 //!
 //! libjpeg-turbo's region decode ([`super::decode_region`]) leaves out the
 //! inverse DCT outside the faces' region and stops at its bottom row, but it
 //! must still entropy-decode every row above the region: a JPEG's
 //! Huffman-coded blocks can't be passed over without reading them, and that
-//! reading is most of what a frame costs the read now. A baseline JPEG with a
+//! reading is most of what a whole-width decode costs. A baseline JPEG with a
 //! restart interval starts each interval byte-aligned after an RST marker,
 //! with its DC predictions reset, so an interval decodes with none before it.
 //! The lamp's camera puts one at each MCU row (`DRI` 80 at 1280 x 960, 40 at
@@ -17,7 +18,8 @@
 //!
 //! A frame this can't be done for (progressive or arithmetic coding, no
 //! restart interval, intervals that don't begin at a row, markers out of
-//! order, a scan cut short) says why, and is decoded whole-width as before.
+//! order, a scan cut short) says why, and is decoded whole-width
+//! ([`super::decode_for_faces`]).
 
 /// What a frame's header says the cut needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

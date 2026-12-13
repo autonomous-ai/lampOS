@@ -18,8 +18,7 @@
 
 use super::{
     Counts, Decoded, EMBEDDING, Encoders, FRAMES, FaceBox, Grey, Head, MFCC, MFCC_FRAMES,
-    MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_for_faces, decode_grey,
-    decode_rows_for_faces,
+    MfccRecord, Reader, SIDE, Smoothing, Sound, Verdicts, decode_grey, decode_rows_for_faces,
 };
 use crate::npu::Failure;
 use std::{
@@ -139,12 +138,10 @@ pub fn jittered(at_us: u64, index: u64, jitter_us: u64) -> u64 {
 /// How the frames reach the read: as the lamp's camera gives them.
 #[derive(Clone, Copy, Debug)]
 pub struct Arrival {
-    /// libjpeg-turbo's grey of the faces' region (`false`: zune-jpeg's whole
-    /// frame).
+    /// libjpeg-turbo's grey of the faces' region, each frame cut to its
+    /// faces' rows at its restart markers first, as the lamp decodes
+    /// (`false`: zune-jpeg's whole frame).
     pub region: bool,
-    /// With `region`, each frame cut to its faces' rows at its restart
-    /// markers first (`LAMP_EYES_ASD_ROWS`, `--rows on` or `tight`).
-    pub rows: super::Rows,
     /// Of each 25 frames, how many arrive, evenly spread (`--arrive-fps`).
     pub arrive_fps: u64,
     /// Each frame's timestamp moved up to this either way (`--jitter-us`).
@@ -155,7 +152,6 @@ impl Default for Arrival {
     fn default() -> Self {
         Self {
             region: true,
-            rows: super::Rows::Off,
             arrive_fps: 25,
             jitter_us: 0,
         }
@@ -174,7 +170,7 @@ pub struct Summary {
     pub decode_crop_us: u64,
     /// Frames with a face decoded (`decode_crop_us` is theirs).
     pub decoded: u64,
-    /// Of them, decoded from their faces' rows alone (`--rows`).
+    /// Of them, decoded from their faces' rows alone (the rest whole-width).
     pub by_rows: u64,
     pub encoders_us: u64,
 }
@@ -191,7 +187,6 @@ pub fn replay<E: Encoders>(
 ) -> Result<Summary, String> {
     let Arrival {
         region,
-        rows,
         arrive_fps,
         jitter_us,
     } = arrival;
@@ -305,13 +300,12 @@ pub fn replay<E: Encoders>(
                 )
             })
             .collect();
-        let decoded = if region && rows != super::Rows::Off {
-            let tight = rows == super::Rows::Tight;
-            let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares, tight, &mut cut);
+        let decoded = if region {
+            let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+            // As the lamp: none of the frame's rows stays in the cut's room.
+            super::forget_cut(&mut cut);
             summary.by_rows += u64::from(whole.is_none());
             decoded.ok_or_else(|| "a frame not decoded".to_owned())?
-        } else if region {
-            decode_for_faces(&jpeg, &shares).ok_or_else(|| "a frame not decoded".to_owned())?
         } else {
             let (width, height, bytes) = decode_grey(&jpeg)?;
             Decoded {
@@ -394,17 +388,6 @@ pub fn main(args: &[String]) -> Result<(), String> {
             "--every" => smoothing.every = number(flag, value)?.max(1) as usize,
             "--arrive-fps" => arrival.arrive_fps = number(flag, value)?.clamp(1, 25),
             "--jitter-us" => arrival.jitter_us = number(flag, value)?.min(super::FRAME_US / 2),
-            "--rows" => {
-                arrival.rows = match value.as_str() {
-                    "off" => super::Rows::Off,
-                    other => match super::rows_for(Some(other)) {
-                        super::Rows::Off => {
-                            return Err(format!("--rows takes on, tight or off, not {other}"));
-                        }
-                        rows => rows,
-                    },
-                }
-            }
             "--region" => {
                 arrival.region = match value.as_str() {
                     "on" => true,
@@ -414,10 +397,6 @@ pub fn main(args: &[String]) -> Result<(), String> {
             }
             other => return Err(format!("{other} is not known")),
         }
-    }
-    // The cut is of the region libjpeg-turbo decodes: whole frames have none.
-    if !arrival.region && arrival.rows != super::Rows::Off {
-        return Err("--rows needs the faces' region: not with --region off".to_owned());
     }
     let need = |value: Option<String>, flag: &str| value.ok_or_else(|| format!("{flag} is needed"));
     let dir = need(dir, "--asd")?;

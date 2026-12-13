@@ -1,18 +1,19 @@
-//! What `LAMP_EYES_ASD_ROWS` (`asd::decode_rows_for_faces`) costs and
-//! changes against Light-ASD's decode now (`asd::decode_for_faces`), on
-//! recorded camera frames; numbers only, nothing written. Not part of the
-//! product (docs/verification/eyes-decode-cost-20261211/).
+//! What Light-ASD's decode cut to the faces' rows
+//! (`asd::decode_rows_for_faces`, the read's decode) costs and changes
+//! against the whole-width decode (`asd::decode_for_faces`), on recorded
+//! camera frames; numbers only, nothing written. Not part of the product
+//! (docs/verification/eyes-decode-cost-20261211/).
 //!
 //! - `looks DIR...`: each look frame of a `--record on` recording
 //!   (`DIR/looks.jsonl`, `DIR/frames/`) with a near face (0.10 of the
-//!   picture tall, the two largest), decoded now, with `on` and with
-//!   `tight`, each way's best of `REPS` (5) runs, the ways in turn; whether
-//!   `on`'s region is the same bytes, and each face's crop at its look's
-//!   box against now's.
-//! - `crops DIR on|tight`: a 25-a-second recording as `lamp-eyes-replay
-//!   --asd` reads it (`frames.bin`, `faces.jsonl`, `mfcc.f32`) through two
-//!   croppers, one decoding as now and one with the switch, every crop of
-//!   every second read compared.
+//!   picture tall, the two largest), decoded whole-width and cut to its
+//!   rows, each way's best of `REPS` (5) runs, the ways in turn; whether the
+//!   cut's region is the same bytes, and each face's crop at its look's box
+//!   against the whole-width one.
+//! - `crops DIR`: a 25-a-second recording as `lamp-eyes-replay --asd` reads
+//!   it (`frames.bin`, `faces.jsonl`, `mfcc.f32`) through two croppers, one
+//!   decoding whole-width and one cut to the rows, every crop of every
+//!   second read compared.
 //!
 //! `cargo run --release -p lamp-eyes --example asd_rows_bench -- looks DIR...`
 use lamp_eyes::{
@@ -68,20 +69,18 @@ fn near_faces(look: &serde_json::Value) -> Vec<(u32, FaceBox)> {
 #[derive(Default)]
 struct Looks {
     frames: u64,
-    now_s: f64,
-    on_s: f64,
-    tight_s: f64,
-    on_same: u64,
+    whole_s: f64,
+    cut_s: f64,
+    same: u64,
     by_rows: u64,
     crops: u64,
-    on_crop_most: u32,
-    tight_crop_most: u32,
+    crop_most: u32,
     size: (usize, usize),
 }
 
 fn looks(dirs: &[String], reps: usize) {
     let mut all = Looks::default();
-    let (mut on_cut, mut tight_cut) = (Vec::new(), Vec::new());
+    let mut cut = Vec::new();
     for dir in dirs {
         let lines = std::fs::read_to_string(format!("{dir}/looks.jsonl")).expect("looks.jsonl");
         for line in lines.lines() {
@@ -96,48 +95,31 @@ fn looks(dirs: &[String], reps: usize) {
             let Ok(jpeg) = std::fs::read(format!("{dir}/frames/{frame}")) else {
                 continue;
             };
-            // Each way's best of `reps`, the three in turn.
-            let mut ways = [f64::MAX; 3];
+            // Each way's best of `reps`, the two in turn; the cut zeroed
+            // after each, as the lamp's crop thread does.
+            let mut ways = [f64::MAX; 2];
             for round in 0..reps {
-                for k in 0..3 {
-                    let way = (k + round) % 3;
+                for k in 0..2 {
+                    let way = (k + round) % 2;
                     let began = Instant::now();
-                    match way {
-                        0 => {
-                            std::hint::black_box(asd::decode_for_faces(&jpeg, &faces));
-                        }
-                        1 => {
-                            std::hint::black_box(asd::decode_rows_for_faces(
-                                &jpeg,
-                                &faces,
-                                false,
-                                &mut on_cut,
-                            ));
-                        }
-                        _ => {
-                            std::hint::black_box(asd::decode_rows_for_faces(
-                                &jpeg,
-                                &faces,
-                                true,
-                                &mut tight_cut,
-                            ));
-                        }
+                    if way == 0 {
+                        std::hint::black_box(asd::decode_for_faces(&jpeg, &faces));
+                    } else {
+                        std::hint::black_box(asd::decode_rows_for_faces(&jpeg, &faces, &mut cut));
+                        asd::forget_cut(&mut cut);
                     }
                     ways[way] = ways[way].min(began.elapsed().as_secs_f64());
                 }
             }
-            let now = asd::decode_for_faces(&jpeg, &faces).expect("decoded now");
-            let (on, why) = asd::decode_rows_for_faces(&jpeg, &faces, false, &mut on_cut);
-            let on = on.expect("decoded with on");
-            let (tight, _) = asd::decode_rows_for_faces(&jpeg, &faces, true, &mut tight_cut);
-            let tight = tight.expect("decoded with tight");
+            let now = asd::decode_for_faces(&jpeg, &faces).expect("decoded whole-width");
+            let (rows, why) = asd::decode_rows_for_faces(&jpeg, &faces, &mut cut);
+            let rows = rows.expect("decoded by its rows");
             all.frames += 1;
-            all.now_s += ways[0];
-            all.on_s += ways[1];
-            all.tight_s += ways[2];
+            all.whole_s += ways[0];
+            all.cut_s += ways[1];
             all.by_rows += u64::from(why.is_none());
-            all.on_same += u64::from(
-                (on.origin, on.width, on.height, &on.bytes)
+            all.same += u64::from(
+                (rows.origin, rows.width, rows.height, &rows.bytes)
                     == (now.origin, now.width, now.height, &now.bytes),
             );
             all.size = now.frame;
@@ -164,27 +146,23 @@ fn looks(dirs: &[String], reps: usize) {
                             .unwrap_or(0)
                     })
                 };
-                all.on_crop_most = all.on_crop_most.max(most(crop(&on)));
-                all.tight_crop_most = all.tight_crop_most.max(most(crop(&tight)));
+                all.crop_most = all.crop_most.max(most(crop(&rows)));
             }
         }
     }
     let ms = |s: f64| s / all.frames.max(1) as f64 * 1000.0;
     println!(
-        "{} look frames {}x{} with a near face: now {:.3} ms, on {:.3} ms ({:.1}% less), tight {:.3} ms ({:.1}% less); on: {} by their rows, {} regions the same bytes; {} crops at the look's box, largest difference on {}, tight {}",
+        "{} look frames {}x{} with a near face: whole-width {:.3} ms, cut to the rows {:.3} ms ({:.1}% less); {} by their rows, {} regions the same bytes; {} crops at the look's box, largest difference {}",
         all.frames,
         all.size.0,
         all.size.1,
-        ms(all.now_s),
-        ms(all.on_s),
-        (1.0 - all.on_s / all.now_s) * 100.0,
-        ms(all.tight_s),
-        (1.0 - all.tight_s / all.now_s) * 100.0,
+        ms(all.whole_s),
+        ms(all.cut_s),
+        (1.0 - all.cut_s / all.whole_s) * 100.0,
         all.by_rows,
-        all.on_same,
+        all.same,
         all.crops,
-        all.on_crop_most,
-        all.tight_crop_most,
+        all.crop_most,
     );
 }
 
@@ -205,7 +183,7 @@ fn read_mfcc(dir: &str) -> (u64, Vec<[f32; MFCC]>) {
     (start, frames)
 }
 
-fn crops(dir: &str, tight: bool) {
+fn crops(dir: &str) {
     let (start, mfcc) = read_mfcc(dir);
     let mut frames =
         BufReader::new(std::fs::File::open(format!("{dir}/frames.bin")).expect("frames.bin"));
@@ -213,7 +191,7 @@ fn crops(dir: &str, tight: bool) {
         BufReader::new(std::fs::File::open(format!("{dir}/faces.jsonl")).expect("faces.jsonl"))
             .lines();
     let counts = || Arc::new(Mutex::new(Counts::default()));
-    let (mut now_cropper, mut rows_cropper) = (Cropper::new(counts()), Cropper::new(counts()));
+    let (mut whole_cropper, mut rows_cropper) = (Cropper::new(counts()), Cropper::new(counts()));
     let mut sound = Sound::default();
     let (mut fed, mut last) = (0usize, 0u64);
     let mut cut = Vec::new();
@@ -236,7 +214,7 @@ fn crops(dir: &str, tight: bool) {
             "faces.jsonl against frames.bin"
         );
         if at.saturating_sub(last) > asd::RING_US {
-            now_cropper.line_over();
+            whole_cropper.line_over();
             rows_cropper.line_over();
         }
         last = at;
@@ -287,11 +265,12 @@ fn crops(dir: &str, tight: bool) {
             })
             .collect();
         let look = line["look"].as_u64() != Some(0);
-        let now = asd::decode_for_faces(&jpeg, &shares).expect("decoded now");
-        let (rows, _) = asd::decode_rows_for_faces(&jpeg, &shares, tight, &mut cut);
+        let now = asd::decode_for_faces(&jpeg, &shares).expect("decoded whole-width");
+        let (rows, _) = asd::decode_rows_for_faces(&jpeg, &shares, &mut cut);
+        asd::forget_cut(&mut cut);
         let rows = rows.expect("decoded by rows");
         let pixels_near = asd::to_pixels(&shares, fw, fh);
-        let a = now_cropper.frame(
+        let a = whole_cropper.frame(
             at,
             &grey(&now),
             now.origin,
@@ -330,8 +309,7 @@ fn crops(dir: &str, tight: bool) {
         }
     }
     println!(
-        "{}: {seconds} seconds read, {all} crops: {differ} differ ({pixels} pixels), largest difference {most}, mean {:.6}",
-        if tight { "tight" } else { "on" },
+        "cut to the rows: {seconds} seconds read, {all} crops: {differ} differ ({pixels} pixels), largest difference {most}, mean {:.6}",
         sum as f64 / (all.max(1) * 112 * 112) as f64
     );
 }
@@ -344,7 +322,7 @@ fn main() {
         .unwrap_or(5);
     match args.first().map(String::as_str) {
         Some("looks") if args.len() > 1 => looks(&args[1..], reps),
-        Some("crops") if args.len() == 3 => crops(&args[1], args[2] == "tight"),
-        _ => eprintln!("asd_rows_bench looks DIR... | crops DIR on|tight"),
+        Some("crops") if args.len() == 2 => crops(&args[1]),
+        _ => eprintln!("asd_rows_bench looks DIR... | crops DIR"),
     }
 }

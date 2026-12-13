@@ -1654,11 +1654,7 @@ fn the_switch_is_on_only_for_on_exactly() {
         Some("true"),
     ] {
         assert!(!on_for(off), "{off:?}");
-        assert_eq!(rows_for(off), Rows::Off, "{off:?}");
     }
-    assert_eq!(rows_for(Some("on")), Rows::Cut);
-    assert_eq!(rows_for(Some("tight")), Rows::Tight);
-    assert_eq!(rows_for(Some("TIGHT")), Rows::Off);
 }
 
 /// A camera-like frame: noisy colour, 4:2:2, a restart interval at each
@@ -1689,8 +1685,8 @@ fn camera_like_jpeg(width: u16, height: u16, interval: u16) -> Vec<u8> {
     jpeg
 }
 
-/// `LAMP_EYES_ASD_ROWS`: a frame cut to its faces' rows decodes into the
-/// same region, bytes and crops as the frame decoded whole-width.
+/// A frame cut to its faces' rows decodes into the same region, bytes and
+/// crops as the frame decoded whole-width.
 #[test]
 fn a_frame_cut_to_its_faces_rows_gives_the_same_crops() {
     let jpeg = camera_like_jpeg(640, 480, 40);
@@ -1717,7 +1713,7 @@ fn a_frame_cut_to_its_faces_rows_gives_the_same_crops() {
     let shares = shares_of(&faces, 640.0, 480.0);
     let before = decode_for_faces(&jpeg, &shares).expect("decoded");
     let mut cut = Vec::new();
-    let (after, whole) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+    let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
     let after = after.expect("decoded");
     assert_eq!(whole, None, "cut to its rows");
     assert!(cut.len() < jpeg.len() / 2, "only the faces' rows were read");
@@ -1749,84 +1745,6 @@ fn a_frame_cut_to_its_faces_rows_gives_the_same_crops() {
     }
 }
 
-/// `LAMP_EYES_ASD_ROWS=tight`: the region is only what the crops read and
-/// a margin, inside the crop's own region; a crop at the look's box, or at a
-/// box moved less than the margin, is the same bytes as from the whole frame.
-#[test]
-fn the_tight_region_holds_every_pixel_a_crop_near_its_box_reads() {
-    let jpeg = camera_like_jpeg(640, 480, 40);
-    let face = FaceBox {
-        x1: 250.0,
-        y1: 180.0,
-        x2: 340.0,
-        y2: 290.0,
-    };
-    let (s, y, x) = (55.0, 235.0, 295.0);
-    let read = read_region(640, 480, Centre { s, y, x }).expect("a read region");
-    let full = region(640, 480, Centre { s, y, x }).expect("a region");
-    assert!(read.0 > full.0 && read.1 > full.1 && read.2 < full.2 && read.3 < full.3);
-    // About the middle half each way, a little below the centre.
-    assert!((read.3 - read.1) as f64 > 1.3 * s && ((read.3 - read.1) as f64) < 1.6 * s);
-    let tight = faces_read_region(640, 480, &[(1, face)]).expect("tight");
-    let wide = faces_region(640, 480, &[(1, face)]).expect("wide");
-    // Fewer rows to entropy-decode, and a smaller area for the inverse DCT.
-    assert!(
-        4 * (tight.3 - tight.1) < 3 * (wide.3 - wide.1),
-        "{tight:?} {wide:?}"
-    );
-    assert!(
-        5 * (tight.2 - tight.0) * (tight.3 - tight.1) < 3 * (wide.2 - wide.0) * (wide.3 - wide.1)
-    );
-    let whole = decode_region(&jpeg, |_, _| None).expect("whole");
-    let mut cut = Vec::new();
-    let (part, why) = decode_rows_for_faces(
-        &jpeg,
-        &shares_of(&[(1, face)], 640.0, 480.0),
-        true,
-        &mut cut,
-    );
-    assert_eq!(why, None);
-    let part = part.expect("decoded");
-    let crop_of = |d: &Decoded, c: Centre| {
-        crop(
-            &Grey {
-                width: d.width,
-                height: d.height,
-                bytes: &d.bytes,
-            },
-            d.origin,
-            d.frame,
-            c,
-        )
-        .expect("crop")
-    };
-    let moved = 0.45 * s;
-    for (dy, dx, ds) in [
-        (0.0, 0.0, 0.0),
-        (moved, 0.0, 0.0),
-        (-moved, moved, 0.0),
-        (0.0, -moved, 2.0),
-    ] {
-        let c = Centre {
-            s: s + ds,
-            y: y + dy,
-            x: x + dx,
-        };
-        assert_eq!(
-            crop_of(&part, c),
-            crop_of(&whole, c),
-            "moved {dy}, {dx}, {ds}"
-        );
-    }
-    // Moved twice the margin: it reads the region's edge, not the frame.
-    let far = Centre {
-        s,
-        y: y + 2.0 * READ_MARGIN * s + 10.0,
-        x,
-    };
-    assert_ne!(crop_of(&part, far), crop_of(&whole, far));
-}
-
 /// After its decode a frame's cut is zeroed in place: none of its rows stays
 /// in the buffer's room, a cut made, one that failed half-way, or a clear.
 #[test]
@@ -1843,7 +1761,7 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
     )];
     let shares = shares_of(&faces, 640.0, 480.0);
     let mut cut = Vec::new();
-    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
     assert!(decoded.is_some() && why.is_none());
     assert!(cut.iter().any(|&byte| byte != 0), "the cut holds the rows");
     let (length, room) = (cut.len(), cut.capacity());
@@ -1866,7 +1784,7 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
         640.0,
         480.0,
     );
-    let (_, why) = decode_rows_for_faces(short, &low, false, &mut cut);
+    let (_, why) = decode_rows_for_faces(short, &low, &mut cut);
     assert_eq!(why, Some("a scan without its end"));
     // More than the header (about 600 bytes): rows were written.
     assert!(cut.len() > 2_000, "{}", cut.len());
@@ -1875,9 +1793,9 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
 }
 
 /// A cut libjpeg refuses (here a Huffman table it can't read, which the cut
-/// doesn't check) is decoded as without the switch, with why.
+/// doesn't check) is decoded whole-width, with why.
 #[test]
-fn a_cut_libjpeg_refuses_is_decoded_as_without_the_switch() {
+fn a_cut_libjpeg_refuses_is_decoded_whole_width() {
     let mut jpeg = camera_like_jpeg(640, 480, 40);
     // The first DHT's first count, past any table's 256 symbols.
     let dht = (2..jpeg.len() - 1)
@@ -1895,7 +1813,7 @@ fn a_cut_libjpeg_refuses_is_decoded_as_without_the_switch() {
     )];
     let shares = shares_of(&faces, 640.0, 480.0);
     let mut cut = Vec::new();
-    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+    let (decoded, why) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
     assert_eq!(why, Some("libjpeg did not decode the cut"));
     let before = decode_for_faces(&jpeg, &shares);
     assert_eq!(
@@ -1904,32 +1822,10 @@ fn a_cut_libjpeg_refuses_is_decoded_as_without_the_switch() {
     );
 }
 
-/// `lamp-eyes-replay --asd`: `--rows` cuts the faces' region, so it is
-/// refused with `--region off` (whole frames, zune-jpeg) instead of ignored.
+/// A frame the cut can't be made for is decoded whole-width, with why; a
+/// face at the top of the frame has nothing above to leave out.
 #[test]
-fn the_replay_refuses_rows_without_the_region() {
-    let args: Vec<String> = [
-        "--asd", "dir", "--visual", "v", "--audio", "a", "--head", "h", "--region", "off",
-        "--rows", "on",
-    ]
-    .iter()
-    .map(|arg| (*arg).to_owned())
-    .collect();
-    let refused = super::replay::main(&args).expect_err("refused");
-    assert!(refused.contains("--rows"), "{refused}");
-    let mut wrong = args.clone();
-    wrong[11] = "sometimes".to_owned();
-    assert!(
-        super::replay::main(&wrong)
-            .expect_err("refused")
-            .contains("--rows takes")
-    );
-}
-
-/// A frame the cut can't be made for is decoded as without the switch,
-/// with why; a face at the top of the frame has nothing above to leave out.
-#[test]
-fn a_frame_without_row_markers_is_decoded_as_before_with_why() {
+fn a_frame_without_row_markers_is_decoded_whole_width_with_why() {
     let faces = [(
         1u32,
         FaceBox {
@@ -1947,7 +1843,7 @@ fn a_frame_without_row_markers_is_decoded_as_before_with_why() {
     ] {
         let jpeg = camera_like_jpeg(640, 480, interval);
         let before = decode_for_faces(&jpeg, &shares).expect("decoded");
-        let (after, whole) = decode_rows_for_faces(&jpeg, &shares, false, &mut cut);
+        let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
         let after = after.expect("decoded");
         assert_eq!(whole, Some(why));
         assert_eq!((after.origin, after.bytes), (before.origin, before.bytes));
@@ -1962,13 +1858,169 @@ fn a_frame_without_row_markers_is_decoded_as_before_with_why() {
         },
     )];
     let jpeg = camera_like_jpeg(640, 480, 40);
-    let (decoded, whole) =
-        decode_rows_for_faces(&jpeg, &shares_of(&top, 640.0, 480.0), false, &mut cut);
+    let (decoded, whole) = decode_rows_for_faces(&jpeg, &shares_of(&top, 640.0, 480.0), &mut cut);
     assert_eq!(whole, None);
     assert_eq!(decoded.expect("decoded").origin.1, 0);
     // Not a JPEG: neither decodes it.
-    let (decoded, whole) = decode_rows_for_faces(b"not a jpeg", &shares, false, &mut cut);
+    let (decoded, whole) = decode_rows_for_faces(b"not a jpeg", &shares, &mut cut);
     assert!(decoded.is_none() && whole == Some("not a JPEG"));
+}
+
+/// A decode's origin, frame, width and bytes, as one comparable value.
+type Compared = Option<((usize, usize), (usize, usize), usize, Vec<u8>)>;
+
+/// What a decode gives, as one comparable value.
+fn whole_width(decoded: Option<Decoded>) -> Compared {
+    decoded.map(|d| (d.origin, d.frame, d.width, d.bytes))
+}
+
+/// The cut is the only way the read decodes, so every frame it refuses must
+/// come out exactly as the whole-width decode gives it: never a frame lost
+/// (or a crop refused) that `decode_for_faces` would have made. Each way the
+/// cut can be refused, on frames with a face low enough to cut.
+#[test]
+fn every_frame_the_cut_refuses_comes_out_as_the_whole_width_decode() {
+    let low = [(
+        1u32,
+        FaceBox {
+            x1: 250.0,
+            y1: 300.0,
+            x2: 330.0,
+            y2: 390.0,
+        },
+    )];
+    let shares = shares_of(&low, 640.0, 480.0);
+    let good = camera_like_jpeg(640, 480, 40);
+    let mut cases: Vec<(&str, Vec<u8>, &str)> = vec![
+        (
+            "no restart interval",
+            camera_like_jpeg(640, 480, 0),
+            "no restart interval",
+        ),
+        (
+            "intervals mid-row",
+            camera_like_jpeg(640, 480, 7),
+            "restart intervals that don't begin at a row",
+        ),
+        (
+            "cut short in the face's rows",
+            good[..good.len() * 9 / 10].to_vec(),
+            "a scan without its end",
+        ),
+    ];
+    // Progressive, with restart markers: no interval is a row of its own.
+    let rgb: Vec<u8> = (0..640 * 480 * 3).map(|i| (i % 251) as u8).collect();
+    let mut progressive = Vec::new();
+    let mut encoder = jpeg_encoder::Encoder::new(&mut progressive, 90);
+    encoder.set_progressive(true);
+    encoder.set_restart_interval(40);
+    encoder
+        .encode(&rgb, 640, 480, jpeg_encoder::ColorType::Rgb)
+        .expect("encodes");
+    cases.push(("progressive", progressive, "not a baseline frame"));
+    // The first RST0 renumbered: a marker out of order, above the face.
+    let mut swapped = good.clone();
+    let first = (2..swapped.len() - 1)
+        .find(|&at| swapped[at] == 0xFF && swapped[at + 1] == 0xD0)
+        .expect("an RST0");
+    swapped[first + 1] = 0xD3;
+    cases.push((
+        "a marker out of order",
+        swapped,
+        "restart markers out of order",
+    ));
+    // A Huffman table libjpeg can't read: the cut is made, libjpeg refuses it.
+    let mut table = good.clone();
+    let dht = (2..table.len() - 1)
+        .find(|&at| table[at] == 0xFF && table[at + 1] == 0xC4)
+        .expect("a DHT");
+    table[dht + 5] = 0xFF;
+    cases.push((
+        "a table libjpeg refuses",
+        table,
+        "libjpeg did not decode the cut",
+    ));
+    let mut cut = Vec::new();
+    for (what, jpeg, why) in cases {
+        let before = decode_for_faces(&jpeg, &shares);
+        let made = before.is_some();
+        let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+        forget_cut(&mut cut);
+        assert_eq!(whole, Some(why), "{what}");
+        assert_eq!(after.is_some(), made, "{what}");
+        assert_eq!(whole_width(after), whole_width(before), "{what}");
+    }
+    // No face: neither has a region, and both decode the whole frame.
+    let (after, whole) = decode_rows_for_faces(&good, &[], &mut cut);
+    assert_eq!(whole, Some("no face's region"));
+    assert_eq!(
+        whole_width(after),
+        whole_width(decode_for_faces(&good, &[]))
+    );
+}
+
+/// On camera-like frames (one restart interval a row, two a row, a size of
+/// partial MCUs), wherever the faces are, the cut decodes the same region
+/// and bytes as the whole-width decode, and each face's crop is the same.
+#[test]
+fn the_cut_is_the_whole_width_decode_wherever_the_faces_are() {
+    for (width, height, interval) in [(640u16, 480u16, 40u16), (640, 480, 20), (630, 477, 40)] {
+        let jpeg = camera_like_jpeg(width, height, interval);
+        let (w, h) = (f32::from(width), f32::from(height));
+        let boxes = [
+            // Top, middle, low, at the bottom edge, past the right edge,
+            // small, and two faces apart.
+            vec![(1u32, (250.0, 5.0, 330.0, 95.0))],
+            vec![(1u32, (260.0, 180.0, 340.0, 270.0))],
+            vec![(1u32, (100.0, 330.0, 190.0, 430.0))],
+            vec![(1u32, (300.0, h - 60.0, 360.0, h - 1.0))],
+            vec![(1u32, (w - 50.0, 250.0, w + 20.0, 330.0))],
+            vec![(1u32, (400.0, 200.0, 430.0, 236.0))],
+            vec![
+                (1u32, (60.0, 120.0, 140.0, 210.0)),
+                (2u32, (450.0, 300.0, 530.0, 400.0)),
+            ],
+        ];
+        let mut cut = Vec::new();
+        for faces in boxes {
+            let faces: Vec<(u32, FaceBox)> = faces
+                .into_iter()
+                .map(|(id, (x1, y1, x2, y2))| (id, FaceBox { x1, y1, x2, y2 }))
+                .collect();
+            let shares = shares_of(&faces, w, h);
+            let before = decode_for_faces(&jpeg, &shares).expect("decoded whole-width");
+            let (after, whole) = decode_rows_for_faces(&jpeg, &shares, &mut cut);
+            forget_cut(&mut cut);
+            let after = after.expect("decoded by its rows");
+            assert_eq!(whole, None, "{width}x{height} {faces:?}");
+            assert_eq!(
+                (after.origin, after.frame, after.width, after.height),
+                (before.origin, before.frame, before.width, before.height),
+                "{width}x{height} {faces:?}"
+            );
+            assert!(after.bytes == before.bytes, "{width}x{height} {faces:?}");
+            for (_, face) in &faces {
+                let c = Centre {
+                    s: f64::from((face.y2 - face.y1).max(face.x2 - face.x1)) / 2.0,
+                    y: f64::from(face.y1 + face.y2) / 2.0,
+                    x: f64::from(face.x1 + face.x2) / 2.0,
+                };
+                let grey = |d: &Decoded| {
+                    crop(
+                        &Grey {
+                            width: d.width,
+                            height: d.height,
+                            bytes: &d.bytes,
+                        },
+                        d.origin,
+                        d.frame,
+                        c,
+                    )
+                };
+                assert_eq!(grey(&after), grey(&before), "{width}x{height} {face:?}");
+            }
+        }
+    }
 }
 
 /// The review's P2 on the switch-on: reads failing for half a minute with
@@ -2232,7 +2284,7 @@ fn a_reconnect_gap_of_the_voices_socket_loses_no_reads() {
 }
 
 /// The minute line says the frames decoded by their faces' rows only when
-/// there were some: without the switch it reads as before.
+/// there were some: a minute of frames none could cut reads as before.
 #[test]
 fn the_minute_line_counts_the_frames_by_their_rows_when_there_are_some() {
     let counts = Counts {
