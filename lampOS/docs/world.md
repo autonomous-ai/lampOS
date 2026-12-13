@@ -3,8 +3,11 @@
 Step 2 of the core loop (#9152, #9154): the lamp's senses, merged into one
 snapshot of the moment that the other parts read, instead of each part
 putting the room together on its own. lamp-world decides nothing and moves
-nothing. It is off unless `LAMP_WORLD=on`, and off it exits at once with
-nothing touched.
+nothing. The product unit sets `LAMP_WORLD=on` after setup. A standalone
+process without that exact setting exits before opening the bus. The voice
+worker still requires its own `LAMP_VOICE_WORLD_CONTEXT=on` to use the snapshot.
+Its paired room and task check on lamp-dbda is scheduled for 14 December
+2026, 10:30–12:00 GMT+7 (#10173).
 
 ```
  humans/faces/tracked ─┐
@@ -75,11 +78,11 @@ words through every input and checks none reaches the snapshot
 The product unit `deploy/product/lamp-world.service` runs
 `lamp-world --zone system --bus-root /run/lampos-bus` as `lampos`, in
 `lampos-parts.slice` at `Nice=10`, after setup's marker, with no writable
-path but the bus. With `LAMP_WORLD=on` set by a drop-in:
+path but the bus. To disable publication, override the unit with a drop-in:
 
 ```
 [Service]
-Environment=LAMP_WORLD=on
+Environment=LAMP_WORLD=off
 ```
 
 It publishes as `lamp_world` and reads every topic as `world`, names the

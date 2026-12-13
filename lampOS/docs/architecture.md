@@ -35,23 +35,21 @@ In the diagrams, a solid line or box is how the product runs on `lamp-voice` tod
 ```mermaid
 flowchart LR
     S["SENSES<br/>mic2 → lamp-voice: wake, words<br/>mic1 → lamp-ears: sound classes<br/>camera → lamp-eyes: faces, look<br/>touch → lamp-controls<br/>air → lamp-air<br/>activity → lamp-seen"]
-    W["WORLD<br/>lamp-world: world/state<br/>merged, off"]
+    W["WORLD<br/>lamp-world: world/state<br/>counts and states"]
     D["DECIDING, in three places today<br/>reflexes, instant: wake word,<br/>privacy cut, perk-up, light<br/>each program's own rules,<br/>the voice's call rules among them<br/>lamp-policy: the hello by rule<br/>trial: asks, goals"]
     A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Claude Code"]
     P(("the person"))
     P -- "sound, face, touch" --> S
     S -- "topics" --> D
-    S -. "topics" .-> W
+    S -- "topics" --> W
     W -.-> D
     D --> A
     A -- "voice, light, movement" --> P
     A -. "actions/done and the person's goals: merged, off;<br/>the lamp's own score: in review" .-> W
-    classDef planned stroke-dasharray: 5 5
-    class W planned
 ```
 
 - **Senses** publish what they notice on the bus.
-- **lamp-world** merges them into one snapshot of the moment (`world/state`), with counts and states only. It is in review (#9161) and off by default.
+- **lamp-world** merges them into one snapshot of the moment (`world/state`), with counts and states only. The product unit enables it after setup (#9161).
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
@@ -126,7 +124,7 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>lamp-name · lamp-ears · lamp-eyes<br/>lamp-controls · lamp-seen · lamp-air<br/>lamp-npu · lamp-voice's capture half"]
         bus{{"THE BUS<br/>/run/lampos-bus"}}
-        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world, merged, off"]
+        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world"]
         acting["ACTING<br/>lamp-voice · lamp-actions · lamp-body<br/>lamp-expression · lamp-waking · lamp-play<br/>lamp-schedule · lamp-skills · apps (lamp-app@, one per app)<br/>lamp-addons · lamp-tasks · lamp-services"]
         memory["MEMORY AND IDENTITY<br/>lamp-memory<br/>known faces, in lamp-eyes<br/>voice prints, in lamp-voice"]
         life["THE LAMP'S OWN LIFE<br/>lamp-setup · lamp-cloud · lamp-update<br/>lamp-health · lamp-selftest · lamp-records<br/>lamp-control · lamp-peek<br/>systemd keeps them all: lampos.target"]
@@ -166,7 +164,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Off by default (`LAMP_WORLD`); in review as #9161 | world.md (#9161) |
+| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Enabled by the product unit (`LAMP_WORLD=on`) | world.md (#9161) |
 | lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds the runs that triggers start, except add-ons (their judge decides) and the lamp's own sleep, and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
 | lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 
@@ -419,13 +417,13 @@ flowchart LR
     A -. "actions/done" .-> F["Self-scoring<br/>from what happens next"]
     F -. "on the lamp first,<br/>then the fleet" .-> P
     classDef planned stroke-dasharray: 5 5
-    class W,PR,G,F planned
+    class PR,G,F planned
 ```
 
 - **Reflexes stay outside the Policy** and never wait on it.
 - **Feedback is the lamp judging itself, never a person asked to judge it** (#9147, re-scoped by the product owner on 1 Dec). Each lamp scores its own actions from what happens next: the action completed (`actions/done`), or the person repeated, rephrased or cut in, went quiet, left or said "stop". It learns on the lamp first; then the fleet learns from what each lamp learned, sharing only statistics or weights, never audio, frames, faces, voice prints or words. Every learning change goes through a fair interleaved A/B before it becomes the default.
 - **Teaching isn't feedback:** "remember that I…" is the person telling the lamp something, and its rules reach the Policy on `memory/rules`.
-- The dashed boxes are in review or planned: lamp-world, the proposals beyond today's Welcome back ask, goals and self-scoring.
+- The dashed boxes are in review or planned: the proposals beyond today's Welcome back ask, goals and self-scoring.
 
 | Step | Piece | State on 1 Dec |
 |---|---|---|
@@ -457,7 +455,7 @@ flowchart LR
     end
 ```
 
-- **The world's picture is a dead end.** The A/B's lamp-world publishes `world/state` once a second, and nothing reads it. lamp-world itself is PR #9161, in review, and isn't in `lamp-voice`'s code yet.
+- **World state in the 1 Dec sample.** No reader used the A/B publisher at that instant. The product unit now publishes `world/state` after setup. Voice context remains separately controlled.
 - **The Policy reads the senses directly, not the world:** `humans/faces/tracked`, `name/heard`, `room/state`, `voice/heard`, `voice/said`, `voice/state` and `attention/addressed`, and with its options `skills/ask`, `memory/rules`, `tasks/status`, `voice/turn` and `voice/arrival`.
 - **Its decisions reach few actors.** In the product only lamp-skills acts on `policy/decisions`, for the Welcome back hello. On the measured lamp lamp-voice read them too, only because the A/B was armed. Jev's answers are shadow: nothing acts on them.
 - **The voice decides for itself** whether to answer, by its own call rules. The A/B only puts its verdict beside the Policy's, in shadow (#9146, PR #9164).
@@ -678,7 +676,7 @@ flowchart LR
 | **direct call** | "Do this and tell me": a request with an answer, on a local socket under `/run/lampos-*`. |
 | **lease** | A publisher's sign of life on a topic, renewed about once a second. After 3 s without it, its readers hear "source gone". |
 | **reflex** | An instant reaction inside one program that never waits on the Policy: the look-up at "Hey Lamp", the privacy cut, the perk-up, the light following the voice. |
-| **world** | `world/state`, from lamp-world: one picture of the moment, counts and closed states only. In review (#9161). |
+| **world** | `world/state`, from lamp-world: one picture of the moment, counts and closed states only. Enabled after setup (#9161). |
 | **Policy** | lamp-policy: decides whether and when the lamp acts, never what it says. Rules first, Jev where it wins. |
 | **Jev** | A decision model (TypeSafe `jev-1.13`), not a language model. Given a situation and a small multiple-choice question, it returns a choice with a probability. The Policy asks it through the relay; today only in shadow. |
 | **shadow** | Run and logged beside the real decider, and never acted on. |
@@ -720,7 +718,7 @@ flowchart LR
 From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `lamp-bus topics` and `lamp-bus info`.
 - "Published by" and "Read by" are the live publishers and subscribers at that moment, by their bus names.
 - "—" means none was live. A topic can be declared by a reader before any writer, as with `goals/set`.
-- `world/state` and `goals/*` are from the A/B overrides, not yet in the product.
+- `world/state` and `goals/*` came from A/B overrides in this sample. The product unit now enables `world/state`.
 
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
