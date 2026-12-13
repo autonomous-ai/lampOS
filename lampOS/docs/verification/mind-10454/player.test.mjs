@@ -47,6 +47,9 @@ function rig() {
     send,
     state,
     now: () => time,
+    advance: (ms) => {
+      time += ms;
+    },
     stale: () => {
       time += 15001;
     },
@@ -217,4 +220,52 @@ test('tools exclusion includes partial hearings, pre-sync and gap, without words
   t.begin('synthetic');
   assert(t.identified());
   assert.throws(() => hear(-1));
+});
+
+test('one cut follows sustained speech without wake or reusing the story request', async () => {
+  const { t, tick, send, state, now, advance } = rig();
+  const plays = [];
+  const d = driver(
+    { left: () => 1e7, uncertain: () => false },
+    t,
+    async (clip) => {
+      plays.push(clip);
+      tick(1200);
+      if (clip === 'story') {
+        send('voice/heard', { request: 8, text: 'story', finished: true });
+        state('speaking');
+      } else if (clip === 'cut') {
+        send('voice/heard', { request: 9, text: 'question', finished: true });
+        state('speaking');
+        send('voice/said', { request: 9, text: 'reply', finished: true });
+        tick(500);
+      }
+    },
+    async () => ({ offset_ms: 4, rtt_ms: 8 }),
+    now,
+    () => 1800000000000 + now(),
+    (ms) => {
+      if (plays.at(-1) === 'story') {
+        // Refresh state while continuing to speak.
+        tickSpeaking(ms);
+      } else tick(ms);
+    },
+  );
+  function tickSpeaking(ms) {
+    advance(ms);
+    state('speaking');
+  }
+  const result = await d.run({
+    wake: 'wake',
+    prompt: 'story',
+    target: 'story',
+    ms: 1200,
+    last: 1100,
+    cut: { target: 'cut', prompt: 'question', ms: 1200, last: 1100 },
+  });
+  assert.deepEqual(plays, ['wake', 'story', 'cut']);
+  assert.equal(result.heard.request, 8);
+  assert(result.cut_attempt);
+  assert.equal(result.next.heard.request, 9);
+  assert.equal(result.next.heard.reply, 'reply');
 });

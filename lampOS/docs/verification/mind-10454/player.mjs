@@ -66,8 +66,12 @@ export function driver(
     );
     safe();
     const wake = now();
+    track.startWake();
     await play(c.wake);
+    const wakeEnd = now();
     const waits = { wake: await reply(wake - 500, 15000) };
+    const spoke = track.firstSpeaking();
+    waits.wake_to_speaking_ms = spoke == null ? null : Math.round(spoke - wakeEnd);
     if (c.context) {
       if (!(await wait(idle, 60000))) return { waits, skip: 'context_busy' };
       const context = now();
@@ -75,17 +79,42 @@ export function driver(
       waits.context = await reply(context - 500, 60000);
     }
     if (!(await wait(idle, 60000))) return { waits, skip: 'target_busy' };
+    return target(c, waits);
+  }
+  async function target(c, waits, priorSync) {
     track.prime(c.prompt);
-    const sync = await clock();
+    const sync = priorSync ?? (await clock());
     safe();
-    if (!idle()) return { waits, skip: 'target_busy' };
+    if (!priorSync && !track.idle()) return { waits, skip: 'target_busy' };
     track.begin();
     const at = now(),
       start = wall();
     await play(c.target);
     const end = wall();
     assert(end > start && Math.abs(end - start - (now() - at)) < 100);
-    waits.target = await reply(at - 100, 60000);
+    const timing = {
+      mac_ms: start,
+      ...sync,
+      start: ((start + sync.offset_ms) / 1000).toFixed(6),
+      end: ((end + sync.offset_ms) / 1000).toFixed(6),
+      last: c.last,
+      length_differs: Math.abs(end - start - c.ms) > 100,
+    };
+    if (c.cut) {
+      // Use the same offset to avoid an SSH round trip while speech is active.
+      const speaking = await wait(() => track.speakingFor(1200), 60000);
+      if (speaking) {
+        const first = {
+          ...timing,
+          waits: { ...waits, target: 'cut_attempt' },
+          heard: track.finish(),
+          cut_attempt: true,
+        };
+        first.next = await target(c.cut, {}, sync);
+        return first;
+      }
+      waits.target = 'no_cut_opportunity';
+    } else waits.target = await reply(at - 100, 60000);
     const ended = now(),
       replyEnd = wall();
     const tools = c.category === 'tools';
@@ -113,19 +142,13 @@ export function driver(
       ...evidence,
       waits,
       heard: track.finish(),
-      mac_ms: start,
-      ...sync,
-      start: ((start + sync.offset_ms) / 1000).toFixed(6),
-      end: ((end + sync.offset_ms) / 1000).toFixed(6),
-      last: c.last,
-      length_differs: Math.abs(end - start - c.ms) > 100,
+      ...timing,
     };
   }
   return { run, initial: () => wait(() => track.resting(45000), Infinity) };
 }
 
-export function player(g, dir, reader, env, rec) {
-  const bank = inventory(env);
+export function player(g, dir, reader, env, rec, bank = inventory(env)) {
   const track = tracker();
   let finish, fd;
   const d = driver(
@@ -140,6 +163,7 @@ export function player(g, dir, reader, env, rec) {
   );
   return {
     ids: bank.map((c) => c.id),
+    activity: track.activity,
     verify: async () => measure(dir, bank, reader, g),
     async start() {
       fd = openSync('judge.jsonl', 'wx', 0o600);
@@ -161,13 +185,19 @@ export function player(g, dir, reader, env, rec) {
       }
     },
     check: () => track.safe(),
-    async play({ block, arm, ids }, stable) {
+    async play({ block, arm, ids, interrupt = false }, stable) {
       const batch = [];
       for (const id of ids) {
         await stable();
         const c = bank.find((c) => c.id === id);
-        const { heard = { request: null, completed: false, reply: null }, ...result } =
-          await d.run(c);
+        const cut = interrupt ? bank.find((x) => x.id === id.replace(/^story/, 'cut')) : null;
+        if (interrupt) assert(cut && /^story[0-9]$/.test(id));
+        const { next, ...first } = await d.run(cut ? { ...c, cut } : c);
+        append(c, first);
+        if (next) append(cut, next);
+      }
+      function append(c, { heard = { request: null, completed: false, reply: null }, ...result }) {
+        const id = c.id;
         const { category } = c;
         const { follow_on_requests = [], ...answer } = heard;
         const row = { block, arm, id, category, ...answer };

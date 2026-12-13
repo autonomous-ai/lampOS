@@ -201,3 +201,113 @@ test('top-level refusal prints only the static check and source location', (t) =
   assert.equal(r.status, 2);
   assert.match(String(r.stderr), /^refused live invalid phase live\.mjs:\d+\n$/);
 });
+
+// Exercise the real long scheduler, tap parser, state changes, manifests and
+// recovery in a disposable kit, replacing only transport, devices and time.
+for (const [fault, code] of [
+  ['', 0],
+  ['restart', 1],
+  ['recorder', 2],
+  ['stop', 2],
+  ['play', 1],
+  ['snapshot', 1],
+]) {
+  test('long simulation ' + (fault || 'complete'), (t) => {
+    const { root, run, code: kit, env } = fixture(t);
+    function change(name, transform) {
+      const f = join(kit, name + '.mjs'),
+        raw = readFileSync(f, 'utf8');
+      const result = transform(raw);
+      assert.notEqual(raw, result);
+      writeFileSync(f, result);
+    }
+    const fake = mock
+      .replace('left:()=>1e7', 'left:()=>1800018600000-t')
+      .replace(
+        "if(last.startsWith('sudo -n cat '))return buf('{}');",
+        `if(last.startsWith('sudo -n cat ')){
+   if(process.env.FAIL==='snapshot')return buf('{}');
+   return buf(JSON.stringify({topic:'voice/'+last.split('voice_').at(-1).split('.')[0],declaration:{}}));
+  }`,
+      )
+      .replace(
+        'globalThis.step10454=tick;',
+        `globalThis.step10454=ms=>{
+     tick(ms);
+     if(fs.existsSync('restart-request.json')&&!fs.existsSync('restart-ready.json')){
+       const {nonce}=JSON.parse(fs.readFileSync('restart-request.json'));
+       fs.writeFileSync('restart-ready.json',JSON.stringify({nonce,ready:process.env.FAIL!=='restart'}));
+     }
+   };`,
+      );
+    change(
+      'guard',
+      (s) =>
+        fake +
+        "import assert from 'node:assert/strict'; import {randomBytes} from 'node:crypto';\n" +
+        s.slice(s.indexOf('export const busHash')),
+    );
+    change(
+      'clips',
+      (s) =>
+        s.slice(0, s.indexOf('export async function measure')) +
+        'export async function measure(dir,bank){for(const c of bank){c.last=900;c.ms=1100;}}',
+    );
+    change(
+      'extras',
+      (s) =>
+        s.slice(0, s.indexOf('export function extras(')) +
+        "export function extras(dir,wake){return Object.keys(prompts).map(id=>({id,prompt:'sample test target',category:'memory',wake,target:wake}));}",
+    );
+    for (const name of ['itinerary', 'long', 'player', 'follow']) {
+      change(name, (s) =>
+        s
+          .replaceAll('performance.now()', 'globalThis.clock10454()')
+          .replaceAll('Date.now', 'globalThis.clock10454')
+          .replace(/pause\s*=\s*sleep/g, 'pause = globalThis.step10454')
+          .replaceAll('await sleep(', 'await globalThis.step10454('),
+      );
+    }
+    const result = spawnSync(process.execPath, [join(kit, 'long.mjs')], {
+      env: {
+        ...env,
+        FAIL: fault,
+        MIND_T0: '1800000000',
+        MIND_END: '1800018600',
+        MIND_PHASE: 'long',
+        MIND_RUN: run,
+        FOLLOW_DIR: join(root, 'ram'),
+        MIND_BUS: '/tmp/kit/lamp-bus-lv',
+        MIND_ROOT: '/run/bus',
+        LAMP_SSH: 'fake.invalid',
+      },
+      timeout: 20000,
+    });
+    assert.equal(result.status, code, String(result.stderr));
+    const read = (name) => readFileSync(join(run, name), 'utf8');
+    const c = JSON.parse(read('collection.json'));
+    assert.equal(c.code, code);
+    assert.equal(read('stopped') + read('restored'), '11');
+    assert.equal(c.complete, !fault);
+    assert(!read('collection.json').includes('discard-me'));
+    if (!fault) {
+      assert.equal(c.events.filter((x) => x.kind === 'restart').length, 1);
+      assert.deepEqual(
+        c.events.filter((x) => x.kind === 'silence').map((x) => x.ms),
+        [360000, 1200000, 3600000],
+      );
+      assert(c.blocks.every((x) => x.arm === 'claude'));
+      assert.equal(c.closed_blocks, c.blocks.length);
+      assert(c.plays.length > 200);
+      const all = [];
+      for (let n = 1; n <= c.segments; n++) {
+        const seg = JSON.parse(read('segment-' + n + '/collection.json'));
+        assert.equal(seg.segment, n);
+        assert(JSON.parse(read('segment-' + n + '/child.json')).from === seg.blocks[0].start_ms);
+        all.push(...seg.plays);
+      }
+      assert.deepEqual(all, c.plays);
+      assert(!read('judge.jsonl').includes('discard-me'));
+    }
+  });
+}

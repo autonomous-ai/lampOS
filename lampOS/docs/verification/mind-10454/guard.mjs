@@ -4,9 +4,14 @@ import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 
-export function guard(t0, end) {
+export function guard(t0, end, long = false) {
   const now = Date.now();
-  assert(Number.isSafeInteger(t0) && t0 * 1000 <= now && end === t0 + 18000 && end * 1000 > now);
+  assert(
+    Number.isSafeInteger(t0) &&
+      t0 * 1000 <= now &&
+      (long ? end === 1797203700 && end - t0 <= 8 * 3600 : end === t0 + 18000) &&
+      end * 1000 > now,
+  );
   const until = performance.now() + end * 1000 - now;
   let cancelled = false;
   const left = () => Math.floor(Math.min(end * 1000 - Date.now(), until - performance.now()));

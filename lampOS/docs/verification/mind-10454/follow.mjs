@@ -19,7 +19,8 @@ export function tracker(now = () => performance.now()) {
     muteAt = -Infinity;
   const heardIds = new Set(),
     spokenIds = new Set();
-  let target = null;
+  let target = null,
+    firstSpeaking;
   function prime(prompt) {
     const expected = words(prompt);
     assert(expected.size);
@@ -40,6 +41,7 @@ export function tracker(now = () => performance.now()) {
     const at = now();
     if (topic === 'voice/state') {
       assert(['resting', 'listening', 'thinking', 'speaking'].includes(v.state));
+      if (v.state === 'speaking' && firstSpeaking === null) firstSpeaking = at;
       if (v.state !== state) changed = at;
       if (v.state === 'speaking' || state === 'speaking') lastSpoke = at;
       state = v.state;
@@ -89,6 +91,12 @@ export function tracker(now = () => performance.now()) {
     safe: () => {
       assert(muted === false && now() - Math.min(muteAt, presenceAt, stateAt) <= 15000);
     },
+    startWake: () => {
+      firstSpeaking = null;
+    },
+    firstSpeaking: () => firstSpeaking,
+    speakingFor: (ms) => state === 'speaking' && now() - changed >= ms,
+    activity: () => [lastSpoke, seqs.get('voice/heard') ?? 0],
     idle: () => state === 'resting' || state === 'listening',
     empty: () => byVoice === false,
     resting: (ms) => state === 'resting' && now() - changed >= ms,
