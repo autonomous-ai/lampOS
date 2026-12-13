@@ -260,16 +260,16 @@ lock. Nonzero exit, malformed output, or failed verification reports
 fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
-**Timer restoration component (not yet invoked by the row).**
-`lamp/timer-restore.sh BINARY SEALED_SHA256 GENERATION` checks the absolute
+**Timer generation component (not yet invoked by the row).**
+`lamp/timer-generation.sh OPERATION BINARY SEALED_SHA256 GENERATION` checks the absolute
 regular executable and its supplied full hash, then invokes its
-`restore-shared` mode with a 35-second KILL timeout. Standard input carries
+`prepare-shared` or `restore-shared` mode with a 35-second KILL timeout. Standard input carries
 the caller's held recovery-lock description; the wrapper never reads that
 stream or unlocks it. The complete wrapper, including hashing and numeric
 validation, must itself have a 40-second KILL bound:
 
 ```sh
-/usr/bin/timeout --signal=KILL 40s /bin/sh /absolute/staged/timer-restore.sh \
+/usr/bin/timeout --signal=KILL 40s /bin/sh /absolute/staged/timer-generation.sh restore-shared \
   /absolute/staged/recovery-timer FULL_SEALED_SHA256 GENERATION <&9
 ```
 
@@ -281,12 +281,18 @@ absolute canonical ASCII paths using letters, digits, `_`, `.`, `-` and `/`,
 without empty, `.` or `..` components. Staging must supply the hash from the
 sealed artifact contract and keep these paths unchanged while the wrapper
 runs; concurrent changes by root are outside this check's guarantee.
-The reviewed source is #10429's `f2f328ab39`, with artifact SHA
-`531775e476636d60ec2b741c7d18bb97ecb48d458a748d508f3fd78f63190c8e` in the separate
+The reviewed preparation/restoration source is #10432's `b253b431b5`, with artifact SHA
+`fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0` in the separate
 artifact notes on `core-loop/coreb-lines`; this example does not install or
 select that artifact automatically.
 
-Success requires exit 0 and the pinned serializer's exact numeric state-2
+Preparation uses the same command with `prepare-shared`; the caller must hold
+the lock and provide the same frozen executable/hash. That operation requires
+an exact state-3 receipt with version 1 and all other fields zero. A restored
+receipt cannot establish preparation, or the reverse. Preparation must complete
+before any creation job is launched. Existing/partial stages remain retained.
+
+Restoration success requires exit 0 and the pinned serializer's exact numeric state-2
 receipt, with code/ID/delivery/due zero, version 1 and a canonical u64 revision.
 State 1 is a candidate, not completed restoration. Hash mismatch, helper error,
 timeout, incomplete/malformed/extra output or invalid arguments report
@@ -295,13 +301,14 @@ also incomplete even without that marker. Raw helper errors are not printed.
 The caller keeps the recovery obligation after any such result. Success
 concerns that timer generation only, not units, voice readiness or speakers.
 
-Thirteen host tests use synthetic helpers and private stand-ins for Linux
+Sixteen host tests use synthetic helpers and private stand-ins for Linux
 hash/timeout/stat utilities. The stat stand-in models root ownership and the
 trusted ancestors above a private host fixture; fixture modes, symbolic links
 and hard links use real filesystem metadata. They exercise both timeout
 argument lists and actual inherited file-lock identity, success/error/kill retention, invalid inputs,
 numeric receipt bounds, malformed output and each path component’s ownership
-and write permissions. They do not execute GNU stat/timeout
+and write permissions, operation-specific receipts and preparation timeout.
+They do not execute GNU stat/timeout
 on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
 call and the exact frozen-kit device drill remain open. Existing run pins
 continue to select the prior kit.

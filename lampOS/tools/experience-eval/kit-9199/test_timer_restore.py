@@ -54,15 +54,15 @@ class TimerRestore(unittest.TestCase):
                              'print(overrides.get(str(p),default))\n')
         stat_tool.chmod(0o700)
         self.wrapper = self.root / 'wrapper.sh'
-        source = (HERE / 'lamp/timer-restore.sh').read_text()
+        source = (HERE / 'lamp/timer-generation.sh').read_text()
         self.wrapper.write_text(source.replace('/usr/bin/timeout', str(self.timeout))
                                 .replace('/usr/bin/sha256sum', str(sha))
                                 .replace('/usr/bin/stat', str(stat_tool)))
 
-    def helper(self, value=GOOD, status=0, delay=0):
+    def helper(self, value=GOOD, status=0, delay=0, operation="restore-shared"):
         line = json.dumps(value, separators=(',', ':'), sort_keys=True) if isinstance(value, dict) else value
         self.binary.write_text(f'#!{sys.executable}\nimport fcntl,os,pathlib,stat,sys,time\n'
-                               f'assert sys.argv[1:]==["restore-shared",{GEN!r}]\n'
+                               f'assert sys.argv[1:]==[{operation!r},{GEN!r}]\n'
                                'm=os.fstat(0)\n'
                                f'n=os.stat({str(self.lock_path)!r})\n'
                                'assert stat.S_ISREG(m.st_mode) and (m.st_dev,m.st_ino)==(n.st_dev,n.st_ino)\n'
@@ -74,11 +74,11 @@ class TimerRestore(unittest.TestCase):
         self.binary.chmod(0o700)
         return hashlib.sha256(self.binary.read_bytes()).hexdigest()
 
-    def run_wrapper(self, path=None, pin=None, generation=GEN, inherited=True):
+    def run_wrapper(self, path=None, pin=None, generation=GEN, inherited=True, operation="restore-shared"):
         path = self.binary if path is None else path
         pin = hashlib.sha256(self.binary.read_bytes()).hexdigest() if pin is None else pin
         return subprocess.run([str(self.timeout), '--signal=KILL', '40s', 'sh', str(self.wrapper),
-                               str(path), pin, generation], stdin=self.held if inherited else subprocess.DEVNULL,
+                               operation, str(path), pin, generation], stdin=self.held if inherited else subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=5)
 
     def incomplete(self, result):
@@ -200,6 +200,33 @@ class TimerRestore(unittest.TestCase):
         for path in [str(self.root)+'/./helper', str(self.root)+'/../'+self.root.name+'/helper',
                      str(self.root)+'//helper', str(self.binary)+'/', str(self.binary)+' space']:
             self.incomplete(self.run_wrapper(path=path))
+            self.assertFalse(self.marker.exists())
+
+    def test_preparation_receipt_and_timeout_keep_parent_lock(self):
+        prepared = dict(GOOD, state=3, revision=0)
+        self.helper(prepared, operation='prepare-shared')
+        result = self.run_wrapper(operation='prepare-shared')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), prepared)
+        self.still_held()
+        self.helper(prepared, delay=30, operation='prepare-shared')
+        self.incomplete(self.run_wrapper(operation='prepare-shared'))
+        self.still_held()
+
+    def test_receipts_are_specific_to_the_requested_operation(self):
+        prepared = dict(GOOD, state=3, revision=0)
+        self.helper(prepared)
+        self.incomplete(self.run_wrapper())
+        for receipt in [GOOD, dict(prepared, revision=1), dict(prepared, state=0),
+                        dict(prepared, code=7), dict(prepared, id=1)]:
+            self.helper(receipt, operation='prepare-shared')
+            self.incomplete(self.run_wrapper(operation='prepare-shared'))
+            self.still_held()
+
+    def test_unknown_operation_never_calls_helper(self):
+        self.helper()
+        for operation in ['create', 'prepare', '', '--help']:
+            self.incomplete(self.run_wrapper(operation=operation))
             self.assertFalse(self.marker.exists())
 
     def test_arguments_are_required(self):
