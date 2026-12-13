@@ -71,12 +71,17 @@ impl Running {
     }
 }
 
-/// The program's own entry with `LAMP_WORLD=on`, against a bus of its own:
+/// The program's own entry with the product unit's setting, against a bus of its own:
 /// it starts, says one moment on `world/state` under its name, reports on
 /// `diagnostics`, and on SIGTERM (systemd's stop) says that it stops on
 /// purpose and exits with success.
 #[test]
 fn with_its_switch_on_it_starts_says_the_moment_and_stops_cleanly() {
+    let setting = include_str!("../../../deploy/product/lamp-world.service")
+        .lines()
+        .filter_map(|line| line.strip_prefix("Environment=LAMP_WORLD="))
+        .next_back()
+        .expect("the product unit enables the world publisher");
     let root = root("wst");
     let bus = Bus::new(root.path()).unwrap();
     let mut moments = bus
@@ -88,7 +93,7 @@ fn with_its_switch_on_it_starts_says_the_moment_and_stops_cleanly() {
     let mut world = Running(
         Command::new(env!("CARGO_BIN_EXE_lamp-world"))
             .env_clear()
-            .env("LAMP_WORLD", "on")
+            .env("LAMP_WORLD", setting)
             .args(["--zone", "UTC", "--bus-root"])
             .arg(root.path())
             .stdin(Stdio::null())

@@ -146,8 +146,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-mood.service",
         include_str!("../../../deploy/product/lamp-mood.service"),
     ),
-    // One snapshot of the moment for the other parts (#9154, docs/world.md);
-    // off unless set.
+    // One snapshot of the moment for the other parts (#9154, docs/world.md).
     (
         "lamp-world.service",
         include_str!("../../../deploy/product/lamp-world.service"),
