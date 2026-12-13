@@ -524,7 +524,7 @@ impl Bus {
     /// A push is asked by writing `file` ([`Servo::push`], on the base). Nothing in a MuJoCo world, which owns the joints.
     ///
     /// The file is looked for by a thread of its own, every [`PUSH_LOOK`] seconds: a file-system call in the thread that
-    /// serves the servo port took 75 to 400 ms on a busy disk (measured on 13 Dec), the body's reads went
+    /// serves the servo port held it past the body's wait for a reply (an unlink on a busy disk), the body's reads went
     /// unanswered meanwhile, and 5 missed in a row end a gesture ("the body dropped nod: the body gave no reason").
     pub fn pushed_by(self, file: std::path::PathBuf) -> Self {
         let flag = std::sync::Arc::downgrade(&self.pushed);
@@ -1263,12 +1263,13 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         let mut bus = Bus::new([2000; 5], [(1000, 3000); 5]).pushed_by(file.clone());
         bus.servos[0].put(reg::TORQUE, &[1]);
-        // The file is taken by the watcher thread, within a look or two.
+        // The file is taken, and the flag set, by the watcher thread within a look or two.
         let by = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while file.exists() && std::time::Instant::now() < by {
+        while !bus.pushed.load(std::sync::atomic::Ordering::Acquire)
+            && std::time::Instant::now() < by
+        {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
         for _ in 0..150 {
             bus.step(0.01); // 1.5 s: taken and held, the goal still 2000
         }
