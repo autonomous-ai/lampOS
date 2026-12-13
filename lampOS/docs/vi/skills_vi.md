@@ -4299,8 +4299,14 @@ cả hai người viết.
     (`watch_mark::THRESHOLDS`: over, above, past, beyond, exceed(s), under,
     below, hoặc "than" sau more, higher, greater, above, less,
     lower, cheaper hay below); không bao giờ là mức thay đổi ("drops by
-    $2.50", "rises $2.50", hoặc có "in", "per", "within" hay "a" trong 2 từ
-    sau mốc: "$2.50 in a day"), mốc vượt theo chiều nào cũng được ("hits",
+    $2.50", "rises $2.50"; một từ chỉ sự dịch chuyển, `watch_mark::MOVES`,
+    như moves, drops, rises, up, down hay by, ở bất kỳ đâu trước ngưỡng,
+    ngược lại đến "if", "when", "once" hay "whenever": "moves more than
+    $2.20" là mức dịch chuyển $2.20 của đồng coin $184, và "rises above
+    $2.20" cũng được giữ nguyên; hoặc có "in", "per", "within", "a",
+    "higher", "lower", "cheaper", "up", "down", "above", "below", "more",
+    "less", "from", "since" hay "off" trong 2 từ sau mốc: "$2.50 in a day",
+    "more than $2.20 higher"), mốc vượt theo chiều nào cũng được ("hits",
     "reaches": mọi cách đọc đều phải có chiều cho bước kiểm tra bên dưới)
     hay một khoản tiền ("pay $2.20 rent");
   - các từ trước ngưỡng nêu tên một tài sản, tối đa 3 từ gần nhất, đọc

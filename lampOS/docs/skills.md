@@ -8062,8 +8062,14 @@ the same code for both writers.
     is a threshold (`watch_mark::THRESHOLDS`: over, above, past, beyond,
     exceed(s), under, below, or "than" after more, higher,
     greater, above, less, lower, cheaper or below); never a change ("drops
-    by $2.50", "rises $2.50", or "in", "per", "within" or "a" among the 2
-    words after the mark: "$2.50 in a day"), a mark crossed either way
+    by $2.50", "rises $2.50"; a word of moving, `watch_mark::MOVES`, such as
+    moves, drops, rises, up, down or by, anywhere before the threshold back
+    to "if", "when", "once" or "whenever": "moves more than $2.20" is a move
+    of $2.20 on a $184 coin, and "rises above $2.20" is left too; or "in",
+    "per", "within", "a", "higher", "lower", "cheaper", "up", "down",
+    "above", "below", "more", "less", "from", "since" or "off" among the 2
+    words after the mark: "$2.50 in a day", "more than $2.20 higher"), a
+    mark crossed either way
     ("hits", "reaches": every reading has a direction for the check below)
     or a sum ("pay $2.20 rent");
   - the words before the threshold name an asset, at most its 3 nearest

@@ -78,9 +78,32 @@ const THAN_ABOVE: [&str; 4] = ["more", "higher", "greater", "above"];
 const THAN_BELOW: [&str; 4] = ["less", "lower", "cheaper", "below"];
 
 /// Words between a threshold and the asset it is of, never the asset's.
-const NOT_ASSET: [&str; 12] = [
-    "goes", "go", "gets", "get", "is", "trades", "trade", "price", "s", "the", "its", "moves",
+/// No word of moving: that makes the mark a change ([`MOVES`]).
+const NOT_ASSET: [&str; 11] = [
+    "goes", "go", "gets", "get", "is", "trades", "trade", "price", "s", "the", "its",
 ];
+
+/// Words of moving that make a mark a change's size, not a level, when one
+/// is anywhere before the threshold back to the condition's word
+/// ([`CONDITION`]): "moves more than $2.20" is a move of $2.20 on a $184
+/// coin, never a $220 level. "Rises above $2.20" is left too: a missed
+/// reading is safe.
+const MOVES: &str = "\
+    move moves moved moving jump jumps jumped jumping drop drops dropped dropping fall \
+    falls fell fallen falling rise rises rose risen rising swing swings swung swinging \
+    change changes changed changing gain gains gained gaining lose loses lost losing \
+    climb climbs climbed climbing dip dips dipped dipping slide slides slid sliding sink \
+    sinks sank sunk sinking spike spikes spiked spiking surge surges surged surging soar \
+    soars soared soaring plunge plunges plunged plunging tank tanks tanked tanking shift \
+    shifts shifted shifting rally rallies rallied rallying crash crashes crashed \
+    crashing increase increases increased increasing decrease decreases decreased \
+    decreasing grow grows grew grown growing shrink shrinks shrank shrunk shrinking \
+    fluctuate fluctuates fluctuated fluctuating vary varies varied varying up down by \
+    off difference gap spread";
+
+/// The words that begin a watch's condition ("tell me if ..."); [`MOVES`]
+/// are looked for after the last of them.
+const CONDITION: [&str; 4] = ["if", "when", "once", "whenever"];
 
 /// Words that end the asset's name, read back from the threshold.
 const BEFORE_ASSET: [&str; 10] = [
@@ -88,8 +111,11 @@ const BEFORE_ASSET: [&str; 10] = [
 ];
 
 /// Words just after a mark that make it a change, not a level ("$2.50 in a
-/// day").
-const CHANGE_AFTER: [&str; 4] = ["in", "per", "within", "a"];
+/// day", "more than $2.20 higher").
+const CHANGE_AFTER: [&str; 16] = [
+    "in", "per", "within", "a", "higher", "lower", "cheaper", "up", "down", "above", "below",
+    "more", "less", "from", "since", "off",
+];
 
 /// `request` with its one `$` mark told at its plausible scale, when `on`,
 /// the mark is a threshold the word just before it names ([`THRESHOLDS`])
@@ -189,6 +215,14 @@ pub fn request_at_scale(
             .map(|(_, above)| *above)
             .ok_or("no threshold word before the mark")?
     };
+    if rest
+        .iter()
+        .rev()
+        .take_while(|word| !CONDITION.contains(&word.as_str()))
+        .any(|word| MOVES.split(' ').any(|moving| moving == word))
+    {
+        return Err("the mark is a change");
+    }
     let asset: Vec<String> = rest
         .iter()
         .rev()
@@ -613,6 +647,133 @@ mod tests {
             .as_deref(),
             Some("Tell me if Bitcoin Cash is more than $220")
         );
+    }
+
+    /// The Reviewer-lead's HOLD on #10309: "moves" was skipped as no word of
+    /// the asset, so "moves more than $2.20" became a $220 level at $184.
+    #[test]
+    fn a_word_of_moving_before_the_threshold_is_a_change() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for word in MOVES.split(' ') {
+            for heard in [
+                format!("Tell me if Bitcoin Cash {word} more than two twenty."),
+                format!("Tell me if Bitcoin Cash {word} more than $2.20."),
+            ] {
+                assert_eq!(
+                    super::request_at_scale(
+                        true,
+                        &format!("Tell me if Bitcoin Cash {word} more than $2.20"),
+                        Some(&heard),
+                        Some(&told)
+                    ),
+                    Err("the mark is a change"),
+                    "{heard}"
+                );
+            }
+        }
+        for asked in [
+            "Tell me if the price of Bitcoin Cash moves more than $2.20",
+            "Tell me if Bitcoin Cash's price moves more than $2.20 today",
+            "Tell me if Bitcoin Cash moves over $2.20",
+            "Tell me if Bitcoin Cash drops by over $2.20",
+            "Tell me if Bitcoin Cash goes up more than $2.20",
+            "Tell me if Bitcoin Cash is down less than $2.20",
+            "Tell me if the daily change of Bitcoin Cash is more than $2.20",
+            "Tell me if Bitcoin Cash rises above $2.20",
+        ] {
+            assert_eq!(
+                super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                Err("the mark is a change"),
+                "{asked}"
+            );
+        }
+        // A word of moving before the condition is not the watch's.
+        assert_eq!(
+            request_at_scale(
+                true,
+                "When it drops, tell me if Bitcoin Cash goes over $2.20",
+                Some(HEARD),
+                Some(&told)
+            )
+            .as_deref(),
+            Some("When it drops, tell me if Bitcoin Cash goes over $220")
+        );
+    }
+
+    #[test]
+    fn a_way_after_the_mark_is_a_change() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for asked in [
+            "Tell me if Bitcoin Cash is more than $2.20 higher than yesterday",
+            "Tell me if Bitcoin Cash gets more than $2.20 cheaper",
+            "Tell me if Bitcoin Cash goes over $2.20 from here",
+            "Tell me if Bitcoin Cash goes over $2.20 per day",
+            "Tell me if Bitcoin Cash goes over $2.20 within the week",
+        ] {
+            assert_eq!(
+                super::request_at_scale(true, asked, Some(HEARD), Some(&told)),
+                Err("the mark is a change"),
+                "{asked}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_threshold_word_holds_its_way() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for (asked, read) in [
+            ("goes above $2.20", "goes above $220"),
+            ("goes past $2.20", "goes past $220"),
+            ("goes beyond $2.20", "goes beyond $220"),
+            ("exceed $2.20", "exceed $220"),
+            ("exceeds $2.20", "exceeds $220"),
+            ("is higher than $2.20", "is higher than $220"),
+            ("is greater than $2.20", "is greater than $220"),
+            ("is above than $2.20", "is above than $220"),
+            ("'s price goes over $2.20", "'s price goes over $220"),
+        ] {
+            assert_eq!(
+                request_at_scale(
+                    true,
+                    &format!("Tell me if Bitcoin Cash {asked}"),
+                    Some(HEARD),
+                    Some(&told)
+                ),
+                Some(format!("Tell me if Bitcoin Cash {read}")),
+                "{asked}"
+            );
+        }
+        let told = searched("Bitcoin Cash trades at $300.10.");
+        for way in ["less", "lower", "cheaper", "below"] {
+            assert_eq!(
+                request_at_scale(
+                    true,
+                    &format!("Tell me if Bitcoin Cash is {way} than $1.50"),
+                    Some("Tell me if Bitcoin Cash is under one fifty."),
+                    Some(&told)
+                ),
+                Some(format!("Tell me if Bitcoin Cash is {way} than $150")),
+                "{way}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_unit_word_heard_keeps_the_mark() {
+        let told = searched("Bitcoin Cash trades at $184.23.");
+        for heard in [
+            "Tell me if Bitcoin Cash goes over two bucks twenty.",
+            "Tell me if Bitcoin Cash goes over two twenty cents.",
+            "Tell me if Bitcoin Cash goes over two hundred twenty.",
+            "Tell me if Bitcoin Cash goes over two thousand.",
+            "Tell me if Bitcoin Cash goes over two grand.",
+        ] {
+            assert_eq!(
+                super::request_at_scale(true, ASKED, Some(heard), Some(&told)),
+                Err("the line heard says a unit"),
+                "{heard}"
+            );
+        }
     }
 
     #[test]
