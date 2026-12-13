@@ -1395,16 +1395,7 @@ pub async fn run(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
-    serve_when(
-        PORT,
-        state,
-        second_json,
-        key,
-        own,
-        stop,
-        say,
-    )
-    .await
+    serve_when(PORT, state, second_json, key, own, stop, say).await
 }
 
 /// [`run`] with the port given, so a test can listen on any free one.

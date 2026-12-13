@@ -3158,11 +3158,10 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
         let rows_names: Vec<String> = rows.iter().map(|row| row.engine.clone()).collect();
         let home = tempfile::tempdir().unwrap();
         let bin = wrapped_bin(&["hermes", "openclaw"]);
-        let side =
-            lamp_side(Some(home.path().to_owned())).map(|side| LampSide {
-                bin: bin.path().to_owned(),
-                ..side
-            });
+        let side = lamp_side(Some(home.path().to_owned())).map(|side| LampSide {
+            bin: bin.path().to_owned(),
+            ..side
+        });
         let (mut s, _) = engines_running(true);
         s.config.set_up_later.as_mut().unwrap().lamp = side;
         if let Some(engine) = chosen {
@@ -3579,12 +3578,12 @@ fn with_no_home_for_the_lamp_work_naming_no_machine_goes_to_the_computer() {
     let targets = written["targets"].as_object().unwrap();
     assert_eq!(targets.len(), 1, "{written}");
     assert!(!targets.contains_key("lamp"), "{written}");
-    assert!(
-        !home.path().join("harnesses/lamp-tasks/lamp").exists()
-    );
+    assert!(!home.path().join("harnesses/lamp-tasks/lamp").exists());
     // The lamp asked for: no such target, nothing prepared.
     assert_eq!(
-        s.ask(json!({"op":"prepare","guard":s.guard(),"text":"Private scripted task","target":"lamp"}))["error"],
+        s.ask(
+            json!({"op":"prepare","guard":s.guard(),"text":"Private scripted task","target":"lamp"})
+        )["error"],
         "target"
     );
     // Work naming no machine: prepared and started on the computer.
