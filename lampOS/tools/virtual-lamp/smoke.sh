@@ -77,7 +77,7 @@ process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # With NO key the same lamp takes a program of yours (a second container, the kit's door only).
 docker rm -f "$NAME" >/dev/null 2>&1
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e LAMP_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
 for _ in $(seq 1 90); do lm ls --topics >/dev/null 2>&1 && break; sleep 1; done
 out=$(lm call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
 sleep 3

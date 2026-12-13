@@ -247,7 +247,11 @@ fn answer<S: Mixer, L: Light>(
         }
         // The cap reconciler reads once a second. Successful observation
         // is not an action or a useful journal transition.
-        Ok((name, reply, None)) if name == "caps_get" && reply["ok"] == true => {}
+        Ok((name, reply, None)) if name == "caps_get" && reply["ok"] == true => {
+            CAPS_UNREAD.store(false, Ordering::Relaxed);
+        }
+        // Nor is each second of a computer with no mixer: said once, until a read works again.
+        Ok((name, _, None)) if name == "caps_get" && CAPS_UNREAD.swap(true, Ordering::Relaxed) => {}
         Ok((name, reply, None)) => {
             // Neither reminder text nor arbitrary service messages are logged.
             let status = if reply["ok"] == true {
@@ -266,6 +270,9 @@ fn answer<S: Mixer, L: Light>(
         Err(error) => eprintln!("lamp-actions: a caller was dropped after {took} ms: {error}"),
     }
 }
+
+/// A failed `caps_get` has been said.
+static CAPS_UNREAD: AtomicBool = AtomicBool::new(false);
 
 /// Only names implemented here, never an arbitrary tool or caller's words.
 fn operation_code(name: &str) -> &'static str {

@@ -35,8 +35,14 @@ const EVERY: Duration = Duration::from_millis(500);
 /// The newest tasks kept.
 const KEPT: u64 = 64;
 
+/// What think slow answers while the agent is still downloading.
+const COMING: &str =
+    "The agent is still downloading, so it can't do this yet. Ask again in a few minutes.";
+
 #[derive(Default)]
 struct Tasks {
+    /// Said in place of the stand-in plan.
+    answer: Option<&'static str>,
     revision: u64,
     last: u64,
     /// id → when it was confirmed (`None`: only prepared).
@@ -115,7 +121,7 @@ fn task(tasks: &Mutex<Tasks>, line: &str) -> Value {
             if detail(id, at)["observations"][0]["id"] == ask["observation_id"]
                 && ask["observation_id"].is_u64() =>
         {
-            json!({"id": id, "observation": {"id": 2, "digest": "answered"}, "data": {"state": "idle", "answer": ANSWER}})
+            json!({"id": id, "observation": {"id": 2, "digest": "answered"}, "data": {"state": "idle", "answer": tasks.answer.unwrap_or(ANSWER)}})
         }
         ("get_task" | "get_observation", _) => return json!({"ok": false, "error": "not_found"}),
         _ => {
@@ -173,6 +179,19 @@ fn serve(
                 thread::spawn(move || drop(answer(stream, most, say.as_ref())));
             }
         })?;
+    Ok(())
+}
+
+/// Think slow while the agent downloads: every task is answered with [`COMING`].
+pub fn tasks_while_coming(folder: &Path) -> io::Result<()> {
+    let tasks = Arc::new(Mutex::new(Tasks {
+        answer: Some(COMING),
+        ..Tasks::default()
+    }));
+    for name in ["request.sock", "voice.sock"] {
+        let tasks = Arc::clone(&tasks);
+        serve(folder.join(name), 65536, move |line| task(&tasks, line))?;
+    }
     Ok(())
 }
 

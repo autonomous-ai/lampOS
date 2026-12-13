@@ -658,9 +658,11 @@ LIMITS_APP_REACH = {
     ],
     "app_reach": True,
 }
+# The stand the lamp behind tools/guide-parity's recordings ends in (8 Dec): within 1.4 degrees of
+# each of its 28 programs' end poses.
 STANDING = {
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
-    "position": [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393],
+    "position": [-0.055, 0.891, 0.773, 0.02, -0.402],
     "velocity": [], "effort": [], "commanded": [],
 }
 
@@ -1117,10 +1119,11 @@ class FakeBody:
         self.told.set()
 
 
-# The person's own light, the ring's base setting (light/state), as the reference's example says it;
+# The person's own light, the ring's base setting (light/state): the one a lamp begins with
+# before anyone has asked for a light (crates/voice ring_light.rs `first`);
 # what the ring shows said every RING_TICK s (1.2 a second on a lamp), light/reached again every
 # RING_REPEAT of them (about 4 s).
-BASE_LIGHT = {"on": True, "colour": "orange", "level": 2}
+BASE_LIGHT = {"on": True, "colour": "warm", "level": 1}
 RING_TICK, RING_REPEAT = 0.8, 5
 # The executive's functions the simulated lamp serves, its light's seven, as actions/tools says
 # them on a lamp with a light (crates/actions lib.rs): their names, and what the voice's model is

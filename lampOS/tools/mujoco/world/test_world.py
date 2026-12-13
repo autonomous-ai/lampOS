@@ -181,6 +181,15 @@ class WorldTest(unittest.TestCase):
         self.assertGreater(max(moved[1], moved[2]), 30, (stood, limp))
         self.assertEqual(limp["loads"][1:3], [0, 0], limp)
 
+    def test_a_limp_head_stays_where_it_is_until_lamp_body_takes_it(self):
+        world = self.world()
+        fold = [2000, 2076, 2045, 2057, 1791]
+        world.found(fold)
+        world.ask(fold, [False] * 5)
+        world.step(30.0)
+        for i in (3, 4):  # head roll, head pitch
+            self.assertAlmostEqual(world.answer()["positions"][i], fold[i], delta=10, msg=world.answer())
+
     def test_torque_on_again_holds_a_joint_where_it_is(self):
         # On again with the goal where it lies (lamp-sim asks to hold where it is): held there, pushing, no snap back.
         world, stood, limp = self.limp_arm()
