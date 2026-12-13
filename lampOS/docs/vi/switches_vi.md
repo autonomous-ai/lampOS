@@ -12,6 +12,29 @@ và hai ngoại lệ dựa vào khoảng thời gian 3 giây hoặc khuôn mặt
 đang nói. Cả ba đều tắt trong sản phẩm. Đèn vẫn đối chiếu từ ngữ khi
 người dùng chen lời để sửa hoặc hỏi về câu trả lời đang phát.
 
+## Light-ASD chỉ giải mã các hàng quanh khuôn mặt (#10241)
+
+Không có công tắc: đây là cách mắt luôn giải mã mỗi khung hình mà Light-ASD
+cắt mặt. Camera của đèn đặt một điểm khởi động lại (restart marker) ở mỗi
+hàng MCU, nên luồng cắt mặt cắt khung hình tại các điểm đó, chỉ giữ các hàng
+từ đỉnh đến đáy vùng khuôn mặt (`asd::decode_rows_for_faces`,
+`asd::rows::cut`), rồi libjpeg-turbo giải mã phần đó. Các hàng phía trên
+khuôn mặt không còn phải giải mã. Ảnh cắt mặt giống từng byte với cách giải
+mã cả chiều rộng như trước. Bộ đệm của phần cắt được xoá về 0 sau mỗi khung
+hình và khi camera đóng hoặc không còn quyền nhìn. Khung hình nào không cắt
+được (không có điểm khởi động lại ở mỗi hàng, không phải baseline, điểm đánh
+dấu sai thứ tự, dữ liệu bị cụt, libjpeg từ chối phần cắt) thì được giải mã
+cả chiều rộng như trước (`asd::decode_for_faces`), ghi một lần vào nhật ký:
+không bao giờ mất một khung hình mà cách cũ giải mã được. Dòng mỗi phút đếm
+số khung hình giải mã theo hàng (`N by their faces' rows`).
+
+Trên máy Mac, với các khung hình 1280 x 960 có mặt ở gần (19.346 khung hình
+của năm phiên ghi), mỗi lần giải mã mất ít thời gian hơn 17% đến 41%, mọi ảnh
+cắt mặt giống hệt. Chưa chạy trên đèn: phép thử trên đèn (bản dựng gốc so
+với bản dựng của nhánh trên lamp-6baf: CPU của lamp-eyes, thời gian giải mã
+trong dòng mỗi phút, các lần đọc và kết luận của Light-ASD) làm trước khi
+gộp. Chi tiết: `docs/eyes.md`, mục "Each frame cut to its faces' rows".
+
 ## Các công tắc đã bỏ ngày 11/12/2026
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm

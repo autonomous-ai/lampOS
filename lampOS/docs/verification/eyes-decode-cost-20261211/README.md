@@ -1,8 +1,14 @@
 # Light-ASD's decode cut to the faces' rows, the Mac, 11 December 2026
 
-The figures behind `LAMP_EYES_ASD_ROWS` in `docs/eyes.md` ("Each frame cut to
-its faces' rows") and its `docs/switches.md` row. Numbers only: no picture,
-crop or sound is kept here. Not run on a lamp.
+The figures behind "Each frame cut to its faces' rows" in `docs/eyes.md`.
+Numbers only: no picture, crop or sound is kept here. Not run on a lamp.
+
+History: measured on 11 Dec at #10241's first heads, when the cut was behind
+a switch, `LAMP_EYES_ASD_ROWS` (`on`, the cut kept now; `tight`, a smaller
+inexact region, dropped). On 13 Dec the switch went: the eyes always cut as
+`on` did, and a frame that can't be cut is decoded whole-width. "Now" and
+"off" below are that whole-width decode. The bench was re-run on 13 Dec at
+the new code (last section).
 
 The recordings are in `lamp-vision-evals` on the builders' Mac
 (`/Users/macbookpro/projects/autonomous-ai/lamp-vision-evals/data/`, below
@@ -68,11 +74,31 @@ read; `compare_scores.py` on the replays' `scores.jsonl`
 `READ_MARGIN` set to 0.5 and to 1.0 instead of 0.75 and the same crop
 comparison run: 10 crops changed with 0.5, none with 1.0.
 
+## 13 Dec: re-run with no switch
+
+`asd_rows_bench` adapted to the two ways left, whole-width
+(`asd::decode_for_faces`) and cut to the rows (`asd::decode_rows_for_faces`,
+the cut zeroed after each as the crop thread does), on the same recordings
+(`rerun-20261213.txt`; M1 Max, load about 25 to 40):
+
+| Recording | Frames | Whole-width (ms) | Cut to the rows |
+|---|---|---|---|
+| two-person, 4 Dec | 4,046 | 0.984 | 0.818 (16.9% less) |
+| exam, 3 Dec | 5,160 | 1.021 | 0.849 (16.9%) |
+| solo, 2 Dec | 4,353 | 1.033 | 0.813 (21.3%) |
+| live-fix, 4 Dec | 4,227 | 0.982 | 0.773 (21.3%) |
+| 10 Dec's monitor run | 1,560 | 1.327 | 0.777 (41.4%) |
+
+All 19,346 frames were cut, each region the same bytes; every crop at its
+look's box (20,220) the same. `asd_rows_bench crops` on 9 Dec's capture:
+19,275 crops of 771 seconds read, none different.
+
 ## Files
 
 - `restart_intervals.py`, `restart-intervals.txt`: the camera's restart
   intervals.
 - `looks-1280x960.txt`: `asd_rows_bench looks`, one line a recording.
+- `rerun-20261213.txt`: the 13 Dec re-run, both modes.
 - `pair_frames.py`, `compare_scores.py`, `capture-640x480.txt`: the 640 x 480
   capture's replays and crop comparison.
 - The bench: `crates/eyes/examples/asd_rows_bench.rs`.
