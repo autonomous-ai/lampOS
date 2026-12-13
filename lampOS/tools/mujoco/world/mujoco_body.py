@@ -28,7 +28,21 @@ import threading
 import time
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+
+def pick_gl():
+    """MUJOCO_GL, unless you set it: the first backend of this system that mujoco loads with, else none (physics without pictures).
+    A Linux with neither EGL nor OSMesa fails at `import mujoco` itself, so each is tried in a process of its own."""
+    if os.environ.get("MUJOCO_GL"):
+        return
+    for gl in ("cgl",) if sys.platform == "darwin" else ("egl", "osmesa"):
+        tried = subprocess.run([sys.executable, "-c", "import mujoco"], env={**os.environ, "MUJOCO_GL": gl}, capture_output=True)
+        if tried.returncode == 0:
+            os.environ["MUJOCO_GL"] = gl
+            return
+    os.environ["MUJOCO_GL"] = "disable"
+
+
+pick_gl()
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -569,6 +583,19 @@ class Eyes:
             self.camera = camera
 
     def _run(self):
+        """The render thread. With no way to draw here (no EGL or OSMesa, a Mac with no accelerated OpenGL) the physics goes on without it."""
+        try:
+            self._render()
+        except Exception as error:  # noqa: BLE001 - whatever the GL library raises
+            if self.ready.is_set():
+                raise
+            why = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
+            more = "" if sys.platform == "darwin" else " On Linux install libegl1 or libosmesa6."
+            print(f"mujoco-body: no head camera here: nothing can be drawn ({why}); the physics runs without pictures.{more}", flush=True)
+        finally:
+            self.ready.set()
+
+    def _render(self):
         from PIL import Image, ImageDraw, ImageFont
         model = self.world.model
         data = mujoco.MjData(model)
