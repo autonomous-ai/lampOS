@@ -293,11 +293,8 @@ impl Audio {
     pub const TYPE: &str = "lamp_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
-    /// The second microphone's sound while the lamp sleeps and listens for
-    /// its name alone (migrate-P2, `LAMP_SLEEP_HEARS_NAME`): the same 20 ms
-    /// blocks, from the voice's sleep capture, never on `mic2/audio`. The
-    /// voice publishes here only while every subscriber is the name
-    /// listener (`lamp-name --sleep-source`); any other stops it.
+    /// Legacy 20 ms audio blocks for `lamp-name --sleep-source`.
+    /// The voice no longer publishes audio on this topic.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
     /// docs/control.md "The speaker"): the same header and `json+pcm` payload
@@ -2606,14 +2603,8 @@ pub struct VoiceMute {
     /// voice before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
-    /// Only while asleep from a hand held on the head: the lamp still
-    /// listens for its name, and for nothing else, until the privacy slide
-    /// closes (migrate-P2, `LAMP_SLEEP_HEARS_NAME`). True only while its
-    /// sleep capture actually runs. The mute, its reason and `muted_by` are
-    /// unchanged, so every reader of a sleep (the updater's quiet check,
-    /// the body, Expression, the add-ons) reads it as before; an app can
-    /// say "asleep, wakes to its name", never "muted". Absent is false, and
-    /// a voice before it, or a reader that does not know it, skips it.
+    /// Legacy sleep status. Older voices set this while listening for the
+    /// lamp's name during sleep. The current voice omits it (false).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hears_name: bool,
 }
@@ -2894,9 +2885,7 @@ pub fn stop_topics() -> Vec<(&'static str, Declaration)> {
     vec![(StopHeard::TOPIC, StopHeard::declaration())]
 }
 
-/// The second microphone's sound while the lamp sleeps and listens for its
-/// name alone (`mic2/sleep_audio`, migrate-P2), separate from the original
-/// seventeen, where `mic2/audio` is.
+/// Legacy sleep source recognized by `lamp-name --sleep-source`.
 pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }

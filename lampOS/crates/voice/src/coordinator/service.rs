@@ -1050,7 +1050,6 @@ mod tests {
             },
             Some(asks),
             no_model,
-            dir.join("skills"),
             |_| true,
         )
         .unwrap();

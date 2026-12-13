@@ -2123,7 +2123,7 @@ before a cut was silent for 409 s and rang 414 s late, 5 s after the link
 came back. With the switch, once the link has been down past its grace
 (`bus_out::LINK_GRACE_US`, 5 s) and no session is ready, a due item that
 passes every other gate of a reminder's (the lamp free, the room quiet, the
-microphones open, not paused or signed out, an overdue one only with
+microphones open, not paused, an overdue one only with
 someone here and after a pause in the talk) is rung from its clip as a turn
 of the lamp's own (`commit_offline_ring`, origin `offline_ring`): "Your
 timer is done." for a timer and "You have a reminder." for a reminder

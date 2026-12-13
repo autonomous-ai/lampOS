@@ -563,11 +563,6 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
-            | ProviderInput::WokenByName {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::Written {
                 request,
                 privacy_generation,
@@ -678,8 +673,7 @@ impl FixtureProvider {
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. }
-            | ProviderInput::WokenByName { .. } => {}
+            | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::End { .. } => {
                 let input = self
                     .input
@@ -807,8 +801,7 @@ impl FixtureProvider {
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
-                    | Control::ConnectReference { .. }
-                    | Control::NameGrant { .. },
+                    | Control::ConnectReference { .. },
                 ) => {
                     return Err(invalid("invalid fixture provider control"));
                 }

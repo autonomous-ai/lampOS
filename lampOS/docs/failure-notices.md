@@ -213,7 +213,7 @@ one of the rule's signs that need no words covers it, as
 start, a head tap just before it, a computer's turn, a call within 15 s before
 it, or the lamp's own answer ended within 20 s of it. Anything else is held
 and is told nothing, as a sound let through is (`offline_no_call_no_line`). The
-outage's own line, and "back online" and "signed out", are no answer: they
+outage's own line and "back online" are no answer: they
 open no 20 s window, so a remark after one is judged as if the lamp had not
 spoken. #8235 then holds for the person who called: every called line of an
 outage says its line. Before 11 Dec, with the switch off, every turn was as above, the release's files only.
@@ -242,7 +242,7 @@ reminder told, not a line of this table.
 **Back online.** When the link is ready again after an outage in which the
 line was said, "I'm back online." (`back_online`) is owed for 60 s
 (`BACK_ONLINE_OWED_US`). It is said once by a turn the lamp takes for itself
-with no input (`commit_own_line`, local-only like the offline turn; it says the signed-out line too), only
+with no input (`commit_own_line`, local-only like the offline turn), only
 when nothing holds the lamp (no turn, nothing queued or pending, not paused,
 the microphone allowed) and the room is quiet as for a reminder. Someone
 answered first, a new outage, or the minute passing let it go unsaid. Both

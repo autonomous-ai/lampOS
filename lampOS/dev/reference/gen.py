@@ -1460,15 +1460,14 @@ def plainly(text: str) -> str:
 # "missing": the unit whose switch turns it on, the switch, and how it comes
 # on. Each switch is checked to be off in that product unit still (outside
 # its comments), so one turned on stops the run until it goes from here.
-OFF_ON_PRODUCT: dict[str, tuple[str, str, str]] = {
+OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
     "ears/body": ("lamp-ears.service", "LAMP_EARS_BODY_SOUNDS=on",
                   "on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing "
                   "is told until a bar is measured (docs/switches.md)"),
     "stop/heard": ("lamp-name.service", "--stop-least",
                    "on with `lamp-name --stop-least` (docs/stop-word.md)"),
-    "mic2/sleep_audio": ("lamp-voice.service", "LAMP_SLEEP_HEARS_NAME=on",
-                         "on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for "
-                         "the lamp's name alone"),
+    "mic2/sleep_audio": ("lamp-voice.service", None,
+                         "reserved for compatibility, with no sleep capture publisher"),
 }
 
 # How often a topic really comes, where a lamp was measured below what its
@@ -1559,6 +1558,8 @@ def off_on_product_checked() -> None:
         path = LAMPOS / "deploy/product" / unit
         need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
         lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
+        if switch is None:  # Reserved topic without a product switch.
+            continue
         need(not any(switch in line for line in lines),
              f"{rel(path)} sets {switch}: {topic} is on in the product now; take it out of OFF_ON_PRODUCT")
 

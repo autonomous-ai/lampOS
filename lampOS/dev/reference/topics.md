@@ -715,7 +715,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`eyes/near`](#topic-eyes-near) | `lamp_msgs/EyesNear` | latest | at least every 600 ms; each good for 1.5 s | not seen on the lamp read | The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… |
 | [`mic1/audio`](#topic-mic1-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
-| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. |
+| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Legacy input for `lamp-name --sleep-source`. |
 | [`name/heard`](#topic-name-heard) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. |
 | [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. |
 | [`name/rising`](#topic-name-rising) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
@@ -1436,9 +1436,9 @@ Example values (made up from the type, not from a lamp):
 
 ### `mic2/sleep_audio`
 
-**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for the lamp's name alone
+**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: reserved for compatibility, with no sleep capture publisher
 
-The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. The voice publishes only while every subscriber is the name listener (`lamp-name --sleep-source`); any other stops it. `sleep_audio_topics()` lists it (name.md)
+Legacy input for `lamp-name --sleep-source`. The voice no longer publishes here. `sleep_audio_topics()` lists it.
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -2490,7 +2490,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceMute` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1 a second
 
-Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (`HandControls::restored_after_fault`) or `unreadable` (a record read as muted because the voice couldn't trust it); `lamp-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through lamp-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `LAMP_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Only while asleep, `hears_name: true` (migrate-P2, `LAMP_SLEEP_HEARS_NAME`) says the sleep's capture runs and it still listens for its name alone; written only when true, refused by `check()` without a sleep's mute, and skipped by a reader before it, so the sleep reads as before.
+Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (`HandControls::restored_after_fault`) or `unreadable` (a record read as muted because the voice couldn't trust it); `lamp-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through lamp-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `LAMP_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. Older voices may send `hears_name: true` only while asleep. The current voice omits it (false).
 
 Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 
@@ -2500,7 +2500,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through lamp-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Only while asleep from a hand held on the head: the lamp still listens for its name, and for nothing else, until the privacy slide closes (migrate-P2, `LAMP_SLEEP_HEARS_NAME`). |
+| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4894,7 +4894,7 @@ Fields of `AccountState` (`crates/msgs/src/account.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `signed_out` | boolean | — | — |
-| `for_s` | integer (may be absent) | s | How long this signed-out spell has lasted, in seconds; kept across a restart, so a restarted voice can tell a new spell from one already said. |
+| `for_s` | integer (may be absent) | s | How long this signed-out spell has lasted, in seconds; kept across a restart. |
 
 Example values (made up from the type, not from a lamp):
 

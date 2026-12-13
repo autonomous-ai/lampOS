@@ -22,10 +22,8 @@ pub struct Volume {
 /// there is none), `available` whether the voice is running. `muted_by`
 /// (#4332), only while muted, says who or what muted it, so a setup screen
 /// can tell the restart guard's mute after a fault from one the person
-/// chose; absent from a voice that does not say it. `hears_name`
-/// (migrate-P2, `LAMP_SLEEP_HEARS_NAME`), only while true: asleep from a
-/// hand's hold and still listening for its name alone, so the app can say
-/// "asleep, wakes to its name", never "muted".
+/// chose; absent from a voice that does not say it. Legacy `hears_name`
+/// is forwarded only when an older voice reports it as true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Mic {
     pub muted: bool,

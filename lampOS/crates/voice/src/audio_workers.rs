@@ -840,10 +840,6 @@ fn capture_loop<D: CaptureDevice>(
                 Control::ProviderOutputCapacity { .. } => {
                     return Err(io::Error::other("provider capacity sent to capture").into());
                 }
-                // The sleep's grant is its own worker's, never the capture's.
-                Control::NameGrant { .. } => {
-                    return Err(io::Error::other("a name grant sent to capture").into());
-                }
                 Control::CheckLink | Control::RingHold { .. } => {
                     return Err(io::Error::other("a link check sent to capture").into());
                 }
@@ -2307,7 +2303,6 @@ fn wait_for_speaker(
                 }
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {
@@ -2496,7 +2491,6 @@ fn speaker_passes(
                 }
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
-                | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {

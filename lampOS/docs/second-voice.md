@@ -225,7 +225,6 @@ each line plays exactly as before.
 | Line | English words | Today | In the owner's language |
 |---|---|---|---|
 | The shutdown's | `lamp_msgs::GOING_TO_SLEEP` | speech cache, warmed at start | cached `text` played in the owner's words (`Recordings::cached`) |
-| A wake by name's line, in the "hm?"'s place (`LAMP_SLEEP_HEARS_NAME=on`, migrate-P2) | `language::WOKEN_BY_NAME_LINE` ("Yes?") | speech cache, warmed at start only with the switch, else the "hm?" | the owner's when kept, else the "hm?", never the English (`TtsCache::wake_line`) |
 | A hand's hold's sleep line | `lamp_msgs::SLEEP_LINE` | speech cache, warmed at start (`LAMP_SLEEP_LINE`) | the owner's when kept, else the English kept line, else the breath; the breath in the quiet hours (#6028) |
 | `go_to_sleep`'s line | `lamp_msgs::SLEEP_LINE` | the model told to say the words; with `LAMP_SLEEP_LINE=on` and the line kept, the hold's cached line in its place | the model told the owner's words (`sleep_asked::told`); the cached line as a hold's, when kept |
 | Offline, service down, back online | `language::PROVIDER_UNAVAILABLE`, `VOICE_SERVICE_UNREACHABLE`, `BACK_ONLINE` | the notices release's English file | the cache's line when kept (`FailureNotices::owners_line`), the English file otherwise |
@@ -642,8 +641,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   asks twenty minutes on thinking it broke; on lamp-52e6 at 23:21 and 23:24
   it was said twice in one run). A line names the lamp when the model isn't
   needed to tell: the name in its words (`attention::called_by_name_on`),
-  the name detector's note beside it (`called::NOTE`, `NOTE_HEARD_AS`), or
-  a wake by name just before it (`attention::marked_woken_by_name`). A
+  or the name detector's note beside it (`called::NOTE`, `NOTE_HEARD_AS`). A
   quiet ask still sends `DownLineSaid`, so the coordinator says no
   `turn_lost` over it (the Reviewer-lead's question on #7362: `turn_lost`
   is an audible recording). Any chat round that begins, or a refusal with
@@ -7921,7 +7919,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   two words (the worker's `name_led_for`, told the force through
   `Engine::knowing_the_name_led` and `look_asked::name_led`), or when the
   line names the lamp as `answer` knows it, by its words
-  (`attention::called_by_name_on`), a name note or a wake by name
+  (`attention::called_by_name_on`) or a name note
   (`look_asked::past_a_stand_in` on `second_provider::past_the_name`; not
   the other forces' `forced_past_the_name`, which passes over any such
   word). On either path a word passed over, past a greeting and the name
