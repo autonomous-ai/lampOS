@@ -1511,8 +1511,7 @@ khung là kích thước của chính camera. Cần `camera/image` của mắt (
 bus từ #10156; nói mọi khung camera tạo ra, ở tốc độ duy nhất 25 khung mỗi giây,
 từ #10314), và unit của giọng nói phải thấy thư mục ảnh của mắt:
 `lamp-voice.service` của sản phẩm ẩn nó (`InaccessiblePaths=-/run/lampos-eyes-image`,
-#10303) khi công tắc tắt, như mọi unit không đọc camera (chỉ unit của mắt và
-lamp-seen thấy nó, #10393); dưới lớp ẩn đó tệp không bao giờ
+#10303) khi công tắc tắt; dưới lớp ẩn đó tệp không bao giờ
 có, mọi khung bị bỏ qua (`no file`) và mọi cái nhìn đi với ghi chú "mắt đã
 nhắm", nên lúc bật công tắc thì bỏ đúng lớp ẩn đó cùng lúc (một drop-in đặt lại
 `InaccessiblePaths=` rồi ghi lại lớp ẩn còn lại của unit, `-/dev/ttyACM0`). Hai khung mà mắt đọc trong cùng một lượt được nói cách nhau một

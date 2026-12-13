@@ -657,22 +657,67 @@ fn the_voices_unit_removes_the_still_after_any_stop() {
     assert!(unit.contains(&line), "{line}");
 }
 
-/// The one file the voice takes a frame from is the one the eyes write
-/// (`lamp_eyes::camera_image::PATH`; the voice does not build on lamp-eyes,
-/// so its source is read): moved to a folder of its own by #10303, a path
-/// that differs would pass over every frame.
+/// The one file the voice takes a frame from is the one the eyes write, and
+/// the one publisher it takes is the eyes (lamp-eyes is a dev-dependency):
+/// moved to a folder of its own by #10303, a path or a source that differs
+/// would pass over every frame.
 #[test]
 fn the_eyes_image_is_the_file_the_eyes_write() {
-    let eyes = include_str!("../../../eyes/src/camera_image.rs");
-    let line = format!("\npub const PATH: &str = \"{EYES_IMAGE}\";\n");
-    assert!(eyes.contains(&line), "{line}");
+    assert_eq!(EYES_IMAGE, lamp_eyes::camera_image::PATH);
+    assert_eq!(EYES_SOURCE, lamp_eyes::bus_out::SOURCE);
+}
+
+/// Every path a unit's `InaccessiblePaths=` lines name, without the `-` or
+/// `+` before a path and any `/` after it.
+fn inaccessible_paths(unit: &str) -> Vec<String> {
+    unit.lines()
+        .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
+        .flat_map(str::split_whitespace)
+        .map(|path| path.trim_start_matches(['-', '+']).trim_end_matches('/'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The value a unit's `Environment=` lines last give `name`, quoted or not.
+fn environment_value(unit: &str, name: &str) -> Option<String> {
+    let mut value = None;
+    for line in unit.lines() {
+        let Some(assignments) = line.trim().strip_prefix("Environment=") else {
+            continue;
+        };
+        for assignment in assignments.split_whitespace() {
+            let assignment = assignment.trim_matches('"');
+            if let Some(found) = assignment.strip_prefix(&format!("{name}=")) {
+                value = Some(found.trim_matches('"').to_owned());
+            }
+        }
+    }
+    value
+}
+
+#[test]
+fn a_units_hides_and_switches_are_read_however_they_are_written() {
+    let unit = "[Service]\nInaccessiblePaths=-/dev/ttyACM0 /run/lampos-eyes-image/\n\
+                Environment=\"LAMP_LOOK_FROM_TOPIC=on\" OTHER=1\n";
+    assert_eq!(
+        inaccessible_paths(unit),
+        ["/dev/ttyACM0", "/run/lampos-eyes-image"]
+    );
+    assert_eq!(environment_value(unit, ENVIRONMENT).as_deref(), Some("on"));
+    let unit = "InaccessiblePaths=+/run/a\nEnvironment=LAMP_LOOK_FROM_TOPIC=on\n\
+                Environment=LAMP_LOOK_FROM_TOPIC=off\n";
+    assert_eq!(inaccessible_paths(unit), ["/run/a"]);
+    assert_eq!(environment_value(unit, ENVIRONMENT).as_deref(), Some("off"));
+    assert_eq!(environment_value("", ENVIRONMENT), None);
 }
 
 /// The product's voice unit hides the eyes' image folder (#10303) while it
 /// leaves the switch off, and the switch's turning on lifts that hide in the
 /// same change (lamp-update's `only_the_eyes_see_camera_images_folder` then
 /// names the voice beside lamp-seen): under the hide the file is never
-/// there, and every look would go without its picture.
+/// there, and every look would go without its picture. The hide is read
+/// however it is written (with or without `-`, beside other paths) and the
+/// switch from every `Environment=` line, so a spelling can't slip past.
 #[test]
 fn the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off() {
     let unit = include_str!("../../../../deploy/product/lamp-voice.service");
@@ -682,8 +727,8 @@ fn the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off() {
         .display()
         .to_string();
     assert_eq!(folder, "/run/lampos-eyes-image");
-    let hidden = unit.contains(&format!("\nInaccessiblePaths=-{folder}\n"));
-    let on = unit.contains(&format!("\nEnvironment={ENVIRONMENT}=on\n"));
+    let hidden = inaccessible_paths(unit).contains(&folder);
+    let on = environment_value(unit, ENVIRONMENT).as_deref() == Some("on");
     assert!(hidden != on, "hidden {hidden}, switch on {on}");
 }
 

@@ -7472,13 +7472,20 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   at its end, and the product unit removes it after any stop, a kill
   included (`ExecStopPost=`; the runtime folder is kept across stops). The
   product unit hides the eyes' image folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
-  #10303, as every unit that does not read the camera does; only the
-  eyes' and lamp-seen's see it) while the switch is off: under
+  #10303, as every product unit that runs as a part does, as `lampos` or
+  `lampos-memory` and the voice, but the eyes' and lamp-seen's; lamp-update's
+  install test holds it) while the switch is off: under
   that hide the file is never there, every frame is passed over (`no
   file`) and every look goes with the no-look note, so the switch's
   turning on lifts that one hide with it (a drop-in that sets the switch
   resets `InaccessiblePaths=` and names the unit's other hide,
-  `-/dev/ttyACM0`, again; `look_topic::tests::the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off`). A
+  `-/dev/ttyACM0`, again). `look_topic::tests::the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off`
+  holds the shipped unit to that, however its lines are written; it reads
+  only the shipped unit, so a drop-in on a lamp that sets the switch and
+  keeps the hide passes every test, and every look then goes with `no
+  file`. Lifting the hide lets the whole voice unit, its workers included,
+  read every frame while the camera is open, as root: the switch's limit
+  to a look's wait is on the subscription, not on the access. A
   side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`, #941)
   is not made: the frame is the camera's own size, and the journal says
   so. With the bus not readable the journal says so once and a look has no

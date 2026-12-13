@@ -3152,8 +3152,10 @@ off nothing is declared, written or said. Code:
   `eyes`; it runs as root, so the folder's 0700 and the file's 0640 are no
   bar to it. The product's `lamp-voice.service` hides that folder
   (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303) while the switch
-  is off, as every unit that does not read the camera does (only the
-  eyes' and lamp-seen's see it, #10393): under the hide the file is never
+  is off, as every product unit that runs as a part does (as `lampos` or
+  `lampos-memory`, and the voice; lamp-update's install test holds it) but
+  the eyes', which write it, and lamp-seen's, which reads it (#10393); root
+  helpers such as lamp-update and lamp-setup don't hide it. Under the hide the file is never
   there and a look has no picture, so the switch's turning on lifts that
   one hide in the same change (a host test holds the two together).
 - **Where the sight file comes from, for comparison.** `--sight-file`
