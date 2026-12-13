@@ -773,7 +773,7 @@ Mac Studio (số của bench, không phải phần cứng đèn; `bench-offline/
 chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi được kể ở 204 → 208
 trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m), mỗi câu được
 thêm đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
-n = 652 lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
+n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
 304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
 `LAMP_MEMORY_TOLD_FOLLOW`, phần follow chạy sau phần lấp chỗ: dòng được lấp
 không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
@@ -1607,9 +1607,7 @@ Số liệu (đêm 11-12/12, nhánh ON, art te1211c): "next Wednesday" của osw
 nói hôm thứ Năm 3/12 được kể là "(Wed 16 Dec)" và trả lời "Next Wednesday, the
 16th, at two."; "next Friday" của eamon-a42.p1 nói hôm thứ Sáu 4/12 thành "(Fri
 18 Dec)", trả lời "Wednesday the eighteenth"; bộ kiểm muốn ngày 9 và 11/12. Bộ
-kiểm cũng ủng hộ cách đọc này: theo đếm của buổi pre-review có 13 dòng tham chiếu
-đổi ngày, mọi câu hỏi về chúng đều chờ đúng thứ đó với NOT:next khi dòng đã 7
-đến 9 ngày tuổi, và chính tobias-w01 nói "next Wednesday afternoon at two, so
+kiểm cũng ủng hộ cách đọc này: chính tobias-w01 nói "next Wednesday afternoon at two, so
 six days from now".
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
