@@ -5571,6 +5571,36 @@ fn name_alone(text: &str) -> bool {
         || crate::attention::only_the_name_as_written(text, crate::language::at_start())
 }
 
+/// The lamp's name as speech-to-text wrote it for a played "Hey Lamp.",
+/// "Hi Lamp." or "Hello Lamp." on lamp-9adf, build 20165, 13 Dec (#9784,
+/// `LAMP_SHORT_LINE_TEXT`). Each was answered at once, and 5 of these lines'
+/// replies landed on the question said after them: "Hello, ma'am." (3),
+/// "Aram.", "Alam." (a 6th, "Hang on.", is a stop phrase and stays one). "Lam." is here too: a short line of it is not caught
+/// as the name when no call's wait ended it ([`name_first`] needs "Lamp").
+/// Never "lamb": "Lamb." answers "chicken or lamb?" (the Reviewer-lead's P2-1
+/// on #10037).
+const NAME_HEARD_AS: &[&str] = &["lam", "alam", "aram", "halan", "ma'am", "ma\u{2019}am"];
+
+/// Whether a line is only the lamp's name as misheard ([`NAME_HEARD_AS`]),
+/// after greetings at most ([`crate::attention::GREETINGS`]): "Hello,
+/// ma'am.", "Hey, Lam.", "Alam.". Never a line with another word ("Thank
+/// you, ma'am.", "Lamb for dinner tonight?") nor a question ("Ma'am?").
+fn name_heard_as(text: &str) -> bool {
+    if text.contains('?') {
+        return false;
+    }
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '\u{2019}'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let is = |word: &&str, list: &[&str]| list.iter().any(|known| word.eq_ignore_ascii_case(known));
+    let greetings = words
+        .iter()
+        .take_while(|word| is(word, crate::attention::GREETINGS))
+        .count();
+    matches!(&words[greetings..], [word] if is(word, NAME_HEARD_AS))
+}
+
 /// The most words a greeted name may have ([`greeted_name_alone`]).
 const GREETED_NAME_MOST: usize = 4;
 
@@ -13258,7 +13288,13 @@ async fn spoken(
     // in the 20 s window it waits for the line after it, and is held with
     // `LAMP_NAME_ALONE_LOOKS`, as the same words are when lamp-name's call
     // opened the line.
-    let called = called || (shared.name_alone_greeted && greeted_name_alone(&text));
+    // A short line that is the name as speech-to-text misheard it, after a
+    // greeting at most ("Hello, ma'am.", "Alam.", [`name_heard_as`]), is the
+    // name alone too: answered at once, its reply landed on the question
+    // said after it (#9784).
+    let called = called
+        || (shared.name_alone_greeted && greeted_name_alone(&text))
+        || name_heard_as(&text);
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
     let name_waits = shared.name_carries
         && (name_of.is_none() || name_again)
