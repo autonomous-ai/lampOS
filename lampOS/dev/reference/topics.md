@@ -5019,7 +5019,7 @@ Example values (made up from the type, not from a lamp):
 
 Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. It is for the lamp's own parts.
 
-One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, kept in memory for an hour (200 at most) by the voice, nothing else reads it (#7757)
+One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, no action history kept by the voice (#7757)
 
 Fields of `LampDid` (`crates/msgs/src/lamp_did.rs`):
 
