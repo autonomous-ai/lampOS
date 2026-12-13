@@ -2506,7 +2506,7 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
 nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
-"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, 12/12;
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12;
 bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các dòng trên cả
 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của 1208m): 0
 dòng mất; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại

@@ -695,7 +695,9 @@ trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở
 `"meaning_query"`, và lamp-memory hỏi tìm theo nghĩa bằng câu đó thay cho
 `query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn. Trí nhớ từ chối
-trường này thì được hỏi lại không có nó. Lý do: câu nói khác chữ gần với cả câu
+trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
+căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
+bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
 hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
 (`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
@@ -768,7 +770,10 @@ giới hạn sau tất cả việc đó (6 với `LAMP_MEMORY_LOOKUP_FOCUS`, tr�
 của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
 lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
 (`remember::journal_told_up_to`). Không dòng nào được
-kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng. Lý do: trên bench
+kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng; lần tìm của phòng
+không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu; các dòng
+của một câu hỏi tổng quát đều được tính là có chung từ, nên ở đó công tắc không
+thêm dòng nào. Lý do: trên bench
 offline (memory-builder `bench-offline`, không gọi mô hình), có câu hỏi của chủ
 có dòng được hỏi trong lần tìm của chính lượt, còn chỗ trống, mà vẫn không được
 kể, vì đứng sau 2 dòng được đánh dấu đã kể ("what do I feed my lizard?" với "he
@@ -788,8 +793,10 @@ tính vào chỗ của follow (`most` dòng `HIT_CHARS`), nên mọi dòng mà t
 kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
 (`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
 dấu vết dòng bị bỏ (`LAMP_MEMORY_LOOKUP_DEBUG`) lấy sau phần lấp chỗ, nên dòng
-được lấp không bao giờ bị ghi là bị bỏ. Tắt thì các dòng được kể như trước,
-từng byte.
+được lấp không bao giờ bị ghi là bị bỏ. Chưa chạy trên đèn, chưa có bước model
+(word/strict): một ROW trên bản art có nó quyết định nó có được giữ bật không;
+nếu không giúp được, dòng của nó trong unit bị bỏ. Tắt thì các dòng được kể như
+trước, từng byte.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
@@ -1030,7 +1037,9 @@ trong các dòng của chính họ, tối đa ba tên), lamp-memory trả về c
 `aliases` (chỉ khi được hỏi `alias`), và `remember::journal_told_up_to` coi chúng
 là từ được hỏi, nên dòng nêu tên đó có chung một từ và được kể, dưới cùng giới
 hạn và cùng luật. Lần tìm của căn phòng và lần `recall` của câu hỏi tổng quát không
-bao giờ gửi nó. Replay không gọi model trên bản 19938 (memory-builder
+bao giờ gửi nó. Một lamp-memory cũ hơn từ chối `alias` thì được hỏi lại không có
+nó (`send_with_stem`). Replay không gọi model trên bản 19938 (số điểm trong memory-builder
+`bench-offline/batch/follow-alias/scores.txt`; memory-builder
 `bench-offline/runs/U19938` tắt so với `U19938a` bật: 13 chủ đèn ON của đêm 1211,
 n = 302 lượt, mọi lượt đã chạy; `V19938` so với `V19938a`: 16 chủ đèn của 1208m,
 n = 350 lượt; 12/12):
@@ -1087,13 +1096,16 @@ trong 200 lượt sau nó, tối đa 30 ngày, theo `search::changes_what`: lu�
 `follows_up` của correction pull, hoặc "scratch the" / "change of plan(s)" có chung
 một từ chủ đề ngoài chính các từ của cue; các cue của correction pull không đổi). Rồi
 `remember::journal_told_up_to` kể lời đổi ý của một dòng được kể (có chung từ) ngay
-trước nó, đánh dấu là cái còn đúng (`remember::TOLD_CURRENT_MARK`), và dòng kế tiếp
+trước nó, đánh dấu là cái còn đúng (`remember::TOLD_CURRENT_MARK`; một lời đổi ý đã được kể
+ở dưới dòng đó thì được dời lên), và dòng kế tiếp
 ngay sau nó; dòng có chung từ nhưng bị giới hạn cắt thì lời đổi ý của nó được kể sau
 các dòng kể, cũng được đánh dấu, và được chọn trước mọi dòng kế tiếp; thêm tối đa
 `remember::FOLLOW_MOST` (2) dòng mỗi lượt, mỗi dòng chỉ khi tổng chữ của các dòng kể
 vẫn trong `most` dòng `HIT_CHARS` (160) ký tự (3 dòng, 6 dòng khi có
 `LAMP_MEMORY_LOOKUP_FOCUS`, ít hơn khi dòng của căn phòng chiếm chỗ; đếm theo ký tự,
-nên một dòng tiếng Việt không tốn chỗ hơn một dòng tiếng Anh), thêm vào sau các dòng
+nên một dòng tiếng Việt không tốn chỗ hơn một dòng tiếng Anh; các dòng mà
+`LAMP_MEMORY_TOLD_MEANING_FILL` lấp không được tính vào đó, nên khi bật cả hai công
+tắc, chữ kể có thể vượt `most` x 160 ký tự tới 2 x 160), thêm vào sau các dòng
 mà `remember::journal_told_up_to` kể khi tắt trong câu trả lời đó, không bao giờ
 thế chỗ một dòng nào. Dòng thêm giữ
 mọi luật của dòng tìm được (cửa sổ ngày, khoảng ngày được hỏi, cuộc trò chuyện đang diễn ra,
@@ -1101,7 +1113,9 @@ không nói lại một điều đã giữ vừa được kể, dòng riêng tư
 `LAMP_MEMORY_TOLD_OWN_PRIVATE`) và không bao giờ là dòng chứa bí mật; dòng thêm không lấy chỗ
 nào của dòng căn phòng (`HitsCount::linked`), và lamp-memory tính `next`, `changed_by` vào
 `max_bytes` của lần tìm, bỏ dòng không vừa, và chỉ trả cho lần tìm của một người được biết. Không bao giờ cho lần tìm của căn phòng hay `recall` của câu hỏi tổng quát.
-Replay không gọi model trên Mac Studio, không phải phần cứng đèn (memory-builder `bench-offline/runs/W0`/`W7`, `X0`/`X7`, `O0`/`O7`, lamp-voice eb683ed050 có và không có switch, 13/12): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (n = 302 lượt, mọi lượt đã chạy; không mất ref nào; cả 11 câu tăng đều chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 0/302 lượt), 235/317 lên 244/317 trên 16 chủ đèn 1208m (n = 350 lượt; mất 1 ref, june-a17.p3; 7 trên 10 câu tăng chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 13/350 lượt, qua thứ hạng: sau khi các lượt trước kể và liên kết thêm dòng, chính lần tìm xếp chúng thấp hơn, ref của june-a17.p3 thứ 10 thay vì thứ 4), 16/21 lên 17/21 với oswin (23 lượt) (`batch/batchcmp.py` trên từng cặp). `X0` (eb683ed050, tắt switch) là một bản gốc cũ hơn 518dda3de5, nên số ref của 1208m là 235 chứ không phải 236 của nhánh gốc: so với `TB0c` nó khác ở 11 trên 350 lượt V (june-a17.p3 được, mara-a18.p1 và ottilie-a30.p1 mất) và 0 trên 302 lượt U; trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; lần tìm của căn phòng vẫn được hỏi ở số lượt như khi tắt (177/302, 201/350, 13/23); số dòng kể mỗi lượt 4,92 lên 6,27 (U) và 4,92 lên 6,25 (V), byte kể mỗi lượt trung bình 303 lên 367 (U) và 304 lên 369 (V), tối đa 802 và 622; thời gian tìm p50/p90 20/23 lên 27/29 ms (U) và 30/43 thành 27/31 ms (V); lần tìm của chính họ lâu nhất 28 lên 50 ms (U) và 53 thành 47 ms (V) (`sentence/lat.py`; tải của Studio thay đổi giữa các lần chạy: một lần chạy trước của cùng switch đo được 53 lên 82 ms trên V). Trên kho cỡ thật của đèn (memory-builder `bench-offline/batch/store-size/`, `store_size.py`, `results-tb10.txt`; binary của 9272c81b1b trên Mac Studio, không phải phần cứng đèn; 3 chủ của 1208m, dòng của chính họ cộng dòng của các chủ khác: 3.084-3.477 dòng trong 30 ngày với keep 30 như sản phẩm, và 9.084-9.477 dòng trong 180 ngày với keep 180, mức thử nặng; cùng kho và cùng câu hỏi khi tắt và khi bật, mỗi nhánh hai lần, n = 138 câu mỗi nhánh, 13/12), lần tìm của chính họ, tắt → bật, mất p50/p90 42/59 → 62/81 ms (30 ngày) và 139/157 → 157/179 ms (180 ngày); so từng câu (n = 134, các câu có lần tìm của chính họ ở cả hai nhánh), công tắc thêm p50 +21 / p90 +30 / tối đa +44 ms và p50 +21 / p90 +29 / tối đa +42 ms (một lần chạy trước trên binary của 58cf4fc5e2, `results-tb9.txt`, đo được p50 khi tắt 38 và 109 ms và thêm p50 +21 ở cả hai: tải của Studio thay đổi giữa các lần chạy): `changed_by` của mỗi lượt trao đổi tìm được đọc tới 200 dòng sau nó, 20 dòng tìm được khi có `LAMP_MEMORY_HITS_PLACES_20`. Không lần tìm nào bị cắt (`journal_cut` lớn hơn 0 ở 0 trên 138 câu mỗi nhánh); toàn bộ thời gian tìm gợi ý của lượt vượt 400 ms ở 2 (tắt) và 1 (bật) trên 138 câu với 30 ngày, và 4 trên 138 câu ở mỗi nhánh với 180 ngày (lâu nhất 442 khi tắt, 490 khi bật). Thời gian thêm trên phần cứng đèn chưa đo. Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
+Một lamp-memory cũ hơn từ chối các trường này thì được hỏi lại không có chúng
+(`send_with_stem`).
+Replay không gọi model trên Mac Studio, không phải phần cứng đèn (memory-builder `bench-offline/runs/W0`/`W7`, `X0`/`X7`, `O0`/`O7`, lamp-voice eb683ed050 có và không có switch, 13/12; các số đếm, thời gian và số lần tìm của căn phòng dưới đây có trong `bench-offline/batch/follow-alias/scores.txt`, do `score.sh` của nó tạo): dòng ref được kể 204/276 lên 215/276 trên 13 chủ đèn ON đêm 1211 (n = 302 lượt, mọi lượt đã chạy; không mất ref nào; cả 11 câu tăng đều chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 0/302 lượt), 235/317 lên 244/317 trên 16 chủ đèn 1208m (n = 350 lượt; mất 1 ref, june-a17.p3; 7 trên 10 câu tăng chỉ nối thêm; dòng kể của bản gốc bị bỏ ở 13/350 lượt, qua thứ hạng: sau khi các lượt trước kể và liên kết thêm dòng, chính lần tìm xếp chúng thấp hơn, ref của june-a17.p3 thứ 10 thay vì thứ 4), 16/21 lên 17/21 với oswin (23 lượt) (`batch/batchcmp.py` trên từng cặp). `X0` (eb683ed050, tắt switch) là một bản gốc cũ hơn 518dda3de5, nên số ref của 1208m là 235 chứ không phải 236 của nhánh gốc: so với `TB0c` nó mất dòng của bản gốc ở 11 và xếp lại thứ tự ở 4 trên 350 lượt V (june-a17.p3 được, mara-a18.p1 và ottilie-a30.p1 mất), còn `W0` khác nó ở 0 trên 302 lượt U; trong 7 câu nhắm tới, mara-a09, priscilla-a55, thaddeus-a55, linus-a11 và oswin-a11 được kể, còn linus-a09 (dòng cha chỉ được kể theo nghĩa) và wren-a11 (chưa kiểm chứng: dòng cũ "I'm planning to cook her a mango curry" có vẻ không nằm trong các dòng có chung từ, có thể do luật kept-thing) thì chưa; lần tìm của căn phòng vẫn được hỏi ở số lượt như khi tắt (177/302, 201/350, 13/23); số dòng kể mỗi lượt 4,92 lên 6,27 (U) và 4,92 lên 6,25 (V), byte kể mỗi lượt trung bình 303 lên 367 (U) và 304 lên 369 (V), tối đa 802 và 622; thời gian tìm p50/p90 20/23 lên 27/29 ms (U) và 30/43 thành 27/31 ms (V); lần tìm của chính họ lâu nhất 28 lên 50 ms (U) và 53 thành 47 ms (V) (`sentence/lat.py`; tải của Studio thay đổi giữa các lần chạy: một lần chạy khác của cùng binary khi bật switch, `runs/X6` so với `X0`, đo được 53 lên 82 ms trên V). Trên kho cỡ thật của đèn (memory-builder `bench-offline/batch/store-size/`, `store_size.py`, `results-tb10.txt`; binary của 9272c81b1b trên Mac Studio, không phải phần cứng đèn; 3 chủ của 1208m, dòng của chính họ cộng dòng của các chủ khác: 3.084-3.477 dòng trong 30 ngày với keep 30 như sản phẩm, và 9.084-9.477 dòng trong 180 ngày với keep 180, mức thử nặng; cùng kho và cùng câu hỏi khi tắt và khi bật, mỗi nhánh hai lần, n = 138 câu mỗi nhánh, 13/12), lần tìm của chính họ, tắt → bật, mất p50/p90 42/59 → 62/81 ms (30 ngày) và 139/157 → 157/179 ms (180 ngày); so từng câu (n = 134, các câu có lần tìm của chính họ ở cả hai nhánh), công tắc thêm p50 +21 / p90 +30 / tối đa +44 ms và p50 +21 / p90 +29 / tối đa +42 ms (một lần chạy trước trên binary của 58cf4fc5e2, `results-tb9.txt`, đo được p50 khi tắt 38 và 109 ms và thêm p50 +21 ở cả hai: tải của Studio thay đổi giữa các lần chạy): `changed_by` của mỗi lượt trao đổi tìm được đọc tới 200 dòng sau nó, 20 dòng tìm được khi có `LAMP_MEMORY_HITS_PLACES_20`. Không lần tìm nào bị cắt (`journal_cut` lớn hơn 0 ở 0 trên 138 câu mỗi nhánh); toàn bộ thời gian tìm gợi ý của lượt vượt 400 ms ở 2 (tắt) và 1 (bật) trên 138 câu với 30 ngày, và 4 trên 138 câu ở mỗi nhánh với 180 ngày (lâu nhất 442 khi tắt, 490 khi bật). Thời gian thêm trên phần cứng đèn chưa đo. Chưa phủ: dòng kế tiếp nói sau hơn 5 phút, dòng cha chỉ được kể theo nghĩa
 (linus-a09), lời đổi ý của một dòng không nằm trong các dòng có chung từ (wren-a11,
 chưa rõ nguyên nhân), lời đổi ý không có cue. Khi tắt, mọi thứ y như trước. Kiểm thử:
 `remember::tests::a_told_lines_next_line_is_told_after_it_only_with_the_switch`,

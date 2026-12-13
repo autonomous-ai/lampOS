@@ -118,7 +118,8 @@ enum Extra {
         /// brother Soren", `Wider::alias`). A `search` with it also answers
         /// those names as `aliases` (the voice's `LAMP_MEMORY_TOLD_ALIAS`
         /// reads them; always present with `alias`, `[]` when none; read
-        /// once, for the search and its answer alike). Absent, as before, no
+        /// once for the query, for the search and its answer alike; each
+        /// `also` word reads them again for itself). Absent, as before, no
         /// `aliases`, and the names never read.
         #[serde(default)]
         alias: bool,
@@ -1143,7 +1144,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             let newer_first = newer_first && person.as_str() != Person::EVERYONE;
             let days = nightly_days(&day, last_day);
             // `alias`: the names the query's role words stand for, read once
-            // for the search and its answer; never without `alias`.
+            // for the query, for the search and its answer (each `also` word
+            // reads them again for itself); never without `alias`.
             let aliases = if alias {
                 Some(store.alias_names(&person, &query)?)
             } else {
@@ -4403,6 +4405,91 @@ mod tests {
         assert_eq!(entries.len(), 1, "{narrow}");
         assert_eq!(entries[0]["id"], ids[0], "{narrow}");
         assert_eq!(entries[0].get("changed_by"), None, "{narrow}");
+    }
+
+    /// `changes` and `follow_ms` (pre-review round 3 on the told-batch):
+    /// each line they add takes its bytes from the room `max_bytes` leaves,
+    /// so the next one fits only in what is left: a change first, then a
+    /// next line; and of two found lines' next lines, only the first.
+    #[test]
+    fn each_linked_line_takes_its_bytes_from_the_room_left() {
+        let (_scratch, mut store) = Scratch::new("link-room");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        const MINUTE: u64 = 60_000;
+        const DAY: u64 = 86_400_000;
+        for (at, heard) in [
+            (
+                NOW - 9 * DAY,
+                "I'm planning to cook her a mango curry for her birthday",
+            ),
+            (NOW - 9 * DAY + 2 * MINUTE, "she likes it very spicy"),
+            (
+                NOW - 3 * DAY,
+                "scratch the curry, I've booked us a pottery class instead",
+            ),
+            (NOW - 2 * DAY, "my gecko Waffles is four"),
+            (NOW - 2 * DAY + MINUTE, "he only eats crickets"),
+            (NOW - DAY, "the gecko tank is warm"),
+            (NOW - DAY + MINUTE, "it needs a new lamp"),
+        ] {
+            let added = send(
+                &mut store,
+                json!({"op":"append","person":person,"at_unix_ms":at,"heard":heard,"said":"ok"}),
+            );
+            assert_eq!(added["ok"], true, "{added}");
+        }
+        let bytes = |line: &Value| {
+            ["heard", "said", "text"]
+                .iter()
+                .map(|field| line[field].as_str().map_or(0, str::len))
+                .sum::<usize>()
+        };
+        let search = |query: &str, max_bytes: usize, changes: bool| {
+            json!({"op":"search","person":person,"query":query,"max_bytes":max_bytes,
+                "follow_ms":5 * MINUTE,"changes":changes})
+        };
+        // A change and a next line of one found line: room for both but
+        // one byte, so the change is said and the next line is not.
+        let wide = send(&mut store, search("mango", 4096, true));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{wide}");
+        let (found, change, next) = (&entries[0], &entries[0]["changed_by"], &entries[0]["next"]);
+        assert_eq!(
+            change["heard"],
+            "scratch the curry, I've booked us a pottery class instead"
+        );
+        assert_eq!(next["heard"], "she likes it very spicy");
+        let narrow = send(
+            &mut store,
+            search(
+                "mango",
+                bytes(found) + bytes(change) + bytes(next) - 1,
+                true,
+            ),
+        );
+        assert!(narrow["entries"][0].get("changed_by").is_some(), "{narrow}");
+        assert_eq!(narrow["entries"][0].get("next"), None, "{narrow}");
+        // Two found lines' next lines: room for both but one byte.
+        let wide = send(&mut store, search("gecko", 4096, false));
+        let entries = wide["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{wide}");
+        assert!(entries.iter().all(|e| e.get("next").is_some()), "{wide}");
+        let room = entries
+            .iter()
+            .map(|e| bytes(e) + bytes(&e["next"]))
+            .sum::<usize>()
+            - 1;
+        let narrow = send(&mut store, search("gecko", room, false));
+        let nexts = narrow["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e.get("next").is_some())
+            .count();
+        assert_eq!(nexts, 1, "{narrow}");
     }
 
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so
