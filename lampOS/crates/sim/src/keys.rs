@@ -640,6 +640,8 @@ pub fn report(environment: &dyn Fn(&str) -> Option<OsString>) -> (String, i32) {
                 None => "keys file: no home folder is known (set HOME or LAMPOS_VOICE_KEYS_FILE)\n"
                     .to_owned(),
             };
+            // native-sim.sh looks for this line: a lamp-sim without it does not read a .env, so its hint is `keys set`.
+            out.push_str(".env: read from the folder you start in, then ~/.lampos/.env\n");
             for (group, name, key) in keys.each() {
                 match key {
                     Some(key) => out.push_str(&format!("{group}.{name}: set ({})\n", key.origin())),

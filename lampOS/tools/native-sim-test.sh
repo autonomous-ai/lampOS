@@ -82,7 +82,7 @@ logged() { cat "$work/home/.lampsim/native/sim.log"; }
 cp "$work/made/$name/lamp-sim" "$work/lamp-sim.plain"
 cat > "$work/made/$name/lamp-sim" <<'SIM'
 #!/bin/sh
-[ "$1" != voice-keys ] || { echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
+[ "$1" != voice-keys ] || { [ -z "${FAKE_DOTENV:-}" ] || echo ".env: read from the folder you start in, then ~/.lampos/.env"; echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
 shift 4
 echo "ran with $*"
 SIM
@@ -92,6 +92,12 @@ said=$(fetch good) || fail "an agent bundle with no key" "$said"
 [ "$(ran "$said")" = "ran with --kit --page --agent" ] || fail "--agent" "$said"
 case $said in *"fetching the agent"*) fail "fetched with no key" "$said" ;; esac
 case $said in *"no relay key"*"not words"*) ;; *) fail "no key is not said" "$said" ;; esac
+# The hint follows the lamp-sim that runs: one that reads a .env (it says so in voice-keys) is told to use one, an older one `keys set relay`.
+case $said in *"keys set relay)"*) ;; *) fail "an older lamp-sim is told keys set relay" "$said" ;; esac
+case $said in *".env"*) fail "an older lamp-sim is told a .env" "$said" ;; esac
+said=$(FAKE_DOTENV=1 fetch good) || fail "a lamp-sim that reads a .env" "$said"
+case $said in *"put LAMP_RELAY_KEY=... in .env here"*) ;; *) fail "a lamp-sim that reads a .env is told one" "$said" ;; esac
+case $said in *"keys set"*) fail "a lamp-sim that reads a .env is told keys set" "$said" ;; esac
 said=$(FAKE_RELAY="set (file)" fetch good) || fail "a failed agent fetch stopped the lamp" "$said"
 # With a key: the voice's own download, the real voice asked for, and the agent fetched beside the lamp, never before it.
 case $said in *"ran with --kit --page --agent --real-voice=second"*) ;; *) fail "the real voice with a key" "$said" ;; esac
