@@ -537,6 +537,23 @@ thì không mở rộng và không có `aliases`, như trước. Bản lamp-memo
 trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
 không có nó.
 
+Một `search` có thể kèm `follow_ms` và `changes` (#10404, `LAMP_MEMORY_TOLD_FOLLOW`
+của giọng nói): chỉ với lần tìm của chính một người đã biết (lần tìm của căn phòng
+không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
+quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
+đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
+`follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
+`changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
+tìm được theo luật của correction pull hoặc một câu mở đầu "scratch the" / "change
+of plans", nói không quá 30 ngày sau nó (`PULL_WITHIN_MS`), đọc từ 200 lượt trao
+đổi thêm sau nó (`PULL_SCAN_MOST`; `Days::changed_by`, `search::changes_what`). Cả
+hai tính chung vào `max_bytes` với các bản ghi: mỗi dòng lấy byte từ phần các bản
+ghi tìm được còn chừa, theo thứ tự câu trả lời, lời đổi ý trước dòng kế tiếp; dòng
+không vừa thì bị bỏ, nên câu trả lời vẫn bị chặn như khi không có chúng. Không có
+hai trường này thì y như trước, từng byte. Bản lamp-memory cũ hơn từ chối trường
+nào trong hai (`bad_request`, `deny_unknown_fields`); giọng nói gửi lại lần tìm một
+lần không có cả hai (`remember::send_with_stem`).
+
 Với một khoảng ngày (`day_from`), câu trả lời có thêm `more` (#3627); các câu trả lời không có khoảng ngày không có trường `more`: `true` khi còn bản ghi khớp vượt quá
 `limit`, hoặc `max_bytes` đã bỏ bớt một bản ghi; trình đọc cũ bỏ qua trường này.
 Voice báo câu trả lời là `partial` (chưa đủ) khi phần của người đó hoặc của căn
@@ -2615,10 +2632,13 @@ một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả n�
 "found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
 tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
 nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
-"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12;
-bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các dòng trên cả
-302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của 1208m): 0
-dòng mất; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
+"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12:
+"how does Wynn earn a living?" nghe thành "wind", không bao giờ được kể "my sister
+Wynn lives up north, she's a ferry pilot", dù nó đứng thứ 2 trong 10 id lần tìm trả
+về (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal,
+request 49); bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các
+dòng trên cả 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của
+1208m): 0 dòng mất và 0 dòng nối thêm; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
 base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
 runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
 ~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
