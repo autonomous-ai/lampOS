@@ -217,8 +217,7 @@ the app (lamp-cloud's `faces.rs`) and one asked by voice
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
-- **Its readers:** the voice's tone baselines ([voice-tone.md](voice-tone.md)),
-  with `LAMP_VOICE_TONE=on`; and, with `LAMP_CONVERSATION_SUMMARY=on`, the
+- With `LAMP_CONVERSATION_SUMMARY=on`, the
   second route's conversation thread and running notes
   ([Talk notes](#talk-notes-and-the-running-summary)): a forget of a person,
   the room's or every person's drops them all and any note being made, as a

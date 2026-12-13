@@ -6459,12 +6459,6 @@ thread_local! {
     static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's own line over talk, as `TEST_ROOM_BUSY`.
     static TEST_OWN_LINE_OVER_TALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `LAMP_VOICE_TONE=on`, as `TEST_CAMERA_FOLLOWS_EYES`.
-    static TEST_VOICE_TONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's known person at the lamp for the voice's tone, by
-    /// memory id, in place of the eyes' file.
-    static TEST_TONE_PERSON: std::cell::RefCell<Option<String>> =
-        const { std::cell::RefCell::new(None) };
     /// A loop test's near-call try (#1803), in place of onboarding's own.
     static TEST_NEAR: std::cell::RefCell<Option<crate::onboarding::near::NearFlow>> =
         const { std::cell::RefCell::new(None) };
@@ -6475,292 +6469,10 @@ thread_local! {
     /// monotonic microseconds, in place of onboarding's own.
     static TEST_SENTENCE_WINDOW: std::cell::Cell<Option<(u64, u64)>> =
         const { std::cell::Cell::new(None) };
-    /// A loop test's forgets from memory (`memory/forgot`), one for each
-    /// End in turn, told just before it: `None`, nothing at that End.
-    static TEST_TONE_FORGOT: std::cell::RefCell<VecDeque<Option<String>>> =
-        const { std::cell::RefCell::new(VecDeque::new()) };
-    /// A loop test's reader of memory's forgets on a bus of its own, in
-    /// place of the environment's (`memory/forgot`).
-    pub(super) static TEST_FORGOT_IN: std::cell::RefCell<Option<crate::bus_out::ForgotIn>> =
-        const { std::cell::RefCell::new(None) };
     /// A loop test's reader of the body's pushes on a bus of its own, in
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
-}
-
-/// Memory has forgotten everything under `person` (`memory/forgot`), or
-/// every person's (`None`): their tone baseline goes, or every one, and
-/// memory's "everyone" is the room's. Anything else it forgot (a rules
-/// scope, `r-`) is no voice. The record never names the person.
-fn tone_forgotten(
-    baselines: &mut crate::voice_tone::Baselines,
-    person: Option<&str>,
-    trace: &mut SessionState,
-    at_us: u64,
-) -> Result<()> {
-    let whose = match person {
-        None => {
-            baselines.forget_all();
-            None
-        }
-        Some("everyone") => {
-            baselines.forget(None);
-            Some(crate::voice_tone::Whose::Room)
-        }
-        Some(person) if lamp_msgs::known::is_person_id(person) => {
-            baselines.forget(Some(person));
-            Some(crate::voice_tone::Whose::Person)
-        }
-        Some(_) => return Ok(()),
-    };
-    record(
-        trace,
-        json!({"kind":"voice_tone_forgot","all":person.is_none(),"whose":whose,"by":"memory","at_us":at_us}),
-    )
-}
-
-/// The most of a person's line kept to read its words: far more than a
-/// sentence. A piece that would pass it is left out.
-const TONE_LINE_BYTES: usize = 4_096;
-/// A line's last pieces can come a while after its End, as the recogniser
-/// catches up: none for this long after it, and the line is over. The next
-/// line beginning ends it at once, whatever the quiet, so a pause the
-/// person makes is never what splits a line (the reviewer-lead's P3 on
-/// #2600).
-const TONE_LINE_QUIET_US: u64 = 1_000_000;
-
-/// The person's line, its pieces end to end, for its tone and a forget
-/// (Thirteen's duplex finding on #1722): the turn of the lamp's line it was
-/// heard in, and when its last piece came. A piece heard in another turn's
-/// line, or none, begins another (the reviewer-lead's P2 on #2600), so two
-/// lines never join, nor does a line's forget wait past the next one's End.
-/// Words heard with no lamp line yet, just before one begins, are its first
-/// (the reviewer-lead's P3 on #2608).
-#[derive(Debug, Default)]
-struct ToneLine {
-    words: String,
-    turn: Option<u64>,
-    last_us: Option<u64>,
-}
-
-impl ToneLine {
-    /// A piece heard at `now_us` while `turn` is the lamp's line. The line
-    /// before, if it was heard in another turn's, is given back to be read
-    /// first.
-    fn heard(
-        &mut self,
-        piece: &str,
-        turn: Option<u64>,
-        now_us: u64,
-    ) -> Option<(String, Option<u64>)> {
-        let begun = self.begins(turn, now_us);
-        let before = (self.last_us.is_some() && self.turn != turn && !begun).then(|| self.take());
-        if self.words.len() + piece.len() <= TONE_LINE_BYTES {
-            self.words.push_str(piece);
-        }
-        self.turn = turn;
-        self.last_us = Some(now_us);
-        before
-    }
-
-    /// Whether this line, heard while there was no lamp line, is the first
-    /// of `turn`'s, begun at `now_us`: its last piece came within
-    /// [`TONE_LINE_QUIET_US`].
-    fn begins(&self, turn: Option<u64>, now_us: u64) -> bool {
-        self.turn.is_none()
-            && turn.is_some()
-            && self
-                .last_us
-                .is_some_and(|last| now_us.saturating_sub(last) < TONE_LINE_QUIET_US)
-    }
-
-    /// Whether the line is over at `now_us`, with `turn` the lamp's line
-    /// now and `ended` whether its End has come: the turn it was heard in is
-    /// no longer the lamp's (another began, or it was let go), or no piece
-    /// has come for [`TONE_LINE_QUIET_US`] once its End has. Pieces heard
-    /// while a line is still being said wait for its End. A line heard with
-    /// no lamp line that has just begun one becomes that line's
-    /// ([`ToneLine::begins`]).
-    fn over(&mut self, now_us: u64, turn: Option<u64>, ended: bool) -> bool {
-        if self.begins(turn, now_us) {
-            self.turn = turn;
-        }
-        self.last_us.is_some_and(|last| {
-            self.turn != turn || (ended && now_us.saturating_sub(last) >= TONE_LINE_QUIET_US)
-        })
-    }
-
-    /// The line's words and the turn they were heard in; a new line begun.
-    fn take(&mut self) -> (String, Option<u64>) {
-        self.last_us = None;
-        (std::mem::take(&mut self.words), self.turn.take())
-    }
-}
-
-/// The person's line is over. The reading waiting for its words is told
-/// with them when it is the reading of the line they were heard in
-/// (`heard_in`): words heard while another line is the lamp's are that
-/// line's, so the waiting one is told without them. And asked to forget
-/// their face, or everything, their own baseline goes (the room's for
-/// someone not known), or every one. The words decide, before any function
-/// runs. Never the words or the person.
-fn tone_line_over(
-    line: &str,
-    heard_in: Option<u64>,
-    held: &mut ToneHeld,
-    baselines: &mut crate::voice_tone::Baselines,
-    person: Option<&str>,
-    trace: &mut SessionState,
-) -> Result<()> {
-    held.heard(line, heard_in);
-    let Some(forget) = crate::voice_tone::forgets(line) else {
-        return Ok(());
-    };
-    // A forget is kept: a line that goes on puts back no baseline from
-    // before it.
-    if let Some(held) = held.reading.as_mut() {
-        held.before = None;
-    }
-    let all = forget == crate::voice_tone::Forget::All;
-    if all {
-        baselines.forget_all();
-    } else {
-        baselines.forget(person);
-    }
-    record(
-        trace,
-        json!({"kind":"voice_tone_forgot","all":all,"by":"words",
-            "whose":(!all).then_some(if person.is_some() {
-                crate::voice_tone::Whose::Person
-            } else {
-                crate::voice_tone::Whose::Room
-            }),"at_us":monotonic_us()}),
-    )
-}
-
-/// What the voice holds of the person's lines for their tone: the reading
-/// waiting to be told, and a later line's words heard before its End.
-#[derive(Debug, Default)]
-struct ToneHeld {
-    reading: Option<TonePending>,
-    later: Option<(u64, String)>,
-}
-
-impl ToneHeld {
-    /// The person's line `line`, heard while `heard_in` was the lamp's line:
-    /// the waiting reading's own words, a later line's kept for its
-    /// reading, or another's, after which its own are taken as not coming.
-    /// Nothing is told here.
-    fn heard(&mut self, line: &str, heard_in: Option<u64>) {
-        let ToneHeld {
-            reading: pending,
-            later,
-        } = self;
-        let held_turn = pending.as_ref().map(TonePending::turn);
-        if let Some(held) = pending.as_mut()
-            && heard_in.is_some_and(|turn| held.turns.contains(&turn))
-        {
-            held.heard(line, heard_in == Some(held.turn()));
-        } else if let (Some(turn), Some(held_turn)) = (heard_in, held_turn)
-            && turn > held_turn
-        {
-            // A later line's words, before its End: kept for its reading,
-            // which may yet go on from the one waiting, so that one isn't
-            // told for them.
-            let words = later.get_or_insert_with(|| (turn, String::new()));
-            if words.0 == turn && words.1.len() + line.len() < TONE_LINE_BYTES {
-                words.1.push_str(line);
-            }
-        } else if let Some(held) = pending.as_mut() {
-            // Words of no lamp line, or an older one's: not its own, so its
-            // own are taken as not coming. It is told as it falls due, never
-            // here, so a line that still goes on from it is taken in once
-            // (the reviewer-lead's P3 on #2670).
-            held.worded = true;
-        }
-    }
-}
-
-/// A line's reading, waiting to be told: until its words come, and for
-/// [`crate::voice_tone::GOES_ON_US`] after its End, since a line that goes
-/// on from it is read over both and told once, under the last one's turn
-/// (the first builder on #2602, 21 Oct 21:49). In memory only.
-#[derive(Debug)]
-struct TonePending {
-    /// The turns its line was heard in, the first first: one, or more when
-    /// a line went on from the one before.
-    turns: Vec<u64>,
-    reading: crate::voice_tone::Reading,
-    ended_us: u64,
-    /// Its words so far, from any of its turns, and whether its last turn's
-    /// have come.
-    words: Option<String>,
-    worded: bool,
-    /// The baselines before its line was taken in, put back when the next
-    /// line goes on from it; none once a forget came, which is kept.
-    before: Option<crate::voice_tone::Baselines>,
-}
-
-impl TonePending {
-    /// The turn it is told under: its last.
-    fn turn(&self) -> u64 {
-        self.turns.last().copied().unwrap_or_default()
-    }
-
-    /// Words heard in one of its turns, its last turn's if `last`.
-    fn heard(&mut self, line: &str, last: bool) {
-        let words = self.words.get_or_insert_with(String::new);
-        if words.len() + line.len() < TONE_LINE_BYTES {
-            if !words.is_empty() {
-                words.push(' ');
-            }
-            words.push_str(line);
-        }
-        self.worded |= last;
-    }
-
-    /// Whether it is told now, at `now_us`: its words have come, no line is
-    /// going on from it, and none can any more (the lamp answered, or the
-    /// line was let go) or the window for one has passed.
-    fn due(&self, now_us: u64, meter: Option<&crate::voice_tone::ToneMeter>) -> bool {
-        let going_on = meter.is_some_and(crate::voice_tone::ToneMeter::going_on);
-        let may_go_on = meter.is_some_and(crate::voice_tone::ToneMeter::may_go_on);
-        self.worded
-            && !going_on
-            && (!may_go_on || now_us.saturating_sub(self.ended_us) >= crate::voice_tone::GOES_ON_US)
-    }
-
-    fn tell(
-        self,
-        trace: &mut SessionState,
-        out: Option<&mut crate::bus_out::ToneOut>,
-    ) -> Result<()> {
-        let turn = self.turn();
-        tell_tone(trace, out, turn, self.reading, self.words.as_deref())
-    }
-}
-
-/// A line's tone told, in the session record and on the bus: with its
-/// words' valence, or `words` `None` when they never came. Never the words.
-fn tell_tone(
-    trace: &mut SessionState,
-    out: Option<&mut crate::bus_out::ToneOut>,
-    turn: u64,
-    reading: crate::voice_tone::Reading,
-    words: Option<&str>,
-) -> Result<()> {
-    let told =
-        crate::voice_tone::told(turn, reading, words.and_then(crate::voice_tone::valence_of));
-    record(
-        trace,
-        json!({"kind":"voice_tone","turn":turn,"arousal":told.arousal,"sure":told.sure,
-            "valence":told.valence,"words":words.is_some(),"at_us":monotonic_us()}),
-    )?;
-    if let Some(out) = out {
-        out.tell(monotonic_us(), &told);
-    }
-    Ok(())
 }
 
 /// Whether onboarding's near-call step holds the reply to the utterance
@@ -7759,32 +7471,6 @@ fn conversation_with_gate_inner(
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
     let mut bus_out = crate::bus_out::BusOut::from_environment();
-    // How each line sounded, against the person's own way of speaking
-    // (`LAMP_VOICE_TONE`, [`crate::voice_tone`]): measured on its speech
-    // blocks, read at its End, told with its words' valence.
-    let tone_on = crate::voice_tone::on(
-        std::env::var(crate::voice_tone::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
-    #[cfg(test)]
-    let tone_on = tone_on || TEST_VOICE_TONE.with(std::cell::Cell::get);
-    let mut tone_meter = tone_on.then(crate::voice_tone::ToneMeter::default);
-    // Each known person's own way of speaking, and the room's; and whose the
-    // last line was, the eyes' known person at its End by memory id.
-    let mut tone_baselines = crate::voice_tone::Baselines::default();
-    let mut tone_person: Option<String> = None;
-    let mut tone_out = tone_on
-        .then(crate::bus_out::ToneOut::from_environment)
-        .flatten();
-    // Memory's forgets, for the tone baselines (`memory/forgot`).
-    let mut forgot_in = tone_on
-        .then(crate::bus_out::ForgotIn::from_environment)
-        .flatten();
-    #[cfg(test)]
-    if tone_on && let Some(given) = TEST_FORGOT_IN.with(|slot| slot.borrow_mut().take()) {
-        forgot_in = Some(given);
-    }
     leases.keep(rig, owner, &mut stalls)?;
     // The body's pushes (`body/hand`): one ends a skill's search for the
     // voice as lamp-skills ends it for the body (#2904).
@@ -7793,13 +7479,6 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
         hand_in = Some(given);
     }
-    // A line's reading, waiting for its words and for a line that goes on
-    // from it ([`TonePending`]).
-    let mut tone_held = ToneHeld::default();
-    // The person's line so far: the duplex route hears a line in pieces and
-    // marks none finished (Thirteen on #1722, 21 Oct), so a line's words
-    // are put together to be read whole.
-    let mut tone_line = ToneLine::default();
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
     let mut expression_out = rig
@@ -10343,36 +10022,6 @@ fn conversation_with_gate_inner(
                     {
                         walk.heard_line(&text);
                     }
-                    // The person's line, its pieces end to end: read for
-                    // its tone and a forget once it is over, at a piece
-                    // marked finished (the second route's whole line) or
-                    // once its pieces stop (below, `TONE_LINE_QUIET_US`).
-                    if request.is_none() && tone_meter.is_some() {
-                        let turn = reply.as_ref().map(|current| current.owner.turn());
-                        if let Some((words, heard_in)) =
-                            tone_line.heard(&text, turn, monotonic_us())
-                        {
-                            tone_line_over(
-                                &words,
-                                heard_in,
-                                &mut tone_held,
-                                &mut tone_baselines,
-                                tone_person.as_deref(),
-                                trace,
-                            )?;
-                        }
-                        if finished {
-                            let (words, heard_in) = tone_line.take();
-                            tone_line_over(
-                                &words,
-                                heard_in,
-                                &mut tone_held,
-                                &mut tone_baselines,
-                                tone_person.as_deref(),
-                                trace,
-                            )?;
-                        }
-                    }
                     // A line whose words end before a name, its answer
                     // unheard: a sound begun just after its end goes on
                     // from it (`LAMP_SECOND_OPEN_NAME`). The second route
@@ -11066,32 +10715,7 @@ fn conversation_with_gate_inner(
             });
             // How loud what the detector calls speech has been lately, for
             // the record of each utterance: its last eight seconds.
-            // Once the lamp answers, nothing after goes on from the line
-            // before for its tone.
-            if let Some(meter) = tone_meter.as_mut()
-                && reply
-                    .as_ref()
-                    .is_some_and(|current| current.playback.is_some())
-            {
-                meter.answered();
-            }
             if probability.is_finite() && probability >= 0.5 {
-                // A line's tone takes only speech while the lamp is silent:
-                // the line's own, and what came just before it began. Never
-                // the lamp's answer, or anyone talking over it.
-                if let Some(meter) = tone_meter.as_mut()
-                    && reply
-                        .as_ref()
-                        .is_none_or(|current| current.playback.is_none())
-                {
-                    meter.speech_block(
-                        frame.read_completed_at_us,
-                        &frame.samples,
-                        reply
-                            .as_ref()
-                            .is_some_and(|current| !current.local_input_ended),
-                    );
-                }
                 speech_levels.push_back((frame.read_completed_at_us, heard_level));
                 line_speech.speech(frame.read_completed_at_us);
                 last_speech_us = frame.read_completed_at_us;
@@ -12601,9 +12225,6 @@ fn conversation_with_gate_inner(
                     speech_levels.clear();
                     line_speech.clear();
                     loud_blocks.clear();
-                    if let Some(meter) = tone_meter.as_mut() {
-                        meter.clear();
-                    }
                     // Its End never went: the Stop it was to tell of goes to
                     // the next request (the first builder on #1148).
                     if let Some(stop) = reply.as_ref().and_then(|current| current.told_stop) {
@@ -12890,87 +12511,6 @@ fn conversation_with_gate_inner(
                         speech_levels.clear();
                     }
                     loud_blocks.clear();
-                    // How it sounded against the person's own way: read now,
-                    // told with its words. A line before it whose words
-                    // never came is told without them. A sound let through
-                    // is not a line.
-                    if let Some(meter) = tone_meter.as_mut() {
-                        let went_on = meter.going_on() && !as_sound;
-                        let tone = meter.finish(input_end_us).filter(|_| !as_sound);
-                        // A line that went on from the one before is read
-                        // over both and taken in once: the one before is
-                        // not told, and the baselines are as they were
-                        // before it. Any other line before it is told now,
-                        // with its words or without.
-                        let mut before_line = tone_held.reading.take();
-                        let mut gone_on_from = None;
-                        if went_on && tone.is_some() {
-                            gone_on_from = before_line.take();
-                            if let Some(before) =
-                                gone_on_from.as_mut().and_then(|held| held.before.take())
-                            {
-                                tone_baselines = before;
-                            }
-                        }
-                        if let Some(held) = before_line {
-                            held.tell(trace, tone_out.as_mut())?;
-                        }
-                        #[cfg(test)]
-                        if let Some(person) = TEST_TONE_FORGOT
-                            .with(|told| told.borrow_mut().pop_front())
-                            .flatten()
-                        {
-                            tone_forgotten(
-                                &mut tone_baselines,
-                                Some(&person),
-                                trace,
-                                monotonic_us(),
-                            )?;
-                        }
-                        // Whose it is: the known person at the lamp, read
-                        // from the eyes' small file as a skill's note reads it.
-                        tone_person = crate::known_faces::known_from_environment()
-                            .map(|name| crate::known_faces::memory_person(&name));
-                        #[cfg(test)]
-                        if let Some(person) =
-                            TEST_TONE_PERSON.with(|person| person.borrow().clone())
-                        {
-                            tone_person = Some(person);
-                        }
-                        if let Some(tone) = tone {
-                            let before = tone_baselines.clone();
-                            let (reading, whose, lines) =
-                                tone_baselines.hear(tone_person.as_deref(), &tone);
-                            endpoint_record["tone"] = json!({"tone": tone, "reading": reading,
-                                "whose": whose, "baseline_lines": lines});
-                            let mut held = TonePending {
-                                turns: vec![current.owner.turn()],
-                                reading,
-                                // When the End was handled, not the
-                                // capture time the meter's window counts
-                                // from: a little later, so this waits at
-                                // least as long as a line could still go
-                                // on, the safe side (the reviewer-lead's P3
-                                // on #2670).
-                                ended_us: monotonic_us(),
-                                words: None,
-                                worded: false,
-                                before: Some(before),
-                            };
-                            if let Some(from) = gone_on_from {
-                                endpoint_record["tone"]["went_on_from"] = json!(from.turns[0]);
-                                held.turns.splice(0..0, from.turns);
-                                held.words = from.words;
-                            }
-                            // This line's words, if they came before its End.
-                            if let Some((turn, words)) = tone_held.later.take()
-                                && turn == current.owner.turn()
-                            {
-                                held.heard(&words, true);
-                            }
-                            tone_held.reading = Some(held);
-                        }
-                    }
                     // The asker's level, for what is said while its answer
                     // is awaited: its own blocks, away from the lamp's
                     // sound. A sound let through has none.
@@ -15685,48 +15225,6 @@ fn conversation_with_gate_inner(
         }
         if let Some(presence) = presence.as_mut() {
             presence.watch(clock);
-        }
-        // Memory has forgotten someone, asked by the app or by voice: their
-        // tone baseline goes too (`memory/forgot`).
-        if let Some(forgot) = forgot_in.as_mut() {
-            for person in forgot.forgotten(clock) {
-                tone_forgotten(&mut tone_baselines, person.as_deref(), trace, clock)?;
-                // Kept: a line that goes on puts back no baseline from
-                // before it.
-                if let Some(held) = tone_held.reading.as_mut() {
-                    held.before = None;
-                }
-            }
-        }
-        // A reading with its words is told once no line can still go on
-        // from it ([`TonePending::due`]).
-        if tone_held
-            .reading
-            .as_ref()
-            .is_some_and(|held| held.due(clock, tone_meter.as_ref()))
-            && let Some(held) = tone_held.reading.take()
-        {
-            held.tell(trace, tone_out.as_mut())?;
-        }
-        // The person's line is over once the lamp's line it was heard in is
-        // no longer the lamp's, or its pieces have stopped after that line's
-        // End ([`ToneLine::over`]).
-        if tone_line.over(
-            clock,
-            reply.as_ref().map(|current| current.owner.turn()),
-            reply
-                .as_ref()
-                .is_none_or(|current| current.local_input_ended),
-        ) {
-            let (words, heard_in) = tone_line.take();
-            tone_line_over(
-                &words,
-                heard_in,
-                &mut tone_held,
-                &mut tone_baselines,
-                tone_person.as_deref(),
-                trace,
-            )?;
         }
         // A face added from a photo at the lamp, unconfirmed: asked once,
         // gently, as the lamp's own written turn, while it is quiet (#1968);
