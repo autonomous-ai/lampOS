@@ -644,8 +644,8 @@ measured only on a real desk (the row on lamp-0c89).
 
 ## `watch` and `stop_watching`: tell me when (#7761, slice 1)
 
-With `LAMP_WATCH=on` (the provider worker's `--watch`), the model is told of
-two functions, so a person can say "tell me when the air gets stuffy":
+With `LAMP_WATCH=on` (the provider worker's `--watch`; on in the product, on the
+Live and the second route alike), the model is told of two functions, so a person can say "tell me when the air gets stuffy":
 
 - `watch` takes one **fixed fact** and watches it for a while: `arrives`
   (someone comes into view), `leaves` (nobody is in view any more),

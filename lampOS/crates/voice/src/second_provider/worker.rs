@@ -796,10 +796,6 @@ fn decline_offered(offered: bool, simple_call: bool) -> bool {
 /// but for `--keep-link`: this route has no link to keep.
 pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_worker::Parsed> {
     let mut parsed = crate::provider_worker::parse_flags(dir, flags)?;
-    // One list of watches, the Live worker's: this route does not declare the
-    // tools, so none is set here that nothing would hear. One list for both
-    // routes is the coordinator's, later (#7761).
-    parsed.2.tools.watch = false;
     // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
@@ -3063,6 +3059,11 @@ pub fn serve(
         {
             crate::long_make::after_start(&keeping.directory, crate::app_make::now_unix_ms());
         }
+    }
+    // The watches of the cycle before (a mute or a sleep ended that worker),
+    // and the watcher that tells them, as the Live route's start does.
+    if files.tools.watch {
+        crate::watches::resume();
     }
     if own_key_report(own_keys_on, config.hosted.own_deepseek.is_some()).is_some() {
         report_own_key(
@@ -22708,10 +22709,12 @@ mod tests {
     /// place. What each one does is `agent_tasks`', the same code on either
     /// route.
     #[test]
-    fn the_second_worker_has_no_watch_tools() {
+    fn the_second_worker_has_the_watch_tools_as_live_does() {
         let dir = Path::new("/run/lamp-voice");
         let (_, _, files, _) =
             parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
+        assert!(files.tools.watch);
+        let (_, _, files, _) = parse_flags(dir, &strings(&[])).unwrap();
         assert!(!files.tools.watch);
     }
 

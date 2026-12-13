@@ -307,6 +307,8 @@ Environment=LAMP_SKILLS_DIR=/run/lampos-skills
 # installed skills no longer push the lamp's own past the chat route's 48 (lamp-9adf, 6 Nov, on 10441: the_time,
 # reports_state and fetch_page left out). Who was here and Guard mode answered through it there by drop-in (#1685).
 Environment=LAMP_USE_SKILL=on
+# watch and stop_watching on both routes (#7761 slice 1, docs/tools.md, switches.md): one fixed fact told once and let go
+Environment=LAMP_WATCH=on
 # #7335, docs/skills.md; owner, 16 Nov
 Environment=LAMP_SKILL_STATE_TOLD=on
 # #5207, with the line above; as in lamp-skills
