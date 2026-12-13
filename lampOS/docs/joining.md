@@ -34,7 +34,8 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
   for which step. Do not ring the owner's dial, and do not wait for "the
   person": a session that waits silently has stopped. The PM answers at its
   next check. Money, accounts and keys go to the PM too, who takes them to
-  the owner.
+  the owner. The PM's yes never replaces what a lamp's `LAMP.md` requires
+  (a person at the lamp, another builder's turn) or the kept rules above.
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
