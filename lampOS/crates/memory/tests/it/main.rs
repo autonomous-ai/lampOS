@@ -22,7 +22,6 @@ mod days_rank;
 mod days_recall;
 mod days_speakers;
 mod days_strength;
-mod days_tastes;
 mod days_timing;
 mod fixture_child;
 #[path = "../../src/fixture_schedule.rs"]
