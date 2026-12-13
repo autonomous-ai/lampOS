@@ -52,6 +52,8 @@ sys.path.insert(0, str(LAMP_DIR))
 import lamp_model  # noqa: E402
 
 DESK_TOP = 0.75
+HEAD_JOINTS = (3, 4)   # head roll and pitch, in servo order
+HELD_SOLIMP = (0.9999, 0.9999, 0.001, 0.5, 2)   # a stiff friction: the solver's default let the head creep 35 counts in 10 s
 # Where the lamp stands (world frame) and which way it faces: -y (toward the room's front; `lamp_place` turns the
 # lamp's own +x front by -90 degrees about z).
 LAMP_AT = (0.0, 0.45, DESK_TOP)
@@ -188,6 +190,8 @@ class World:
         # joint limp, under gravity and its own damping), and on puts them back.
         aid = self.lamp.aid
         self.torque = [True] * 5
+        self._friction = self.model.dof_frictionloss[self.lamp.dadr].copy()
+        self._solimp = self.model.dof_solimp[self.lamp.dadr].copy()
         self._gain = self.model.actuator_gainprm[aid, 0].copy()
         self._bias = self.model.actuator_biasprm[aid, 1:3].copy()
         mujoco.mj_forward(self.model, self.data)
@@ -217,6 +221,12 @@ class World:
     def set_torque(self, i, on):
         a = self.lamp.aid[i]
         self.torque[i] = on
+        # A limp head stays where it is, held by its gears: without this it fell under its own weight before lamp-body had
+        # switched its torque on (about 650 counts in 1 s), and the body found its head tipped and would not stand. The
+        # shoulder and the elbow still fall back to their fold, as a lamp's arm does.
+        if i in HEAD_JOINTS:
+            self.model.dof_frictionloss[self.lamp.dadr[i]] = self._friction[i] if on else lamp_model.FORCE_LIMIT
+            self.model.dof_solimp[self.lamp.dadr[i]] = self._solimp[i] if on else HELD_SOLIMP
         if on:
             # Torque back on holds where the joint is now, as a servo does: never a snap to a command from before it went limp.
             here = math.degrees(self.data.qpos[self.lamp.qadr[i]])
