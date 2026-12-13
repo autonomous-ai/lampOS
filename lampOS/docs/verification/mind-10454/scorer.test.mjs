@@ -256,3 +256,96 @@ for (const phase of ['paired', 'before', 'after'])
     save('collection', { phase, blocks, plays, complete: true, reason: null });
     assert.throws(() => run('bad'));
   });
+for (const mode of ['delayed', 'duplicate', 'outside', 'mismatch', 'future'])
+  test(mode, (t) => {
+    const { root, env, run, code } = fixture(t);
+    const base = 1800000000000;
+    mkdirSync(join(run, 'bus'));
+    const turns = [],
+      sounds = [],
+      plays = [],
+      voice = [],
+      adapter = [],
+      stages = [];
+    for (let i = 0; i < 20; i++) {
+      const request = i + 1,
+        at = 34400000 + i * 60000000,
+        time = base + i * 60000;
+      turns.push([at, { request, verdict: 'answered' }]);
+      for (const ms of [800, 1800]) {
+        const start_us = at + ms * 1000;
+        sounds.push([
+          start_us - 40000,
+          { request, start_us, end_us: start_us + 20000, level: 0.2 },
+        ]);
+      }
+      plays.push({
+        block: i < 10 ? 1 : 2,
+        id: ids[i % 10],
+        category: 'facts',
+        completed: true,
+        target_request: mode === 'mismatch' ? request + 1000 : request,
+        rtt_ms: 14,
+        last: 2650,
+        start: String(time / 1000),
+        end: String(time / 1000 + 4),
+      });
+      const status = i < 10 ? 503 : 200;
+      voice.push({ at: time + 5400, status });
+      adapter.push({
+        time: time / 1000 + 4.5,
+        engine: i < 10 ? null : 'claude',
+        chat: true,
+        kind: i < 10 ? 'pass' : null,
+        first_ms: i < 10 ? null : 500,
+        done_ms: 900,
+        chars: i < 10 ? 0 : 20,
+        status,
+      });
+      const a = {
+        turn: request,
+        decided_at_us:
+          at -
+          (mode === 'outside' ? 5000000 : mode === 'future' ? -10000 : i % 2 ? 1173176 : 224519),
+        first_answer_audio_ms: 1800,
+        cue_ms: 800,
+        words_ms: 200,
+        chat_first_ms: 900,
+      };
+      if (mode !== 'empty') stages.push(a);
+      if (mode === 'duplicate') stages.push(a);
+    }
+    topic(run, 'turn', 'Turn', {}, turns);
+    topic(run, 'timing', 'Timing', { period_ms: 100, lifespan_ms: 500 }, []);
+    topic(run, 'playout', 'Playout', { period_ms: 20, lifespan_ms: 200 }, sounds);
+    const blocks = ['autonomous', 'claude'].map((arm, i) => ({
+      arm,
+      block: i + 1,
+      ids: ids.slice(0, 10),
+      switch_ms: 0,
+      check_ms: base + 600000 * i - 2,
+      start_ms: base + 600000 * i - 1,
+      end_ms: base + 600000 * (i + 1) - 3,
+    }));
+    for (const [name, obj] of Object.entries({
+      collection: { phase: 'paired', blocks, plays, reason: null, complete: false },
+      voice,
+      'numeric-stages': stages,
+    }))
+      writeFileSync(join(run, name + '.json'), JSON.stringify(obj));
+    writeFileSync(
+      join(run, 'adapter.jsonl'),
+      adapter.map((x) => JSON.stringify(x)).join('\n') + '\n',
+    );
+    const out = join(root, 'out');
+    execFileSync(process.execPath, [join(code, 'score.mjs'), run, out, '--endpoint-join'], { env });
+    const report = JSON.parse(readFileSync(join(out, 'report.json')));
+    assert.equal(report.collection_sha256, sha(readFileSync(join(run, 'collection.json'))));
+    assert.equal(report.credit.claude, mode === 'delayed' ? 10 : 0);
+    assert.equal(report.rows.filter((r) => r.sound_ms !== null).length, 20);
+    assert.equal(
+      report.rows.filter((r) => r.answer_ms === 3550).length,
+      mode === 'delayed' ? 20 : 0,
+    );
+    assert.equal(report.rows.filter((r) => r.cue).length, mode === 'delayed' ? 20 : 0);
+  });

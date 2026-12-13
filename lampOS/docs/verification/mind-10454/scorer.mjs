@@ -43,7 +43,7 @@ export function stats(values) {
   };
 }
 
-export function score(dir, reader, plays, stages) {
+export function score(dir, reader, plays, stages, prejoined = false) {
   assert(plays.length);
   const ep = join(dir, 'endpoints.tsv');
   const st = join(dir, 'stages.jsonl');
@@ -65,8 +65,11 @@ export function score(dir, reader, plays, stages) {
       (a) =>
         a.turn === r.request &&
         Number.isFinite(a.decided_at_us) &&
-        Math.abs(a.decided_at_us - r.verdict_at_us) <= 2000,
+        (prejoined
+          ? p.target_request === r.request
+          : Math.abs(a.decided_at_us - r.verdict_at_us) <= 2000),
     );
+    if (prejoined && r.last_voiced_to_answer_start_ms != null) assert(matched.length === 1);
     const a = matched.length === 1 ? matched[0] : {};
     const diff =
       Number.isFinite(a.chat_first_ms) && Number.isFinite(a.words_ms)

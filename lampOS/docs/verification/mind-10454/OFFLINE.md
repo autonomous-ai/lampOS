@@ -77,3 +77,31 @@ when it can cap the window. The task flag is null on uncertain boundaries,
 missing coverage and skipped targets. The comparison drops both sides
 of any pair with a task or unknown on either side. Keep marks local and
 post aggregates only. This command never changes the gate or credit.
+
+### Corrected timing receipt for #10454 c7673126229
+
+Keep the live gate on its separate reviewed path. For latency use the
+holder's closed timed-phase copy only, after checking phase coverage,
+unchanged invocation, original collection bytes and the two clock samples
+as specified in c7673121575. Supply the pinned MIND_SET. Run the direct
+before phase first. Each invocation takes a new private output directory.
+
+```sh
+node score.mjs TIMED_PHASE NEW_OUTPUT_DIR --endpoint-join
+```
+
+The paired copy needs the closed adapter.jsonl. No requests.json is needed
+in this mode. The command emits report.json and routes.tsv in the output
+directory. It never publishes counts or a decision. Compare collection_sha256
+with the original and keep the report separate from the initial score.
+
+The speech endpoint and provider verdict use the same monotonic clock at
+different events. Require one publisher boot, one target play, one verdict
+and one stage for the request. Require an answered verdict, first answer
+audio, a decision no later than the verdict, and both stamps inside the
+target window after clock uncertainty. Retain every original timestamp.
+The reader checks the SHA-256 of the temporary reply_time copy and removes
+only its redundant 2 ms equality predicate after this independent selection.
+The pinned source and native playout, identity, interruption and cue checks
+are unchanged. Report first sound separately from the first answer packet.
+Unmatched plays receive no answer latency or per-play agent credit.

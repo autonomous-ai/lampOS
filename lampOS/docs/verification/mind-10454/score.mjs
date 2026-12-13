@@ -7,8 +7,12 @@ import { prepare, score, stagesOf } from './scorer.mjs';
 import { report } from './report.mjs';
 import { arms, plan } from './blocks.mjs';
 import { categories, setHash, sha } from './clips.mjs';
+import { endpointStages, useEndpointJoin } from './endpoint.mjs';
+import { normalize } from './adapter.mjs';
+import { credit, table } from './credit.mjs';
 process.umask(0o077);
 try {
+  const corrected = process.argv[4] === '--endpoint-join';
   const dir = resolve(process.argv[2]),
     output = resolve(process.argv[3]);
   const read = (name) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
@@ -51,7 +55,12 @@ try {
       .map((a) => JSON.stringify({ a }))
       .join('\n'),
   );
-  const requests = phase === 'paired' ? read('requests.json') : [];
+  const requests =
+    phase === 'paired'
+      ? corrected
+        ? normalize(readFileSync(join(dir, 'adapter.jsonl'), 'utf8'))
+        : read('requests.json')
+      : [];
   for (const r of requests) {
     assert(arms.includes(r.arm) && [200, 503].includes(r.status));
     assert(r.first_ms === null || (Number.isFinite(r.first_ms) && r.first_ms >= 0));
@@ -60,8 +69,17 @@ try {
   mkdirSync(output);
   const reader = prepare(output);
   const targets = plays.filter((p) => !p.skip);
+  let selected = stages;
+  if (corrected) {
+    useEndpointJoin(output);
+    selected = endpointStages(
+      readFileSync(join(dir, 'bus', 'voice_turn.jsonl'), 'utf8'),
+      targets.map((p) => ({ ...p, block_end_ms: blocks[p.block - 1].end_ms })),
+      stages,
+    );
+  }
   const timed = targets.length
-    ? score(output, (name, _, ...args) => reader(name, dir, ...args), targets, stages)
+    ? score(output, (name, _, ...args) => reader(name, dir, ...args), targets, selected, corrected)
     : [];
   let j = 0;
   const scored = plays.map((p) =>
@@ -75,6 +93,14 @@ try {
     interrupted: reason !== null,
     ...report(blocks, plays, scored, requests, voice),
   };
+  if (corrected) {
+    summary.stage_join = 'unique_target_endpoint';
+    summary.stage_rows = stages.length;
+    summary.matched_stages = selected.length;
+    summary.collection_sha256 = sha(readFileSync(join(dir, 'collection.json')));
+    writeFileSync(join(output, 'routes.tsv'), table(summary.rows), { flag: 'wx' });
+    if (phase === 'paired') summary.credit = credit(summary.rows);
+  }
   writeFileSync(join(output, 'report.json'), JSON.stringify(summary, null, 2) + '\n', {
     flag: 'wx',
   });
