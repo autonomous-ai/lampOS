@@ -11,7 +11,7 @@
 //! that never finishes) is dropped when more than [`MOST_WAITING`] wait.
 //!
 //! Published on `voice/turn` from a thread of its own, one `try_send` away
-//! from the caller, never waited on, as `did_ring` does; nothing reads the
+//! from the caller, never waited on; nothing reads the
 //! topic unless an installed, running app holds `turns` (lamp-control).
 use lamp_msgs::doctor::{
     Admission, CallKind, CaseOutcome, Evidence, FailedCall, Fault, MOST_WAIT_MS, Origin, Outcome,
