@@ -192,8 +192,7 @@ pub const CUE_AFTER: Duration = Duration::from_millis(1_500);
 /// under [`CUE_AFTER`].
 pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
 /// Time allowed for the first chat event after the scheduled cue, when a
-/// clip is ready. The deadline from the words is the configured cue delay
-/// plus this interval: 4.5 s with [`CUE_AFTER`], 7 s with [`CUE_AFTER_MOST`].
+/// clip is ready. With [`CUE_AFTER`] the deadline is 4.5 s from the words.
 pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
 /// With `LAMP_SECOND_CHAT_WAIT_LONGER=on` ([`CHAT_WAIT_LONGER_ENVIRONMENT`],
 /// #10046): the time allowed for the first chat event after the wait's
@@ -204,9 +203,7 @@ pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(3);
 /// (`~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-361f-live-1211-150925/`,
 /// `…/out-10046-361f-live-1211-141826/`). 7 s is a chosen bound, not one
 /// those runs measured: a kit run with the switch on and off checks it.
-/// Everything else that rides on the bound after the sound stretches with
-/// it: the `LAMP_SECOND_CHAT_SECOND_TRY` race's end, and the deadline from
-/// `LAMP_SECOND_CUE_AFTER_MS`'s sound time.
+/// This also extends the `LAMP_SECOND_CHAT_SECOND_TRY` race.
 pub const BEGIN_WITHIN_AFTER_CUE_LONGER: Duration = Duration::from_secs(7);
 /// Where the worker reads [`BEGIN_WITHIN_AFTER_CUE_LONGER`]'s switch
 /// ([`Engine::waiting_longer_after_cue`]): `on`, and nothing else.
@@ -247,42 +244,6 @@ pub fn begin_limits(in_china: bool) -> (Duration, Duration) {
     } else {
         (BEGIN_WITHIN, BEGIN_WITHIN_AFTER_CUE)
     }
-}
-/// With it, the wait sound comes this many milliseconds after the words in
-/// place of [`CUE_AFTER`], from [`CUE_AFTER_LEAST`] to [`CUE_AFTER_MOST`]
-/// (Fourth's breakdown of the silences on lamp-4ace, #2602, 21 Oct 20:41).
-/// The first answer audio comes at about 2 s now (p50 1.99 s, p90 3.47 s
-/// over 96 turns), so at 1.5 s the sound came in about 40% of turns, most
-/// of them about to answer: "hmm", then a gap, then the answer. Later, it
-/// comes only for a slow chat, where a sign that it heard helps.
-pub const CUE_AFTER_ENVIRONMENT: &str = "LAMP_SECOND_CUE_AFTER_MS";
-/// The earliest the sound may come.
-pub const CUE_AFTER_LEAST: Duration = Duration::from_millis(500);
-/// The latest scheduled sound. A ready clip still leaves
-/// [`BEGIN_WITHIN_AFTER_CUE`] for the chat's first event after this time.
-pub const CUE_AFTER_MOST: Duration = Duration::from_millis(4_000);
-
-/// When the wait sound comes for `value` ([`CUE_AFTER_ENVIRONMENT`]): its
-/// milliseconds, from [`CUE_AFTER_LEAST`] to [`CUE_AFTER_MOST`]; `None`
-/// unset, and an error for anything else.
-pub fn cue_after(value: Option<&str>) -> Result<Option<Duration>, String> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    let after = value
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .map(Duration::from_millis)
-        .filter(|after| (CUE_AFTER_LEAST..=CUE_AFTER_MOST).contains(after))
-        .ok_or_else(|| {
-            format!(
-                "{CUE_AFTER_ENVIRONMENT} is milliseconds from {} to {}, not {value:?}",
-                CUE_AFTER_LEAST.as_millis(),
-                CUE_AFTER_MOST.as_millis()
-            )
-        })?;
-    Ok(Some(after))
 }
 /// A look's first round may take this long: a picture is slower to read
 /// than words (lamp-52e6 on 2026-10-16, one of two real looks past 3 s; the
@@ -2578,8 +2539,6 @@ struct Shared {
     simple_call: bool,
     /// The sounds made while a first round is awaited, when switched on.
     cues: Option<Arc<Cues>>,
-    /// When the wait sound comes ([`CUE_AFTER`], or [`CUE_AFTER_ENVIRONMENT`]'s).
-    cue_after: Duration,
     /// `LAMP_BUSY_FOLLOW_UP_RENEWS=on` ([`Engine::cueing_every_tool`]).
     every_tool_cued: bool,
     /// With it, the request whose tool calls made their round's sound.
@@ -6600,7 +6559,6 @@ impl Engine {
                 sound_carries: None,
                 simple_call: false,
                 cues: None,
-                cue_after: CUE_AFTER,
                 every_tool_cued: false,
                 tool_cued: Mutex::new(None),
                 down: None,
@@ -10193,20 +10151,6 @@ impl Engine {
         self
     }
 
-    /// The wait sound comes `after` the words, not at [`CUE_AFTER`]
-    /// ([`CUE_AFTER_ENVIRONMENT`]). Before any turn only.
-    pub fn sounding_after(mut self, after: Duration) -> Self {
-        let shared = Arc::get_mut(&mut self.shared);
-        debug_assert!(
-            shared.is_some(),
-            "the wait sound's time is set before any turn"
-        );
-        if let Some(shared) = shared {
-            shared.cue_after = after;
-        }
-        self
-    }
-
     /// A spoken turn whose first round is slow makes one soft sound
     /// (`LAMP_SECOND_WAIT_CUE=on`, sixth-P3). Before any turn only.
     pub fn waiting_with_a_sound(mut self, on: bool) -> Self {
@@ -10221,7 +10165,7 @@ impl Engine {
     }
 
     /// `LAMP_BUSY_FOLLOW_UP_RENEWS=on` (#7332): with the wait sound, any
-    /// tool a heard line calls makes it past [`Shared::cue_after`], and so
+    /// tool a heard line calls makes it past [`CUE_AFTER`], and so
     /// does the chat round after a call; one a round, never once a newer
     /// line began. Before any turn only.
     pub fn cueing_every_tool(mut self) -> Self {
@@ -23584,7 +23528,7 @@ async fn run_tool_in_context(
         return running.await;
     };
     tokio::pin!(running);
-    match tokio::time::timeout(shared.cue_after, &mut running).await {
+    match tokio::time::timeout(CUE_AFTER, &mut running).await {
         Ok(told) => told,
         Err(_) => {
             // With the switch: once a round, never over a newer line. A
@@ -26141,7 +26085,7 @@ async fn answer(
                 let say = say.keeping(shared.second_try_journal.clone());
                 // The wait below, which is the most this round can be answered in.
                 let limit = if shared.cues.is_some() && heard {
-                    shared.cue_after + shared.begin.1
+                    CUE_AFTER + shared.begin.1
                 } else {
                     begin_within(heard, shared.written_wait, shared.begin.0)
                 };
@@ -26301,7 +26245,7 @@ async fn answer(
                     let at = |after: Duration| from + after;
                     let cues = shared.cues.as_ref().filter(|_| heard);
                     let first_wait = if cues.is_some() {
-                        shared.cue_after
+                        CUE_AFTER
                     } else if looking {
                         LOOK_BEGIN_WITHIN
                     } else {
@@ -26336,7 +26280,7 @@ async fn answer(
                             if shared.every_tool_cued {
                                 shared.mark_tool_cued(request);
                             }
-                            shared.cue_after + shared.begin.1
+                            CUE_AFTER + shared.begin.1
                         } else {
                             match cues.next() {
                                 Some(clip) => {
@@ -26350,7 +26294,7 @@ async fn answer(
                                     if shared.every_tool_cued {
                                         shared.mark_tool_cued(request);
                                     }
-                                    shared.cue_after + shared.begin.1
+                                    CUE_AFTER + shared.begin.1
                                 }
                                 // No sound ready yet (the first turn after a
                                 // start, its clips still rendering): the same
@@ -26358,7 +26302,7 @@ async fn answer(
                                 // chat that begins late is answered (#3755: the
                                 // first turn after a restart had 3 s, the rest
                                 // 4.5 s, while its chat was coldest).
-                                None => shared.cue_after + shared.begin.1,
+                                None => CUE_AFTER + shared.begin.1,
                             }
                         };
                         next = tokio::time::timeout_at(at(bound), stream.next()).await;
@@ -26535,7 +26479,7 @@ async fn answer(
                     && cue_this_round
                     && let Some(cues) = shared.cues.as_ref()
                 {
-                    match tokio::time::timeout(shared.cue_after, stream.next()).await {
+                    match tokio::time::timeout(CUE_AFTER, stream.next()).await {
                         Ok(next) => next,
                         Err(_) => {
                             // Nor after the gap's sound in this round
@@ -26546,7 +26490,7 @@ async fn answer(
                             {
                                 eprintln!(
                                     "lamp-voice second: request {request} made a sound while chat round {round} had not begun in {} ms (LAMP_BUSY_FOLLOW_UP_RENEWS)",
-                                    shared.cue_after.as_millis()
+                                    CUE_AFTER.as_millis()
                                 );
                                 cue(shared, request, clip).await?;
                                 // A slow tool later in this round makes none

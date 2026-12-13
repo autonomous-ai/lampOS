@@ -5370,44 +5370,6 @@ async fn each_request_sends_its_times_before_its_end() {
     );
 }
 
-/// Fourth's breakdown of the silences (#2602, 21 Oct): with
-/// `LAMP_SECOND_CUE_AFTER_MS`, the wait sound comes that long after the
-/// words. A chat that begins before it has no sound, one that begins after
-/// it has one; unset, it comes at 1.5 s as before.
-#[tokio::test(start_paused = true)]
-async fn the_wait_sound_comes_when_it_is_told() {
-    async fn cued(mut engine: Engine) -> bool {
-        spoken_turn(&mut engine);
-        let mut cue = None;
-        loop {
-            match tokio::time::timeout(Duration::from_secs(30), engine.next())
-                .await
-                .expect("the turn ends")
-            {
-                ProviderOutput::Stages { cue_ms, .. } => cue = Some(cue_ms.is_some()),
-                ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
-                    return cue.expect("its times before its end");
-                }
-                _ => {}
-            }
-        }
-    }
-    let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
-    let at = Duration::from_millis;
-    assert!(
-        cued(waiting(Some(at(2_000)), answer())).await,
-        "1.5 s, as before"
-    );
-    assert!(
-        !cued(waiting(Some(at(2_000)), answer()).sounding_after(at(3_000))).await,
-        "a chat begun before the time has none"
-    );
-    assert!(
-        cued(waiting(Some(at(3_500)), answer()).sounding_after(at(3_000))).await,
-        "one begun after it has one"
-    );
-}
-
 /// #7332 (c): on lamp-74ff tool turns took 4 to 5 s in silence
 /// (`remember_my_face`, `web_search`); people talked on, and the answer was
 /// cut by the newer line. The wait sound came only during a connected
@@ -5663,17 +5625,13 @@ fn wait_clip_ready(engine: &Engine, ready: bool) {
     }
 }
 
-/// A later cue moves the first-chat deadline too: at 4 s, a ready clip
-/// leaves until 7 s, so an answer at 6 s is still heard. Without a clip
-/// (the first turn after a start, its clips still rendering), the deadline
-/// is the same as with one (#3755: it was the later of the cue time and the
-/// plain 3 s, so the first turn after a restart had the least time).
+/// With or without a ready clip, allow three seconds after the 1.5 s
+/// cue. A cold chat that begins at 4 s is still answered (#3755).
 /// All measurements start at the final words, on the paused runtime
 /// clock; neither cue rendering nor speech-to-text latency counts in them.
 #[tokio::test(start_paused = true)]
-async fn a_later_wait_sound_preserves_the_answer_window() {
+async fn the_wait_sound_preserves_the_answer_window() {
     async fn timings(
-        cue_after: Duration,
         answer_after: Option<Duration>,
         ready: bool,
     ) -> (Option<Duration>, Option<Duration>, Duration) {
@@ -5685,7 +5643,6 @@ async fn a_later_wait_sound_preserves_the_answer_window() {
         let words_at = Arc::new(Mutex::new(None));
         let heard_at = words_at.clone();
         let mut engine = waiting(answer_after, vec![chat])
-            .sounding_after(cue_after)
             .announcing(false)
             .hearing_words(Arc::new(move |_, _| {
                 *heard_at.lock().unwrap() = Some(tokio::time::Instant::now());
@@ -5728,52 +5685,44 @@ async fn a_later_wait_sound_preserves_the_answer_window() {
             "from words: {actual:?}, expected {expected:?} within the timer's tick"
         );
     };
-    for cue_after in [at(1_500), at(4_000)] {
-        let answer_after = cue_after + at(2_000);
-        let (cue, answer, ended) = timings(cue_after, Some(answer_after), true).await;
-        near(cue.expect("one ready cue"), cue_after);
-        near(
-            answer.unwrap_or_else(|| {
-                panic!("no answer before {ended:?} from the words (cue at {cue_after:?})")
-            }),
-            answer_after,
-        );
-        near(ended, answer_after);
+    let cue_after = at(1_500);
+    let answer_after = cue_after + at(2_000);
+    let (cue, answer, ended) = timings(Some(answer_after), true).await;
+    near(cue.expect("one ready cue"), cue_after);
+    near(
+        answer.unwrap_or_else(|| {
+            panic!("no answer before {ended:?} from the words (cue at {cue_after:?})")
+        }),
+        answer_after,
+    );
+    near(ended, answer_after);
 
-        let (cue, answer, ended) = timings(cue_after, None, true).await;
-        near(cue.expect("one ready cue"), cue_after);
-        assert!(answer.is_none(), "a pending chat says nothing");
-        near(ended, cue_after + at(3_000));
+    let (cue, answer, ended) = timings(None, true).await;
+    near(cue.expect("one ready cue"), cue_after);
+    assert!(answer.is_none(), "a pending chat says nothing");
+    near(ended, cue_after + at(3_000));
 
-        let (cue, answer, ended) = timings(cue_after, None, false).await;
-        assert!(cue.is_none() && answer.is_none(), "no clip, no sound");
-        near(ended, cue_after + at(3_000));
-    }
+    let (cue, answer, ended) = timings(None, false).await;
+    assert!(cue.is_none() && answer.is_none(), "no clip, no sound");
+    near(ended, cue_after + at(3_000));
     // #3755's turn: no clip ready, a cold chat that begins at 4 s. Answered,
     // where it was given up at 3 s.
-    let (cue, answer, ended) = timings(at(1_500), Some(at(4_000)), false).await;
+    let (cue, answer, ended) = timings(Some(at(4_000)), false).await;
     assert!(cue.is_none());
     near(
         answer.expect("a late chat that begins is answered"),
         at(4_000),
     );
     near(ended, at(4_000));
-    // A late cue still waits for a chat through its scheduled time when
-    // no clip is ready; it does not give up early at the plain 3 s bound.
-    let (cue, answer, ended) = timings(at(4_000), Some(at(3_500)), false).await;
-    assert!(cue.is_none());
-    near(answer.expect("the answer precedes the cue time"), at(3_500));
-    near(ended, at(3_500));
 }
 
-/// Cancellation during the extra wait drops the chat stream immediately;
-/// its later answer and the 7 s deadline send nothing for the retired turn.
+/// Cancellation after the wait sound suppresses the later answer.
 #[tokio::test(start_paused = true)]
-async fn a_later_wait_sound_does_not_delay_cancellation() {
+async fn the_wait_sound_does_not_delay_cancellation() {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
         chats: Mutex::new([vec![text("It is noon."), Ok(ChatEvent::Done)]].into()),
-        first_event_after: Some(Duration::from_secs(6)),
+        first_event_after: Some(Duration::from_secs(4)),
         hold_chat: true,
         ..Script::default()
     });
@@ -5782,7 +5731,6 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine
         .waiting_with_a_sound(true)
-        .sounding_after(Duration::from_secs(4))
         .announcing(false)
         .hearing_words(Arc::new(move |_, _| {
             *heard_at.lock().unwrap() = Some(tokio::time::Instant::now());
@@ -5792,7 +5740,7 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
     loop {
         match tokio::time::timeout(Duration::from_secs(5), engine.next())
             .await
-            .expect("the cue comes at 4 s")
+            .expect("the cue comes at 1.5 s")
         {
             ProviderOutput::Audio { request: 1, .. } => break,
             ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
@@ -5804,7 +5752,7 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
     assert_eq!(Arc::strong_count(&script.token), 2, "the chat is alive");
     tokio::time::advance(Duration::from_secs(1)).await;
     let at = words_at.lock().unwrap().unwrap().elapsed();
-    assert!(at >= Duration::from_secs(5) && at < Duration::from_millis(5_010));
+    assert!(at >= Duration::from_millis(2_500) && at < Duration::from_millis(2_510));
     engine.retire_through(1);
     tokio::task::yield_now().await;
     // Retired by a newer owner, its words kept for the next line: its round
@@ -5821,22 +5769,6 @@ async fn a_later_wait_sound_does_not_delay_cancellation() {
         engine.try_output().is_none(),
         "no output after cancellation"
     );
-}
-
-/// The switch's value: milliseconds from 500 to 4,000, or unset.
-#[test]
-fn the_wait_sounds_time_is_milliseconds_in_its_bounds() {
-    use super::cue_after;
-    assert_eq!(cue_after(None), Ok(None));
-    assert_eq!(cue_after(Some("3000")), Ok(Some(Duration::from_secs(3))));
-    assert_eq!(
-        cue_after(Some(" 500 ")),
-        Ok(Some(Duration::from_millis(500)))
-    );
-    assert_eq!(cue_after(Some("4000")), Ok(Some(Duration::from_secs(4))));
-    for wrong in ["499", "4001", "3s", "", "-1", "on"] {
-        assert!(cue_after(Some(wrong)).is_err(), "{wrong:?}");
-    }
 }
 
 /// The next sound is never the one played last.
