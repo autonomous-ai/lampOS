@@ -1926,6 +1926,10 @@ fn worker_command(
             role,
             var(crate::remember::dates::TOLD_ENVIRONMENT).as_deref(),
         ))
+        .envs(next_weekday_worker_environment(
+            role,
+            var(crate::remember::dates::NEXT_WEEK_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_stable_id_worker_environment(
             role,
             var(lamp_msgs::known::ENVIRONMENT).as_deref(),
@@ -3024,6 +3028,20 @@ fn told_dates_worker_environment(
         .then_some((crate::remember::dates::TOLD_ENVIRONMENT, "on"))
 }
 
+// "next W" read as the W of next week, passed the same narrow way: the
+// exact `on`, to the second route alone (the product's), which dates told
+// and kept lines, checks a kept fact's day and tells `remember` the rule
+// (`remember::dates::next_weekday_ahead`, `remember::on::NEXT_WEEK_DESCRIBED`).
+// Gemini Live's route keeps the 8 to 14 days and its `remember` within
+// Live's 1,024-byte description bound.
+fn next_weekday_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::NEXT_WEEK_ENVIRONMENT, "on"))
+}
+
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
 // the exact `on`, to the two routes that make a memory id from a name the
 // eyes gave (`known_faces::memory_person`).
@@ -3713,14 +3731,24 @@ fn second_route_worker_environment(
         crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
         // And of two told lines on one thing, the later one holds (10 Dec).
         crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
+        // And a role word's name asked and told by it (12 Dec).
+        crate::remember::TOLD_ALIAS_ENVIRONMENT,
+        // And a told line's next one, said just after it (12 Dec).
+        crate::remember::TOLD_FOLLOW_ENVIRONMENT,
+        // And a told line's dated time word is the day it meant (12 Dec).
+        crate::remember::TOLD_DATED_DAY_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
         // And their own search fused, its meaning bounded (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+        // Its meaning question the line heard, not the focus words.
+        crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
         // And their lines only meaning found told in free places (#9388).
         crate::remember::TOLD_MEANING_ENVIRONMENT,
+        // And more of them in the places still free.
+        crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
         // Stemmed recall and told lines, the conversation going on left out
         // (#9390, F2).
         crate::remember::RECALL_STEM_ENVIRONMENT,
@@ -4369,10 +4397,15 @@ mod tests {
             crate::remember::TOLD_OWN_PRIVATE_ENVIRONMENT,
             crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
             crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT,
+            crate::remember::TOLD_ALIAS_ENVIRONMENT,
+            crate::remember::TOLD_FOLLOW_ENVIRONMENT,
+            crate::remember::TOLD_DATED_DAY_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
+            crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT,
             crate::remember::TOLD_MEANING_ENVIRONMENT,
+            crate::remember::TOLD_MEANING_FILL_ENVIRONMENT,
             crate::remember::RECALL_STEM_ENVIRONMENT,
             crate::remember::sole_owner::ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
@@ -4527,6 +4560,10 @@ mod tests {
             (
                 crate::remember::dates::TOLD_ENVIRONMENT,
                 ["provider", "second"].as_slice(),
+            ),
+            (
+                crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
+                ["second"].as_slice(),
             ),
             (
                 lamp_msgs::known::ENVIRONMENT,
@@ -5735,6 +5772,7 @@ mod tests {
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
                     crate::remember::dates::ENVIRONMENT,
                     crate::remember::dates::TOLD_ENVIRONMENT,
+                    crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5937,10 +5975,15 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
+                    || name == crate::remember::HITS_MEANING_SENTENCE_ENVIRONMENT
                     || name == crate::remember::TOLD_MEANING_ENVIRONMENT
+                    || name == crate::remember::TOLD_MEANING_FILL_ENVIRONMENT
                     || name == crate::remember::TOLD_SAID_DAY_ENVIRONMENT
                     || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
                     || name == crate::remember::TOLD_LATER_HOLDS_ENVIRONMENT
+                    || name == crate::remember::TOLD_ALIAS_ENVIRONMENT
+                    || name == crate::remember::TOLD_FOLLOW_ENVIRONMENT
+                    || name == crate::remember::TOLD_DATED_DAY_ENVIRONMENT
                     || name == crate::remember::RECALL_STEM_ENVIRONMENT
                     || name == crate::remember::sole_owner::ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
@@ -6226,6 +6269,7 @@ mod tests {
                     "LAMP_MEMORY_HITS_JOURNAL=on",
                     "LAMP_MEMORY_HITS_MEANING=on",
                     "LAMP_MEMORY_HITS_MEANING_MS=250",
+                    "LAMP_MEMORY_HITS_MEANING_SENTENCE=on",
                     "LAMP_MEMORY_HITS_PLACES_20=on",
                     "LAMP_MEMORY_HITS_ROOM_NOT_ASKER=on",
                     "LAMP_MEMORY_HITS_TOLD=on",
@@ -6268,8 +6312,12 @@ mod tests {
                     "LAMP_MEMORY_STABLE_ID=on",
                     "LAMP_MEMORY_STRENGTH=on",
                     "LAMP_MEMORY_THREADS=on",
+                    "LAMP_MEMORY_TOLD_ALIAS=on",
+                    "LAMP_MEMORY_TOLD_DATED_DAY=on",
+                    "LAMP_MEMORY_TOLD_FOLLOW=on",
                     "LAMP_MEMORY_TOLD_LATER_HOLDS=on",
                     "LAMP_MEMORY_TOLD_MEANING=on",
+                    "LAMP_MEMORY_TOLD_MEANING_FILL=on",
                     "LAMP_MEMORY_TOLD_OWN_PRIVATE=on",
                     "LAMP_MEMORY_TOLD_RANKED=on",
                     "LAMP_MEMORY_TOLD_SAID_DAY=on",
@@ -6295,6 +6343,7 @@ mod tests {
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_MORE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
+                    "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
