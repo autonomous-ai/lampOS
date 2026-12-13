@@ -4,7 +4,9 @@
 //! on Monday 19 October is `on: "2026-10-24"`), and the voice keeps it only
 //! when the words heard in that line name that same day ([`names_the_day`],
 //! against the lamp's local today): a weekday `on` falls on, within the
-//! next 7 days, or 8 to 14 days on after "next"; today or tonight, `on` is
+//! next 7 days, or 8 to 14 days on after "next" (the W of next week, 1 to
+//! 13 days on, with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`, `dates::next_weekday_ahead`);
+//! today or tonight, `on` is
 //! today; tomorrow, today and one; the day after tomorrow, today and two;
 //! a weekend, a Saturday or Sunday within two weeks; this week or next
 //! week, `on` within that Monday-to-Sunday week; a month with a day
@@ -30,6 +32,14 @@ pub const WITHIN_DAYS: i64 = 60;
 pub const DESCRIBED: &str = " When what they ask you to keep is about a day they name in their own words \
      (\"my sister's wedding is on Saturday\", \"the dentist tomorrow\", \"on 24 October\"), also give that day \
      as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
+
+/// Said after [`DESCRIBED`] with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`
+/// ([`super::dates::next_week_on`]): the rule [`names_the_day`] then
+/// checks a "next <weekday>" `on` by, so the model's day and the check
+/// agree. Without it, a model that read "next Wednesday" said on a
+/// Thursday as 13 days on would have its `on` dropped.
+pub const NEXT_WEEK_DESCRIBED: &str =
+    " \"Next <weekday>\" is that weekday in the coming calendar week, Monday to Sunday.";
 
 /// `on`'s parameter description.
 pub const PARAMETER: &str = "Only when they named the day: that day, YYYY-MM-DD.";
@@ -174,7 +184,8 @@ pub fn names_the_day(heard: &str, on: i64, today: i64) -> bool {
             _ if named_weekday.is_some() => {
                 named_weekday == Some(weekday as usize)
                     && if before(at) == Some("next") {
-                        (8..=14).contains(&ahead)
+                        ahead
+                            == super::dates::next_weekday_ahead((today + 3).rem_euclid(7), weekday)
                     } else {
                         ahead <= 7
                     }

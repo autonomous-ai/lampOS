@@ -4688,6 +4688,11 @@ pub fn serve(
                 if let Some(line) = crate::remember::told_ids_line(request, &ids) {
                     eprintln!("lamp-voice second: {line}");
                 }
+                // With it, each entry the search found and the told lines
+                // left out, with the rule that left it out.
+                for line in crate::remember::told_drop_lines(request, &ids) {
+                    eprintln!("lamp-voice second: {line}");
+                }
                 note.map(|(note, _)| note)
             }));
         }
