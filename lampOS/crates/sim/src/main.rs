@@ -562,6 +562,35 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             Err(why) => eprintln!("lamp-sim: --agent: {why}; the stand-in answers instead"),
         }
     }
+    // The relay key is in use (the real agent, or the voice's second route on it): ask the relay once, off to the side, and say in one
+    // line if it refuses the key, is out of quota or does not answer. Never delays the start.
+    if agent.is_some() || args.iter().any(|a| a == "--real-voice=second") {
+        let keys = lamp_sim::keys::path_from(&|name| std::env::var_os(name)).and_then(|file| {
+            lamp_sim::keys::load(&|name| std::env::var_os(name), Some(&file)).ok()
+        });
+        let relay = keys.filter(|keys| {
+            agent.is_some()
+                || matches!(
+                    lamp_sim::real_voice::second_route(keys),
+                    Ok(lamp_sim::real_voice::SecondRoute::Relay(_))
+                )
+        });
+        if let Some(keys) = relay
+            && let Some(key) = keys.relay.as_ref().map(|key| key.expose().to_owned())
+        {
+            let url = keys
+                .relay_url
+                .as_ref()
+                .map(|url| url.expose().trim().to_owned());
+            drop(spawn_named("relay check", move || {
+                if let Some(line) =
+                    lamp_sim::key_store::relay_start_line("curl", &key, url.as_deref())
+                {
+                    eprintln!("lamp-sim: {line}");
+                }
+            }));
+        }
+    }
     let listen = option(args, "--listen").unwrap_or_else(|| "127.0.0.1:7731".to_owned());
     // Say so here, not as a pairing failure later: another lamp-sim (or any
     // program) already has the door's address.
@@ -1383,7 +1412,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 let mut command = lamp_sim::real_voice::watched_command(&launch, owner, given);
                 command.stderr(std::process::Stdio::piped());
                 eprintln!(
-                    "lamp-sim: real voice started (the Live route, not a customer lamp's; session {})",
+                    "lamp-sim: real voice started ({}; session {})",
+                    if plan.second {
+                        "the second route, the one a customer lamp runs"
+                    } else {
+                        "the Live route, not a customer lamp's"
+                    },
                     launch.session.display()
                 );
                 command.spawn()
