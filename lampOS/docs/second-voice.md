@@ -7414,12 +7414,16 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   /run/lampos-voice/look.jpg --eyes-look-full`, so the voice reads neither
   the eyes' sight file nor their full look's file for a look. Removed with
   it: `LAMP_LOOK_FROM_TOPIC`, `LAMP_EYES_LOOK_FILE` and
-  `LAMP_EYES_FULL_LOOK_FILE` (the product unit sets none of them). Kept,
-  each a follow-up of the topic rule: the eyes' side of `{"look_full":ID}`
-  and `--full-look-file` (no product part asks for that still now; the
-  virtual lamp's stand-in eyes, `lamp_sim::eyes`, still answer it, and the
-  sim's voice gets no `camera/image` frame at the eyes' path, so its looks
-  go with the no-look note); `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the
+  `LAMP_EYES_FULL_LOOK_FILE` (the product unit sets none of them). On the
+  virtual lamp a voice built with its `sim-paths` feature (never a product
+  build) keeps the still and reads the eyes' frame under the folder
+  `LAMP_SIM_RUN_DIR` names in place of `/run` (`look_topic::still_file`,
+  `look_topic::eyes_image`; lamp-sim names its `DIR/run`), where lamp-sim's
+  stand-in eyes say `camera/image` frames from its camera's picture by the
+  eyes' own code (simulator-lamp.md, "Take a look"). Kept, each a
+  follow-up of the topic rule: the eyes' side of `{"look_full":ID}` and
+  `--full-look-file` (nothing asks for that still now, the virtual lamp
+  included); `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the
   eyes' sight file offered as someone begins to speak, off in the product);
   and a side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`,
   #941), which is not made: the frame is the camera's own size, and the

@@ -548,10 +548,12 @@ a stream fallen back to 320 by 240 is not closed to try the full size
 side, its checks on each frame and its timing are in
 [second-voice.md](second-voice.md) ("A look's picture from
 `camera/image`"). The eyes' side of `{"look_full":ID}` and
-`--full-look-file` stays, asked by no product part (the virtual lamp's
-stand-in eyes still answer the ask): its removal, and with it the sight
-file's once its last readers move, are follow-ups of the topic rule
-(#10152).
+`--full-look-file` stays, though nothing asks for that still now: no
+product part, and not the virtual lamp either, whose stand-in eyes say
+`camera/image` frames for its voice's looks as the eyes do
+([simulator-lamp.md](simulator-lamp.md), "Take a look"), so no still is
+made. Taking it out, and the sight file once its last readers move, are
+follow-ups of the topic rule (#10152).
 
 The stream is not switched to a larger mode for the still and back. On UVC a
 mode switch is a stop and a start, and lamp-52e6's camera often fails to

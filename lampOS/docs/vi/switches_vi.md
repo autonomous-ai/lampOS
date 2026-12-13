@@ -1467,10 +1467,16 @@ lần nhìn ("take a look") luôn lấy từ `camera/image`.
 (`LAMP_EYES_LOOK_FILE`) cho cái nhìn; hai biến môi trường này không còn, và
 unit sản phẩm không đặt chúng nữa. Đèn nhìn khi giọng nói được cho mắt
 (`LAMP_EYES_PERMIT_SOCKET`, `sight::looks`); worker được chạy với
-`--eyes-look /run/lampos-voice/look.jpg --eyes-look-full`. Vẫn giữ, để làm
+`--eyes-look /run/lampos-voice/look.jpg --eyes-look-full`. Trên đèn ảo,
+giọng nói được build với tính năng `sim-paths` (không bao giờ có trong bản
+build sản phẩm) giữ ảnh tĩnh và đọc khung hình của mắt dưới thư mục mà
+`LAMP_SIM_RUN_DIR` chỉ ra, thay cho `/run` (`look_topic::still_file`,
+`look_topic::eyes_image`; lamp-sim đặt nó là `DIR/run`), nơi mắt thay thế của
+lamp-sim nói các khung `camera/image` từ ảnh camera của nó bằng chính mã của
+mắt (simulator-lamp.md, "Take a look"). Vẫn giữ, để làm
 tiếp theo quy tắc topic: phía mắt của `{"look_full":ID}` và
-`--full-look-file` (sản phẩm không còn phần nào hỏi, nhưng trình mô phỏng
-`lamp_sim::eyes` và vài công cụ vẫn dùng); `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
+`--full-look-file` (không còn gì hỏi ảnh tĩnh đó: không phần nào của sản phẩm,
+kể cả đèn ảo); `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
 khi người bắt đầu nói, sản phẩm không bật); `LAMP_LOOK_FULL_SIDE` và
 `look = { side = N }` của skill (không còn được làm, nhật ký ghi lại).
 
