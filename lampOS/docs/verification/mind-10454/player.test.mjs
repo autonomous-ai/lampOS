@@ -28,6 +28,7 @@ function rig() {
   const t = tracker(() => time);
   const seq = new Map();
   function send(topic, v, boot = 'a') {
+    if (topic === 'voice/heard' || topic === 'voice/said') time += 0.01;
     const n = (seq.get(topic) ?? 0) + 1;
     seq.set(topic, n);
     t.receive(topic, JSON.stringify({ topic, seq: n, boot }) + ' ' + JSON.stringify(v));
@@ -128,3 +129,60 @@ for (const silent of [true, false])
     assert(1800000000000 + now() >= Number(result.end) * 1000 + 24990);
     if (silent) assert(now() >= 45000 + 15000 + 60000 + 60000 + 22000);
   });
+
+test('lamp-only continuation must finish and must belong to this target', () => {
+  for (const mode of ['complete', 'unfinished', 'stray', 'before', 'outside', 'interleaved']) {
+    const { t, send } = rig();
+    const hear = (request, text) => send('voice/heard', { request, text, finished: true });
+    const say = (request, text, finished = true) => send('voice/said', { request, text, finished });
+    if (mode === 'outside') say(6, 'earlier');
+    t.begin('synthetic');
+    hear(5, 'synthetic');
+    if (mode === 'before') say(6, 'earlier');
+    say(5, 'Start.', mode !== 'interleaved');
+    if (mode === 'stray') hear(6, 'unrelated');
+    if (!['before', 'outside'].includes(mode)) say(6, 'End.', mode !== 'unfinished');
+    if (mode === 'interleaved') say(5, ' More.');
+    const result = t.finish();
+    if (mode === 'complete') {
+      assert.equal(result.reply, 'Start. End.');
+      assert(result.completed);
+    } else if (mode === 'unfinished') {
+      assert.equal(result.reply, null);
+      assert(!result.completed);
+    } else {
+      assert(!result.reply?.includes('End.'));
+      assert(!result.reply?.includes('earlier'));
+    }
+  }
+});
+test('apostrophes stay inside the distinct-word hearing match', () => {
+  const { t, send } = rig();
+  t.begin("don't");
+  send('voice/heard', { request: 1, text: "Don't", finished: true });
+  send('voice/heard', { request: 2, text: 'don t', finished: true });
+  send('voice/said', { request: 1, text: 'ok', finished: true });
+  assert.equal(t.finish().request, 1);
+});
+test('join only unambiguous continuations, with no numeric adjacency requirement', () => {
+  const { t, send } = rig();
+  const say = (request, text, finished = true) => send('voice/said', { request, text, finished });
+  const hear = (request, text) => send('voice/heard', { request, text, finished: true });
+  hear(2, 'previous');
+  t.prime('target');
+  hear(9, 'target');
+  t.begin();
+  say(9, 'First.');
+  say(2, 'exclude');
+  say(14, 'Thi', false);
+  say(14, 'rd.');
+  say(11, 'Second.');
+  hear(17, 'stray');
+  say(18, 'exclude');
+  assert.deepEqual(t.finish(), {
+    request: 9,
+    completed: true,
+    reply: 'First. Second. Third.',
+    follow_on_requests: [11, 14],
+  });
+});

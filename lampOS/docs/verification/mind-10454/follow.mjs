@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const topics = ['voice/state', 'voice/mute', 'room/presence', 'voice/heard', 'voice/said'];
-const words = (s) => new Set(s.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const words = (s) => new Set(s.toLowerCase().match(/[a-z0-9']+/g) ?? []);
 export function tracker(now = () => performance.now()) {
   const boots = new Map(),
     seqs = new Map();
@@ -17,7 +17,14 @@ export function tracker(now = () => performance.now()) {
   let presenceAt = -Infinity,
     stateAt = -Infinity,
     muteAt = -Infinity;
+  const heardIds = new Set(),
+    spokenIds = new Set();
   let target = null;
+  function prime(prompt) {
+    const expected = words(prompt);
+    assert(expected.size);
+    target = { expected, since: Infinity, candidates: [], hearings: [], said: new Map() };
+  }
   function receive(topic, line) {
     const split = line.indexOf(' ');
     assert(split > 0 && topics.includes(topic));
@@ -45,24 +52,27 @@ export function tracker(now = () => performance.now()) {
       assert(typeof v.someone === 'boolean');
       byVoice = v.someone && v.by !== 'face';
       presenceAt = at;
-    } else if (target && at >= target.since && Number.isSafeInteger(v.request)) {
+    } else if (Number.isSafeInteger(v.request)) {
+      const id = v.request;
       assert(typeof v.text === 'string' && typeof v.finished === 'boolean');
-      if (topic === 'voice/heard' && v.finished) {
+      if (topic === 'voice/heard') {
+        heardIds.add(id);
+        if (!target) return;
+        target.hearings.push({ at, id });
+        if (!v.finished) return;
         const seen = words(v.text);
         const ratio = [...target.expected].filter((w) => seen.has(w)).length / target.expected.size;
-        if (
-          ratio >= 0.3 &&
-          (ratio > target.ratio || (ratio === target.ratio && v.request > target.id))
-        ) {
-          target.id = v.request;
-          target.ratio = ratio;
-        }
+        if (ratio >= 0.3) target.candidates.push({ at, id, ratio });
       } else if (topic === 'voice/said') {
-        const s = target.said.get(v.request) ?? { text: '' };
+        const previous = spokenIds.has(id);
+        spokenIds.add(id);
+        if (!target) return;
+        const s = target.said.get(id) ?? { id, first: at, text: '', previous };
         s.text += v.text;
+        s.last = at;
         s.finished = v.finished;
         assert(s.text.length <= 100000 && target.said.size <= 100);
-        target.said.set(v.request, s);
+        target.said.set(id, s);
       }
     }
   }
@@ -76,17 +86,41 @@ export function tracker(now = () => performance.now()) {
     empty: () => byVoice === false,
     resting: (ms) => state === 'resting' && now() - changed >= ms,
     last: () => lastSpoke,
+    prime,
     begin: (prompt) => {
-      const expected = words(prompt);
-      assert(expected.size);
-      target = { expected, since: now() - 100, id: null, ratio: 0, said: new Map() };
+      if (prompt !== undefined) prime(prompt);
+      target.since = now() - 100;
     },
     finish: () => {
-      const request = target.id;
-      const s = target.said.get(request);
-      const reply = s?.finished && s.text.trim() ? s.text.trim() : null;
+      const { since, candidates, hearings, said } = target;
       target = null;
-      return { request, completed: reply !== null, reply };
+      const request =
+        candidates.filter((c) => c.at >= since).sort((a, b) => b.ratio - a.ratio || b.id - a.id)[0]
+          ?.id ?? null;
+      const first = said.get(request);
+      const miss = { request, completed: false, reply: null };
+      if (!first || first.first < since || !first.finished || !first.text.trim()) return miss;
+      // A new hearing breaks attribution. Never append a request with a
+      // hearing anywhere in this session or speech begun in a prior case.
+      const stray = hearings.find((h) => h.at > first.first && h.id !== request)?.at ?? Infinity;
+      const extra = [...said.values()].filter(
+        (s) =>
+          s.id !== request &&
+          !heardIds.has(s.id) &&
+          !s.previous &&
+          s.first > first.last &&
+          s.last < stray,
+      );
+      for (let i = 1; i < extra.length; i++) if (extra[i].first <= extra[i - 1].last) return miss;
+      if (extra.some((s) => !s.finished || !s.text.trim())) return miss;
+      extra.sort((a, b) => a.id - b.id);
+      const reply = [first, ...extra].map((s) => s.text.trim()).join(' ');
+      return {
+        request,
+        completed: true,
+        reply,
+        ...(extra.length ? { follow_on_requests: extra.map((s) => s.id) } : {}),
+      };
     },
   };
 }

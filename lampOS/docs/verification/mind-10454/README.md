@@ -113,3 +113,16 @@ Stop only this run's processes. Remove only the matching marked choice after
 verifying identity and contents. Verify absent default, original voice,
 tasks default, mute, no adapter, taps, players or recorder, and restore the
 updater and timer according to the parent card. Keep raw data private.
+
+### Follow-on answers
+
+Apply the [post-Saturday correction](https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7652400476)
+to both arms. The target window opens 100 ms before the question and closes
+after the final quiet wait. Keep apostrophes inside lowercase word tokens.
+Join lamp pieces for each request in arrival order. Append completed lamp-only
+continuations in ascending request order separated by one space. Keep the
+numeric follow_on_requests in the timing ledger. No hearing anywhere in
+the phase may name a continuation. Exclude speech from before the target,
+speech interleaved with the primary and speech beyond another hearing.
+An unfinished selected reply or continuation yields no judge text. Saturday's
+historical 42/100 used the earlier driver and omitted two follow-on answers.

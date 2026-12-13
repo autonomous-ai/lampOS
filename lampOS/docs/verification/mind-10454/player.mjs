@@ -75,10 +75,11 @@ export function driver(
       waits.context = await reply(context - 500, 60000);
     }
     if (!(await wait(idle, 60000))) return { waits, skip: 'target_busy' };
+    track.prime(c.prompt);
     const sync = await clock();
     safe();
     if (!idle()) return { waits, skip: 'target_busy' };
-    track.begin(c.prompt);
+    track.begin();
     const at = now(),
       start = wall();
     await play(c.target);
@@ -86,7 +87,7 @@ export function driver(
     assert(end > start && Math.abs(end - start - (now() - at)) < 100);
     waits.target = await reply(at - 100, 60000);
     const ended = now();
-    const heard = track.finish();
+
     // Preserve the full native scoring window even for a very short response.
     waits.gap = await wait(
       () => now() - Math.max(ended, track.last()) >= 22000 && wall() - end >= 25001,
@@ -94,7 +95,7 @@ export function driver(
     );
     return {
       waits,
-      heard,
+      heard: track.finish(),
       mac_ms: start,
       ...sync,
       start: ((start + sync.offset_ms) / 1000).toFixed(6),
@@ -150,7 +151,8 @@ export function player(g, dir, reader, env, rec) {
         const { heard = { request: null, completed: false, reply: null }, ...result } =
           await d.run(c);
         const { category } = c;
-        const row = { block, arm, id, category, ...heard };
+        const { follow_on_requests = [], ...answer } = heard;
+        const row = { block, arm, id, category, ...answer };
         const bytes = Buffer.from(JSON.stringify(row) + '\n');
         assert.equal(writeSync(fd, bytes), bytes.length);
         batch.push({
@@ -158,6 +160,7 @@ export function player(g, dir, reader, env, rec) {
           id,
           category,
           target_request: heard.request,
+          follow_on_requests,
           completed: heard.completed,
           ...result,
         });
