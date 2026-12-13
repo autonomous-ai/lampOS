@@ -245,9 +245,22 @@ pub fn said(what: &str, how: &str) -> String {
 /// rewrites lamp-update's own unit, so a switch only in that unit never
 /// reaches a lamp already in a home: every lamp-update switch is read here.
 pub fn update_switch(root: &std::path::Path, switch: &str, env: Option<&std::ffi::OsStr>) -> bool {
+    update_switch_is(root, switch, env, "on")
+}
+
+/// [`update_switch`] for a switch whose one on value is `value`, in the
+/// environment and in the file alike: `tap` for Codex's and Claude Code's
+/// (#9646, #9647, crate::tap_install::TAP). Every other switch is read by
+/// [`update_switch`], so `tap` turns none of them on.
+pub fn update_switch_is(
+    root: &std::path::Path,
+    switch: &str,
+    env: Option<&std::ffi::OsStr>,
+    value: &str,
+) -> bool {
     match env {
-        Some(value) => value == "on",
-        None => crate::models::lamp_file_says_on(root, crate::manifest::UPDATE_ENV, switch),
+        Some(set) => set == value,
+        None => crate::models::lamp_file_says(root, crate::manifest::UPDATE_ENV, switch, value),
     }
 }
 
@@ -283,6 +296,12 @@ pub struct UpdateSwitches {
     /// carried file turns it on for a lamp already in a home, and the round
     /// that does restarts lamp-update so its gateway is kept from then on.
     pub hermes_gateway: bool,
+    /// Codex's and Claude Code's install on the app's tap (#9646, #9647,
+    /// `LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, in the order of
+    /// crate::tap_install::ENGINES), on any lamp, read as `engines` is but
+    /// on `tap` exactly ([`update_switch_is`]): the carried file turns it
+    /// on for a lamp already in a home.
+    pub taps: [bool; 2],
 }
 
 /// lamp-update's switches, each by [`update_switch`], `env` giving
@@ -329,6 +348,14 @@ pub fn update_switches(
         one_path: tasks
             && (one_path_env.is_some() || product)
             && update_switch(root, one_path, one_path_env.as_deref()),
+        taps: crate::tap_install::ENGINES.map(|engine| {
+            update_switch_is(
+                root,
+                engine.switch,
+                env(engine.switch).as_deref(),
+                crate::tap_install::TAP,
+            )
+        }),
     }
 }
 
@@ -664,6 +691,7 @@ mod tests {
                 gateway_by_default: false,
                 cdn_feed: true,
                 hermes_gateway: true,
+                taps: [true; 2],
             }
         );
         assert!(restart_for(started, now));
@@ -703,6 +731,56 @@ mod tests {
         let off = |_: &str| Some("off".into());
         assert_eq!(
             update_switches(root.path(), true, off),
+            UpdateSwitches::default()
+        );
+    }
+
+    /// #9646, #9647 (P2-0 of the Reviewer-lead's read of #9671): a lamp in a
+    /// home whose lamp-update unit has no tap line takes `tap` from the
+    /// carried file, on any lamp; the environment set wins over the file;
+    /// any value but `tap` is off, and `tap` turns no `on` switch on.
+    #[test]
+    fn the_tap_switches_come_from_the_carried_file_on_tap_exactly() {
+        use crate::tap_install::{ENGINES, TAP};
+        let product = include_bytes!("../../../deploy/product/settings/update.env");
+        for engine in ENGINES {
+            assert!(crate::models::file_says(product, engine.switch, TAP));
+        }
+        let root = tempfile::tempdir().unwrap();
+        let unset = |_: &str| None;
+        let started = update_switches(root.path(), true, unset);
+        assert_eq!(started.taps, [false; 2]);
+        let at = root
+            .path()
+            .join(crate::manifest::UPDATE_ENV.trim_start_matches('/'));
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, product).unwrap();
+        // The unit lacks the lines: the carried file turns both on, on any
+        // lamp, and lamp-update starts again to take them.
+        let now = update_switches(root.path(), true, unset);
+        assert_eq!(now.taps, [true; 2]);
+        assert_eq!(update_switches(root.path(), false, unset).taps, [true; 2]);
+        assert!(restart_for(started, now));
+        // The environment set wins: anything but `tap` there holds it off.
+        let codex = ENGINES[0].switch;
+        for value in ["off", "on", "", "TAP"] {
+            let set = |name: &str| (name == codex).then(|| value.into());
+            assert_eq!(
+                update_switches(root.path(), true, set).taps,
+                [false, true],
+                "{value:?}"
+            );
+        }
+        // Any other value in the file is off.
+        std::fs::write(&at, b"LAMP_CODEX_ON_LAMP=on\nLAMP_CLAUDE_ON_LAMP=TAP\n").unwrap();
+        assert_eq!(update_switches(root.path(), true, unset).taps, [false; 2]);
+        // `tap` in the environment with the file saying otherwise: on.
+        let set = |name: &str| (name == codex).then(|| TAP.into());
+        assert_eq!(update_switches(root.path(), true, set).taps, [true, false]);
+        // `tap` turns no `on` switch on.
+        std::fs::write(&at, b"LAMP_APP_ENGINES=tap\nLAMP_UPDATE_CDN_FEED=tap\n").unwrap();
+        assert_eq!(
+            update_switches(root.path(), true, unset),
             UpdateSwitches::default()
         );
     }
