@@ -4392,10 +4392,12 @@ with the known face's id the eyes keep beside the known file
     as before (`asd::decode_for_faces`), said once in the journal (`a frame
     not cut to its faces' rows (why): decoded whole-width`): a frame the
     whole-width decode gives is never lost. The minute line counts the
-    frames decoded by their rows (`N by their faces' rows`, said only when
-    there were some). `lamp-eyes-replay --asd` decodes the same way. Not run
-    on a lamp yet: its lamp check, the base build against this one on
-    lamp-6baf (lamp-eyes' CPU, the minute line's ms a decode and crop,
+    frames cut to their rows (`N by their faces' rows`) and the frames
+    decoded whole-width (`N whole-width`), each said only when there were
+    some; a frame whose region begins in the first interval row is in
+    neither (`asd::ByRows`). `lamp-eyes-replay --asd` decodes the same way.
+    Not run on a lamp yet: its lamp check, the base build against this one
+    on lamp-6baf (lamp-eyes' CPU, the minute line's ms a decode and crop,
     Light-ASD's reads and verdicts), comes before the merge.
     - **On the Mac** (M1 Max, busy; `asd_rows_bench looks`, each way's best
       of five, the ways in turn; 13 Dec, at this code), the look frames at

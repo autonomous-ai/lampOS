@@ -26,7 +26,8 @@ hình và khi camera đóng hoặc không còn quyền nhìn. Khung hình nào k
 dấu sai thứ tự, dữ liệu bị cụt, libjpeg từ chối phần cắt) thì được giải mã
 cả chiều rộng như trước (`asd::decode_for_faces`), ghi một lần vào nhật ký:
 không bao giờ mất một khung hình mà cách cũ giải mã được. Dòng mỗi phút đếm
-số khung hình giải mã theo hàng (`N by their faces' rows`).
+số khung hình đã cắt theo hàng (`N by their faces' rows`) và số khung hình
+giải mã cả chiều rộng (`N whole-width`), mỗi số chỉ ghi khi lớn hơn 0.
 
 Trên máy Mac, với các khung hình 1280 x 960 có mặt ở gần (19.346 khung hình
 của năm phiên ghi), mỗi lần giải mã mất ít thời gian hơn 17% đến 41%, mọi ảnh
