@@ -212,7 +212,7 @@ sha and the installed build; then `bad_moments.compare`. The kit follows lamp-sk
 `DAYTIME_OK`; `DAYTIME_OK=1` (by V2's YES) still allows a day slot.
 Kai is refused for AB (its memory would keep the scenes).
 
-**AB dead-man budget (12 December, Monday core10141 preparation).** After staging has
+**Legacy AB dead-man budget (12 December, Monday core10141 preparation).** After staging has
 completed, normal AB runs sleep 60 seconds between renewals. The renewer reads the
 lamp's current timestamp, checks that its runner still exists, then sends that
 sample back as the heartbeat timestamp. Both SSH operations have a 30-second wall
@@ -256,8 +256,8 @@ The complete wrapper, including hashing/parsing, must itself run under an
 eight-second KILL bound. Its parent paths and files must be owned by the stage
 owner with no untrusted writer. It changes no units/settings and releases no
 lock. Nonzero exit, malformed output, or failed verification reports
-`VOICE-INPUT-INCOMPLETE`. Staging must still wire the baseline observation. New-asset put-back now requires a
-fresh recovery observation before moving the stage aside; this component alone
+`VOICE-INPUT-INCOMPLETE`. Protected staging requires a baseline observation, and
+new-asset put-back requires a fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
 **Timer generation component (put-back integration added 13 December).**
@@ -322,11 +322,11 @@ numeric receipt bounds, malformed output and each path component’s ownership
 and write permissions, operation-specific receipts, creation key/identity
 bounds, preparation/creation timeouts and the creation helper’s own lock.
 They do not execute GNU stat/timeout
-on Linux or the ARM64 artifact. Manager dispatch/staging and the exact
-frozen-kit device drill remain open. Existing run pins
+on Linux or the ARM64 artifact. Actual manager dispatch/staging execution and
+the exact frozen-kit device drill remain unverified. Existing run pins
 continue to select the prior kit.
 
-**Timer dispatch component (not yet invoked by the row).**
+**Timer dispatch component (used by the protected recovery path).**
 `lamp/timer-dispatch.sh WRAPPER WRAPPER_SHA BINARY BINARY_SHA GENERATION KEY`
 checks the frozen wrapper's root-owned path and full hash, validates the
 numeric keys and canonical binary path, then starts one named transient
@@ -362,9 +362,9 @@ real creation wrapper with manager/utility stand-ins and actual file locks:
 success, malformed inputs/paths/pins, a busy creation lock, manager errors,
 missing/wrong receipts and a client timeout after an early receipt. They
 establish host command handling only, not real systemd ownership, Linux
-process-group termination, or runner-death recovery. The existing row and
-watchdog still use their earlier path; staging and full recovery integration
-remain open, and operational runner pins are unchanged.
+process-group termination, or runner-death recovery. Rows without the recovery
+artifact inputs retain the earlier path. The integrated candidate supplies
+staging and saved-state/readiness admission; operational runner pins are unchanged.
 
 **Watchdog timer restoration (13 December).** If the saved stage contains
 `recovery-assets`, put-back validates the frozen timer wrapper and calls
@@ -374,15 +374,15 @@ the generation durably and reconciles retained creation, including refused or
 lost host replies. The numeric completion is retained in `timer-restored.json`;
 nonzero exit or timeout keeps the stage and watchdog obligation. A partial file
 is never accepted after a failed command. A stage without these assets keeps
-the legacy receipt path until the staging caller is integrated.
+the legacy receipt path when no recovery artifact inputs were selected.
 
 Arms and heartbeats refuse a generation marked closed even when a failed
 put-back retains its stage. The watcher keeps running when a stage exists but
 its recovery script is missing; a missing stage with remaining kit drop-ins
 also refuses completion. The enclosing restoration bound still includes this
-40-second step; the final integrated budget and manager quiescence/readiness
-checks remain open. Six synthetic reconciliation controls exercise the generated
-scripts, alongside the legacy dead-man controls. These are host-only tests,
+40-second step. The integrated budget and manager/readiness checks are described
+below. Fourteen synthetic watchdog controls exercise the generated scripts,
+alongside the legacy dead-man controls. These are host-only tests,
 not Linux lifetime or measured recovery evidence.
 
 **Early closure and retained attempts (review follow-up, 13 December).**
@@ -412,9 +412,9 @@ runtime files from symbolic links (hashing the link target). Failed runtime
 inventory does not emit the completion marker. The comparator requires six
 active executable identities, one build, both speaker cards, known mute and a
 bounded valid runtime-file inventory; output is numeric success only. Eight
-saved-state/collector controls and eight watchdog controls use private fixtures.
-The protected baseline/staging caller and current-invocation readiness are still
-separate integration work. None of these controls establishes device recovery.
+saved-state/collector controls use private fixtures alongside the watchdog suite.
+The protected baseline caller and current-invocation admission are described
+below. None of these controls establishes device recovery.
 
 **Recovery input readiness (13 December).** After saved-state equality,
 new-asset put-back verifies the sealed `voice-ready.sh` wrapper, invokes its
@@ -423,10 +423,10 @@ numeric observation and rechecks AB unit identities before moving the stage.
 The collector establishes two progressing input reports tied to the current
 service invocation. Failed/stale input, bad hashes and timeout keep the stage
 and watcher; a retry observes readiness again rather than trusting an old file.
-Ten generated-watchdog controls and eight standalone readiness-wrapper controls
+The generated-watchdog suite and eight standalone readiness-wrapper controls
 cover this path with synthetic executables. This is not native acoustic or
-Linux lifetime evidence. Baseline observation in staging and manager quiescence
-remain prerequisites for the complete executable drill.
+Linux lifetime evidence. Baseline observation and manager quiescence are wired
+into the candidate; their actual Linux behavior remains unverified.
 
 **Recovery artifact staging (13 December).**
 `lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
@@ -533,10 +533,11 @@ and pins when the setting is present. This is configuration provenance, not
 evidence that creation, restoration or voice readiness succeeded. In particular,
 a failed warmup may record the selection without ever creating a timer.
 Nineteen host controls use injected transport and synthetic records; no SSH,
-manager, lamp, playback or ARM64 executable is run. Full staging, watchdog,
-saved-state/readiness integration and Linux lifetime checks remain open.
+manager, lamp, playback or ARM64 executable is run by these controls. The
+integrated candidate is host-tested; Linux lifetime, native audio and measured
+runner-death recovery remain unverified.
 The [runner-death drill card](RUNNER-DEATH-DRILL.md) is a files-only proposal
-for that later integration read, not an executable run approval.
+for exact-head integration review, not an executable run approval.
 
 The updater's exact supported stable `ActiveState` (`active` or `inactive`) is saved;
 transient/failed/unreadable states refuse staging rather than being collapsed to
@@ -592,15 +593,16 @@ after another stage replaces the old one. Each operation key can create only onc
 The dispatcher returns only its persisted owned receipt; it never retries a failed
 or timed-out create. Baseline runs retain their synchronous creation path.
 
-**Remaining blockers to a complete 15-minute guarantee:** a permanently lost Actions
-reply, or failure of the worker after commit but before the owned receipt, still
-leaves pending intent requiring inspection. Supervision covers runner loss while
-the service can finish; it does not reconcile every uncertain backend commit.
-Speaker-Mac recovery and full before/after readiness comparison also remain outside
-the lamp-side put-back. Full kit recovery needs those pieces and an authorized
-end-to-end SIGKILL drill on the exact frozen kit. The 756-second budget remains
-conditional, not a measured guarantee. Linux systemd and target-lamp timing have
-not been exercised by these local tests. Speaker settings are handled separately above.
+**Remaining device validation:** the legacy Actions path can leave pending intent
+requiring inspection after an uncertain backend commit. The integrated direct
+Schedule path instead uses the reviewed guarded reconciliation ledger, complete
+saved-state comparison and fresh input observation; it also requires the local
+speaker owner. These remain host-tested candidate paths. Actual Linux systemd
+and whole-process-tree behavior, native speaker-state recovery and an authorized
+end-to-end SIGKILL drill on the exact sealed kit are still required. The integrated
+836-second estimate and legacy 756-second estimate are conditional, not measured
+recovery results. The drill remains a proposal and operational runner pins are
+unchanged.
 
 Local verification: `bash test_renewer_follows.sh`, `python3 test_deadman_bound.py`
 `python3 test_reminder_receipts.py`, `python3.12 -B -m unittest -v test_timer_owner`,
