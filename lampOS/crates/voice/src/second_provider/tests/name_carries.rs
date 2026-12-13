@@ -2501,3 +2501,57 @@ fn a_short_line_that_is_the_name_misheard_is_the_name_alone() {
         assert!(!name_heard_as(not), "{not:?}");
     }
 }
+
+/// `name_heard_as` through `spoken()` (RL's P3-1 on #10496): "Hello, ma'am."
+/// with no `Called` is held, not asked, through the name's carry; the
+/// question 3.5 s after it is said by it and asked once.
+#[tokio::test(start_paused = true)]
+async fn a_misheard_name_waits_for_the_question_and_the_question_is_said_by_it() {
+    let words = |ask: &[Message]| {
+        last_words(ask)
+            .and_then(Message::words)
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    for name in ["Hello, ma'am.", "Alam."] {
+        let alone = script(&[name]);
+        let judged = Judged::default();
+        let (engine, _) = lamp(&alone, true, &judged);
+        let mut engine = engine.looking_at_its_name(true);
+        say_the_name(&mut engine, false, false);
+        tokio::time::sleep(Duration::from_millis(4_900)).await;
+        assert_eq!(
+            turn(&mut engine).await.last().unwrap(),
+            "complete",
+            "{name:?}"
+        );
+        assert!(asked(&alone).is_empty(), "{name:?}: answered");
+        let played = script(&[name, "What time is it?"]);
+        let judged = Judged::default();
+        let (engine, now) = lamp(&played, true, &judged);
+        let mut engine = engine.looking_at_its_name(true);
+        say_the_name(&mut engine, false, false);
+        say_after(&mut engine, &now, Duration::from_millis(3_500)).await;
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        let asked = asked(&played);
+        assert_eq!(asked.len(), 1, "{name:?}: {asked:?}");
+        assert!(
+            words(&asked[0]).ends_with("What time is it?"),
+            "{name:?}: {asked:?}"
+        );
+    }
+    // "Okay, ma'am." is no call: in the window as the rule lets it out, it
+    // is asked as it is, at once.
+    let played = script(&["Okay, ma'am."]);
+    let judged = Judged::default();
+    let (engine, _) = lamp(&played, true, &judged);
+    let mut engine = engine
+        .taking_simple_calls()
+        .heeding(Arc::new(|_, _, _, _, _| None))
+        .looking_at_its_name(true);
+    say_the_name(&mut engine, false, false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let asked = asked(&played);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(words(&asked[0]), "Okay, ma'am.");
+}
