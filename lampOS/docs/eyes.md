@@ -1284,13 +1284,12 @@ this room" until someone asks to be recognised.
   (`who::recognise_due_near`). It needs a passing id, so `LAMP_EYES_SPEAKING`;
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
-  hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
+  hold to it ([below](#held-through-a-miss), #4885). A face from a photo is not: it is
   named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
   65 of its pixels tall. With the hold on, the face is cut from the camera's
   frame at its own size instead (`who::align_full`,
-  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
-  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
-  (`who::hold_on`), and the product's unit sets the second, so on a product
+  [below](#held-through-a-miss)). The product enables the hold with
+  `LAMP_FACE_KNOWN_HOLD=on` (`who::known_hold_on`), so on a product
   lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
   frame, a seated face about 140 to 260 of its pixels tall (found reading
   the code for the replay, scholes, 2 December 2026).
@@ -1468,8 +1467,7 @@ this room" until someone asks to be recognised.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
-  removed when nobody is near (with `LAMP_FACE_FULL_CROP=on` or
-  `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss-lamp_face_full_cropon-3126)). With `LAMP_MEMORY_STABLE_ID=on` the
+  removed when nobody is near (with `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `LAMP_MEMORY_STABLE_ID=on` the
   person's memory id is on the line after the name (`NAME\nID\n`,
   `lamp_msgs::known`); off, the name alone, as before. Every reader (the
   voice's `known_faces`, the skills' `known::name_in`) reads the first
@@ -1589,9 +1587,10 @@ can you remember my face? I'm Sam." (played, nobody in view) was answered
 again?", the eyes having looked for 4.2 s. Since 08:39 the eyes say no face
 after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
-### Held through a miss (`LAMP_FACE_FULL_CROP=on`, #3126)
+### Held through a miss
 
-Off unless set. On lamp-4ace on 23 Oct a face just remembered was not kept
+`LAMP_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.
+The product sets it (#5522). On lamp-4ace on 23 Oct a face just remembered was not kept
 known: with `--full-look 1280x960` the picture is the frame shrunk four
 times by taking every fourth pixel, so a face at the desk is 29 to 65
 pixels stretched to 112, the same person scored either side of 0.363 look
@@ -1669,10 +1668,8 @@ analysis on #3126). With the switch on:
 - **The camera closed lets them go at once**: the name and the known file
   go as it closes, held or not.
 
-`LAMP_FACE_KNOWN_HOLD=on` (off unless set, #4493; on in the product unit
-since #5522) gives the same hold
-without the full-frame crop, for a lamp that keeps the shrunk picture's
-prints: on lamp-52e6 on 27 Oct each missed check removed the known file
+The hold also reduces churn in the voice cache (#4493).
+On lamp-52e6 on 27 Oct each missed check removed the known file
 and the next match wrote it back, and the voice journaled its face cache
 cold each time (8 to 23 times a run). On lamp-29e7 (#5522) it was 122
 times in a day and a half, and a line said while the file named nobody,
@@ -3017,7 +3014,7 @@ process, shows there before any trial waits for it. For each face:
   for as long as its box overlaps where it was within the last 1.5 s,
   a new one after that, never given twice, and never a person's name;
   with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, a new one may
-  say which lost id it follows (`follows`, [above](#held-through-a-miss-lamp_face_full_cropon-3126), #4885);
+  say which lost id it follows (`follows`, [above](#held-through-a-miss), #4885);
 - **its box**, each edge as a fraction of the picture;
 - **how sure the detector was**;
 - **how far it is turned**, in radians, and **whether that counts as
@@ -4895,7 +4892,7 @@ either: a look with a moving mouth to mesh takes about 0.4 to 0.5 s there,
 so the eyes reach about 2 looks a second with a talking face (asked for 10,
 with the full frame or the 320 crop alike), too few for the lips' rhythm.
 Who a line belongs to rests on the voice's own evidence instead. The detector's box and marks are
-scaled back to the frame's pixels, as `LAMP_FACE_FULL_CROP=on` does for a
+scaled back to the frame's pixels, as the known hold does for a
 print (`who::align_full`), and the frame is the one the look's picture was
 shrunk from, kept for the look, never a second decode. On lamp-52e6 a face
 seated at the desk, about 1 m away, has a box 0.20 to 0.25 of the height,

@@ -1022,8 +1022,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// When the faces from photos were last looked at for expiry and
         /// meetings with no answer.
         photos_looked: Option<Instant>,
-        /// `LAMP_FACE_FULL_CROP=on`: faces cut from the frame at its own
-        /// size, and the known person held through a short miss.
+        /// `LAMP_FACE_KNOWN_HOLD=on`: hold the known person through a short miss.
         held: lamp_eyes::who::Held,
         /// `LAMP_FACE_STICKY=on`: another enrolled person's first look,
         /// waiting for a second before it takes the name (T4).
@@ -1701,13 +1700,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 "lamp-eyes: remembers a face when asked; {} people known",
                 people.names().len()
             );
-            if lamp_eyes::who::full_crop_on() {
-                eprintln!(
-                    "lamp-eyes: {}=on: faces cut from the frame at its own size, the one known held {} s through a miss",
-                    lamp_eyes::who::FULL_CROP_ENVIRONMENT,
-                    lamp_eyes::who::KNOWN_HOLD.as_secs()
-                );
-            }
             Some(Who {
                 recogniser,
                 people,
@@ -1749,10 +1741,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 photo_yes: None,
                 photo_seen: Vec::new(),
                 photos_looked: None,
-                held: lamp_eyes::who::Held::new(lamp_eyes::who::hold_on(
-                    lamp_eyes::who::full_crop_on(),
-                    lamp_eyes::who::known_hold_on(),
-                ))
+                held: lamp_eyes::who::Held::new(lamp_eyes::who::known_hold_on())
                 .following(lamp_eyes::bus_out::follows_from_environment())
                 .unsure_holds(lamp_eyes::who::known_unsure_on())
                 .holds_on_id(lamp_eyes::who::known_on_id_on())
@@ -2959,7 +2948,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: camera closed: not permitted");
                 tell(Seen { face: None });
             }
-            // With the hold on (`LAMP_FACE_FULL_CROP` or `LAMP_FACE_KNOWN_HOLD`),
+            // With the hold on (`LAMP_FACE_KNOWN_HOLD`),
             // the camera closed lets the one known go at once: nothing is
             // held while it cannot see.
             if let Some(who) = who.as_mut().filter(|who| who.held.on())
@@ -3628,8 +3617,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let light = fresh("light/state").and_then(|message| message.parse().ok());
                 change.set_lit(own_light.lit(light));
             }
-            // With `LAMP_FACE_FULL_CROP=on`, the decoded frame is kept for
-            // this look, for the near face's print (`who::align_full`), and
+            // Keep the full frame for the known hold and the required-face trial,
             // with `LAMP_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and
             // `--mouth-model`, for the mouths' mesh
             // (`mesh::crop_full`): a seated face's eyes are about 20 of the
@@ -3786,6 +3774,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let mesh_scale = mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale);
                         if let Some(mesh) = mesh.as_mut()
                             && mouth_wanted
+                            && let Some(index) = lamp_eyes::mesh::largest_face(&heights)
                         {
                             let face = &faces[index];
                             // A face under MESH_LEAST_EYES_PX can be skipped rather than meshed on the CPU.
@@ -3810,7 +3799,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                             open
                                         })
                                     });
-                                last = one.elapsed();
+                                let last = one.elapsed();
                                 let eyes = lamp_eyes::speaking::shape(&face.marks)
                                     .map_or(0.0, |shape| shape.1);
                                 match open {
