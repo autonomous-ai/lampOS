@@ -129,7 +129,6 @@ connected apps.
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (with `LAMP_CLOUD=on`), `lamp-voice` and `lamp-services` | `lamp-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `lamp-services` opens no socket and exits |
-| `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, off in the product until its rows) | `lamp-services` | `tools.json` names every service the lamp can link, linked or not, with every read's and write's fields (about 7.8 KB of the voice's request). On, it names only the linked ones: their codes in the `service` enums, their lines in what each reads and writes, and only the fields those lines name (`service`, `what`, `action`, `send_id`, `said` always). A read or a write no linked service has is left out, so with nothing linked the voice is offered `services_connected` alone, which still says what the lamp can link. It is written at start and again after each link, unlink and wipe on the admin socket, one write at a time under a lock (the newest list always wins, and the file is never torn), and the voice reads it for each request, so a link counts from the next turn. Measured offline on the product's spoken turn: 49,064 B with every service, 46,522 B with Gmail and Calendar, 45,539 B with Gmail alone, 43,249 B with nothing linked. **Off in every product unit until a privacy condition is met (#6476 read):** the file is declared on every request, whoever speaks, so with the switch on a guest's line, the room's, a held one, an app text and a scheduled turn would see the linked codes, where "The voice is told what is linked" keeps them to the owner's line. It is turned on only after non-owner lines are given the whole catalog (or `services_connected` alone), or after the memory and privacy owner accepts in writing that linked names reach every line, with this row saying so |
 | `LAMP_SERVICES_TOLD=on` (#5523) | `lamp-voice`'s two routes, with `LAMP_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
 | `LAMP_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `lamp-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
 | `LAMP_SKILL_READS=on` (on in the product's four units) | `lamp-services`, `lamp-skills` (and its `lamp-skills-manage@` helper) and `lamp-voice` | A made skill reaches no service: `lamp-services` refuses `lamp-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: LAMP_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
@@ -1276,7 +1275,7 @@ Calendar's own `q` (`reads::plan`):
 - **What the model is told.** `tools.json`'s `query` field says it, for
   `google_calendar` events, is the person's words for the one event to move
   or cancel (`reads::CALENDAR_SEARCH_QUERY`); the read's own description,
-  at its 1,024 bytes, is unchanged. With `LAMP_SERVICES_LINKED_TOOLS` on and only the calendar linked, the read keeps its `query` field.
+  at its 1,024 bytes, is unchanged.
 - **Everything else stays.** The read is a read: owner-only as every
   service read, quoted as data, and the after-read rule ("After a read",
   below) still refuses a write in its own request. With
@@ -3029,9 +3028,7 @@ and never taken from the executive's or a skill's folder.
   own, never other words: gmail: recent, search, drafts, message,
   attachment; google_calendar: events, get; …" (#7498: on lamp-a63e on 17
   Nov Gmail reads with a `what` none of Gmail's kinds were refused four
-  times, and only each retry with `search` answered). With no kind offered
-  (only a send-only `gmail-app` linked, under `LAMP_SERVICES_LINKED_TOOLS=on`), `what` names no empty `enum`, and its
-  read hears how to link Gmail for reading. A `what` none of the
+  times, and only each retry with `search` answered). A `what` none of the
   service's kinds is refused before anything is asked of it, with the same
   kinds, so the next call is right: "what is one of gmail's kinds of read,
   the word alone: recent, search, drafts, message, attachment. gmail reads:

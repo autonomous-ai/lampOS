@@ -151,7 +151,6 @@ dịch vụ.
 | Công tắc | Được đọc bởi | Tắt (mặc định) |
 |---|---|---|
 | `LAMP_SERVICES=on` | `lamp-cloud` (với `LAMP_CLOUD=on`), `lamp-voice` và `lamp-services` | `lamp-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `lamp-services` không mở socket nào và thoát |
-| `LAMP_SERVICES_LINKED_TOOLS=on` (#6218, tắt trong sản phẩm cho đến khi chạy các hàng kiểm tra) | `lamp-services` | `tools.json` nêu mọi dịch vụ đèn có thể liên kết, dù đã liên kết hay chưa, cùng mọi trường của mọi lệnh đọc và ghi (khoảng 7,8 KB của yêu cầu gửi mô hình). Bật thì chỉ nêu các dịch vụ đã liên kết: mã của chúng trong enum `service`, dòng của chúng trong danh sách đọc và ghi, và chỉ các trường những dòng đó nêu (luôn có `service`, `what`, `action`, `send_id`, `said`). Hàm đọc hay ghi mà không dịch vụ đã liên kết nào có thì bị bỏ, nên khi chưa liên kết gì giọng nói chỉ được đưa `services_connected`, hàm này vẫn nói đèn có thể liên kết những gì. File được ghi lúc khởi động và ghi lại sau mỗi lần liên kết, huỷ liên kết và xoá hết trên socket quản trị, mỗi lần một lượt ghi dưới một khoá (danh sách mới nhất luôn thắng, file không bao giờ bị ghi dở); giọng nói đọc nó cho mỗi yêu cầu, nên liên kết có hiệu lực từ lượt sau. Đo offline trên lượt nói của sản phẩm: 49.064 B với mọi dịch vụ, 46.522 B với Gmail và Lịch, 45.539 B chỉ với Gmail, 43.249 B khi chưa liên kết gì. **Tắt trong mọi máy sản phẩm cho đến khi đạt một điều kiện riêng tư (bài đọc #6476):** file được khai báo cho mọi yêu cầu, dù ai nói, nên khi bật, dòng của khách, của phòng, dòng bị giữ, tin nhắn từ ứng dụng và lượt theo lịch đều thấy mã các dịch vụ đã liên kết, trong khi "Giọng nói được cho biết những gì đã liên kết" chỉ cho dòng của chủ biết. Chỉ bật sau khi các dòng không phải của chủ được đưa toàn bộ danh mục (hoặc chỉ `services_connected`), hoặc sau khi người phụ trách bộ nhớ và riêng tư chấp nhận bằng văn bản rằng tên dịch vụ đã liên kết đến mọi dòng, và dòng này nói rõ điều đó |
 | `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
 | `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
 | `LAMP_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `lamp-services` từ chối `lamp-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: LAMP_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
@@ -1349,8 +1348,7 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan`):
 - **Điều mô hình được cho biết.** Trường `query` của `tools.json` nói rằng,
   với `events` của `google_calendar`, đó là lời của người đó cho đúng một
   sự kiện cần dời hay huỷ (`reads::CALENDAR_SEARCH_QUERY`); mô tả của chính
-  lần đọc, ở mức 1.024 byte, không đổi. Khi bật `LAMP_SERVICES_LINKED_TOOLS`
-  và chỉ liên kết lịch, lần đọc vẫn giữ trường `query`.
+  lần đọc, ở mức 1.024 byte, không đổi.
 - **Mọi thứ khác giữ nguyên.** Lần đọc là một lần đọc: chỉ của chủ đèn như
   mọi lần đọc dịch vụ, được trích như dữ liệu, và quy tắc sau khi đọc ("Sau
   một lần đọc", bên dưới) vẫn từ chối một lần ghi trong chính yêu cầu đó.
@@ -3096,10 +3094,7 @@ không bao giờ lấy từ thư mục của executive hay của một kỹ năn
   words: gmail: recent, search, drafts, message, attachment;
   google_calendar: events, get; …" (#7498: trên lamp-a63e ngày 17 Nov các
   lần đọc Gmail với một `what` không thuộc loại nào của Gmail bị từ chối bốn
-  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Khi không có
-  loại nào được đưa ra (chỉ `gmail-app` chỉ-gửi được liên kết, với
-  `LAMP_SERVICES_LINKED_TOOLS=on`), `what` không có `enum` rỗng, và lần đọc
-  của nó nghe cách liên kết Gmail để đọc. Một `what` không thuộc loại nào
+  lần, và chỉ mỗi lần thử lại với `search` mới có trả lời). Một `what` không thuộc loại nào
   của dịch vụ bị từ chối trước khi hỏi dịch vụ, với cùng các loại đó, để
   lần gọi sau đúng: "what is one of gmail's kinds of read, the word alone:
   recent, search, drafts, message, attachment. gmail reads: recent {count},
