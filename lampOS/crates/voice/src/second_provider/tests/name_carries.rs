@@ -2409,3 +2409,30 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
         Some("Hey Lamp. What time is it?")
     );
 }
+
+/// `LAMP_SHORT_LINE_TEXT` (#9784) journals only a line of 1 to 3 words, cut
+/// to 80 characters: a call misheard ("Hey, Lamb.", "A lamp.") is kept, and
+/// a question or anything longer never is.
+#[test]
+fn a_short_lines_text_is_kept_and_a_longer_lines_never_is() {
+    for short in ["Lamp.", "Hey, Lamb.", "A lamp.", "Hello Lamp, Lamp."] {
+        assert_eq!(short_line_text(short).as_deref(), Some(short), "{short:?}");
+    }
+    assert_eq!(
+        short_line_text("  Hey Lamp.  ").as_deref(),
+        Some("Hey Lamp.")
+    );
+    for long in [
+        "",
+        " . ",
+        "Hey Lamp, what time is it?",
+        "What is one plus one?",
+    ] {
+        assert_eq!(short_line_text(long), None, "{long:?}");
+    }
+    let long_word = "a".repeat(200);
+    assert_eq!(
+        short_line_text(&long_word).map(|text| text.chars().count()),
+        Some(SHORT_LINE_MOST_CHARS)
+    );
+}
