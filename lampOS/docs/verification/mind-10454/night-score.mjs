@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { normalize } from './adapter.mjs';
+import { nightAdapter } from './night-adapter.mjs';
 import { prepare, score, stagesOf } from './scorer.mjs';
 import { endpointStages, useEndpointJoin } from './endpoint.mjs';
 import { report } from './report.mjs';
@@ -76,12 +76,10 @@ try {
       .join('\n'),
   );
   const voice = read('voice');
-  const posts =
+  const { posts, sessionLost } =
     control || timing
-      ? []
-      : normalize(raw('adapter.jsonl'), arm).filter((x) =>
-          blocks.some((b) => x.at >= b.start_ms && x.at < b.end_ms),
-        );
+      ? { posts: [], sessionLost: null }
+      : nightAdapter(raw('adapter.jsonl'), arm, blocks);
   const targets = plays.filter((p) => !p.skip);
   const selected = endpointStages(
     raw('bus/voice_turn.jsonl'),
@@ -124,6 +122,7 @@ try {
     list,
     segment,
     timing_only: timing,
+    snapshot_session_lost_ms: sessionLost,
     collection_sha256: sha(raw('collection.json')),
     stage_rows: stages.length,
     matched_stages: selected.length,

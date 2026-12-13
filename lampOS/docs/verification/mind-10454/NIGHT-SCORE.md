@@ -23,3 +23,13 @@ wake_to_speaking_ms measures a state transition observed on the Mac. Use
 answer_ms for the first audible answer relative to the last voiced sample.
 cut_attempt records the injection attempt. It does not establish that the
 agent stopped, resumed or remembered. Those require separate evidence.
+
+For v7.2 (#10454 c7675955341), the synthetic success and warming refusal
+match the existing receipt contract. Entry time is Unix seconds. The first
+piece delay includes call-only output and cannot establish audible speech.
+The reviewed offline reader may omit `--timing-only` for this contract.
+Inspect `snapshot_session_lost_ms` before attributing memory across restarts.
+It contains startup losses in the entire snapshot, including before block
+one. Deduplicate overlapping snapshots by timestamp. A loss breaks session
+continuity. An empty array alone does not prove recall. Null means the
+adapter log was not read. A startup loss never counts as a chat request.
