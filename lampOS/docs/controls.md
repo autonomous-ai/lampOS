@@ -37,17 +37,14 @@ The base's touch strip (the MPR121) isn't used in V2: it's not used, at the
 project lead's decision (19 Oct), and V1 had it off too. The head's two pads,
 the button and the reset are unchanged.
 
-- **Off unless `LAMP_CONTROLS_STRIP=on`.** Without the switch, `serve`
-  sets the strip aside (`touch_pins::serving`): a pins file's `base` section
-  and the config's `base_selected_mask` are kept as written and not read, no
-  strip worker starts, and `controls/touch_state` has no strip source. The
-  journal says so once at the start when a pins file had a strip. Any other
-  value is off. `replay` reads what a recording was made with.
+- `serve` sets the strip aside (`touch_pins::serving`). It ignores the
+  pins file's `base` section and the config's `base_selected_mask` without
+  changing either file. No strip worker starts and `controls/touch_state`
+  has no strip source. The journal reports a configured strip once at
+  startup. `replay` reads what a recording was made with.
 - **What still reads the strip's absence:** the self-test's touch by hand
   judges the sources `controls/touch_state` lists, so with the strip off it
   judges the head and the button ([selftest.md](selftest.md)).
-- **Kept:** the strip's code, its tests, `calibrate-touch` and every tuning
-  value below, so it can come back.
 - **Its levels are the board's (#2858).** The electrical levels (touch and
   release thresholds, chip debounce) are the pins file's `base` profile,
   written per lamp by `calibrate-touch`. The strip's timing is four optional
@@ -61,27 +58,9 @@ the button and the reset are unchanged.
   | `strip_stroke_ms` | 300 | 100..2000 | Slow movement this long is a Stroke |
   | `strip_sleep_ms` | 2000 | 2000..5000 | A still contact held this long is Sleep; not below the 2 s a strip Hold must be old enough for |
 
-  Values for lamp-52e6 follow from tuning with a hand (#2858). With the
-  switch off they are read and checked, and nothing uses them.
-- **Who reads the strip:** only Controls, which alone publishes its events
-  on `controls/touch` and its source on `controls/touch_state`. Their
-  readers (Voice's hand controls, onboarding and bus out, Expression,
-  `lamp-setup`, the self-test's touch by hand, cloud skills' `touch`
-  trigger, `lamp-skills`, whose runs a touch stops, and `lamp-control`,
-  which passes it on) see no strip event while the switch is off. Tests:
-  `tests/it/touch_runtime.rs`
-  (`the_strip_switch_off_means_no_strip_event_with_a_hand_on_it`,
-  `the_strip_timing_is_the_boards_and_defaults_without_it`).
-- **To turn it back on** for one lamp: a drop-in,
-  `/etc/systemd/system/lamp-controls.service.d/strip.conf`, with
-  `[Service]` and `Environment=LAMP_CONTROLS_STRIP=on`; a pins file with
-  its `base` section (from `calibrate-touch`, below); and the config's
-  `base_selected_mask` matching its working pads.
-- **The units:** the product's (`deploy/product/lamp-controls.service`) and
-  lamp-4ace's run `serve --touch` with pins files that have no `base`
-  section, so neither started the strip before this either. Only a pins file
-  written by `calibrate-touch` would have, and the switch now keeps it off.
-  lamp-52e6's runs without `--touch`. No unit changed.
+  These settings remain available for calibration and replay.
+  The product and lamp-4ace units run `serve --touch` with pins files
+  that have no `base` section. lamp-52e6 runs without `--touch`.
 
 ### What a hand requests
 

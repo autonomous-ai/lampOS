@@ -33,7 +33,7 @@ sets touch at 40% and release at 20% of the way from each pad's noise to its own
 --pins with those thresholds, only if every working pad gave a clear swipe. It serves nothing. --record keeps the\n\
 readings; --replay works from kept readings instead of the chip.\n\
 --touch selects the new independent head/strip path and its pins schema. It configures the selected I2C chip even in shadow.\n\
-The base strip (MPR121) is off unless LAMP_CONTROLS_STRIP=on: serve keeps a pins file's base section unread and starts no strip worker; the head pads, button and reset are served as before.\n\
+The base strip (MPR121) is off: serve keeps a pins file's base section unread and starts no strip worker; the head pads, button and reset are served as before.\n\
 Without --touch, no new reader, touch topic or gesture interpretation is selected.\n\
 Only LAMP_PRIVACY_CONTROLS=on selects an explicit privacy section in --pins; absent/off never opens chip 1.\n\
 --privacy-from FILE is for tests on a lamp only: the privacy section's slide is read from FILE instead (open, closed,\n\
@@ -796,21 +796,17 @@ fn open_lines(
 }
 
 fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std::error::Error>> {
-    use lamp_controls::{
-        strip_worker::Worker, touch_pins, touch_pins::TouchPinsConfig, touch_runtime,
-    };
+    use lamp_controls::{touch_pins, touch_pins::TouchPinsConfig, touch_runtime};
     let wiring = TouchPinsConfig::load(args.pins.as_ref().expect("validated pins argument"))?;
-    // The base strip is off unless switched on; a replay reads what it was
+    // The base strip is off when serving; a replay reads what it was
     // recorded with.
     let (wiring, config) = if args.command == "replay" {
         (wiring, config)
     } else {
-        let switch = std::env::var(touch_pins::STRIP_ENV).ok();
-        let (wiring, config, set_aside) = touch_pins::serving(wiring, config, switch.as_deref());
+        let (wiring, config, set_aside) = touch_pins::serving(wiring, config);
         if set_aside {
             eprintln!(
-                "lamp-controls: the base strip is off: V2 doesn't use it; its pins section is kept, unread; {}=on turns it back on",
-                touch_pins::STRIP_ENV
+                "lamp-controls: the base strip is off: V2 doesn't use it; its pins section is kept, unread",
             );
         }
         (wiring, config)
@@ -899,8 +895,14 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     } else {
         bus
     };
-    let mut service =
-        touch_runtime::Service::new(&bus, config, wiring.clone(), gpio, None::<Worker>, clock)?;
+    let mut service = touch_runtime::Service::new(
+        &bus,
+        config,
+        wiring.clone(),
+        gpio,
+        None::<lamp_controls::strip_worker::Worker>,
+        clock,
+    )?;
     // A pet on the head (#3997): off unless LAMP_HEAD_PET=on, and then only
     // with head pads to read.
     let pet = std::env::var(lamp_controls::touch::HEAD_PET_ENV).ok();
@@ -932,22 +934,6 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         .map(|signal| signal_hook::flag::register(signal, stop.clone()))
         .into_iter()
         .collect::<io::Result<Vec<_>>>()?;
-    // The owner lock is held before a child can configure the I2C device.
-    if let Some(base) = &wiring.base {
-        match Worker::start(
-            base,
-            bus.root(),
-            clock,
-            &format!(
-                "touch-strip-{}-{}",
-                std::process::id(),
-                lamp_ipc::monotonic_us()
-            ),
-        ) {
-            Ok(worker) => service.strip = Some(worker),
-            Err(error) => service.strip_unavailable(lamp_ipc::monotonic_us(), &error.to_string()),
-        }
-    }
     let started = lamp_ipc::monotonic_us();
     let mut hands = HandLog::default();
     while !stop.load(Ordering::Relaxed)
@@ -960,7 +946,6 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
             hands.note_reset(began, &output, service.reset_refused());
         });
     }
-    let worker = service.strip.as_mut().map(Worker::shutdown);
     let recording = service.finish_recording();
     for id in signal_ids {
         signal_hook::low_level::unregister(id);
@@ -968,7 +953,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     println!(
         "{}",
         serde_json::json!({"counts":service.counts,"gpio_accepted":service.gpio_accepted,
-        "strip_accepted":service.strip_accepted,"recording":recording,"worker_cleanup":worker,
+        "strip_accepted":service.strip_accepted,"recording":recording,"worker_cleanup":null,
         "physical_stop_verified":false,"capture_permission":"not_owned"})
     );
     Ok(())

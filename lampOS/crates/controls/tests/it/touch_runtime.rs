@@ -1354,76 +1354,52 @@ fn a_button_held_is_said_at_each_reading_and_its_release_at_once() {
     still(heard.take());
 }
 
-/// The project lead, 19 Oct: the base strip isn't used. Without its switch,
-/// a pins file's strip and the config's selected mask are set aside: the
-/// program starts no strip worker (it starts one only for a `base`), the
-/// touch state has no strip source, and the head pads and the button work
-/// as before. Only `on` keeps the strip.
 #[test]
-fn without_its_switch_the_strip_is_off_and_the_head_pads_still_work() {
-    use lamp_controls::touch_pins::{STRIP_ENV, serving};
-    assert_eq!(STRIP_ENV, "LAMP_CONTROLS_STRIP");
-    for switch in [None, Some("off"), Some("yes"), Some("ON")] {
-        let (served, config, set_aside) = serving(wiring(), config(true), switch);
-        assert!(set_aside, "{switch:?}");
-        assert!(served.base.is_none(), "{switch:?}");
-        assert_eq!(config.base_selected_mask, None);
-        // Everything else as written: the head pads, the button, the reset.
-        assert_eq!(
-            served,
-            TouchPinsConfig {
-                base: None,
-                ..wiring()
-            }
-        );
-        let mut rig = Rig::with_config(config, served);
-        for at in (0..=1_000_000).step_by(50_000) {
-            rig.gpio(at, false, false, false);
-            let output = rig.step(at);
-            assert!(
-                output
-                    .state
-                    .sources
-                    .iter()
-                    .all(|state| state.source != TouchSource::Strip),
-                "{:?}",
-                output.state.sources
-            );
+fn the_strip_is_off_and_the_head_pads_still_work() {
+    let (served, served_config, set_aside) =
+        lamp_controls::touch_pins::serving(wiring(), config(true));
+    assert!(set_aside);
+    assert!(served.base.is_none());
+    assert_eq!(served_config.base_selected_mask, None);
+    // Everything else as written: the head pads, the button, the reset.
+    assert_eq!(
+        served,
+        TouchPinsConfig {
+            base: None,
+            ..wiring()
         }
-        let mut events = Vec::new();
-        for at in [1_020_000, 1_040_000] {
-            rig.gpio(at, false, false, true);
-            events.extend(rig.step(at).events);
-        }
-        assert!(
-            events
-                .iter()
-                .any(|event| event.source == TouchSource::Head
-                    && event.gesture == TouchGesture::Touch),
-            "{events:?}"
-        );
-        let output = rig.step(1_060_000);
-        let head = source(&output, TouchSource::Head);
-        assert!(head.ready && head.fault.is_none(), "{head:?}");
-        assert!(source(&output, TouchSource::Primary).fault.is_none());
-    }
-    // On, the strip is as configured, and the touch state has it.
-    let (served, kept, set_aside) = serving(wiring(), config(true), Some("on"));
-    assert!(!set_aside);
-    assert_eq!(served, wiring());
-    assert_eq!(kept.base_selected_mask, Some(4095));
-    let mut rig = Rig::with_config(kept, served);
-    rig.gpio(0, false, false, false);
-    let output = rig.step(0);
-    assert!(
-        output
-            .state
-            .sources
-            .iter()
-            .any(|state| state.source == TouchSource::Strip)
     );
+    let mut rig = Rig::with_config(served_config, served);
+    for at in (0..=1_000_000).step_by(50_000) {
+        rig.gpio(at, false, false, false);
+        let output = rig.step(at);
+        assert!(
+            output
+                .state
+                .sources
+                .iter()
+                .all(|state| state.source != TouchSource::Strip),
+            "{:?}",
+            output.state.sources
+        );
+    }
+    let mut events = Vec::new();
+    for at in [1_020_000, 1_040_000] {
+        rig.gpio(at, false, false, true);
+        events.extend(rig.step(at).events);
+    }
+    assert!(
+        events
+            .iter()
+            .any(|event| event.source == TouchSource::Head && event.gesture == TouchGesture::Touch),
+        "{events:?}"
+    );
+    let output = rig.step(1_060_000);
+    let head = source(&output, TouchSource::Head);
+    assert!(head.ready && head.fault.is_none(), "{head:?}");
+    assert!(source(&output, TouchSource::Primary).fault.is_none());
     // A pins file with no strip, as the product's: nothing set aside.
-    let (served, _, set_aside) = serving(
+    let (served, _, set_aside) = lamp_controls::touch_pins::serving(
         TouchPinsConfig {
             base: None,
             ..wiring()
@@ -1432,7 +1408,6 @@ fn without_its_switch_the_strip_is_off_and_the_head_pads_still_work() {
             base_selected_mask: None,
             ..config(true)
         },
-        None,
     );
     assert!(!set_aside);
     assert!(served.base.is_none());
@@ -1639,19 +1614,11 @@ fn strip_touch(rig: &mut Rig, until: u64) -> (Option<u64>, usize) {
     (first, events)
 }
 
-/// #2858: with its switch off, a hand on the strip is no event at all, even
-/// with its reader giving touched readings; on, the same hand is a Touch.
 #[test]
-fn the_strip_switch_off_means_no_strip_event_with_a_hand_on_it() {
-    use lamp_controls::touch_pins::serving;
-    for switch in [None, Some("off")] {
-        let (served, config, _) = serving(wiring(), config(true), switch);
-        let mut rig = Rig::with_config(config, served);
-        assert_eq!(strip_touch(&mut rig, 300_000), (None, 0), "{switch:?}");
-    }
-    let (served, config, _) = serving(wiring(), config(true), Some("on"));
+fn serving_ignores_a_hand_on_the_strip() {
+    let (served, config, _) = lamp_controls::touch_pins::serving(wiring(), config(true));
     let mut rig = Rig::with_config(config, served);
-    assert!(strip_touch(&mut rig, 300_000).0.is_some());
+    assert_eq!(strip_touch(&mut rig, 300_000), (None, 0));
 }
 
 /// #2858: the strip's timing is the board's pins file's; a board that gives
