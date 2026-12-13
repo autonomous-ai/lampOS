@@ -1271,9 +1271,8 @@ pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// How a person's voice sounded on a line, against their own way of
-/// speaking (`voice/tone`, `LAMP_VOICE_TONE`; "Reads your mood from your
-/// face or voice"): its arousal, calm (-1) to lively (+1), from the line's
+/// Legacy `voice/tone` event. The voice no longer publishes this topic.
+/// Arousal ranges from calm (-1) to lively (+1), from the line's
 /// prosody, how sure that is, and its valence, down (-1) to glad (+1), from
 /// its words when a word says it. Numbers only: never the words or the
 /// sound.
@@ -1371,7 +1370,7 @@ pub fn history_turn_scope(turn: &str) -> Option<&str> {
 
 /// Memory has forgotten everything it kept under a person, asked by the
 /// app or by voice (`memory/forgot`), so every other part lets its own go
-/// too: the voice's tone baselines first. The person's id only, or none
+/// too. The person's id only, or none
 /// when every person's was forgotten. Never a name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryForgot {

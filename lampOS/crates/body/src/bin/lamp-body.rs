@@ -4,14 +4,14 @@
 use lamp_body::{calibration::UnitId, moves::Asker};
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "lamp-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u lamp-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\nlamp-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--overload release] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--caller-caps on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\nlamp-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with LAMP_BODY_GAZE_DEFAULT=on it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
+const USAGE: &str = "lamp-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u lamp-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\nlamp-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\nlamp-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with LAMP_BODY_GAZE_DEFAULT=on it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
 (--give-way off is the body as it was before them, and --limp off keeps giving way without the
 slump). With --give-way, a joint that pushes at its goal without moving for\n1.5 s is told to stop (its goal becomes where it is; torque is never written off); with\n--give-way stay, a head or base joint that gave way and is moved more than 15 counts by\na hand for over a second stays where it was put. With --limp on as well, as the old runtime
 did, a head or base joint that a hand stops and still pushes a second later makes the head
 and base let go (torque off on those three; the shoulder and the elbow keep holding, so a
 standing lamp stays up), held again 5 s later where they lie (an overload: all five, 120 s);
 a hand never ends the run, and a base found beyond 400 counts of home at start is
-taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --overload release, any joint that\nreads a load of 800 of 1000 (80% of --force-limit for a joint held to one) for 1.5 s has\ntorque switched off on all five, so the lamp slumps; 120 s later each is held where it is\n(its goal, then torque on) and the head is brought home as --wake does; a shoulder left\nup over an elbow that fell is first lowered folded, and otherwise the arm waits where it\nslumped until the lamp is next asked to stand; a second time within ten\nminutes ends the run with torque off. With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith LAMP_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move lamp-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith LAMP_BODY_MOVE_QUEUE=on, a move lamp-control sends with \"queue\":true behind that computer's own move playing\nwaits and starts on the step that one ends, no ease back between; anything ending the first drops it.\nWith --caller-caps on (off unless given; phase 0 of the lamp programming protocol, #3504), the kernel names\nwho sent each datagram, never the datagram: a gesture or a move is held to the most its systemd unit\nmay ask at, run as that unit's user (lamp-voice person; lamp-cloud and lamp-actions conversation;\nlamp-skills and lamp-control skill; lamp-addons and lamp-expression idle; root's other helpers what they\nask; anyone else idle), its source is that unit's name before what it said, and a cut is said once a\nminute per unit; the gaze socket takes a sight only from lamp-eyes, lamp-skills or root, and drops\nany other, said once a minute.\nWith --lease-socket (the product unit passes /run/lampos-body/lease.sock; #3504, phase 0), lamp-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, lamp-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith LAMP_BODY_OWN_RANGES=on, each joint's own stored limits are read at start: a home, folded arm,\nstand or pitch window outside them does not start, and a head or base goal outside them (less 20)\nends the run; a joint storing 0..=4095 keeps its guard as before.\nWith LAMP_BODY_STRAIN_GUARD=on, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/lampos-body/peaks/ for 30 days. With\nLAMP_BODY_SEAT_COOLS=on too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour, and a seat says one line through the say service, never in the quiet hours.\nWith LAMP_BODY_STRAIN_REST_COOLS=on as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith LAMP_NIGHT_STAYS_FOLDED=on, while Expression says asleep (expression/state) and the lamp is folded,\nthe night's sleep is latched: the voice listening or thinking alone, or its name heard but not taken by Expression, leaves it folded;\na tap, a face, an answer or Expression waking stand it as ever, and the latch lets go once Expression has not said asleep for 120 s with the voice at rest.\nWith LAMP_BODY_ENERGY=on, the character's energy level (character/energy, 1..5) is read once a second and taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith LAMP_BODY_PRESENCE=on, room/presence is read once a second: while someone is at the lamp (or was within 120 s) a standing lamp stays up,\nnever stood up by it, for at most 15 minutes after the last talk, call or arrival, not once its shoulder or elbow reads 55 and not in its night rest;\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (lamp-sim) only: with LAMP_BODY_REACH_MAP, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
+taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith LAMP_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move lamp-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith LAMP_BODY_MOVE_QUEUE=on, a move lamp-control sends with \"queue\":true behind that computer's own move playing\nwaits and starts on the step that one ends, no ease back between; anything ending the first drops it.\nWith --lease-socket (the product unit passes /run/lampos-body/lease.sock; #3504, phase 0), lamp-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, lamp-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith LAMP_BODY_OWN_RANGES=on, each joint's own stored limits are read at start: a home, folded arm,\nstand or pitch window outside them does not start, and a head or base goal outside them (less 20)\nends the run; a joint storing 0..=4095 keeps its guard as before.\nWith LAMP_BODY_STRAIN_GUARD=on, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/lampos-body/peaks/ for 30 days. With\nLAMP_BODY_SEAT_COOLS=on too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour, and a seat says one line through the say service, never in the quiet hours.\nWith LAMP_BODY_STRAIN_REST_COOLS=on as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith LAMP_BODY_ENERGY=on, the character's energy level (character/energy, 1..5) is read once a second and taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith LAMP_BODY_PRESENCE=on, room/presence is read once a second: while someone is at the lamp (or was within 120 s) a standing lamp stays up,\nnever stood up by it, for at most 15 minutes after the last talk, call or arrival, not once its shoulder or elbow reads 55;\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (lamp-sim) only: with LAMP_BODY_REACH_MAP, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
 
 #[derive(Debug)]
 struct Arguments {
@@ -47,7 +47,6 @@ struct Arguments {
     wake: bool,
     give_way: Option<GiveWay>,
     limp: bool,
-    overload_release: bool,
     let_go_at_stop: bool,
     /// `--folded-arm` alone with `--let-go-at-stop on` (#1682).
     let_go_folded_arm: Option<[u16; 2]>,
@@ -58,8 +57,6 @@ struct Arguments {
     look_at_name: bool,
     moves: Option<PathBuf>,
     arbitration: bool,
-    /// `--caller-caps on` (#3504, phase 0): who asks is the kernel's word.
-    caller_caps: bool,
     /// `--lease-socket` (#3504, phase 0): where lamp-control holds the body.
     lease_socket: Option<PathBuf>,
     /// `--lease-holder-uid N`: a caller running as this uid may also hold the
@@ -90,13 +87,12 @@ struct Arguments {
 /// updated is the safe failure, not one that moves on bounds it knows to be
 /// incomplete (the first builder on #2071, 20 Oct 06:28; #1680's one
 /// exception, a safety rule).
-const OPTIONS: [&str; 45] = [
+const OPTIONS: [&str; 43] = [
     "--arbitration",
     "--arm-load",
     "--arm-strain-load",
     "--arm-strain-seconds",
     "--awake-seconds",
-    "--caller-caps",
     "--device",
     "--folded-arm",
     "--force-limit",
@@ -116,7 +112,6 @@ const OPTIONS: [&str; 45] = [
     "--miss-from",
     "--mood-socket",
     "--moves",
-    "--overload",
     "--pitch-window",
     "--reach",
     "--reach-map-owner-self",
@@ -291,7 +286,6 @@ fn parse_with(
     let mut wake = None;
     let mut give_way = None;
     let mut limp = None;
-    let mut overload = None;
     let mut let_go_at_stop = None;
     let mut refused_let_go = None;
     let mut rest_glance = None;
@@ -299,7 +293,6 @@ fn parse_with(
     let mut look_at_name = None;
     let mut moves = None;
     let mut arbitration = None;
-    let mut caller_caps = None;
     let mut lease_socket = None;
     let mut lease_holder_uid = None;
     let mut hold_from = None;
@@ -339,7 +332,6 @@ fn parse_with(
                 || wake.is_some()
                 || give_way.is_some()
                 || limp.is_some()
-                || overload.is_some()
                 || let_go_at_stop.is_some()
                 || refused_let_go.is_some()
                 || rest_glance.is_some()
@@ -347,7 +339,6 @@ fn parse_with(
                 || look_at_name.is_some()
                 || moves.is_some()
                 || arbitration.is_some()
-                || caller_caps.is_some()
                 || lease_socket.is_some()
                 || lease_holder_uid.is_some()
                 || hold_from.is_some()
@@ -600,12 +591,6 @@ fn parse_with(
                     _ => return Err("--let-go-at-stop is on or off"),
                 });
             }
-            Some("--overload") if overload.is_none() => {
-                overload = Some(match value.to_str() {
-                    Some("release") => true,
-                    _ => return Err("--overload is release"),
-                });
-            }
             Some("--moves") if moves.is_none() => moves = Some(PathBuf::from(value)),
             Some("--hold-from") if hold_from.is_none() => hold_from = Some(PathBuf::from(value)),
             Some("--miss-from") if miss_from.is_none() => miss_from = Some(PathBuf::from(value)),
@@ -632,13 +617,6 @@ fn parse_with(
                     Some("on") => true,
                     Some("off") => false,
                     _ => return Err("--arbitration is on or off"),
-                });
-            }
-            Some("--caller-caps") if caller_caps.is_none() => {
-                caller_caps = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--caller-caps is on or off"),
                 });
             }
             Some("--look-at-name") if look_at_name.is_none() => {
@@ -828,7 +806,6 @@ fn parse_with(
         // did. `--give-way off` is the body as it was before.
         give_way: give_way.unwrap_or(Some(GiveWay::Return)),
         limp: limp.unwrap_or(give_way.is_none_or(|way| way.is_some())),
-        overload_release: overload.unwrap_or(false),
         let_go_at_stop: let_go_at_stop.unwrap_or(false),
         let_go_folded_arm,
         // On unless turned off (#2602): a lamp refused for a pose a hand
@@ -841,7 +818,6 @@ fn parse_with(
         look_at_name: look_at_name.unwrap_or(true),
         moves,
         arbitration: arbitration.unwrap_or(false),
-        caller_caps: caller_caps.unwrap_or(false),
         lease_socket,
         lease_holder_uid,
         hold_from,
@@ -1047,98 +1023,6 @@ fn intake_dropped(
         (held, asked)
     } else {
         (asked, held)
-    }
-}
-
-/// Under `--caller-caps on` (phase 0 of the lamp programming protocol,
-/// #3504): a gesture's or a move's asker held to the most its caller may
-/// ask at (`lamp_msgs::most_for`), whatever its datagram says, and named
-/// by its unit before what it said (`lamp-skills/skill:dance`): `root` for
-/// root with no unit, `unknown` for a caller the kernel did not name or not
-/// as a lamp part. Under `--arbitration off` a source is still not kept.
-/// The claim it cut, if it did: who, what it asked and what it is held to.
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn held_to(
-    asker: Asker,
-    caller: Option<&lamp_ipc::caller::Caller>,
-    lampos: Option<u32>,
-    arbitration: bool,
-) -> (
-    Asker,
-    Option<(
-        String,
-        lamp_body::moves::Priority,
-        lamp_body::moves::Priority,
-    )>,
-) {
-    use lamp_msgs::{MOST_BY_UNIT, RunsAs};
-    let most = caller.map_or(Some(lamp_body::moves::Priority::Idle), |caller| {
-        lamp_msgs::most_for(caller.unit.as_deref(), caller.uid, lampos)
-    });
-    let part = |unit: &str| {
-        MOST_BY_UNIT.iter().any(|(name, runs_as, _)| {
-            *name == unit && *runs_as == RunsAs::Lampos && caller.map(|caller| caller.uid) == lampos
-        })
-    };
-    let who = match caller {
-        Some(caller) if caller.uid == 0 => caller.unit.as_deref().unwrap_or("root.service"),
-        Some(caller) => caller
-            .unit
-            .as_deref()
-            .filter(|unit| part(unit))
-            .unwrap_or("unknown.service"),
-        None => "unknown.service",
-    };
-    let who = who.strip_suffix(".service").unwrap_or(who).to_owned();
-    let asked = asker.priority();
-    let held = most.map_or(asked, |most| asked.min(most));
-    let source = (arbitration || asker.source.is_some()).then(|| match &asker.source {
-        Some(said) => format!("{who}/{said}"),
-        None => who.clone(),
-    });
-    let cut = (held < asked).then_some((who, asked, held));
-    (
-        Asker {
-            source,
-            priority: Some(held),
-            replace: asker.replace,
-            queue: asker.queue,
-            lively: asker.lively,
-        },
-        cut,
-    )
-}
-
-/// Under `--caller-caps on`: whether a sight on the gaze socket is taken.
-/// Only the eyes and a skill's run send one, as `lampos`; root may.
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn sight_from(caller: Option<&lamp_ipc::caller::Caller>, lampos: Option<u32>) -> bool {
-    caller.is_some_and(|caller| {
-        caller.uid == 0
-            || (Some(caller.uid) == lampos
-                && matches!(
-                    caller.unit.as_deref(),
-                    Some("lamp-eyes.service" | "lamp-skills.service")
-                ))
-    })
-}
-
-/// Once a minute per unit: whether a line about `who` is due at `now`.
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-#[derive(Default)]
-struct Minutely(std::collections::HashMap<String, std::time::Instant>);
-
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-impl Minutely {
-    fn due(&mut self, who: &str, now: std::time::Instant) -> bool {
-        const EVERY: std::time::Duration = std::time::Duration::from_secs(60);
-        self.0
-            .retain(|_, at| now.saturating_duration_since(*at) < EVERY);
-        if self.0.contains_key(who) {
-            return false;
-        }
-        self.0.insert(who.to_owned(), now);
-        true
     }
 }
 
@@ -1830,7 +1714,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         arguments.wake,
         arguments.give_way,
         arguments.limp,
-        arguments.overload_release,
         arguments.let_go_at_stop,
         arguments.let_go_folded_arm,
         arguments.refused_let_go,
@@ -1839,7 +1722,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         arguments.look_at_name,
         arguments.moves,
         arguments.arbitration,
-        arguments.caller_caps,
     );
     Err("the body requires a unix system; no device was opened".into())
 }
@@ -1900,29 +1782,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     }
     let moods = UnixDatagram::bind(&arguments.mood_socket)?;
     moods.set_nonblocking(true)?;
-    // `--caller-caps on` (#3504, phase 0): each datagram comes with who sent
-    // it, from the kernel, and `lampos` is the user the parts run as.
-    let caller_caps = arguments.caller_caps;
-    let lampos = caller_caps
-        .then(|| lamp_ipc::caller::uid_named("lampos"))
-        .flatten();
-    if caller_caps {
-        lamp_ipc::caller::pass_credentials(&moods)?;
-        eprintln!(
-            "lamp-body: callers capped by their unit (--caller-caps on), lampos {}",
-            lampos.map_or(
-                "unknown: every lampos part asks at idle".into(),
-                |uid| format!("uid {uid}")
-            )
-        );
-    }
     let moods = intake::Door::new(
         moods,
-        caller_caps,
-        lampos,
         lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::BodyMood),
     );
-    let cuts_said = std::cell::RefCell::new(Minutely::default());
     // `--lease-socket` (#3504, phase 0): lamp-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
     // suspends it is read from the last step (the mood, a hand) and the
@@ -2065,29 +1928,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             test.path().display()
         );
     }
-    // Asleep for the night, as Expression says (`expression/state`, #5156):
-    // a folded lamp stays so through a line not meant for it. Only with
-    // `LAMP_NIGHT_STAYS_FOLDED=on`; looked at with what is asked.
-    let mut night = if lamp_body::night_in::enabled_from_environment() {
-        match lamp_bus::Bus::from_environment() {
-            Ok(bus) => {
-                eprintln!(
-                    "lamp-body: asleep for the night, a folded lamp stays so through a line not meant for it ({}=on)",
-                    lamp_body::night_in::SWITCH
-                );
-                Some(lamp_body::night_in::NightIn::on(bus))
-            }
-            Err(error) => {
-                eprintln!(
-                    "lamp-body: no bus: the night's sleep is not read ({}=on): {error}",
-                    lamp_body::night_in::SWITCH
-                );
-                None
-            }
-        }
-    } else {
-        None
-    };
     // The character's energy level (`character/energy`, #6893): only with
     // `LAMP_BODY_ENERGY=on`; off, never read and every step is level 1.
     let mut energy_in = if lamp_body::energy_in::enabled_from_environment() {
@@ -2154,21 +1994,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     length,
                     heard,
                     asker,
-                    cut,
                     selection,
                 }) => {
                     let sent = &datagram[..length];
                     match (heard, asker) {
                         (Heard::Gesture(clip), asker) => {
-                            if let Some((who, asked, held)) = cut
-                                && cuts_said.borrow_mut().due(&who, std::time::Instant::now())
-                            {
-                                eprintln!(
-                                    "lamp-body: {who} asked at {}, held to {} (--caller-caps; said once a minute)",
-                                    format!("{asked:?}").to_lowercase(),
-                                    format!("{held:?}").to_lowercase()
-                                );
-                            }
                             let asked = (clip, asker.priority());
                             let replace = asker.replace;
                             let queue = asker.queue;
@@ -2339,7 +2169,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             GiveWay::Stay => lamp_body::body::GiveWay::Stay,
         }),
         limp: arguments.limp,
-        overload_release: arguments.overload_release,
         let_go_at_stop: arguments.let_go_at_stop,
         let_go_folded_arm: arguments.let_go_folded_arm,
         refused_let_go: arguments.refused_let_go,
@@ -2353,9 +2182,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .as_deref(),
         ),
         energy: lamp_body::energy_in::enabled_from_environment(),
-        scurve: lamp_body::body::scurve_from(
-            std::env::var(lamp_body::body::SCURVE).ok().as_deref(),
-        ),
         presence: lamp_body::presence_in::enabled_from_environment(),
         move_queue: lamp_body::moves::move_queue_from(
             std::env::var(lamp_body::moves::MOVE_QUEUE).ok().as_deref(),
@@ -2873,15 +2699,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
             let sights = UnixDatagram::bind(&choice.socket)?;
             sights.set_nonblocking(true)?;
-            if caller_caps {
-                lamp_ipc::caller::pass_credentials(&sights)?;
-            }
             (
                 Some(lamp_body::gaze::Looking::new(choice.turn, choice.reach)?),
                 Some(intake::Door::new(
                     sights,
-                    caller_caps,
-                    lampos,
                     lamp_ipc::actions_done::Reporter::from_environment(
                         lamp_msgs::ActionServer::BodyGaze,
                     ),
@@ -2890,7 +2711,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         None => (None, None),
     };
-    let sights_said = std::cell::RefCell::new(Minutely::default());
     let eyes = || {
         // Everything waiting, and only the newest of it counts.
         let sights = sights.as_ref()?;
@@ -2898,20 +2718,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Denied(caller)) => {
-                    let who = caller
-                        .as_ref()
-                        .and_then(|caller| caller.unit.clone())
-                        .unwrap_or_else(|| "unknown".into());
-                    if sights_said
-                        .borrow_mut()
-                        .due(&who, std::time::Instant::now())
-                    {
-                        eprintln!(
-                            "lamp-body: a sight from {who} dropped: only the eyes, a skill or root may send one (--caller-caps; said once a minute)"
-                        );
-                    }
-                }
                 Ok(intake::GazeIntake::Seen(seen)) => latest = Some(seen),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
@@ -3015,8 +2821,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 pose: None,
                 limp: false,
                 unseat: false,
-                night: night.as_mut().is_some_and(|night| night.asleep()),
-                night_woke: night.as_ref().is_some_and(|night| night.waking()),
                 aim_from_home: false,
                 replace,
                 queue,
@@ -3979,30 +3783,6 @@ mod tests {
         }
     }
 
-    /// Letting go under overload is `release` or not given, and off unless given.
-    #[test]
-    fn overload_is_release_and_off_unless_given() {
-        let with = |more: &[&'static str]| parse(args(&[&FULL[..], more].concat()));
-        assert!(!with(&[]).unwrap().unwrap().overload_release);
-        assert!(
-            with(&["--overload", "release"])
-                .unwrap()
-                .unwrap()
-                .overload_release
-        );
-        for refused in [
-            &["--overload", "on"][..],
-            &["--overload", "off"],
-            &["--overload", "RELEASE"],
-            &["--overload", ""],
-            &["--overload"],
-            &["--overload", "release", "--overload", "release"],
-            &["--overload", "release", "--help"],
-        ] {
-            assert!(with(refused).is_err(), "{refused:?}");
-        }
-    }
-
     /// A folder of moves is a short absolute path, and none unless given;
     /// one that cannot be read leaves the body's own gestures.
     #[test]
@@ -4062,175 +3842,6 @@ mod tests {
         ] {
             assert!(with(refused).is_err(), "{refused:?}");
         }
-    }
-
-    /// Caller caps (#3504, phase 0) are on or off, and off unless given.
-    #[test]
-    fn caller_caps_are_on_or_off_and_off_unless_given() {
-        let with = |more: &[&'static str]| parse(args(&[&FULL[..], more].concat()));
-        assert!(!with(&[]).unwrap().unwrap().caller_caps);
-        assert!(with(&["--caller-caps", "on"]).unwrap().unwrap().caller_caps);
-        assert!(
-            !with(&["--caller-caps", "off"])
-                .unwrap()
-                .unwrap()
-                .caller_caps
-        );
-        for refused in [
-            &["--caller-caps", "yes"][..],
-            &["--caller-caps"],
-            &["--caller-caps", "on", "--caller-caps", "on"],
-        ] {
-            assert!(with(refused).is_err(), "{refused:?}");
-        }
-    }
-
-    /// A gesture's asker is held to its unit's most, whatever it says, and
-    /// named by its unit; a cut says who, what was asked and what is kept.
-    #[test]
-    fn a_gesture_is_held_to_what_its_unit_may_ask() {
-        use lamp_body::moves::Priority::*;
-        use lamp_ipc::caller::Caller;
-        let lampos = Some(990);
-        let caller = |unit: &str, uid| Caller {
-            pid: 7,
-            uid,
-            unit: Some(unit.to_owned()),
-        };
-        let asker = |source: Option<&str>, priority| Asker {
-            source: source.map(str::to_owned),
-            priority,
-            replace: false,
-            queue: false,
-            lively: false,
-        };
-        let skills = caller("lamp-skills.service", 990);
-        // A skill claiming the person is held to skill, its own name kept.
-        let (held, cut) = held_to(
-            asker(Some("skill:dance"), Some(Person)),
-            Some(&skills),
-            lampos,
-            true,
-        );
-        assert_eq!(held, asker(Some("lamp-skills/skill:dance"), Some(Skill)));
-        assert_eq!(cut, Some(("lamp-skills".into(), Person, Skill)));
-        // At or under its own, nothing is cut.
-        let (held, cut) = held_to(asker(None, Some(Idle)), Some(&skills), lampos, true);
-        assert_eq!(held, asker(Some("lamp-skills"), Some(Idle)));
-        assert_eq!(cut, None);
-        // No priority said is conversation, as before, then held.
-        let (held, cut) = held_to(asker(None, None), Some(&skills), lampos, true);
-        assert_eq!(held.priority, Some(Skill));
-        assert_eq!(cut, Some(("lamp-skills".into(), Conversation, Skill)));
-        // The voice, as root, keeps the person.
-        let voice = caller("lamp-voice.service", 0);
-        let (held, cut) = held_to(asker(None, Some(Person)), Some(&voice), lampos, true);
-        assert_eq!(held, asker(Some("lamp-voice"), Some(Person)));
-        assert_eq!(cut, None);
-        // The voice's name as lampos, a login user's or no caller: unknown, idle.
-        for nobody in [
-            Some(caller("lamp-voice.service", 990)),
-            Some(Caller {
-                pid: 7,
-                uid: 1000,
-                unit: None,
-            }),
-            None,
-        ] {
-            let (held, cut) = held_to(asker(None, Some(Person)), nobody.as_ref(), lampos, true);
-            assert_eq!(held, asker(Some("unknown"), Some(Idle)), "{nobody:?}");
-            assert_eq!(cut, Some(("unknown".into(), Person, Idle)));
-        }
-        // Root's other helpers keep what they ask.
-        let root = Caller {
-            pid: 1,
-            uid: 0,
-            unit: None,
-        };
-        let (held, cut) = held_to(asker(None, Some(Safety)), Some(&root), lampos, true);
-        assert_eq!(held, asker(Some("root"), Some(Safety)));
-        assert_eq!(cut, None);
-        // Under --arbitration off no source is kept, and the cap still holds:
-        // a skill can't outlast a conversation by claiming one.
-        let (held, _) = held_to(
-            asker(None, Some(Conversation)),
-            Some(&skills),
-            lampos,
-            false,
-        );
-        assert_eq!(held, asker(None, Some(Skill)));
-    }
-
-    /// Only the eyes, a skill's run or root may say where a face is.
-    #[test]
-    fn a_sight_is_taken_from_the_eyes_a_skill_or_root_only() {
-        use lamp_ipc::caller::Caller;
-        let lampos = Some(990);
-        let from = |unit: Option<&str>, uid| {
-            sight_from(
-                Some(&Caller {
-                    pid: 7,
-                    uid,
-                    unit: unit.map(str::to_owned),
-                }),
-                lampos,
-            )
-        };
-        assert!(from(Some("lamp-eyes.service"), 990));
-        assert!(from(Some("lamp-skills.service"), 990));
-        assert!(from(None, 0));
-        assert!(!from(Some("lamp-eyes.service"), 1000));
-        assert!(!from(Some("lamp-addons.service"), 990));
-        assert!(!from(None, 990));
-        assert!(!sight_from(None, lampos));
-        assert!(!sight_from(
-            Some(&Caller {
-                pid: 7,
-                uid: 990,
-                unit: Some("lamp-eyes.service".into())
-            }),
-            None
-        ));
-    }
-
-    /// A cut is said once a minute per unit.
-    #[test]
-    fn a_cut_is_said_once_a_minute_per_unit() {
-        let mut said = Minutely::default();
-        let now = std::time::Instant::now();
-        assert!(said.due("lamp-skills", now));
-        assert!(!said.due("lamp-skills", now + std::time::Duration::from_secs(59)));
-        assert!(said.due("unknown", now + std::time::Duration::from_secs(1)));
-        assert!(said.due("lamp-skills", now + std::time::Duration::from_secs(60)));
-    }
-
-    /// From a real socket: a process that is not a lamp part claiming the
-    /// person on the mood socket is held to idle by what the kernel says.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_claim_on_a_real_socket_is_held_by_who_the_kernel_names() {
-        if rustix::process::geteuid().is_root() {
-            return; // root keeps what it asks: nothing to show.
-        }
-        let (one, other) = std::os::unix::net::UnixDatagram::pair().unwrap();
-        lamp_ipc::caller::pass_credentials(&other).unwrap();
-        one.send(br#"{"gesture":"nod","source":"voice","priority":"person"}"#)
-            .unwrap();
-        let mut buffer = [0u8; 256];
-        let (length, caller) = lamp_ipc::caller::recv_with_caller(&other, &mut buffer).unwrap();
-        let moves = lamp_body::moves::Loaded::default();
-        let (clip, asker) = gesture_asked(&buffer[..length], &moves).unwrap();
-        assert_eq!(clip.name, "nod");
-        assert_eq!(asker.priority, Some(lamp_body::moves::Priority::Person));
-        // This test runs as nobody's part (no lampos uid, or not its unit).
-        let (held, _) = held_to(asker, caller.as_ref(), None, true);
-        assert_eq!(held.priority, Some(lamp_body::moves::Priority::Idle));
-        assert_eq!(
-            held.source
-                .as_deref()
-                .map(|source| source.ends_with("/voice")),
-            Some(true)
-        );
     }
 
     /// `--lease-socket` takes a short absolute path, once.

@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `lm deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.101 · not released
+
+- Updated the sleep descriptions and the legacy `voice/tone` topic documentation.
+
 ## 0.1.100 · not released
 
 - Updated the account and sleep topic descriptions in the Python and JavaScript catalogs.

@@ -532,7 +532,6 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `lamp/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `lamp/online` / `Online` | Only with `--offline-face`, read once a second: the offline face |
 | `expression/rest_request`, `expression/sleep_claim` | Only with `LAMP_REST_REQUESTS=on` (the product's): a part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
 | `body/unplug_request`, `body/unplug_state` | Only with `LAMP_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -966,13 +965,12 @@ Host gate results and source identity are recorded in
 real temporary Unix sockets for transport, and separate processes for CLI
 and ownership checks. A replay establishes planned timing only.
 
-The fresh-output/session and offline-face runtime fixtures finish service
+The fresh-output/session runtime fixtures finish service
 construction and option setup before publishing their fresh inputs. The
 engine uses the captured wall clock, but bus admission still checks the
 real wall clock against the unchanged 500 ms VoiceTiming lifespan and 50 ms
 transport grace. Setup must not consume that freshness window. Input loss,
-stale retained inputs after restart, new session ownership and both offline
-face outcomes retain their original assertions. A stall after publication
+stale retained inputs after restart and new session ownership retain their original assertions. A stall after publication
 can still expire an input; the fixtures neither refresh it nor retry a step.
 
 The sleeping-name journal fixture first admits a fresh empty face observation,

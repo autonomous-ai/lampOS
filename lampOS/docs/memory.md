@@ -217,8 +217,7 @@ the app (lamp-cloud's `faces.rs`) and one asked by voice
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
-- **Its readers:** the voice's tone baselines ([voice-tone.md](voice-tone.md)),
-  with `LAMP_VOICE_TONE=on`; and, with `LAMP_CONVERSATION_SUMMARY=on`, the
+- With `LAMP_CONVERSATION_SUMMARY=on`, the
   second route's conversation thread and running notes
   ([Talk notes](#talk-notes-and-the-running-summary)): a forget of a person,
   the room's or every person's drops them all and any note being made, as a
@@ -6516,7 +6515,7 @@ the eyes' names as last read, about once a minute): the eyes' known file
 names one person, so another enrolled person whose print fails beside them
 looks a stranger, and their line is never a guest's. So with more than one
 person enrolled, or the names not yet read, no line is marked, and with the
-product's eyes (`LAMP_EYES_SPEAKING_ALL_FACES` off) a line is marked only
+product's eyes a line is marked only
 when the known person's face is the larger. The journal says `request N: a face not the known person's seen speaking it
 beside theirs, a guest: marked for the room's memory
 (LAMP_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every

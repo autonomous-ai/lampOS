@@ -1260,23 +1260,6 @@ pub const NOT_FOR_ME_WORDS_ENVIRONMENT: &str = "LAMP_NOT_FOR_ME_WORDS";
 /// `Heeding::declining_silently`, #3945): `on`, and nothing else.
 pub const DECLINE_SILENT_ENVIRONMENT: &str = "LAMP_DECLINE_SILENT";
 
-/// Where the worker reads whether a face turned to the lamp is a sign only
-/// when it is not seen silent: `on`, and nothing else. The eyes' speaking
-/// faces are read for it (`LAMP_EYES_SPEAKING` on lamp-eyes): when the only
-/// faces turned to the lamp through a line read still, nobody is turned to
-/// it (the first builder on Queue #1722, 21 Oct 14:31: on lamp-4ace someone
-/// at the desk, turned to it and quiet, let 33 lines of two other people's
-/// talk out; `Heeding::counting_only_turned_speakers`).
-pub const TURNED_SPEAKING_ENVIRONMENT: &str = "LAMP_TURNED_SPEAKING";
-
-/// Where the worker reads whether two faces make the room busy only when
-/// they stay: `on`, and nothing else. With `LAMP_NAME_OR_FOLLOW_UP`, two
-/// faces in view make the room busy only when the eyes' newest look and at
-/// least 3 of their looks in the last 2.5 s saw two, spanning 1.5 s or
-/// more, not on one look (a passer-by, a misread, a photo frame;
-/// `worker::FacesHeld`).
-pub const TWO_FACES_HELD_ENVIRONMENT: &str = "LAMP_TWO_FACES_HELD";
-
 /// Where the worker reads whether a line that cut the one before it short
 /// is asked with that one's words when the same person said both: `on`,
 /// and nothing else ([`Engine::joining_cut_words`]). On lamp-4ace on 21 Oct

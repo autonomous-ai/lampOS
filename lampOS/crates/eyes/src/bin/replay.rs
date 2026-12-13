@@ -87,7 +87,6 @@ fn main() {
 /// The switches the hold and the decision read, by the eyes' names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Switches {
-    full_crop: bool,
     known_hold: bool,
     known_unsure: bool,
     known_on_id: bool,
@@ -116,7 +115,6 @@ impl Switches {
                 .is_some_and(|(_, value)| value == "on")
         };
         Self {
-            full_crop: on(who::FULL_CROP_ENVIRONMENT),
             known_hold: on(who::KNOWN_HOLD_ENVIRONMENT),
             known_unsure: on(who::KNOWN_UNSURE_ENVIRONMENT),
             known_on_id: on(who::KNOWN_ON_ID_ENVIRONMENT),
@@ -134,7 +132,6 @@ impl Switches {
     /// From this process's environment, as the eyes read it.
     fn from_environment() -> Self {
         Self {
-            full_crop: who::full_crop_on(),
             known_hold: who::known_hold_on(),
             known_unsure: who::known_unsure_on(),
             known_on_id: who::known_on_id_on(),
@@ -151,7 +148,7 @@ impl Switches {
 
     /// The hold, built as the eyes build it.
     fn held(self) -> Held {
-        Held::new(who::hold_on(self.full_crop, self.known_hold))
+        Held::new(self.known_hold)
             .following(bus_out::follows_on(self.known_hold, self.refound))
             .unsure_holds(self.known_unsure)
             .holds_on_id(self.known_on_id)
@@ -820,7 +817,7 @@ mod tests {
         // The last line for a key wins, as systemd reads them.
         assert!(switches.refound);
         // A comment is not a setting.
-        assert!(!switches.takeover_score && !switches.full_crop);
+        assert!(!switches.takeover_score);
         assert!(switches.held().on());
         assert!(!Switches::default().held().on());
     }

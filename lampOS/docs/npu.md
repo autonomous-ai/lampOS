@@ -207,7 +207,7 @@ converted at its 256x256 input.
 - **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
   after the run, one thread and one frame in flight, the watchdog. **Its
   own heat budget:** at most one crop each 50 ms at `ok`, 125 ms at `warm`
-  and 500 ms at `hot` (the eyes mesh up to three faces a look).
+  and 500 ms at `hot`.
 - **Measured** on lamp-6baf, 4 Dec, by `vpm_run` with the vision builder's
   pack of 252 face crops from a recorded session, cut by the eyes' own crop
   code: 4.5 ms p50 a crop on the NPU (the CPU's mesh is about 150 ms a look).

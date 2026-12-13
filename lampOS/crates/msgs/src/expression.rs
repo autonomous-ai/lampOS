@@ -860,8 +860,7 @@ impl ExpressionState {
 
     /// Whether this state, valid and enabled, says the lamp is asleep for
     /// the night (or falling asleep): read so by the voice's night face
-    /// (`ring_night`) and the body's night latch (`night_in`, #5158), one
-    /// rule for both.
+    /// (`ring_night`).
     pub fn says_asleep(&self) -> bool {
         self.check().is_ok() && self.enabled && self.asleep == Some(true)
     }

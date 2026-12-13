@@ -4450,8 +4450,6 @@ fn gesture_run_full(
                 aim: looking.map(|(_, yaw)| [yaw, 0.0]),
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -4587,8 +4585,6 @@ fn expression_run_with(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -4765,8 +4761,6 @@ fn speaking_run_with(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -5486,8 +5480,6 @@ fn rest_glances_watched(
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -5565,8 +5557,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 aim: looking.then(|| [0.0, (steps * 11.4).clamp(0.0, down)]),
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: looking,
                 asleep: false,
                 woken: false,
@@ -6814,8 +6804,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -6893,8 +6881,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             aim: None,
             limp: false,
             unseat: false,
-            night: false,
-            night_woke: false,
             aim_from_home: false,
             asleep: false,
             woken: false,
@@ -6990,8 +6976,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -7417,31 +7401,6 @@ fn someone_there_does_not_stand_a_lamp_folded_for_its_load() {
     }
 }
 
-/// Presence never keeps a lamp up in its night rest: Expression saying
-/// asleep from 30 s, a standing lamp is kept up no longer and folds at the
-/// end of the window it had then, 90 s later.
-#[test]
-fn at_night_someone_there_does_not_keep_it_standing() {
-    let (_, _, folding, _, _) = at_rest_with(
-        true,
-        false,
-        4,
-        |at| Asked {
-            present: true,
-            quiet: false,
-            night: at >= Duration::from_secs(30),
-            ..Asked::default()
-        },
-        None,
-        None,
-    );
-    let folding = folding.expect("it never folded");
-    assert!(
-        (Duration::from_secs(119)..=Duration::from_secs(121)).contains(&folding),
-        "{folding:?}"
-    );
-}
-
 /// With someone there for ten minutes at the product's level 1 (the energy
 /// switch off): a shift at least every minute, livelier in the four after
 /// the talk, from 20 s apart after; half the moves or so sag the arm, only
@@ -7777,8 +7736,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     aim: None,
                     limp: false,
                     unseat: false,
-                    night: false,
-                    night_woke: false,
                     aim_from_home: false,
                     asleep: false,
                     woken: false,
@@ -7869,8 +7826,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -7968,8 +7923,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 replace: false,
                 queue: false,
@@ -10039,223 +9992,6 @@ fn a_head_that_settles_32_short_of_home_wakes_there_and_runs_from_where_it_is() 
     assert_eq!(lamp.servos[PITCH].position, 1_803.0);
 }
 
-/// The folded limits, letting go under overload.
-fn releasing() -> Limits {
-    Limits {
-        overload_release: true,
-        ..Limits::FOLDED
-    }
-}
-
-/// A joint at 800 for a second and a half: torque off to all five, byte
-/// for byte; nothing written for two minutes, whatever it is told; then
-/// each joint held where it slumped, goal first; a head that drooped 250
-/// counts lifted as a lamp wakes from a power cut, its goal leading, and
-/// woken where it settles 32 short; the arm left where it slumped.
-/// Overloaded again within ten minutes, it lets go and the run ends there.
-#[test]
-fn a_joint_at_800_for_a_second_and_a_half_lets_go_of_all_five_and_is_taken_up_again_slowly() {
-    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    assert_eq!(hex(&torque_write(Joint::BaseYaw, 0)), "ffff0104032800cf");
-    let secs = Duration::from_secs_f32;
-    let (mut lamp, mut clock) = folded(Duration::from_secs(200));
-    lamp.may_take_hold = true;
-    // The elbow at 800 for 1.6 s, and again once the lamp is up again.
-    lamp.strains = vec![
-        (secs(1.0), secs(2.6), 2, 800),
-        (secs(150.0), secs(151.6), 2, 800),
-    ];
-    // Let go, the head droops 250 counts and the elbow falls 40. This head,
-    // as lamp-52e6's does, stops 32 counts short of a goal it lifts to.
-    lamp.hand = Some((secs(5.0), secs(8.0), PITCH, 2_250.0));
-    lamp.short = Some((PITCH, 32.0));
-    lamp.event = Some((secs(9.0), 2, Event::Push(-40.0)));
-    // Spoken to while it rests: nothing is done for it.
-    let time = clock.time.clone();
-    let news = move || {
-        Some(if (secs(30.0)..secs(60.0)).contains(&time.get()) {
-            (Mood::Listening, 120)
-        } else {
-            (Mood::Resting, 0)
-        })
-    };
-    let mut limp = Vec::new();
-    let report = run(&mut lamp, &mut clock, releasing(), Some(HOME), news, |g| {
-        if g.limp {
-            limp.push(*g);
-        }
-    });
-    assert_eq!(
-        report.stop,
-        Stop::Overload {
-            joint: 3,
-            load: 800,
-            detail: "let go a second time within ten minutes; torque left off".into()
-        },
-        "{report:?}"
-    );
-    assert_eq!(report.released.len(), 2);
-    let first = &report.released[0];
-    assert_eq!((first.joint, first.load), ("elbow_pitch", 800));
-    // 75 steps of 20 ms after the load began at 1 s.
-    assert!((2.45..2.6).contains(&first.seconds), "{}", first.seconds);
-    let tripped = secs(first.seconds);
-
-    // Torque off to the five, in servo order, before anything else.
-    let off: Vec<(u8, u8, Vec<u8>)> = Joint::ALL.iter().map(|j| (j.id(), 40, vec![0])).collect();
-    let at = lamp
-        .registers
-        .iter()
-        .position(|(_, address, data)| *address == 40 && data == &vec![0])
-        .unwrap();
-    assert_eq!(lamp.registers[at..at + 5], off[..]);
-    assert!(lamp.register_times[..at].iter().all(|t| *t < tripped));
-    // Nothing written for two minutes: no goal, no register.
-    let rest = tripped..tripped + OVERLOAD_REST;
-    assert!(lamp.goal_times.iter().all(|t| !rest.contains(t)));
-    assert!(
-        lamp.register_times[at + 5..]
-            .iter()
-            .all(|t| *t >= tripped + OVERLOAD_REST)
-    );
-    // It watched every step of it, at rest whatever it was told.
-    assert!(limp.len() >= 6_000, "{}", limp.len());
-    assert!(
-        limp.iter()
-            .filter(|g| g.released == 1)
-            .all(|g| g.mood == Mood::Resting && g.goals == HOME)
-    );
-
-    // Then each joint held where it slumped: its goal, then its torque.
-    let goal = |value: u16| value.to_le_bytes().to_vec();
-    assert_eq!(
-        lamp.registers[at + 5..at + 15],
-        [
-            (5, 42, goal(2_250)),
-            (5, 40, vec![1]),
-            (4, 42, goal(2_044)),
-            (4, 40, vec![1]),
-            (1, 42, goal(2_015)),
-            (1, 40, vec![1]),
-            (2, 42, goal(2_050)),
-            (2, 40, vec![1]),
-            (3, 42, goal(2_007)),
-            (3, 40, vec![1]),
-        ]
-    );
-    // And the head lifted as a lamp wakes from a power cut: a count a
-    // write at most, never away from home, the goal leading the head; it
-    // settled 32 short, and runs from there, its home moved by as much.
-    let woke = first.woke.as_ref().unwrap();
-    assert_eq!(
-        (&woke.joints, &woke.from, &woke.to, &woke.settled),
-        (
-            &vec!["wrist_pitch"],
-            &vec![2_250],
-            &vec![2_000],
-            &vec![2_032]
-        )
-    );
-    // A stir of 80 counts, a second's pause, the other 170, and settling.
-    assert!((19.0..22.5).contains(&woke.seconds), "{}", woke.seconds);
-    assert_eq!(report.home, Some([2_032, 2_044, 2_015]));
-    let taken = lamp.register_times[at + 14];
-    let pitch: Vec<u16> = lamp
-        .goals
-        .iter()
-        .zip(&lamp.goal_times)
-        .filter(|(_, t)| (taken..secs(150.0)).contains(*t))
-        .map(|(write, _)| goal_of(write, Joint::WristPitch))
-        .collect();
-    assert_eq!(pitch[0], 2_249);
-    let home = pitch.iter().position(|goal| *goal == 2_000).unwrap();
-    assert!(
-        pitch[..=home]
-            .windows(2)
-            .all(|two| two[1] <= two[0] && two[0] - two[1] <= 1),
-        "{pitch:?}"
-    );
-    assert_eq!(pitch[home + 1], 2_032);
-    // Nothing pushes at the gap: a count of the run's own easing at most.
-    assert!(
-        pitch[home + 1..].iter().all(|goal| *goal >= 2_031),
-        "{pitch:?}"
-    );
-    assert_eq!(lamp.servos[PITCH].position, 2_032.0);
-    // The arm of a lamp that does not stand stays where it slumped.
-    assert!(lamp.goals.iter().all(|write| write.len() == 3));
-    assert_eq!(lamp.servos[2].position, 2_007.0);
-
-    // The second time: let go, and nothing after it.
-    let second = secs(report.released[1].seconds);
-    assert!((151.4..151.7).contains(&report.released[1].seconds));
-    assert_eq!(lamp.registers[lamp.registers.len() - 5..], off[..]);
-    assert!(lamp.goal_times.iter().all(|t| *t < second));
-    assert!(lamp.servos.iter().all(|servo| servo.torque == 0));
-    serde_json::to_string(&report).unwrap();
-}
-
-/// 800 for 1.4 s is not an overload, and with the option a run where none
-/// comes writes exactly what it writes without it.
-#[test]
-fn a_load_of_800_for_less_than_a_second_and_a_half_changes_nothing() {
-    let writes = |limits: Limits| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(8));
-        lamp.strains = vec![(Duration::from_secs(1), Duration::from_millis(2_400), 2, 800)];
-        let news = script(&clock.time);
-        let report = run(&mut lamp, &mut clock, limits, None, news, |_| {});
-        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        assert!(report.released.is_empty());
-        (lamp.goals, lamp.registers)
-    };
-    assert_eq!(writes(releasing()), writes(Limits::FOLDED));
-}
-
-/// An elbow held to a force limit of 600 trips at 480, 80% of it, where
-/// 800 could never be read; without the limit 500 is not an overload.
-/// Asked to stop while it rests, it ends with torque left off.
-#[test]
-fn a_force_limited_arm_lets_go_at_80_percent_of_its_limit() {
-    let ran = |force: Option<u16>| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(5));
-        lamp.arm_moves = true;
-        lamp.overload_clears = 1;
-        lamp.may_take_hold = true;
-        lamp.strains = vec![(Duration::from_secs(1), Duration::from_secs(3), 2, 500)];
-        let limits = Limits {
-            force,
-            ..releasing()
-        };
-        let report = run_standing(
-            &mut lamp,
-            &mut clock,
-            limits,
-            Some(HOME),
-            Some(standing(100, 5)),
-            || Some((Mood::Resting, 0)),
-            |_| {},
-        );
-        (report, lamp)
-    };
-    let (report, lamp) = ran(Some(600));
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.released.len(), 1);
-    let released = &report.released[0];
-    assert_eq!((released.joint, released.load), ("elbow_pitch", 500));
-    assert!((2.45..2.6).contains(&released.seconds));
-    assert!(lamp.servos.iter().all(|servo| servo.torque == 0));
-    assert!(
-        lamp.goal_times
-            .iter()
-            .all(|t| *t < Duration::from_secs_f32(released.seconds))
-    );
-
-    let (report, lamp) = ran(None);
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert!(report.released.is_empty());
-    assert!(lamp.servos.iter().all(|servo| servo.torque == 1));
-}
-
 /// lamp-52e6 unplugged while it stood, on 2026-10-14: the shoulder stayed
 /// up at 2,633 on its gears and the elbow fell folded, to 2,074; every
 /// servo without torque and with a goal of 0; the head drooped.
@@ -10360,34 +10096,10 @@ fn a_shoulder_left_up_by_a_power_cut_is_lowered_first_and_the_lamp_may_then_stan
     assert!(report.standing_refused.unwrap().contains("off the way"));
 }
 
-/// A standing lamp let go under overload (`by_hand` false) or by a hand
-/// on its base, as on lamp-52e6 on 2026-10-16. With `elbow_falls` the
-/// elbow falls folded in the rest while the shoulder stays up on its
-/// gears. `shoulder_strain`: the shoulder reads 700 for that while, as a
-/// hand stopping it. Spoken to from 190 s to 200 s. Each step watched, with
-/// when.
+/// A standing lamp let go by a hand on its base. The shoulder reads 700
+/// for `shoulder_strain`, if given. Spoken to from 190 s to 200 s.
 fn let_go_standing(
-    by_hand: bool,
-    elbow_falls: bool,
     shoulder_strain: Option<(f32, f32)>,
-) -> (Lamp, BodyReport, Vec<(Duration, Glimpse)>) {
-    let_go_standing_turned(
-        by_hand,
-        elbow_falls,
-        shoulder_strain,
-        (3.0, 2_065.0),
-        |_| {},
-    )
-}
-
-/// As `let_go_standing`, the hand turning the base until `hand.0` s,
-/// toward `hand.1`, and `more` done to the lamp last.
-fn let_go_standing_turned(
-    by_hand: bool,
-    elbow_falls: bool,
-    shoulder_strain: Option<(f32, f32)>,
-    hand: (f32, f32),
-    more: fn(&mut Lamp),
 ) -> (Lamp, BodyReport, Vec<(Duration, Glimpse)>) {
     let secs = Duration::from_secs_f32;
     let (mut lamp, mut clock) = folded(secs(215.0));
@@ -10404,26 +10116,15 @@ fn let_go_standing_turned(
         let servo = &mut lamp.servos[index];
         (servo.position, servo.goal, servo.status) = (at, at as u16, 0);
     }
-    // The elbow over the cut-off (80% of 600) for 1.6 s, or a hand on the
-    // base a second after it stopped.
-    lamp.strains = if by_hand {
-        lamp.hand = Some((secs(1.5), secs(hand.0), YAW, hand.1));
-        vec![(secs(1.5), secs(3.0), YAW, 600)]
-    } else {
-        vec![(secs(1.0), secs(2.6), 2, 500)]
-    };
+    lamp.hand = Some((secs(1.5), secs(3.0), YAW, 2_065.0));
+    lamp.strains = vec![(secs(1.5), secs(3.0), YAW, 600)];
     if let Some((from, until)) = shoulder_strain {
         lamp.strains.push((secs(from), secs(until), 1, 700));
     }
-    if elbow_falls {
-        lamp.event = Some((secs(4.0), 2, Event::Fall(-520.0)));
-    }
-    more(&mut lamp);
     let limits = Limits {
         force: Some(600),
-        overload_release: !by_hand,
-        give_way: by_hand.then_some(GiveWay::Return),
-        limp: by_hand,
+        give_way: Some(GiveWay::Return),
+        limp: true,
         ..Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed: 120,
@@ -10510,157 +10211,12 @@ fn arm_never_jumps(lamp: &Lamp, report: &BodyReport, most: u16) {
     }
 }
 
-/// As lamp-52e6 on 2026-10-16: standing, let go, and the elbow fell folded
-/// while the shoulder stayed up on its gears. Taken up again, the shoulder
-/// is lowered as after a power cut, every step of it watched (systemd's
-/// `WatchdogSec=5` hears from the body each step, not 22 s later), the
-/// lamp counts as folded (it said `stand 1.00` and never stood again), the
-/// head is brought to its folded home, and the next time it is spoken to
-/// it stands by the ordinary way up. Under overload only: a hand never
-/// lets go of the arm (#3702).
-#[test]
-fn let_go_standing_with_the_elbow_fallen_it_is_folded_and_stands_again_when_spoken_to() {
-    let secs = Duration::from_secs_f32;
-    {
-        let by_hand = false;
-        let (lamp, report, seen) = let_go_standing(by_hand, true, None);
-        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        assert_eq!(report.released.len(), 1, "{report:?}");
-        assert_eq!(report.released_by_hand, [0, 0, u16::from(by_hand)]);
-        assert_eq!(report.standing_refused, None, "{report:?}");
-        let lowered = report.lowered.clone().unwrap();
-        assert_eq!((lowered.from, lowered.to), (vec![2_657], vec![2_053]));
-        assert!(lowered.seconds > 20.0, "{}", lowered.seconds);
-        // Never a second without a step watched, the lowering included.
-        let gap = seen
-            .windows(2)
-            .map(|two| two[1].0 - two[0].0)
-            .max()
-            .unwrap();
-        assert!(gap <= secs(1.0), "{gap:?}");
-        // Let go, and until spoken to again, it never says it stands.
-        let quiet = |(t, g): &&(Duration, Glimpse)| g.released > 0 && *t < secs(190.0);
-        assert!(
-            seen.iter().filter(quiet).all(|(_, g)| g.stand < 0.05),
-            "{:?}",
-            seen.iter().filter(quiet).find(|(_, g)| g.stand >= 0.05)
-        );
-        // Folded, the head is at its folded home before it is spoken to.
-        let (_, before) = seen.iter().rfind(|(t, _)| *t < secs(190.0)).unwrap();
-        assert!(before.stands && before.stand == 0.0, "{before:?}");
-        assert_eq!(before.goals, [1_771, 2_035, 2_035]);
-        assert!(before.arm_positions[0].abs_diff(2_053) <= 80, "{before:?}");
-        arm_never_jumps(&lamp, &report, 2);
-        stood_when_spoken_to(&seen);
-    }
-}
-
-/// One reading off, under `READ_JUMP`, of the held base, the head's pitch or
-/// the elbow while the shoulder comes down after an overload (at 127 s, the
-/// lowering under way from about 123 s): not a hand. Nothing
-/// happens: no second let-go, the run goes on, and no hold asks for it.
-#[test]
-fn one_reading_off_while_the_shoulder_comes_down_is_not_a_hand() {
-    fn base(lamp: &mut Lamp) {
-        lamp.misreads = vec![(Duration::from_secs(127), YAW, 2_135, 1)];
-    }
-    fn pitch(lamp: &mut Lamp) {
-        lamp.misreads = vec![(Duration::from_secs(127), PITCH, 1_872, 1)];
-    }
-    fn elbow(lamp: &mut Lamp) {
-        lamp.misreads = vec![(Duration::from_secs(127), 2, 2_200, 1)];
-    }
-    for misread in [base as fn(&mut Lamp), pitch, elbow] {
-        let (lamp, report, seen) =
-            let_go_standing_turned(false, true, None, (3.0, 2_065.0), misread);
-        assert!(lamp.misreads.iter().all(|misread| misread.3 == 0));
-        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        assert_eq!(report.released.len(), 1, "{report:?}");
-        assert_eq!(report.lowered.clone().unwrap().to, vec![2_053]);
-        arm_never_jumps(&lamp, &report, 2);
-        stood_when_spoken_to(&seen);
-    }
-}
-
-/// The held joints' loads while the shoulder comes down are in the run's
-/// peaks (the reviewer on #1115): a press of 200 on the head's pitch from
-/// 125 s to 133 s, after an overload, under its bound of 240 so nothing lets go, while only the
-/// lowering reads it (it reads about 25 otherwise), shows as its
-/// `peak_load`.
-#[test]
-fn a_press_on_a_held_joint_while_the_shoulder_comes_down_is_in_the_peaks() {
-    let (_, report, _) = let_go_standing_turned(false, true, None, (3.0, 2_065.0), |lamp| {
-        let secs = Duration::from_secs_f32;
-        lamp.strains.push((secs(125.0), secs(133.0), PITCH, 200));
-    });
-    assert_eq!(report.released.len(), 1, "{report:?}");
-    assert_eq!(report.peak_load[0], 200, "{:?}", report.peak_load);
-}
-
-/// The reviewer's 16:10 probe (#1115): a press on the base stops the
-/// lowering after an overload (a load of 400 from 125 s), which ends the
-/// run, while the elbow or the head's pitch reads off (2,200 or 1,872, five
-/// reads from 125.06 s). The hold writes
-/// where the joint was found, never the misread: no goal written asks for
-/// it. Without `now[index].position = was.position` it writes it once.
-#[test]
-fn a_press_that_stops_the_lowering_while_a_joint_reads_off_never_holds_the_misread() {
-    fn elbow(lamp: &mut Lamp) {
-        let secs = Duration::from_secs_f32;
-        lamp.strains.push((secs(125.0), secs(133.0), YAW, 400));
-        lamp.misreads = vec![(secs(125.06), 2, 2_200, 5)];
-    }
-    fn pitch(lamp: &mut Lamp) {
-        let secs = Duration::from_secs_f32;
-        lamp.strains.push((secs(125.0), secs(133.0), YAW, 400));
-        lamp.misreads = vec![(secs(125.06), PITCH, 1_872, 5)];
-    }
-    for (misread, joint, reading) in [
-        (elbow as fn(&mut Lamp), Joint::ElbowPitch, 2_200),
-        (pitch, Joint::WristPitch, 1_872),
-    ] {
-        let (lamp, report, _) = let_go_standing_turned(false, true, None, (3.0, 2_065.0), misread);
-        assert!(report.held_at.is_some(), "{joint}: {report:?}");
-        let asked = lamp
-            .goals
-            .iter()
-            .filter(|write| {
-                write
-                    .iter()
-                    .any(|(id, goal)| *id == joint.id() && *goal == reading)
-            })
-            .count();
-        assert_eq!(asked, 0, "{joint}: a goal of {reading} was written");
-    }
-}
-
-/// The same under overload: a lowering that fails holds the joints where
-/// they are, ends the run, and lets go of the whole lamp, as at start.
-#[test]
-fn a_lowering_that_fails_after_an_overload_ends_the_run_and_lets_the_whole_lamp_go() {
-    let (lamp, report, _) = let_go_standing(false, true, Some((126.0, 128.0)));
-    assert!(
-        matches!(
-            report.stop,
-            Stop::Load {
-                joint: 2,
-                load: 700
-            }
-        ),
-        "{report:?}"
-    );
-    assert_eq!(report.released.len(), 1, "{report:?}");
-    assert!(report.held_at.is_some(), "{report:?}");
-    assert!(let_go_of_the_whole_lamp(&lamp));
-    arm_never_jumps(&lamp, &report, 2);
-}
-
 /// Let go standing, its elbow did not fall: nothing is lowered, the lamp
 /// counts as standing as far as the arm is, and spoken to it stands from
 /// there.
 #[test]
 fn let_go_standing_with_the_arm_still_up_nothing_is_lowered_and_it_stands_from_there() {
-    let (lamp, report, seen) = let_go_standing(true, false, None);
+    let (lamp, report, seen) = let_go_standing(None);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.released.len(), 1, "{report:?}");
     assert!(report.lowered.is_none(), "{report:?}");
@@ -10680,7 +10236,7 @@ fn let_go_standing_with_the_arm_still_up_nothing_is_lowered_and_it_stands_from_t
 /// stays standing: no step while it is let go or after says it folded.
 #[test]
 fn a_hand_lets_go_of_the_head_and_base_only_and_a_standing_lamp_stays_up() {
-    let (lamp, report, seen) = let_go_standing(true, false, None);
+    let (lamp, report, seen) = let_go_standing(None);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.released_by_hand, [0, 0, 1]);
     let off: Vec<u8> = lamp
@@ -10714,7 +10270,7 @@ fn a_hand_lets_go_of_the_head_and_base_only_and_a_standing_lamp_stays_up() {
 /// five are let go, and the arm's peak load is in the report.
 #[test]
 fn a_strained_arm_during_a_hands_rest_lets_go_of_all_five_as_an_overload() {
-    let (lamp, report, _) = let_go_standing(true, false, Some((3.5, 7.5)));
+    let (lamp, report, _) = let_go_standing(Some((3.5, 7.5)));
     assert_eq!(report.released.len(), 2, "{report:?}");
     assert_eq!(
         report.released[1].joint,
@@ -10980,8 +10536,6 @@ fn called_run(
                 aim: None,
                 limp: false,
                 unseat: false,
-                night: false,
-                night_woke: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
@@ -11218,52 +10772,6 @@ fn a_base_still_pushed_a_second_after_it_stopped_makes_the_lamp_slump_as_v1() {
             .filter(|(_, address, _)| *address == 40)
             .count(),
         5
-    );
-}
-
-/// A slump from a hand is not an overload: the first true overload after
-/// it rests two minutes and is taken up again, rather than being counted
-/// as the second within ten minutes, which would end the run with torque
-/// left off.
-#[test]
-fn a_hand_slump_then_an_overload_rests_and_comes_back_instead_of_ending_the_run() {
-    let secs = Duration::from_secs_f32;
-    let (mut lamp, mut clock) = folded(secs(400.0));
-    lamp.may_take_hold = true;
-    lamp.hand = Some((secs(1.5), secs(3.0), YAW, 2_045.0));
-    lamp.strains = vec![
-        (secs(1.5), secs(3.0), YAW, 600),
-        // Then the shoulder, which no hand rule watches, at 900 for 3 s.
-        (secs(150.0), secs(153.0), 1, 900),
-    ];
-    let limits = Limits {
-        limp: true,
-        overload_release: true,
-        ..giving_way(GiveWay::Return)
-    };
-    let report = run(
-        &mut lamp,
-        &mut clock,
-        limits,
-        None,
-        || Some((Mood::Resting, 0)),
-        |_| {},
-    );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.released.len(), 2, "{:?}", report.released);
-    assert_eq!(report.released_by_hand, [0, 0, 1]);
-    assert_eq!(report.released[1].joint, "base_pitch");
-    // Taken hold of again two minutes after the overload: torque on again.
-    let overload = secs(report.released[1].seconds);
-    assert!(
-        lamp.register_times
-            .iter()
-            .zip(&lamp.registers)
-            .any(|(t, (_, address, data))| *t > overload + OVERLOAD_REST
-                && *address == 40
-                && data == &vec![1]),
-        "{:?}",
-        report.released
     );
 }
 
@@ -11907,336 +11415,6 @@ fn woken_after_a_hands_sleep_it_stands_at_once() {
     assert_eq!(at(secs(23)), 1.0);
 }
 
-/// A folded lamp at night (#5156), under `look_at_name` as the product
-/// runs: each step's mood is `mood(now)` and what reaches it `ask(now)`,
-/// on top of Expression saying asleep while `asleep(now)`. The eyes look
-/// six times a second and see a face while `face(now)`. Each step's time
-/// and how far up it stood.
-fn night_run(
-    seconds: u64,
-    mood: impl Fn(Duration) -> Mood + 'static,
-    asleep: impl Fn(Duration) -> bool + 'static,
-    face: impl Fn(Duration) -> bool + 'static,
-    ask: impl Fn(Duration) -> Asked + 'static,
-) -> Vec<(Duration, f32)> {
-    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
-    lamp.arm_moves = true;
-    lamp.overload_clears = 1;
-    let limits = Limits {
-        look_at_name: true,
-        ..gesture_limits()
-    };
-    let (heard, time, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
-    let mut last = Duration::ZERO;
-    let mut steps = Vec::new();
-    let report = run_alive(
-        &mut lamp,
-        &mut clock,
-        limits,
-        Some(HOME),
-        Some(standing(100, 90)),
-        Some(Looking::new([342, 200], [250, 120]).unwrap()),
-        move || Some((mood(heard.get()), 0)),
-        move || {
-            let now = time.get();
-            let look = now.saturating_sub(last) >= Duration::from_millis(150);
-            if look {
-                last = now;
-            }
-            Asked {
-                seen: look.then(|| Seen {
-                    face: face(now).then_some(crate::gaze::Sight {
-                        x: 0.0,
-                        y: 0.0,
-                        size: 0.2,
-                        turned: 0.0,
-                    }),
-                }),
-                night: asleep(now),
-                ..ask(now)
-            }
-        },
-        |glimpse| steps.push((seen_at.get(), glimpse.stand)),
-    );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    steps
-}
-
-/// The highest it stood between `from` and `to`.
-fn highest(steps: &[(Duration, f32)], from: Duration, to: Duration) -> f32 {
-    steps
-        .iter()
-        .filter(|(at, _)| (from..to).contains(at))
-        .map(|(_, stand)| *stand)
-        .fold(0.0, f32::max)
-}
-
-/// The night's sleep up to 5 s, ended by the voice listening at 5 s as
-/// Expression ends it (`docs/bedtime-morning.md`): a room line from 5 s,
-/// listening three seconds and thinking one, then rest.
-fn room_line(now: Duration) -> Mood {
-    let secs = Duration::from_secs;
-    if (secs(5)..secs(8)).contains(&now) {
-        Mood::Listening
-    } else if (secs(8)..secs(9)).contains(&now) {
-        Mood::Thinking
-    } else {
-        Mood::Resting
-    }
-}
-
-fn asleep_until_five(now: Duration) -> bool {
-    now < Duration::from_secs(5)
-}
-
-fn nobody(_: Duration) -> bool {
-    false
-}
-
-fn nothing(_: Duration) -> Asked {
-    Asked::default()
-}
-
-/// Asleep at night and folded, a room line not meant for the lamp (the
-/// voice listening, then thinking, and no answer) leaves it folded
-/// (lamp-06c1, #5156: it stood for each of three and stayed up 80 s).
-#[test]
-fn asleep_at_night_a_room_line_leaves_it_folded() {
-    let steps = night_run(20, room_line, asleep_until_five, nobody, nothing);
-    assert_eq!(
-        highest(&steps, Duration::ZERO, Duration::from_secs(20)),
-        0.0
-    );
-}
-
-/// Without the switch Expression's sleep never reaches the body: the same
-/// line stands it up, as before.
-#[test]
-fn without_the_night_switch_a_room_line_stands_it_up_as_before() {
-    let steps = night_run(20, room_line, |_| false, nobody, nothing);
-    assert_eq!(highest(&steps, Duration::ZERO, Duration::from_secs(5)), 0.0);
-    assert_eq!(
-        highest(&steps, Duration::from_secs(5), Duration::from_secs(20)),
-        1.0
-    );
-}
-
-/// Its name heard at the line's start, taken by Expression (it says
-/// waking), stirs it: it rises at once.
-#[test]
-fn asleep_at_night_its_name_rises_it() {
-    let steps = night_run(20, room_line, asleep_until_five, nobody, |now| Asked {
-        called: (Duration::from_secs(5)..Duration::from_millis(5_020)).contains(&now),
-        night_woke: (Duration::from_secs(5)..Duration::from_millis(5_400)).contains(&now),
-        ..Asked::default()
-    });
-    assert_eq!(highest(&steps, Duration::ZERO, Duration::from_secs(5)), 0.0);
-    assert!(highest(&steps, Duration::from_secs(5), Duration::from_millis(5_300)) > 0.0);
-    assert_eq!(
-        highest(&steps, Duration::from_secs(5), Duration::from_secs(20)),
-        1.0
-    );
-}
-
-/// A bare name hit Expression refused (no person's speech beside it, so it
-/// never says waking) leaves it folded, in an empty room or mid-talk:
-/// lamp-name alone sat 06c1 up 7 times in 2 h of an empty room, about 90 s
-/// each (#5158's night check, 00:03 to 01:04).
-#[test]
-fn asleep_at_night_a_bare_name_hit_leaves_it_folded() {
-    let hit = |now: Duration| Asked {
-        called: [5, 14].iter().any(|&at| {
-            (Duration::from_secs(at)..Duration::from_millis(at * 1_000 + 20)).contains(&now)
-        }),
-        ..Asked::default()
-    };
-    let empty_room = night_run(20, |_| Mood::Resting, |_| true, nobody, hit);
-    assert_eq!(
-        highest(&empty_room, Duration::ZERO, Duration::from_secs(20)),
-        0.0
-    );
-    let mid_talk = night_run(20, room_line, asleep_until_five, nobody, hit);
-    assert_eq!(
-        highest(&mid_talk, Duration::ZERO, Duration::from_secs(20)),
-        0.0
-    );
-}
-
-/// A tap on the head (the voice open again after a hand's sleep) rises it.
-#[test]
-fn asleep_at_night_a_tap_rises_it() {
-    let steps = night_run(20, room_line, asleep_until_five, nobody, |now| Asked {
-        woken: (Duration::from_secs(6)..Duration::from_millis(6_020)).contains(&now),
-        ..Asked::default()
-    });
-    assert_eq!(highest(&steps, Duration::ZERO, Duration::from_secs(6)), 0.0);
-    assert!(highest(&steps, Duration::from_secs(6), Duration::from_millis(6_300)) > 0.0);
-    assert_eq!(
-        highest(&steps, Duration::from_secs(6), Duration::from_secs(20)),
-        1.0
-    );
-}
-
-/// The lamp answering (speaking) is a line for it: it rises.
-#[test]
-fn asleep_at_night_an_answer_rises_it() {
-    let answered = |now: Duration| {
-        if (Duration::from_secs(9)..Duration::from_secs(11)).contains(&now) {
-            Mood::Speaking
-        } else {
-            room_line(now)
-        }
-    };
-    let steps = night_run(20, answered, asleep_until_five, nobody, nothing);
-    assert_eq!(highest(&steps, Duration::ZERO, Duration::from_secs(9)), 0.0);
-    assert!(highest(&steps, Duration::from_secs(9), Duration::from_millis(9_300)) > 0.0);
-    assert_eq!(
-        highest(&steps, Duration::from_secs(9), Duration::from_secs(20)),
-        1.0
-    );
-}
-
-/// Somebody sitting down in front of it rises it, line or not.
-#[test]
-fn asleep_at_night_a_face_rises_it() {
-    let steps = night_run(
-        20,
-        room_line,
-        asleep_until_five,
-        |now| now >= Duration::from_secs(10),
-        nothing,
-    );
-    assert_eq!(
-        highest(&steps, Duration::ZERO, Duration::from_secs(10)),
-        0.0
-    );
-    assert_eq!(
-        highest(&steps, Duration::from_secs(10), Duration::from_secs(20)),
-        1.0
-    );
-}
-
-/// Expression gone quiet after saying asleep holds it folded no longer
-/// than `NIGHT_LAPSE` once the voice rests: a line within it leaves it
-/// folded, one after it stands it up. A line it slept through holds the
-/// lapse while the voice listens (#5158 P2), so the bound runs from the
-/// end of that line.
-#[test]
-fn the_night_latch_lets_go_when_expression_goes_quiet() {
-    let lapse = NIGHT_LAPSE.as_secs();
-    let later = 33 + lapse + 5;
-    let line = move |now: Duration| {
-        let at =
-            |from: u64| (Duration::from_secs(from)..Duration::from_secs(from + 3)).contains(&now);
-        if at(30) || at(later) {
-            Mood::Listening
-        } else {
-            Mood::Resting
-        }
-    };
-    let steps = night_run(
-        later + 10,
-        line,
-        |now| now < Duration::from_secs(2),
-        nobody,
-        nothing,
-    );
-    assert_eq!(
-        highest(&steps, Duration::ZERO, Duration::from_secs(33 + lapse)),
-        0.0
-    );
-    assert_eq!(
-        highest(
-            &steps,
-            Duration::from_secs(later),
-            Duration::from_secs(later + 10)
-        ),
-        1.0
-    );
-}
-
-/// A night talk longer than `NIGHT_LAPSE` (a TV, two people up) leaves it
-/// folded throughout: Expression is awake while the voice listens, so the
-/// lapse waits for the voice to rest (the Reviewer-lead's P2 on #5158).
-/// Once it has rested for `NIGHT_LAPSE` with no sleep said, a line stands
-/// it as before.
-#[test]
-fn a_night_talk_longer_than_the_lapse_leaves_it_folded() {
-    let lapse = NIGHT_LAPSE.as_secs();
-    let talk_ends = 5 + lapse + 60;
-    let line = move |now: Duration| {
-        let secs = Duration::from_secs;
-        if (secs(5)..secs(talk_ends)).contains(&now)
-            || (secs(talk_ends + lapse + 5)..secs(talk_ends + lapse + 8)).contains(&now)
-        {
-            Mood::Listening
-        } else {
-            Mood::Resting
-        }
-    };
-    let steps = night_run(
-        talk_ends + lapse + 15,
-        line,
-        asleep_until_five,
-        nobody,
-        nothing,
-    );
-    assert_eq!(
-        highest(
-            &steps,
-            Duration::ZERO,
-            Duration::from_secs(talk_ends + lapse)
-        ),
-        0.0
-    );
-    assert_eq!(
-        highest(
-            &steps,
-            Duration::from_secs(talk_ends + lapse + 5),
-            Duration::from_secs(talk_ends + lapse + 15)
-        ),
-        1.0
-    );
-}
-
-/// Settling again after a night line keeps it latched, and the bound
-/// counts from the last time Expression said asleep: awake in the morning
-/// for longer than `NIGHT_LAPSE`, a line stands it up.
-#[test]
-fn the_night_latch_counts_from_the_last_sleep_said() {
-    let lapse = NIGHT_LAPSE.as_secs();
-    let line = move |now: Duration| {
-        let at =
-            |from: u64| (Duration::from_secs(from)..Duration::from_secs(from + 3)).contains(&now);
-        if at(5) || at(lapse + 30) || at(2 * lapse + 70) {
-            Mood::Listening
-        } else {
-            Mood::Resting
-        }
-    };
-    // Asleep to the first line, settled again from 40 s to 60 s, then
-    // awake for the morning.
-    let asleep = |now: Duration| {
-        now < Duration::from_secs(5)
-            || (Duration::from_secs(40)..Duration::from_secs(60)).contains(&now)
-    };
-    let steps = night_run(2 * lapse + 80, line, asleep, nobody, nothing);
-    // The second line is more than `NIGHT_LAPSE` after the first ended the
-    // sleep, but within it of the settling: still folded.
-    assert_eq!(
-        highest(&steps, Duration::ZERO, Duration::from_secs(2 * lapse + 70)),
-        0.0
-    );
-    assert_eq!(
-        highest(
-            &steps,
-            Duration::from_secs(2 * lapse + 70),
-            Duration::from_secs(2 * lapse + 80)
-        ),
-        1.0
-    );
-}
-
 /// A gesture a folded lamp was rising for when a hand put it to sleep is
 /// dropped then, and the lamp goes back down.
 #[test]
@@ -12307,49 +11485,6 @@ fn a_lamp_held_by_a_hand_drops_a_gesture_and_says_so() {
     assert_eq!(fates, [("nod", "dropped: a hand holds it")]);
     assert!(!report.stood);
     assert!(stood.iter().all(|stand| *stand == 0.0));
-}
-
-/// A lamp that let go under overload is not stood up by a gesture: while
-/// it lies limp, and once taken up again where it slumped, each is dropped
-/// and said.
-#[test]
-fn a_slumped_lamp_is_not_stood_up_by_a_gesture() {
-    let secs = Duration::from_secs;
-    let mut asked = [false; 2];
-    let (report, fates, steps) = skill_run(
-        135,
-        standing(100, 5),
-        Limits {
-            force: Some(600),
-            ..releasing()
-        },
-        |lamp| {
-            lamp.may_take_hold = true;
-            lamp.strains = vec![(secs(1), secs(3), 2, 500)];
-        },
-        || Some((Mood::Resting, 0)),
-        move |now| {
-            let at = [secs(10), secs(130)];
-            let due = (0..2).find(|i| !asked[*i] && now >= at[*i]);
-            if let Some(i) = due {
-                asked[i] = true;
-            }
-            Asked {
-                gesture: due.map(|_| &crate::clips::NOD),
-                ..Asked::default()
-            }
-        },
-    );
-    assert_eq!(report.released.len(), 1, "{report:?}");
-    assert_eq!(report.gestures, 0);
-    assert_eq!(
-        fates,
-        [
-            ("nod", "dropped: it has let go and lies limp"),
-            ("nod", "dropped: it let go and lies where it slumped"),
-        ]
-    );
-    assert!(steps.iter().all(|s| s.1 == 0.0 && s.2.is_none()));
 }
 
 /// A gesture asked just before the lamp would fold keeps it up for the
@@ -14591,30 +13726,6 @@ fn three_bad_reads_while_waking_stop_the_body_on_the_third() {
     assert_eq!(reads_from(&lamp, from), 3, "{report:?}");
 }
 
-/// While the lamp lies let go under overload, three bad reads of the base
-/// stop the body on the third.
-#[test]
-fn three_bad_reads_while_let_go_stop_the_body_on_the_third() {
-    let from = Duration::from_secs(20);
-    let (mut lamp, mut clock) = folded(Duration::from_secs(60));
-    lamp.may_take_hold = true;
-    lamp.strains = vec![(Duration::from_secs(1), Duration::from_secs_f32(2.6), 2, 800)];
-    lamp.misreads = vec![(from, YAW, 37_639, 3)];
-    let report = run(
-        &mut lamp,
-        &mut clock,
-        releasing(),
-        Some(HOME),
-        || Some((Mood::Resting, 0)),
-        |_| {},
-    );
-    assert!(
-        matches!(report.stop, Stop::BadRead { joint: 1, .. }),
-        "{report:?}"
-    );
-    assert_eq!(reads_from(&lamp, from), 3, "{report:?}");
-}
-
 /// While a shoulder left up is lowered, three bad reads of the base stop
 /// the body on the third.
 #[test]
@@ -16551,93 +15662,6 @@ fn a_skill_move_asked_while_a_hand_holds_the_lamp_is_dropped_by_the_hand() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.gestures, 0);
     assert_eq!(fates, [("stretching", "dropped: held by a hand")]);
-}
-
-/// A slump in the middle of an ease back (`Limits::arbitration`) ends it
-/// with everything else: taken up two minutes later, the lamp rises with
-/// no gesture's offsets left in its goals (reviewer's 09:46 on #1239: the
-/// head jumped 24 and 22 counts, the shoulder 24, 21 and 20).
-#[test]
-fn a_slump_during_an_ease_back_leaves_no_offset_after_the_take_up() {
-    let ms = Duration::from_millis;
-    let (mut lamp, mut clock) = folded(Duration::from_secs(136));
-    lamp.arm_moves = true;
-    lamp.overload_clears = 1;
-    lamp.may_take_hold = true;
-    // The elbow at 820 from 8.7 s: it lets go 1.5 s on, inside the ease.
-    lamp.strains = vec![(ms(8_700), ms(10_400), 2, 820)];
-    let limits = Limits {
-        arbitration: true,
-        overload_release: true,
-        ..gesture_limits()
-    };
-    let time = clock.time.clone();
-    let seen_at = clock.time.clone();
-    let mut asks = VecDeque::from([
-        (ms(8_000), Priority::Skill),
-        (ms(9_950), Priority::Conversation),
-    ]);
-    let (mut fates, mut seen, mut limp) = (Vec::new(), Vec::<Step>::new(), Vec::new());
-    let report = run_arbitrated(
-        &mut lamp,
-        &mut clock,
-        limits,
-        Some(HOME),
-        Some(standing(100, 60)),
-        None,
-        || Some((Mood::Speaking, 60)),
-        move || match asks.front() {
-            Some((at, by)) if time.get() >= *at => {
-                let by = *by;
-                asks.pop_front();
-                let asked = Asked {
-                    gesture: Some(&crate::clips::NOD),
-                    ..Asked::default()
-                };
-                (asked, by)
-            }
-            _ => (Asked::default(), Priority::Conversation),
-        },
-        |glimpse| {
-            fates.extend(glimpse.gesture_fates);
-            limp.push(glimpse.limp);
-            seen.push((
-                seen_at.get(),
-                glimpse.gesture,
-                glimpse.goals,
-                glimpse.arm_goals,
-            ));
-        },
-    );
-    assert_eq!(report.released.len(), 1, "{report:?}");
-    assert!(
-        fates.contains(&("nod", "ended: by conversation")),
-        "{fates:?}"
-    );
-    // It let go inside the 0.7 s ease, and was taken up two minutes on.
-    let let_go = limp.iter().position(|limp| *limp).unwrap();
-    let taken_up = let_go + limp[let_go..].iter().position(|limp| !*limp).unwrap();
-    assert!(
-        (ms(9_950)..ms(10_650)).contains(&seen[let_go].0),
-        "{:?}",
-        seen[let_go].0
-    );
-    let after: Vec<_> = seen[taken_up..].iter().collect();
-    assert!(after.len() > 100);
-    let mut most = [0u16; 5];
-    for pair in after.windows(2) {
-        let (before, now) = (pair[0], pair[1]);
-        let changes = (0..3)
-            .map(|joint| now.2[joint].abs_diff(before.2[joint]))
-            .chain((0..2).map(|joint| now.3[joint].abs_diff(before.3[joint])));
-        for (most, change) in most.iter_mut().zip(changes) {
-            *most = (*most).max(change);
-        }
-    }
-    // The head and the shoulder rise smoothly; the elbow takes one step of
-    // some 30 counts as it is taken hold of, as it does with no gesture
-    // before the slump at all.
-    assert!(most[..4].iter().all(|most| *most <= 12), "{most:?}");
 }
 
 /// One step of a reading session: when, the gesture playing, the head's
@@ -19624,7 +18648,7 @@ fn a_hand_resting_while_the_base_is_limp_never_retakes_the_base() {
     lamp.may_take_hold = true;
     lamp.arm_moves = true;
     lamp.goal_turns_torque_on = true;
-    // Found standing, as `let_go_standing_turned`.
+    // Found standing, as `let_go_standing`.
     for (index, at) in [
         (YAW, 2_035.0),
         (1, 2_657.0),
@@ -19640,7 +18664,6 @@ fn a_hand_resting_while_the_base_is_limp_never_retakes_the_base() {
     lamp.strains = vec![(secs(3.0), secs(6.0), YAW, 600)];
     let limits = Limits {
         force: Some(600),
-        overload_release: false,
         give_way: Some(GiveWay::Return),
         limp: true,
         ..Limits::folded_with(Tuning {
@@ -19748,7 +18771,6 @@ fn a_limp_base_turned_by_hand_never_fails_the_wake_after_a_hands_let_go() {
     lamp.strains = vec![(secs(5.0), secs(8.0), PITCH, 900)];
     let limits = Limits {
         force: Some(600),
-        overload_release: false,
         give_way: Some(GiveWay::Return),
         limp: true,
         ..Limits::folded_with(Tuning {
@@ -20268,7 +19290,7 @@ fn a_replace_that_would_tip_from_the_pose_it_begins_in_is_refused() {
 }
 
 /// Only lamp-control's replace is honoured, with or without arbitration:
-/// one from `control:<client>` (or as `--caller-caps` names it,
+/// one from `control:<client>` (or the unit-prefixed form,
 /// `lamp-control/control:<client>`) ends a skill's motion; the same mark
 /// from a skill or another part is taken as absent, dropped as today.
 #[test]
@@ -22149,97 +21171,6 @@ fn the_follower_is_as_before_off_and_its_acceleration_slews_under_energy() {
     assert_eq!(energy.clip_ceiling(), Some(1_000.0));
 }
 
-/// `LAMP_BODY_SCURVE` with `LAMP_BODY_ENERGY`: the pose follower reaches its top speed without a corner. Today the speed is clamped
-/// at `--speed` while the pull is still at its most, so the acceleration drops from its full size to nothing in one 20 ms step (a corner in
-/// the speed); with the switch the pull eases off ahead of the cap, at `JERK` times `acceleration` a second, so no acceleration
-/// changes by more than one `JERK` slew a step, from rest to the cap and back to rest, and the joint still arrives.
-#[test]
-fn the_pose_follower_reaches_its_top_speed_without_a_corner_under_the_scurve() {
-    let limits = Limits {
-        energy: true,
-        ..Limits::folded_with(Tuning {
-            reach: [45, 15, 30, 40],
-            speed: 300,
-            servo_speed: 1_000,
-            servo_acceleration: 50,
-        })
-        .unwrap()
-    };
-    let step = TICK.as_secs_f32();
-    let slew = JERK * limits.acceleration * step;
-    // (largest change of the acceleration in one step, top speed, ticks to within a count of the goal, farthest)
-    let sweep = |limits: &Limits| {
-        let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
-        let (mut last_acceleration, mut corner, mut top, mut arrived, mut farthest) =
-            (0.0f32, 0.0f32, 0.0f32, None, 0.0f32);
-        for tick in 0..900 {
-            // A goal 600 counts away, which the follower takes at its top speed for a while; then back to where it began.
-            let goal = if tick < 450 { 600.0 } else { 0.0 };
-            let before = velocity;
-            velocity = follow_step(goal - at, velocity, &mut pulled, limits, step);
-            let acceleration = (velocity - before) / step;
-            corner = corner.max((acceleration - last_acceleration).abs());
-            last_acceleration = acceleration;
-            top = top.max(velocity.abs());
-            at += velocity * step;
-            farthest = farthest.max(at);
-            if tick >= 450 && arrived.is_none() && at.abs() < 1.0 && velocity.abs() < 1.0 {
-                arrived = Some(tick - 450);
-            }
-        }
-        (corner, top, arrived, farthest)
-    };
-    let (today_corner, ..) = sweep(&limits);
-    assert!(
-        today_corner > 2.0 * slew,
-        "today the speed cap is a corner: {today_corner} against a slew of {slew}"
-    );
-    let curved = Limits {
-        scurve: true,
-        ..limits
-    };
-    let (corner, top, arrived, farthest) = sweep(&curved);
-    assert!(corner <= slew * 1.05, "{corner} against a slew of {slew}");
-    assert!(top <= curved.speed + 0.01, "{top}");
-    assert!(
-        top >= curved.speed * 0.97,
-        "it still reaches its speed: {top}"
-    );
-    assert!(farthest < 612.0, "no overshoot: {farthest}");
-    let (.., today_arrived, _) = sweep(&limits);
-    assert!(arrived.is_some(), "{arrived:?}");
-    // It still gets there about as fast as before: no more than a tenth of a second longer going and returning.
-    assert!(
-        arrived.unwrap() <= today_arrived.unwrap() + 5,
-        "{arrived:?} against {today_arrived:?}"
-    );
-    // Off (no switch, or no energy), the follower is the one it was, to the bit.
-    let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
-    let (mut at_then, mut velocity_then, mut pulled_then) = (0.0f32, 0.0f32, 0.0f32);
-    let off = Limits {
-        energy: false,
-        scurve: true,
-        ..limits
-    };
-    let plain = Limits {
-        scurve: false,
-        ..off
-    };
-    for _ in 0..300 {
-        velocity = follow_step(600.0 - at, velocity, &mut pulled, &off, step);
-        velocity_then = follow_step(
-            600.0 - at_then,
-            velocity_then,
-            &mut pulled_then,
-            &plain,
-            step,
-        );
-        assert_eq!(velocity.to_bits(), velocity_then.to_bits());
-        at += velocity * step;
-        at_then += velocity_then * step;
-    }
-}
-
 /// A step of [`listening_at`]: when, the head's and the arm's goals, the stand.
 type Listened = (Duration, [u16; 3], [u16; 2], f32);
 
@@ -22815,11 +21746,6 @@ fn a_spoken_nod_grows_with_the_energy_level_inside_expressions_reach() {
 /// 130 counts in 100 ms (1,300 a second, `FASTEST`'s) asked at 8 s while it
 /// speaks; each step's head roll goal.
 fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
-    rolled_in_a_gesture_with(level, false)
-}
-
-/// [`rolled_in_a_gesture`], with `LAMP_BODY_SCURVE` as `scurve` says.
-fn rolled_in_a_gesture_with(level: u8, scurve: bool) -> (BodyReport, Vec<u16>) {
     static TILT: Clip = Clip {
         name: "tilt",
         step_ms: 100,
@@ -22835,7 +21761,6 @@ fn rolled_in_a_gesture_with(level: u8, scurve: bool) -> (BodyReport, Vec<u16>) {
     lamp.overload_clears = 1;
     let limits = Limits {
         energy: true,
-        scurve,
         ..Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed: 120,
@@ -22867,47 +21792,6 @@ fn rolled_in_a_gesture_with(level: u8, scurve: bool) -> (BodyReport, Vec<u16>) {
         |glimpse| rolls.push(glimpse.goals[1]),
     );
     (report, rolls)
-}
-
-/// `LAMP_BODY_SCURVE=on`: the same gesture, the same roll and the same count of gestures, still no faster than the servo's
-/// 1,000 counts a second (20 a 20 ms step, under `GESTURE_STEP`'s 34), and it comes home to where it began; the body's
-/// per-step cap sits above the servo's own speed, so no shaped clip is ever cut by it.
-#[test]
-fn a_gesture_played_through_the_scurve_is_the_same_gesture_and_is_never_cut_by_the_step_cap() {
-    let (report, straight) = rolled_in_a_gesture_with(5, false);
-    let (report_curved, curved) = rolled_in_a_gesture_with(5, true);
-    assert_eq!(report.gestures, 1, "{report:?}");
-    assert_eq!(report_curved.stop, Stop::Cancelled, "{report_curved:?}");
-    assert_eq!(report_curved.gestures, 1, "{report_curved:?}");
-    assert_eq!(report_curved.gestures_dropped, 0, "{report_curved:?}");
-    let farthest = |rolls: &[u16]| {
-        rolls
-            .iter()
-            .map(|roll| roll.abs_diff(HOME[1]))
-            .max()
-            .unwrap()
-    };
-    assert!(
-        farthest(&curved).abs_diff(farthest(&straight)) <= 1,
-        "{} {}",
-        farthest(&curved),
-        farthest(&straight)
-    );
-    assert!(farthest(&curved) <= 130, "{}", farthest(&curved));
-    for pair in curved.windows(2) {
-        assert!(pair[0].abs_diff(pair[1]) <= 21, "{pair:?}");
-    }
-    assert!(
-        curved.last().unwrap().abs_diff(HOME[1]) <= 1,
-        "{:?}",
-        curved.last()
-    );
-    for step in GESTURE_STEP {
-        assert!(
-            step / TICK.as_secs_f32() >= f32::from(Tuning::SERVO_SPEED_CAP),
-            "{step}"
-        );
-    }
 }
 
 /// Level 5 unlocks a gesture's head roll (its `stand_roll` over the unit's

@@ -50,15 +50,6 @@ pub const HEAD_INPUTS: [(&str, &str); 3] = [
 /// The voice's remarks about the lamp (#4175), read only with
 /// `LAMP_REMARK_GLANCE=on`.
 pub const REMARK_INPUTS: [(&str, &str); 1] = [(VoiceRemarked::TOPIC, VoiceRemarked::TYPE)];
-/// Whether a `lamp/online` message says the internet cannot be reached: only
-/// a fresh, valid one with `online` false. Stale, absent or unknown is not.
-pub fn offline_in(message: Option<lamp_bus::Message>) -> bool {
-    message
-        .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::Online>().ok())
-        .filter(|online| online.check().is_ok())
-        .is_some_and(|online| online.online == Some(false))
-}
 
 /// Whether the last `voice/privacy` said is the privacy switch closed. It
 /// is open only when that lease is valid and says `physical_muted: false`;
@@ -519,9 +510,6 @@ pub struct Service {
     /// Asked before each time of day is given: only a clock it says is
     /// set gives one (`--kernel-clock`, #830). None: every clock does.
     clock_set: Option<fn() -> Option<bool>>,
-    /// Reads `lamp/online` once a second for the listening face
-    /// (`--offline-face`, #830), and when it last did.
-    online: Option<(Bus, Option<u64>)>,
     /// Mood's last state, read four times a second, for the lamp's one
     /// breath (#1670), and when it was last looked for.
     mood: Option<(Bus, Option<u64>, Option<lamp_bus::Message>)>,
@@ -616,7 +604,6 @@ impl Service {
             local: None,
             last_daytime: None,
             clock_set: None,
-            online: None,
             mood: None,
             mood_said: lamp_msgs::MoodTaken::default(),
             privacy: None,
@@ -726,13 +713,6 @@ impl Service {
         self
     }
 
-    /// Draws listening as not ready while `lamp/online` says the internet
-    /// cannot be reached (#830). A value gone stale, or none, is online.
-    pub fn with_offline_face(mut self, bus: &Bus) -> Self {
-        self.online = Some((bus.clone(), None));
-        self
-    }
-
     /// Gives the time of day only while `set` says the clock is set. With
     /// none given the lamp knows no night, so it does not fall asleep or
     /// wake by a wrong clock (#830, `docs/offline.md`).
@@ -777,13 +757,6 @@ impl Service {
                 *said = Some(claim.clone());
             }
             self.engine.set_sleep_claim(began, claim.as_ref());
-        }
-        if let Some((bus, looked)) = self.online.as_mut()
-            && looked.is_none_or(|at| began.saturating_sub(at) >= 1_000_000)
-        {
-            *looked = Some(began);
-            let offline = offline_in(bus.latest(lamp_msgs::Online::TOPIC).ok().flatten());
-            self.engine.set_offline(offline);
         }
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {

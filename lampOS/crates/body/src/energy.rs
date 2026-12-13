@@ -272,13 +272,12 @@ pub const BASE_BEND: f32 = 7_690.0;
 /// waits for its end (#8153: level 5 plays a cut clip for all of its
 /// recording, longer than level 1).
 pub fn longest_us(clip: &'static Clip) -> u64 {
-    let ceiling = Some(f32::from(crate::body::Tuning::SERVO_SPEED_CAP));
+    let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
     (1..=5)
         .map(|level| {
             let clip = livelier(clip, level);
-            // Whichever way the body plays it (`LAMP_BODY_SCURVE` lengthens a step or two), never undercounted.
-            clip.duration_within_us(ceiling)
-                .max(clip.duration_shaped_us(ceiling, true))
+            clip.duration_within_us(Some(ceiling))
+                .max(clip.timeout_us(ceiling))
         })
         .fold(clip.duration_us(), u64::max)
 }
@@ -612,22 +611,21 @@ pub fn lively_rearm(rearm: bool, level: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// What lamp-skills waits on for a gesture's end never undercounts, whichever way the body plays it: at every level, under the
-    /// stretch alone or with `LAMP_BODY_SCURVE` (which lengthens a clip's end steps a few milliseconds).
+    /// The skill timeout allows for every energy level and the margin for starting at rest.
     #[test]
-    fn the_longest_a_clip_plays_counts_the_scurves_longer_ends_at_every_level() {
-        let ceiling = Some(f32::from(crate::body::Tuning::SERVO_SPEED_CAP));
+    fn the_skill_timeout_covers_every_level() {
+        let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
         for clip in crate::clips::ALL {
             let longest = longest_us(clip);
             for level in 1..=5 {
                 let played = livelier(clip, level);
                 assert!(
-                    longest >= played.duration_within_us(ceiling),
+                    longest >= played.duration_within_us(Some(ceiling)),
                     "{} {level}",
                     clip.name
                 );
                 assert!(
-                    longest >= played.duration_shaped_us(ceiling, true),
+                    longest >= played.timeout_us(ceiling),
                     "{} {level}",
                     clip.name
                 );

@@ -367,7 +367,7 @@ pub fn align(picture: &Picture, marks: &[(f32, f32); 5]) -> Option<Vec<f32>> {
     })
 }
 
-/// As [`align`], but cut from the frame at its own size (`LAMP_FACE_FULL_CROP`):
+/// As [`align`], but cut from the frame at its own size:
 /// the marks, found in the shrunk picture, are carried back to the frame, and
 /// only the 112 by 112 face is read from it, so a face 30 pixels tall in the
 /// picture is cut from the 120 the camera saw, not stretched from 30.
@@ -2136,18 +2136,8 @@ pub const NOBODY_FOR_US: u64 = 1_500_000;
 /// file and its face is twice it ([`lamp_msgs::known::FRESH`]).
 pub const RECOGNISE_EVERY: Duration = lamp_msgs::known::RECOGNISE_EVERY;
 
-/// Off unless `LAMP_FACE_FULL_CROP=on` on lamp-eyes: faces are recognised
-/// and remembered from the frame at its own size ([`align_full`]), and the
-/// known person is held through a short miss ([`Held`]).
-pub const FULL_CROP_ENVIRONMENT: &str = "LAMP_FACE_FULL_CROP";
-
-pub fn full_crop_on() -> bool {
-    std::env::var(FULL_CROP_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
 /// Off unless `LAMP_FACE_KNOWN_HOLD=on` on lamp-eyes: the known person is held
-/// through a short miss ([`Held`]) without [`FULL_CROP_ENVIRONMENT`]'s
-/// crop (#4493).
+/// through a short miss ([`Held`]) and the print uses the full frame ([`align_full`]).
 pub const KNOWN_HOLD_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_HOLD";
 
 pub fn known_hold_on() -> bool {
@@ -2293,13 +2283,7 @@ pub const REMATCH_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// recognition lines (best and second-best likeness) are to tune it.
 pub const REMATCH_LIKENESS: f32 = HOLD_LIKENESS;
 
-/// Whether the known person is held through a short miss: with either
-/// switch on.
-pub fn hold_on(full_crop: bool, known_hold: bool) -> bool {
-    full_crop || known_hold
-}
-
-/// With the hold on ([`FULL_CROP_ENVIRONMENT`] or [`KNOWN_HOLD_ENVIRONMENT`]),
+/// With the hold on ([`KNOWN_HOLD_ENVIRONMENT`]),
 /// a known person stays known through
 /// checks that find nobody for this long after they last matched: one
 /// missed check (they come every [`RECOGNISE_EVERY`]) keeps them, a second
@@ -5117,17 +5101,17 @@ mod tests {
     }
 
     /// #4493: `LAMP_FACE_KNOWN_HOLD=on` holds the known person through one
-    /// missed check without the full crop; with neither switch, nobody.
+    /// missed check. With the hold off the match expires at once.
     #[test]
-    fn a_known_hold_without_full_crop_holds_one_missed_check() {
+    fn a_known_hold_keeps_one_missed_check() {
         let start = Instant::now();
-        let mut held = Held::new(hold_on(false, true));
+        let mut held = Held::new(true);
         held.matched(start, None);
         assert!(held.keeps(start + RECOGNISE_EVERY));
         assert!(!held.keeps(start + KNOWN_HOLD));
-        let mut neither = Held::new(hold_on(false, false));
-        neither.matched(start, None);
-        assert!(!neither.keeps(start + Duration::from_millis(1)));
+        let mut off = Held::new(false);
+        off.matched(start, None);
+        assert!(!off.keeps(start + Duration::from_millis(1)));
     }
 
     fn print(seed: f32) -> Vec<f32> {

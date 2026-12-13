@@ -1954,10 +1954,6 @@ fn worker_command(
             role,
             var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
         ))
-        .envs(stall_keeps_voice_worker_environment(
-            role,
-            var(crate::stall_keeps_voice::ENVIRONMENT).as_deref(),
-        ))
         .envs(vad_input_worker_environment(
             role,
             var(crate::activity::INPUT_ENVIRONMENT).as_deref(),
@@ -3366,16 +3362,6 @@ fn unstarted_frame_drop_worker_environment(
         .then_some((crate::unstarted_frames::ENVIRONMENT, "on"))
 }
 
-// A capture stall after a cut keeps the voice (#9069), to the capture and
-// speaker workers only.
-fn stall_keeps_voice_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "capture" | "speaker") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::stall_keeps_voice::ENVIRONMENT, "on"))
-}
-
 // The per-stage minute line, to the one worker it times: capture.
 fn capture_stages_worker_environment(
     role: &str,
@@ -3767,7 +3753,6 @@ fn second_route_worker_environment(
         crate::remark_about_it::ENVIRONMENT,
         // An answer that may open the talk further (#5194).
         crate::opens_further::ENVIRONMENT,
-        crate::second_provider::TURNED_SPEAKING_ENVIRONMENT,
         crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
         crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         crate::second_provider::CARRY_LONG_ENVIRONMENT,
@@ -3775,7 +3760,6 @@ fn second_route_worker_environment(
         crate::unfinished_words::ENVIRONMENT,
         // Read by the second route's same-voice check (#2602).
         crate::same_voice::CALLER_ONLY_ENVIRONMENT,
-        crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
         // A skill's yes carried from its say-back's end (#7148).
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
@@ -4194,7 +4178,6 @@ mod tests {
             crate::make_core_offer::ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
             crate::opens_further::ENVIRONMENT,
-            crate::second_provider::TURNED_SPEAKING_ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
             crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::CARRY_LONG_ENVIRONMENT,
@@ -4238,7 +4221,6 @@ mod tests {
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
             crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT,
-            crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
@@ -5172,13 +5154,6 @@ mod tests {
                         "LAMP_VOICE_UNSTARTED_FRAME_DROP",
                         ["capture"].as_slice(),
                     ),
-                    // A stall after a cut keeps the voice (#9069), the
-                    // capture and speaker workers'.
-                    (
-                        stall_keeps_voice_worker_environment,
-                        "LAMP_VOICE_STALL_KEEPS_VOICE",
-                        ["capture", "speaker"].as_slice(),
-                    ),
                     // The per-stage line, the capture worker's.
                     (
                         capture_stages_worker_environment,
@@ -5649,7 +5624,6 @@ mod tests {
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::remark_about_it::ENVIRONMENT
                     || name == crate::opens_further::ENVIRONMENT
-                    || name == crate::second_provider::TURNED_SPEAKING_ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
                     || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::CARRY_LONG_ENVIRONMENT
@@ -5691,7 +5665,6 @@ mod tests {
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
                     || name == crate::remember::heard::DONE_IN_PLACE_ENVIRONMENT
-                    || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
@@ -6098,8 +6071,6 @@ mod tests {
                     "LAMP_TIMER_ASKS_HOW_LONG=on",
                     "LAMP_TOLD_DATES=on",
                     "LAMP_TOLD_WHEN_ASKED=on",
-                    "LAMP_TURNED_SPEAKING=on",
-                    "LAMP_TWO_FACES_HELD=on",
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",

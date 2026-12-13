@@ -262,7 +262,6 @@ fn capture_peer(
                 None => 20,
             };
             let frame = MicrophoneFrame {
-                held_back: 0,
                 raw: None,
                 linear: None,
                 epoch: 1,

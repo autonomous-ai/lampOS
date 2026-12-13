@@ -233,7 +233,6 @@ it showed "not set", and none has since.
   5 s grace), with `down_for_s`; unknown while no voice reports, and while
   it says `closed` (waiting with its microphones off, #1371). Once a
   second. No probe of its own and no new process. Off unless set.
-- Next: the voice's recorded line and Expression's look, from `lamp/online`.
 
 ## The relay is not the internet (`--reach-probe`, `LAMP_REACH_PROBE`)
 
@@ -255,8 +254,7 @@ internet, not the relay, and nothing in #830 depends on the relay.
   Its verdict goes in `lamp/online` (`parts::with_reach`): the internet
   answering is `online: true`, `from: "reach"`; not answering is `online:
   false`, `from: "reach"`; **while no probe has ended in this outage, nobody
-  knows** (`online` absent), which Expression takes for online, so its
-  offline face never shows before the probe has spoken. With the link up
+  knows** (`online` absent). With the link up
   again what was found is forgotten, so the next outage asks at once.
   Refused without `--online on`. Off unless set.
 - **`--reach-idle on`** (with `--reach-probe on`, #1844): the probe asks
@@ -350,9 +348,6 @@ a switch: the voice always does this.
   the first speech of the outage gets the recorded line, later tries and
   sounds get none ([failure-notices.md](failure-notices.md), "Offline").
 - **Idle while offline:** nothing changes.
-- **Expression** (`lamp-expression serve --offline-face`): while `lamp/online`
-  is false, its listening face is drawn as not ready, so the work light does
-  not say "go ahead"; a stale or unknown value counts as online.
 - **Back:** "I'm back online." once, when the link is ready again after an
   outage in which the line was said, when the lamp is free and the room
   quiet, within a minute or not at all.

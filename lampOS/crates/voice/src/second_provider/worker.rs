@@ -5937,7 +5937,7 @@ pub fn serve(
         // conversation goes on only shortly after its words
         // (`LAMP_NAME_OR_FOLLOW_UP=on`).
         if files.name_or_follow_up
-            && let Ok(mut heeding) = heeding.lock()
+            && let Ok(_guard) = heeding.lock()
         {
             eprintln!(
                 "lamp-voice second: in a busy room, a face turned to the lamp lets no line out alone, and a conversation goes on only {} s after the lamp's own words; held talk and two faces make the room busy (LAMP_NAME_OR_FOLLOW_UP)",
@@ -5945,14 +5945,6 @@ pub fn serve(
             );
             if let Ok(mut room) = crate::room_told::room().lock() {
                 room.count_held_talk(true);
-            }
-            if std::env::var(crate::second_provider::TWO_FACES_HELD_ENVIRONMENT)
-                .is_ok_and(|value| value == "on")
-            {
-                eprintln!(
-                    "lamp-voice second: two faces make the room busy only when the newest look and {TWO_FACES_LOOKS} or more of the eyes' looks in the last {FACES_KEPT_MS} ms saw two, spanning {TWO_FACES_FOR_MS} ms or more, not on one look (LAMP_TWO_FACES_HELD)"
-                );
-                heeding.holding_two_faces(files.bus_root.as_deref());
             }
         }
         if let Some(hook) = hearing_hook(
@@ -6091,21 +6083,6 @@ pub fn serve(
             eprintln!(
                 "lamp-voice second: in a busy room, a remark about the lamp is held, and an answer let out for its name in the room's sound alone opens no conversation (LAMP_REMARK_ABOUT_IT)"
             );
-        }
-        // A face turned to the lamp but seen silent is nobody turned to it
-        // (`LAMP_TURNED_SPEAKING=on`).
-        if std::env::var(crate::second_provider::TURNED_SPEAKING_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: a face turned to the lamp is a sign only when the eyes don't see the only ones turned to it silent through the line (LAMP_TURNED_SPEAKING)"
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                // The eyes' speaking faces (`LAMP_EYES_SPEAKING` on
-                // lamp-eyes); without them nothing reads silent, and the
-                // sign is as before.
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
         }
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
@@ -8019,550 +7996,6 @@ pub(crate) fn health_fact(
         .map_or(String::new(), |line| format!("\n\n{line}"))
 }
 
-/// How long [`FacesHeld`] keeps the eyes' looks. The eyes look every
-/// 250 ms with a face to follow (`LOOK_EVERY` in `lamp-eyes`), 500 ms with
-/// one face sat still and 600 ms with nobody, so this holds 4 to 10 looks.
-const FACES_KEPT_MS: u64 = 2_500;
-/// And at most this many, whatever the eyes' pace.
-const FACES_LOOKS_KEPT: usize = 16;
-/// A look over this old when taken is refused; a gap between two looks
-/// over this, a look dated before the one kept last or ahead of now, or a
-/// verdict this long after the newest look, is a break: what was kept is
-/// dropped (reviewer-two's HOLDs on #3355). The eyes' slowest pace is
-/// 600 ms.
-const LOOK_GAP_MS: u64 = 1_000;
-/// How many kept looks must see two faces or more for the room to be busy.
-const TWO_FACES_LOOKS: usize = 3;
-/// How long, from the first such look to the last, two faces must stay.
-const TWO_FACES_FOR_MS: u64 = 1_500;
-
-/// One look the eyes published, as [`FacesHeld`] keeps it.
-#[derive(Clone, Copy)]
-struct FacesLook {
-    /// When the eyes looked (`header.at_us`): their `lamp_ipc::monotonic_us`,
-    /// the system-wide clock the voice reads too (reviewer-two on #3355), so
-    /// every age, expiry and span is on one clock no wall step can move.
-    at_us: u64,
-    faces: usize,
-    /// The header's `expires_ms`, from when the eyes looked.
-    expires_ms: Option<u64>,
-}
-
-/// Receipts belong to one explicitly enabled fixture observer. This module is
-/// absent from normal builds; it never supplies policy inputs or a clock.
-#[cfg(test)]
-pub(crate) mod two_faces_diagnostic {
-    use serde_json::{Value, json};
-    use std::{
-        cell::RefCell,
-        rc::{Rc, Weak},
-    };
-
-    const MAX_RECORDS: usize = 64;
-
-    #[derive(Clone, Default, serde::Serialize)]
-    pub(super) struct Records {
-        events: Vec<Value>,
-        dropped: usize,
-        #[serde(skip)]
-        reader_gate: Option<std::sync::Arc<ReaderGate>>,
-    }
-
-    impl Records {
-        pub(super) fn events(&self) -> &[Value] {
-            &self.events
-        }
-
-        pub(super) fn dropped(&self) -> usize {
-            self.dropped
-        }
-
-        pub(super) fn push(&mut self, event: Value) {
-            if self.events.len() < MAX_RECORDS {
-                self.events.push(event);
-            } else {
-                self.dropped = self.dropped.saturating_add(1);
-            }
-        }
-    }
-
-    // Only a weak lookup lives in TLS. The log belongs to the non-Send Scope,
-    // not to a global collector, and other threads cannot see that observer.
-    thread_local! {
-        static OBSERVER: RefCell<Option<Weak<RefCell<Records>>>> = const { RefCell::new(None) };
-    }
-
-    pub(crate) fn stamp() -> Value {
-        json!({
-            "mono_us": lamp_ipc::monotonic_us(),
-            "unix_ms": super::unix_ms(std::time::SystemTime::now()),
-        })
-    }
-
-    fn observer() -> Option<Rc<RefCell<Records>>> {
-        OBSERVER
-            .try_with(|slot| slot.try_borrow().ok()?.as_ref()?.upgrade())
-            .ok()
-            .flatten()
-    }
-
-    fn record(event: impl FnOnce() -> Value) {
-        if let Some(log) = observer()
-            && let Ok(mut records) = log.try_borrow_mut()
-        {
-            records.push(event());
-        }
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    pub(super) struct ReaderNotice {
-        pub(super) turn: u64,
-        pub(super) epoch: u64,
-    }
-
-    enum ReaderCommand {
-        Proceed(u64),
-        Stop,
-    }
-
-    struct CommandWait {
-        receiver: std::sync::mpsc::Receiver<ReaderCommand>,
-        next_turn: u64,
-    }
-
-    /// A test-only phase barrier, independent of the held-state mutex. It
-    /// holds no Heeding/FacesHeld reference and cannot keep authority alive.
-    pub(super) struct ReaderGate {
-        notices: std::sync::mpsc::SyncSender<ReaderNotice>,
-        commands: std::sync::Mutex<CommandWait>,
-        ended: std::sync::mpsc::SyncSender<()>,
-        deadline: std::time::Instant,
-    }
-
-    fn remaining(deadline: std::time::Instant) -> std::io::Result<std::time::Duration> {
-        deadline
-            .checked_duration_since(std::time::Instant::now())
-            .ok_or_else(|| {
-                std::io::Error::new(std::io::ErrorKind::TimedOut, "faces fixture phase watchdog")
-            })
-    }
-
-    impl ReaderGate {
-        pub(super) fn before_receive(&self, epoch: u64) -> std::io::Result<()> {
-            let mut wait = self
-                .commands
-                .lock()
-                .map_err(|_| std::io::Error::other("faces phase mutex poisoned"))?;
-            let turn = wait.next_turn;
-            wait.next_turn = turn
-                .checked_add(1)
-                .ok_or_else(|| std::io::Error::other("faces phase counter exhausted"))?;
-            remaining(self.deadline)?;
-            self.notices
-                .try_send(ReaderNotice { turn, epoch })
-                .map_err(|why| {
-                    std::io::Error::other(format!("faces before-receive receipt: {why}"))
-                })?;
-            match wait.receiver.recv_timeout(remaining(self.deadline)?) {
-                Ok(ReaderCommand::Proceed(released)) if released == turn => Ok(()),
-                Ok(ReaderCommand::Proceed(_)) => {
-                    Err(std::io::Error::other("faces phase released out of order"))
-                }
-                Ok(ReaderCommand::Stop) => Err(std::io::Error::new(
-                    std::io::ErrorKind::Interrupted,
-                    "faces fixture stopped",
-                )),
-                Err(why) => Err(std::io::Error::other(format!(
-                    "faces phase disconnected or timed out: {why}"
-                ))),
-            }
-        }
-
-        pub(super) fn life(self: &std::sync::Arc<Self>) -> ReaderLife {
-            ReaderLife(std::sync::Arc::clone(self))
-        }
-    }
-
-    pub(super) struct ReaderLife(std::sync::Arc<ReaderGate>);
-
-    impl Drop for ReaderLife {
-        fn drop(&mut self) {
-            // This acknowledges loop exit, not a JoinHandle/OS-thread join.
-            let _ = self.0.ended.try_send(());
-        }
-    }
-
-    pub(super) struct ReaderControl {
-        notices: std::sync::mpsc::Receiver<ReaderNotice>,
-        commands: Option<std::sync::mpsc::SyncSender<ReaderCommand>>,
-        ended: std::sync::mpsc::Receiver<()>,
-        deadline: std::time::Instant,
-    }
-
-    impl ReaderControl {
-        pub(super) fn deadline(&self) -> std::time::Instant {
-            self.deadline
-        }
-
-        pub(super) fn next(&self) -> std::io::Result<ReaderNotice> {
-            let notice = self
-                .notices
-                .recv_timeout(remaining(self.deadline)?)
-                .map_err(|why| std::io::Error::other(format!("faces phase receipt: {why}")))?;
-            record(
-                || json!({"event": "before_receive_ack", "turn": notice.turn, "epoch": notice.epoch, "at": stamp()}),
-            );
-            Ok(notice)
-        }
-
-        pub(super) fn proceed(&self, notice: ReaderNotice) -> std::io::Result<()> {
-            remaining(self.deadline)?;
-            self.commands
-                .as_ref()
-                .ok_or_else(|| std::io::Error::other("faces phase controller closed"))?
-                .try_send(ReaderCommand::Proceed(notice.turn))
-                .map_err(|why| std::io::Error::other(format!("faces phase release: {why}")))?;
-            record(
-                || json!({"event": "release_receive", "turn": notice.turn, "epoch": notice.epoch, "at": stamp()}),
-            );
-            Ok(())
-        }
-
-        fn close(&mut self) {
-            if let Some(sender) = self.commands.take() {
-                let _ = sender.try_send(ReaderCommand::Stop);
-                // Disconnect also releases a waiter if a Proceed already
-                // occupied the one-slot queue. Drop never waits or locks.
-                drop(sender);
-            }
-        }
-
-        pub(super) fn finish(mut self) -> std::io::Result<()> {
-            self.close();
-            self.ended
-                .recv_timeout(remaining(self.deadline)?)
-                .map_err(|why| {
-                    std::io::Error::other(format!("faces reader loop did not exit: {why}"))
-                })?;
-            record(|| json!({"event": "reader_loop_exit_ack", "at": stamp()}));
-            Ok(())
-        }
-    }
-
-    impl Drop for ReaderControl {
-        fn drop(&mut self) {
-            self.close();
-        }
-    }
-
-    pub(super) fn capture_reader_gate() -> Option<std::sync::Arc<ReaderGate>> {
-        observer().and_then(|log| log.try_borrow().ok()?.reader_gate.clone())
-    }
-
-    pub(super) struct Scope {
-        log: Rc<RefCell<Records>>,
-        previous: Option<Weak<RefCell<Records>>>,
-    }
-
-    impl Scope {
-        pub(super) fn begin() -> Self {
-            let log = Rc::new(RefCell::new(Records::default()));
-            let previous = OBSERVER.with(|slot| slot.replace(Some(Rc::downgrade(&log))));
-            Self { log, previous }
-        }
-
-        pub(super) fn receipts(&self) -> Value {
-            json!(&*self.log.borrow())
-        }
-
-        pub(super) fn reader_control(
-            &self,
-            timeout: std::time::Duration,
-        ) -> std::io::Result<ReaderControl> {
-            let deadline = std::time::Instant::now()
-                .checked_add(timeout)
-                .filter(|_| !timeout.is_zero())
-                .ok_or_else(|| std::io::Error::other("invalid faces fixture watchdog"))?;
-            let (notice_tx, notice_rx) = std::sync::mpsc::sync_channel(1);
-            let (command_tx, command_rx) = std::sync::mpsc::sync_channel(1);
-            let (end_tx, end_rx) = std::sync::mpsc::sync_channel(1);
-            let gate = std::sync::Arc::new(ReaderGate {
-                notices: notice_tx,
-                commands: std::sync::Mutex::new(CommandWait {
-                    receiver: command_rx,
-                    next_turn: 0,
-                }),
-                ended: end_tx,
-                deadline,
-            });
-            let mut log = self
-                .log
-                .try_borrow_mut()
-                .map_err(|_| std::io::Error::other("faces observer already borrowed"))?;
-            if log.reader_gate.is_some() {
-                return Err(std::io::Error::other(
-                    "faces observer already owns a reader gate",
-                ));
-            }
-            log.reader_gate = Some(gate);
-            Ok(ReaderControl {
-                notices: notice_rx,
-                commands: Some(command_tx),
-                ended: end_rx,
-                deadline,
-            })
-        }
-
-        pub(super) fn published(
-            &self,
-            before: Value,
-            at_us: u64,
-            after: Value,
-            outcome: lamp_bus::Published,
-        ) {
-            self.log.borrow_mut().push(json!({
-                "event": "publish_return", "before": before, "at_us_argument": at_us,
-                "after": after, "delivered": outcome.delivered,
-                "dropped": outcome.dropped, "removed": outcome.removed,
-                "meaning": "queue delivery only; match at_us with actual ingestion/header receipts",
-            }));
-        }
-    }
-
-    impl Drop for Scope {
-        fn drop(&mut self) {
-            if std::thread::panicking() {
-                // Preserve finite phase receipts on a fixture failure too.
-                if let Ok(log) = self.log.try_borrow() {
-                    eprintln!("two_faces_observer_unwind {}", json!(&*log));
-                }
-            }
-            let previous = self.previous.take();
-            let _ = OBSERVER.try_with(|slot| {
-                if let Ok(mut slot) = slot.try_borrow_mut() {
-                    *slot = previous;
-                }
-            });
-        }
-    }
-
-    /// Covers the existing read, including its early None/error return. It
-    /// performs no read itself; no message means absent-or-error, not expiry.
-    pub(crate) struct LatestRead {
-        reader: &'static str,
-        log: Option<Rc<RefCell<Records>>>,
-        before: Option<Value>,
-        message: Option<Value>,
-    }
-
-    impl LatestRead {
-        pub(crate) fn begin(reader: &'static str) -> Self {
-            let log = observer();
-            let before = log.as_ref().map(|_| stamp());
-            Self {
-                reader,
-                log,
-                before,
-                message: None,
-            }
-        }
-
-        pub(crate) fn message(&mut self, message: &lamp_bus::Message) {
-            if self.log.is_some() {
-                self.message = Some(json!({
-                    "seq": message.header.seq, "at_us": message.header.at_us,
-                    "at_unix_ms": message.header.at_unix_ms,
-                    "expires_ms": message.header.expires_ms, "expired": message.expired,
-                }));
-            }
-        }
-    }
-
-    impl Drop for LatestRead {
-        fn drop(&mut self) {
-            if let Some(log) = &self.log
-                && let Ok(mut records) = log.try_borrow_mut()
-            {
-                records.push(json!({
-                    "event": "existing_latest_read", "reader": self.reader,
-                    "before": self.before, "after": stamp(), "message": self.message,
-                    "none_means": "existing read returned absent-or-error; no extra read was performed",
-                }));
-            }
-        }
-    }
-
-    pub(super) fn signs(turned: Option<bool>, in_view: Option<usize>) {
-        record(
-            || json!({"event": "actual_signs_read", "at": stamp(), "turned": turned, "in_view": in_view}),
-        );
-    }
-}
-
-/// Every look the eyes published (`humans/faces/tracked`), read on a
-/// thread of its own as they come (`LAMP_TWO_FACES_HELD=on`): two faces
-/// make the room busy only when the newest fresh look sees two and at
-/// least [`TWO_FACES_LOOKS`] of those in the last [`FACES_KEPT_MS`] did,
-/// spanning [`TWO_FACES_FOR_MS`] or more, so a face passing by, a misread
-/// or a photo frame seen once does not. Sampling once per line instead
-/// made it 3 lines of 4 (the coordinator's finding on #3355). A privacy
-/// change drops what was kept and refuses every look dated at or before
-/// it, and every look the reader took across it (`epoch`), so looks
-/// queued before it never come back.
-#[derive(Default)]
-struct FacesHeld {
-    #[cfg(test)]
-    diagnostic: Option<two_faces_diagnostic::Records>,
-    looks: std::collections::VecDeque<FacesLook>,
-    epoch: u64,
-    cutoff_us: Option<u64>,
-}
-
-impl FacesHeld {
-    #[cfg(test)]
-    fn diagnostic_event(
-        &mut self,
-        event: &'static str,
-        now_us: u64,
-        fields: impl FnOnce() -> serde_json::Value,
-    ) {
-        if self.diagnostic.is_some() {
-            let looks: Vec<_> = self
-                .looks
-                .iter()
-                .map(|look| {
-                    serde_json::json!({
-                        "at_us": look.at_us, "faces": look.faces, "expires_ms": look.expires_ms,
-                    })
-                })
-                .collect();
-            let record = serde_json::json!({
-                "event": event, "now_us": now_us, "observed_at": two_faces_diagnostic::stamp(),
-                "epoch": self.epoch, "cutoff_us": self.cutoff_us, "looks": looks,
-                "fields": fields(),
-            });
-            if let Some(log) = &mut self.diagnostic {
-                log.push(record);
-            }
-        }
-    }
-
-    #[cfg(test)]
-    fn diagnostic_received(&mut self, message: &lamp_bus::Message, epoch: u64) {
-        self.diagnostic_event("received_after_parse", lamp_ipc::monotonic_us(), || {
-            serde_json::json!({
-                "seq": message.header.seq, "at_us": message.header.at_us,
-                "at_unix_ms": message.header.at_unix_ms, "expires_ms": message.header.expires_ms,
-                "expired": message.expired, "receive_epoch": epoch,
-            })
-        });
-    }
-    /// Keep a look the reader took at `now_us`, `epoch` read before it
-    /// began to wait for it.
-    fn look(&mut self, look: FacesLook, epoch: u64, now_us: u64) {
-        #[cfg(test)]
-        self.diagnostic_event("admission_begin", now_us, || serde_json::json!({"look_at_us": look.at_us, "faces": look.faces, "receive_epoch": epoch}));
-        if epoch != self.epoch || self.cutoff_us.is_some_and(|cutoff| look.at_us <= cutoff) {
-            #[cfg(test)]
-            self.diagnostic_event("rejected_privacy", now_us, || serde_json::json!({}));
-            return;
-        }
-        let ahead = look.at_us > now_us + lamp_bus::EXPIRY_GRACE_MS * 1_000;
-        if ahead
-            || self.looks.back().is_some_and(|last| {
-                look.at_us < last.at_us || look.at_us - last.at_us > LOOK_GAP_MS * 1_000
-            })
-        {
-            self.looks.clear();
-        }
-        if ahead || Self::stale(&look, now_us) {
-            #[cfg(test)]
-            self.diagnostic_event(
-                "rejected_future_or_stale",
-                now_us,
-                || serde_json::json!({"ahead": ahead}),
-            );
-            return;
-        }
-        if self.looks.len() == FACES_LOOKS_KEPT {
-            self.looks.pop_front();
-        }
-        self.looks.push_back(look);
-        #[cfg(test)]
-        self.diagnostic_event("admitted", now_us, || serde_json::json!({}));
-    }
-
-    /// Whether a look is over [`LOOK_GAP_MS`] old at `now_us`, or expired
-    /// as [`lamp_bus::Header::expired_at`] has it.
-    fn stale(look: &FacesLook, now_us: u64) -> bool {
-        let age_ms = now_us.saturating_sub(look.at_us) / 1_000;
-        age_ms > LOOK_GAP_MS
-            || look
-                .expires_ms
-                .is_some_and(|lasts| age_ms > lasts + lamp_bus::EXPIRY_GRACE_MS)
-    }
-
-    /// Privacy closed or reopened at `now_us`: nothing before it counts.
-    fn privacy_changed(&mut self, now_us: u64) {
-        self.looks.clear();
-        self.epoch += 1;
-        self.cutoff_us = Some(self.cutoff_us.map_or(now_us, |cutoff| cutoff.max(now_us)));
-    }
-
-    /// Whether two faces have stayed at `now_us`. A missing or expired
-    /// newest look ends what was kept.
-    fn two_stayed(&mut self, now_us: u64) -> bool {
-        #[cfg(test)]
-        self.diagnostic_event("policy_enter", now_us, || serde_json::json!({}));
-        while self
-            .looks
-            .front()
-            .is_some_and(|look| now_us.saturating_sub(look.at_us) > FACES_KEPT_MS * 1_000)
-        {
-            self.looks.pop_front();
-        }
-        let Some(newest) = self.looks.back().copied() else {
-            #[cfg(test)]
-            self.diagnostic_event(
-                "policy_empty",
-                now_us,
-                || serde_json::json!({"result": false}),
-            );
-            return false;
-        };
-        if Self::stale(&newest, now_us) {
-            #[cfg(test)]
-            self.diagnostic_event(
-                "policy_stale",
-                now_us,
-                || serde_json::json!({"result": false}),
-            );
-            self.looks.clear();
-            return false;
-        }
-        if newest.faces < 2 {
-            #[cfg(test)]
-            self.diagnostic_event(
-                "policy_newest_under_two",
-                now_us,
-                || serde_json::json!({"result": false}),
-            );
-            return false;
-        }
-        let mut two = self.looks.iter().filter(|look| look.faces >= 2);
-        let count = two.clone().count();
-        let first = two.next().map_or(0, |look| look.at_us);
-        let last = two.next_back().map_or(first, |look| look.at_us);
-        #[cfg(test)]
-        self.diagnostic_event(
-            "policy_threshold_operands",
-            now_us,
-            || serde_json::json!({"count": count, "first_us": first, "last_us": last}),
-        );
-        count >= TWO_FACES_LOOKS && last.saturating_sub(first) >= TWO_FACES_FOR_MS * 1_000
-    }
-}
-
 /// The Live route's rule for whom it answers (`crate::attention`, given
 /// with `--attention`), run on this route's spoken turns with what this
 /// route can give it: how the room is as Gemini's worker publishes it
@@ -8821,8 +8254,6 @@ pub(crate) struct Heeding {
     /// while the lamp's words still kept a conversation going: the window
     /// goes on from then, as the line's answer would have renewed it.
     held_in_conversation_us: Option<u64>,
-    /// `LAMP_TURNED_SPEAKING=on` ([`Self::counting_only_turned_speakers`]).
-    turned_speaking: bool,
     /// `LAMP_SAID_TO_ME=on` ([`Self::hearing_only_said_to_me`]).
     said_to_me: bool,
     /// `LAMP_SAID_TO_ME_NAME_IN_LINE=on` ([`Self::naming_only_in_the_line`]).
@@ -8881,9 +8312,6 @@ pub(crate) struct Heeding {
     /// With it, the line being judged and where the call it is the question
     /// of began, for the one rule's verdict.
     heard_call_for: Option<(u64, u64)>,
-    /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
-    /// last looks, so two faces make the room busy only when they stay.
-    faces_held: Option<Arc<Mutex<FacesHeld>>>,
     /// `LAMP_NAME_STAYS_IN_ITS_LINE=on` ([`Self::keeping_the_name_in_its_line`]),
     /// and the last [`SAID_KEPT`] requests judged, newest last, each with its
     /// line's sound, whether its words called the lamp by name, a call
@@ -9344,9 +8772,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     if on(crate::remark_about_it::ENVIRONMENT) {
         heeding.holding_remarks_about_it();
     }
-    if on(second::TURNED_SPEAKING_ENVIRONMENT) {
-        heeding.counting_only_turned_speakers();
-    }
     if on(crate::said_to_me::ENVIRONMENT) {
         heeding.hearing_only_said_to_me();
         if on(crate::said_to_me::ASKED_LOOKS) {
@@ -9570,25 +8995,6 @@ fn line_between(began_us: u64, ended_us: u64) -> Option<(Instant, Instant)> {
         }
     };
     Some((at(began_us)?, at(ended_us)?))
-}
-
-/// Whether `eyes` saw only silent faces turned to the lamp from `began_us`
-/// to `ended_us`, by this process's clock; never without them.
-fn turned_only_silent(
-    eyes: Option<&(
-        Arc<crate::speaking_faces::SpeakingFaces>,
-        Option<crate::speaking_faces::Reader>,
-    )>,
-    began_us: u64,
-    ended_us: u64,
-) -> bool {
-    let Some((eyes, _)) = eyes else {
-        return false;
-    };
-    match line_between(began_us, ended_us) {
-        Some((from, to)) => eyes.turned_only_silent(from, to),
-        None => false,
-    }
 }
 
 pub(crate) const BUSY_GOING_ON_FOR: Duration = Duration::from_secs(15);
@@ -10410,7 +9816,6 @@ impl Heeding {
             remarked: None,
             after_remark: false,
             held_in_conversation_us: None,
-            turned_speaking: false,
             said_to_me: false,
             said_to_me_name_in_line: false,
             asked_looks: false,
@@ -10430,7 +9835,6 @@ impl Heeding {
             name_words_near: None,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
-            faces_held: None,
             name_stays: false,
             from_start: false,
             follow_up_renews: false,
@@ -10954,14 +10358,6 @@ impl Heeding {
         self.remark_about_it = true;
     }
 
-    /// A face turned to the lamp counts as nobody turned to it when the eyes
-    /// saw the only faces turned to it silent through the line
-    /// (`LAMP_TURNED_SPEAKING=on`,
-    /// [`crate::speaking_faces::SpeakingFaces::turned_only_silent`]).
-    pub(crate) fn counting_only_turned_speakers(&mut self) {
-        self.turned_speaking = true;
-    }
-
     /// A line not said to the lamp ([`crate::said_to_me::judge`]) has no
     /// face and no conversation as its sign (`LAMP_SAID_TO_ME=on`,
     /// [`Self::not_said_to_me`]).
@@ -11186,80 +10582,6 @@ impl Heeding {
     pub(crate) fn needing_name_or_follow_up(&mut self) {
         self.name_or_follow_up = true;
         self.attention.need_name_or_follow_up(true);
-    }
-
-    /// With [`Self::needing_name_or_follow_up`], two faces make the room
-    /// busy only when they stay ([`FacesHeld`], `LAMP_TWO_FACES_HELD=on`),
-    /// not on one look.
-    pub(crate) fn holding_two_faces(&mut self, root: Option<&Path>) {
-        let held: Arc<Mutex<FacesHeld>> = Arc::default();
-        // Weak: the thread ends once this `Heeding` is gone.
-        let kept = Arc::downgrade(&held);
-        let faces = root.and_then(|root| {
-            lamp_bus::Bus::new(root)
-                .and_then(|bus| {
-                    bus.subscribe_typed(
-                        lamp_msgs::Faces::TOPIC,
-                        "second_faces",
-                        lamp_msgs::Faces::TYPE,
-                    )
-                })
-                .inspect_err(|why| {
-                    eprintln!(
-                        "lamp-voice second: the eyes' looks cannot be taken from the bus, so two faces make no room busy: {why} (LAMP_TWO_FACES_HELD)"
-                    );
-                })
-                .ok()
-        });
-        if let Some(mut faces) = faces {
-            #[cfg(test)]
-            let diagnostic_gate = two_faces_diagnostic::capture_reader_gate();
-            let _ = std::thread::Builder::new()
-                .name("second-faces".into())
-                .spawn(move || {
-                    #[cfg(test)]
-                    let _diagnostic_life = diagnostic_gate.as_ref().map(|gate| gate.life());
-                    loop {
-                        // Read before waiting: a look taken across a privacy
-                        // change is refused.
-                        let Some(epoch) = kept
-                            .upgrade()
-                            .and_then(|held| held.lock().ok().map(|held| held.epoch))
-                        else {
-                            return;
-                        };
-                        #[cfg(test)]
-                        if let Some(gate) = &diagnostic_gate
-                            && gate.before_receive(epoch).is_err()
-                        {
-                            return;
-                        }
-                        let message = faces.recv(Duration::from_secs(1));
-                        let Some(held) = kept.upgrade() else { return };
-                        match message {
-                            Ok(Some(message)) => {
-                                if let Ok(seen) = message.parse::<lamp_msgs::Faces>()
-                                    && let Ok(mut held) = held.lock()
-                                {
-                                    #[cfg(test)]
-                                    if held.diagnostic.is_some() {
-                                        held.diagnostic_received(&message, epoch);
-                                    }
-                                    let look = FacesLook {
-                                        at_us: message.header.at_us,
-                                        faces: crate::known_faces::people_at_lamp(&seen),
-                                        expires_ms: message.header.expires_ms,
-                                    };
-                                    held.look(look, epoch, monotonic_us());
-                                }
-                            }
-                            Ok(None) => {}
-                            Err(_) => std::thread::sleep(Duration::from_secs(1)),
-                        }
-                    }
-                });
-        }
-        self.faces_held = Some(held);
     }
 
     /// From now on, a hearing of the lamp's name that began inside the
@@ -11718,9 +11040,7 @@ impl Heeding {
     /// from 1.5 s before the line to its end, at least two looks, a close
     /// face ([`crate::addressed::CLOSE_FACE_HEIGHT`]) turned to the lamp in
     /// [`crate::addressed::FACING_SHARE`] of them, never a face turning to
-    /// it after the line, nor one far off. Then as the rule reads it: with
-    /// `LAMP_TURNED_SPEAKING`, a face turned to it but seen silent through
-    /// the line is nobody turned to it ([`Self::turned_but_silent`], the P3);
+    /// it after the line, nor one far off. Then
     /// with speaking faces read ([`Self::turned_near_speaking`]), one must
     /// be seen speaking the line too ([`speakers_between`]), so the
     /// listener's face never carries a colleague's "Leon, can you…"
@@ -11742,7 +11062,7 @@ impl Heeding {
                 speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
             !turned_speakers.is_empty()
         };
-        facing && speaking && !self.turned_but_silent((began_us, ended_us))
+        facing && speaking
     }
 
     /// The best score of lamp-name's near hearings (`name/near`) that
@@ -12356,12 +11676,6 @@ impl Heeding {
         if let Some((eyes, _)) = &self.eyes {
             eyes.forget();
         }
-        // The looks before it count for nothing after it (`LAMP_TWO_FACES_HELD`).
-        if let Some(held) = &self.faces_held
-            && let Ok(mut held) = held.lock()
-        {
-            held.privacy_changed(monotonic_us());
-        }
     }
 
     /// Tell `flag` whether the conversation has shown another person
@@ -12818,7 +12132,7 @@ impl Heeding {
         self.keep_the_name_in_its_line(request, said, &mut signs);
         // `LAMP_SIMPLE_CALL`: no camera sign is read for the line.
         if !self.simple_call {
-            self.silence_turned(request, said, heard, &mut signs);
+            self.not_said_to_me(request, said, heard, &mut signs);
         }
         let verdict = self.judge(request, said, heard, signs.clone());
         // Held, so that line's cut words may be answered in its place.
@@ -12908,29 +12222,6 @@ impl Heeding {
         }
     }
 
-    /// `LAMP_TURNED_SPEAKING`: a face turned to the lamp but seen silent
-    /// through the line, with no face turned to it speaking, is someone at
-    /// the lamp not talking to it. The sign goes before the rule and the
-    /// name's note read it (the reviewer-lead's P2 on #2546), and nothing
-    /// fresh from the eyes (`None`) stays as it is.
-    /// `LAMP_SAID_TO_ME` ([`Self::not_said_to_me`]) first: what it holds
-    /// loses the face and the conversation as signs, and the rules below
-    /// are not read (they hold a subset of it).
-    fn silence_turned(&mut self, request: u64, said: (u64, u64), heard: &str, signs: &mut Signs) {
-        if self.not_said_to_me(request, said, heard, signs) {
-            return;
-        }
-        if signs.turned != Some(true) {
-            return;
-        }
-        if self.turned_but_silent(said) {
-            eprintln!(
-                "lamp-voice second: request {request}: the only faces turned to the lamp were seen silent through the line: nobody is turned to it (LAMP_TURNED_SPEAKING)"
-            );
-            signs.turned = Some(false);
-        }
-    }
-
     /// [`crate::said_to_me::Line::question_waits`]: the lamp still waits on
     /// its question, a read-back's or a skill's yes within its own wait, or
     /// the thread's question asked within
@@ -12959,22 +12250,16 @@ impl Heeding {
             || continues_from.is_some_and(|from| self.asked_first == Some(from))
     }
 
-    /// `LAMP_SAID_TO_ME=on` ([`crate::said_to_me::judge`]): whether the line
-    /// is held as not said to the lamp, its face and conversation then no
-    /// sign. Out of a conversation the turned face's pitch and gaze are the
+    /// `LAMP_SAID_TO_ME=on` ([`crate::said_to_me::judge`]): when the line
+    /// is held, remove the face and conversation signs. Outside a
+    /// conversation the turned face's pitch and gaze are the
     /// eyes' newest through the line; in its window, the speaker's over the
     /// line, turned or not (#7721) (`LAMP_EYES_PITCH_GAZE` on lamp-eyes);
     /// none given is unknown, which blocks nothing and, in the window, is
     /// journaled.
-    fn not_said_to_me(
-        &mut self,
-        request: u64,
-        said: (u64, u64),
-        heard: &str,
-        signs: &mut Signs,
-    ) -> bool {
+    fn not_said_to_me(&mut self, request: u64, said: (u64, u64), heard: &str, signs: &mut Signs) {
         if !self.said_to_me {
-            return false;
+            return;
         }
         let turned = signs.turned == Some(true);
         // Another voice in the conversation: this line's print under
@@ -13154,7 +12439,7 @@ impl Heeding {
                     "lamp-voice second: request {request}: said to me: a short line stands in the window by {input} (LAMP_SAID_TO_ME)"
                 );
             }
-            return false;
+            return;
         };
         eprintln!(
             "lamp-voice second: request {request}: not said to the lamp, {}: {words} words, no name; the face and the conversation are no sign (LAMP_SAID_TO_ME); {pose}",
@@ -13165,13 +12450,6 @@ impl Heeding {
         // Nor is it the reply to the lamp's news
         // (`LAMP_NEWS_REPLY_HEEDS_HELD`, #8383).
         self.attention.said_held(request);
-        true
-    }
-
-    /// `LAMP_TURNED_SPEAKING`: the only faces turned to the lamp were seen
-    /// silent through `began_us..=ended_us` ([`turned_only_silent`]).
-    fn turned_but_silent(&self, (began_us, ended_us): (u64, u64)) -> bool {
-        self.turned_speaking && turned_only_silent(self.eyes.as_ref(), began_us, ended_us)
     }
 
     /// What the Policy's gate is told of `request`, as the Live worker
@@ -13426,15 +12704,7 @@ impl Heeding {
         if self.rooms.is_some() {
             self.in_view = Some((request, in_view));
         }
-        #[cfg(test)]
-        two_faces_diagnostic::signs(signs.turned, in_view);
-        // With `LAMP_TWO_FACES_HELD`, only two faces that stay.
-        let two_faces = match &self.faces_held {
-            Some(held) => held
-                .lock()
-                .is_ok_and(|mut held| held.two_stayed(monotonic_us())),
-            None => in_view.is_some_and(|faces| faces >= 2),
-        };
+        let two_faces = in_view.is_some_and(|faces| faces >= 2);
         if self.name_or_follow_up && two_faces {
             if self.keeps_room
                 && let Ok(mut room) = crate::room_told::room().lock()
@@ -19075,150 +18345,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_TWO_FACES_HELD`: two faces make the room busy only when the
-    /// newest look and 3 of the last 2.5 s's looks saw two, spanning 1.5 s.
-    /// One look is not enough, nor a second face that has left, nor looks
-    /// too close together, nor an expired or old newest look.
-    #[test]
-    fn with_two_faces_held_two_faces_must_stay() {
-        // In these the times are ms on the shared monotonic clock, and each
-        // look is taken as it is published.
-        let look = |at_ms: u64, faces: usize| FacesLook {
-            at_us: at_ms * 1_000,
-            faces,
-            expires_ms: Some(2_000),
-        };
-        let held = |looks: &[(u64, usize)], now_ms: u64| {
-            let mut held = FacesHeld::default();
-            for &(at, faces) in looks {
-                held.look(look(at, faces), 0, at * 1_000);
-            }
-            held.two_stayed(now_ms * 1_000)
-        };
-        // One look with two faces.
-        assert!(!held(&[(10_000, 2)], 10_000));
-        // The eyes' 250 ms pace, two faces over 1.5 s: 7 looks.
-        let pace = |faces: &[usize]| -> Vec<(u64, usize)> {
-            (0..)
-                .zip(faces)
-                .map(|(k, &f)| (10_000 + k * 250, f))
-                .collect()
-        };
-        assert!(held(&pace(&[2; 7]), 11_500));
-        // A stray look among one face.
-        assert!(!held(&pace(&[1, 1, 1, 2, 1, 1, 1]), 11_500));
-        // Two faces over 1.25 s only.
-        assert!(!held(&pace(&[1, 1, 2, 2, 2, 2, 2, 2]), 11_750));
-        // The second face has left in the newest look.
-        assert!(!held(&pace(&[2, 2, 2, 2, 2, 2, 2, 1]), 11_750));
-        // The 600 ms pace with nobody to follow: 4 looks over 1.8 s.
-        assert!(held(
-            &[(10_000, 2), (10_600, 2), (11_200, 1), (11_800, 2)],
-            11_800
-        ));
-        // The looks all older than the 2.5 s kept, or the newest missing:
-        // the verdict over 1 s after it.
-        assert!(!held(&pace(&[2; 7]), 11_500 + FACES_KEPT_MS + 1));
-        assert!(!held(&pace(&[2; 7]), 11_500 + LOOK_GAP_MS + 1));
-        // An expired newest look, its own 500 ms run out.
-        let mut short = FacesHeld::default();
-        for (at, _) in pace(&[2; 7]) {
-            let look = FacesLook {
-                expires_ms: Some(500),
-                ..look(at, 2)
-            };
-            short.look(look, 0, at * 1_000);
-        }
-        assert!(short.two_stayed((11_500 + 500) * 1_000));
-        assert!(!short.two_stayed((11_500 + 500 + lamp_bus::EXPIRY_GRACE_MS + 1) * 1_000));
-        // After a long gap, a lone face, or two faces seen once again.
-        let gap = [(1_000, 2), (1_800, 2), (2_600, 2)];
-        assert!(!held(&[&gap[..], &[(602_600, 1)]].concat(), 602_600));
-        assert!(!held(&[&gap[..], &[(602_600, 2)]].concat(), 602_600));
-        // A look dated before the last one kept is a break too.
-        assert!(!held(
-            &[(10_000, 2), (10_800, 2), (11_600, 2), (9_000, 2)],
-            11_600
-        ));
-        // And the valid run still holds after such a break, once it stays.
-        assert!(held(
-            &[(9_000, 1), (12_000, 2), (12_800, 2), (13_600, 2)],
-            13_600
-        ));
-        // A look dated ahead of now, past the grace, is a break, and not kept.
-        let mut ahead = FacesHeld::default();
-        for at in [100_000, 100_750] {
-            ahead.look(look(at, 2), 0, at * 1_000);
-        }
-        ahead.look(look(101_500, 2), 0, 101_000 * 1_000);
-        assert!(!ahead.two_stayed(101_500 * 1_000));
-        assert!(ahead.looks.is_empty());
-    }
-
-    /// reviewer-two's, the reviewer-lead's and the second builder's HOLDs on
-    /// #3355, on the shared monotonic clock FacesHeld alone reads: looks
-    /// queued before a privacy change, or taken across it, never make the
-    /// room busy; looks delivered late get no time back; and a wall clock
-    /// stepped back or forward changes nothing, since no wall time is read.
-    #[test]
-    fn with_two_faces_held_privacy_late_looks_and_clock_steps_leave_no_busy_room() {
-        let look = |at_ms: u64| FacesLook {
-            at_us: at_ms * 1_000,
-            faces: 2,
-            expires_ms: Some(2_000),
-        };
-        // Queued: the eyes looked at 100 000, 100 750 and 101 500; privacy
-        // closed and reopened at 101 550; the reader takes the first across
-        // the change and the others after it, from 101 600.
-        let mut held = FacesHeld::default();
-        let before = held.epoch;
-        held.privacy_changed(101_550_000);
-        held.privacy_changed(101_550_000);
-        held.look(look(100_000), before, 101_600_000);
-        for (at, taken) in [(100_750, 101_610), (101_500, 101_620)] {
-            held.look(look(at), held.epoch, taken * 1_000);
-        }
-        assert!(held.looks.is_empty());
-        assert!(!held.two_stayed(101_650_000));
-        // Fresh looks after it count, once they have stayed.
-        for at in [101_700, 102_450, 103_200] {
-            held.look(look(at), held.epoch, at * 1_000);
-        }
-        assert!(held.two_stayed(103_250_000));
-        // Delivered late: looked at 100 000, 100 750 and 101 500, taken at
-        // 101 900, 102 000 and 103 400, each already over 1 s old: none
-        // kept, and at 104 300 no busy room.
-        let mut late = FacesHeld::default();
-        for (at, taken) in [(100_000, 101_900), (100_750, 102_000), (101_500, 103_400)] {
-            late.look(look(at), 0, taken * 1_000);
-        }
-        assert!(late.looks.is_empty());
-        assert!(!late.two_stayed(104_300_000));
-        // Taken 400 ms late each: kept, fresh from when the eyes looked, so
-        // busy at 102 000 and stale by 102 600.
-        let mut slow = FacesHeld::default();
-        for at in [100_000, 100_750, 101_500] {
-            slow.look(look(at), 0, (at + 400) * 1_000);
-        }
-        assert!(slow.two_stayed(102_000_000));
-        assert!(!slow.two_stayed(102_600_000));
-        // The wall clock set back 60 s with no new look: the looks kept go
-        // stale 1 s after the newest, as always.
-        let mut kept = FacesHeld::default();
-        for at in [100_000, 100_750, 101_500] {
-            kept.look(look(at), 0, at * 1_000);
-        }
-        assert!(kept.two_stayed(101_600_000));
-        assert!(!kept.two_stayed((101_500 + LOOK_GAP_MS + 1) * 1_000));
-        // The wall clock stepped 500 ms forward through 1 s of real looks
-        // (the second builder's trace): still 1 s, not busy.
-        let mut stepped = FacesHeld::default();
-        for at in [100_000, 100_250, 100_500, 100_750, 101_000] {
-            stepped.look(look(at), 0, at * 1_000);
-        }
-        assert!(!stepped.two_stayed(101_000_000));
-    }
-
     /// An owned short socket root. Refuse a pre-existing path rather than
     /// deleting evidence from a different run with a reused PID.
     struct TwoFacesRoot(std::path::PathBuf);
@@ -19264,482 +18390,6 @@ mod tests {
                 })
                 .collect(),
         }
-    }
-
-    fn two_faces_event(
-        heeding: &Heeding,
-        kind: &str,
-        at_us: u64,
-        deadline: Instant,
-    ) -> serde_json::Value {
-        loop {
-            let found = {
-                let held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-                let mut active = None;
-                assert_eq!(
-                    held.diagnostic.as_ref().unwrap().dropped(),
-                    0,
-                    "bounded faces receipt log overflow"
-                );
-                held.diagnostic
-                    .as_ref()
-                    .unwrap()
-                    .events()
-                    .iter()
-                    .find_map(|event| {
-                        if event["event"] == "admission_begin" {
-                            active = event["fields"]["look_at_us"].as_u64();
-                        }
-                        (active == Some(at_us) && event["event"] == kind).then(|| event.clone())
-                    })
-            };
-            if let Some(found) = found {
-                return found;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "faces fixture receipt/setup watchdog: {kind} {at_us}"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    fn two_faces_received(heeding: &Heeding, at_us: u64) -> serde_json::Value {
-        let held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-        held.diagnostic
-            .as_ref()
-            .unwrap()
-            .events()
-            .iter()
-            .find(|event| {
-                event["event"] == "received_after_parse"
-                    && event["fields"]["at_us"].as_u64() == Some(at_us)
-            })
-            .unwrap()
-            .clone()
-    }
-
-    fn two_faces_publish(
-        eyes: &mut lamp_bus::Publisher,
-        observer: &two_faces_diagnostic::Scope,
-        after: Option<u64>,
-        deadline: Instant,
-    ) -> u64 {
-        while after.is_some_and(|cutoff| lamp_ipc::monotonic_us() <= cutoff) {
-            assert!(
-                Instant::now() < deadline,
-                "faces fixture monotonic setup watchdog"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let before = two_faces_diagnostic::stamp();
-        let at_us = lamp_ipc::monotonic_us();
-        let outcome = eyes.publish_json(at_us, &two_faces_payload(2)).unwrap();
-        observer.published(before, at_us, two_faces_diagnostic::stamp(), outcome);
-        assert!(
-            outcome.delivered > 0 && outcome.dropped == 0,
-            "real queue delivery: {outcome:?}"
-        );
-        at_us
-    }
-
-    /// Fallible discovery in this private fresh root only: no guessed bus
-    /// layout, suppressed entry errors, symlink traversal or unbounded walk.
-    fn two_faces_socket_paths(
-        root: &Path,
-    ) -> std::io::Result<std::collections::BTreeSet<std::path::PathBuf>> {
-        use std::os::unix::fs::FileTypeExt;
-        fn walk(
-            path: &Path,
-            depth: usize,
-            left: &mut usize,
-            found: &mut std::collections::BTreeSet<std::path::PathBuf>,
-        ) -> std::io::Result<()> {
-            if depth > 16 {
-                return Err(std::io::Error::other(
-                    "private faces bus walk depth exceeded",
-                ));
-            }
-            for entry in std::fs::read_dir(path)? {
-                let entry = entry?;
-                *left = (*left).checked_sub(1).ok_or_else(|| {
-                    std::io::Error::other("private faces bus entry bound exceeded")
-                })?;
-                let kind = entry.file_type()?;
-                if kind.is_symlink() {
-                    return Err(std::io::Error::other(
-                        "unexpected symlink in private faces bus",
-                    ));
-                }
-                if kind.is_dir() {
-                    walk(&entry.path(), depth + 1, left, found)?;
-                } else if kind.is_socket() {
-                    found.insert(entry.path());
-                }
-            }
-            Ok(())
-        }
-        if !std::fs::symlink_metadata(root)?.file_type().is_dir() {
-            return Err(std::io::Error::other(
-                "private faces bus root is not a real directory",
-            ));
-        }
-        let mut found = std::collections::BTreeSet::new();
-        walk(root, 0, &mut 256, &mut found)?;
-        Ok(found)
-    }
-
-    struct TwoFacesSocket {
-        path: std::path::PathBuf,
-        parent: std::path::PathBuf,
-        socket_identity: (u64, u64),
-        parent_identity: (u64, u64),
-    }
-
-    impl TwoFacesSocket {
-        fn identity(metadata: &std::fs::Metadata) -> (u64, u64) {
-            use std::os::unix::fs::MetadataExt;
-            (metadata.dev(), metadata.ino())
-        }
-
-        fn capture(
-            bus: &lamp_bus::Bus,
-            before: &std::collections::BTreeSet<std::path::PathBuf>,
-        ) -> std::io::Result<Self> {
-            use std::os::unix::fs::FileTypeExt;
-            let after = two_faces_socket_paths(bus.root())?;
-            if !before.is_subset(&after) {
-                return Err(std::io::Error::other(
-                    "pre-existing fixture socket disappeared during face-reader creation",
-                ));
-            }
-            let added: Vec<_> = after.difference(before).collect();
-            if added.len() != 1 {
-                return Err(std::io::Error::other(format!(
-                    "expected one added face-reader socket, got {}",
-                    added.len()
-                )));
-            }
-            let path = added[0].to_path_buf();
-            let parent = path
-                .parent()
-                .ok_or_else(|| std::io::Error::other("face-reader socket has no parent"))?
-                .to_path_buf();
-            let socket_metadata = std::fs::symlink_metadata(&path)?;
-            let parent_metadata = std::fs::symlink_metadata(&parent)?;
-            if !socket_metadata.file_type().is_socket() || !parent_metadata.file_type().is_dir() {
-                return Err(std::io::Error::other(
-                    "captured face-reader path/parent changed type",
-                ));
-            }
-            Ok(Self {
-                path,
-                parent,
-                socket_identity: Self::identity(&socket_metadata),
-                parent_identity: Self::identity(&parent_metadata),
-            })
-        }
-
-        /// Observe removal only; never unlink the path to make this pass.
-        fn wait_removed(&self, deadline: Instant) -> std::io::Result<()> {
-            use std::os::unix::fs::FileTypeExt;
-            loop {
-                let parent = std::fs::symlink_metadata(&self.parent)?;
-                if !parent.file_type().is_dir() || Self::identity(&parent) != self.parent_identity {
-                    return Err(std::io::Error::other(
-                        "face-reader parent directory replaced",
-                    ));
-                }
-                match std::fs::symlink_metadata(&self.path) {
-                    Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-                    Err(why) => return Err(why),
-                    Ok(metadata)
-                        if !metadata.file_type().is_socket()
-                            || Self::identity(&metadata) != self.socket_identity =>
-                    {
-                        return Err(std::io::Error::other("face-reader socket path replaced"));
-                    }
-                    Ok(_) => {}
-                }
-                if Instant::now() >= deadline {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "face-reader exact socket unlink watchdog",
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        }
-    }
-
-    #[test]
-    fn two_faces_reader_admits_a_fresh_current_epoch_look_from_the_real_bus() {
-        let _one = crate::provider_worker::tests::one_thread();
-        assert!(
-            !crate::scenario_clock::is_active(),
-            "real-bus control must retain the actual clocks"
-        );
-        let root = TwoFacesRoot::new("a");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        eyes.expires_after(Some(Duration::from_secs(2)));
-        let observer = two_faces_diagnostic::Scope::begin();
-        let control = observer.reader_control(Duration::from_secs(10)).unwrap();
-        let deadline = control.deadline();
-        let mut heeding = Heeding::new(true, true, Some(&root.0), None);
-        // Heeding already owns a NameHeard subscriber; identify only the
-        // single socket added by the face-reader factory.
-        let prior_sockets = two_faces_socket_paths(bus.root()).unwrap();
-        heeding.holding_two_faces(Some(&root.0));
-        heeding
-            .faces_held
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .diagnostic = Some(two_faces_diagnostic::Records::default());
-        let first = control.next().unwrap();
-        let own_socket = TwoFacesSocket::capture(&bus, &prior_sockets).unwrap();
-        assert_eq!(first.epoch, 0);
-        let first_at = two_faces_publish(&mut eyes, &observer, None, deadline);
-        control.proceed(first).unwrap();
-        let _ = two_faces_event(&heeding, "admitted", first_at, deadline);
-        let old_wait = control.next().unwrap();
-        assert_eq!(old_wait.epoch, 0);
-        heeding.privacy_changed();
-        heeding.privacy_changed();
-        // Complete one ordinary empty receive, then require the next actual
-        // receive boundary to have sampled the new epoch before publishing.
-        control.proceed(old_wait).unwrap();
-        let current_wait = control.next().unwrap();
-        assert_eq!(current_wait.epoch, 2);
-        let cutoff = heeding
-            .faces_held
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .cutoff_us
-            .unwrap();
-        let at_us = two_faces_publish(&mut eyes, &observer, Some(cutoff), deadline);
-        control.proceed(current_wait).unwrap();
-        let admitted = two_faces_event(&heeding, "admitted", at_us, deadline);
-        let received = two_faces_received(&heeding, at_us);
-        assert_eq!(received["fields"]["expires_ms"].as_u64(), Some(2_000));
-        assert_eq!(received["fields"]["expired"], false);
-        assert_eq!(received["fields"]["receive_epoch"].as_u64(), Some(2));
-        assert!(
-            admitted["now_us"]
-                .as_u64()
-                .unwrap()
-                .checked_sub(at_us)
-                .expect("monotonic setup moved backwards")
-                <= LOOK_GAP_MS * 1_000
-        );
-        {
-            let mut held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-            assert_eq!(held.epoch, 2);
-            assert_eq!(held.looks.len(), 1);
-            assert_eq!(held.looks[0].at_us, at_us);
-            assert!(
-                !held.two_stayed(monotonic_us()),
-                "one admitted fresh look is not persistence"
-            );
-        }
-        drop(heeding);
-        control.finish().unwrap();
-        own_socket.wait_removed(deadline).unwrap();
-        assert_eq!(observer.receipts()["dropped"], 0);
-        eprintln!(
-            "two_faces_async {}",
-            serde_json::json!({"control": "fresh_current_epoch", "received": received, "admitted": admitted, "deque_len": 1, "calling_thread": observer.receipts(), "reader_loop_exit_observed": true, "exact_socket_path_removed": true, "captured_socket_path": own_socket.path})
-        );
-    }
-
-    #[test]
-    fn two_faces_reader_rejects_a_post_privacy_look_taken_across_the_old_wait() {
-        let _one = crate::provider_worker::tests::one_thread();
-        assert!(
-            !crate::scenario_clock::is_active(),
-            "real-bus control must retain the actual clocks"
-        );
-        let root = TwoFacesRoot::new("x");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        eyes.expires_after(Some(Duration::from_secs(2)));
-        let observer = two_faces_diagnostic::Scope::begin();
-        let control = observer.reader_control(Duration::from_secs(10)).unwrap();
-        let deadline = control.deadline();
-        let mut heeding = Heeding::new(true, true, Some(&root.0), None);
-        // Heeding already owns a NameHeard subscriber; identify only the
-        // single socket added by the face-reader factory.
-        let prior_sockets = two_faces_socket_paths(bus.root()).unwrap();
-        heeding.holding_two_faces(Some(&root.0));
-        heeding
-            .faces_held
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .diagnostic = Some(two_faces_diagnostic::Records::default());
-        let old_wait = control.next().unwrap();
-        let own_socket = TwoFacesSocket::capture(&bus, &prior_sockets).unwrap();
-        assert_eq!(old_wait.epoch, 0);
-        // The reader is paused outside the held mutex at its recorded epoch.
-        heeding.privacy_changed();
-        heeding.privacy_changed();
-        let cutoff = heeding
-            .faces_held
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .cutoff_us
-            .unwrap();
-        let at_us = two_faces_publish(&mut eyes, &observer, Some(cutoff), deadline);
-        assert!(at_us > cutoff);
-        control.proceed(old_wait).unwrap();
-        let rejected = two_faces_event(&heeding, "rejected_privacy", at_us, deadline);
-        let received = two_faces_received(&heeding, at_us);
-        assert_eq!(received["fields"]["expired"], false);
-        assert_eq!(received["fields"]["expires_ms"].as_u64(), Some(2_000));
-        assert_eq!(received["fields"]["receive_epoch"].as_u64(), Some(0));
-        assert_eq!(rejected["epoch"].as_u64(), Some(2));
-        assert!(
-            rejected["now_us"]
-                .as_u64()
-                .unwrap()
-                .checked_sub(at_us)
-                .expect("monotonic setup moved backwards")
-                <= LOOK_GAP_MS * 1_000,
-            "fresh monotonic input, not a stale-input explanation"
-        );
-        {
-            let mut held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-            assert!(held.looks.is_empty());
-            assert!(!held.two_stayed(monotonic_us()));
-        }
-        control.finish().unwrap();
-        own_socket.wait_removed(deadline).unwrap();
-        assert!(
-            heeding.faces_held.is_some(),
-            "controller Stop must work while the owner is alive"
-        );
-        assert_eq!(observer.receipts()["dropped"], 0);
-        eprintln!(
-            "two_faces_async {}",
-            serde_json::json!({"control": "cross_epoch_rejection", "owner_alive_at_stop": true, "received": received, "rejected": rejected, "deque_len": 0, "calling_thread": observer.receipts(), "reader_loop_exit_observed": true, "exact_socket_path_removed": true, "captured_socket_path": own_socket.path})
-        );
-        drop(heeding);
-    }
-
-    /// Many looks through the actual reader, as the eyes send them: three
-    /// two-face looks are not yet persistence, and seven 300 ms apart are
-    /// (reviewer-two's P3 on #3990).
-    #[test]
-    fn two_faces_reader_keeps_many_real_bus_looks_until_two_faces_stay() {
-        const LOOKS: usize = 7;
-        const EVERY: Duration = Duration::from_millis(300);
-        let _one = crate::provider_worker::tests::one_thread();
-        assert!(
-            !crate::scenario_clock::is_active(),
-            "real-bus control must retain the actual clocks"
-        );
-        let root = TwoFacesRoot::new("m");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        eyes.expires_after(Some(Duration::from_secs(2)));
-        let observer = two_faces_diagnostic::Scope::begin();
-        let control = observer.reader_control(Duration::from_secs(10)).unwrap();
-        let deadline = control.deadline();
-        let mut heeding = Heeding::new(true, true, Some(&root.0), None);
-        let prior_sockets = two_faces_socket_paths(bus.root()).unwrap();
-        heeding.holding_two_faces(Some(&root.0));
-        heeding
-            .faces_held
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .diagnostic = Some(two_faces_diagnostic::Records::default());
-        let mut own_socket = None;
-        let mut sent: Vec<u64> = Vec::new();
-        for n in 0..LOOKS {
-            let wait = control.next().unwrap();
-            own_socket
-                .get_or_insert_with(|| TwoFacesSocket::capture(&bus, &prior_sockets).unwrap());
-            assert_eq!(wait.epoch, 0);
-            if let Some(&last) = sent.last() {
-                let next = last + EVERY.as_micros() as u64;
-                while lamp_ipc::monotonic_us() < next {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-            }
-            let at_us = two_faces_publish(&mut eyes, &observer, None, deadline);
-            control.proceed(wait).unwrap();
-            let _ = two_faces_event(&heeding, "admitted", at_us, deadline);
-            let received = two_faces_received(&heeding, at_us);
-            assert_eq!(received["fields"]["expired"], false);
-            assert_eq!(received["fields"]["receive_epoch"].as_u64(), Some(0));
-            if let Some(&last) = sent.last() {
-                assert!(
-                    at_us - last <= LOOK_GAP_MS * 1_000,
-                    "host setup failure: looks {}us apart, over the break",
-                    at_us - last
-                );
-            }
-            sent.push(at_us);
-            let mut held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-            assert_eq!(held.looks.len(), n + 1, "every look is kept in order");
-            assert_eq!(held.looks.back().unwrap().at_us, at_us);
-            if n + 1 == TWO_FACES_LOOKS {
-                assert!(
-                    sent[n] - sent[0] < TWO_FACES_FOR_MS * 1_000,
-                    "host setup failure: three looks already span the persistence time"
-                );
-                assert!(
-                    !held.two_stayed(lamp_ipc::monotonic_us()),
-                    "three looks are not yet persistence"
-                );
-            }
-        }
-        let span_us = sent[LOOKS - 1] - sent[0];
-        assert!(span_us >= TWO_FACES_FOR_MS * 1_000);
-        {
-            let mut held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-            assert_eq!(held.looks.len(), LOOKS);
-            assert!(
-                held.two_stayed(lamp_ipc::monotonic_us()),
-                "seven real-bus two-face looks over {span_us}us are persistence"
-            );
-        }
-        drop(heeding);
-        control.finish().unwrap();
-        let own_socket = own_socket.unwrap();
-        own_socket.wait_removed(deadline).unwrap();
-        assert_eq!(observer.receipts()["dropped"], 0);
-        eprintln!(
-            "two_faces_async {}",
-            serde_json::json!({"control": "many_looks_persist", "looks": LOOKS, "span_us": span_us, "sent_at_us": sent, "calling_thread": observer.receipts(), "reader_loop_exit_observed": true, "exact_socket_path_removed": true, "captured_socket_path": own_socket.path})
-        );
     }
 
     #[test]
@@ -19809,130 +18459,6 @@ mod tests {
             "two_faces_expiry {}",
             serde_json::json!({"header_at_unix_ms": initial.header.at_unix_ms, "expires_ms": initial.header.expires_ms, "grace_ms": lamp_bus::EXPIRY_GRACE_MS, "independent_due_unix_ms": due, "observed_unix_ms": unix_ms(SystemTime::now()), "actual_latest_expired": expired.expired, "host_elapsed_us": started.elapsed().as_micros(), "initial_wall_ms": initial_sample.1, "initial_host_bracket_us": [initial_sample.0.duration_since(started).as_micros(), initial_sample.2.duration_since(started).as_micros()], "final_wall_ms": final_sample.1, "final_host_bracket_us": [final_sample.0.duration_since(started).as_micros(), final_sample.2.duration_since(started).as_micros()], "drift_classified": false})
         );
-    }
-
-    /// The five route contracts use explicit historical receipt times and a
-    /// shared logical query clock. Latest state is non-expiring only here;
-    /// real reader/expiry controls below preserve the omitted I/O boundaries.
-    #[test]
-    fn with_two_faces_held_looks_between_lines_make_the_first_line_busy() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let clock = clock_with_history();
-        clock.set_pump(|_| Ok(())).unwrap();
-        use crate::room_told::Room;
-        let root = TwoFacesRoot::new("d");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
-        let mut eyes = bus
-            .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        // Only this deterministic route layer excludes wall expiry. The real
-        // reader and actual-expiry controls below keep that boundary separate.
-        eyes.expires_after(None);
-        let busy = (Room::Busy, Some(crate::attention::BUSY_TURNED_ALONE));
-        for (held_on, looks, privacy, expected) in [
-            (true, vec![2; 8], false, busy),
-            (true, vec![1, 1, 1, 2], false, (Room::Unknown, None)),
-            (
-                true,
-                vec![2, 2, 2, 2, 2, 2, 1],
-                false,
-                (Room::Unknown, None),
-            ),
-            (true, vec![2; 8], true, (Room::Unknown, None)),
-            (false, vec![2], false, busy),
-        ] {
-            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            {
-                let mut room = crate::room_told::room().lock().unwrap();
-                *room = crate::room_told::RoomTold::new();
-                room.count_only_talk(true);
-                room.count_held_talk(true);
-            }
-            let mut heeding = Heeding::new(true, true, Some(&root.0), None);
-            heeding.as_the_only_voice(true, false);
-            heeding.needing_name_or_follow_up();
-            if held_on {
-                let mut seeded = FacesHeld::default();
-                let query_us = monotonic_us();
-                for (index, &faces) in looks.iter().enumerate() {
-                    let at_us = query_us - 100_000 - (looks.len() - 1 - index) as u64 * 300_000;
-                    // Historical instant receipts, all in the same explicit
-                    // logical domain as the verdict. Admission is unchanged.
-                    seeded.look(
-                        FacesLook {
-                            at_us,
-                            faces,
-                            expires_ms: Some(2_000),
-                        },
-                        seeded.epoch,
-                        at_us,
-                    );
-                }
-                heeding.faces_held = Some(Arc::new(Mutex::new(seeded)));
-            }
-            if !held_on {
-                assert!(
-                    heeding.faces_held.is_none(),
-                    "default-off has no held reader state"
-                );
-            }
-            let fresh_after_privacy = if privacy {
-                heeding.privacy_changed();
-                heeding.privacy_changed();
-                assert!(crate::scenario_clock::step(crate::scenario_clock::Phase::Run).unwrap());
-                let now_us = monotonic_us();
-                let mut held = heeding.faces_held.as_ref().unwrap().lock().unwrap();
-                assert!(
-                    held.looks.is_empty(),
-                    "privacy must remove the old positive history"
-                );
-                let epoch = held.epoch;
-                assert_eq!(epoch, 2);
-                assert!(now_us > held.cutoff_us.unwrap());
-                held.look(
-                    FacesLook {
-                        at_us: now_us,
-                        faces: 2,
-                        expires_ms: Some(2_000),
-                    },
-                    epoch,
-                    now_us,
-                );
-                assert_eq!(
-                    held.looks.len(),
-                    1,
-                    "fresh current-epoch look must really be admitted"
-                );
-                assert_eq!(held.looks[0].at_us, now_us);
-                Some(
-                    serde_json::json!({"epoch": epoch, "cutoff_us": held.cutoff_us, "admitted_at_us": now_us, "deque_len": held.looks.len()}),
-                )
-            } else {
-                None
-            };
-            let count = if privacy { 2 } else { *looks.last().unwrap() };
-            eyes.publish_json(monotonic_us(), &two_faces_payload(count))
-                .unwrap();
-            let latest = bus.latest(lamp_msgs::Faces::TOPIC).unwrap().unwrap();
-            assert_eq!(
-                latest.header.expires_ms, None,
-                "expiry is explicitly outside this layer"
-            );
-            assert!(!latest.expired);
-            let now_us = monotonic_us();
-            let held = heeding.heed(1, (now_us, now_us + 1_000_000), "Okay yeah sure.", None);
-            let room = crate::room_told::room().lock().unwrap().at(now_us);
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            eprintln!(
-                "two_faces_deterministic {}",
-                serde_json::json!({"held_on": held_on, "looks": looks, "privacy": privacy, "query_us": now_us, "latest_non_expiring": true, "fresh_after_privacy": fresh_after_privacy, "room": format!("{room:?}"), "held": held})
-            );
-            assert_eq!((room, held), expected, "{held_on} {looks:?} {privacy}");
-        }
     }
 
     /// `LAMP_NAME_OR_FOLLOW_UP` on this route, through the thread and the
@@ -28474,92 +27000,6 @@ mod tests {
         (held, heeding.named_to_a_face(9))
     }
 
-    /// `LAMP_TURNED_SPEAKING` (lamp-4ace, 21 Oct 14:00): in a busy room, a
-    /// question let out by a face turned to the lamp is held when that face
-    /// read silent through the line, and let out as before when it spoke,
-    /// when its mouth was not read, or without the switch.
-    #[test]
-    fn with_turned_speaking_a_silent_face_turned_to_the_lamp_is_nobody_turned_to_it() {
-        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
-        let judged = |on: bool, state: Option<SpeakingState>, turned: Option<bool>| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let (now, now_us) = (Instant::now(), monotonic_us());
-            for look in 0..5u64 {
-                let faces = Faces {
-                    faces: vec![Face {
-                        pitch: None,
-                        looking: None,
-                        id: "f1".into(),
-                        xmin: 0.4,
-                        ymin: 0.3,
-                        xmax: 0.5,
-                        ymax: 0.45,
-                        confidence: 1.0,
-                        yaw: Some(0.1),
-                        facing: Some(true),
-                        speaking: state.map(|state| Speaking {
-                            state,
-                            score: 0.0,
-                            from: None,
-                        }),
-                        follows: None,
-                    }],
-                };
-                eyes.look(
-                    now + Duration::from_millis(200 + look * 400),
-                    Some((("b", look), &faces)),
-                );
-            }
-            let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.seeing_speaking_faces(eyes, None);
-            if on {
-                heeding.counting_only_turned_speakers();
-            }
-            let signs = super::Signs {
-                room: crate::room_told::Room::Busy,
-                going_on: false,
-                lamp_asked: false,
-                turned,
-                names: vec![],
-                near: false,
-                continues_from: None,
-                soft_lead_us: 0,
-            };
-            heeding.heed_signs(
-                9,
-                (now_us, now_us + 2_200_000),
-                "So are we still doing lunch at noon?",
-                signs,
-            )
-        };
-        use SpeakingState::{No, Unknown, Yes};
-        let turned = Some(true);
-        assert_eq!(judged(false, Some(No), turned), None, "without the switch");
-        assert_eq!(
-            judged(true, Some(No), turned),
-            Some(crate::attention::BUSY_UNCALLED),
-            "someone at the desk, still"
-        );
-        assert_eq!(
-            judged(true, Some(Yes), turned),
-            None,
-            "the face turned to it speaks"
-        );
-        assert_eq!(
-            judged(true, Some(Unknown), turned),
-            None,
-            "its mouth not read"
-        );
-        assert_eq!(judged(true, None, turned), None, "no speaking read at all");
-        // Nothing fresh from the eyes stays nothing: the busy rule's own
-        // reading of an unknown sign, never a face taken away.
-        assert_eq!(
-            judged(true, Some(No), None),
-            judged(false, Some(No), None),
-            "the eyes said nothing fresh"
-        );
-    }
-
     /// The eyes' looks of one face turned to the lamp, from `from_ms` after
     /// `now`, five 400 ms apart, its mouth read as `states` gives, one by
     /// one and round again (`None`: not judged at all).
@@ -29740,7 +28180,6 @@ mod tests {
                 "reads the eyes from the bus; the tests give them",
             ),
             ("hearing_taps", "reads the head's taps from the bus"),
-            ("holding_two_faces", "reads the eyes' looks from the bus"),
             ("judging_addressed", "reads the eyes' looks from the bus"),
             ("hear_levels", "reads the ears' levels from the bus"),
             (
@@ -31317,114 +29756,69 @@ mod tests {
     /// close one was turned to the lamp over the line, as `--addressed`
     /// judges it. A far face turned while the close speaker faces away is
     /// nobody; a face turned to it only after the line is nobody; a close
-    /// face turned to it over the line is someone. With
-    /// `LAMP_TURNED_SPEAKING`, one seen silent through it is nobody.
+    /// face turned to it over the line is someone.
     #[test]
     fn a_close_face_turned_over_the_line_counts_for_a_first_word_through_the_eyes() {
-        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
-        let run =
-            |name: &str, during: &[(f32, bool)], after: &[(f32, bool)], silent_turned: bool| {
-                let root =
-                    std::path::PathBuf::from(format!("/tmp/lnl{name}-{}", std::process::id()));
-                let _ = std::fs::remove_dir_all(&root);
-                std::fs::create_dir_all(&root).unwrap();
-                let bus = lamp_bus::Bus::new(&root).unwrap();
-                let mut eyes = bus
-                    .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-                    .unwrap();
-                let mut heeding = Heeding::new(true, true, Some(&root), None);
-                heeding.looking_for_near(&root);
-                if silent_turned {
-                    // The eyes saw the turned face still through the line.
-                    let speaking = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    let start = Instant::now();
-                    for look in 0..8u64 {
-                        let still = Faces {
-                            faces: vec![Face {
-                                pitch: None,
-                                looking: None,
-                                id: "f0".into(),
-                                xmin: 0.4,
-                                ymin: 0.2,
-                                xmax: 0.6,
-                                ymax: 0.6,
-                                confidence: 1.0,
-                                yaw: Some(0.1),
-                                facing: Some(true),
-                                speaking: Some(Speaking {
-                                    state: SpeakingState::No,
-                                    score: 0.0,
-                                    from: None,
-                                }),
-                                follows: None,
-                            }],
-                        };
-                        speaking.look(
-                            start + Duration::from_millis(look * 150),
-                            Some((("b", look), &still)),
-                        );
-                    }
-                    heeding.seeing_speaking_faces(speaking, None);
-                    heeding.counting_only_turned_speakers();
-                }
-                let faces = |set: &[(f32, bool)]| Faces {
-                    faces: set
-                        .iter()
-                        .enumerate()
-                        .map(|(n, (height, facing))| Face {
-                            pitch: None,
-                            looking: None,
-                            id: format!("f{n}"),
-                            xmin: 0.4,
-                            ymin: 0.2,
-                            xmax: 0.6,
-                            ymax: 0.2 + height,
-                            confidence: 1.0,
-                            yaw: Some(0.1),
-                            facing: Some(*facing),
-                            speaking: None,
-                            follows: None,
-                        })
-                        .collect(),
-                };
-                std::thread::sleep(Duration::from_millis(150));
-                let began = monotonic_us();
-                for _ in 0..4 {
-                    eyes.publish_json(monotonic_us(), &faces(during)).unwrap();
-                    std::thread::sleep(Duration::from_millis(150));
-                }
-                let ended = monotonic_us();
-                for _ in 0..4 {
-                    eyes.publish_json(monotonic_us(), &faces(after)).unwrap();
-                    std::thread::sleep(Duration::from_millis(150));
-                }
-                let turned = heeding.turned_to_the_lamp((began, ended));
-                let _ = std::fs::remove_dir_all(&root);
-                turned
+        use lamp_msgs::{Face, Faces};
+        let run = |name: &str, during: &[(f32, bool)], after: &[(f32, bool)]| {
+            let root = std::path::PathBuf::from(format!("/tmp/lnl{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let mut eyes = bus
+                .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+                .unwrap();
+            let mut heeding = Heeding::new(true, true, Some(&root), None);
+            heeding.looking_for_near(&root);
+            let faces = |set: &[(f32, bool)]| Faces {
+                faces: set
+                    .iter()
+                    .enumerate()
+                    .map(|(n, (height, facing))| Face {
+                        pitch: None,
+                        looking: None,
+                        id: format!("f{n}"),
+                        xmin: 0.4,
+                        ymin: 0.2,
+                        xmax: 0.6,
+                        ymax: 0.2 + height,
+                        confidence: 1.0,
+                        yaw: Some(0.1),
+                        facing: Some(*facing),
+                        speaking: None,
+                        follows: None,
+                    })
+                    .collect(),
             };
+            std::thread::sleep(Duration::from_millis(150));
+            let began = monotonic_us();
+            for _ in 0..4 {
+                eyes.publish_json(monotonic_us(), &faces(during)).unwrap();
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            let ended = monotonic_us();
+            for _ in 0..4 {
+                eyes.publish_json(monotonic_us(), &faces(after)).unwrap();
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            let turned = heeding.turned_to_the_lamp((began, ended));
+            let _ = std::fs::remove_dir_all(&root);
+            turned
+        };
         let close_away = (0.4, false);
         let far_turned = (0.08, true);
         let close_turned = (0.4, true);
         assert!(
-            !run(
-                "a",
-                &[close_away, far_turned],
-                &[close_away, far_turned],
-                false
-            ),
+            !run("a", &[close_away, far_turned], &[close_away, far_turned],),
             "a far face turned while the close speaker faces away"
         );
         assert!(
-            !run("b", &[close_away], &[close_turned], false),
+            !run("b", &[close_away], &[close_turned]),
             "turned to the lamp only after the line"
         );
         assert!(
-            run("c", &[close_turned], &[close_turned], false),
+            run("c", &[close_turned], &[close_turned]),
             "a close face turned to it over the line"
-        );
-        assert!(
-            !run("d", &[close_turned], &[close_turned], true),
-            "turned to it but seen silent through the line (LAMP_TURNED_SPEAKING)"
         );
     }
 

@@ -1,7 +1,7 @@
 //! Whether a line was said to the lamp, by the face and eyes toward it and
 //! by what is said (`LAMP_SAID_TO_ME=on`, #7442; the design on #7442). One
 //! predicate, [`judge`], read by the second route's worker
-//! (`second_provider::worker::Heeding::silence_turned`) before a line is
+//! (`second_provider::worker::Heeding::not_said_to_me`) before a line is
 //! judged: what it holds leaves the line no face sign and no conversation
 //! sign, so every use of those signs in `attention` (the `TURNED` admission,
 //! `Attention::face_shows`, `name_or_follow_up`'s busy room, the name's

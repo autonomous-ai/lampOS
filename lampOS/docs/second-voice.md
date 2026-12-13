@@ -2058,8 +2058,7 @@ order is kept. A written turn is the same from the chat on.
     kept by `Heeding::looking_for_near`, at least two, a face of
     `CLOSE_FACE_HEIGHT` or more turned to it in `FACING_SHARE` (0.4) of
     them, so neither a far face nor one turning to it after the line
-    counts. Then as the rule reads it: with `LAMP_TURNED_SPEAKING`, one
-    seen silent through the line is nobody (the P3); with the eyes
+    counts. With the eyes
     reading speaking (`LAMP_EYES_SPEAKING`), one turned to it must be seen
     speaking the line too, so the listener's face never carries a
     colleague's "Leon, can you…" (reviewer-three's P3). Without speaking
@@ -3714,8 +3713,8 @@ record is written.
   network: the link is down, checked every 5 s` and `… a service host
   answers again: the link is back`. So the offline logic follows it as it
   follows Gemini's ([offline.md](offline.md)): with the offline voice (always
-  on since 11 Dec) the offline line once and the breath, `lamp/online` false from health and
-  Expression's offline face, and "I'm back online." after; offline speech is
+  on since 11 Dec) the offline line once and the breath, `lamp/online` false from health
+  and "I'm back online." after; offline speech is
   a local-only turn that never reaches this worker, which is why the check
   runs on its own. The first turn of an outage still fails as before (it is
   what finds it). A standby's link is unchanged.
@@ -6480,10 +6479,10 @@ after a take-over, but now for every turn:
       ring at the rising, not at the detector's start, and inside the window
       at once. The body keeps the turn's own phase.
       The speech to text is still asked for such a line.
-    - **Set aside**: `said_to_me` and the turned-silent rules
-      (`silence_turned` is not read), every hold and let-out in
+    - **Set aside**: `said_to_me`
+      (`not_said_to_me` is not read), every hold and let-out in
       `judged_verdict` (the face as a sign, lone words, untied and others'
-      answers, the busy-room, remark and turned-away rules, the trust and
+      answers, the busy-room and turned-away rules, the trust and
       quiet-room voice checks), the Policy's wait, the notes that a line may
       be people's talk, the chains that kept an answer from renewing, the made
       skill's said-start face check (`holds_said_start`), and the model's
@@ -6728,29 +6727,11 @@ after a take-over, but now for every turn:
   really repeats the end of their own line and means the lamp ("…fix the
   lamp. Lamp, fix it" is fine; "…the lamp is on. Lamp is on, turn it off")
   needs the name heard or a face then. The Live route is unchanged.
-- **A face turned to the lamp but silent is nobody turned to it**
-  (`LAMP_TURNED_SPEAKING=on`; with `--attention`). On lamp-4ace on 21 Oct
-  from 14:00, someone at the desk sat in the camera's view turned roughly
-  to the lamp (V1's 60° allowance) and quiet. The busy rule let 33 lines of
-  a played two-person scene out as "someone is turned to the lamp", each
-  keeping the conversation going for the next (scenes 5 5 4, against 1 0 3
-  that morning with nobody in view). With the switch, the eyes' speaking
-  faces (`LAMP_EYES_SPEAKING=on` on lamp-eyes) are read over the line. When a face
-  turned to the lamp read still in at least half the looks, none turned to
-  it read speaking in half, and none turned to it went unread in any look
-  (`speaking_faces::turned_only_silent`), the sign is taken away before
-  the rule reads it: `request N: the only faces turned to the lamp were
-  seen silent through the line: nobody is turned to it
-  (LAMP_TURNED_SPEAKING)`. So it goes for every use of the sign: the busy
-  rule, the name's second sign and the strict call. A mouth the eyes
-  couldn't read keeps the sign, so with their speaking read off nothing
-  changes. Risk: a person turned to the lamp and asking, whose mouth reads
-  still, needs its name in a busy room.
 - **A line is answered when it was said to the lamp** (`LAMP_SAID_TO_ME=on`,
   #7442; needs `LAMP_EYES_SPEAKING`). On lamp-74ff on 17 Nov lip smacks,
   heard as 1 to 3 words while the owner faced the lamp, were answered as
   `someone is turned to the lamp` though `no face was seen speaking it`. One predicate,
-  `said_to_me::judge`, read first in `worker::Heeding::silence_turned`:
+  `said_to_me::judge`, read first in `worker::Heeding::not_said_to_me`:
   the line is said to the lamp when the lamp waits for a yes or no it
   asked for (a held rename, forget or setup save, a read-back's send, a
   skill's yes: the engine's `a_yes_held`, told to the judging by
@@ -7107,40 +7088,8 @@ after a take-over, but now for every turn:
   `turned_speakers_with_boot` (the near-facing admission, the carry by the
   same speaker) takes it; for a turned face the looks that say nothing are
   those where it was turned with its mouth unread.
-- **Two faces must stay to make the room busy** (`LAMP_TWO_FACES_HELD=on`,
-  with `LAMP_NAME_OR_FOLLOW_UP`; Sixth's plan under the 24 Oct freeze). A
-  thread of the worker's own reads every look the eyes publish
-  (`humans/faces/tracked`) as it comes and keeps the last 2.5 s of them
-  (`worker::FacesHeld`, `FACES_KEPT_MS`, at most 16). Each look is dated
-  by its `header.at_us`, the eyes' `lamp_ipc::monotonic_us`: the
-  system-wide monotonic clock the voice reads too (reviewer-two on #3355).
-  Its age, expiry and span checks use only that clock, so a wall-clock
-  step cannot fabricate a longer held span. The bus still applies its
-  wall-clock expiry before delivering a look; these helper checks do not
-  establish that live delivery is unaffected by a wall-clock step.
-  The eyes look every 250 ms with a face to follow, 500 ms with one face
-  sat still and 600 ms with nobody (`LOOK_EVERY`, `STEADY_EVERY`,
-  `GLANCE_EVERY` in `lamp-eyes`). Spanning at least 1.5 s needs 7, 4 and
-  4 looks at those respective paces; four 600 ms looks span 1.8 s. The
-  rule uses elapsed time rather than a fixed four-look count. At a line's
-  verdict, two faces make the room busy only when the newest look, not
-  over 1 s old nor expired (its `expires_ms` and the bus's grace), sees
-  two or more and at least 3 of the kept looks did, spanning 1.5 s or more
-  (`TWO_FACES_LOOKS`, `TWO_FACES_FOR_MS`). A look already over 1 s old or
-  expired when taken is refused, so a look delivered late gets no time
-  back. A gap over 1 s between looks, a look dated before the last one
-  kept or ahead of now, or a missing or expired newest look drops
-  everything kept (`LOOK_GAP_MS`), and so does a privacy change, closed or
-  reopened: after it, a look dated at or before it, or taken across it, is
-  refused, so looks queued before it never come back (reviewer-two's
-  HOLDs on #3355). Two faces held between lines make the first line's
-  room busy. One look with two faces (a passer-by, a misread, a photo
-  frame), a second face that has left, or two faces for under 1.5 s leave
-  the room as it was. A first version sampled the newest look once per
-  line, which made it 3 lines of 4 (the coordinator's finding on #3355).
-  Held talk, talk past the lamp and another voice are unchanged.
-  Off, one look is enough, as before. If the looks
-  cannot be subscribed to, two faces make no room busy, said once.
+- With `LAMP_NAME_OR_FOLLOW_UP`, two faces in the latest fresh look
+  make the room busy immediately.
 - **The owner named by default in a reply** (always on,
   #3884, the first builder's call on 28 Oct): with `LAMP_PERSON_NAME`, each
   reply is told the person speaking is most likely the one who set the lamp

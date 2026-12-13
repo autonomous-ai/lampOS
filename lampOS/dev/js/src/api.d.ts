@@ -745,7 +745,7 @@ export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
 /** What a computer is taking through the lamp, for `RingMark`. */
 export type MarkKind = "camera" | "microphone" | "speaker";
 
-/** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too: the voice's tone baselines first. */
+/** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too. */
 export type MemoryForgot = { person?: string | null };
 
 /** A short text the lamp sends unasked, for the person's phone (`messages/out`): a skill's news while they are away, as guard mode's "Someone was at your desk at 14:31, for about 2 minutes." (`docs/gu`… */
@@ -1073,7 +1073,7 @@ export type VoiceState = { state: _Voice };
 
 export type VoiceTiming = { stamp: ClockStamp; session_id: string; turn: number; request: number; state: _Voice; accepting_input: boolean; event: VoiceEvent; first_audio_us?: number | null };
 
-/** How a person's voice sounded on a line, against their own way of speaking (`voice/tone`, `LAMP_VOICE_TONE`; "Reads your mood from your face or voice"): its arousal, calm (-1) to lively (+1), from t… */
+/** Legacy `voice/tone` event. */
 export type VoiceTone = { request: number; arousal: number; sure: number; valence?: number | null };
 
 /** The voice's verdict on a turn (`voice/turn`, #1155), once a turn, as it is reached: whether the lamp answers it or holds its answer back. */

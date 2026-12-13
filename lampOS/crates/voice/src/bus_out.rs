@@ -701,13 +701,7 @@ fn room_at(state: Room, at_ms: u64, now_ms: u64) -> crate::room_told::Room {
 /// when they have said nothing still fresh (not running, the camera closed,
 /// the look older than its two seconds).
 pub fn someone_turned_to_lamp(bus: &Bus) -> Option<bool> {
-    #[cfg(test)]
-    let mut diagnostic = crate::second_provider::worker::two_faces_diagnostic::LatestRead::begin(
-        "someone_turned_to_lamp",
-    );
     let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
-    #[cfg(test)]
-    diagnostic.message(&message);
     turned_in(&message)
 }
 
@@ -747,12 +741,7 @@ pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
 /// (`LAMP_JOIN_CUT_WORDS`). The second route reads it once a verdict for
 /// both.
 pub fn faces_in_view(bus: &Bus) -> Option<usize> {
-    #[cfg(test)]
-    let mut diagnostic =
-        crate::second_provider::worker::two_faces_diagnostic::LatestRead::begin("faces_in_view");
     let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
-    #[cfg(test)]
-    diagnostic.message(&message);
     if message.expired {
         return None;
     }
@@ -1077,44 +1066,7 @@ pub const DEVICE_GONE_NOT_BACK: &str =
 /// What the waiting voice's report adds while a due reminder waits.
 pub const OWED: &str = "a reminder is owed, to be said when they open";
 
-/// How each line sounded (`voice/tone`, `LAMP_VOICE_TONE`, [`crate::voice_tone`]).
-pub struct ToneOut {
-    tone: Publisher,
-}
-
-impl ToneOut {
-    /// With `LAMP_BUS=on`, `LAMP_VOICE_TONE=on` and a bus that can be used;
-    /// else nothing.
-    pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on")
-            || !crate::voice_tone::on(
-                std::env::var(crate::voice_tone::ENVIRONMENT)
-                    .ok()
-                    .as_deref(),
-            )
-        {
-            return None;
-        }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
-    }
-
-    pub fn on(bus: &Bus) -> io::Result<Self> {
-        Ok(Self {
-            tone: bus.publisher_declared(
-                lamp_msgs::VoiceTone::TOPIC,
-                &lamp_msgs::VoiceTone::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    pub fn tell(&mut self, now_us: u64, tone: &lamp_msgs::VoiceTone) {
-        let _ = self.tone.publish_json(now_us, tone);
-    }
-}
-
-/// Memory's forgets (`memory/forgot`, the first builder at 10:5x on #2467),
-/// for the voice's tone baselines: each person whose everything memory has
+/// Memory forgets for the conversation thread and notes: each person whose everything memory has
 /// forgotten, asked by the app or by voice. Never waits, and looks at the
 /// bus at most every half second however often it is asked.
 pub struct ForgotIn {
@@ -1127,14 +1079,6 @@ pub struct ForgotIn {
 const FORGOT_LOOK_EVERY_US: u64 = 500_000;
 
 impl ForgotIn {
-    /// With `LAMP_BUS=on` and a bus that can be used; else nothing.
-    pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
-            return None;
-        }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
-    }
-
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             forgot: bus.subscribe_typed(
@@ -1885,7 +1829,7 @@ mod tests {
         (Bus::new(&root).unwrap(), root)
     }
 
-    /// Memory's forgets reach the voice's tone baselines: a person's id, or
+    /// Memory's forgets reach the voice: a person's id, or
     /// none for every person; only memory's and only well formed; and the
     /// bus is looked at at most every half second.
     #[test]

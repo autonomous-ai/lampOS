@@ -167,31 +167,11 @@ sees" with what has and has not been shown of it.
   one of them. Not yet run
   on a lamp: the saving and a sit-down's time to a look are to be measured
   on lamp-4ace.
-- With `--change-persist on` (only with `--look-on-change on`; off unless
-  given; `src/change.rs`, `Rule::Persist2`) the change bar uses the
-  "persist-2" rule: a cell counts only if it was past the bar (12 greys and
-  eight times its noise, after the row's median change) in this compared
-  glance and in the one compared before it, and the frame has changed when
-  three or more such cells are; the first compared glance has none before
-  it. Noise in a dark room lands in a few scattered cells for one glance
-  at a time, so it stops running the detector; a person who walks in
-  changes the same cells two glances running, so they are a change at the
-  second glance: at most one glance (about 0.6 s with nobody in view)
-  more before the first detection. The 3 s look, the two settling glances
-  after a change, the lamp's own light and the busy room (a face under 4 s
-  ago, a full look asked for, someone being remembered) are as without it,
-  and without it the bar is exactly as before. Why: `--glance-log` on
-  lamp-c0a4's dark empty office, 1027 glances replayed by
-  `examples/glance_replay.rs` (the same definition as the code), skipped
-  22.8% of the empty-room glances by the current rule and 64.2% by
-  persist-2. Not yet run live on a lamp: a night's looks and a walk-in's
-  time to a look are owed.
 - With `--glance-log /var/lib/lampos-eyes/glance.log` (only with
   `--look-on-change on`; off unless given; `src/glance_log.rs`) each
   compared glance is written to that file as one JSON line of numbers, so the change bar's rules can be
-  replayed offline: `at_us` (monotonic), `changed` (the active rule's
-  verdict), `rule` (only with `--change-persist on`: `persist-2`; absent,
-  the line is the current rule's, as before), `lit` (the lamp's own light changing), `cells` (cells past the
+  replayed offline: `at_us` (monotonic), `changed` (the change verdict),
+  `lit` (the lamp's own light changing), `cells` (cells past the
   bar), `mask` (the 768 cells past the bar by the current rule, one bit a
   cell in row order, as hex), `ratio` (each cell's change over its learned
   noise before this glance teaches it, times 8, floored, at most 255; 255
@@ -777,8 +757,7 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   says nothing back, and the loop is as before too.
 
 **The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
-after `off`, or alone, is off and said), each face the look meshes (the
-largest, or up to three with `LAMP_EYES_SPEAKING_ALL_FACES`) is also asked of
+after `off`, or alone, is off and said), the mesh of the largest face is also asked of
 lamp-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
 `mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
 1434 landmark numbers back, the same numbers in the same order as the CPU's
@@ -1305,13 +1284,12 @@ this room" until someone asks to be recognised.
   (`who::recognise_due_near`). It needs a passing id, so `LAMP_EYES_SPEAKING`;
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
-  hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
+  hold to it ([below](#held-through-a-miss), #4885). A face from a photo is not: it is
   named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
   65 of its pixels tall. With the hold on, the face is cut from the camera's
   frame at its own size instead (`who::align_full`,
-  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
-  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
-  (`who::hold_on`), and the product's unit sets the second, so on a product
+  [below](#held-through-a-miss)). The product enables the hold with
+  `LAMP_FACE_KNOWN_HOLD=on` (`who::known_hold_on`), so on a product
   lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
   frame, a seated face about 140 to 260 of its pixels tall (found reading
   the code for the replay, scholes, 2 December 2026).
@@ -1489,8 +1467,7 @@ this room" until someone asks to be recognised.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
-  removed when nobody is near (with `LAMP_FACE_FULL_CROP=on` or
-  `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss-lamp_face_full_cropon-3126)). With `LAMP_MEMORY_STABLE_ID=on` the
+  removed when nobody is near (with `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `LAMP_MEMORY_STABLE_ID=on` the
   person's memory id is on the line after the name (`NAME\nID\n`,
   `lamp_msgs::known`); off, the name alone, as before. Every reader (the
   voice's `known_faces`, the skills' `known::name_in`) reads the first
@@ -1610,9 +1587,10 @@ can you remember my face? I'm Sam." (played, nobody in view) was answered
 again?", the eyes having looked for 4.2 s. Since 08:39 the eyes say no face
 after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
-### Held through a miss (`LAMP_FACE_FULL_CROP=on`, #3126)
+### Held through a miss
 
-Off unless set. On lamp-4ace on 23 Oct a face just remembered was not kept
+`LAMP_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.
+The product sets it (#5522). On lamp-4ace on 23 Oct a face just remembered was not kept
 known: with `--full-look 1280x960` the picture is the frame shrunk four
 times by taking every fourth pixel, so a face at the desk is 29 to 65
 pixels stretched to 112, the same person scored either side of 0.363 look
@@ -1690,10 +1668,8 @@ analysis on #3126). With the switch on:
 - **The camera closed lets them go at once**: the name and the known file
   go as it closes, held or not.
 
-`LAMP_FACE_KNOWN_HOLD=on` (off unless set, #4493; on in the product unit
-since #5522) gives the same hold
-without the full-frame crop, for a lamp that keeps the shrunk picture's
-prints: on lamp-52e6 on 27 Oct each missed check removed the known file
+The hold also reduces churn in the voice cache (#4493).
+On lamp-52e6 on 27 Oct each missed check removed the known file
 and the next match wrote it back, and the voice journaled its face cache
 cold each time (8 to 23 times a run). On lamp-29e7 (#5522) it was 122
 times in a day and a half, and a line said while the file named nobody,
@@ -3038,7 +3014,7 @@ process, shows there before any trial waits for it. For each face:
   for as long as its box overlaps where it was within the last 1.5 s,
   a new one after that, never given twice, and never a person's name;
   with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, a new one may
-  say which lost id it follows (`follows`, [above](#held-through-a-miss-lamp_face_full_cropon-3126), #4885);
+  say which lost id it follows (`follows`, [above](#held-through-a-miss), #4885);
 - **its box**, each edge as a fraction of the picture;
 - **how sure the detector was**;
 - **how far it is turned**, in radians, and **whether that counts as
@@ -4916,7 +4892,7 @@ either: a look with a moving mouth to mesh takes about 0.4 to 0.5 s there,
 so the eyes reach about 2 looks a second with a talking face (asked for 10,
 with the full frame or the 320 crop alike), too few for the lips' rhythm.
 Who a line belongs to rests on the voice's own evidence instead. The detector's box and marks are
-scaled back to the frame's pixels, as `LAMP_FACE_FULL_CROP=on` does for a
+scaled back to the frame's pixels, as the known hold does for a
 print (`who::align_full`), and the frame is the one the look's picture was
 shrunk from, kept for the look, never a second decode. On lamp-52e6 a face
 seated at the desk, about 1 m away, has a box 0.20 to 0.25 of the height,
@@ -4952,26 +4928,9 @@ faces gave them 98% at 60 px. The clip has no silent face, so `no` is not
 shown there: how far the gap moves on a still, silent face on the lamp's
 camera, at 0.5 and 1 m, is the next run.
 
-**Every face's mouth (`LAMP_EYES_SPEAKING_ALL_FACES=on`, off unless set).**
-Off, only the largest face is meshed, so another face's `speaking` is the
-corners' and a colleague talking beside the one at the lamp is not read
-from the lips. On, up to three faces a look (`MOST_MESHED_FACES`,
-`src/mesh.rs`), largest first, are meshed, each from its own box, and
-each face's mouth goes to its own passing id's window, as every face's
-corners already do. A face after the largest is meshed only if the look's
-meshing so far plus the last mesh's time stays within 200 ms
-(`EXTRA_MESH_BUDGET_MS`): on lamp-52e6 that is two faces under tract on a
-big core (85 ms each), three under ONNX Runtime (33 ms each), and the
-largest only on a small core (290 ms). The look's pace stays at 250 ms
-while it follows a face, so a 2 s window keeps its five looks. Faces are
-not meshed in turn across looks: a window reads the mesh only when every
-one of its looks has it, so a face meshed every other look would be judged
-on the corners all the same. A face the budget skips on a look is judged
-on the corners until its window is all mesh again. The voice reads every
-face's `speaking` on `humans/faces/tracked` (`crates/voice/src/speaking_faces.rs`),
-so a second face's `yes` is a face seen speaking with nothing more. The
-cost is one more mesh a look while two faces are in view (with
-`--mouth-on-heard on`, only while a line is heard). Not yet run on a lamp.
+**Which mouth is meshed.** The speaking read meshes only the largest face
+(`mesh::largest_face`). Ties go to the first face in detector order. Other
+faces keep their mouth-corner observations.
 
 **Only while the voice hears a line (`--mouth-on-heard on`, off unless
 given, with `--mouth-model`).** lamp-eyes subscribes to `voice/heard` and

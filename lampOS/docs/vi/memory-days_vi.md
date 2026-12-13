@@ -3242,7 +3242,7 @@ phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nê
 ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
 bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
 tên, không câu nào được đánh dấu; với mắt của sản phẩm
-(`LAMP_EYES_SPEAKING_ALL_FACES` tắt) một câu chỉ được đánh dấu khi khuôn mặt
+một câu chỉ được đánh dấu khi khuôn mặt
 của người quen là khuôn mặt lớn hơn.
 
 **Điều được giữ.** Lời của khách vẫn được giữ trong ký ức của phòng như trước
