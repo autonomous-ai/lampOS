@@ -429,8 +429,7 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
             [
                 music(),
                 vec![Err(net::Error::Transport("chat read"))],
-                // A wrong retry would have another call available; the
-                // probe and chat counts must reject even an attempted one.
+                // A wrong retry would have another call available.
                 music(),
                 vec![text("Ready."), Ok(ChatEvent::Done)],
             ]
@@ -490,7 +489,6 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
         )),
         "a failed confirmation supplies no playback or holding continuation: {outputs:?}"
     );
-    assert_eq!(probes.load(Ordering::Relaxed), 0);
     assert_eq!(script.asked.lock().unwrap().len(), 2);
     assert_eq!(script.chats.lock().unwrap().len(), 2);
     assert_private_model(&script);

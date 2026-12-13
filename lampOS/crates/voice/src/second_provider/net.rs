@@ -54,7 +54,6 @@ pub(crate) use tts::{
     Request as SpeechRequest, SocketRequest, on_elevenlabs, request as speech_request,
     socket_answer, socket_piece, socket_request,
 };
-pub use watch::{Opening, OpeningTold, Reach, Watch};
 
 /// To open a connection, TLS included.
 pub(crate) const CONNECT: Duration = Duration::from_secs(10);
@@ -207,14 +206,6 @@ fn fresh_builder() -> Result<reqwest::ClientBuilder> {
         .read_timeout(STALL)
         .dns_resolver(race::Resolver(race::Race::lamps()))
         .pool_max_idle_per_host(0))
-}
-
-/// [`fresh_client`], its connector watched by `opens`.
-fn fresh_client_watched(opens: &watch::Opens) -> Result<reqwest::Client> {
-    fresh_builder()?
-        .connector_layer(opens.clone())
-        .build()
-        .map_err(|_| Error::Transport("HTTPS client setup"))
 }
 
 /// [`http_client`], with `idle` as its pool's idle limit when given, and then

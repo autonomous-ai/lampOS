@@ -107,7 +107,6 @@ pub(super) struct KeptRound {
     scope: Scope,
     messages: Vec<Message>,
     at: Instant,
-    reach: Option<Arc<net::Reach>>,
     log: Arc<RoundLog>,
     task: Option<JoinHandle<()>>,
     /// Set when its line is cut ([`cut`]): from then its line's own reader
@@ -128,7 +127,7 @@ impl Drop for KeptRound {
 
 /// What a replay holds: the round itself, when no one else does, or, for
 /// its line's own answer, what stops it when that answer lets it go before
-/// its line was cut (a second try that won, the turn over): as a round
+/// its line was cut: as a round
 /// asked in the answer's own task stopped.
 enum Guard {
     /// Held only to be dropped with the stream.
@@ -159,7 +158,6 @@ pub(super) fn start(
     request: u64,
     begun: Begun,
     messages: Vec<Message>,
-    reach: Option<Arc<net::Reach>>,
     wire: Option<&super::stage_clocks::Wire>,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -176,7 +174,6 @@ pub(super) fn start(
         scope: begun.scope,
         messages,
         at: Instant::now(),
-        reach,
         log: Arc::clone(&log),
         task: Some(task),
         cut: Arc::clone(&cut),
@@ -285,12 +282,11 @@ pub(super) fn take_for(
     {
         return Err("it asked a function");
     }
-    let (words, notes, messages, at, reach) = (
+    let (words, notes, messages, at) = (
         kept.words.clone(),
         kept.notes.clone(),
         kept.messages.clone(),
         kept.at,
-        kept.reach.clone(),
     );
     let (sent, events) = mpsc::unbounded_channel();
     let log = Arc::clone(&kept.log);
@@ -313,7 +309,6 @@ pub(super) fn take_for(
         wire: None,
         at,
         task: Some(task),
-        reach,
         in_place: true,
     })
 }
@@ -398,7 +393,6 @@ mod tests {
             wire: None,
             at: Instant::now(),
             task: None,
-            reach: None,
             in_place: true,
         };
         assert_eq!(kept.misfit(&base, &[], "What time is it?"), None);

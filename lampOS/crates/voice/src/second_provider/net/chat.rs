@@ -1,8 +1,8 @@
 //! A streamed OpenAI-compatible chat completion with function tools: text
 //! as it is written, then the tool calls the model asked for. The caller
 //! runs the tools and sends their results back as `tool` messages.
-use super::watch::{Opens, Watch};
-use super::{Error, Result, chat_client, chunk, fresh_client_watched, openai_base};
+use super::watch::Opens;
+use super::{Error, Result, chat_client, chunk, openai_base};
 use crate::second_config::SecondConfig;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -335,8 +335,7 @@ pub struct Chat {
     /// `LAMP_SECOND_CHAT_KEPT=on`) is made anew.
     last_sent: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// When an answer or a warm on this client last ended, for the journal:
-    /// what a connection kept since then has been idle. A second try's never
-    /// counts, its connection not being kept.
+    /// how long a connection kept since then has been idle.
     last_ended: LastEnded,
     /// Whether a connection is kept for the next request ([`Kept`]): with
     /// none, a line's warm is due whatever the clock says ([`Chat::warm`]).
@@ -791,25 +790,7 @@ impl Chat {
         only: Option<&[&str]>,
         without: &[&str],
     ) -> Result<ChatStream> {
-        self.send_watched(messages, only, without, None).await
-    }
-
-    /// [`Self::send_without`], saying how far it gets to `watch`, and on a
-    /// client and a connection of its own when `watch` asks for one
-    /// ([`Watch::on_a_new_connection`]), whose request neither the warm nor the
-    /// next request's journal line counts as this client's.
-    pub async fn send_watched(
-        &self,
-        messages: &[Message],
-        only: Option<&[&str]>,
-        without: &[&str],
-        watch: Option<&Watch>,
-    ) -> Result<ChatStream> {
         let body = self.body_without(messages, only, without);
-        let own = match watch.and_then(Watch::own_opens) {
-            Some(opens) => Some((fresh_client_watched(&opens)?, opens)),
-            None => None,
-        };
         let kept_client = current(&self.client);
         let (client, opens) = match &own {
             Some((client, opens)) => (client, opens),
@@ -898,7 +879,6 @@ impl Chat {
                 asked.elapsed(),
                 before.map(|at| asked.duration_since(at))
             ) + &prefix_told(prefix, prefix_before),
-            if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
             wire,
@@ -1048,7 +1028,7 @@ pub struct ChatStream {
     /// The body ended while the answer was read.
     body_ended: bool,
     /// The chat's [`Kept`], told whether the connection went back to the
-    /// pool. A second try's never counts, its connection not being kept.
+    /// pool.
     kept: Option<Kept>,
     /// The chat's read in flight, held by [`read_to_its_end`].
     reading: Option<Arc<tokio::sync::Semaphore>>,
@@ -2660,12 +2640,6 @@ data: [DONE]
         let watched = sent_by(async |url| {
             let chat = Chat::with(&url, "m", "k", declare()).unwrap();
             let _ = chat.send(&asked()).await;
-        })
-        .await;
-        let own = sent_by(async |url| {
-            let chat = Chat::with(&url, "m", "k", declare()).unwrap();
-            let watch = Watch::on_a_new_connection(Arc::new(|_| {}));
-            let _ = chat.send_watched(&asked(), None, &[], Some(&watch)).await;
         })
         .await;
         assert_eq!(plain, watched);

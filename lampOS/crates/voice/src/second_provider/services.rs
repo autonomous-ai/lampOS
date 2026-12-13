@@ -1,10 +1,10 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
+use super::ChatTold;
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, SttStream, Tts,
     routes::{self, Routes},
 };
-use super::second_try::ChatTold;
 use crate::second_config::{OwnChat, SecondConfig, Stt};
 use crate::turn_language::TurnLanguage;
 use futures_util::{
@@ -58,35 +58,6 @@ pub trait Services: Send + Sync + 'static {
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
         let _ = without;
         self.chat(messages)
-    }
-    /// [`Self::chat`], [`Self::chat_only`] or [`Self::chat_without`] as `told`
-    /// says, saying how far it gets to `watch`
-    /// (`LAMP_SECOND_CHAT_SECOND_TRY`); services that keep no such count chat
-    /// as asked.
-    fn chat_watched(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        let _ = watch;
-        match told {
-            ChatTold::Every => self.chat(messages),
-            ChatTold::Only(only) => self.chat_only(messages, only),
-            ChatTold::Without(without) => self.chat_without(messages, without),
-        }
-    }
-    /// The same chat again on a new connection, the one `watch` asks for
-    /// ([`net::Watch::on_a_new_connection`]). None, from services that have no
-    /// connection to choose: then no second try goes.
-    fn chat_second_try(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> Option<BoxStream<'static, net::Result<ChatEvent>>> {
-        let _ = (messages, told, watch);
-        None
     }
     /// Whether a chat on `messages`, told without the functions named in
     /// `without`, declares the function `name` ([`Self::chat_without`]), for
@@ -243,10 +214,8 @@ pub struct Net {
     /// relay's chat a request goes to when their endpoint refuses it (401,
     /// 403) before any answer, and what is told of each refusal.
     refused_to: Option<RefusedTo>,
-    /// What [`Self::forcing`] and [`Self::narrowing`] gave the chat, for a
-    /// near chat made later (#2882).
+    /// What [`Self::forcing`] gave the chat, for a near chat made later (#2882).
     force: Option<net::Force>,
-    narrow: Option<net::Narrow>,
     /// `LAMP_RELAY_ROUTES=on`: the relay's near addresses, for the services
     /// [`Routable`] lets them take (#2882).
     near: Option<Arc<Near>>,
@@ -457,12 +426,8 @@ async fn own_or_relay(
     messages: &[Message],
     only: Option<&'static [&'static str]>,
     without: &'static [&'static str],
-    watch: Option<&net::Watch>,
 ) -> net::Result<(Vec<ChatEvent>, net::ChatStream)> {
-    let head = tokio::time::timeout(
-        OWN_HEAD_WITHIN,
-        chat.send_watched(messages, only, without, watch),
-    );
+    let head = tokio::time::timeout(OWN_HEAD_WITHIN, chat.send_without(messages, only, without));
     let own = match head.await {
         Ok(Ok(answer)) => to_first_word(answer).await,
         Ok(Err(error)) => Err(error),
@@ -478,15 +443,11 @@ async fn own_or_relay(
         Err(error) => error,
     };
     let status = gives_way(&error);
-    let tell = watch.is_none_or(net::Watch::first_to_tell_a_refusal);
-    if tell && status != NO_HTTP_ANSWER {
+    if status != NO_HTTP_ANSWER {
         (refused.told)(status);
     }
-    let relay = refused
-        .relay
-        .send_watched(messages, only, without, watch)
-        .await?;
-    if tell && status == NO_HTTP_ANSWER {
+    let relay = refused.relay.send_without(messages, only, without).await?;
+    if status == NO_HTTP_ANSWER {
         (refused.told)(status);
     }
     Ok((Vec::new(), relay))
@@ -586,7 +547,7 @@ impl Net {
             speech_socket: false,
             refused_to: None,
             force: None,
-            narrow: None,
+
             near: None,
             gemini: GeminiParts::default(),
             config: Arc::new(config),
@@ -653,18 +614,6 @@ impl Net {
         self.chat.clone()
     }
 
-    /// The chat's requests are given only the tools `narrow` keeps
-    /// ([`net::Chat::narrowing`]). Called after the chat is chosen: one
-    /// chosen later is given every tool.
-    pub fn narrowing(mut self, narrow: net::Narrow) -> Self {
-        if let Some(refused) = &self.refused_to {
-            refused.relay.narrowing(narrow.clone());
-        }
-        self.chat.narrowing(narrow.clone());
-        self.narrow.get_or_insert(narrow);
-        self
-    }
-
     /// The relay's near addresses go over the services' own for those
     /// `routable` names (`LAMP_RELAY_ROUTES=on`, #2882), once
     /// [`Self::routes_task`] has read them: chat and speech from a turn's
@@ -724,7 +673,7 @@ impl Net {
 
     /// The turn's near chat, if its chat is near: DeepSeek's at that
     /// address with the relay's key, or the route's Gemini at the relay's
-    /// near Gemini, forced and narrowed as the chat is; and which it is.
+    /// near Gemini, forced as the chat is; and which it is.
     fn near_chat(&self) -> Option<(Arc<Chat>, Taken, Service)> {
         let near = self.near.as_ref()?;
         if let (Some(model), Some(key)) = (&self.gemini.chat_model, &self.gemini.key) {
@@ -733,9 +682,6 @@ impl Net {
                 let chat = Chat::gemini(&url, model, key, self.declare.clone()).ok()?;
                 if let Some(force) = &self.force {
                     chat.forcing(force.clone());
-                }
-                if let Some(narrow) = &self.narrow {
-                    chat.narrowing(narrow.clone());
                 }
                 Some(chat)
             })?;
@@ -755,9 +701,6 @@ impl Net {
             .on_the_relay(crate::second_provider::net::chat_gzip_on());
             if let Some(force) = &self.force {
                 chat.forcing(force.clone());
-            }
-            if let Some(narrow) = &self.narrow {
-                chat.narrowing(narrow.clone());
             }
             Some(chat)
         })?;
@@ -945,38 +888,25 @@ impl Net {
         messages: Vec<Message>,
         only: Option<&'static [&'static str]>,
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.chat_told_watched(messages, only, None)
-    }
-
-    /// [`Self::chat_told`], saying how far it gets to `watch` when given.
-    fn chat_told_watched(
-        &self,
-        messages: Vec<Message>,
-        only: Option<&'static [&'static str]>,
-        watch: Option<net::Watch>,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
         stream::once(async move {
-            let watch = watch.as_ref();
             // Near, unless it fails on the link: then the same request goes
             // to the chat's own address (#2882).
             if let Some((near_chat, taken, service)) = near {
-                let answer = near_chat.send_watched(&messages, only, NONE, watch).await;
+                let answer = near_chat.send_without(&messages, only, NONE).await;
                 match answer.as_ref().err().and_then(routes::fallback_why) {
                     Some(why) => {
-                        if watch.is_none_or(net::Watch::first_to_tell_a_fall) {
-                            taken.fell(service, &why);
-                        }
+                        taken.fell(service, &why);
                     }
                     None => return handed_on(answer.map(|answer| (Vec::new(), answer))),
                 }
             }
             handed_on(match &refused_to {
-                Some(refused) => own_or_relay(&chat, refused, &messages, only, NONE, watch).await,
+                Some(refused) => own_or_relay(&chat, refused, &messages, only, NONE).await,
                 None => chat
-                    .send_watched(&messages, only, NONE, watch)
+                    .send_without(&messages, only, NONE)
                     .await
                     .map(|answer| (Vec::new(), answer)),
             })
@@ -1438,27 +1368,21 @@ fn in_one_voice_near(
 }
 
 impl Net {
-    /// [`Services::chat_without`], saying how far it gets to `watch` when given.
-    fn chat_without_watched(
+    /// A chat that omits the named functions.
+    fn chat_omitting(
         &self,
         messages: Vec<Message>,
         without: &'static [&'static str],
-        watch: Option<net::Watch>,
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
         let chat = self.chat.clone();
         let refused_to = self.refused_to.clone();
         let near = self.near_chat();
         stream::once(async move {
-            let watch = watch.as_ref();
             if let Some((near_chat, taken, service)) = near {
-                let answer = near_chat
-                    .send_watched(&messages, None, without, watch)
-                    .await;
+                let answer = near_chat.send_without(&messages, None, without).await;
                 match answer.as_ref().err().and_then(routes::fallback_why) {
                     Some(why) => {
-                        if watch.is_none_or(net::Watch::first_to_tell_a_fall) {
-                            taken.fell(service, &why);
-                        }
+                        taken.fell(service, &why);
                     }
                     None => return handed_on(answer.map(|answer| (Vec::new(), answer))),
                 }
@@ -1467,11 +1391,9 @@ impl Net {
             // this, it failed even on a 401 (the first builder's read of
             // #8393).
             handed_on(match &refused_to {
-                Some(refused) => {
-                    own_or_relay(&chat, refused, &messages, None, without, watch).await
-                }
+                Some(refused) => own_or_relay(&chat, refused, &messages, None, without).await,
                 None => chat
-                    .send_watched(&messages, None, without, watch)
+                    .send_without(&messages, None, without)
                     .await
                     .map(|answer| (Vec::new(), answer)),
             })
@@ -1609,55 +1531,7 @@ impl Services for Net {
         messages: Vec<Message>,
         without: &'static [&'static str],
     ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.chat_without_watched(messages, without, None)
-    }
-
-    fn chat_watched(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> BoxStream<'static, net::Result<ChatEvent>> {
-        match told {
-            ChatTold::Every => self.chat_told_watched(messages, None, Some(watch)),
-            ChatTold::Only(only) => self.chat_told_watched(messages, Some(only), Some(watch)),
-            ChatTold::Without(without) => self.chat_without_watched(messages, without, Some(watch)),
-        }
-    }
-
-    fn chat_second_try(
-        &self,
-        messages: Vec<Message>,
-        told: ChatTold,
-        watch: net::Watch,
-    ) -> Option<BoxStream<'static, net::Result<ChatEvent>>> {
-        // With the person's own model, a first try with no head by
-        // `SECOND_TRY_AFTER` goes once more to the lamp's own model at the
-        // relay, not to the same model again. A hung or black-holed endpoint
-        // is then answered within the turn's wait, where its own timeouts (10
-        // and 40 s) never could be (Fifth's P2 on #8543). Whichever try has
-        // the first event answers, as for any second try.
-        let Some(refused) = self.refused_to.clone() else {
-            return Some(self.chat_watched(messages, told, watch));
-        };
-        let (only, without) = match told {
-            ChatTold::Every => (None, NONE),
-            ChatTold::Only(only) => (Some(only), NONE),
-            ChatTold::Without(without) => (None, without),
-        };
-        Some(
-            stream::once(async move {
-                handed_on(
-                    refused
-                        .relay
-                        .send_watched(&messages, only, without, Some(&watch))
-                        .await
-                        .map(|answer| (Vec::new(), answer)),
-                )
-            })
-            .flatten()
-            .boxed(),
-        )
+        self.chat_omitting(messages, without)
     }
 
     fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> Option<bool> {
@@ -3644,8 +3518,7 @@ pub(crate) mod tests {
     }
 
     /// The Reviewer-lead's must-fix on #8543, before `LAMP_OWN_KEYS` goes on:
-    /// with no second try (`LAMP_SECOND_CHAT_SECOND_TRY` is in no product
-    /// unit), an own endpoint that takes the connection and never answers
+    /// an own endpoint that takes the connection and never answers
     /// gives way to the lamp's own once [`OWN_HEAD_WITHIN`] passes, not after
     /// the client's 30 s read timeout. This times the Net, not the turn: the
     /// turn's own wait is shorter (see [`OWN_HEAD_WITHIN`]). It is told as no answer once the relay
@@ -3683,29 +3556,47 @@ pub(crate) mod tests {
         assert_eq!(*cleared.lock().unwrap(), 0);
     }
 
-    /// Fifth's P2 on #8543: a hung endpoint never reached its 10 or 40 s
-    /// timeout within the turn's wait. With the person's own model, the
-    /// second try asks the lamp's own model at the relay, not the same model:
-    /// the person's would answer here, and isn't asked.
+    /// A failed personal endpoint gives way to the relay once, with the
+    /// original status available for the warning (#8362, #8393).
     #[tokio::test]
-    async fn the_second_try_with_the_persons_model_asks_the_lamps_own() {
-        let own = stub("AIza-own-8543", vec![(CHAT, answered("own words"))]).await;
-        let relay = stub("relay-key-8420", vec![(CHAT, answered("lamp's own"))]).await;
-        let (net, (told, _)) =
-            own_with_fallback("own-second-try", format!("{}/v1beta", own.url), &relay.url);
-        let events: Vec<_> = net
-            .chat_second_try(
-                vec![Message::user("hello")],
-                ChatTold::Every,
-                net::Watch::default(),
-            )
-            .unwrap()
-            .collect()
-            .await;
-        assert_eq!(words_of(events), "lamp's own");
-        assert_eq!(relay.asked(CHAT), 1);
-        assert_eq!(own.asked("/v1beta/openai/chat/completions"), 0);
-        assert!(told.lock().unwrap().is_empty());
+    async fn the_persons_endpoint_down_or_spent_falls_back_to_the_lamps_own() {
+        for (status, head) in [
+            (503, "HTTP/1.1 503 Unavailable\r\nConnection: close\r\n\r\n"),
+            (
+                429,
+                "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n",
+            ),
+            (
+                402,
+                "HTTP/1.1 402 Payment Required\r\nConnection: close\r\n\r\n",
+            ),
+            (404, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"),
+            (400, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"),
+        ] {
+            let own = stub("AIza-own-8543", vec![(CHAT, Some((head, Vec::new())))]).await;
+            let relay = stub("relay-key-8420", vec![(CHAT, answered("lamp's own"))]).await;
+            let (net, (told, _)) = own_with_fallback(
+                &format!("own-down-{status}"),
+                format!("{}/v1beta", own.url),
+                &relay.url,
+            );
+            let events = net.chat(vec![Message::user("hello")]).collect().await;
+            assert_eq!(words_of(events), "lamp's own", "{status}");
+            assert_eq!(own.asked(CHAT), 1);
+            assert_eq!(relay.asked(CHAT), 1);
+            assert_eq!(*told.lock().unwrap(), [status]);
+        }
+        for error in [
+            net::Error::Transport("connect"),
+            net::Error::Timeout("the first event"),
+            net::Error::Protocol("event"),
+            net::Error::Url,
+        ] {
+            assert_eq!(gives_way(&error), NO_HTTP_ANSWER, "{error}");
+        }
+        assert_ne!(NO_HTTP_ANSWER, 0);
+        assert_eq!(gives_way(&net::Error::KeyInvalid), 400);
+        assert_eq!(gives_way(&net::Error::UsageLimit(None)), 429);
     }
 
     /// Fifth's P2 on #8543: the warning clears when the person's own model

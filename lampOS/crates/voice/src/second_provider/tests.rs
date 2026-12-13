@@ -8,7 +8,6 @@ mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
 mod carry_may_decline;
-mod chat_second_try;
 mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
@@ -6571,8 +6570,7 @@ async fn a_go_ahead_after_a_read_back_goes_to_the_chat_with_no_nudge() {
 }
 
 /// Reviewer-two's HOLD on #5968 at `6be2fc0fc7`: every way the engine asks
-/// a chat (`chat`, `chat_only`, `chat_without`, `chat_watched`, and a
-/// delayed `chat_second_try` asked only after the first try waited) goes
+/// a chat (`chat`, `chat_only`, `chat_without`) goes
 /// through [`super::LettingGo`], so a waiting write forgotten before that
 /// ask is never in it; a note whose write still waits is kept.
 #[test]
@@ -6598,14 +6596,6 @@ fn every_way_of_asking_a_chat_lets_a_forgotten_waiting_note_go() {
         ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
             self.chat(messages)
         }
-        fn chat_second_try(
-            &self,
-            messages: Vec<Message>,
-            _: ChatTold,
-            _: net::Watch,
-        ) -> Option<futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>> {
-            Some(self.chat(messages))
-        }
         fn speak(
             &self,
             text: String,
@@ -6626,9 +6616,7 @@ fn every_way_of_asking_a_chat_lets_a_forgotten_waiting_note_go() {
         let messages = vec![Message::system(note.clone()), Message::user("Hello.")];
         drop(letting.chat(messages.clone()));
         drop(letting.chat_only(messages.clone(), &[]));
-        drop(letting.chat_without(messages.clone(), &[]));
-        drop(letting.chat_watched(messages.clone(), ChatTold::Every, net::Watch::default()));
-        drop(letting.chat_second_try(messages, ChatTold::Every, net::Watch::default()));
+        drop(letting.chat_without(messages, &[]));
     };
     // Still waiting: the note goes with every ask.
     ask(&letting);

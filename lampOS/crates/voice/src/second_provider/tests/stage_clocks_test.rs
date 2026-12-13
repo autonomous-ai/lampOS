@@ -63,12 +63,11 @@ async fn server(
     n: usize,
     body: &'static str,
     header_seen: Option<Arc<Notify>>,
-    drop_first: bool,
 ) -> (String, JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
-        for attempt in 0..n {
+        for _ in 0..n {
             let (socket, _) = listener.accept().await.unwrap();
             let mut input = BufReader::new(socket);
             let mut line = String::new();
@@ -87,9 +86,6 @@ async fn server(
                 .read_exact(&mut vec![0; length.unwrap()])
                 .await
                 .unwrap();
-            if attempt == 0 && drop_first {
-                continue;
-            }
             let mut socket = input.into_inner();
             if header_seen.is_some() {
                 tokio::time::sleep(Duration::from_millis(25)).await;
@@ -119,7 +115,7 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
         (true, Some("What time is it?"), false, 2),
         (true, None, true, 2),
     ] {
-        let (url, serving) = server(posts, REPLY, None, false).await;
+        let (url, serving) = server(posts, REPLY, None).await;
         let gate = Arc::new(FinishGate::default());
         let read_text = Arc::new(Notify::new());
         let service = Arc::new(Local {
@@ -205,7 +201,7 @@ async fn provider_stage_clocks_belong_only_to_the_answered_chat() {
 #[tokio::test]
 async fn provider_stage_clocks_keep_concurrent_requests_and_empty_deltas_separate() {
     async fn read(body: &'static str) -> crate::provider_worker::ProviderStageClocks {
-        let (url, task) = server(1, body, None, false).await;
+        let (url, task) = server(1, body, None).await;
         let client = net::Chat::with(&url, "local", "synthetic", Arc::new(Vec::new)).unwrap();
         let marks = stage_clocks::Wire::default();
         let read = stream::once(async move {
@@ -233,7 +229,7 @@ async fn provider_stage_clocks_keep_concurrent_requests_and_empty_deltas_separat
 #[tokio::test]
 async fn provider_stage_clocks_distinguish_response_wait_from_stream_wait() {
     let header_seen = Arc::new(Notify::new());
-    let (url, task) = server(1, REPLY, Some(header_seen.clone()), false).await;
+    let (url, task) = server(1, REPLY, Some(header_seen.clone())).await;
     let client = net::Chat::with(&url, "local", "synthetic", Arc::new(Vec::new)).unwrap();
     let marks = stage_clocks::Wire::default();
     let read = stream::once(async move {

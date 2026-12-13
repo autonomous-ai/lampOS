@@ -35,7 +35,7 @@
 //! 14:23), so the product never looks a name up a second time.
 use super::{
     Error, OPENING, Result, fetch_json_on, kept_builder,
-    watch::{Opening, OpeningTold, Opens},
+    watch::{OpeningTold, Opens},
 };
 use futures_util::future::BoxFuture;
 use std::{
