@@ -3398,7 +3398,6 @@ impl Attention {
     pub fn continued_at_led(&mut self, request: u64, session: u64, now_us: u64, lead_us: u64) {
         let tapped = session == self.session && self.began_us.is_some() && self.tapped;
         let opened = session == self.session && self.began_us.is_some() && self.opened;
-        let in_name_wake = session == self.session && self.began_us.is_some() && self.in_name_wake;
         let after_call = session == self.session && self.began_us.is_some() && self.after_call;
         let after_another = self.after_another;
         let another_line = self.another_line.clone();
@@ -3478,7 +3477,6 @@ impl Attention {
         }
         self.tapped |= tapped;
         self.opened |= opened || self.opened_request == Some(request);
-        self.in_name_wake |= in_name_wake;
         self.after_call |= after_call;
     }
 
@@ -3577,7 +3575,6 @@ impl Attention {
         self.named_sure = false;
         self.tapped = false;
         self.opened = false;
-        self.in_name_wake = false;
         self.best_score = 0.0;
         self.start_score = 0.0;
         self.near = false;
@@ -4155,7 +4152,7 @@ impl Attention {
     /// another person's conversation was going on was judged against that
     /// person's voice).
     pub fn called_for_itself(&self) -> bool {
-        self.named || self.tapped || self.opened || self.in_name_wake || self.called_in_text()
+        self.named || self.tapped || self.opened || self.called_in_text()
     }
 
     /// Whether the text shows the lamp was called, as the rule reads it

@@ -42,7 +42,6 @@ fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
         None,
     );
     heeding.hearing_only_said_to_me();
-    heeding.needing_the_turned_face_to_speak();
     let base = super::monotonic_us();
     let signs = |going_on: bool, names: Vec<(u64, f32)>| Signs {
         room: crate::room_told::Room::Unknown,
