@@ -3758,7 +3758,7 @@ impl Days {
         let across = tidy::unlink_other_categories(&input, &mut unlinked);
         if across > 0 {
             eprintln!(
-                "lamp-memory: tidy_apply kept {across} of {} observations without superseding one of another category",
+                "lamp-memory: tidy_apply dropped {across} cross-category supersede links of {} proposals",
                 output.observations.len()
             );
         }
