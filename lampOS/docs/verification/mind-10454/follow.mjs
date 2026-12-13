@@ -52,7 +52,8 @@ export function tracker(now = () => performance.now()) {
       assert(typeof v.someone === 'boolean');
       byVoice = v.someone && v.by !== 'face';
       presenceAt = at;
-    } else if (Number.isSafeInteger(v.request)) {
+    } else {
+      assert(Number.isSafeInteger(v.request));
       const id = v.request;
       assert(typeof v.text === 'string' && typeof v.finished === 'boolean');
       if (topic === 'voice/heard') {
@@ -91,6 +92,8 @@ export function tracker(now = () => performance.now()) {
       if (prompt !== undefined) prime(prompt);
       target.since = now() - 100;
     },
+    // Include partials and the padding on both sides of the target.
+    requests: () => [...new Set(target.hearings.map((h) => h.id))],
     finish: () => {
       const { since, candidates, hearings, said } = target;
       target = null;

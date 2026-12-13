@@ -86,14 +86,31 @@ export function driver(
     const end = wall();
     assert(end > start && Math.abs(end - start - (now() - at)) < 100);
     waits.target = await reply(at - 100, 60000);
-    const ended = now();
+    const ended = now(),
+      replyEnd = wall();
+    const tools = c.category === 'tools';
+    const after = tools ? await clock() : null;
 
     // Preserve the full native scoring window even for a very short response.
     waits.gap = await wait(
       () => now() - Math.max(ended, track.last()) >= 22000 && wall() - end >= 25001,
       82000,
     );
+    let evidence = {};
+    if (tools) {
+      safe();
+      const skew = Math.abs(replyEnd - start - (ended - at));
+      const drift = Math.abs(after.offset_ms - sync.offset_ms);
+      evidence = {
+        target_start_ms: Math.round(start + sync.offset_ms),
+        reply_wait_end_ms: Math.round(replyEnd + after.offset_ms),
+        uncertainty_ms: Math.ceil(2 + skew + drift + Math.max(sync.rtt_ms, after.rtt_ms) / 2),
+        heard_requests: track.requests(),
+        tap_continuous: waits.gap && skew < 100 && drift <= 200,
+      };
+    }
     return {
+      ...evidence,
       waits,
       heard: track.finish(),
       mac_ms: start,

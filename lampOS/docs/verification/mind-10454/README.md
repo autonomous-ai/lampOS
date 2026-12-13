@@ -139,8 +139,22 @@ The holder supplies through-2/adapter.jsonl, runs the separate offline
 checkpoint reader and posts counts on #10454. The reader writes counts.json
 with integer claude and collection_sha256 of the exact collection.json bytes.
 Fewer than eight verified Claude answers immediately stops the comparison.
-Only after the PM's explicit release may the holder under lock atomically
+The PM gave advance release in #10454 c7672363929. At verified 8–10
+the holder under lock must immediately and atomically
 write decision.json there with those same values and decision set to
 `continue`. A stop, mismatch, missing decision, failed snapshot or timeout
 returns 1 after verified cleanup, or 2 on uncertainty. Never start block 3
 without release. Block 6 has no pause.
+
+### Holder evidence for #10454 c7672363929
+
+The card never changes schedules. On each played tools row in collection.json
+use target_start_ms and reply_wait_end_ms (lamp Unix milliseconds). Shrink
+both ends by uncertainty_ms, which includes half the larger sampled RTT,
+offset drift, wall versus monotonic skew and rounding. Require a strict
+interior creation, a clean capture, tap_continuous true and heard_requests
+exactly [target_request] with a non-null target. This distinct set includes
+partial hearings from before sync through the trailing quiet gap. Tap exit,
+sequence loss or changed boot aborts capture. Missing proof means hold.
+The holder checks new IDs against both fingerprints and owns any final
+product cancellation. Keep receipts private.

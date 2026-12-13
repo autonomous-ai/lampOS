@@ -116,6 +116,7 @@ for (const silent of [true, false])
     await d.initial();
     assert.equal(now(), 45000);
     const result = await d.run({
+      category: 'tools',
       wake: 'w',
       context: 'c',
       target: 't',
@@ -125,6 +126,12 @@ for (const silent of [true, false])
     });
     assert.deepEqual(plays, ['w', 'c', 't']);
     assert.equal(result.heard.completed, !silent);
+    assert.deepEqual(result.heard_requests, silent ? [] : [9]);
+    assert(result.tap_continuous);
+    assert(result.uncertainty_ms >= 3);
+    assert.equal(result.target_start_ms, Math.round(Number(result.start) * 1000));
+    assert(result.reply_wait_end_ms > Number(result.end) * 1000);
+    assert(result.reply_wait_end_ms < 1800000000000 + now() - 21000);
     assert.equal(result.waits.target, silent ? 'silent' : 'rested');
     assert(1800000000000 + now() >= Number(result.end) * 1000 + 24990);
     if (silent) assert(now() >= 45000 + 15000 + 60000 + 60000 + 22000);
@@ -185,4 +192,21 @@ test('join only unambiguous continuations, with no numeric adjacency requirement
     reply: 'First. Second. Third.',
     follow_on_requests: [11, 14],
   });
+});
+
+test('tools exclusion includes partial hearings, pre-sync and gap, without words', () => {
+  const { t, send } = rig();
+  t.prime('synthetic');
+  const hear = (request, finished = false) =>
+    send('voice/heard', { request, finished, text: 'synthetic' });
+  hear(8);
+  t.begin();
+  hear(9);
+  hear(9, true);
+  hear(10);
+  assert.deepEqual(t.requests(), [8, 9, 10]);
+  assert.equal(t.finish().request, 9);
+  t.begin('synthetic');
+  assert.deepEqual(t.requests(), []);
+  assert.throws(() => hear(null));
 });
