@@ -2145,7 +2145,6 @@ fn offline_user_interruption_retries_only_after_successful_authority_publication
                 speech: false,
                 back: false,
                 service: false,
-                signed_out: false,
             },
             &mut test.trace,
             |snapshot| {
@@ -2218,7 +2217,6 @@ fn user_interruption_cannot_retry_a_failed_provider_with_unretired_audio() {
             speech: false,
             back: false,
             service: false,
-            signed_out: false,
         },
         &mut test.trace,
         |snapshot| {

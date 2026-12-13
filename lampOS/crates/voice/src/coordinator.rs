@@ -83,7 +83,6 @@ mod notices;
 mod open_name;
 mod quiet_line;
 mod requested_media;
-mod signed_out;
 use requested_media::RequestedMedia;
 mod second;
 mod service;
@@ -2131,32 +2130,6 @@ fn sleep_face_allowed(head_touch: bool, asleep_on: bool, privacy_controls: bool)
     (head_touch && (privacy_controls || !asleep_on)).then_some(privacy_controls)
 }
 
-/// Whether a hand's sleep listens for its name (`LAMP_SLEEP_HEARS_NAME`,
-/// migrate-P2): its mode, kept only with the bus on (`LAMP_BUS=on`, where
-/// its blocks go), the second microphone (its topic is `mic2/sleep_audio`)
-/// and head sleep (only a hand's hold sleeps). Otherwise off, said once.
-fn sleep_name_mode(
-    mode: crate::sleep_capture::Mode,
-    bus: bool,
-    microphone: crate::options::Microphone,
-    head_sleep: bool,
-) -> crate::sleep_capture::Mode {
-    if !mode.listens() {
-        return mode;
-    }
-    let why = if !bus {
-        "the bus is off"
-    } else if microphone != crate::options::Microphone::Mic2 {
-        "the voice listens on mic1"
-    } else if !head_sleep {
-        "a hand's sleep is off (LAMP_HEAD_TOUCH with --controls-mute)"
-    } else {
-        return mode;
-    };
-    eprintln!("lamp-voice: LAMP_SLEEP_HEARS_NAME is set but {why}, so a sleep hears nothing");
-    crate::sleep_capture::Mode::Off
-}
-
 /// What the journal says, once, when `LAMP_REMINDER_PULSE=on` has no
 /// asleep face to draw on (#1545, the first builder, 18 Oct 18:03): the
 /// pulse is drawn over that face, so rather than pulse nothing, it says
@@ -2218,7 +2191,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
         None,
         None,
         None,
-        None,
         wait,
     )
 }
@@ -2234,13 +2206,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
 /// said and taken at each look, with no session's ring worker to do it; it
 /// draws nothing, and is let go before this returns, so the next session's
 /// ring worker owns it again.
-///
-/// With `sleep_name` (`LAMP_SLEEP_HEARS_NAME=on` or `shadow`, migrate-P2), a
-/// sleep by choice with the slide open and fresh also listens for its name
-/// ([`crate::sleep_capture`]): its grant is revoked at the look that reads
-/// the slide anything but open, a wake by name is asked of the hand controls
-/// only after the capture and its grant are closed, and `voice/mute` says
-/// `hears_name` while it runs. It is closed before this returns.
 ///
 /// With `guard` (the asleep face's [`Asleep::owed`], `LAMP_GUARD_SIGN=on`,
 /// #7224), on each look while the mute is the restart guard's
@@ -2265,7 +2230,6 @@ fn muted_wait_pulsing<
     pulse: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     light: Option<crate::ring_light::RingLight>,
-    sleep_name: Option<crate::sleep_capture::SleepName<'_>>,
     wait: impl FnOnce(
         &mut dyn FnMut(crate::privacy::PrivacyState, BootId, u64) -> Result<()>,
         &mut dyn FnMut(crate::service_privacy_controls::Keep<'_>) -> Result<bool>,
@@ -2286,7 +2250,6 @@ fn muted_wait_pulsing<
     // With LAMP_STALLS=on, each of the wait's checks of 50 ms or more is a
     // line of its own, by name (#4332).
     let calls = RefCell::new(WaitCalls::from_environment());
-    let sleep_name = RefCell::new(sleep_name);
     let outcome = wait(
         &mut |state, boot, at_us| {
             let mut calls = calls.borrow_mut();
@@ -2295,11 +2258,6 @@ fn muted_wait_pulsing<
             // The slide as the lamp's sleep and wake (migrate-P4).
             if let Some(controls) = controls.borrow_mut().as_mut() {
                 controls.slide_said(state);
-            }
-            // The slide read anything but open and fresh: the sleep's name
-            // grant is revoked here, at the look that read it (migrate-P2).
-            if let Some(name) = sleep_name.borrow_mut().as_mut() {
-                name.slide(state == crate::privacy::PrivacyState::Allowed);
             }
             // The slide closed: a hand's sleep's face gives the ring to the
             // slide's indication before the wait starts it (#1362, #795).
@@ -2357,31 +2315,10 @@ fn muted_wait_pulsing<
             }
             #[cfg(test)]
             test_wait_check()?;
-            let slide_open = slide.get() == Some(crate::privacy::PrivacyState::Allowed);
-            // The sleep's capture, its blocks to the name listener and its
-            // hearings (migrate-P2). A wake comes back with it closed.
-            let woke_by_name = match sleep_name.borrow_mut().as_mut() {
-                Some(name) => {
-                    let woke = name.look(slide_open, &mut || {
-                        keep("sleep-capture").map_err(|error| io::Error::other(error.to_string()))
-                    })?;
-                    keep("sleep-capture")?;
-                    woke
-                }
-                None => None,
-            };
             let pass = calls.controls.begin();
             let (allowed, asleep, restored) = match &mut *controls.borrow_mut() {
                 None => (true, false, false),
                 Some(controls) => {
-                    if let Some(at) = woke_by_name
-                        && controls.name_wake(at)
-                    {
-                        record(
-                            &mut trace.borrow_mut(),
-                            json!({"kind":"head_sleep_name_wake","at_us":at}),
-                        )?;
-                    }
                     let now = monotonic_us();
                     if controls.slide_look(now) {
                         eprintln!("lamp-voice: the slide opened and stayed open: wakes");
@@ -2391,24 +2328,6 @@ fn muted_wait_pulsing<
                         )?;
                     }
                     let (allowed, observation) = controls.quiescent_observation()?;
-                    // Started, kept or closed by this look: only a sleep by
-                    // choice with the slide open listens, and it is closed
-                    // before a wake's cycle can open its rig (migrate-P2).
-                    if let Some(name) = sleep_name.borrow_mut().as_mut() {
-                        name.want(
-                            controls.asleep_by_choice() && !allowed && !controls.slide_settling(),
-                            slide_open,
-                            &mut || {
-                                keep("sleep-capture")
-                                    .map_err(|error| io::Error::other(error.to_string()))
-                            },
-                        )?;
-                        controls.set_hears_name(name.hearing());
-                        // Its face looks different while it hears its name.
-                        if let Some(face) = sleep_face.borrow_mut().as_mut() {
-                            face.hears_name(name.hearing());
-                        }
-                    }
                     record_hand_pats(&mut trace.borrow_mut(), observation.pets)?;
                     // A hand's sleep shows the asleep face (#1362), and a
                     // tap's face is not drawn over it.
@@ -2503,14 +2422,6 @@ fn muted_wait_pulsing<
     // when a hold cleared a mute, owes nothing to the next close (migrate-P4).
     if let Some(controls) = controls.borrow_mut().as_mut() {
         controls.slide_wait_ended();
-    }
-    // Closed, whatever ended the wait, before the next cycle opens anything.
-    if let Some(mut name) = sleep_name.into_inner() {
-        let closed = name.close(&mut || Ok(()));
-        if let Some(controls) = controls.borrow_mut().as_mut() {
-            controls.set_hears_name(false);
-        }
-        closed?;
     }
     if let Some(face) = tap_face.into_inner() {
         face.stop();
@@ -3890,17 +3801,6 @@ fn run_source(
                 crate::ring_asleep::enabled_from_environment(),
                 privacy_controls,
             ));
-            // A hand's sleep that still hears its name (migrate-P2): only
-            // with the bus, on the second microphone, and with head sleep.
-            let sleep_name_mode = sleep_name_mode(
-                crate::sleep_capture::Mode::from_environment(),
-                std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on"),
-                options.microphone,
-                controls
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(HandControls::head_sleep),
-            );
             if let Some(line) = pulse_without_face(
                 crate::ring_asleep::pulse_enabled_from_environment(),
                 options.ring_channel_ceiling.is_some(),
@@ -3963,20 +3863,6 @@ fn run_source(
                         crate::ring_light::while_muted_from_environment(
                             options.ring_channel_ceiling.is_some(),
                         ),
-                        sleep_name_mode.listens().then(|| {
-                            crate::sleep_capture::SleepName::new(
-                                sleep_name_mode,
-                                Box::new(|mode, keep| {
-                                    crate::sleep_capture::SleepCapture::start(
-                                        &executable,
-                                        crate::options::Microphone::Mic2.device(),
-                                        lamp_bus::Bus::from_environment()?,
-                                        mode,
-                                        keep,
-                                    )
-                                }),
-                            )
-                        }),
                         |on_state, gate| {
                             crate::service_privacy_controls::wait_selected(
                                 &executable,
@@ -5137,7 +5023,6 @@ fn flush_provider_input_with(
             | ProviderInput::LookLetGo { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
-            | ProviderInput::WokenByName { request, .. }
             | ProviderInput::Reminder { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
@@ -5587,9 +5472,6 @@ fn spawn_rig(
     // And whether lights asked for that lapse are shown over the person's
     // (`LAMP_LIGHT_REQUESTS=on`, #940), on that bus too.
     let ring_requests = crate::ring_light::arguments_from_environment();
-    // And whether the one shown tints the Speaking face
-    // (`LAMP_SKILL_LIGHT_SPEAKING=on`, El on #1722), after that flag.
-    let ring_speaking = crate::ring_light::speaking_arguments_from_environment();
     // And whether the person's light is kept across a restart
     // (`LAMP_LIGHT_KEEP=on`, #1464).
     let ring_keep = crate::ring_light::keep_arguments_from_environment();
@@ -5601,7 +5483,6 @@ fn spawn_rig(
         ring_arguments.extend(ring_eye.iter().map(String::as_str));
         ring_arguments.extend(ring_head.iter().map(String::as_str));
         ring_arguments.extend(ring_requests.iter().map(String::as_str));
-        ring_arguments.extend(ring_speaking.iter().map(String::as_str));
         ring_arguments.extend(ring_keep.iter().map(String::as_str));
         ring_arguments.extend(ring_every_pulse.iter().map(String::as_str));
         ring_arguments.extend(ring_caps.iter().map(String::as_str));
@@ -7391,10 +7272,6 @@ fn conversation_with_gate_inner(
     // A care turn cut or stopped with nothing after: one written turn says
     // the lamp is still here, and the line follows (#7752's P1s).
     let mut care_still = crate::care_line::StillHere::default();
-    // With `LAMP_SIGNED_OUT=on`: the login no longer accepted is said, and
-    // turns wait for a new one.
-    let signed_out_line = signed_out::switched_on();
-    let mut signed_out = signed_out::SignedOut::from_environment();
     // The owner's Update now (#7517): lamp-update's moment for the voice.
     let mut give_way = give_way::GiveWay::from_environment();
     // When the lamp was last speaking, and the turn that took the place of
@@ -7402,7 +7279,7 @@ fn conversation_with_gate_inner(
     let mut last_spoke_us: Option<u64> = None;
     // `LAMP_SIMPLE_CALL` (#9697 c7650733667): when the lamp last spoke in a
     // turn that was no local-only one. The outage's own line (and "back
-    // online", "signed out") is no answer, so it opens no 20 s window for
+    // online") is no answer, so it opens no 20 s window for
     // the room's next remark, or one remark's line would carry the next.
     let mut last_answer_spoke_us: Option<u64> = None;
     // The last held line told it gets no `turn_lost`, so it is told once.
@@ -7500,24 +7377,6 @@ fn conversation_with_gate_inner(
         // whose cancellation the outer conversation would otherwise record.
         .filter(|_| head_cue.is_some() || back_line.is_some())
         .map(|woken_us| (woken_us, monotonic_us()));
-    // Woken by its name: a line begun in the wait after it needs no name
-    // (migrate-P2). Kept here, so it ends with this conversation.
-    let name_wake = controls.as_mut().and_then(HandControls::take_name_wake);
-    // And says its short line in place of the "hm?", if the speech cache keeps
-    // it: one file read, never rendered, so the wake waits for no network; not
-    // kept yet, it is the "hm?" this once. A tap's or a hand's wake reads
-    // nothing here.
-    let wake_line = waking
-        .filter(|(woken_us, _)| name_wake == Some(*woken_us))
-        .and_then(|_| {
-            #[cfg(test)]
-            let cache = TEST_SPEECH_CACHE.with(|cache| cache.borrow_mut().take());
-            #[cfg(not(test))]
-            let cache = crate::say::tts_cache::from_environment();
-            cache
-        })
-        .and_then(|cache| cache.wake_line())
-        .or(back_line);
     let mut last_hum_us: Option<u64> = None;
     let mut took_over_turn: Option<u64> = None;
     // The turn whose speech last ended as something said, not a sound, and
@@ -8235,14 +8094,6 @@ fn conversation_with_gate_inner(
                             crate::stop_words::KEYTERM_ENVIRONMENT
                         );
                     }
-                    if let Some(gain) = crate::stop_words::gain_from_environment()
-                        && crate::stop_words::source() == crate::stop_words::Source::Processed
-                    {
-                        eprintln!(
-                            "lamp-voice: stop words: the canceller's output is raised by {gain} dB before it is heard ({})",
-                            crate::stop_words::GAIN_ENVIRONMENT
-                        );
-                    }
                     eprintln!(
                         "lamp-voice: stop words: {}, from the {} blocks, through the second voice's speech-to-text at {}",
                         if always { "heard-always, all the lamp's speech" } else { "heard, in a yield" },
@@ -8258,22 +8109,15 @@ fn conversation_with_gate_inner(
                         crate::stop_words::StopWords::always(Box::new(ears))
                             .with_source(crate::stop_words::source())
                             .with_hold(crate::stop_words::holds_for_own_words())
-                            .with_gain(crate::stop_words::gain_from_environment())
                             .with_language(language.as_deref())
                             .with_backchannel_holds(crate::stop_words::holds_backchannels())
                             .with_backchannel_debug(crate::stop_words::debugs_backchannels())
                             .with_asides(crate::stop_words::holds_asides())
                     } else {
-                        // The gain is passed only when the blocks handed
-                        // on are the canceller's output (El's P2 on #2690).
                         // The source lets a yield's held audio be heard as
                         // that source too, not as processed (#5111).
                         crate::stop_words::StopWords::new(Box::new(ears))
                             .with_source(crate::stop_words::source())
-                            .with_gain(crate::stop_words::yield_gain(
-                                crate::stop_words::gain_from_environment(),
-                                crate::stop_words::source(),
-                            ))
                             .with_language(language.as_deref())
                             .with_backchannel_debug(crate::stop_words::debugs_backchannels())
                             .with_asides(crate::stop_words::holds_asides())
@@ -8544,7 +8388,6 @@ fn conversation_with_gate_inner(
             TEST_STALL_IN_PASS.with(|stall| stall.set(None));
             crate::scenario_clock::elapse_in_pass(Duration::from_micros(stall_us))?;
         }
-        signed_out.read(clock);
         give_way.read(clock);
         if cloud.available() {
             if link_down_since.take().is_some() {
@@ -8566,8 +8409,7 @@ fn conversation_with_gate_inner(
         let offline = offline_now(offline_voice, link_down_since, clock, verdict);
         let service_down = service_down_now(service_down_line, link_down_since, clock, verdict);
         let paused = (rig.paused)();
-        // Nothing the lamp starts by itself is sent while signed out.
-        let unasked_paused = paused || signed_out.holds();
+        let unasked_paused = paused;
         // Near the end of the lamp's day, what nobody asked for is shed: a
         // say the model must word waits (`Says::take_near_day_end`, #7664).
         // Reminders the person set, fixed words, sounds, a line of a skill
@@ -8945,10 +8787,7 @@ fn conversation_with_gate_inner(
         {
             controls.sleep_cue_sounding(monotonic_us());
         }
-        // A line or a reply is open: a wake by name's re-sleep waits for its
-        // end (migrate-P2, the guard in `HandControls::poll`).
         if let Some(controls) = controls.as_mut() {
-            controls.set_line_open(admission.owns_stream() || reply.is_some());
             // A button's hold that asks sleep in this poll may say the sleep
             // line first (#9036): only a conversation can.
             controls.may_say_hold_line();
@@ -9981,10 +9820,6 @@ fn conversation_with_gate_inner(
                                 json!({"kind":"provider_first_audio","turn":request,"at_us":monotonic_us()}),
                             )?;
                             current.had_audio = true;
-                            // It answers: a wake by name it followed is kept.
-                            if let Some(controls) = controls.as_mut() {
-                                controls.answer_began();
-                            }
                         }
                         let now_us = monotonic_us();
                         if let Some(after) =
@@ -12210,11 +12045,9 @@ fn conversation_with_gate_inner(
                         &mut submission_draining,
                         trace,
                     )?;
-                    let held_signed_out = signed_out.holds();
-                    let held_refused = held_signed_out
-                        || (refused_hold
-                            && model_refusing.holds(monotonic_us())
-                            && !(limit_local && model_refusing.only_rate_limited()));
+                    let held_refused = refused_hold
+                        && model_refusing.holds(monotonic_us())
+                        && !(limit_local && model_refusing.only_rate_limited());
                     let Some(provider_session) = cloud.ready_session().filter(|_| {
                         provider_control_empty && !submission_draining && !held_refused
                     }) else {
@@ -12232,7 +12065,6 @@ fn conversation_with_gate_inner(
                                     speech: false,
                                     back: false,
                                     service: (service_down && !offline) || held_refused,
-                                    signed_out: held_signed_out,
                                 },
                                 trace,
                                 |state| rig.publish(state),
@@ -12327,8 +12159,6 @@ fn conversation_with_gate_inner(
                         onboarding.as_ref(),
                     );
                     let trigger_us = accepted.candidate.trigger_read_at_us;
-                    let woken_by_name = name_wake
-                        .filter(|woke| crate::attention::in_name_wakes_wait(*woke, trigger_us));
                     let setup_input = (crate::onboarding::walk_v2::on()
                         && !continues
                         && !goes_on_from_name
@@ -12370,7 +12200,6 @@ fn conversation_with_gate_inner(
                         follows_on,
                         count_only,
                         not_now,
-                        woken_by_name,
                         // Read as the input is admitted, not as the detector
                         // started it: still that start's, since no new start
                         // comes while a candidate is pending (the
@@ -12652,9 +12481,10 @@ fn conversation_with_gate_inner(
                         });
                         let resumed_at = monotonic_us();
                         let opening_blocks = opening.len();
-                        match cloud.ready_session().filter(|_| {
-                            provider_control_empty && !submission_draining && !signed_out.holds()
-                        }) {
+                        match cloud
+                            .ready_session()
+                            .filter(|_| provider_control_empty && !submission_draining)
+                        {
                             Some(provider_session) => {
                                 let not_now = sleep_not_now(
                                     crate::sleep_asked::switched_on(),
@@ -12677,13 +12507,6 @@ fn conversation_with_gate_inner(
                                     rig.cut_keeps_name,
                                     sentence_heard.is_some(),
                                     not_now,
-                                    // Its start is the line given up's, or
-                                    // its opening's first block.
-                                    name_wake.filter(|woke| {
-                                        line_start.is_some_and(|at| {
-                                            crate::attention::in_name_wakes_wait(*woke, at)
-                                        })
-                                    }),
                                     // The same utterance goes on in the
                                     // language of the turn it began in.
                                     rig.playout_start_now(),
@@ -12991,16 +12814,11 @@ fn conversation_with_gate_inner(
                                 json!({"kind":"offline_no_call_no_line","turn":current.owner.turn(),"at_us":monotonic_us()}),
                             )?;
                         }
-                        // Signed out, the line is bounded: the breath between.
-                        if local.signed_out && !signed_out.may_say_heard(monotonic_us()) {
-                            local.speech = false;
-                        }
                         // A short scrap just after the outage's line (the
                         // lamp's own tail, the room) gets no second line
                         // (`LAMP_OFFLINE_RINGS`, #8632).
                         let speech_ms = detector.last_endpoint().and_then(|end| end.speech_ms);
                         if local.speech
-                            && !local.signed_out
                             && crate::offline_rings::scrap_after_line(
                                 offline_rings,
                                 speech_ms,
@@ -13395,7 +13213,6 @@ fn conversation_with_gate_inner(
         if offline_rings {
             outage.follow(reply, monotonic_us());
         }
-        signed_out.note_delivery(reply, monotonic_us());
         // A line the one rule held: no sign shown, nothing of the lamp's
         // played (#9697 c7650013577 row 12).
         let held_line = simple_call
@@ -13842,9 +13659,7 @@ fn conversation_with_gate_inner(
                 held,
                 listen_first,
             );
-            choreography.set_offline(
-                offline || service_down || model_refusing.refusing() || signed_out.holds(),
-            );
+            choreography.set_offline(offline || service_down || model_refusing.refusing());
         }
         if let Some(current) = reply
             .as_ref()
@@ -13919,7 +13734,6 @@ fn conversation_with_gate_inner(
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
             bus.set_model_refusing(model_refusing.health(clock));
-            bus.set_signed_out(signed_out.holds());
             bus.report(
                 cloud.available(),
                 cloud.refusal(),
@@ -14647,14 +14461,10 @@ fn conversation_with_gate_inner(
                 )
                 && owner.snapshot(now())?.microphone_permission() == Permission::Allowed
             {
-                snapshot = commit_own_line(
-                    owner,
-                    reply,
-                    rig.playout_start_now(),
-                    false,
-                    trace,
-                    |state| rig.publish(state),
-                )?;
+                snapshot =
+                    commit_own_line(owner, reply, rig.playout_start_now(), trace, |state| {
+                        rig.publish(state)
+                    })?;
                 last_publish = monotonic_us();
                 back_owed_since = None;
             }
@@ -14697,39 +14507,6 @@ fn conversation_with_gate_inner(
             lamp_began = reply.as_ref().map(|current| current.owner.turn());
             give_way.said();
             record(trace, json!({"kind":"update_give_way_said","at_us":clock}))?;
-        }
-        // "I've been signed out." (`LAMP_SIGNED_OUT`): once a spell, unasked,
-        // to someone at the lamp, when nothing holds it and the room is quiet.
-        if signed_out.owed()
-            && crate::reminders::someone_here(
-                presence
-                    .as_ref()
-                    .is_some_and(|presence| presence.present(clock)),
-                said_at_us,
-                clock,
-            )
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && speaker_pending.is_none()
-            && !paused
-            && playback_mask.available(clock)
-            && reminder_quiet(
-                clock,
-                reminder_cycle_started_us,
-                last_speech_us,
-                last_capture,
-            )
-            && owner.snapshot(now())?.microphone_permission() == Permission::Allowed
-        {
-            snapshot = commit_own_line(
-                owner,
-                reply,
-                rig.playout_start_now(),
-                true,
-                trace,
-                |state| rig.publish(state),
-            )?;
-            last_publish = monotonic_us();
         }
         // Finish the camera/name follow-ups owed above before a reminder can
         // take the next turn. A reminder is not someone speaking first.
@@ -15545,11 +15322,8 @@ fn conversation_with_gate_inner(
             let still = walk.still_now(clock);
             // The model service refusing (#4265): the walk begins nothing
             // while turns are held, so its re-offer is the minute's try.
-            if refused_hold || signed_out_line {
-                walk.set_model_refusing(
-                    model_refusing.refusing() || signed_out.holds(),
-                    model_refusing.holds(clock) || signed_out.holds(),
-                );
+            if refused_hold {
+                walk.set_model_refusing(model_refusing.refusing(), model_refusing.holds(clock));
             }
             let note = walk.tick_line(
                 clock,
@@ -15790,7 +15564,7 @@ fn conversation_with_gate_inner(
         // listening is ready, within a second and a half of its start or not
         // at all. Not held to the tap's 30 s: the person asked for it.
         if let (Some(sound), Some((woken_us, began_us))) =
-            (wake_line.as_ref().or(head_cue.as_ref()), *waking)
+            (back_line.as_ref().or(head_cue.as_ref()), *waking)
         {
             let at_us = monotonic_us();
             let decided = crate::head_cue::may_wake_hum(
@@ -15826,8 +15600,7 @@ fn conversation_with_gate_inner(
                 let mut row = json!({"kind":"head_wake_cue","acquired_at_us":woken_us,"at_us":at_us,
                         "plays":decided.is_ok(),"why":decided.err(),
                         "boundary":"the waking input's acquisition to this decision; the first sample is head_wake_cue_first_write"});
-                // Said only of a wake by name's own line (migrate-P2).
-                if wake_line.is_some() {
+                if back_line.is_some() {
                     row["line"] = json!(true);
                 }
                 record(trace, row)?;
@@ -19335,9 +19108,6 @@ fn commit_admitted_input(
     // Begun while the walk is under way ([`sleep_not_now`]): its Start is
     // followed at once by `Onboarding`, before any of its sound.
     not_now: bool,
-    // Begun in the wait after a wake by name, its time (migrate-P2): its
-    // Start is followed at once by `WokenByName`, before any of its sound.
-    woken_by_name: Option<u64>,
     // The detector began it ordinarily, not as a yield's reach back or as
     // the lamp's sound ended (`TurnDetector::began_ordinarily`): only then
     // does its soft start's lead count (#4226).
@@ -19420,7 +19190,6 @@ fn commit_admitted_input(
         snapshot.microphone_generation(),
         count_only,
         not_now,
-        woken_by_name,
     );
     let marked = marks.len();
     provider_queue.extend(marks);
@@ -19536,8 +19305,7 @@ fn commit_offline_input(
             "prefix_first_host_read_us":accepted.audio.first().map(|p|p.captured_at_us),
             "candidate":accepted.candidate.id,"admission_basis":accepted.basis,
             "provider_session":null,"local_only":true,
-            "boundary":if local.signed_out {"this lamp is signed out: listened to, never sent"}
-                else if local.service {"the voice service cannot be reached: listened to, never sent"}
+            "boundary":if local.service {"the voice service cannot be reached: listened to, never sent"}
                 else {"the internet cannot be reached: listened to, never sent"}}),
     )?;
     let mut current = Reply {
@@ -19690,13 +19458,11 @@ fn reach_verdict(on: bool, bus: io::Result<lamp_bus::Bus>) -> ReachVerdict {
 /// The link is back after an outage in which the lamp said it could not
 /// reach the internet (#830): a turn the lamp takes for itself, with no
 /// input, to say "I'm back online." through the same speaker path and
-/// permits. Its request, as the offline turn's, is never sent. With
-/// `signed_out`, the same turn says the lamp is signed out instead.
+/// permits. Its request, as the offline turn's, is never sent.
 fn commit_own_line(
     owner: &mut Controller,
     reply: &mut Option<Reply>,
     playout_start: PlayoutStart,
-    signed_out: bool,
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
 ) -> Result<Snapshot> {
@@ -19711,10 +19477,9 @@ fn commit_own_line(
         trace,
         json!({"kind":"input_admitted","origin":"system","owner":turn,"turn":turn.turn(),"at_us":monotonic_us(),
             "authority_issued_at_us":snapshot.issued_at().as_micros(),
-            "admission_basis":if signed_out {"signed_out"} else {"back_online"},
+            "admission_basis":"back_online",
             "provider_session":null,"local_only":true,
-            "boundary":if signed_out {"no sound was heard: the lamp says it is signed out"}
-                else {"no sound was heard: the lamp says the internet is back"}}),
+            "boundary":"no sound was heard: the lamp says the internet is back"}),
     )?;
     let current = Reply {
         owner: turn,
@@ -19740,7 +19505,6 @@ fn commit_own_line(
             speech: true,
             back: true,
             service: false,
-            signed_out,
         }),
         reminder: None,
         say: None,
@@ -19784,8 +19548,6 @@ fn continue_after_early_end(
     count_only: bool,
     // Going on while the walk is under way ([`sleep_not_now`]).
     not_now: bool,
-    // Its line began in the wait after a wake by name (migrate-P2).
-    woken_by_name: Option<u64>,
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
@@ -19834,7 +19596,6 @@ fn continue_after_early_end(
         snapshot.microphone_generation(),
         count_only,
         not_now,
-        woken_by_name,
     );
     let marked = marks.len();
     provider_queue.extend(marks);
@@ -20202,14 +19963,12 @@ fn dispatch_speaker_chunk(
 /// sentence's `CountOnly` (#1803), then `Onboarding` while the walk is
 /// under way, so a `go_to_sleep` the request calls is answered not now
 /// however soon the model calls it, never the line, then a sleep refused
-/// (Sixth's P3 on #3835); and `WokenByName` for a line begun in the wait
-/// after a wake by name (migrate-P2).
+/// (Sixth's P3 on #3835).
 fn after_start(
     request: u64,
     privacy_generation: u64,
     count_only: bool,
     not_now: bool,
-    woken_by_name: Option<u64>,
 ) -> Vec<ProviderInput> {
     let mut marks = Vec::new();
     if count_only {
@@ -20222,13 +19981,6 @@ fn after_start(
         marks.push(ProviderInput::Onboarding {
             request,
             privacy_generation,
-        });
-    }
-    if let Some(at_us) = woken_by_name {
-        marks.push(ProviderInput::WokenByName {
-            request,
-            privacy_generation,
-            at_us,
         });
     }
     marks
@@ -21549,7 +21301,6 @@ mod tests {
     mod second_route;
     mod service;
     mod service_mute;
-    mod sleep_name;
     mod speaker_lapse;
     mod speaker_tone;
     mod startup_cues;

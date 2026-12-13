@@ -402,7 +402,6 @@ impl Test {
                     speech: false,
                     back: false,
                     service: false,
-                    signed_out: false,
                 },
                 &mut self.trace,
                 |state| self.speaker.publish_speaker_snapshot(state),

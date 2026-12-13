@@ -10,7 +10,7 @@
 import { Service, Topic } from "./names.js";
 
 export const topics = Object.freeze({
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SIGNED_OUT=on` or `LAMP_SERVICES=on` and read by the voice (he… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `lamp-cloud` with `LAMP_SERVICES=on` and read by the voice to remove the owner's kept… */
   account_state: new Topic("account/state"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   actions_coverage: new Topic("actions/coverage"),

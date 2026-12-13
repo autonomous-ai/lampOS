@@ -36,12 +36,9 @@ fn say(line: &str) {
     eprintln!("lamp-cloud: {line}");
 }
 
-/// Whether the ping's answers are counted for a sign-out
-/// ([`signed_out::Login`]): to tell it (`LAMP_SIGNED_OUT=on`), or to wipe
-/// the person's service tokens on it (`LAMP_SERVICES=on`, whatever
-/// `LAMP_SIGNED_OUT` says); never without a login to reject.
-fn watches_login(telling: bool, services: bool, key: &str) -> bool {
-    (telling || services) && !key.is_empty()
+/// Count login rejections for service token and owner voice print removal.
+fn watches_login(services: bool, key: &str) -> bool {
+    services && !key.is_empty()
 }
 
 /// `exit-note UNIT`: systemd's `$SERVICE_RESULT`, `$EXIT_CODE` and
@@ -216,13 +213,6 @@ fn main() -> ExitCode {
         (shared, sources)
     });
     let shared_for_alerts = shared.clone();
-    // A rejected login said to the app: only with LAMP_SIGNED_OUT=on, and
-    // only with a login to reject. Counted and said on the bus also with
-    // LAMP_SERVICES=on alone, so a lamp removed from the app wipes the
-    // person's service tokens, and the voice the owner's kept voice print,
-    // whatever LAMP_SIGNED_OUT says.
-    let telling_on = signed_out::on_from_environment();
-    signed_out::tell_the_app(telling_on);
     // The app told once that setup is done (#5812): LAMP_APP_ONBOARDING_DONE=on
     // with a state folder, where the acked date is kept.
     lamp_cloud::onboarding_done::switch(
@@ -239,12 +229,7 @@ fn main() -> ExitCode {
             .flatten()
             .map(|dir| PathBuf::from(dir).join(lamp_cloud::update_events::FILE)),
     );
-    let mut login = watches_login(
-        telling_on,
-        lamp_cloud::services::on_from_environment(),
-        &key,
-    )
-    .then(|| {
+    let mut login = watches_login(lamp_cloud::services::on_from_environment(), &key).then(|| {
         signed_out::Login::open(
             &key,
             std::env::var_os("STATE_DIRECTORY")
@@ -313,7 +298,6 @@ fn main() -> ExitCode {
             )
             .taking_the_place(lamp_cloud::settings::place_on_from_environment())
             .taking_the_voice(lamp_cloud::settings::voice_on_from_environment())
-            .taking_the_speaker(lamp_cloud::settings::speaker_on_from_environment())
         }),
         // A face from the app's photo (#1968): only with LAMP_PHOTO_FACES=on.
         photos: lamp_cloud::photos::Place::from_environment(),
@@ -607,11 +591,9 @@ mod tests {
     /// A lamp removed from the app wipes its service tokens with
     /// LAMP_SERVICES alone: the sign-out is watched for it.
     #[test]
-    fn the_sign_out_is_watched_for_the_services_whatever_lamp_signed_out_says() {
-        assert!(watches_login(false, true, "key"));
-        assert!(watches_login(true, false, "key"));
-        assert!(watches_login(true, true, "key"));
-        assert!(!watches_login(false, false, "key"));
-        assert!(!watches_login(true, true, ""), "no login to reject");
+    fn the_sign_out_is_watched_for_the_services_with_a_login() {
+        assert!(watches_login(true, "key"));
+        assert!(!watches_login(false, "key"));
+        assert!(!watches_login(true, ""), "no login to reject");
     }
 }

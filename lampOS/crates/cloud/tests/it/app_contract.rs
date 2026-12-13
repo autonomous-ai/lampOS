@@ -1415,12 +1415,9 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// `LAMP_SIGNED_OUT`: `system.info` and `lamp.health` read the state from
-/// `account/state`. No state at all (an older lamp-cloud), a state of signed
-/// in, and the switch off (the state said for the voice alone, with
-/// `LAMP_SERVICES=on`) say no field.
+/// Service login state stays off the app's status messages.
 #[test]
-fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
+fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
     use lamp_msgs::{AccountState, Health};
     let root = tempfile::tempdir().unwrap();
     let places = lamp(&root.path().to_path_buf());
@@ -1494,13 +1491,8 @@ fn system_info_and_health_say_signed_out_only_while_the_bus_says_so() {
             },
         )
         .unwrap();
-    // The switch off: said on the bus for the voice, not to the app.
-    lamp_cloud::signed_out::tell_the_app(false);
     assert!(said(&mut real, "system.info").get("account").is_none());
     assert!(said(&mut real, "lamp.health").get("account").is_none());
-    lamp_cloud::signed_out::tell_the_app(true);
-    assert_eq!(said(&mut real, "system.info")["account"], "signed_out");
-    assert_eq!(said(&mut real, "lamp.health")["account"], "signed_out");
 }
 
 /// #7447: `lamp.health` passes `lamp/health`'s `items` and `missing`

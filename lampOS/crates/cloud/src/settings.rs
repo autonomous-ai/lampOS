@@ -1293,7 +1293,6 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
-            speaker: false,
             say_socket: std::env::var_os("LAMP_SAY_SOCKET")
                 .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
             preview_busy: Arc::default(),
@@ -1354,20 +1353,6 @@ impl Changes {
     /// Whether [`VOICE_KINDS`] are taken.
     pub fn voice_on(&self) -> bool {
         self.voice
-    }
-
-    /// The same, taking [`SPEAKER_KINDS`] too when `on`, as
-    /// [`Changes::taking_the_place`].
-    pub fn taking_the_speaker(mut self: Arc<Self>, on: bool) -> Arc<Self> {
-        if let Some(changes) = Arc::get_mut(&mut self) {
-            changes.speaker = on;
-        }
-        self
-    }
-
-    /// Whether [`SPEAKER_KINDS`] are taken.
-    pub fn speaker_on(&self) -> bool {
-        self.speaker
     }
 
     /// Previews go to the say socket at `socket`, as

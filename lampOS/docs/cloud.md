@@ -213,7 +213,6 @@ lamp says so.
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
 | `system.info`'s `onboarding_page_version` | `2` with the same switch (#6366): which `onboarding.page` contract the lamp speaks. 2 is per-tap Add (`added: [id]`, one tap a message, the page done with its first installed skill's line) and the `done` page (#6353). No field means 1, #6076's: picks sent once as Add is left, done at once. A version-2 lamp still ends Add on a 1-era leave: an `added` of no ids or several. The app sends per-tap adds and `done` only when it reads `>= 2` |
 | `system.info`'s `onboarding_walk_version` and `onboarding_walk_steps` | `2`, and the walk's steps after Wi-Fi in order (`["where_you_sit", "who_you_are", "touch", "how_you_sound", "try_skill", "make_skill"]`, the ones this lamp offers), while the voice's `LAMP_ONBOARDING_WALK_V2` is on, with the same switch as `onboarding_done_supported` (#8871): Lamp leads the whole walk by voice, so the app shows progress only, Wi-Fi as step one. Read from the heartbeat's `walk_steps`. No fields otherwise: the walk is as before ("Setup done, told to the app" below) |
-| `system.info`'s `account` | `signed_out` while this lamp's login is no longer accepted (`LAMP_SIGNED_OUT=on`, "Signed out" below). No field otherwise, read as before: an older lamp, the switch off, and a lamp signed in all say none |
 | `system.info`'s `reset` | whether the reset button's 5 s hold takes this lamp back into setup (#2937): `hold` when `/etc/lampOS/controls/controls-pins.json` names a `reset` line (a product lamp), `none` when not (a lamp moved from V1, whose pins never carry one: its way back is the hotspot, [setup.md](setup.md)). No field when the pins can't be read; the app reads a missing field as before, the hold. The app keeps the last one it heard, for a lamp it can't ask |
 | `volume.get`, `volume.set` (`{"volume": 0..100}`) | through `lamp-actions`' socket (`volume_level`, `volume_to`, `actions.md`), its only writer: `{"volume", "raw", "max_volume"}`, a set read back |
 | `harness.sign_in.start`, `harness.sign_in.state`, `harness.sign_in.answer` | Harness signed in from the app by its 8-digit code or its QR link (#5198, `LAMP_TASKS_SIGN_IN_APP=on`, the QR with no switch of its own, `crate::harness_sign_in`): handed to lamp-tasks' app route (`/run/lampos-tasks/app.sock`, `serve --app-socket`) as `app_sign_in_start` (`{"method":"code"}` or none, or `{"method":"qr"}`, whose view is `sign_in:"qr"` with `expires_in` and `expires_at` and no code; another method, or `qr` refused by a lamp-tasks from before it, fails `method_not_supported`, "This lamp can't sign in to Harness that way. Use the code."), `app_sign_in_state` and `app_sign_in_answer` (`{"id","answer"}`). The view on the broker (`sign_in`, `id`, `revision`, `instance_id`, `by`, `method`, `answer_here`, `expires_in`, `expires_at`, `answer_within`, `answer`, `result`, `error`, `message`, `already_signed_in`, and `signed_in`: whether Harness is signed in, `yes`, `offline` or `no`, as lamp-tasks last read it from Harness itself, right after a restart too, absent before its first read, #5524) never holds the code, the QR link or the email (`SECRET_FIELDS`): those go to the backend over HTTPS only (Backend2's `<base>/devices/harness/sign-in`, the same base and lamp key as `/devices/get-message`: `PUT` `{id, code, expires_at}` for any sign-in's code, again when `expires_at` moves; `PUT` `{id, qr_url, expires_at}` for a QR sign-in's link (Backend2, live 11 Nov), in the same hand-off and the same order, each time lamp-tasks gives the link (once per telling, again on a keepalive), only when it is the Harness sign-in page (`https://harness.autonomous.ai/signin#k=` and a key of 1 to 512 letters, digits, `-`, `_`, `.` or `~`, `qr_url_ok`), which the backend requires (any other is its 400): another link is never sent, is said in the journal without the link, and is told to lamp-tasks as a failed put (`relay_failed` below); `PUT` `{id, email}` for an app-started question, which replaces the code there; `DELETE ?id=N` once it ends; one call at a time, each after the last answered, in the order seen; an extension's new `expires_at` put as soon as Harness gives it; a 5xx (503 `unavailable` too) tried again once, then said in the journal without the body, and the sign-in goes on; after each put lamp-cloud tells lamp-tasks `app_sign_in_relay {id, delivered}`, so a failed put (5xx after its retry, 401, 400 (also an extension the backend finds already past), 409 `sign_in_old_id` (also after the 11 minutes)) gives the view `error:"relay_failed"` and the message "The sign-in code couldn't reach the app. Try again." with a new revision, cleared with another by the next put that works). Without the backend's base or key the kinds stay off. The sign-in's `id` only grows, across lamp-tasks restarts too (`docs/tasks.md`). It is also pushed unasked as `harness.sign_in.state` whenever its `instance_id`, `revision` or `signed_in` moves (looked at every second while a sign-in is open, every 3 s otherwise, only while connected). A failure carries `error` and a plain `message`. No journal line or error holds the code, the QR link or the email |
@@ -2803,16 +2802,12 @@ without a crash, a `kill -SEGV` reported within 60 s, a crash loop held at
 12 an hour, delivery after 30 min offline, the stop by voice and by
 `reports.set`, and the reset.
 
-## Signed out (`LAMP_SIGNED_OUT`)
+## Signed out
 
-A lamp removed and added again keeps running on its old login. Every call it
-makes is rejected, and the ping sends that same login as its bearer, so it can't
-get a new one by itself: a person has to set it up again. With
-`LAMP_SIGNED_OUT=on`, `lamp-cloud` works this out from the ping's answers
-(`crate::signed_out`) and tells the voice and the app. Off unless set; without
-it no field is added and the voice holds no turn, and the count is kept and
-`account/state` said only with `LAMP_SERVICES=on`, so the services' tokens and
-the owner's kept voice print are wiped ([services.md](services.md)).
+With `LAMP_SERVICES=on` and a login, `lamp-cloud` watches the ping replies
+to detect a rejected login. This protects linked services and the owner's
+voice print ([services.md](services.md)). The app gets no account field
+and the voice continues taking turns.
 
 - **What counts.** Only the ping's answer that refuses the login. A timeout, a
   failed connection, a failing backend, any other refusal, a redirect or a reply
@@ -2820,14 +2815,11 @@ the owner's kept voice print are wiped ([services.md](services.md)).
   count again.
 - **How many.** 12 in a row (`REJECTED_IN_A_ROW`), so about 2 min 45 s from the
   first at one ping every 15 s. A login check that fails for a minute or two must
-  not make a lamp ask a person to set it up again.
-- **What it does.** Says `account/state` (`signed_out`, `for_s`) when it changes
-  and every 5 s; `system.info` and `lamp.health` add `"account": "signed_out"`
-  while it lasts; the journal says it once. The voice says the kept line and stops
-  sending turns ([failure-notices.md](failure-notices.md), "Signed out"). The ping
-  goes on every 15 s: it is how the lamp finds it is accepted again.
-- **Setup isn't reset, and nothing is wiped but the linked services' tokens.**
-  With `LAMP_SERVICES=on` as well, `lamp-cloud` asks `lamp-services` to wipe
+  not trigger a wipe.
+- **What it does.** `lamp-cloud` publishes `account/state` (`signed_out`, `for_s`)
+  when it changes and every 5 s. The voice removes the owner's kept voice
+  print on sign-out. The ping continues every 15 s.
+- **Setup stays intact.** `lamp-cloud` asks `lamp-services` to wipe
   every token once a spell, again every 30 s while that fails ("A person's
   linked services" below). The lamp's one record of the spell is
   `signed-out.json` in its state folder: a short fingerprint of the login (never
@@ -2835,9 +2827,6 @@ the owner's kept voice print are wiped ([services.md](services.md)).
 - **It ends** when a ping is accepted, or at a start with a different login: a
   new login reaches `lamp-cloud` by restarting it, as setup does, since its
   credentials are handed in at start. The ping's next answer decides after that.
-- **The app may not hear it.** The lamp's broker login and channels may stop
-  working too once it has been removed and added again. Then the app can't ask
-  the lamp anything, this field included, and the spoken line is the only sign.
 
 ## What the backend reads
 
@@ -3613,7 +3602,7 @@ root's `lamp-services` on `/run/lampos-services/admin.sock` (in the unit's
   (`gmail-app`, a Lamp 2's send-only Google sign-in for Gmail, is one).
 - `can` lists `services` and `services.list` only while the switch is on and
   the admin socket is there.
-- **Signed out** (whatever `LAMP_SIGNED_OUT` says): every token wiped once a
+- **Signed out**: every token wiped once a
   spell with `{"op":"wipe"}`, and the voice removes the owner's kept voice
   print with them.
 

@@ -69,11 +69,6 @@ pub trait Lamp {
     /// again, without keeping it (`light/request`), until the person asks
     /// for a light at the lamp.
     fn preview_light(&mut self, light: &Light) -> Result<(), String>;
-    /// `signed_out` while the lamp's login is no longer accepted
-    /// (`LAMP_SIGNED_OUT`, "Signed out" in `docs/cloud.md`). None otherwise.
-    fn account(&mut self) -> Option<&'static str> {
-        None
-    }
     /// Whether setup's hotspot opens by itself when the saved network is
     /// gone (#3020, `LAMP_WIFI_RECOVERY=on`), so the app may name it. False:
     /// no field, read as before.
@@ -696,11 +691,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             if let Some(reset) = lamp.reset() {
                 info["reset"] = json!(reset);
             }
-            // `account` (`LAMP_SIGNED_OUT`): only while signed out, so a
-            // lamp signed in says what it always said.
-            if let Some(account) = lamp.account() {
-                info["account"] = json!(account);
-            }
             // `onboarding_done_at` (#5812): the walk's end in Unix ms, only
             // when known, so an app that missed `onboarding.done` reads it.
             if let Some(at) = lamp.onboarding() {
@@ -785,12 +775,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             lamp.clear_mute()?;
             some(json!({"asked": true}))
         }
-        "lamp.health" => lamp.health().map(|mut health| {
-            if let Some(account) = lamp.account() {
-                health["account"] = json!(account);
-            }
-            Some(health)
-        }),
+        "lamp.health" => lamp.health().map(Some),
         // The app's air readout (#9608): V1's snapshot, from `air/state`.
         "environment.status" => lamp.air().map(Some),
         // The app's Light row (Fourth on #1396, the first builder's 10:2x on
@@ -1327,8 +1312,6 @@ pub mod tests {
         pub walk: bool,
         pub restart: bool,
         pub shutdown: bool,
-        /// What `account` says (`LAMP_SIGNED_OUT`).
-        pub account: Option<&'static str>,
         /// What `recovery` says (#3020).
         pub recovery: bool,
         /// What `reset` says (#2937).
@@ -1362,9 +1345,6 @@ pub mod tests {
     }
 
     impl Lamp for Fake {
-        fn account(&mut self) -> Option<&'static str> {
-            self.account
-        }
         fn recovery(&self) -> bool {
             self.recovery
         }
@@ -2114,18 +2094,9 @@ pub mod tests {
         assert_eq!(info["host"]["hostname"], "lamp-7f72");
         assert_eq!(info["versions"]["lamp-voice"], "0.1.0+abc");
         assert_eq!(info["network"]["interface"], "wlan0");
-        // `account` only while signed out; a lamp signed in says what it did.
         assert!(info.get("account").is_none(), "{info}");
         // `developer` only where lamp-control's admin socket is: none here.
         assert!(info.get("developer").is_none(), "{info}");
-        let mut out = Fake {
-            account: Some("signed_out"),
-            ..Fake::default()
-        };
-        let told = answer(&mut out, "system.info", &Value::Null)
-            .unwrap()
-            .unwrap();
-        assert_eq!(told["account"], "signed_out");
         // #3020: `recovery` only while it's on.
         assert!(info.get("recovery").is_none(), "{info}");
         let mut recovering = Fake {

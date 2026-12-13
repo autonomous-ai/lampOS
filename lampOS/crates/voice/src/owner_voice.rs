@@ -750,7 +750,7 @@ pub fn watch_sign_outs(bus_root: Option<&Path>) {
 }
 
 /// A sign-out's spells as `account/state` says them (`lamp-cloud`, with
-/// `LAMP_SERVICES=on` whatever `LAMP_SIGNED_OUT` says): one begins once.
+/// `LAMP_SERVICES=on`). Each starts once.
 #[derive(Default)]
 struct SignOut {
     out: bool,
@@ -758,8 +758,7 @@ struct SignOut {
 
 impl SignOut {
     /// Takes what was read: whether a spell begins. A state past its
-    /// lifespan, or none, is signed in, as the voice reads it
-    /// (`coordinator::signed_out`): a stopped `lamp-cloud` wipes nothing.
+    /// lifespan, or none, is signed in. A stopped `lamp-cloud` wipes nothing.
     fn began(&mut self, state: Option<lamp_msgs::AccountState>) -> bool {
         let out = state.is_some_and(|state| state.signed_out);
         let began = out && !self.out;

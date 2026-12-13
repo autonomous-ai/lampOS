@@ -1,7 +1,5 @@
-//! Whether this lamp is signed out (`account/state`, `LAMP_SIGNED_OUT`,
-//! `docs/cloud.md`, "Signed out"). `lamp-cloud` works it out from the ping's
-//! answers and says it; the voice reads it to say the kept line and to stop
-//! sending turns.
+//! With services enabled, lamp-cloud reports rejected logins on
+//! `account/state` so the voice can remove the owner's saved voice print.
 use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -13,8 +11,7 @@ use std::time::Duration;
 pub struct AccountState {
     pub signed_out: bool,
     /// How long this signed-out spell has lasted, in seconds; kept across a
-    /// restart, so a restarted voice can tell a new spell from one already
-    /// said. 0 while signed in.
+    /// restart. Zero while signed in.
     #[serde(default)]
     pub for_s: u64,
 }
