@@ -11019,9 +11019,9 @@ pub(crate) fn set_told_meaning_fill_for_test(on: bool) {
 /// `meaning_within_ms` bound. A memory that refuses the field
 /// (`bad_request`) is asked again without it ([`send_with_stem`]). The
 /// room's search and an overall ask's recall are never fused, so never
-/// carry it. In a probe of 19938's bench store (Mac Studio), "was the big
-/// performance alright?" ranked "Teodor's play was tonight" 4th, and "big
-/// performance alright" 20th. Off, byte for byte as before. Read once.
+/// carry it. The name is taken off only for "Lamp" or "Lamb" set off by a
+/// comma or a stop, after one greeting at most; any other line is sent
+/// whole. Off, byte for byte as before. Read once.
 pub const HITS_MEANING_SENTENCE_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_SENTENCE";
 static HITS_MEANING_SENTENCE_SWITCH: OnceLock<bool> = OnceLock::new();
 
