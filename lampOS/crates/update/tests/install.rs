@@ -4373,10 +4373,14 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 
 /// `camera/image`'s file (`lamp_eyes::camera_image::PATH`, #10152) is in a
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
-/// product unit but the eyes, which write it, has that folder inaccessible:
-/// only a unit that reads the camera is given it, by its own change (lamp-seen
-/// since #10152). The eyes' unit empties it after every stop and before a
-/// start.
+/// product unit that runs as a part but the eyes, which write it, has that
+/// folder inaccessible: only a unit that reads the camera is given it, by its
+/// own change. Two do: lamp-seen (#10152), and the voice, whose take a look
+/// takes its picture from the frame `camera/image` names (#10242; root, so
+/// its whole unit can read every frame while the camera is open, and it
+/// subscribes only while a look waits). A reader's unit names the folder in
+/// no `InaccessiblePaths=` line, however written. The eyes' unit empties it
+/// after every stop and before a start.
 #[test]
 fn only_the_eyes_see_camera_images_folder() {
     assert!(
@@ -4394,7 +4398,19 @@ fn only_the_eyes_see_camera_images_folder() {
         "lampos.conf does not make /run/lampos-eyes-image"
     );
     let hidden = "\nInaccessiblePaths=-/run/lampos-eyes-image\n";
+    // Whether any `InaccessiblePaths=` line names the folder, with or
+    // without `-` or `+`, beside other paths or with a `/` after it.
+    let hides = |text: &str| {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
+            .flat_map(str::split_whitespace)
+            .any(|path| {
+                path.trim_start_matches(['-', '+']).trim_end_matches('/')
+                    == "/run/lampos-eyes-image"
+            })
+    };
     let mut seen = Vec::new();
+    let mut readers = Vec::new();
     for (unit, text) in install::PRODUCT.iter() {
         let user = text
             .lines()
@@ -4402,14 +4418,13 @@ fn only_the_eyes_see_camera_images_folder() {
             .unwrap_or("root");
         let runs_as_a_part =
             user == "lampos" || user == "lampos-memory" || *unit == "lamp-voice.service";
-        if *unit == "lamp-seen.service" {
-            // A reader of camera/image (#10152): given the folder by its own change.
-            assert!(
-                !text.contains(hidden),
-                "lamp-seen reads camera/image's file"
-            );
+        if matches!(*unit, "lamp-seen.service" | "lamp-voice.service") {
+            // The readers of camera/image: lamp-seen (#10152) and the voice's
+            // take a look (#10242).
+            assert!(!hides(text), "{unit} reads camera/image's file");
+            readers.push(*unit);
         } else if *unit == "lamp-eyes.service" {
-            assert!(!text.contains(hidden), "the eyes write camera/image's file");
+            assert!(!hides(text), "the eyes write camera/image's file");
             // No frame outlives the eyes: the folder is tmpfiles', so the unit empties it after every stop (a crash
             // or a kill included) and before a start.
             let remove = "-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new";
@@ -4424,6 +4439,8 @@ fn only_the_eyes_see_camera_images_folder() {
             seen.push(*unit);
         }
     }
+    readers.sort_unstable();
+    assert_eq!(readers, ["lamp-seen.service", "lamp-voice.service"]);
     assert!(seen.len() >= 20, "{seen:?}");
 }
 
@@ -8627,11 +8644,14 @@ fn the_plans_install_shipped_are_listed() {
     assert_eq!(unique.len(), install::RESET_PLAN_SHIPPED.len());
 }
 
-/// #2791's product half: a product lamp's look is the eyes' full look, so
-/// the voice's full look and the eyes' `--full-look` go on together, with
-/// the same file, and the sight file is encoded from the look's picture.
+/// #2791's product half: a product lamp's camera runs at the full look's
+/// size, 1280 by 960, and the sight file is encoded from the look's picture.
+/// Take a look's picture is that size's `camera/image` frame, taken by the
+/// voice (#10152, #10242): its unit names no file of the eyes' for a look,
+/// only the eyes' socket, and the eyes' `--full-look-file` still is asked
+/// for by no product part.
 #[test]
-fn the_product_full_look_is_on_in_both_units_with_one_file() {
+fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
     let voice = include_str!("../../../deploy/product/lamp-voice.service");
     let exec = eyes
@@ -8648,10 +8668,20 @@ fn the_product_full_look_is_on_in_both_units_with_one_file() {
         exec.contains(" --sight-file /run/lampos-eyes/sight.jpg "),
         "{exec}"
     );
+    for line in voice.lines().filter(|line| !line.starts_with('#')) {
+        for name in [
+            "LAMP_EYES_LOOK_FILE",
+            "LAMP_EYES_FULL_LOOK_FILE",
+            "LAMP_EYES_SIGHT_FILE",
+            "LAMP_LOOK_FROM_TOPIC",
+        ] {
+            assert!(!line.contains(name), "{line}");
+        }
+    }
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_EYES_FULL_LOOK_FILE=/run/lampos-eyes/look.jpg")
+            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock")
     );
 }
 

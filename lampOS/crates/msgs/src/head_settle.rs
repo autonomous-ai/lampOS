@@ -2,8 +2,8 @@
 //! joints on `body/joint_states` ([`JointState`]): the rule a full look
 //! (#836) waits on before its still is taken. The eyes take it for the still
 //! they make when asked (`lamp_eyes::full_look`); the voice takes it for the
-//! first `camera/image` frame it keeps for a look (`LAMP_LOOK_FROM_TOPIC`,
-//! #10152). One rule, kept here so the two never drift apart.
+//! first `camera/image` frame it keeps for a look (`look_topic`, #10152).
+//! One rule, kept here so the two never drift apart.
 //!
 //! The still waits only while the body says the head moves: a head joint
 //! turning faster than [`STILL_RADIANS_A_SECOND`], or asked to a place more

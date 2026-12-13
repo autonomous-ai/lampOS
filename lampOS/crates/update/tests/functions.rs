@@ -167,10 +167,10 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     // The weather's, beside the search's, as the worker always adds it
     // (#7433).
     search.push(lamp_voice::second_provider::net::weather::declaration());
-    // A spoken turn's look, as the worker offers it: with a full look and
-    // the eyes' look file (#2905); the product sets both (#2791's product half).
-    let look = lamp_voice::sight::full_look_file().is_some()
-        && std::env::var_os(lamp_voice::sight::LOOK_ENVIRONMENT).is_some();
+    // A spoken turn's look, as the worker offers it: with a full look
+    // (#2905), which a voice given eyes takes from `camera/image` (#10152);
+    // the product gives it the eyes' socket.
+    let look = lamp_voice::sight::looks();
     let chat = lamp_voice::second_provider::worker::chat_tools(&settings, &search, look);
     for (at, tool) in chat.iter().enumerate() {
         // Held to the product route's own description bound, not Live's

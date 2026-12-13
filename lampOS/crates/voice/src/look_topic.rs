@@ -1,27 +1,24 @@
-//! A look's picture from `camera/image` (`LAMP_LOOK_FROM_TOPIC=on`, off
-//! unless set; #10152, the product owner's rule: one program, the eyes,
-//! owns the camera and says each frame on `camera/image`, and every other
-//! program takes its pictures from that topic and no other way).
+//! Take a look's picture from `camera/image` (#10152, the product owner's
+//! rule: one program, the eyes, owns the camera and says each frame on
+//! `camera/image`, and every other program takes its pictures from that
+//! topic and no other way). Always so since #10242: there is no switch, and
+//! the voice never asks the eyes for a still (`{"look_full":ID}`) and reads
+//! neither their sight file nor their full look's file for a look.
 //!
-//! Without it, a full look (#836) asks the eyes for a still
-//! (`{"look_full":ID}` on their permit socket): they wait for the head to
-//! settle, shrink the next frame to 1024 across and 64 KiB, mark it with the
-//! ask's id and keep it in their own look file, which the voice reads. With
-//! it, the voice never asks the eyes and reads neither their sight file nor
-//! their look file. As the lamp says it will look, [`TopicLook::ask`] starts
-//! the same wait for the head ([`lamp_msgs::head_settle`], the eyes' own
-//! rule, read from `body/joint_states` with every frame that comes, 25 a
-//! second at the camera's one rate, and every 50 ms without one), and
-//! the first `camera/image` frame captured after the head settled is the
-//! look's picture: the camera's own frame (1280 by 960 MJPEG on the
-//! product), as it is when it fits a full look's bytes, and shrunk to fit
-//! when it does not ([`fit`]), marked with the ask's id as the eyes mark a
-//! still ([`tagged`]) and kept in the voice's own file ([`STILL_FILE`]),
-//! which the provider worker reads as it read the eyes'. Every rule after
-//! that is the look's as before: the coordinator waits for the still with
-//! its own id at most `sight::STILL_WAIT`, a look without it says the eye
-//! was shut, and the worker takes the still only within `sight::FULL_FRESH`
-//! of its capture (the file's time is set to it) and of a full look's size.
+//! As the lamp says it will look, [`TopicLook::ask`] starts the wait for
+//! the head ([`lamp_msgs::head_settle`], the eyes' own rule, read from
+//! `body/joint_states` with every frame that comes, 25 a second at the
+//! camera's one rate, and every 50 ms without one), and the first
+//! `camera/image` frame captured after the head settled is the look's
+//! picture: the camera's own frame (1280 by 960 MJPEG on the product), as
+//! it is when it fits a full look's bytes, and shrunk to fit when it does
+//! not ([`fit`]), marked with the ask's id as the eyes marked a still
+//! ([`tagged`]) and kept in the voice's own file ([`STILL_FILE`]), which the
+//! provider worker reads. Every rule after that is the look's as before:
+//! the coordinator waits for the still with its own id at most
+//! `sight::STILL_WAIT`, a look without it says the eye was shut, and the
+//! worker takes the still only within `sight::FULL_FRESH` of its capture
+//! (the file's time is set to it) and of a full look's size.
 //!
 //! The voice subscribes to `camera/image` (as
 //! [`ImageRef::LOOK_SUBSCRIBER`]) only while a look waits for its frame:
@@ -55,9 +52,17 @@
 //! The camera's permission is the eyes' (`EyesLink::permit`): the moment the
 //! voice tells the eyes no (a mute, a privacy close, a ridden gap), any
 //! look waiting for a frame is dropped and the still is removed, as the
-//! eyes remove theirs when the camera closes. The still is removed
+//! eyes removed theirs when the camera closed. The still is removed
 //! [`KEPT`] after it was kept, at the keeper's start and end (and the
 //! voice's unit removes it after any stop, a kill included).
+//!
+//! What it costs in privacy: to read [`EYES_IMAGE`] the product's
+//! `lamp-voice.service` does not hide the eyes' image folder, as every
+//! other part's unit but the eyes' and lamp-seen's does
+//! (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303). The voice runs as
+//! root, so its whole unit, its workers included, can read every frame the
+//! eyes write while the camera is open; only this thread reads one, and it
+//! subscribes only while a look waits.
 use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
 use lamp_msgs::{
     ImageRef, JointState,
@@ -80,27 +85,19 @@ use zune_jpeg::{
     zune_core::{colorspace::ColorSpace, options::DecoderOptions},
 };
 
-/// `on` exactly: a look's picture from `camera/image`. Anything else, or
-/// unset: off, and the eyes are asked for a still as before.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_FROM_TOPIC";
-
-/// Whether [`ENVIRONMENT`] is on in this process.
-pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
-}
-
 /// The voice's own still: in its runtime folder (`RuntimeDirectory=
 /// lampos-voice`, 0700, memory), where the provider worker reads a full
 /// look's still (`--eyes-look PATH --eyes-look-full`).
 pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
 /// The one file a `camera/image` message may name for the voice to read:
 /// the eyes' (`lamp_eyes::camera_image::PATH`, which a test holds this
-/// to), in a folder of its own since #10303. The product's
-/// `lamp-voice.service` hides that folder (`InaccessiblePaths=`) while the
-/// switch is off, as every product unit that runs as a part does (as
-/// `lampos` or `lampos-memory`, and the voice: lamp-update's install test
-/// holds it) but the eyes', which write it, and lamp-seen's, which reads it:
-/// the switch's turning on lifts that one hide in the same change.
+/// to), in a folder of its own since #10303. Every product unit that runs
+/// as a part hides that folder (`InaccessiblePaths=`, as `lampos` or
+/// `lampos-memory`) but the three that read the camera: the eyes', which
+/// write it, lamp-seen's and the voice's, which read it (lamp-update's
+/// install test holds them, and a test here holds the voice's unit to not
+/// hiding it: under the hide the file is never there, and every look would
+/// go without its picture).
 pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
@@ -446,7 +443,7 @@ impl Keeper {
             self.generation += 1;
             if let Some(asked) = self.asked.take() {
                 eprintln!(
-                    "lamp-voice: the look asked as {} is dropped: the camera is not permitted ({ENVIRONMENT})",
+                    "lamp-voice: the look asked as {} is dropped: the camera is not permitted",
                     asked.id
                 );
             }
@@ -535,7 +532,7 @@ impl Keeper {
                 self.asked = None;
                 self.kept_at = Some(Instant::now());
                 eprintln!(
-                    "lamp-voice: a look's picture from {}: {} by {}, {} bytes{}, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{} ({ENVIRONMENT})",
+                    "lamp-voice: a look's picture from {}: {} by {}, {} bytes{}, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{}",
                     ImageRef::TOPIC,
                     taken.size.0,
                     taken.size.1,
@@ -556,7 +553,7 @@ impl Keeper {
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: a look's picture from {} is not kept: {error} ({ENVIRONMENT})",
+                    "lamp-voice: a look's picture from {} is not kept: {error}",
                     ImageRef::TOPIC
                 );
                 self.remove();
@@ -657,7 +654,7 @@ impl Keeper {
             && asked.wanted.given_up(now_us)
         {
             eprintln!(
-                "lamp-voice: no look's picture from {} for the ask {}: no frame in time ({}; {} passed over{}) ({ENVIRONMENT})",
+                "lamp-voice: no look's picture from {} for the ask {}: no frame in time ({}; {} passed over{})",
                 ImageRef::TOPIC,
                 asked.id,
                 match asked.wanted.waited_us() {
@@ -716,8 +713,7 @@ impl TopicLook {
     /// On the lamp's bus (`LAMP_BUS_ROOT`), keeping the still in
     /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`]. None, said once, when
     /// the bus can't be used: a look then has no still and says the eye was
-    /// shut, and the eyes are still never asked. A still left by a voice
-    /// before is removed either way.
+    /// shut. A still left by a voice before is removed either way.
     pub fn from_environment() -> Option<Self> {
         remove(Path::new(STILL_FILE));
         let started = Bus::from_environment()
@@ -725,14 +721,14 @@ impl TopicLook {
         match started {
             Ok(look) => {
                 eprintln!(
-                    "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {STILL_FILE}; the eyes are never asked for one ({ENVIRONMENT})",
+                    "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {STILL_FILE}",
                     ImageRef::TOPIC
                 );
                 Some(look)
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: {ENVIRONMENT} is on, but {} can't be read ({error}): a look has no picture",
+                    "lamp-voice: {} can't be read ({error}): a look has no picture",
                     ImageRef::TOPIC
                 );
                 None
@@ -816,7 +812,7 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
                 Err(error) => {
                     if !std::mem::replace(&mut told, true) {
                         eprintln!(
-                            "lamp-voice: {} could not be subscribed to: {error} ({ENVIRONMENT})",
+                            "lamp-voice: {} could not be subscribed to: {error}",
                             ImageRef::TOPIC
                         );
                     }
@@ -827,10 +823,7 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
             Some(Ok(message)) => message,
             Some(Err(error)) => {
                 if !std::mem::replace(&mut told, true) {
-                    eprintln!(
-                        "lamp-voice: {} could not be read: {error} ({ENVIRONMENT})",
-                        ImageRef::TOPIC
-                    );
+                    eprintln!("lamp-voice: {} could not be read: {error}", ImageRef::TOPIC);
                 }
                 std::thread::sleep(WAIT);
                 None

@@ -474,8 +474,17 @@ impl Cue {
 }
 
 /// The eyes' socket, when the service is to let a camera look. Unset:
-/// nothing is sent and the eyes stay shut.
+/// nothing is sent, the eyes stay shut and the lamp takes no look
+/// ([`eyes_named`]).
 pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_PERMIT_SOCKET";
+
+/// Whether this voice is given eyes ([`EYES_ENVIRONMENT`] set): the camera
+/// is let open while the microphone is, and a look's picture is taken from
+/// the eyes' `camera/image` (`look_topic`, #10152). Without them the lamp
+/// takes no look.
+pub fn eyes_named() -> bool {
+    std::env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
+}
 /// Permission is repeated this often. The eyes close by themselves when it
 /// has not come for a second and a half.
 const PERMIT_REPEAT_US: u64 = 500_000;
@@ -490,29 +499,33 @@ const PERMIT_REPEAT_US: u64 = 500_000;
 /// What a test's eyes link said, and when (`EyesLink::logging`).
 #[cfg(test)]
 pub(crate) type SaidLog = std::sync::Arc<std::sync::Mutex<Vec<(bool, u64)>>>;
+/// Each look a test's eyes link was asked for, by its id (`EyesLink::asking`).
+#[cfg(test)]
+pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 
 pub struct EyesLink {
     socket: UnixDatagram,
     path: PathBuf,
     last: Option<(bool, u64)>,
-    /// `LAMP_LOOK_FROM_TOPIC=on` (#10152): a full look's still is taken by
-    /// the voice from `camera/image`, never asked of the eyes; the keeper,
-    /// when the bus could be read, is told every ask and every yes or no.
-    from_topic: bool,
+    /// A look's keeper (#10152): its still is taken by the voice from
+    /// `camera/image`, never asked of the eyes. When the bus could be read
+    /// it is told every ask and every yes or no.
     topic: Option<crate::look_topic::TopicLook>,
     /// What a test hears it said, and when (`EyesLink::logging`).
     #[cfg(test)]
     said: Option<SaidLog>,
+    /// Each look a test's link was asked for (`EyesLink::asking`).
+    #[cfg(test)]
+    asked: Option<AskedLog>,
 }
 
 impl EyesLink {
+    /// The eyes named by [`EYES_ENVIRONMENT`], with a look's keeper on the
+    /// lamp's bus.
     pub fn from_environment() -> Option<Self> {
         let path = std::env::var_os(EYES_ENVIRONMENT).filter(|path| !path.is_empty())?;
         let mut link = Self::to(path.into()).ok()?;
-        if crate::look_topic::on() {
-            link.from_topic = true;
-            link.topic = crate::look_topic::TopicLook::from_environment();
-        }
+        link.topic = crate::look_topic::TopicLook::from_environment();
         Some(link)
     }
 
@@ -523,10 +536,11 @@ impl EyesLink {
             socket,
             path,
             last: None,
-            from_topic: false,
             topic: None,
             #[cfg(test)]
             said: None,
+            #[cfg(test)]
+            asked: None,
         })
     }
 
@@ -535,6 +549,13 @@ impl EyesLink {
     #[cfg(test)]
     pub(crate) fn logging(mut self, said: SaidLog) -> Self {
         self.said = Some(said);
+        self
+    }
+
+    /// A test's link that also notes the id of each look it is asked for.
+    #[cfg(test)]
+    pub(crate) fn asking(mut self, asked: AskedLog) -> Self {
+        self.asked = Some(asked);
         self
     }
 
@@ -583,30 +604,24 @@ impl EyesLink {
         let _ = self.socket.send_to(message.as_bytes(), &self.path);
     }
 
-    /// Ask the eyes for one full look (#836), whose still comes marked with
-    /// `id`, at its own longer side when one is given (#941). Eyes started
-    /// without `--full-look` take it for nothing. With
-    /// `LAMP_LOOK_FROM_TOPIC=on` the eyes are never asked: the voice's own
-    /// keeper takes the first `camera/image` frame after the head settles,
-    /// the camera's own size whatever side is asked (`look_topic`).
+    /// One full look (#836), whose still comes marked with `id`: the
+    /// voice's own keeper takes the first `camera/image` frame after the
+    /// head settles (`look_topic`, #10152). The eyes are never asked for a
+    /// still. A side asked (#941) is not made: the frame is the camera's
+    /// own size, and the journal says so.
     pub fn look_full(&mut self, id: u64, side: Option<u32>) {
-        if self.from_topic {
-            if let Some(side) = side {
-                eprintln!(
-                    "lamp-voice: a look at {side} across is asked; a look from camera/image is the camera's own size ({})",
-                    crate::look_topic::ENVIRONMENT
-                );
-            }
-            if let Some(topic) = self.topic.as_ref() {
-                topic.ask(id);
-            }
-            return;
+        if let Some(side) = side {
+            eprintln!(
+                "lamp-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
+            );
         }
-        let message = match side {
-            None => format!(r#"{{"look_full":{id}}}"#),
-            Some(side) => format!(r#"{{"look_full":{id},"side":{side}}}"#),
-        };
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
+        if let Some(topic) = self.topic.as_ref() {
+            topic.ask(id);
+        }
+        #[cfg(test)]
+        if let Some(asked) = &self.asked {
+            asked.lock().unwrap().push(id);
+        }
     }
 }
 
@@ -756,9 +771,9 @@ mod tests {
     }
 
     #[test]
-    /// `LAMP_LOOK_FROM_TOPIC=on`: a full look is never asked of the eyes,
-    /// with the bus or without; the keeper takes the ask and every yes or
-    /// no, and the eyes still hear the yes and no.
+    /// A full look is never asked of the eyes (#10152), with the bus or
+    /// without, a side asked or not; the keeper takes the ask and every yes
+    /// or no, and the eyes still hear the yes and no.
     fn a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera() {
         use lamp_msgs::ImageRef;
         let root = std::path::PathBuf::from(format!("/tmp/lt-link-{}", std::process::id()));
@@ -773,7 +788,6 @@ mod tests {
             .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), "eyes")
             .unwrap();
         let mut link = EyesLink::to(path.clone()).unwrap();
-        link.from_topic = true;
         link.topic = Some(
             crate::look_topic::TopicLook::start(
                 lamp_bus::Bus::new(root.join("bus")).unwrap(),
@@ -820,36 +834,13 @@ mod tests {
         assert!(!still.exists());
         let length = eyes.recv(&mut got).unwrap();
         assert_eq!(&got[..length], br#"{"camera":false}"#);
-        // With the switch on and no bus, still nothing asked of the eyes.
+        // With no bus, still nothing asked of the eyes, a side asked or not.
         let mut alone = EyesLink::to(path.clone()).unwrap();
-        alone.from_topic = true;
         alone.look_full(22, None);
+        alone.look_full(u64::MAX, Some(4_096));
         assert!(eyes.recv(&mut got).is_err());
         drop((link, alone));
         std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn the_eyes_are_asked_for_a_full_look_in_one_exact_datagram() {
-        let directory =
-            std::env::temp_dir().join(format!("lamp-voice-eyes-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("permit.sock");
-        let _ = std::fs::remove_file(&path);
-        let eyes = UnixDatagram::bind(&path).unwrap();
-        let mut link = EyesLink::to(path.clone()).unwrap();
-        link.look_full(1_760_000_000_042, None);
-        let mut got = [0u8; 64];
-        let length = eyes.recv(&mut got).unwrap();
-        assert_eq!(&got[..length], br#"{"look_full":1760000000042}"#);
-        link.look_full(7, Some(3_264));
-        let length = eyes.recv(&mut got).unwrap();
-        assert_eq!(&got[..length], br#"{"look_full":7,"side":3264}"#);
-        // The largest id and side fit the eyes' 64-byte read.
-        link.look_full(u64::MAX, Some(4_096));
-        let length = eyes.recv(&mut got).unwrap();
-        assert!(length < 64);
-        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

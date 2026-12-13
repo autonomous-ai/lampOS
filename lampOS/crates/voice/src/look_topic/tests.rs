@@ -667,15 +667,26 @@ fn the_eyes_image_is_the_file_the_eyes_write() {
     assert_eq!(EYES_SOURCE, lamp_eyes::bus_out::SOURCE);
 }
 
-/// Every path a unit's `InaccessiblePaths=` lines name, without the `-` or
-/// `+` before a path and any `/` after it.
+/// Every path a unit's `InaccessiblePaths=` lines name, as systemd reads
+/// them: without the `-` or `+` before a path and any `/` after it, and an
+/// empty assignment clearing those before it.
 fn inaccessible_paths(unit: &str) -> Vec<String> {
-    unit.lines()
-        .filter_map(|line| line.trim().strip_prefix("InaccessiblePaths="))
-        .flat_map(str::split_whitespace)
-        .map(|path| path.trim_start_matches(['-', '+']).trim_end_matches('/'))
-        .map(str::to_owned)
-        .collect()
+    let mut paths = Vec::new();
+    for line in unit.lines() {
+        let Some(named) = line.trim().strip_prefix("InaccessiblePaths=") else {
+            continue;
+        };
+        if named.trim().is_empty() {
+            paths.clear();
+        }
+        paths.extend(
+            named
+                .split_whitespace()
+                .map(|path| path.trim_start_matches(['-', '+']).trim_end_matches('/'))
+                .map(str::to_owned),
+        );
+    }
+    paths
 }
 
 /// The value a unit's `Environment=` lines last give `name`, quoted or not.
@@ -696,30 +707,40 @@ fn environment_value(unit: &str, name: &str) -> Option<String> {
 }
 
 #[test]
-fn a_units_hides_and_switches_are_read_however_they_are_written() {
+fn a_units_hides_and_settings_are_read_however_they_are_written() {
+    const EYES: &str = crate::body_link::EYES_ENVIRONMENT;
     let unit = "[Service]\nInaccessiblePaths=-/dev/ttyACM0 /run/lampos-eyes-image/\n\
-                Environment=\"LAMP_LOOK_FROM_TOPIC=on\" OTHER=1\n";
+                # InaccessiblePaths=/run/b\n\
+                Environment=\"LAMP_EYES_PERMIT_SOCKET=/run/x.sock\" OTHER=1\n";
     assert_eq!(
         inaccessible_paths(unit),
         ["/dev/ttyACM0", "/run/lampos-eyes-image"]
     );
-    assert_eq!(environment_value(unit, ENVIRONMENT).as_deref(), Some("on"));
-    let unit = "InaccessiblePaths=+/run/a\nEnvironment=LAMP_LOOK_FROM_TOPIC=on\n\
-                Environment=LAMP_LOOK_FROM_TOPIC=off\n";
-    assert_eq!(inaccessible_paths(unit), ["/run/a"]);
-    assert_eq!(environment_value(unit, ENVIRONMENT).as_deref(), Some("off"));
-    assert_eq!(environment_value("", ENVIRONMENT), None);
+    assert_eq!(
+        environment_value(unit, EYES).as_deref(),
+        Some("/run/x.sock")
+    );
+    let unit = "InaccessiblePaths=+/run/a\nInaccessiblePaths=\nInaccessiblePaths=-/run/c\n\
+                Environment=LAMP_EYES_PERMIT_SOCKET=/run/x.sock\n\
+                Environment=LAMP_EYES_PERMIT_SOCKET=\n";
+    assert_eq!(inaccessible_paths(unit), ["/run/c"]);
+    assert_eq!(environment_value(unit, EYES).as_deref(), Some(""));
+    assert_eq!(environment_value("", EYES), None);
 }
 
-/// The product's voice unit hides the eyes' image folder (#10303) while it
-/// leaves the switch off, and the switch's turning on lifts that hide in the
-/// same change (lamp-update's `only_the_eyes_see_camera_images_folder` then
-/// names the voice beside lamp-seen): under the hide the file is never
-/// there, and every look would go without its picture. The hide is read
-/// however it is written (with or without `-`, beside other paths) and the
-/// switch from every `Environment=` line, so a spelling can't slip past.
+/// The product's voice takes a look's picture from `camera/image` (#10152,
+/// shipped on by #10242): it is given the eyes, and its unit does not hide
+/// the eyes' image folder, which every other part's unit but the eyes' and
+/// lamp-seen's does (#10303; lamp-update's
+/// `only_the_eyes_see_camera_images_folder` names the voice beside
+/// lamp-seen). Under that hide the file is never there, and every look would
+/// go without its picture. The hide is read however it is written (with or
+/// without `-`, beside other paths, after an empty reset), so a spelling
+/// can't slip past. Only the shipped unit is read: a drop-in on a lamp that
+/// hides the folder again passes every test, and its looks then go with `no
+/// file` in the journal.
 #[test]
-fn the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off() {
+fn the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes() {
     let unit = include_str!("../../../../deploy/product/lamp-voice.service");
     let folder = Path::new(EYES_IMAGE)
         .parent()
@@ -727,9 +748,15 @@ fn the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off() {
         .display()
         .to_string();
     assert_eq!(folder, "/run/lampos-eyes-image");
-    let hidden = inaccessible_paths(unit).contains(&folder);
-    let on = environment_value(unit, ENVIRONMENT).as_deref() == Some("on");
-    assert!(hidden != on, "hidden {hidden}, switch on {on}");
+    let hidden = inaccessible_paths(unit);
+    assert!(!hidden.contains(&folder), "{hidden:?}");
+    // Its other hide stays: only the body opens the servo port.
+    assert!(
+        hidden.iter().any(|path| path == "/dev/ttyACM0"),
+        "{hidden:?}"
+    );
+    let eyes = environment_value(unit, crate::body_link::EYES_ENVIRONMENT);
+    assert!(eyes.is_some_and(|path| !path.is_empty()));
 }
 
 /// A reading of the head is judged by the monotonic clock when its header

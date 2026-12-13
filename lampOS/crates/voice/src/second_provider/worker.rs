@@ -4734,7 +4734,7 @@ pub fn serve(
         }
     } else if skill_look == Some("on") {
         eprintln!(
-            "lamp-voice second: LAMP_SECOND_SKILL_LOOK is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): a skill's look is not taken"
+            "lamp-voice second: LAMP_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): a skill's look is not taken"
         );
     }
     // The next line's speech to text kept connected (#1712), and the first
@@ -5092,11 +5092,10 @@ pub fn serve(
                     "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
                 );
             } else if !files.look_full {
-                // Without a full look the eyes' file is the working frame,
-                // no look's still: nothing is carried (the review's P3 on
-                // #9756).
+                // Without a full look there is no look's still: nothing is
+                // carried (the review's P3 on #9756).
                 eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (LAMP_LOOK_FULL and LAMP_EYES_LOOK_FILE): no still is carried"
+                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): no still is carried"
                 );
             } else {
                 eprintln!(

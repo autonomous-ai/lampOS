@@ -307,7 +307,7 @@ fn shrink(
 
 /// Whether a look waits for a `camera/image` frame: the voice subscribes to
 /// it as [`lamp_msgs::ImageRef::LOOK_SUBSCRIBER`] only while one does
-/// (`LAMP_LOOK_FROM_TOPIC`, #10152), so a live subscriber by that name is a
+/// (its look's picture, #10152), so a live subscriber by that name is a
 /// look pending, as an asked still is, and [`Upgrade::due`] waits for it. A
 /// socket a dead subscriber left counts for nothing. A socket's name is the
 /// subscriber's, its process and a count, `.` between them.

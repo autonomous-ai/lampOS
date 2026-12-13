@@ -384,7 +384,7 @@ impl ImageRef {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "camera/image";
     /// The voice's name as a subscriber of [`Self::TOPIC`] while a look
-    /// waits for its frame (`LAMP_LOOK_FROM_TOPIC`, #10152), and only then:
+    /// waits for its frame (take a look's picture, #10152), and only then:
     /// the eyes keep their camera as it is while one listens, as they did
     /// while their own still was asked for.
     pub const LOOK_SUBSCRIBER: &str = "voice_look";

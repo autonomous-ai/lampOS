@@ -57,7 +57,7 @@ webpki-roots = "1"
 # A look's picture in a chat request (`second_provider`), as `lamp-gemini` pins it.
 base64 = "=0.22.1"
 # A look's frame from camera/image too large for a full look's bytes, shrunk
-# to fit (`look_topic::fit`, LAMP_LOOK_FROM_TOPIC): the pure Rust JPEG decoder
+# to fit (`look_topic::fit`, #10152): the pure Rust JPEG decoder
 # and encoder lamp-eyes and lamp-seen pin, so the lock gains no package.
 zune-jpeg = "=0.4.21"
 jpeg-encoder = "=0.7.1"
