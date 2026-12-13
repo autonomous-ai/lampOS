@@ -2186,8 +2186,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   a line
   heard in the room (never an app's text or the lamp's own turn), goes
   also when the skill is the owner's newest make in this conversation (a
-  skill changed or put back by voice counts as a make, as the
-  conversation's memory keeps it, #7660),
+  skill changed by voice counts as a make, as the conversation's memory
+  keeps it, #7660),
   within `just_made::KEPT_FOR` (10 minutes), as the conversation's memory
   keeps it (`just_made::run_named_here`, `just_made::named_make`), one
   rule for every line that carries the voice's word: a run now

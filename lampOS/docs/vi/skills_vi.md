@@ -3247,9 +3247,9 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   (chạy ngay qua `run` của `make_skill`, hay gọi hàm riêng của kỹ năng
   hoặc `use_skill`, `tools::ask_with_context`), trên câu nghe được trong
   phòng (không bao giờ là tin nhắn từ app hay lượt tự nói của đèn), vẫn
-  được chạy khi kỹ năng là lần tạo mới nhất (kỹ năng được sửa hay khôi phục
-  bằng giọng nói cũng tính là một lần tạo, như bộ nhớ cuộc trò chuyện giữ
-  nó, #7660) của chủ đèn trong cuộc trò
+  được chạy khi kỹ năng là lần tạo mới nhất (kỹ năng được sửa bằng giọng
+  nói cũng tính là một lần tạo, như bộ nhớ cuộc trò chuyện giữ nó, #7660)
+  của chủ đèn trong cuộc trò
   chuyện này, trong 10 phút (`just_made::run_named_here`, một quy tắc
   chung). Chạy ngay phải gọi đúng tên thư mục của lần tạo; lời gọi hàm
   phải gọi đúng `tool` mà `skill.toml` đã cài của chính lần tạo đó khai

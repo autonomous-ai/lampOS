@@ -948,9 +948,10 @@ pub fn ran_by(
 
 /// [`ran_by`], with the owner's newest make in this conversation taken as
 /// named too, for a model's run of it on the owner's heard line within the
-/// window ([`crate::just_made::run_named_here`], #10046), for every caller of [`asked_here`]; never a skill that was off
-/// when asked (`was_off`: turned on for the ask, [`asked_turning`], it is
-/// on by now, so a stray call is not named by it and is turned off again).
+/// window ([`crate::just_made::run_named_here`], #10046), for every caller
+/// of [`asked_here`]; never a skill that was off when asked (`was_off`:
+/// turned on for the ask, [`asked_turning`], it is on by now, so a stray
+/// call is not named by it and is turned off again).
 fn ran_named(
     folder: &Path,
     name: &str,
