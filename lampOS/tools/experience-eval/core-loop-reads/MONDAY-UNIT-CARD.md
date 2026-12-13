@@ -12,8 +12,8 @@ The [complete inventory](MONDAY-ARTIFACT-PINS.json) records each downloaded
 archive, every executable digest and size, and the changed product unit files
 from each source head. I checked the archive sizes and hashes against GitHub,
 then hashed every executable and verified its ARM64 ELF header. No binary ran
-locally. The two PR builds use their tested merge trees. The manual #10359
-build uses the draft head directly. Its TREE matches that commit exactly.
+locally. All three PR workflows built their test merge trees.
+For #10359 the merge tree matches the rebased draft tree exactly.
 These three builds do not form a combined arm.
 
 ### #10349 at `bab73c7f655a99d921a603b433c249893b5bd0ca`
@@ -47,27 +47,25 @@ These three builds do not form a combined arm.
 | `lamp-voice` | `196f61c9815553f36b833e4de9c06066f17198a411bd362611547ae001a3a59d` | 47032464 |
 | `lamp-update` | `b7f2d5bedb75bd06dd9243624b6333d2ad6d9a83c35e08bb8d834199be79fa3f` | 9175040 |
 
-### Historical #10359 build at `dd9addbec0aaf630c2eb2216b57ce4627cc78f21`
+### #10359 at `dca16cc48fcfe8da147c3976a7b8cc429e703b92`
 
-- [Hosted run 49079703399](https://github.com/autonomous-ai/lampOS/actions/runs/49079703399) passed.
-- Artifact `16662112265` contains 64 executables.
-- Archive SHA-256 `689c3c733ff394a4d3b4ab3f6ca1b176677b8e55ab1efbd4a6e8adf3c063c709` (231064347 bytes).
-- `SHA256SUMS` SHA-256 `27466a38eebc88710fd7444f40e61f9a5cc7f00faefed318129fb6f471874bae`.
-- Built tree `fcd4a84c3930b2355f77ccf943b1b098b9be425b`.
+- [Hosted run 49084277813](https://github.com/autonomous-ai/lampOS/actions/runs/49084277813) was still testing at artifact verification.
+- Artifact `16663519699` contains 64 executables.
+- Archive SHA-256 `bed4fcae308202dbde1a243e84fc0b66f4859a802a637f7237f5a69509ca0f12` (231776941 bytes).
+- `SHA256SUMS` SHA-256 `63aa9142b0af66b9cc60784c810d0aaa451475a6e5896756bfc885a46e8494b1`.
+- Built tree `0fe0e5da7e4ca730ae3484c19c7087c4bc106975`.
 
 | Executable | SHA-256 | Bytes |
 |---|---|---:|
-| `lamp-update` | `cc137855892c54330464a655400d547647af7e089c9e1c1f3f7d7a3c9f39a557` | 9177832 |
-| `lamp-voice` | `5ffec6a17d45939009f4399526e6f0e2077f66ecf4fdb90b72d33977916ae3dd` | 46722208 |
-| `lamp-skills` | `31388d53d94cdac679f182fcd099e11a6c1d729d075c88cf37bd3c0228af96da` | 13199784 |
-| `lamp-setup` | `6c6267758428d93a6bf8fbe78f000d9472124ad3f80cc31d8511f2d43e2cabaf` | 8651552 |
-| `lamp-services` | `49e900c92e69d49eaf9f394bf398432cb15bcbfed1675410d957058fd7a171ef` | 10643096 |
+| `lamp-update` | `6462814e92ceff9faef6d56fda2b482847b6d333ccbf71bba162f1ad7ec0d161` | 9203432 |
+| `lamp-voice` | `f6470a119e8891f8d6c9788bd783f84d020921cd1f0b8e8bf0100d703cb7bf5d` | 47170280 |
+| `lamp-skills` | `a5e81cd9b393819b01586b65a61c97bc0cad6ab84cb7a3a4a0317167937c20f5` | 13192432 |
+| `lamp-setup` | `f91df1d28a13464da31cb3b528b2009ec0b68cc24d30452b4b881a44e84b5894` | 8647000 |
+| `lamp-services` | `1f531a0d643c78e925d22cf1fb191e5d25d3c0c96ade013f8b7ec686b93de77e` | 10643384 |
 
 ### Gates still open
 
-- #10359 was rebased to `dca16cc48fcfe8da147c3976a7b8cc429e703b92`.
-  The archived direct build above passed only on the earlier tree. Never
-  stage it for the rebased head. Require a fresh review and green checks.
+- Require a fresh review and green checks for the rebased #10359 head.
 - [Pipeline's combined build](https://github.com/autonomous-ai/lampOS/issues/10173#issuecomment-7668337997)
   is expected by Monday 08:30 GMT+7. Pin the Monday base, all three heads,
   combined commit and tree, run, ZIP digest, executables and source units
