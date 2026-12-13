@@ -104,7 +104,7 @@ const TRIES: [(&str, usize); 4] = [
     ("8159d_r1_t15", 224),
 ];
 
-/// `LAMP_CUT_IN_STALE_ONSET=on`: a person heard Unknown past the reply's
+/// With stale onsets (the voice's, always on): a person heard Unknown past the reply's
 /// start counts toward the run that makes the lamp yield, so each of these
 /// misses yields inside the person's words. Without the switch none of them
 /// yields, as on the lamp.
