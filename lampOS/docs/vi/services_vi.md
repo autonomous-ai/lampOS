@@ -3671,7 +3671,9 @@ Khi bật bộ kiểm tra cùng người gọi, một lượt nhắc việc, tin
 mẫu giọng dùng được sẽ xác định người gọi mới. Nếu yêu cầu tạo mẫu đang chờ
 bị lỗi, hoặc đoạn âm thanh kết thúc quá ngắn để tạo mẫu, câu được trả lời tiếp
 theo có mẫu hợp lệ vẫn được chọn. Kết quả đến muộn từ lượt chủ động trước đó
-không được thay thế người gọi mới. Phản hồi bằng văn bản trong cuộc hội thoại
+không được thay thế người gọi mới. Nếu một câu khác được quyết định trả lời
+khi mẫu của câu đầu vẫn đang chờ, câu mới có thể trở thành người gọi; mẫu đến
+muộn của câu đầu vẫn không được chọn. Phản hồi bằng văn bản trong cuộc hội thoại
 đang diễn ra vẫn giữ người gọi. Thay đổi này không ảnh hưởng đăng ký giọng hay
 phạm vi riêng tư của dịch vụ liên kết, không thêm I/O hoặc thời gian chờ trên
 đường trả lời. Chưa đo độ trễ phản hồi trên thiết bị cho thay đổi này.

@@ -6865,7 +6865,10 @@ after a take-over, but now for every turn:
         print that fails or a still-gathering clip that ends too short.
         First-caller eligibility is consumed only when a usable print is
         adopted, not when one is requested. A late result from a superseded
-        answer cannot replace the newer caller. Only `schedule_reminder`,
+        answer cannot replace the newer caller. If another answered line is
+        decided while the first print is still pending, that newer line can
+        become the caller and the first line's late print stays fenced out.
+        Only `schedule_reminder`,
         `lamp_tells_news` and `skill_says` set `ProviderInput::Written.begins`;
         the dedicated reminder input also begins a conversation. The mark
         reaches the gate once the first answer audio is emitted, alongside

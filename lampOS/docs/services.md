@@ -3614,6 +3614,8 @@ begins clears the earlier caller. Its first answered line with a usable print
 becomes the new caller. If that line's pending print fails, or its clip ends too
 short to print, the next successfully printed answered line remains eligible.
 A stale result from an earlier initiating turn cannot replace a newer caller.
+If another answered line is decided while the first print is still pending,
+the newer line can become the caller; the first line's late print stays fenced out.
 Ordinary written replies inside a conversation keep the caller. This changes
 no linked-service enrollment or privacy scope and adds no I/O or wait to the
 answer path. Hardware response latency remains unmeasured for this change.
