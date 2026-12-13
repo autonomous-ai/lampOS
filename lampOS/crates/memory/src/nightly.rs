@@ -83,6 +83,25 @@ pub const FADE_DAYS: u64 = 90;
 /// live entry (a profile line resting on it keeps it), and resting on no
 /// kept thing, directly or through an item (the person asked for that).
 const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries c ON c.rid=s.child WHERE s.parent=e.rid AND c.active=1) AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept')))";
+macro_rules! observed {
+    () => {
+        "(e.kind='observation' AND e.category IN ('promise','thread','preference'))"
+    };
+}
+/// Settle (#9682): a person's row with no nightly item that settle may
+/// also change, as a condition on `entries e LEFT JOIN nightly_items n ON
+/// n.rid=e.rid`: a kept thing (never an app's fact), or what the voice's
+/// observe pass kept ([`OBSERVED`]), so a newer fact can retire a stale
+/// observed promise the observe pass could not supersede across categories
+/// (#10078 ROW, 13 Dec: a green-tea `promise` beside a mint-tea fact).
+const SETTLE_OWN: &str = concat!(
+    "(n.rid IS NULL AND e.rid NOT IN (SELECT rid FROM app_facts) AND (e.kind='kept' OR ",
+    observed!(),
+    "))"
+);
+/// What the voice's observe pass keeps (`tidy::Category`), as a condition
+/// on `entries e`: never a nightly item, a talk note or a summary.
+pub(crate) const OBSERVED: &str = observed!();
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
     "relationship",
@@ -496,14 +515,15 @@ impl Apply<'_> {
     }
 
     /// The current item `id` of `kind`, older than `at`, to supersede;
-    /// with settle, a current kept thing of the person's too.
+    /// with settle, a current kept thing or observed row of the person's
+    /// too ([`SETTLE_OWN`]).
     fn current_of(&self, tx: &Transaction<'_>, id: u64, kind: &str, at: u64) -> Result<bool> {
         if self.superseded.contains(&id) {
             return Ok(false);
         }
         Ok(tx
             .query_row(
-                "SELECT e.at_unix_ms FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND (n.kind=?3 OR (?4 AND n.rid IS NULL AND e.kind='kept' AND e.rid NOT IN (SELECT rid FROM app_facts)))",
+                &format!("SELECT e.at_unix_ms FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND (n.kind=?3 OR (?4 AND {SETTLE_OWN}))"),
                 params![self.person.as_str(), id, kind, self.settle],
                 |r| r.get::<_, u64>(0),
             )
@@ -1210,7 +1230,8 @@ impl Days {
                             _ => false,
                         }
                 } else {
-                    source.item.is_some() || (settle && source.kind == "kept")
+                    source.item.is_some()
+                        || (settle && matches!(source.kind.as_str(), "kept" | "observation"))
                 };
                 if fits {
                     sources.insert(*id, source);
@@ -1540,7 +1561,8 @@ fn retire(
 
 /// Settle's similar items (#9682): for each record, by its words (the
 /// search's query rules), up to [`SETTLE_EACH`] of the person's current
-/// facts, profile lines and kept things, not the records themselves nor
+/// facts, profile lines, kept things and observed rows ([`SETTLE_OWN`],
+/// told as `kept` or `observation`), not the records themselves nor
 /// what `existing` already gives; [`SETTLE_MOST`] and [`SETTLE_BYTES`] in
 /// all. Only the person's own: never another scope's.
 fn similar(
@@ -1555,7 +1577,7 @@ fn similar(
         .filter_map(|item| item["id"].as_u64())
         .collect();
     let mut statement = tx.prepare(
-        "SELECT e.id,coalesce(n.kind,'kept'),e.day,e.text,coalesce(n.detail,'{}') FROM search JOIN entries e ON e.rid=search.rowid LEFT JOIN nightly_items n ON n.rid=e.rid WHERE search MATCH ?1 AND e.person=?2 AND e.active=1 AND (n.kind IN ('fact','profile') OR (n.rid IS NULL AND e.kind='kept' AND e.rid NOT IN (SELECT rid FROM app_facts))) ORDER BY search.rank,e.id DESC LIMIT ?3",
+        &format!("SELECT e.id,coalesce(n.kind,e.kind),e.day,e.text,coalesce(n.detail,'{{}}') FROM search JOIN entries e ON e.rid=search.rowid LEFT JOIN nightly_items n ON n.rid=e.rid WHERE search MATCH ?1 AND e.person=?2 AND e.active=1 AND (n.kind IN ('fact','profile') OR {SETTLE_OWN}) ORDER BY search.rank,e.id DESC LIMIT ?3"),
     )?;
     let mut found = vec![];
     let mut bytes = 0;
@@ -2924,6 +2946,98 @@ mod tests {
         );
         assert_eq!(got["accepted"]["fact"], 1, "{got}");
         assert_eq!(s.active(old), Some(false));
+    }
+
+    /// The #10078 ROW's seed (gideon, 13 Dec): "green tea from now on",
+    /// then a week later "I gave up on green tea, it's mint tea for me
+    /// now". The observe pass kept the first as `old` (a `promise` on the
+    /// ON arms, a `preference` on asis) and its correction supersedes only
+    /// one of the same category, so a promise refuses the whole job and
+    /// stays current. After the night the mint line is current and the
+    /// green one is not: with settle a fact updates the stale observed
+    /// row; a same-category correction needs no settle. Off, a promise
+    /// stays as before.
+    #[test]
+    fn a_changed_drink_a_week_later_leaves_only_the_new_one_current() {
+        for (old_category, settle) in [
+            ("promise", true),
+            ("preference", true),
+            ("preference", false),
+            ("promise", false),
+        ] {
+            let mut s = Scratch::new(&format!("settle-tea-{old_category}-{settle}"));
+            let observe = |s: &mut Scratch, said: u64, at: u64, observation: Value| {
+                let job = s.ask(
+                    json!({"op":"conversation_end","person":MAI,"conversation":format!("c{said}"),"source_ids":[said]}),
+                    at,
+                )["input"]["job"]
+                    .clone();
+                s.ask(
+                    json!({"op":"tidy_apply","person":MAI,"job":job,"observations":[observation]}),
+                    at + 1,
+                )
+            };
+            let week = NOW - 8 * DAY_MS;
+            let green = s.say(week, "so it's green tea from now on.", "Okay.");
+            let kept = observe(
+                &mut s,
+                green,
+                week + 10,
+                json!({"text":"Green tea from now on.","category":old_category,"source_ids":[green],"supersedes":null}),
+            );
+            let old = kept["ids"][0].as_u64().unwrap();
+            let at = NOW - DAY_MS;
+            let mint = s.say(
+                at,
+                "I gave up on green tea, it's mint tea for me now.",
+                "Okay.",
+            );
+            let corrected = observe(
+                &mut s,
+                mint,
+                at + 10,
+                json!({"text":"Drinks mint tea now.","category":"preference","source_ids":[mint],"supersedes":old}),
+            );
+            let new_observed = corrected["ids"][0].as_u64();
+            // Across categories the observe pass refuses the whole job.
+            assert_eq!(
+                corrected["ok"],
+                old_category == "preference",
+                "{old_category}: {corrected}"
+            );
+            let input = settle_prepare(&mut s, at, NOW, settle);
+            let shown = input["input"]["similar"]
+                .as_array()
+                .is_some_and(|similar| similar.iter().any(|i| i["id"] == old));
+            assert_eq!(
+                shown,
+                settle && old_category == "promise",
+                "{old_category} {settle}: {input}"
+            );
+            let got = settle_apply(
+                &mut s,
+                &input,
+                json!({"facts":[{"kind":"drink","claim":"Drinks mint tea now, not green tea.","cites":[mint],
+                    "settle":"update","supersedes":old}]}),
+                settle,
+                NOW + 10,
+            );
+            assert_eq!(got["ok"], true, "{got}");
+            let fact = got["ids"].as_array().and_then(|ids| ids.first()?.as_u64());
+            // Off, a promise's correction is refused and the night's update
+            // of a row with no nightly item is dropped (`supersede`): as before.
+            if let Some(current) = new_observed.or(fact) {
+                assert_eq!(s.active(current), Some(true), "{old_category} {settle}");
+            } else {
+                assert!(old_category == "promise" && !settle, "{got}");
+                assert_eq!(got["reasons"]["supersede"], 1, "{got}");
+            }
+            assert_eq!(
+                s.active(old),
+                Some(old_category == "promise" && !settle),
+                "{old_category} {settle}: {got}"
+            );
+        }
     }
 
     #[test]

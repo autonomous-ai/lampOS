@@ -2689,10 +2689,12 @@ heard and said words have every key word of a subject (lower case, without
 accents, as singulars) is forgotten as a `forget {id}` of an exchange is,
 with what derives from it (its talk notes), never a kept thing (#3113):
 `{ok:true,removed,retired}`: `removed` is the count of exchanges that went;
-`retired` counts the person's nightly items no longer current, and their
-kept things a newer row replaced, with those words in their text or topic
+`retired` counts the person's nightly items no longer current, their
+kept things a newer row replaced, and rows the observe pass kept that are
+no longer current, with those words in their text or topic
 (settle's retire and update, a nightly correction's older version, a kept
-thing settle updated, [memory.md](memory.md), "Nightly settle"),
+thing settle updated, an observed row settle updated or retired or an
+observe correction replaced, [memory.md](memory.md), "Nightly settle"),
 which go in the same transaction by one rule, applied last to all a
 selective forget of it by id reaches: a row of the person's goes only if it
 is the item or a version with those words, the talk such an item or

@@ -2349,17 +2349,20 @@ impl Days {
             .collect())
     }
 
-    /// `person`'s own nightly items that are no longer current, and their
+    /// `person`'s own nightly items that are no longer current, their
     /// kept things a newer row replaced (settle's `update` of a kept thing
-    /// leaves one, #9682), with every key word of any of `subjects` in
+    /// leaves one, #9682), and their observed rows no longer current
+    /// (settle's `retire` or `update` of one, or an observe correction's
+    /// older version, `nightly::OBSERVED`), with every key word of any of `subjects` in
     /// their text or in what the index holds with it (an episode's topic,
     /// `nightly::write`) ([`Self::exchanges_forget`]): settle's `retire`
     /// and `update`, a nightly correction's older version, and an item
     /// whose newer one was erased at a cap (`nightly::give_way`).
     fn retired_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
-        let mut statement = self.db.prepare(
-            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.person=?1 AND e.active=0 AND (e.rid IN (SELECT rid FROM nightly_items WHERE person=?1) OR (e.kind='kept' AND e.rid IN (SELECT older FROM replacements))) ORDER BY e.id",
-        )?;
+        let mut statement = self.db.prepare(&format!(
+            "SELECT e.id,e.text||' '||coalesce((SELECT body FROM search WHERE rowid=e.rid),'') FROM entries e WHERE e.person=?1 AND e.active=0 AND (e.rid IN (SELECT rid FROM nightly_items WHERE person=?1) OR (e.kind='kept' AND e.rid IN (SELECT older FROM replacements)) OR {}) ORDER BY e.id",
+            crate::nightly::OBSERVED
+        ))?;
         Ok(statement
             .query_map([person.as_str()], |r| {
                 Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?))

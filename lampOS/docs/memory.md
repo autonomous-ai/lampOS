@@ -1976,7 +1976,8 @@ note is byte for byte as before. Rules and limits:
 voice's `LAMP_MEMORY_NIGHTLY_SETTLE=on` beside `LAMP_MEMORY_NIGHTLY=on`,
 each day's prepare also gives the person's older items that the day's
 words find (`similar`: by each record's words, up to 8 current facts,
-profile lines and kept things of the same person, 32 and 16 KiB in all,
+profile lines, kept things and rows the observe pass kept (a promise,
+thread or preference) of the same person, 32 and 16 KiB in all,
 so the day's records keep the rest of the 64 KiB), in the same
 call, so the night's calls and tokens stay within the same caps. Each new
 fact or profile line says how it settles against them: `add`; `update`,
@@ -1988,7 +1989,10 @@ that is dropped. An `update` or `retire` changes only an id that night's
 by one, a row not shown) falls back to add. A kept thing is never retired, and is updated only
 from the person's own records of that day (not the room's, not a guest's
 line filed in their record); otherwise the item is added and the kept
-thing stays. A superseded row is hidden from recall, search and the
+thing stays. A row the observe pass kept is updated or retired as an
+item is: its own correction supersedes only one of the same category, so
+a promise ("green tea from now on") a later preference corrects stayed
+current until a night retired it (#10078 ROW, 13 Dec). A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A
@@ -1999,7 +2003,9 @@ profile's bytes. A forget about a thing (`exchanges_forget`) also takes the
 person's nightly items no longer current that have its words (in the text,
 or an episode's topic): retired ones, and the older version settle's update
 or any nightly correction replaced, settle on or off, and a kept thing a
-newer row replaced (settle's update of a kept thing leaves one inactive). The voice's listing of
+newer row replaced (settle's update of a kept thing leaves one inactive), and
+rows the observe pass kept that are no longer current (settle's update or
+retire, or an observe correction's older version). The voice's listing of
 current ones never shows them and a `history` search still finds them, even
 once their exchanges are gone. Each goes by one rule, whatever a walk from
 it reaches: a row of the person's goes only if (a) it is the old item, or

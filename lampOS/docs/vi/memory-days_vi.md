@@ -2762,10 +2762,12 @@ lời nghe và lời đáp có mọi từ khóa của một chủ đề (chữ t
 số ít) bị quên như `forget {id}` của một lượt nói, cùng những gì dẫn từ nó
 (ghi chú trò chuyện), không bao giờ một điều đã giữ (#3113):
 `{ok:true,removed,retired}`: `removed` chỉ là số lượt nói; `retired` đếm
-các item hằng đêm không còn hiệu lực của người đó, và các điều đã giữ đã bị
-một hàng mới hơn thay thế, có những từ ấy trong văn bản hay chủ đề (retire
+các item hằng đêm không còn hiệu lực của người đó, các điều đã giữ đã bị
+một hàng mới hơn thay thế, và các hàng mà lượt quan sát đã giữ nay không còn
+hiệu lực, có những từ ấy trong văn bản hay chủ đề (retire
 và update của đối chiếu hằng đêm, phiên bản cũ mà một chỉnh sửa hằng đêm
-thay thế, một điều đã giữ mà đối chiếu đã update), bị xóa trong cùng giao
+thay thế, một điều đã giữ mà đối chiếu đã update, một hàng quan sát mà đối
+chiếu đã update hay retire hoặc một chỉnh sửa của lượt quan sát đã thay thế), bị xóa trong cùng giao
 dịch theo một luật duy nhất, áp dụng sau cùng cho mọi thứ mà lệnh quên chọn
 lọc theo id chạm tới: một hàng của người đó chỉ bị xóa nếu nó là item hay
 một phiên bản có những từ ấy, là lời nói mà item hay phiên bản đó được tạo
