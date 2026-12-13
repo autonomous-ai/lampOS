@@ -33,3 +33,36 @@ It contains startup losses in the entire snapshot, including before block
 one. Deduplicate overlapping snapshots by timestamp. A loss breaks session
 continuity. An empty array alone does not prove recall. Null means the
 adapter log was not read. A startup loss never counts as a chat request.
+
+## Closed segment counts
+
+From the separate offline reader checkout, give the long card directory,
+the holder's wake-by-position JSONL and a contiguous prefix of report
+files in segment order. Add --final only after a successful root close.
+Use the same invocation throughout. No agent session or judge data is read.
+
+```
+node night-tables.mjs LONG WAKE_JSONL REPORT_1 REPORT_2
+node night-tables.mjs LONG WAKE_JSONL REPORT_1 REPORT_2 REPORT_3 --final
+```
+
+Each slash-separated row gives target plays, matched target hearings,
+completed replies, skips, observed first sounds, median and nearest-rank
+p90 in ms, verified Claude answers and attempted cuts. A matched hearing
+uses the player's final transcript overlap. It alone cannot establish
+admission to a brain. Completion uses the matching finished reply. First
+sound from the last voiced sample can include a cue. A cut attempt alone
+cannot prove an interruption. The 499 count covers adapter interruptions
+in closed block windows, including context and name calls. Timing-only
+segments lack adapter evidence, so 499 and loss counts are partial when
+their timing-only segment count is positive.
+
+E1 and E2 split the restart. Tell and ask masks in index order give C for
+complete, T for taken without completion, M for no match, S for skip and
+a dash for absent. They cannot grade recall. A restart event cannot prove
+session identity. Report the holder's independent evidence for each.
+The wake rows separate sealed questions from the additional prompts.
+The silent subset uses the player's onset timeout. Cut-ins share a prior
+wake and are excluded. Historical misses are plays minus completed replies.
+The earlier 150 plays had a different question mix, so these rates alone
+cannot isolate the effect of changing the wait.
