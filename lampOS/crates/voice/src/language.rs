@@ -735,10 +735,9 @@ const FIXED_LINES: &[(&str, [&str; 6])] = &[
             "Jeg er ikke sikker på, hvem der taler, så det kan jeg ikke gemme.",
         ],
     ),
-    // What the second route says at once for a plain keep
-    // (`LAMP_KEEP_ANSWERS_AT_ONCE`, C59), from its clip rendered ahead.
+    // The shared speech cache recognizes this line from any caller.
     (
-        crate::keep_at_once::KEPT,
+        "Okay, I'll remember that.",
         [
             "Được, mình sẽ nhớ điều đó.",
             "わかった、覚えておくね。",

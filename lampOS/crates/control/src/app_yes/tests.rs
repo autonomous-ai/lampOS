@@ -379,32 +379,14 @@ fn a_removed_apps_kept_settings_are_gone_and_the_others_stay() {
 }
 
 #[test]
-fn a_yes_to_report_beside_a_reader_is_refused_and_beside_device_is_taken() {
+fn a_yes_to_report_is_refused_even_when_turns_is_enabled() {
     let ask = |grants: Value| key_of(&five("install", "doctor", grants));
-    // Behind their switches: off, no yes is taken for either.
     for grant in ["turns", "report"] {
         let why = ask(json!([grant])).unwrap_err();
         assert!(why.contains("not one of the door's"), "{grant}: {why}");
     }
-    lamp_skills::app_package::with_doctor_switches(true, true, || {
-        for reader in [
-            "hear",
-            "speech",
-            "microphone",
-            "camera",
-            "notes",
-            "remember",
-        ] {
-            let why = ask(json!(["report", reader])).unwrap_err();
-            assert!(
-                why.contains("report can't be held beside"),
-                "{reader}: {why}"
-            );
-        }
-        assert!(ask(json!(["turns", "report", "device"])).is_ok());
+    lamp_skills::app_package::with_doctor_turns(true, || {
         assert!(ask(json!(["turns", "hear"])).is_ok());
-    });
-    lamp_skills::app_package::with_doctor_switches(true, false, || {
         assert!(ask(json!(["turns"])).is_ok());
         assert!(ask(json!(["report"])).is_err());
     });

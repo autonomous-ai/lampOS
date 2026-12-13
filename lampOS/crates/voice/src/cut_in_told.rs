@@ -48,7 +48,7 @@
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "LAMP_CUT_IN_TOLD";
-/// The provider worker's flag for it, right after `--going-on-asks`.
+/// The provider worker's flag for it.
 pub const FLAG: &str = "--cut-in-told";
 
 /// What the model is told beside a request that cut in over its answer.

@@ -2970,27 +2970,10 @@ Hermes. Với công tắc `on` trong lamp-voice, lamp-tasks và lamp-control (c�
 - **Quên hay dừng thì bỏ.** Một lần quên (`services::forget_waiting`) hay một
   lời dừng bỏ câu trả lời đang chờ (`agent_asks::forget`).
 
-Yêu cầu khó (`LAMP_HARD_ASKS_TO_AGENT`, [switches.md](../switches.md)) đi cùng
-đường, không quyền dịch vụ và không token, chỉ cho dòng của chính chủ đèn.
-Trên một đèn mặc định là OpenClaw, lượt đó là một lượt trong chính Gateway
-của chủ đèn, không phải một home mới: nó giữ workspace, bộ nhớ và các phiên
-của chủ đèn (cả bản ghi của lượt), và có các công cụ, kênh nhắn tin và mạng
-của Gateway. Nó chỉ được giữ ở mức trả lời bằng quy tắc của nó, không bằng
-sự cô lập (`voice_ask::ANSWER_ONLY`): không gửi, mua, đổi, xoá hay đăng gì,
-không dùng kênh nhắn tin nào, và nói điều cần làm thay vì làm. Câu trả lời có
-thể đến từ bộ nhớ của chủ đèn, nên lamp-tasks đánh dấu `"owner_alone":true`
-(`voice_ask::OWNER_ALONE`, P2 của AppOnly trên #7509) và nó chỉ được nói khi
-chủ đèn được thấy một mình, như một lần đọc đầy đủ (`say::NOT_ALONE`), nếu
-không là `agent_asks::NOT_ALONE_LINE`; câu trả lời của Hermes, từ một home
-mới, không bị giữ. Một lời dừng hay quên bỏ câu trả lời, nhưng lượt
-OpenClaw vẫn chạy tới 120 s (chưa có lệnh huỷ nào tới nó), và yêu cầu kế
-tiếp bị từ chối bận cho tới khi nó xong. `not_ready` được báo bằng câu chưa
-sẵn sàng của đèn (`made_skill::NOT_READY_LINE`).
-
 Kiểm thử: `agent_asks::tests` của lamp-voice, `voice_ask::tests` của
 lamp-tasks và các kiểm thử `harness`
 `a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs` và
-`a_hermes_default_runs_the_lamps_hermes_and_an_unlooked_openclaw_is_not_ready`.
+`an_unlooked_openclaw_is_not_ready`.
 
 ## Làm mới
 

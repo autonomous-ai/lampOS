@@ -18,9 +18,7 @@
 //! one's task, lets the call go unrun (said in the journal).
 //!
 //! The decision is read through [`Decided`], which the route builds on its
-//! rule's one reader of the Policy's decisions (`worker::Heeding`), the
-//! same a line going on in a busy room waits on (`LAMP_GOING_ON_ASKS`,
-//! #1969): one way to read the Policy's decision by request.
+//! rule's one reader of the Policy's decisions (`worker::Heeding`).
 use super::{Policed, PolicyGate};
 use std::{sync::Arc, time::Duration};
 

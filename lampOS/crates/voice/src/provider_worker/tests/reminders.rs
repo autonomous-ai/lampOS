@@ -684,7 +684,7 @@ async fn unanswered_reminders_and_sounds_are_not_talk_but_speech_and_actual_audi
     rig.stop().await;
 }
 
-/// Jarvis on #1613 (21:41): with `LAMP_GOING_ON_ASKS`'s minute
+/// Jarvis on #1613 (21:41): with the shorter busy minute
 /// (`RoomTold::end_busy_once_answered`), a reminder the lamp rings into a
 /// busy room is no answer. The worker gives its audio to
 /// `RoomTold::spoke_unasked`, so the room stays busy for three minutes from

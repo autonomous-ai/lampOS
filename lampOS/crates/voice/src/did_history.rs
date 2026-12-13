@@ -17,14 +17,13 @@ use std::time::Duration;
 pub const ENVIRONMENT: &str = "LAMP_DID_KEEP";
 /// The publishers whose dids are kept, by the name they publish under, each
 /// added with its own part's PR (#7757): lamp-skills, the body
-/// (`LAMP_DID_BODY`), the ring (`LAMP_DID_RING`) and the voice
-/// (`LAMP_DID_VOICE`). Never "any".
+/// (`LAMP_DID_BODY`), the ring (`LAMP_DID_RING`) and older voice publishers.
 pub const TELLERS: [&str; 4] = ["skills", BODY, RING, VOICE];
 /// The body's publishing name, whose dids have a share of their own.
 const BODY: &str = "body";
 /// The ring's publishing name ([`crate::did_ring::SOURCE`]).
 const RING: &str = "ring";
-/// The voice's publishing name ([`crate::did_voice::SOURCE`]).
+/// The publishing name used by earlier voice builds.
 const VOICE: &str = "voice";
 /// The most actions kept.
 pub const MOST: usize = 200;

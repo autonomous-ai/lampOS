@@ -97,16 +97,15 @@ fn the_door_list_matches_lamp_controls_own() {
 }
 
 #[test]
-fn an_app_naming_lamp_doctors_turns_and_report_passes_with_and_without_net() {
-    // The installer refuses a grant it does not know; the manifest reader
-    // (`lamp_skills::app_package::GRANTS`) takes these two behind their
-    // switches, so it must too, and off it refuses them as the reader does.
-    lamp_skills::app_package::with_doctor_switches(true, true, || {
+fn an_app_can_request_turns_but_never_report_with_or_without_net() {
+    lamp_skills::app_package::with_doctor_turns(true, || {
         for net in [false, true] {
             let mut app = StubApp::good("lamp-doctor");
             app.net = net;
-            app.grants = vec!["turns".into(), "report".into(), "device".into()];
+            app.grants = vec!["turns".into(), "device".into()];
             assert_eq!(check(&app, Some(200)), Ok(()), "net {net}");
+            app.grants.push("report".into());
+            assert!(check(&app, Some(200)).is_err());
         }
         let mut app = StubApp::good("lamp-doctor");
         app.grants = vec!["turns".into(), "turns".into()];
@@ -120,12 +119,9 @@ fn an_app_naming_lamp_doctors_turns_and_report_passes_with_and_without_net() {
     let mut app = StubApp::good("lamp-doctor");
     for grant in ["turns", "report"] {
         app.grants = vec![grant.into()];
-        assert!(
-            check(&app, Some(200)).is_err(),
-            "{grant} with its switch off"
-        );
+        assert!(check(&app, Some(200)).is_err(), "{grant} unavailable");
     }
-    lamp_skills::app_package::with_doctor_switches(true, false, || {
+    lamp_skills::app_package::with_doctor_turns(true, || {
         app.grants = vec!["turns".into()];
         assert_eq!(check(&app, Some(200)), Ok(()));
         app.grants = vec!["report".into()];
@@ -140,31 +136,4 @@ fn the_installers_grants_are_the_manifest_readers() {
     installer.sort_unstable();
     reader.sort_unstable();
     assert_eq!(installer, reader);
-}
-
-#[test]
-fn report_is_refused_beside_the_grants_that_read_what_a_person_says_or_does() {
-    lamp_skills::app_package::with_doctor_switches(true, true, || {
-        let mut app = StubApp::good("lamp-doctor");
-        for reader in [
-            "hear",
-            "speech",
-            "microphone",
-            "camera",
-            "notes",
-            "remember",
-        ] {
-            app.grants = vec!["report".into(), reader.into()];
-            let why = check(&app, Some(200)).unwrap_err();
-            assert!(
-                why.contains("report can't be held beside"),
-                "{reader}: {why}"
-            );
-        }
-        // `turns` has no such rule, and `report` beside `device` is right.
-        app.grants = vec!["turns".into(), "hear".into()];
-        assert_eq!(check(&app, Some(200)), Ok(()));
-        app.grants = vec!["report".into(), "device".into()];
-        assert_eq!(check(&app, Some(200)), Ok(()));
-    });
 }

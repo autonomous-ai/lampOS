@@ -244,7 +244,6 @@ each line plays exactly as before.
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`LAMP_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
-| The second route's answer to a plain keep (`LAMP_KEEP_ANSWERS_AT_ONCE`, C59) | `keep_at_once::KEPT` ("Okay, I'll remember that.") | said as the turn's text, at once, with no second chat round | rendered ahead by this route's voice as the wordless cut-in lines are, played from that clip as the turn's piece; not rendered yet, the turn asks round 2 as without the switch |
 | The second route's opening for a round 1 that is only a `make_skill` call for a new skill, with nothing said yet (#7554) | `make_skill_agent::MAKE_OPENING` ("I'll make it now.") | said as the turn's piece as the call's first argument is named its `request` (`ChatEvent::Argued`), or from its whole calls with no stream event; before the make answers and round 2 (skills.md) | rendered ahead by this route's voice in every language, English too, with `LAMP_MAKE_SKILL=on` (`FixedClips`), and played from that clip; not rendered yet, said by the voice as the turn's piece; never kept in the thread (`make_skill_agent::is_opening`) |
 | The first stand's touch-only ask and its beat before moving | `first_stand::ASK_TOUCH_ONLY` ("I'd like to stretch for the first time. Rest your hand on my head when you're ready."), `GOING` ("Okay, here I go.") | asked of the say service as `text`, the model told to say the words | the model told the owner's words (the say service swaps a `text` that is a fixed line, `language::at_start`); in another language the first stand asks only this one, never the spoken yes (body.md, Fourth's finding on #4710) |
 | The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, lamp-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
@@ -1381,104 +1380,6 @@ order is kept. A written turn is the same from the chat on.
   words after the marker are preserved. The local processing target is
   under 1 ms; the prompt's effect on the model and acoustic latency still
   need a lamp replay.
-- **With `LAMP_KEEP_ANSWERS_AT_ONCE=on` a plain keep is answered at once,
-  with no second chat round** (C59; off unless set, in no unit). On
-  lamp-06c1 on 5 Nov (the batch-100 runs) 70 keep turns took 3804 ms at
-  the median from the words heard to the answer's first audio, against
-  1746 ms for 268 turns with no call: the memory answered in 39 ms, but
-  round 1 streams only the `remember` call and the first words come from
-  round 2, about 1.4 s later (`Engine::keeping_at_once`,
-  `crate::keep_at_once`):
-  - **Only a line that only asks to keep something**
-    (`keep_at_once::only_keeps`): a plain ask to keep
-    (`remember::asked::asks_to_keep`, "Remember that…", "Don't forget
-    that…"), with nothing else but thanks, a greeting or the name; no
-    question mark, and no question word or shape anywhere in it
-    (`keep_at_once::asks_a_question`, Thirteen's P3 on #5565, as speech
-    to text often drops the "?": "what", "where", "when", "who", "why",
-    "how", "which"; "do you", "is it", "can you"; Vietnamese "gì", "đâu",
-    "nào", "sao", "ai", "mấy", "bao giờ", or a "không" or "chưa" ending a
-    sentence), so "… in the drawer where are they" and "… how about you"
-    go to round 2; no second clause after the keep, whatever its words:
-    past a comma, colon or spaced dash, anything but thanks, a greeting or
-    the name goes to round 2 ("…, and I'd love a joke", "…, so what's the
-    weather like"); and no "and", "also", "then", "plus", "but", "so" or
-    "or" that starts another ask or a new clause ("… and let me know the
-    weather"). "Remember that I like tea and coffee" is still a plain
-    keep (the Reviewer-lead's P2 on #5594). A spoken
-    turn only. The ask to keep is recognised by its English words only
-    (`remember::asked::asks_to_keep`): a keep asked in another language
-    ("Nhớ giúp mình…") goes to round 2 as without the switch, even with
-    that language chosen; recognising it there is a follow-up.
-  - **Round 1 called `remember` alone, with no words of its own,** and as
-    its first calls, no held forget run before them.
-  - **What the calls kept covers the whole line** (`keep_at_once::covers`,
-    the Reviewer-lead's 09:56 P2 on #5594, for a further ask with no comma,
-    which speech to text often drops): every content word of the heard
-    line past its lead-in ("remember", "don't forget", "keep in mind",
-    "make a note", "note", "nhớ") must be among the words of the calls'
-    `text`s. Both sides are folded as the memory's search folds them
-    (`remember::about_fold`: NFC, lower case, `đ` as `d`, no accents),
-    split at anything not a letter or digit, a contraction's tail (`'s`,
-    `'m`, `'d`, `'ll`, `'ve`, `'re`) and a plural's `s` taken off
-    (`remember::plural_off`). A word that says "not" ("not", "never",
-    "no", "don't", "can't", "cannot", "không", "chưa", "đừng"…) is its stem
-    and "not", so "I don't like tea" kept "Likes tea." goes to round 2 and
-    kept "Doesn't like tea." stays fast; one letter alone is a word, so
-    "blood type O" kept "type A" goes to round 2 (Thirteen's P3 on #5565).
-    Not content: the memory's common words (`remember::SEARCH_COMMON`,
-    "my", "is", "and"…) but its question words, ask verbs ("tell", "can",
-    "will"…) and "not", which are; "I", "a", thanks, a greeting or the
-    name, "user", "person", "also", "too". So a keep told in the third person
-    stays fast ("Remember that I like tea" kept "The user likes tea.",
-    "… I take my coffee black" kept "Takes coffee black."), as do "tea and
-    coffee" and "my kids are Ann and Bob"; "… and explain gravity to me",
-    "… and recommend a book", "… and wish me luck", "… then explain
-    gravity", "… and also a joke" and "… and a joke would be nice" leave
-    a word the call did not keep and go to round 2, with no list of asks.
-    A paraphrase with another word ("favourite" kept "favorite") goes to
-    round 2 too: it costs the round, never an answer. The clause and
-    joining-word rules above stay as a further guard, for a further ask
-    the model folded into the kept text.
-  - **Every keep came back kept plainly** (`keep_at_once::kept_plainly`):
-    `"remembered": true` with nothing for the model to say (no `note`, no
-    `held`, no `replaced` or `not_replaced`, no `error`; `kept_for` only
-    when the line did not ask for everyone or the room). A correction that
-    `replaced` an older one goes to round 2, which says what changed. The
-    lamp then says "Okay, I'll remember that." (`keep_at_once::KEPT`), and
-    the turn ends. The journal says `N keep(s) kept plainly for a line that
-    only asks to keep; "…" said at once, and no round 2 is asked
-    (LAMP_KEEP_ANSWERS_AT_ONCE)`.
-  - **In the owner's language** the line is its row in
-    `language::FIXED_LINES` (Vietnamese "Được, mình sẽ nhớ điều đó."),
-    rendered ahead as the worker starts and at each line's start, as the
-    wordless cut-in lines are (`Engine::render_fixed_answers`,
-    `FixedClips`), and played from that clip as the turn's piece
-    (`Queue::push_clip`; journal `… said at once from its clip rendered
-    ahead`). Until the clip is kept (the voice slow or failed at start),
-    the turn asks round 2 as without the switch (journal `the keep's line
-    is not rendered ahead in the owner's language yet; round 2 answers`).
-    In English nothing is rendered ahead: the line goes to the voice as the
-    turn's piece, as before.
-  - **Anything else goes on exactly as without the switch.** A keep that
-    failed, kept nothing, was refused, held for a yes, doubted, or told
-    with a note ("Already kept") goes to round 2, which is told what the
-    memory answered and says it (journal: `a keep was not kept plainly;
-    round 2 says what happened`); so a failed keep is never said kept.
-    Another call beside it, the model's own words, or more asked go on as
-    before. The privacy gates (the speaker seen, the scope, a gap's hold,
-    a carried line's keep held for a yes) all run before the call is
-    answered, unchanged.
-  - **Timing replay** (`tests::keep_at_once::the_timing_replay_…`, the
-    test clock, the 5 Nov medians as fake latencies: round 1's first event
-    1656 ms for a keep and 1250 ms for a plain answer, round 2's 1338 ms,
-    the memory 39 ms, the voice's first audio 462 and 404 ms; from the
-    words' end to the engine's first audio, the stretch before the chat
-    begins not modelled): a plain answer 1654 ms, a keep 3495 ms off and
-    2157 ms on. That saves 1338 ms, the whole second round; what is left
-    over a plain answer, +503 ms, is round 1's later first event (a call
-    starts about 406 ms later than words), the memory and the voice. Not
-    yet measured on a lamp.
 - **With `LAMP_SECOND_SPEECH_TAGS=on` the voice may be given an emotion
   tag** (off unless set, on in the product unit from 28 Oct, the owner's
   pick at lamp-52e6; #2901, the lead's proposal on #1711, 22 Oct). The
@@ -2972,23 +2873,6 @@ order is kept. A written turn is the same from the chat on.
     between an event's read-back and its "Yes." was answered as a call, and
     the yes found the event dropped (#6363). Test:
     `a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write`.
-- **In a busy room, a line going on waits for the Policy**
-  (`LAMP_GOING_ON_ASKS=on`, with the rule and the bus, #1522; #1712, item
-  4): a line the rule would let out only as a conversation going on, and
-  nothing else (no name, call, face, close voice, question of the lamp's
-  or remark), waits for the Policy's attention decision on it, as on the
-  Live route. It is played on `answer`, a `stay_quiet` said back to the
-  lamp or `look_up`, held on any other `stay_quiet`, and played with no
-  decision in `policy_holds::WAIT` (2 s), so a Policy that is down does not
-  make the lamp deaf. The rule says the line waits
-  (`second_provider::WAITS_FOR_POLICY`), and the turn asks it again every
-  50 ms (`Heeding::policy_now`), never blocking the worker's one thread; a
-  chat begun on the line's early words goes on meanwhile. A decision
-  already there is used at once, so most lines wait for nothing: the
-  Policy decides as the line's words end, and this route's words are final
-  about 0.6 s after. The journal says "its answer waits for the Policy's
-  decision", then "the Policy's decision came after N ms" or "no decision
-  of the Policy's came in N ms".
 - **The first request after a stop is told of it.** With
   `LAMP_STOP_TOLD=on`, the first request after a hand or the head stopped
   the lamp carries `after_stop`. Gemini is told so with `STOPPED_NOTE`. This
@@ -4380,23 +4264,15 @@ after a take-over, but now for every turn:
     as let out by trust; the turned face had let them out. The face rule
     stays as Live has it (the first builder at 17:53). The model is to
     decline what isn't for it, as Gemini does.
-
-  Not here, as it has no part on this route: the Policy's hold of a line
-  going on (`LAMP_GOING_ON_ASKS`, which also ends a busy room sooner once
-  answered). The busy-room battery on lamp-4ace is its check.
 - **The same-voice check** (`LAMP_SAME_VOICE_MODEL`, beside
   `LAMP_SPOKEN_TO=on`, [same-voice.md](same-voice.md)): as on Live, and
   only as the lamp's only voice (a standby beside Live loads none). Here
-  `LAMP_QUIET_GOING_ON_SAME_ONE=on` or `LAMP_GOING_ON_NOT_OWN=on` start it
-  too, without `LAMP_SPOKEN_TO`: their sign of someone else reads its
-  prints, and lamp-52e6 ran them with no print all run (#2341). Without
+  `LAMP_QUIET_GOING_ON_SAME_ONE=on` can also start it. Without
   `LAMP_SPOKEN_TO` the prints feed only that sign and a trusted session's
   hold (below): this check
   (`Heeding::voice_going_on`) ends no conversation, so a person's own short
-  follow-up that reads low still goes on. With none of the
-  three the journal says "the same voice is judged only with
-  LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE or LAMP_GOING_ON_NOT_OWN on:
-  not judged". Tests: `worker::tests::same_voice_starts_for_the_rules_that_read_it`,
+  follow-up that reads low still goes on. Tests include
+  `worker::tests::same_voice_starts_for_the_rules_that_read_it`,
   `worker::tests::a_low_print_without_spoken_to_keeps_the_conversation_going`. The
   worker starts the same `lamp-same-voice` child; the engine hands it every
   chunk of a spoken line (`Engine::hearing`), of which `Voices` keeps the
@@ -4625,7 +4501,7 @@ after a take-over, but now for every turn:
   after a move alone it ends in silence (Reviewer-three's two P2s).
   A claim of a schedule change said in the held call's own round waits for
   its calls (the claim check below). A line whose words name the
-  schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
+  schedule runs them (#1522). For example, "Remind me
   in two minutes to stretch." was held here and set on Live. A line
   answering the lamp's own question is never let out this way, so it sets
   what it asks for. And such a line of one or two
@@ -5637,7 +5513,7 @@ after a take-over, but now for every turn:
   to the rule (`Did::Declined`, `Heeding::declining_silently`): what the
   line's let-out began is undone, so the next line finds no conversation
   going on from it. Its call carries nothing (`called_at` and the caller's
-  faces as before it), the `LAMP_GOING_ON_NOT_OWN` chain its let-out ended
+  faces as before it), the chain its let-out ended
   stands again, the `LAMP_SAME_SPEAKER_CARRIES` carry is as before it, and
   any words of its answer told (`Did::Said`; none, with the hold, on a
   line that may be declined) keep nothing going, while another answer's
@@ -5693,8 +5569,7 @@ after a take-over, but now for every turn:
   by the first builder at 01:21 on Queue #1722. A line let out only as the
   conversation going on (no name, no call, no face turned, not said close
   to it) is held only when it is surely someone else's and answers no
-  question of the lamp's (`Heeding::someone_else`, the one check
-  `LAMP_GOING_ON_NOT_OWN` reads too): with `LAMP_SAME_VOICE_MODEL`, another
+  question of the lamp's (`Heeding::someone_else`). With `LAMP_SAME_VOICE_MODEL`, another
   voice: a print scored under 0.30 against the caller's
   (`same_voice::DIFFERENT_BELOW`, the first builder at 02:33: on
   lamp-4ace's mic2 on 21 Oct at 02:29 the same voice in a quiet room scored
@@ -6120,41 +5995,10 @@ after a take-over, but now for every turn:
     a cut line neither joined nor carried keeps its exchange: with
     `LAMP_SAID_AS_HEARD` its part is "—", so the person's words are not
     lost.
-- **An ask left on its holding line is not told to later turns**
-  (`LAMP_LATE_ANSWER_LET_GO=on`; exactly `on`, off unless set, in no
-  product unit). A turn that said words ("Let me search that.") and then
-  called a function, and ended before saying any words after that
-  function's round (cut by a newer line, stopped or retired), is left on
-  its holding line. Its search was already let go (`Engine::begin` drops
-  the turn, so no result of it is ever spoken), but its exchange stayed in
-  the thread answered only by the holding line, and the next turn's model,
-  given "Person: How many dong is one US dollar? / You: Let me search
-  that." in the system message's thread text and as history messages,
-  kept the promise inside its own turn: on lamp-9adf on 17 Nov at 18:18
-  the dong ask was answered about 25 s later inside the next ask's make
-  turn. An agent hand-over carries nothing from the thread
-  (`make_skill_agent`), so it is the history alone. With the switch on,
-  the turn is marked as its round's calls start after words were said,
-  the mark cleared by any later words of the turn or its end; a turn ended
-  while marked (`Engine::begin`, `retire_through`, `stop_through`) has its
-  exchange marked in the thread (`thread::left_on_holding_line`; one not
-  yet opened is marked as it opens). Such an exchange is left out of every
-  later turn's history messages (`Thread::recent_picks_for`,
-  `recent_picks_with_room_lines`), the thread's text
-  (`recall_for_leaving_out`), the running summary (`summary_due`,
-  `summary_rest`) and the thread file. The person's line is still
-  journalled to memory, and the conversation goes on as before; a person
-  who still wants the answer asks again. The journal says `request N: ended
-  on its holding line, its function round unanswered; left out of later
-  turns' history (LAMP_LATE_ANSWER_LET_GO)`, with no words. An ask whose
-  answer was said after its function's round keeps its exchange whole.
-  Off, nothing is marked and every turn's history is as before, byte for
-  byte. A cut ask joined into the next line (`LAMP_JOIN_CUT_WORDS`) is
-  another case: the join takes its exchange out of the thread. Tests:
-  `an_ask_left_on_its_holding_line_is_not_given_to_the_next_turn_as_unanswered`,
-  `with_the_switch_off_an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn`,
-  `an_ask_answered_after_its_search_is_still_given_to_the_next_turn`, and
-  the thread's `an_exchange_left_on_its_holding_line_is_told_to_no_later_turn`.
+- **A turn cut after a holding line stays in the history.** The next turn
+  sees the original request and the holding line. Joining the request
+  into the next line (`LAMP_JOIN_CUT_WORDS`) removes that exchange.
+  See `an_ask_left_on_its_holding_line_is_still_given_to_the_next_turn`.
 - **What the lamp said is kept as what was heard** (`LAMP_SAID_AS_HEARD=on`,
   off unless set, on in the product unit since #4547; #1712, the first builder's yes on #1722, 20 Oct 09:38).
   - **The fault it fixes:** this route sends each piece of an answer, its
@@ -7174,18 +7018,11 @@ after a take-over, but now for every turn:
   read here. The rule's own text call (`attention::called`) still lets out
   a line opening with a stand-in, with or without the switch; for that,
   `LAMP_BUSY_CALLED_STRICT`, next.
-- **A busy room ends a minute after its talk** (`LAMP_BUSY_ENDS_SOONER=on`;
-  the first builder on Queue #1722, 04:00). The room this route keeps
-  (`keeping_room`) ends a busy room a minute after the last talk between
-  people when nothing since was talk or answered (lines held, sounds,
-  silence), not three minutes after (`RoomTold::end_busy_sooner`); a line
-  held only because the room is busy and it wasn't called (`BUSY_UNCALLED`,
-  `BUSY_NAMED_UNTURNED`) is talk with it, so people talking on keep it
-  busy; once the
-  lamp answers, a minute after its first answer since the talk
-  (`RoomTold::end_busy_once_answered`, which this route never turned on
-  before; Live turns it on with `LAMP_GOING_ON_ASKS`). attention.md, "A
-  busy room ends a minute after its talk".
+- **A busy room ends a minute after its talk** when only talk counts
+  (`--spoken-to`) and the lamp has not answered since. The first answer
+  after the last talk starts a minute of its own, capped at three minutes
+  from the talk. This route enables both timers in `keeping_room`.
+  See [When the room stops counting as busy](attention.md#when-the-room-stops-counting-as-busy).
 - **The one it answered goes on, busy room or not**
   (`LAMP_SAME_SPEAKER_CARRIES=on`; with `--attention` and
   `LAMP_NAME_OR_FOLLOW_UP`; the owner's P1 on Queue #3126). On lamp-4ace on
@@ -7835,8 +7672,7 @@ after a take-over, but now for every turn:
   only 20 s from the end of the lamp's words (LAMP_FOLLOW_UPS)` where they
   would have. On lamp-74ff after #8656, "And of Argentina?" 35 s after a
   short answer was answered by the thread's 45 s. The answer to a line let
-  out renews the window, since the product sets neither
-  `LAMP_GOING_ON_NOT_OWN` nor `LAMP_UNTIED_GOING_ON`. In a busy room the
+  out renews the window because the product leaves `LAMP_UNTIED_GOING_ON` off. In a busy room the
   conversation goes on 20 s from the end of the lamp's words
   (`FOLLOW_UPS_GOING_ON_FOR`, `follows_on::WITHIN_US`), not 15
   (`BUSY_GOING_ON_FOR`), and the journal's `no conversation going on` says
@@ -8400,13 +8236,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
 - **A session's trust is the caller's** (with `LAMP_QUIET_GOING_ON_SAME_ONE=on`
-  or `LAMP_GOING_ON_NOT_OWN=on` and `LAMP_SAME_VOICE_MODEL`, the first
+  and `LAMP_SAME_VOICE_MODEL`, the first
   builder at 09:40 on #2428). Past its first two lines a session is trusted
   (`attention::FRESH_REQUESTS`), and a line is let out as "the session has
   heard enough to be trusted" in any room the strict busy rule doesn't
   cover. On lamp-52e6 at 09:5x (#2428's re-run), another voice's 16-word
   line (cosine 0.23) was played so, and only the model's `not_for_me` kept
-  the lamp quiet. With either switch, a line let out by trust, with no sign
+  the lamp quiet. With this switch, a line let out by trust, with no sign
   of its own but the conversation going on (no name, no call, nobody
   turned, not said close to it, no tap) and no answer to the lamp's
   question, is held when its print scores under 0.30 against the
@@ -8418,53 +8254,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   read for every line (`Heeding::voice_going_on`); with it, trust alone lets
   nothing out. Test:
   `worker::tests::a_trusted_session_does_not_carry_to_another_voice`.
-- **Its own answers keep nothing going** (`LAMP_GOING_ON_NOT_OWN=on`, the
-  first builder's 17:2x task on #1722). A conversation goes on, on this
-  route, by the thread's window (45 s from the start of any answer of the
-  lamp's), the 20 s after its words, a busy room's 15 s after them, or a
-  call (`Heeding::signs`, `going_on_from`, `went_on_told`). Every answer
-  renewed the first three, so one answer to two people's talk let their
-  next line out as the conversation going on, and so on: on lamp-4ace at
-  16:34 (`6225eb110c2c`), after scene 1's question, requests 31 to 35 were
-  each `its answer is played: …, only as the conversation going on`. With
-  the switch, once a line is let out only as the conversation going on
-  (`attention::Attention::played_on_the_conversation_alone`) and is surely
-  another person's, the request is kept (`Heeding::chain`), and the lamp's answers to the requests kept
-  open no window (`Thread::said_last_ago_but`; their words' end,
-  `Did::Said`, is left out too), in a quiet room or a busy one, and the
-  same-voice check's "under the mark" reads the same. Its other lines (a
-  reminder, news, Welcome back, a skill's say, an answer to a line said to
-  it) open their window as before, so a reply to them goes on (the
-  reviewer's 21:39 case: "Your tea is ready." 250 s after the chain was
-  cut, "Thanks, I'll go and get it now." 5 s later is answered). A line
-  said to the lamp (a call, a face, a reply to its question) and answered
-  empties the requests kept, and a line that may answer the lamp's own
-  question reads all its words. Surely another person's (the first
-  builder's 01:02 on #1722: on lamp-4ace at 00:32 the switch held one
-  person's day lines, 12/12 to 9/12, "What do you see right now?",
-  "Remember that my favourite colour is green." and "What time is it?"
-  each `no_audio_answer`) means its print scored under 0.30 against the
-  caller's (`same_voice::DIFFERENT_BELOW`, the first builder at 02:33:
-  on lamp-4ace's mic2 on 21 Oct at 02:29 the same voice in a quiet room
-  scored down to 0.35, other voices up to 0.29), or the eyes saw a face
-  speaking it not turned to the lamp, none of them the answered caller's,
-  as the quiet rule above reads it (`Heeding::someone_else`, #2305's
-  `caller_faces` and speaking-faces reader, read with this switch too). No
-  print (a line begun over the lamp's voice, or under 1.5 s) is never
-  another voice and goes on as the conversation (the first builder at
-  02:19). The conversation's own check reads the same bar of 0.30 (one
-  bar since the first builder's 03:50 on #1722): #829 holds a line under
-  it at its verdict, or, known after its answer, ends the conversation at
-  the next line, with the switch as without it; the same voice at 0.35
-  now goes on there too. A line with nothing to tell
-  the speakers apart (no voice model, no speaking face seen) is taken for
-  the same person's follow-up, and its answer renews the window as
-  without the switch: without a speaking face (lamp-4ace's played test,
-  most lamps today) the switch does nothing. The journal says `the lamp's answers to requests [N, …], let out only as the
-  conversation going on, keep no conversation going
-  (LAMP_GOING_ON_NOT_OWN)`. Not changed: the session fact, the Policy's
-  `lamp_spoke_lately`, a checked sound's `lamp_just_asked`, and the Live
-  route.
 - **Untied talk keeps nothing going** (`LAMP_UNTIED_GOING_ON=on`,
   `crate::untied_going_on`, #3882; off by default and not in the product
   unit). On lamp-06c1 on 28 Oct, with the product unit's environment, made
@@ -8476,8 +8265,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   or the 20 s and busy room's 15 s after its words. A line begun over the
   lamp's answer (timing only, the coordinator's `over_the_lamps_voice`) was
   also exempt from the people's-talk note (`Heeding::conversation_note_for`).
-  `LAMP_GOING_ON_NOT_OWN` breaks such a chain only with a face or a voice
-  print. With this switch, a line let out only as the conversation going on
+  With this switch, a line let out only as the conversation going on
   (`Attention::played_on_the_conversation_alone`, so with `LAMP_SPOKEN_TO`:
   no name, no call, no face turned, not near, no reply to the lamp's
   question) is **tied** to the lamp when its words ask for the lamp's own
@@ -8513,8 +8301,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   "tell"/"ask"/"remind" then a name). Otherwise it is untied, and:
   - **No renewal (C2):** the request joins `Heeding::chain`, so its answer's
     exchange and its words' end (`Did::Said`) are left out of the thread's
-    45 s, the 20 s after the lamp's words and a busy room's 15 s, as
-    `LAMP_GOING_ON_NOT_OWN`'s chain is. The lamp still answers it if the
+    45 s, the 20 s after the lamp's words and a busy room's 15 s. The lamp still answers it if the
     model does; the thread, memory and every other reader keep the
     exchange as before.
   - **Told it may be people's talk (C1):** it gets `CONVERSATION_ALONE`
@@ -8529,8 +8316,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   model is told it may be people's talk, not that it cut in
   (LAMP_UNTIED_GOING_ON)`. A later line's journal of the lamp's answers
   left out names what put them there: `LAMP_UNTIED_GOING_ON` when all were
-  untied lines, `LAMP_GOING_ON_NOT_OWN` when none were (as without the
-  switch), both when mixed (`Heeding::chain_by`). **Cost:** a person's own new, unrelated question
+  untied lines, `non-renewing answers` when none were, both when mixed
+  (`Heeding::chain_by`). **Cost:** a person's own new, unrelated question
   two turns in, with no name, no face and no word of the last answer, is
   not answered; they say the name or face the lamp. Test:
   `worker::tests::untied_talk_after_an_answer_keeps_no_conversation_going`

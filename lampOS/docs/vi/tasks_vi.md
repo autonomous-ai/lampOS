@@ -1682,45 +1682,21 @@ của lamp-control
 
 ### Một yêu cầu nói trực tiếp trên socket tạo kỹ năng (`voice_ask`, tắt trừ khi bật)
 
-Quyết định của chủ đèn ngày 17/11: một lần đọc dịch vụ đã liên kết, và một
-yêu cầu mà mô hình của tuyến thứ hai không làm được, đi tới tác tử mặc định
-của đèn (Hermes hoặc OpenClaw, ~17:55), không bao giờ cố định là Hermes.
-Socket tạo kỹ năng nhận thêm một loại dòng từ lamp-voice,
-`{"op":"voice_ask","ask","grants","within_ms","news"}` (`lamp_tasks::voice_ask`;
-`news`, mặc định false, đánh dấu câu hỏi của chính đèn cho câu của task news,
-mà câu hỏi của một người đến khi nó đang chạy sẽ hủy ngay: lần chạy kết thúc
-như ở hạn chót, được báo `cancelled`, và câu hỏi của người đó được chạy, không
-bao giờ bị báo bận; `MOST_CONNECTIONS` là 3 cho điều đó),
+Socket nhận yêu cầu đọc một dịch vụ đã liên kết từ lamp-voice.
+Yêu cầu `voice_ask` không có quyền đọc bị từ chối với `off`. Yêu cầu hợp lệ
 được trả lời như một lần tạo (`started`, rồi `answer` hoặc một lời từ chối),
 với một chỗ riêng bên cạnh lần tạo. Tác tử được chọn ở mỗi yêu cầu như một
 lần tạo với `"one_path":true` (`skill_make::MakeGateway`,
 `HarnessRunner::make_agent`), không có trường nào trên dòng:
 
 - **Hermes** chạy nó như dưới đây.
-- **Một tác tử gateway (OpenClaw)** nhận một yêu cầu khó thành một lượt tạo
-  (`MakeTurn`, `harness new openclaw` trong một thư mục `make-<run id>` mới
-  chỉ có `rules.md`; không token, không gì trong môi trường từ lamp-tasks).
-  Đó không phải là cô lập: lượt chạy trong chính Gateway của chủ đèn, với
-  workspace, bộ nhớ và các phiên của chủ đèn (nó giữ bản ghi của lượt), cùng
-  các công cụ, kênh nhắn tin và mạng của Gateway. Nó chỉ được giữ ở mức trả
-  lời bằng quy tắc của nó (`voice_ask::ANSWER_ONLY`, P2 của Heron trên
-  #7509): không gửi, mua, đổi, xoá hay đăng gì, không chạy gì làm việc đó,
-  không dùng kênh nhắn tin nào, và nói điều cần làm thay vì làm. Quy tắc của
-  Hermes giữ "làm điều họ yêu cầu": home mới của nó không có kênh nào và
-  không có bộ nhớ nào của chủ đèn. Câu trả lời mang `"owner_alone":true`
-  (`voice_ask::OWNER_ALONE`, P2 của AppOnly trên #7509): lamp-voice chỉ nói
-  nó khi chủ đèn được thấy một mình. Câu trả lời là `answer.md`, nếu không có
-  thì câu trả lời chat cuối của tác tử khi Harness không cắt nó
-  (`voice_ask::run_answer`), giữ trong 120 s tính từ lúc yêu cầu bắt đầu.
-  Một lần đọc trên OpenClaw bị từ chối `no_services` trước khi cấp token.
+- **OpenClaw** từ chối yêu cầu đọc với `no_services` trước khi cấp token.
 - **Harness chưa xem** mà mặc định của đèn (`runtime::default_engine_of`,
   đặt cùng các engine của đèn, bất kể `LAMP_SKILL_DEFAULT_AGENT`) không phải
   Hermes: một lựa chọn Hermes bị từ chối `not_ready`. Lựa chọn thất bại là
   `run_failed`.
 
-Không có quyền nào, nó chỉ được nhận với `LAMP_HARD_ASKS_TO_AGENT=on`, trên
-Hermes bằng runner của lần tạo (mạng như `LAMP_MAKE_AGENT_NET` nói); với một
-quyền `<code>-read` của một dịch vụ (chỉ đọc: `-write` hay quyền thứ hai bị
+Yêu cầu chỉ được nhận với một quyền `<code>-read` của một dịch vụ (chỉ đọc: `-write` hay quyền thứ hai bị
 từ chối `bad_request`) chỉ với `LAMP_SERVICES_TO_AGENT=on` và
 `LAMP_AGENT_SERVICES=on`, tách khỏi mạng, trên một token lamp-control cấp
 cho đúng quyền đó, cấu hình home mới có `mcp_servers.lamp-services`. Trên
@@ -1746,12 +1722,6 @@ namespace của agent phải hiện home đó, ẩn home lâu dài
 nhỏ, một thư mục, tệp token và tệp việc trước khi khởi động: không khởi
 động Harness, nên một lần đọc bắt đầu nhanh như trước. Khi công tắc tắt,
 yêu cầu có quyền chạy trên runner tạo kỹ năng đã tách mạng như trước.
-Một yêu cầu khó giữ runner của lần tạo: không tách mạng (mặc định) thì nó
-khởi động như trước; với `LAMP_MAKE_AGENT_NET=held` nó không có token, thứ
-mà wrapper của đường chạy chung cần cho một lượt chạy trong thư mục riêng
-(lamp-control chỉ cấp token cho một yêu cầu đọc dịch vụ liên kết), nên ở đó
-nó vẫn đóng an toàn, báo `not_held_off` (như `NOT_HELD_OFF_ONE_PATH` bây
-giờ), không bao giờ `run_failed`.
 Tắt thì dòng bị từ chối `off` và các lần tạo như trước
 ([services_vi.md](services_vi.md)).
 

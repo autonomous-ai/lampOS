@@ -2899,40 +2899,16 @@ make's agent run took about 65 s on lamp-9adf), at most 120 s plus 10 s of
 grace before the fixed line; then the say service's next free moment.
 These are expected numbers, not measured on a lamp.
 
-Lines heard by the voice's own ask for the lamp's agent that is not a
-service's (`LAMP_HARD_ASKS_TO_AGENT`, [switches.md](switches.md)) take the
-same path with no grant and no token, only for the owner's own line (as a
-`service_read` is held, `services::owner_of`). On an OpenClaw default,
-that run is one turn in the owner's own Gateway, not a fresh home: it
-keeps the owner's workspace, memory and sessions (and the turn's
-transcript), and has the Gateway's tools, messaging channels and network.
-It is held to an answer by its rules, not by isolation
-(`voice_ask::ANSWER_ONLY`): send, buy, change, delete or post nothing, run
-nothing that does, use no messaging channel, and say what would be needed
-instead. Its answer may come from the owner's memory, so lamp-tasks marks
-it `"owner_alone":true` (`voice_ask::OWNER_ALONE`, AppOnly's P2 on #7509)
-and it is said only while the owner is seen alone, as a full read's is
-(`say::NOT_ALONE`), else `agent_asks::NOT_ALONE_LINE`; a Hermes hard ask's
-answer, from a fresh home, is not held. A stop or a forget drops the
-answer, but the OpenClaw turn runs on to its 120 s (no cancel reaches it
-yet), and the next ask is refused busy until it ends. `not_ready` is told
-the lamp's not-ready line (`made_skill::NOT_READY_LINE`). Still open: that run keeps
-the host network, the lamp's local ports included, until the net runner
-lands; and a service read already in the model's context could be handed
-on to it in the owner's words.
-
 Tests: lamp-voice's `agent_asks::tests`, `say::alone_guard::tests`,
 `say::tests::the_agents_answer_is_quoted_and_held_to_the_owner_seen_alone`,
 `services::tests::with_the_switch_a_read_goes_to_the_agent_and_off_it_is_the_voices`
 and `services::tests::a_forget_drops_an_ask_with_the_lamps_agent`,
 lamp-tasks' `voice_ask::tests` and the `harness` tests
 `a_read_on_an_openclaw_default_is_refused_plainly_and_nothing_runs` and
-`a_hermes_default_runs_the_lamps_hermes_and_an_unlooked_openclaw_is_not_ready`,
+`an_unlooked_openclaw_is_not_ready`,
 lamp-control's
 `task_yes::tests::a_live_ask_is_minted_one_services_grants_alone`,
-lamp-skills' `package::tests::a_skill_is_never_put_on_as_the_voice_asks_name`,
-and lamp-update's `functions` test
-`with_hard_asks_on_the_lamps_agent_is_counted_within_the_bound`.
+and lamp-skills' `package::tests::a_skill_is_never_put_on_as_the_voice_asks_name`.
 
 ## Refresh
 

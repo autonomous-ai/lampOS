@@ -1598,10 +1598,7 @@ the battery's counters read both routes alike.
   newer number.
 - **One reader of the Policy's decisions.** The rule keeps the route's
   one subscriber on `policy/decisions` (`Heeding::reading_the_policy`).
-  The gate reads each decision's kind from it (`Heeding::policy_verdict`),
-  and a line going on in a busy room (`LAMP_GOING_ON_ASKS`, #1969) reads
-  the same decisions for its own verdict (`Heeding::policy_now`). So the
-  route has one way to read the Policy's decision by request.
+  The gate reads each decision by request (`Heeding::policy_verdict`).
 - **The turn's facts come from the route's own rule** (`LAMP_ATTENTION`),
   as the line is judged (`Heeding::policy_turn`):
   - the name heard at 0.9 or more;
@@ -1609,8 +1606,7 @@ the battery's counters read both routes alike.
   - the lamp's words heard to their end within 20 s before the line.
 
   Without the rule, or without the bus, the route holds nothing, and says
-  so once at its start. Live's `busy_talk` comes with going-on asks,
-  which this route has not. Its rule already holds what a line let out
+  so once at its start. The second route already holds what a line let out
   only as the conversation going on would set on the schedule
   (`Heeding::holds_call`), before the gate is asked; never a cancel or a
   move (#8840: on lamp-52e6 on 28 Nov "Actually, cancel that.", said right
@@ -1673,7 +1669,7 @@ the battery's counters read both routes alike.
   second voice or face (#3945), round 1's words wait for the round's
   end, so words written before `not_for_me` are never said, and the rule
   undoes what letting the line out began (its call's 15 s, the
-  `LAMP_GOING_ON_NOT_OWN` chain, the same-speaker carry): a declined line
+  chain of answers excluded from the window, the same-speaker carry): a declined line
   starts no conversation going on for the next. A line said by name waits
   for nothing. See [second-voice.md](second-voice.md).
 - **What the wait costs.** It is measured from the model's call to its run
@@ -2320,236 +2316,26 @@ the reviewer's probe on #1499), `remarks::tests::a_bare_answer_is_never_a_remark
 `thread::tests::the_lamps_question_is_known_by_its_end_past_what_is_kept`,
 `provider_worker::tests::policy_holds::remarks_is_read_after_provider_patience`.
 
-## A line going on in a busy room waits for the Policy (#1522)
+## When the room stops counting as busy
 
-Off unless `LAMP_GOING_ON_ASKS=on` in the voice's environment (the
-worker's `--going-on-asks`, right after `--remarks`; the first builder's
-decision on #1522, 18 October 2026, 15:14). Only with `LAMP_ATTENTION` and
-`LAMP_BUS=on` (without the bus it says so and changes nothing), and on the
-Live route only (`going_on_asks.rs`). **It holds anything only with the
-Policy deciding for real (`lamp-policy --act attention`).** With the Policy
-in shadow, nothing it decides is acted on: a line's shadow decision ends its
-wait as it comes, and the line is played as without the switch (`a
-conversation with the lamp is going on, and the Policy decided it only in
-shadow`; the journal says `the Policy decided it only in shadow, after N
-ms`). Before, each such line waited the full 2 s (the reviewer on #1538,
-16:21).
+Neither Live nor the second route waits for a Policy decision just because
+a line continues a conversation in a busy room. The separate check on
+calls that would change the schedule still applies.
 
-On lamp-4ace on 18 October at 14:44, on `3f4f3c5c3`, after Daniel's call
-in the battery's scene 3, every line of the two people's talk was let out
-as `a conversation with the lamp is going on`, each 2.4 to 6.8 s after the
-lamp's reply to the line before. "Okay, I will book the car for eight."
-was answered with the time. Then, across the 6 s gap to scene 4, the lamp
-spoke the two people's own words back. Each reply re-armed the
-conversation, so it never ended. The Policy had the room as busy, and its
-own decisions on those seven lines were `stay_quiet` 5, `look_up` 1 and a
-`stay_quiet` with `follows_lamp` 0.66 (Samantha's "And what about
-tomorrow?"). Over the day (17 October 17:00 to 18 October 08:10 UTC, both
-builds), 48 lines were let out as going on, all in a busy room. The Policy
-said `look_up` 20, `stay_quiet` 19 and a following `stay_quiet` 9: it would
-have held 39 (Fourth's `going_on_fourth.py`, run by the first builder on
-#1522 at 15:14).
+When only talk counts (`--spoken-to`), Live keeps a room busy for three
+minutes after the last talk between people. The second route uses a
+shorter window (`RoomTold::end_busy_sooner` and
+`RoomTold::end_busy_once_answered`).
 
-With the switch (`Attention::waits_for_policy`, `Attention::first_output_busy`):
+- **A busy room ends a minute after its talk** if the lamp has not answered
+  since then. More talk restarts the minute. Lines held as `BUSY_UNCALLED`,
+  `BUSY_NAMED_UNTURNED` or `BUSY_TURNED_ALONE` count as talk on this route
+  (`RoomTold::judged`).
+- Once the lamp answers, the minute runs from its first answer since the
+  last talk, capped at three minutes after that talk. A reminder ringing
+  counts as no answer (`RoomTold::spoke_unasked`).
 
-- **Which lines:** in a busy room, a line whose only reason to be played is
-  the conversation going on: only a line whose verdict would come to the
-  Policy's arm waits. Not one with its name heard (plainly or close), the
-  text calling it, a face turned to the lamp, a line said to it from close
-  or close to it (the room microphone's rise, read before the wait), a head
-  tap or a bare call just before. Nor a reply to the lamp's own question
-  (`lamp_asked`, as the remark arm reads it, also read before the wait):
-  "Yes, go ahead." to "Shall I start it?" is the person's answer, and held
-  it would leave a hand-over never run (Eighth on #1538). Nor someone
-  else's line (a reply to a person called by name, a question put to one,
-  a reply to a question the lamp left alone), nor a question about the
-  lamp's own work, which the rule holds or plays without the Policy. Those
-  play or are held as before, at once. In a room not known to be busy
-  nothing changes. With `LAMP_REMARKS` too, a remark to the room (above)
-  is held without waiting (the reviewer and Jarvis on #1538: each of these
-  had waited first).
-- **The Policy's word:** its attention decision on the line, by the line's
-  number, made for real (`policy_holds::Verdicts`, the same reader the
-  lamp's held actions use). Played on `answer` (`a conversation with the
-  lamp is going on, and the Policy took the line as the lamp's`) and on a
-  `stay_quiet` whose `follows_lamp` is 0.6 or more (`… and the Policy found
-  the line said back to the lamp`), and on `look_up` (`… and the Policy
-  turned to whoever spoke`). Held on any other `stay_quiet` (`a busy room: a
-  conversation with the lamp is going on, but the Policy judged the line
-  not for the lamp`), its calls with it. **The Policy's choice decides**
-  (the first builder's rulings on #1538, 16:51, and on #1522, 19:04):
-  - **A `stay_quiet` with `follows_lamp` under 0.6 is held**, from 0.18 to
-    0.57 as Jarvis's probe had them. The Policy chose silence, and
-    `follows_lamp` under `FOLLOWS_FROM` says the line doesn't answer the
-    lamp. That is the fault #1522 fixes. The cost is a real follow-up
-    scored low: on lamp-4ace on 16 October `follows_lamp` was a median 0.60
-    on the 33 lines said to the lamp and 0.29 on the 46 not (`policy_holds`).
-    At 0.6, 17 of the 33 said to the lamp get through; at 0.35, 28 of the
-    33 do, and so do 17 of the 46 not said to it. Tonight's battery sets
-    the bar: if its wanted rows are held, `FOLLOWS_FROM` moves down from
-    its own numbers. Until then it stays at 0.6.
-  - **A `look_up` plays**, its words and its call (#1522, 19:04, replacing
-    16:51's "its speech is held"). Turning without speaking is right for the
-    lamp named in passing, not for a question put to it mid-conversation:
-    lamp-4ace's 18:44 battery held "What do you see right now?" for one.
-  - **No timer from talk.** In a busy room, a reply that follows the lamp
-    (a `stay_quiet` at `follows_lamp` 0.6 or more, which the gate for
-    actions lets set a timer or a reminder, #1040) sets nothing on the
-    schedule unless its words name a timer, a reminder or the lamp
-    (`going_on_asks::names_the_schedule`). On lamp-4ace at 18:4x Daniel's
-    "Yes, give me five minutes.", to Samantha, set a five-minute timer that
-    rang mid-day. Not when the line answers the lamp's own question: "Ten
-    minutes." to "For how long should I set it?" sets the timer asked for
-    (the reviewer on #1594). Only with the gate for actions on
-    (`LAMP_POLICY_HOLDS_ACTIONS`), which holds the call. Known misses, each
-    refused only on a following `stay_quiet` in a busy room: asks that name
-    no timer, reminder or the lamp ("Wake me at seven.", "Count down five
-    minutes.", "Set one for ten.").
-  - **Of two decisions on one turn** (its words judged in two pieces), the
-    newer one has heard more, so it wins, even where the older was more
-    certain.
-- **A busy room ends sooner once the lamp is answering someone** (the
-  first builder on #1522, 19:08; Eighth on #1594). Once the lamp has
-  answered a line since the last talk between people, the busy room ends a
-  minute after the later of that talk and the lamp's first answer since it,
-  not three minutes after the talk (`RoomTold::end_busy_once_answered`).
-  While people go on talking it stays busy, so a call answered amid their
-  talk ends nothing, and scene 3 is held as before. A scene that starts
-  more than a minute after the talk is still busy at its call, and for a
-  minute from its answer: a minute from the talk alone would have ended it
-  at a call made 70 s after the talk, and the talk after the call would
-  have been answered. On lamp-4ace at 18:51 a day line said to
-  the lamp 108 s after two people's talk was still in a busy room, held by
-  the Policy. It's not ended on every line the lamp plays: scene 3's named
-  call is played first, and the umbrella line would then be answered in a
-  room not known to be busy.
-  - **Talk the Policy holds is still talk** for the busy room, its run and
-    its clock (the reviewer on #1594, 20:53; the first builder's ruling,
-    20:58; `RoomTold::judged`): two people talking on
-    after a call keep the room busy, each line held as not the lamp's.
-    Booked as nothing, their talk let the room end a minute after the call,
-    and every line from then on was answered. It ends no conversation,
-    though: their next question to the lamp is still asked of the Policy,
-    and answered on a following `stay_quiet`.
-  - **Never later than without the switch:** a first answer 170 s after
-    the talk ends busy at the three minutes, not a minute past them (Jarvis
-    on #1594).
-  - **A reminder the lamp rings answers no one** (`RoomTold::spoke_unasked`,
-    Jarvis): rung into two people's pause, it had ended their busy room a
-    minute later.
-  - **A restart forgets the first answer:** the room's file keeps the busy
-    room and its talk, not the answer, so a voice started again ends busy
-    three minutes after the talk, as without the switch, unless it answers
-    again (the first builder, 20:58, accepted it).
-- **A busy room ends a minute after its talk** (`LAMP_BUSY_ENDS_SOONER=on`,
-  the second route only; the first builder on Queue #1722, 04:00). "A room
-  is busy while people are talking, not for three minutes after: someone
-  who walks up a minute after a chat and says 'Hey Lamp, good morning!' is
-  talking to the lamp." With the switch, when nothing since the last talk
-  between people was talk or answered (only lines held, `Left::Held`,
-  sounds or silence), busy ends a minute after that talk, not three
-  (`RoomTold::end_busy_sooner`): two people talk to 36 s, and lines held at
-  120, 137 and 159 s are in a quiet room from 96 s, where without it they
-  are in a busy one until 216 s. More talk, a line left alone, keeps it busy
-  a minute from then. **Their talk held in the busy room is still talk:**
-  with the switch a line held only because the room is busy and it wasn't
-  called (`BUSY_UNCALLED`, `BUSY_NAMED_UNTURNED`) counts for the busy
-  room's clock and run, as a Policy hold as not the lamp's does
-  (`RoomTold::judged`; the reviewer's P2 on #2372, the first builder at
-  04:36). Without it, two people talking on in the room they made busy
-  were held line after line, and busy ended a minute after the run that
-  made it, while they talked. Now it stays busy while they talk, and the
-  minute runs from their last line. Once the lamp answers, it ends a minute after its
-  first answer since the talk, as above: the second route turns on
-  `end_busy_once_answered` with the switch, as Live does with
-  `LAMP_GOING_ON_ASKS`. The Live route is unchanged. Tests only
-  (`room_told`, `second_provider::worker`).
-- **When it waits:** the Policy decides as the line's words end, and
-  Gemini's first output usually comes later, so the decision is often
-  there already and nothing waits. If it is not, the line's first output,
-  and everything after it, is kept until the decision comes, for at most
-  2 s (`policy_holds::WAIT`). Meanwhile the worker takes nothing more from
-  the service, as when its output is full, and still serves its control
-  (stop, privacy, retirement) on every tick. With no decision in 2 s the
-  line plays as without the switch (`… and no decision of the Policy's came
-  in time`): a Policy that is down must not make the lamp deaf in a
-  conversation. The journal says each wait (`its answer waits for the
-  Policy's decision`) and its end (`the Policy's decision came after N ms`,
-  `no decision of the Policy's came in N ms`, or `its turn ended while it
-  waited`).
-- **What it costs:** none of the day's 48 lines got `answer`, so what it
-  lets through, it lets through by `follows_lamp`. A follow-up said to the
-  lamp that the Policy doesn't read as said back to it is held (17 of the
-  33 lines said to the lamp on 16 October scored 0.6 or more; `policy_holds`).
-  A line that
-  waits is that much later. **Expected, from lamp-4ace's numbers of 18
-  October** (Ten's read on #1538): the Policy's decision lands about 1.25 s
-  after the end of the person's speech (median; 1.66 s p90), and a busy
-  room's first audio 1.22 s after it (median; 2.49 s p90). So most lines
-  wait little or nothing, a slow Jev against a fast reply waits up to about
-  0.45 s, and only a Policy that doesn't answer makes a line wait the full
-  2 s. The journal's `the Policy's decision came after N ms` lines are held
-  against these.
-- **Not shown:** none of it has run on a lamp. Its battery is scene 3, the
-  scene-4 gap, and the first speaker's own follow-ups (Fourth's A/B scenes
-  2 and 5, #705 at 14:58), counted for wanted lines held. Also count the
-  journal's `the Policy's decision came after N ms` lines against the
-  ~0.45 s tail above, and expect no `no decision of the Policy's came in
-  2000 ms` line, which would mean the Policy is down, nor any `only in
-  shadow` line, which would mean it runs without `--act attention`. Not
-  tested through the worker's loop: the room microphone's rise read before
-  the wait (the rigs have no ears); `waits_for_policy` with a line said
-  close is.
-
-Tests: `going_on_asks::tests::a_line_going_on_is_played_on_answer_or_following_and_held_otherwise`,
-`policy_holds::tests::what_a_decision_says_of_a_line_going_on`,
-`attention::tests::with_the_switch_a_line_going_on_in_a_busy_room_is_the_lamps_only_as_the_policy_says`,
-`attention::tests::on_scene_three_the_two_halves_of_the_fix_hold_the_same_lines`
-(scene 3 and scene 4's opening with `LAMP_REMARKS` alone, this switch alone
-with the Policy's decisions of 14:44, and both: the same two lines answered
-and seven held each way), and through the worker's own loop with the Policy's decisions on a bus:
-`provider_worker::tests::going_on_asks::with_the_switch_a_line_going_on_in_a_busy_room_is_played_only_as_the_policy_says`
-(the 14:44 lines with their decisions then: the car line and scene 4's
-opener held, "And what about tomorrow?" played at once, a `look_up` played,
-the car line played without the switch),
-`…::with_the_switch_a_line_going_on_waits_for_a_late_decision_and_is_played_with_none`
-(a decision 300 ms after the first output: played only once `answer`
-comes, held on `stay_quiet`; none: played after 2 s),
-`…::with_the_switch_a_line_that_calls_the_lamp_does_not_wait`,
-`…::with_the_switch_a_reply_to_the_lamps_question_does_not_wait_and_is_not_held`
-("Yes, go ahead." to "Shall I start it?" played at once on a `stay_quiet`
-at `follows_lamp` 0.4, and with no decision at all; after a line that
-asked nothing, held),
-`…::with_the_switch_a_look_up_plays_and_a_stay_quiet_holds_its_call_too`
-("And turn yourself up a little." with `volume_up` first, the gate for
-actions off: on `look_up` the call runs and the words after it play; on
-`stay_quiet` at 0.4, neither),
-`…::with_the_switch_talk_in_a_busy_room_sets_no_timer_unless_it_names_one`
-("Yes, give me five minutes." on a following `stay_quiet`: no timer; "And
-set a timer for five minutes.": set),
-`room_told::tests::with_the_switch_a_busy_room_ends_a_minute_after_the_lamps_first_answer_since_its_talk`,
-`attention::tests::with_both_switches_scene_three_after_a_pause_is_still_judged_in_a_busy_room`
-(scene 3 after a pause of 20 s and of 70 s, each line in the room
-`RoomTold` gives: the call and the follow-up answered, the rest held),
-`attention::tests::with_the_switch_two_people_talking_on_after_a_call_keep_their_room_busy`
-(the reviewer's probe: two people talk on for nearly two minutes after a
-call, each line held by the Policy; every line in a busy room, held, and
-both questions to the lamp answered, with `LAMP_REMARKS` or without),
-`room_told::tests::with_the_switch_held_talk_keeps_a_room_busy_and_a_reminder_or_a_restart_ends_nothing`,
-`provider_worker::tests::reminders::a_reminder_rung_into_a_busy_room_is_no_answer_to_end_it_by`
-(through the worker's loop: a reminder's audio in a busy room is no answer,
-so the room is busy two minutes after its talk; Jarvis on #1613),
-`going_on_asks::tests::only_a_line_naming_a_timer_a_reminder_or_the_lamp_names_the_schedule`,
-`…::with_the_switch_a_shadow_decision_ends_the_wait_and_holds_nothing`
-(a `stay_quiet` in shadow before the line's answer: played at once; 300 ms
-after it: played then, not after 2 s),
-`…::with_the_switch_a_remark_held_as_one_does_not_wait_for_the_policy`
-(with `LAMP_REMARKS`, the umbrella line held with its turn's end at once
-and no decision; without it, played after the 2 s),
-`…::with_the_switch_a_line_whose_turn_ends_while_it_waits_is_let_go_at_once`
-(cancelled while it waits: let go on the next tick, none of its sound out,
-and the next call answered at once) and
-`…::going_on_asks_is_read_after_remarks`.
+See `room_told::tests` and `second_provider::worker::tests`.
 
 ## At a desk, the name or a follow-up (`LAMP_NAME_OR_FOLLOW_UP`)
 
@@ -2702,8 +2488,7 @@ one arm went unanswered (#829, the first builder at 04:00 and 05:22): the
 model's own ears heard someone else's name. Off by default; not on any
 lamp. Tests:
 `provider_worker::tests::review_2026_10_14::review_sound_with_the_heard_as_line_the_name_note_says_it_may_sound_like_another_word`
-`called::tests::the_heard_as_line_is_passed_only_with_the_note_and_only_for_on`
-and `provider_worker::tests::going_on_asks::the_heard_as_line_is_read_after_the_name_note`.
+and `called::tests::the_heard_as_line_is_passed_only_with_the_note_and_only_for_on`.
 
 `LAMP_NAME_IN_PASSING=ignored` (the worker's `--name-in-passing-ignored`,
 right after `--attention-near`; nothing without `LAMP_ATTENTION`): "the
@@ -2722,14 +2507,6 @@ played only when the lamp was spoken to (above). `day-and-night` adds the
 day's own bars (the worker's `--spoken-to-by-day`, right after
 `--spoken-to`). Off by default; on in the product unit since 17 October
 (#1378), and on lamp-4ace by its drop-in.
-
-`LAMP_GOING_ON_ASKS=on` (the worker's `--going-on-asks`, right after
-`--remarks`; nothing without `LAMP_ATTENTION` and `LAMP_BUS=on`, and it
-holds nothing while the Policy is in shadow: run it with `lamp-policy
---act attention`): in a busy room, a line let out only as a conversation
-going on waits up to 2 s for the Policy's decision and plays on `answer`
-or a `stay_quiet` said back to the lamp (above). Off by default; not on any
-lamp.
 
 `LAMP_CUT_INS_NOT_TALK=on` (the worker's `--cut-ins-not-talk`, right
 after `--room-facts`): a line said while the lamp's answer could be heard,

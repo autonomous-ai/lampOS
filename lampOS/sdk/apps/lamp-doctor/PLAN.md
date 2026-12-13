@@ -146,7 +146,4 @@ Timings and failed-call cases from the log viewer's rows and the journal: `run_l
 
 Grants `turns`, `report`, `device` only: `report` is refused beside `hear`, `speech`, `microphone`, `camera`, `notes` and
 `remember`, so the day's records live in memory (`Ledger`), fed by `turns.finished`, and in the report, never in notes.
-Once an hour, when there are new records and at least three questions, the day so far goes out with `log.send` (the
-lamp takes one report an hour per app, the cloud keeps one per lamp per day, lamp-control sets `day` and `build`).
-`rate` waits its `retry_ms`; `off` and `refused` wait the next hour; `no_grant` and `bad_request` are raised. Both
-grants need `LAMP_DOCTOR_TURNS` and `LAMP_DOCTOR_REPORT`, off in every product unit: tested against the stub, not a lamp.
+This entry is tested against the stub. On the lamp, turns require `LAMP_DOCTOR_TURNS`. Report grants are disabled and `log.send` is refused.

@@ -363,18 +363,16 @@ fn install_with_net(apps: &Path, name: &str, grants: Value, net: bool) {
 
 #[test]
 fn lamp_doctors_grants_are_an_apps_own_said_in_hello_and_checked_at_a_call() {
-    lamp_skills::app_package::with_doctor_switches(true, true, doctors_grants);
+    lamp_skills::app_package::with_doctor_turns(true, doctors_grants);
 }
 
 fn doctors_grants() {
     let apps = folder("doctor");
-    // `turns` and `report` ride with `net`: an app may send what it scored.
-    install_with_net(&apps, "sends", json!(["turns", "report"]), true);
+    install_with_net(&apps, "sends", json!(["turns"]), true);
     let sends = peer_for(&apps, "sends", true).unwrap();
-    assert_eq!(sends.said_grants(), ["turns", "report"]);
+    assert_eq!(sends.said_grants(), ["turns"]);
     assert!(sends.grants.is_empty());
-    assert!(sends.may("turns").is_ok() && sends.may("report").is_ok());
-    // An app that did not ask is refused at the call, whatever its other grants.
+    assert!(sends.may("turns").is_ok());
     install_with_net(&apps, "reads", json!(["turns"]), false);
     let reads = peer_for(&apps, "reads", false).unwrap();
     assert!(reads.may("turns").is_ok());
@@ -392,7 +390,7 @@ fn doctors_grants() {
 
 #[test]
 fn report_beside_a_reader_is_refused_at_connect() {
-    lamp_skills::app_package::with_doctor_switches(true, true, readers_refused);
+    lamp_skills::app_package::with_doctor_turns(true, readers_refused);
 }
 
 fn readers_refused() {
@@ -413,7 +411,7 @@ fn readers_refused() {
         );
     }
     install_with_net(&apps, "ok", json!(["turns", "report", "device"]), false);
-    assert!(peer_for(&apps, "ok", false).is_ok());
+    assert!(peer_for(&apps, "ok", false).is_err());
     let _ = std::fs::remove_dir_all(&apps);
 }
 
@@ -423,11 +421,8 @@ fn off_an_app_holding_turns_or_report_does_not_connect() {
     install_with_net(&apps, "doctor", json!(["turns", "report"]), false);
     let why = peer_for(&apps, "doctor", false).unwrap_err();
     assert!(why.contains("does not know"), "{why}");
-    lamp_skills::app_package::with_doctor_switches(true, false, || {
-        assert!(
-            peer_for(&apps, "doctor", false).is_err(),
-            "report is behind its own switch"
-        );
+    lamp_skills::app_package::with_doctor_turns(true, || {
+        assert!(peer_for(&apps, "doctor", false).is_err());
     });
     let _ = std::fs::remove_dir_all(&apps);
 }

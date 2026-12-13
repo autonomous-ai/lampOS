@@ -391,7 +391,7 @@
     ]
   });
   appendReview(ownModelReview,['work.routing','work.handover','work.fulfillment','work.failure','control.settings','control.permissions','reliability.recovery'],
-    ['app_operation.keys.get','app_operation.keys.set','app_operation.keys.remove','service.lamp-setup-keys.template.service','service.lamp-cloud.service','action.start_agent_task','action.ask_agent']);
+    ['app_operation.keys.get','app_operation.keys.set','app_operation.keys.remove','service.lamp-setup-keys.template.service','service.lamp-cloud.service','action.start_agent_task']);
   const deskConsentReview=interactionReview({
     id:'spoken_desk_consent_2026_11_27',
     sources:['crates/voice/src/seen_yes.rs:203','crates/voice/src/seen_yes.rs:1107','crates/voice/src/seen_yes.rs:1209','crates/voice/src/seen_yes.rs:1230','crates/voice/src/seen_yes.rs:1280','crates/voice/src/tools.rs:3123'],
@@ -956,7 +956,7 @@
     return Object.freeze({...details,contractState:'draft',
       sourceCommit:'fb20984dbdf39c09da929e8504a102028ddff125',
       producerCommit:'7b0e689d1649ebc0f2285860baa9b9e832af77a2',
-      applicability:'TurnRecord v2 and TurnAccounting v1 from #8988 only. LAMP_DOCTOR_TURNS and LAMP_DOCTOR_REPORT remain absent from product units; establish installed versions and effective switches separately. Preserve earlier producer, app and evaluator cohorts.',
+      applicability:'TurnRecord v2 and TurnAccounting v1 from #8988 only. Report grants are disabled and LAMP_DOCTOR_TURNS is absent from product units; establish installed versions and effective switches separately. Preserve earlier producer, app and evaluator cohorts.',
       sources:Object.freeze(details.sources),cases:Object.freeze(details.cases.map(Object.freeze))});
   }
   const turnRecordReview=turnWireReview({

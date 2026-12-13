@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn stops_forgets_cuts_and_withdrawn_requests_drop_the_extension() {
         let _one = crate::provider_worker::tests::one_thread();
-        for action in 0..6 {
+        for action in 0..5 {
             let now = Instant::now();
             let mut thread = Thread::new();
             answered(&mut thread, 1, &passage(), now, None);
@@ -153,7 +153,6 @@ mod tests {
                 1 => thread.forget(),
                 2 => thread.unsay(1),
                 3 => thread.heard_only(1, "I have"),
-                4 => thread.left_on_holding_line(1),
                 _ => thread.private_for(1),
             }
             assert!(

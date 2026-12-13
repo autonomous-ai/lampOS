@@ -1,13 +1,4 @@
-//! Live spoken asks handed to the lamp's agent (the owner's rulings,
-//! 17 Nov): connector work goes to the lamp's agent, never the second
-//! route's own model ("hand it all to the agent, don't let DeepSeek do
-//! it"), and an ask that model can't do goes there too, never a spoken "I
-//! can't". The agent is the lamp's default, Hermes or OpenClaw (~17:55),
-//! picked by lamp-tasks.
-//!
-//! Two switches, each `on` exactly and off unless set, independent of one
-//! another, read by the second route's worker (passed by
-//! `process::second_route_worker_environment`) and by lamp-tasks:
+//! Linked service reads handed to the lamp’s agent.
 //!
 //! - **[`SERVICES_ENVIRONMENT`]** (`LAMP_SERVICES_TO_AGENT`, only with
 //!   `LAMP_SERVICES` and `LAMP_AGENT_SERVICES` on, and lamp-control's own):
@@ -24,20 +15,11 @@
 //!   about in code). An unlinked service is told "isn't linked" as the
 //!   voice's own read tells it. `service_write` is as before in this cut
 //!   (its gates move with it in a later one).
-//! - **[`HARD_ENVIRONMENT`]** (`LAMP_HARD_ASKS_TO_AGENT`): the model is
-//!   offered [`TOOL`], whose description has it judge by meaning when an
-//!   ask needs more than a quick spoken answer, or is one it can't do or
-//!   has no tool for, or a tool failed: then it hands it over instead of
-//!   saying it can't. No word list or length rule on the person's words.
-//!   No service grant, and only the owner's own heard line
-//!   (`services::owner_of`, as a `service_read` is held): the run has the
-//!   host network until the net runner lands.
 //!
 //! The path: one line on lamp-tasks' make socket
 //! (`make_skill_agent::MAKE_SOCKET_NAME`, `lamp_tasks::voice_ask`) on a
 //! thread of its own, the model answered at once. lamp-tasks runs the
-//! lamp's default agent (the lamp's Hermes in a fresh home of its own, or
-//! OpenClaw's one turn), at most [`WITHIN`]. A service's read on a lamp
+//! lamp's Hermes in a fresh home for at most [`WITHIN`]. A service's read on a lamp
 //! whose agent can't take one yet (OpenClaw) is refused there and told
 //! the fixed [`NO_SERVICES_LINE`], never read by the voice instead. Its
 //! answer is told through the say service's `quoted` channel as the
@@ -50,7 +32,6 @@
 //! forget (`services::forget_waiting`: the voice's, memory's, a privacy
 //! change) or a spoken stop drops the answer of an ask in flight
 //! ([`forget`]).
-use lamp_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -65,10 +46,6 @@ use std::{
 
 /// A linked service's live read handed to the agent.
 pub const SERVICES_ENVIRONMENT: &str = lamp_services::SERVICES_TO_AGENT_ENVIRONMENT;
-/// An ask the second route's model can't do well handed to the agent.
-pub const HARD_ENVIRONMENT: &str = "LAMP_HARD_ASKS_TO_AGENT";
-/// The model's function for [`HARD_ENVIRONMENT`].
-pub const TOOL: &str = "ask_agent";
 /// How long the agent's run may take: lamp-tasks' most for a make or an
 /// ask (`lamp_tasks::voice_ask::MOST_WITHIN`, 120 s).
 pub const WITHIN: Duration = Duration::from_secs(120);
@@ -91,8 +68,6 @@ const TOLD_WITHIN_MS: u64 = 60_000;
 pub const HOLDING_NEXT: &str = "The lamp's agent is doing this now, and its answer is told to them as soon as it comes. Say only one short line that you are on it, in the conversation's language, such as \"Let me check.\", and nothing of what it may find. Call no other tool for it.";
 /// What the model is told while another ask is still with the agent.
 pub const BUSY_NEXT: &str = "Not handed over: the lamp's agent is still on their last ask, whose answer comes first. Say so in a few words; they can ask again after it.";
-/// What the model is told of an ask not on the owner's own line.
-pub const OWNER_ONLY_NEXT: &str = "Not handed over: only the lamp's owner can hand work to the lamp's agent, and I can't tell it is them now. Say so plainly, in a few words, and ask them to look at the lamp so it can see who is asking.";
 /// What the model is told when there is no agent to hand it to.
 pub const NO_AGENT: &str =
     "Not handed over: the lamp's agent isn't set up on this lamp. Say so in a few words.";
@@ -107,8 +82,7 @@ pub const NO_SERVICES: &str = "no_services";
 /// agent yet (`lamp_tasks::skill_make::NOT_READY`): told
 /// `made_skill::NOT_READY_LINE`, as a make's.
 pub const NOT_READY: &str = "not_ready";
-/// The field of lamp-tasks' answer that holds it to the owner seen alone
-/// (`lamp_tasks::voice_ask::OWNER_ALONE`).
+/// Older workers may request that only the owner hear the answer.
 pub const OWNER_ALONE: &str = "owner_alone";
 /// The field of lamp-tasks' `busy` refusal that says a make holds the agent
 /// (`lamp_tasks::voice_ask::MAKING_FIELD`, #7245): told [`MAKING_LINE`].
@@ -178,13 +152,13 @@ pub fn set_tasks_dir(directory: PathBuf) {
 
 #[cfg(test)]
 thread_local! {
-    static SWITCHES_HERE: std::cell::Cell<Option<(bool, bool)>> =
+    static SWITCHES_HERE: std::cell::Cell<Option<bool>> =
         const { std::cell::Cell::new(None) };
 }
 
-/// The switches for this test's thread: (services, hard).
+/// The service switch for this test thread.
 #[cfg(test)]
-pub(crate) fn set_on_here(on: Option<(bool, bool)>) {
+pub(crate) fn set_on_here(on: Option<bool>) {
     SWITCHES_HERE.with(|here| here.set(on));
 }
 
@@ -197,7 +171,7 @@ fn on_var(name: &str) -> bool {
 /// `LAMP_SERVICES` on, which gives the worker its services' folder).
 pub fn services_on() -> bool {
     #[cfg(test)]
-    if let Some((services, _)) = SWITCHES_HERE.with(std::cell::Cell::get) {
+    if let Some(services) = SWITCHES_HERE.with(std::cell::Cell::get) {
         return services;
     }
     on_var(SERVICES_ENVIRONMENT) && crate::made_skill::agent_services_here()
@@ -212,48 +186,6 @@ pub fn count_faces_here() {
         && let Ok(bus) = lamp_bus::Bus::from_environment()
     {
         crate::known_faces::keep_faces_counted(bus);
-    }
-}
-
-/// Whether [`TOOL`] is offered: the switch `on`.
-pub fn hard_on() -> bool {
-    #[cfg(test)]
-    if let Some((_, hard)) = SWITCHES_HERE.with(std::cell::Cell::get) {
-        return hard;
-    }
-    on_var(HARD_ENVIRONMENT)
-}
-
-/// Whether `name` is [`TOOL`].
-pub fn is_tool(name: &str) -> bool {
-    name == TOOL
-}
-
-/// [`TOOL`]: the model judges by meaning when to call it; nothing in the
-/// voice reads the person's words for it. Under the link's 1,024 bytes.
-pub fn tool() -> Tool {
-    Tool {
-        name: TOOL.into(),
-        description: "Hand the person's ask to the lamp's agent, which works it out on its own and \
-                      whose answer is told to them when it is done. Call it when the ask needs more \
-                      than a quick spoken answer: finding things out, the web, several steps, \
-                      working something out, code or files. Call it too, instead of saying you can't \
-                      or don't know how, whenever you have no tool for what they ask or a tool \
-                      failed it. Never for small talk, a quick fact you know, or the lamp's own \
-                      controls (the light, its head, reminders, timers), and never for something \
-                      refused to keep someone safe or private."
-            .into(),
-        parameters: Some(json!({
-            "type": "object",
-            "properties": {
-                "ask": {
-                    "type": "string",
-                    "description": "What they asked, in their own words, with what it refers to."
-                }
-            },
-            "required": ["ask"]
-        })),
-        silent: false,
     }
 }
 
@@ -447,10 +379,7 @@ pub(crate) fn forgets() -> u64 {
     generations().load(Ordering::Acquire)
 }
 
-/// lamp-tasks' answer to an ask: the agent's words, and whether lamp-tasks
-/// asks that they be said only to the owner seen alone
-/// (`lamp_tasks::voice_ask::OWNER_ALONE`: an answer from the owner's own
-/// OpenClaw, whose memory and sessions it has).
+/// The answer and any privacy restriction supplied by an older worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
     pub words: String,
@@ -625,39 +554,6 @@ fn tell_at(socket: &Path, told: Told, since: &Since) -> Option<crate::say::Outco
 /// made `since`.
 fn tell(told: Told, since: Since) {
     let _ = tell_at(Path::new(crate::say::DEFAULT_SOCKET), told, &since);
-}
-
-/// [`TOOL`]'s call from a line `heard` live in `request`, its memory
-/// scope `lease`: handed over only for the owner's own line, as a
-/// `service_read` is held (`services::owner_of`; Heron's P2 6 on #7509:
-/// the run has the host network).
-pub fn run(
-    call: &ToolCall,
-    request: u64,
-    heard: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) -> Value {
-    if !heard {
-        return json!({ "error": crate::services::NOT_HEARD });
-    }
-    if crate::services::owner_of(lease).is_none() {
-        eprintln!(
-            "lamp-voice: request {request}: an ask for the lamp's agent not on the owner's own line: not handed over"
-        );
-        return json!({ "error": OWNER_ONLY_NEXT });
-    }
-    let said = crate::thread::THREAD
-        .lock()
-        .ok()
-        .and_then(|thread| thread.heard_for(request, std::time::Instant::now()));
-    let ask = ask_words(
-        said.as_deref(),
-        call.args.get("ask").and_then(Value::as_str),
-    );
-    hand(Asked {
-        ask,
-        ..Asked::default()
-    })
 }
 
 #[cfg(test)]
@@ -1027,60 +923,6 @@ mod tests {
         assert!(!not_alone(&crate::say::Outcome::Expired));
     }
 
-    /// AppOnly's P2 on #7509: a hard ask (no grant, not held by the voice)
-    /// answered by the owner's own OpenClaw, which has their memory and
-    /// sessions, is held to the owner seen alone when lamp-tasks says so:
-    /// with a guest in view the say client refuses it and only the fixed
-    /// line is said. Hermes's answer, from a fresh home, is as before.
-    #[test]
-    fn a_gateway_hard_ask_is_held_to_the_owner_alone_and_hermess_is_not() {
-        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
-        wait_free();
-        let notes = listen();
-        for (held, expected) in [(Some(true), true), (None, false)] {
-            let mut answered = json!({"ok": true, "answer": "You said Ana likes tea."});
-            if let Some(held) = held {
-                answered[OWNER_ALONE] = json!(held);
-            }
-            let (_dir, socket, _seen) = tasks(vec![json!({"ok": true, "started": true}), answered]);
-            hand_at(
-                socket,
-                Asked {
-                    ask: "what did I tell you about Ana".into(),
-                    ..Asked::default()
-                },
-                told,
-            );
-            assert_eq!(
-                notes.recv_timeout(Duration::from_secs(5)).unwrap(),
-                Told::Answer {
-                    words: "You said Ana likes tea.".into(),
-                    owner_alone: expected,
-                }
-            );
-            wait_free();
-        }
-        // A guest in view: the say client refuses the held answer, and only
-        // the fixed line is said.
-        let held = Told::Answer {
-            words: "You said Ana likes tea.".into(),
-            owner_alone: true,
-        };
-        let (_dir, socket, seen) = say_service(vec![
-            Some(json!({"outcome": "refused", "why": crate::say::NOT_ALONE})),
-            Some(json!({"outcome": "spoken"})),
-        ]);
-        tell_at(&socket, held, &Since::now());
-        assert_eq!(
-            seen.recv_timeout(Duration::from_secs(5)).unwrap()["owner_alone"],
-            true
-        );
-        assert_eq!(
-            seen.recv_timeout(Duration::from_secs(5)).unwrap()["note"],
-            in_their_language(NOT_ALONE_LINE)
-        );
-    }
-
     /// Heron's P2 4 on #7509: a forget while the answer waits for its
     /// moment cancels it on its own connection, and nothing follows.
     #[test]
@@ -1112,9 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tool_fits_the_link_and_its_words_are_the_persons() {
-        assert!(tool().description.len() < 1_024);
-        assert!(serde_json::to_string(&tool().parameters).unwrap().len() < 1_024);
+    fn the_words_are_the_persons() {
         assert_eq!(ask_words(Some(" read  my\nmail "), None), "read my mail");
         assert_eq!(
             ask_words(Some("do that again"), Some("check the weather in Hue")),
@@ -1135,11 +975,9 @@ mod tests {
     #[test]
     fn the_switch_names_are_the_tasks_parts() {
         assert_eq!(SERVICES_ENVIRONMENT, lamp_tasks::voice_ask::SERVICES_SWITCH);
-        assert_eq!(HARD_ENVIRONMENT, lamp_tasks::voice_ask::HARD_SWITCH);
         assert_eq!(lamp_services::VOICE_ASK_SKILL, lamp_tasks::voice_ask::SKILL);
         assert_eq!(NO_SERVICES, lamp_tasks::voice_ask::NO_SERVICES);
         assert_eq!(NOT_READY, lamp_tasks::skill_make::NOT_READY);
-        assert_eq!(OWNER_ALONE, lamp_tasks::voice_ask::OWNER_ALONE);
         assert_eq!(
             crate::made_skill::NOT_READY_LINE,
             lamp_tasks::skill_make::NOT_READY_LINE

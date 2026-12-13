@@ -793,7 +793,7 @@ anything is told or kept. Only where the rule keeps that sign
 (`LAMP_JOIN_CUT_WORDS` or `LAMP_SECOND_NAME_CARRIES`, both on in the
 product) and the same-voice check runs (its printer started, the lamp's
 only voice, and one of `LAMP_SPOKEN_TO`, `LAMP_QUIET_GOING_ON_SAME_ONE`,
-`LAMP_GOING_ON_NOT_OWN`, `LAMP_MEMORY_FOLLOWS_FACE` on): without either,
+`LAMP_MEMORY_FOLLOWS_FACE` on): without either,
 nothing could show another voice, so the switch does nothing, any other
 face in view keeps a line the room's as before, and the journal says once
 at start which is missing (`Engine::carrying_past_silent_where_heard`). The
@@ -1730,7 +1730,7 @@ and so the answer to 238's words, the room's: "nothing in my memory says
 that". Now a line whose words are settled as a known person's, every check
 on its own voice done, is marked with whose and how
 (`memory_scope::mark_said_line`: `SaidAs::Seen`, their own face seen saying
-it, `LAMP_HELD_WORDS_SEEN`'s mark; `SaidAs::ReadCarried`, read as carried
+it; `SaidAs::ReadCarried`, read as carried
 here); any narrow takes the mark off. A carried line with no words of its
 own whose only reason to narrow is that the rule never heard it (this
 switch's, or `LAMP_CONVERSATION_CARRIES_PAST_SILENT`'s) waits for the words
@@ -1746,31 +1746,6 @@ voice shown, or any later narrow, still makes it the room's. Tests:
 `past_silent_cut_words_answered_by_a_0_word_line_stay_theirs`,
 `past_silent_alone_seen_words_answered_by_a_0_word_line_stay_in_their_conversation`,
 `with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_the_rooms`.
-
-**Words seen said, answered in a 0-word line's place, stay theirs**
-(`LAMP_HELD_WORDS_SEEN=on`, off by default until its lamp check). On
-lamp-06c1 (10 Nov rerun, build 11091, S1) "Lamp. Actually, my bike is blue
-now." (request 83) was seen spoken by her face and told her memory (the red
-bike), but a 0-word line (84) cut it before its chat began, and 84, then 85,
-answered its words in their place (`LAMP_JOIN_CUT_WORDS`). 84 and 85 were
-carried lines (no face is seen speaking a line with no words), so the answer
-had no memory note and no reads, and its keep would wait for a yes: the
-lamp said "I didn't have anything about your bike's colour before", and
-blue was never kept. With the switch, each line their own face is seen
-saying is marked with whose face it was (`memory_scope::mark_seen_line`; a
-narrow takes it off). A line with no words of its own that answers, in its
-place, words every part of which the same person's face was seen saying
-(`second_provider::seen_saying`), and that is itself carried in full for
-that person's conversation (their own face in view, no other, not a
-keep-only carry, not held by a gap), answers them in their scope, not held,
-as the line they said them in would have (`ScopeLease::answer_words_seen`):
-their memory note and reads, a keep written at once, a correction or forget
-run, and the exchange journalled. Words of the held line's own, or any part
-not seen said by that face, change nothing. A later narrow still makes it
-the room's. Tests: `memory_scope`'s
-`a_held_line_answering_words_seen_said_is_answered_in_their_scope` and
-`a_line_seen_spoken_is_marked_until_a_narrow`, and
-`second_provider::seen_saying_tests`.
 
 The old request and response shapes remain accepted. `recall` now selects
 by FTS5 rank and still returns the selected raw entries in chronological
@@ -2580,26 +2555,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   `person_scope_seen::a_lone_known_faces_line_takes_back_its_own_keep_its_next_round_doubts`,
   `memory_scope::tests::only_the_marked_own_keeps_forget_undoes_it`,
   `remember::doubted::tests`.
-- **A plain keep is answered at once** (`LAMP_KEEP_ANSWERS_AT_ONCE=on`,
-  the second route; off unless set, C59). A spoken line that only asks to
-  keep something ("Remember that my dentist is on Tuesday."), whose first
-  chat round called `remember` alone with no words, is answered "Okay,
-  I'll remember that." as soon as the memory answered a plain keep
-  (`"remembered": true`, no note, no correction, nothing held, no error)
-  and the calls' kept texts cover every content word of the line, a "not"
-  and a single letter among them (`keep_at_once::covers`); a line with a
-  question word or shape in it, English or Vietnamese, with or without
-  its "?" (`keep_at_once::asks_a_question`: "… in the drawer where are
-  they"), goes to round 2, as does a keep asked in words other than
-  English. In the owner's language the line is said from its clip rendered
-  ahead, with no second chat round: on lamp-06c1 on 5 Nov that round was
-  most of a keep turn's extra 2.1 s, the memory 39 ms. A keep that
-  failed, kept nothing, was
-  held, doubted or told with a note goes to round 2 as before, which says
-  what happened: it is never said kept. The scope and seen-speaker gates
-  run before the call, unchanged. Details and the timing replay:
-  second-voice.md. Tests: `keep_at_once::tests`,
-  `second_provider::tests::keep_at_once`.
 - **Plain facts are kept quietly, with few offers to keep**
   (`LAMP_KEEP_QUIETLY=on`, the second route; off unless set, on in the
   product unit since #5053). In lamp-06c1's long run of 30 Oct, 8 of the

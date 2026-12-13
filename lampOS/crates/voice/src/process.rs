@@ -3774,8 +3774,6 @@ fn second_route_worker_environment(
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-        // A plain keep answered at once, with no second round (C59).
-        crate::keep_at_once::ENVIRONMENT,
         // A claimed action no call made is never said as it is (#5215).
         crate::action_claim::ENVIRONMENT,
         // And one worded its own way (#5215).
@@ -3811,8 +3809,6 @@ fn second_route_worker_environment(
         crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT,
         // An ask cut by a line let out that only declines is answered (#5961).
         crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
-        // An ask left on its holding line is not told to later turns.
-        crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
         // A don't-know about the person recalls their kept things first (C57).
         crate::dont_know::ENVIRONMENT,
@@ -3831,7 +3827,6 @@ fn second_route_worker_environment(
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
         crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-        crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
         // Untied talk keeps no conversation going (#3882).
         crate::untied_going_on::ENVIRONMENT,
         // With `held`, a grace after the lamp's answer (#5124).
@@ -3863,16 +3858,13 @@ fn second_route_worker_environment(
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
-        // Only a quick reaction made by DeepSeek, any other by the agent (#6811).
-        crate::made_skill::REACTIONS_ENVIRONMENT,
         // An agent make past a minute runs on, told when ready (#6811).
         crate::long_make::ENVIRONMENT,
         crate::make_no_cannot::ENVIRONMENT,
         // What a skill on the lamp already does offered, not made (#7747).
         crate::make_core_offer::ENVIRONMENT,
-        // A live read or a hard ask handed to the lamp's agent (17 Nov).
+        // A live read handed to the lamp's agent (17 Nov).
         crate::agent_asks::SERVICES_ENVIRONMENT,
-        crate::agent_asks::HARD_ENVIRONMENT,
         crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
         // A remark about the lamp held in a busy room (#4175).
         crate::remark_about_it::ENVIRONMENT,
@@ -3893,8 +3885,6 @@ fn second_route_worker_environment(
         crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
         // The face last named, the same track alone in view, carries (C63(b)).
         crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-        // A 0-word line answering words seen said, in their scope (S1, 10 Nov).
-        crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
         // What a forget removes reaches the account's history (#7771).
         crate::history_forget::ENVIRONMENT,
         // A one-face line read as its person's, forgets refused (#5522).
@@ -4281,7 +4271,6 @@ mod tests {
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
-            crate::keep_at_once::ENVIRONMENT,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
             crate::made_not_on::ENVIRONMENT,
@@ -4300,7 +4289,6 @@ mod tests {
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT,
             crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
-            crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT,
             crate::dont_know::ENVIRONMENT,
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
             crate::dont_know::WITHIN_MS_ENVIRONMENT,
@@ -4310,7 +4298,6 @@ mod tests {
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
             crate::second_provider::SKILL_LOOK_ENVIRONMENT,
-            crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT,
             crate::untied_going_on::ENVIRONMENT,
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
@@ -4324,12 +4311,10 @@ mod tests {
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::make_queue::ENVIRONMENT,
             crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
-            crate::made_skill::REACTIONS_ENVIRONMENT,
             crate::long_make::ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::agent_asks::SERVICES_ENVIRONMENT,
-            crate::agent_asks::HARD_ENVIRONMENT,
             crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT,
             crate::remark_about_it::ENVIRONMENT,
             crate::opens_further::ENVIRONMENT,
@@ -4383,7 +4368,6 @@ mod tests {
             crate::second_provider::TWO_FACES_HELD_ENVIRONMENT,
             crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT,
             crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT,
-            crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -5846,7 +5830,6 @@ mod tests {
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
-                    || name == crate::keep_at_once::ENVIRONMENT
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
                     || name == crate::made_not_on::ENVIRONMENT
@@ -5865,7 +5848,6 @@ mod tests {
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::second_provider::ANSWER_ASK_AGAIN_ENVIRONMENT
                     || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
-                    || name == crate::second_provider::LATE_ANSWER_LET_GO_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::dont_know::ENVIRONMENT
                     || name == crate::dont_know::RECALL_TOOL_ENVIRONMENT
@@ -5875,7 +5857,6 @@ mod tests {
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
                     || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
-                    || name == crate::second_provider::GOING_ON_NOT_OWN_ENVIRONMENT
                     || name == crate::untied_going_on::ENVIRONMENT
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
@@ -5891,12 +5872,10 @@ mod tests {
                     || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
-                    || name == crate::made_skill::REACTIONS_ENVIRONMENT
                     || name == crate::long_make::ENVIRONMENT
                     || name == crate::make_no_cannot::ENVIRONMENT
                     || name == crate::make_core_offer::ENVIRONMENT
                     || name == crate::agent_asks::SERVICES_ENVIRONMENT
-                    || name == crate::agent_asks::HARD_ENVIRONMENT
                     || name == crate::second_provider::BUSY_CALLED_STRICT_ENVIRONMENT
                     || name == crate::remark_about_it::ENVIRONMENT
                     || name == crate::opens_further::ENVIRONMENT
@@ -5948,7 +5927,6 @@ mod tests {
                     || name == crate::second_provider::TWO_FACES_HELD_ENVIRONMENT
                     || name == crate::second_provider::SKILL_YES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT
-                    || name == crate::second_provider::HELD_WORDS_SEEN_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::second_provider::ONE_FACE_FORGETS_ON_YES_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -6142,15 +6120,11 @@ mod tests {
                     "LAMP_GOING_ON_CARRY_MAY_DECLINE=on",
                     "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
                     "LAMP_GOING_ON_MAY_DECLINE=on",
-                    "LAMP_GOING_ON_NOT_OWN=on",
-                    "LAMP_HARD_ASKS_TO_AGENT=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
-                    "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_FORGET=on",
                     "LAMP_HISTORY_SEND=on",
                     "LAMP_JOIN_CUT_WORDS=on",
                     "LAMP_JOIN_SAME_VOICE=on",
-                    "LAMP_KEEP_ANSWERS_AT_ONCE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
                     "LAMP_KEEP_DATES=on",
                     "LAMP_KEEP_QUIETLY=on",
@@ -6158,7 +6132,6 @@ mod tests {
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
-                    "LAMP_LATE_ANSWER_LET_GO=on",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_LIGHT_TOLD=on",
                     "LAMP_LIMIT_LOCAL_ASKS=on",
@@ -6184,7 +6157,6 @@ mod tests {
                     "LAMP_MAKE_MAY_RUN_ON=on",
                     "LAMP_MAKE_NO_CANNOT=on",
                     "LAMP_MAKE_QUEUE=on",
-                    "LAMP_MAKE_REACTIONS_ONLY_DEEPSEEK=on",
                     "LAMP_MAKE_SKILL=on",
                     "LAMP_MAKE_SKILL_AGENT=on",
                     "LAMP_MAKE_SKILL_ASKED=on",

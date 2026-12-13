@@ -518,7 +518,7 @@ misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
 With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`, right
-after `--going-on-asks`), the request that commits a spoken cut-in over the
+after `--remarks`), the request that commits a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
 (`crate::cut_in_told::NOTE`). Since #3997's cut-in proposal (30 Oct; the
@@ -593,8 +593,7 @@ know where the answer stopped:
   cut answer and only with the switch),
   `second_provider::worker::tests::a_cut_answer_is_told_where_it_stopped_and_a_whole_one_is_not`,
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
-  and read back so) and
-  `provider_worker::tests::going_on_asks::cut_in_told_is_read_after_going_on_asks`.
+  and read back so).
 
 ## A stop always gets one line, and a wordless cut-in a question (#4710)
 
@@ -852,8 +851,7 @@ turn is made for a misheard cut-in.
   `provider_worker::tests::sounds::with_the_switch_a_misheard_cut_in_is_said_as_one_and_the_next_request_is_told`
   (said as a cut-in, the next request told once and the one after it
   nothing; a line held as unclear that was no cut-in, a cut-in heard right,
-  and the switch off, told nothing), `misheard_hum::tests` and
-  `provider_worker::tests::going_on_asks::misheard_hum_is_read_after_cut_in_told`.
+  and the switch off, told nothing) and `misheard_hum::tests`.
 
 ## Music the detector takes for speech (#2602)
 
