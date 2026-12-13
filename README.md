@@ -24,7 +24,7 @@ run `brew install python@3.12` and use `python3.12` below.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.95/lampos_kit-0.1.95-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.98/lampos_kit-0.1.98-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
@@ -48,7 +48,7 @@ then reopen it.
 
 **No lamp?** In a second terminal, run `curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/lampOS/tools/native-sim.sh | bash`.
 Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Part 2 needs a lamp.
+`lm mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
 
 ## How your lamp works
 
@@ -105,7 +105,7 @@ No code: the `lm` command, about 5 minutes a step.
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Needs a real lamp.
+two small files, no code. Runs on either lamp.
 
 1. [Physical Skills on your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](lampOS/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.

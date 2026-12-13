@@ -31,6 +31,7 @@ played nod
 ```
 
 `sent: true`: the bridge sent the request. `played nod`: the nod finished.
+The first gesture stands the lamp up first: about 10 s.
 Ctrl-C stops the wait, not the nod.
 
 Next → [Publish your own topic](04-your-topic.md)

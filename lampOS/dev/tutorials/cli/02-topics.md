@@ -17,6 +17,8 @@ It prints:
 {"someone": false, "nobody_s": 4410}
 ```
 
+A simulated lamp may print `"someone": true, "by": "face"`: it sees a face in its camera.
+
 To watch every report, run `lm echo room/presence`. Ctrl-C stops it.
 
 Measure how often the joints report, each second for 3 seconds:

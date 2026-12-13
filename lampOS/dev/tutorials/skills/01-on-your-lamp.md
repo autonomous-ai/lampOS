@@ -6,8 +6,8 @@ Most agents' skills are digital: email, files, the web.
 A Physical Skill moves, lights up and speaks in the room.
 You write one on your laptop and push it. It runs on the lamp, laptop closed or not.
 
-**A real lamp:** Part 2 needs one, with Connect SDK on ([Set up](../../README.md#1-set-up)).
-The simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** turn Connect SDK on. The [simulated lamp](../../README.md#1-set-up)
+has no voice: use `lm call skills/call`.
 
 List the skills the voice can call, each with its `name`, `description` and `parameters`:
 

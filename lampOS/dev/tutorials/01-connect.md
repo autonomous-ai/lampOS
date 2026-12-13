@@ -3,11 +3,11 @@
 ## Background
 
 `lamp.connect()` connects your program to the lamp's bridge.
-`LAMP` names the lamp.
+`LAMP` names it, real or simulated.
 
 ## Before you start
 
-[Set up](../README.md#1-set-up). Keep its environment active and `LAMP` set in this terminal.
+[Set up](../README.md#1-set-up). Keep that terminal's environment and `LAMP`.
 
 ## Your first program
 
