@@ -30,12 +30,15 @@ raw numeric timestamps, clock identity, observed durations and measurement
 uncertainty privately. A missing clock boundary or incomplete observation is
 INCOMPLETE, never PASS. No subtraction of polling, transport or restart time.
 
-The existing arithmetic, `600 + 30 + 1 + 120 + 5 = 756 seconds`, is conditional
-on a successful first bounded restore. It is not measured and does not yet
-include proved integration of all restoration/readiness work. Recompute the
-budget from the final executable path before sealing. Do not simply add the
-40-second timer wrapper and eight-second voice wrapper outside the existing
-120-second restore budget and continue claiming the old bound.
+The integrated candidate now uses a 200-second whole-attempt bound and an
+explicit oneshot watcher with a five-second control-group stop bound. Its
+conditional first-success arithmetic is `600 + 30 + 1 + 200 + 5 = 836 seconds`,
+leaving 64 seconds. The attempt includes lock wait 70, timer reconciliation 40,
+manager observation 9, state capture 9, comparison 4 and readiness 8 seconds,
+leaving 60 seconds for unit work, filesystem operations and overhead. The earlier
+756-second arithmetic belongs to the legacy 120-second attempt. Neither figure
+is measured evidence. The operator must verify actual systemd lifetime and the
+complete death-to-final-evidence duration, including delays and uncertainty.
 
 ## Required sealed inputs before a run
 

@@ -38,7 +38,7 @@ elif name == 'timeout':
     else:
         assert a[0] == '-k', a
         duration, command = float(a[2].rstrip('s')), a[3:]
-    if duration == 120 and os.environ.get('FAST_TIMEOUT'):
+    if duration in (120, 200) and os.environ.get('FAST_TIMEOUT'):
         duration = float(os.environ['FAST_TIMEOUT'])
     p = subprocess.Popen(command, start_new_session=True)
     try:
@@ -95,6 +95,12 @@ elif name == 'systemctl':
         (w / 'updater').write_text('active' if a[0] == 'restart' else 'inactive')
     elif a == ['stop', 'ee9784-ab-deadman.timer']:
         (w / 'timer-stopped').touch()
+    elif a[0] == 'list-units' and mode == 'manager-active':
+        print('ee9784-timer-'+'b'*32+'-'+'c'*32+'.service loaded active running fixture')
+    elif a[0] == 'show' and len(a)>1 and a[1].startswith('ee9784-timer-'):
+        print('ActiveState=active\nMainPID=1\nJob=\nControlGroup=')
+    elif a[0] == 'list-jobs' and mode == 'manager-job':
+        print('42 ee9784-timer-'+'b'*32+'-'+'c'*32+'.service start waiting')
 else:
     raise AssertionError(name)
 '''

@@ -237,6 +237,9 @@ if [[ -n $AB ]]; then
   # 120 s restore + 5 s kill grace = 756 s (144 s margin).
   # A heartbeat uses lamp time sampled before a successful runner-existence check, never arrival time.
   DM_STALE_S=600 DM_RESTORE_S=120
+  # Integrated restore includes lock wait, reconciliation, manager observation,
+  # unit restoration, saved-state capture/comparison and fresh input readiness.
+  [[ -z ${RECOVERY_TIMER_ARTIFACT:-} ]] || DM_RESTORE_S=200
   [[ $MODE == dry ]] || RENEW_S=60
   # AB_DRILL=1 (the PM's c7640046044: a safety timer counts only after its exact line has fired once on the lamp): stage
   # as a run would, with the dead-man's own line set DRILL_MIN (2) min ahead, run no block, and wait for it to put the
@@ -333,6 +336,11 @@ fi
 # Close this generation while holding the shared lock, before any recovery work.
 : >$SD/closing
 [ ! -d $SD/receipts ] || : >$SD/receipts/closed
+attempt_count=0
+for kept in $SD/recovery-attempt.*; do
+  [ ! -d "\$kept" ] || attempt_count=\$((attempt_count + 1))
+done
+[ "\$attempt_count" -lt 64 ] || { echo 'PUTBACK-INCOMPLETE: retained attempt limit'; exit 1; }
 attempt=\$(mktemp -d $SD/recovery-attempt.XXXXXXXX) || exit 1
 if [ -d $SD/recovery-assets ]; then
   generation=\$(cat $SD/receipts/generation) || exit 1
@@ -347,6 +355,9 @@ if [ -d $SD/recovery-assets ]; then
     $SD/recovery-assets/recovery-timer \\
     fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0 \\
     \$generation <&9 >\$attempt/timer-restored.json
+  timeout -k 1s 8s /bin/sh -s \$generation $AB_UNITS lamp-update >\$attempt/timer-jobs-idle.json <<'TIMER_IDLE'
+$(cat "$HERE/lamp/timer-idle.sh")
+TIMER_IDLE
 else
   : # Legacy closure is also established above, before any fallible checks.
 fi
@@ -478,7 +489,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   echo "printf '%s\\n' $(printf %q "$AB0") >$SD/expected; printf '%s\\n' $(printf %q "$(read_sh)") >$SD/read.sh"
   echo "printf '%s\n' $(printf %q "$(watch_sh)") >$SD/watch.sh; chmod 0700 $SD/watch.sh; sh -n $SD/watch.sh"
   echo "touch $SD/alive; echo \$((\$(date +%s) + $DM_MIN * 60)) >$SD/hard"
-  echo "systemd-run -q --unit=$DMU --on-active=30s --on-unit-inactive=30s --timer-property=AccuracySec=1s --timer-property=RandomizedDelaySec=0 /bin/sh $SD/watch.sh"
+  echo "systemd-run -q --unit=$DMU --service-type=oneshot --property=TimeoutStartSec=${DM_RESTORE_S}s --property=TimeoutStopSec=5s --property=KillMode=control-group --on-active=30s --on-unit-inactive=30s --timer-property=AccuracySec=1s --timer-property=RandomizedDelaySec=0 /bin/sh $SD/watch.sh"
   echo "test \"\$(systemctl is-active $DMU.timer)\" = active || { echo 'STAGE-STOP the dead-man is not armed'; exit 3; }; echo 'dead-man: active, follows the runner: stale ${DM_STALE_S} s, hard $DM_MIN min'"
   if [[ -n ${RECOVERY_UPLOAD:-} ]]; then
     echo "timeout --signal=KILL 60s /bin/sh $SD/incoming/recovery-stage.sh $SD/incoming \$RECOVERY_GENERATION <&9"

@@ -445,6 +445,31 @@ removed. It starts no units, manager job, readiness collector or fixture.
 Eleven host controls execute the shell on private fixtures with the real wrapper,
 synthetic artifacts and Linux-utility stand-ins. Linux execution remains unmeasured. The protected caller is described below.
 
+**Manager quiescence and integrated budget (13 December).** Before
+continuing restoration, new-asset put-back checks the generation's transient
+creation services and queued jobs with `timer-idle.sh`. At most 64 service names
+are accepted; each must be inactive/failed, have no main PID or job, and either
+have no cgroup or an unpopulated expected system-slice cgroup. Queued creation or
+AB/updater jobs, malformed/unread properties and populated groups keep recovery
+incomplete. This reader sends no signal or cancellation and has an eight-second
+caller deadline plus one-second kill grace. Its numeric receipt is retained.
+
+The integrated path now allows 200 seconds for the entire restoration attempt,
+including the 70-second lock wait, 40-second timer reconciliation, nine-second
+manager read, nine-second state capture, four-second comparison and eight-second
+input observation. This leaves 60 seconds inside the same bound for unit work,
+file operations and overhead. The watcher is an explicit oneshot service with
+`TimeoutStartSec` equal to the attempt bound, `TimeoutStopSec=5s` and
+`KillMode=control-group`; its manager owns whole-group teardown even when an inner
+client times out. These settings follow the [systemd-run property contract](https://www.freedesktop.org/software/systemd/man/254/systemd-run.html)
+and [oneshot service timeout contract](https://www.freedesktop.org/software/systemd/man/254/systemd.service.html).
+The proposed first-success budget is **600 + 30 + 1 + 200 + 5 = 836 seconds**,
+leaving 64 seconds before 900. It is conditional and unmeasured; timer scheduling,
+actual Linux lifetime and the complete device drill remain open. Earlier legacy
+runs retain the 120-second attempt and their conditional 756-second estimate.
+At most 64 private attempt directories are created per stage; exhaustion retains
+all evidence and closure and refuses further work until reviewed intervention.
+
 **Protected recovery caller (13 December).** Supplying both
 `RECOVERY_TIMER_ARTIFACT` and `RECOVERY_VOICE_ARTIFACT` as host artifact files
 selects the integrated path. It requires `AB=1` and `SPEAKER_OWNER=1`, whose

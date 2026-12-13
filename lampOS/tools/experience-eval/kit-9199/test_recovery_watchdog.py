@@ -59,6 +59,7 @@ class RecoveryWatchdog(support.Deadman):
             script = script.replace('67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb', self.wrapper_pin)
         if self.ready_pin:
             script = script.replace('fe379b395c742b809ce64555fb4185d8292a52b9688898b55236a242b52a52aa', self.ready_pin)
+        script = script.replace('/usr/bin/systemctl', str(self.bin/'systemctl'))
         return script
 
     def test_reconciliation_finishes_before_stage_moves_aside(self):
@@ -175,6 +176,31 @@ class RecoveryWatchdog(support.Deadman):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.w/'ready-calls').exists())
         self.assertTrue(self.sd.exists())
+
+    def test_live_or_pending_manager_work_keeps_recovery_obligation(self):
+        for mode in ('manager-active', 'manager-job'):
+            result, _ = self.run_script('back', FAIL=mode)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(self.sd.exists())
+            self.assertFalse((self.w/'ready-calls').exists())
+
+    def test_integrated_budget_and_manager_properties_are_explicit(self):
+        source = support.SOURCE
+        self.assertIn('DM_RESTORE_S=200', source)
+        stage = self.generate('stage')
+        self.assertIn('--service-type=oneshot', stage)
+        self.assertIn('--property=TimeoutStartSec=120s', stage)  # Legacy fixture's budget.
+        self.assertIn('--property=TimeoutStopSec=5s --property=KillMode=control-group', stage)
+        self.assertEqual(600 + 30 + 1 + 200 + 5, 836)
+
+    def test_attempt_limit_retains_evidence_and_refuses_more_work(self):
+        for index in range(64):
+            (self.sd/f'recovery-attempt.{index:08d}').mkdir()
+        result, _ = self.run_script('back')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.sd/'closing').exists())
+        self.assertEqual(len(list(self.sd.glob('recovery-attempt.*'))), 64)
+        self.assertFalse((self.w/'reconcile-calls').exists())
 
 
 # Inherited legacy tests belong to Deadman and run separately; this fixture uses
