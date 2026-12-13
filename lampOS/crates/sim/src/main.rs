@@ -583,8 +583,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 .as_ref()
                 .map(|url| url.expose().trim().to_owned());
             drop(spawn_named("relay check", move || {
-                let line = lamp_sim::key_store::relay_start_line("curl", &key, url.as_deref());
+                let (line, bad) = lamp_sim::key_store::relay_start("curl", &key, url.as_deref());
                 eprintln!("lamp-sim: {line}");
+                // A refused key, or a relay that did not answer, is said on the quiet start's terminal too: a developer with a bad
+                // key would otherwise never see it. An accepted key stays in the log only.
+                if bad {
+                    lamp_sim::quiet::say(&format!("lamp-sim: {line}"));
+                }
             }));
         }
     }
