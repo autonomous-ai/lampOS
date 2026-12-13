@@ -17629,11 +17629,6 @@ light = { colour = "green", level = 3, for = "20s" }
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Now, as the index's times are kept.
-    fn now_ms() -> u64 {
-        crate::app_make::now_unix_ms()
-    }
-
     const INSTRUCTIONS: &str = "Dim the light to level 2.\nSay \"focus time\" once, then stay quiet \
                                 for 25 minutes.\n\tNo music.";
 
