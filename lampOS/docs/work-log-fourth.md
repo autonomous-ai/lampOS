@@ -1,3 +1,19 @@
+## 2026-12-13 - Stop review, M2 evidence and switch removal
+
+[Stop review](https://github.com/autonomous-ai/lampOS/pull/10456#issuecomment-7671175026)
+cleared d6972ebc20, replacing 8c9d41188f. The first patch broadened
+what could cancel a quiet run and changed unheld interruptions. Both
+were narrowed and covered with negatives. [ARM64 20375](https://github.com/autonomous-ai/lampOS/actions/runs/49102356850)
+and Linux Clippy 15573 passed. The reviewer requested a device check
+at the next goal 2 sitting. [M2 receipt review](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7670942397)
+cleared 6845c1ab56 for measurement only.
+
+[PR #10471](https://github.com/autonomous-ai/lampOS/pull/10471), 0ac601d429,
+removes the unused cue-delay override. The product still cues at 1.5 s.
+Mac fmt, strict Clippy, workspace build, 17 focused tests, three worker
+checks and two register checks passed. [ARM64 20377](https://github.com/autonomous-ai/lampOS/actions/runs/49102915575)
+and Linux Clippy 15575 passed. No hardware changes.
+
 ## 2026-12-13 - A second voice can stop a run after speech (#9697)
 
 [PR #10456](https://github.com/autonomous-ai/lampOS/pull/10456), 8c9d41188f,
