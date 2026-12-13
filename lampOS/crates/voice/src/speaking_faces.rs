@@ -3091,8 +3091,8 @@ mod tests {
         assert_eq!(eyes.speakers_reading(from, to, true), ["f1", "f2"]);
     }
 
-    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`,
-    /// `carried_by_the_same_speaker`) count as the speakers do: a turned
+    /// Seventh's P3 on #7457: the turned speakers (`turned_near_speaks`)
+    /// count as the speakers do: a turned
     /// face read `yes` in 3 of 8 looks, `no` in 3 and unread in 2 is not a
     /// turned speaker over every look, and is over its read looks.
     #[test]

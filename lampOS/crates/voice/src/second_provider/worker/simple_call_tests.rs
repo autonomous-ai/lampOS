@@ -21,7 +21,7 @@ const S: u64 = 1_000_000;
 /// ended `ended_ago_s` before now, or it never spoke.
 fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
     let mut heeding = Heeding::new(true, false, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.hearing_only_said_to_me();
     if simple {
         heeding.taking_simple_calls();

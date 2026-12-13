@@ -4053,10 +4053,7 @@ async fn the_owners_ten_lines_are_let_out_though_each_answer_was_cut_by_the_next
     let heeding = Arc::new(Mutex::new(super::worker::Heeding::new(
         true, true, None, None,
     )));
-    heeding
-        .lock()
-        .unwrap()
-        .as_the_only_voice(false, true, false);
+    heeding.lock().unwrap().as_the_only_voice(true, false);
     type Verdicts = Arc<Mutex<Vec<(u64, Option<&'static str>)>>>;
     let verdicts: Verdicts = Arc::default();
     let (judge, kept) = (heeding.clone(), verdicts.clone());
@@ -4447,7 +4444,6 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         wire: None,
         at: Instant::now(),
         task: None,
-        reach: None,
         in_place: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
@@ -6446,7 +6442,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
         )));
         {
             let mut rule = heeding.lock().unwrap();
-            rule.as_the_only_voice(false, true, false);
+            rule.as_the_only_voice(true, false);
             rule.hearing_only_said_to_me();
             rule.taking_simple_calls();
         }
@@ -6638,13 +6634,13 @@ fn every_way_of_asking_a_chat_lets_a_forgotten_waiting_note_go() {
     // Still waiting: the note goes with every ask.
     ask(&letting);
     let asked = std::mem::take(&mut *recording.1.lock().unwrap());
-    assert_eq!(asked.len(), 5);
+    assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|messages| messages.len() == 2));
     // Forgotten: no ask holds it, the person's words still go.
     crate::thread::Thread::default().forget();
     ask(&letting);
     let asked = std::mem::take(&mut *recording.1.lock().unwrap());
-    assert_eq!(asked.len(), 5);
+    assert_eq!(asked.len(), 3);
     assert!(
         asked
             .iter()
@@ -9131,9 +9127,8 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
     assert_eq!(*did.lock().unwrap(), ["worked", "spoke"]);
 }
 
-/// `LAMP_SAME_SPEAKER_CARRIES`: the first line after a stop tells the rule
-/// of the stop before it is judged, so a carried conversation ends there;
-/// a line not after a stop tells none.
+/// The first line after a stop tells the rule of the stop before it is judged.
+/// A line not after a stop tells none.
 #[tokio::test]
 async fn the_first_line_after_a_stop_tells_the_rule_of_it() {
     let script = Arc::new(Script {
@@ -11701,10 +11696,7 @@ async fn a_bare_yes_or_no_after_the_photo_question_is_its_answer_in_a_busy_room(
         let heeding = Arc::new(Mutex::new(super::worker::Heeding::new(
             true, true, None, None,
         )));
-        heeding
-            .lock()
-            .unwrap()
-            .as_the_only_voice(false, true, false);
+        heeding.lock().unwrap().as_the_only_voice(true, false);
         type Verdicts = Arc<Mutex<Vec<(u64, Option<&'static str>)>>>;
         let verdicts: Verdicts = Arc::default();
         let (judge, kept) = (heeding.clone(), verdicts.clone());
@@ -17416,7 +17408,7 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
     )));
     {
         let mut rule = rule.lock().unwrap();
-        rule.as_the_only_voice(false, true, false);
+        rule.as_the_only_voice(true, false);
         rule.hearing_only_said_to_me();
         rule.taking_simple_calls();
     }
@@ -17467,7 +17459,7 @@ async fn room_line_after_a_hand_stop(
     )));
     {
         let mut rule = rule.lock().unwrap();
-        rule.as_the_only_voice(false, true, false);
+        rule.as_the_only_voice(true, false);
         rule.hearing_only_said_to_me();
         rule.taking_simple_calls();
     }

@@ -961,33 +961,6 @@ impl<P: Printer> Voices<P> {
         self
     }
 
-    /// With `on` ([`CONFIRMS_ENVIRONMENT`]), prints are still made for
-    /// [`Self::print_of`], but nothing here judges by them: no likeness, no
-    /// cosine of two lines or to the asker, no line known late for another
-    /// voice's. So no rule that ends, holds or splits a conversation by
-    /// voice can fire, nor one that joins or carries by it: the voice only
-    /// confirms, as [`OwnerVoice`] does (the memory owner's decision of
-    /// 4 Nov).
-    pub fn confirming_only(mut self, on: bool) -> Self {
-        self.confirm_only = on;
-        self
-    }
-
-    /// Whether the voice only confirms ([`Self::confirming_only`]).
-    pub fn is_confirming_only(&self) -> bool {
-        self.confirm_only
-    }
-
-    /// From now on, a print come after its line's verdict ends the
-    /// conversation as another voice's only from `least_samples` samples
-    /// of speech or more and under `below`; an unsure one says nothing
-    /// either way, and is not kept as the conversation's voice
-    /// (`LAMP_SAME_SPEAKER_CARRIES`: on lamp-4ace on 23 Oct short prints of
-    /// what may have been the owner's own lines read 0.25 and 0.27).
-    pub fn sure_of_another_only(&mut self, least_samples: usize, below: f32) {
-        self.sure_of_another = Some((least_samples, below));
-    }
-
     /// How much speech the print of the line `request` was made from: the
     /// samples it was asked from less the pre-roll ([`PRE_ROLL_SAMPLES`]),
     /// not the clip's whole length. Nothing for a line not asked of late.
@@ -1275,14 +1248,6 @@ impl<P: Printer> Voices<P> {
     /// began a conversation of its own, and its print is that one's voice.
     /// With [`Self::callers_only`], a going-on line's print is never one
     /// more: the conversation's voice is its caller's alone.
-    /// With [`Self::sure_of_another_only`] (`LAMP_SAME_SPEAKER_CARRIES`), a
-    /// going-on line's print is one more only when it is surely the
-    /// conversation's voice (at [`SAME_FROM`] or over) or the line was seen
-    /// spoken by the caller ([`Self::seen_from_the_caller`]), at its verdict
-    /// or late: a print that was no evidence never becomes the evidence a
-    /// later line is judged by (reviewer-two's P2 at 04:31 on #3296, an
-    /// unknown voice let out by the ordinary follow-up at 3 s matched itself
-    /// at 12 s).
     fn adopt(&mut self, request: u64, print: Vec<f32>, going_on: bool) {
         let likeness = (going_on && !self.confirm_only && self.judged != Some(request))
             .then(|| self.likest(&print))
@@ -2084,73 +2049,6 @@ exec sleep 30"#,
         assert_eq!(voices.take_late_other(), None);
         said(&mut voices, 6, -1, 48_000);
         assert_eq!(voices.likeness(6), Some(1.0));
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES` (reviewer-two at 03:07 on Queue #3126): a
-    /// print's speech is counted without the 0.3 s pre-roll, 1.5 s for a
-    /// full print of 1.8 s; and with [`Voices::sure_of_another_only`] a late
-    /// print of another voice from less speech than asked is unsure: no
-    /// late other, and not the conversation's voice. From enough speech it
-    /// is another voice, as without it.
-    #[test]
-    fn a_late_print_from_too_little_speech_is_unsure() {
-        let mut voices = Voices::new(StandIn::default());
-        said(&mut voices, 1, 1, 48_000);
-        assert_eq!(voices.usable_speech(1), Some(RATE * 3 / 2));
-        voices.decided(1, true, false);
-        voices.sure_of_another_only(RATE * 5 / 2, DIFFERENT_BELOW);
-        voices.printer.slow = true;
-        said(&mut voices, 2, -1, 48_000);
-        voices.decided(2, true, true);
-        voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), None, "unsure");
-        said(&mut voices, 3, -1, 48_000);
-        assert_eq!(voices.likeness(3), Some(0.0), "not the conversation's");
-        voices.sure_of_another_only(RATE, DIFFERENT_BELOW);
-        voices.printer.slow = true;
-        said(&mut voices, 4, -1, 48_000);
-        voices.decided(4, true, true);
-        voices.printer.slow = false;
-        assert_eq!(voices.take_late_other(), Some(4), "sure");
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES` (reviewer-two's P2 at 04:31 on #3296):
-    /// another voice's line let out with no sure sign (the ordinary
-    /// follow-up), its print back at its verdict or after it, is not kept as
-    /// the conversation's voice, caller-only on or off: the same voice later
-    /// still reads as another, not 1.0 against itself. A line seen spoken by
-    /// the caller is kept, and so is a print surely the conversation's.
-    #[test]
-    fn an_unsure_print_let_out_is_not_the_conversations_voice() {
-        for caller_only in [false, true] {
-            for late in [false, true] {
-                let mut voices = Voices::new(StandIn::default()).callers_only(caller_only);
-                voices.sure_of_another_only(RATE * 5 / 2, DIFFERENT_BELOW);
-                said(&mut voices, 1, 1, 48_000);
-                voices.decided(1, true, false);
-                voices.printer.slow = late;
-                said(&mut voices, 2, -1, 48_000);
-                if !late {
-                    assert_eq!(voices.likeness(2), Some(0.0));
-                }
-                voices.decided(2, true, true);
-                voices.printer.slow = false;
-                said(&mut voices, 3, -1, 48_000);
-                let case = format!("caller-only {caller_only}, late {late}");
-                assert_eq!(voices.likeness(3), Some(0.0), "{case}: not kept");
-                // Control: the caller's own line, seen spoken, its print not
-                // sure, is kept (with caller-only, only into a voiceless
-                // conversation, as before).
-                if !caller_only {
-                    voices.seen_from_the_caller(4);
-                    // 0.50 against the caller's: not sure by itself.
-                    said(&mut voices, 4, 2, 48_000);
-                    voices.decided(4, true, true);
-                    said(&mut voices, 5, 2, 48_000);
-                    assert_eq!(voices.likeness(5), Some(1.0), "{case}: the caller's kept");
-                }
-            }
-        }
     }
 
     /// sv-ab on lamp-4ace (21 Oct 20:06, the first builder on #2602): with

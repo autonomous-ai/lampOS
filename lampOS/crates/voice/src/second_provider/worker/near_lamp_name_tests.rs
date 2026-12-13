@@ -12,7 +12,7 @@ const TO_ANOTHER: &str = "said to someone it calls by name, not to the lamp";
 /// The owner's line `words`, their face "f1" facing the lamp and seen
 /// speaking it, 3 s after the lamp's answer: why it is held, if it is.
 fn held(words: &str) -> Option<&'static str> {
-    let mut desk = CarryDesk::new_in(false, false);
+    let mut desk = CarryDesk::new_in(false);
     desk.heeding.name_or_follow_up = false;
     desk.answered(3);
     desk.line(1, "f1", words)

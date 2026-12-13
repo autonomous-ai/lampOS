@@ -31,8 +31,6 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-mod carry_window;
-mod held_colleagues;
 #[cfg(test)]
 mod made_line;
 #[cfg(test)]
@@ -2663,49 +2661,7 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
     }
 }
 
-/// Drain at most eight validated messages once. Pending writes for the whole
-/// batch retire before any summary or confirmation lock can delay cleanup.
-fn forget_pending(forgot: &mut crate::bus_out::ForgotIn, now_us: u64) -> Vec<Option<String>> {
-    let forgotten = forgot.forgotten(now_us);
-    crate::conversation_summary::memory_forgotten_waiting(&forgotten);
-    forgotten
-}
-
-fn forget_cleanup(
-    forgotten: &[Option<String>],
-    owner: Option<&crate::same_voice::OwnerVoice>,
-    summaries: bool,
-) {
-    if summaries {
-        crate::conversation_summary::memory_forgotten(forgotten);
-    }
-    if let Some(owner) = owner {
-        for person in forgotten {
-            match person.as_deref() {
-                None => owner.forget_all(),
-                Some(person) if lamp_msgs::known::is_person_id(person) => {
-                    owner.forget_person(person)
-                }
-                Some(_) => {}
-            }
-        }
-    }
-}
-
-/// Existing synchronous tests exercise the same drain and cleanup functions.
-#[cfg(test)]
-fn forget_received(
-    forgot: &mut crate::bus_out::ForgotIn,
-    now_us: u64,
-    owner: Option<&crate::same_voice::OwnerVoice>,
-    summaries: bool,
-) {
-    let forgotten = forget_pending(forgot, now_us);
-    forget_cleanup(&forgotten, owner, summaries);
-}
-
-/// With no owner voice (`LAMP_SAME_VOICE_CONFIRMS` off, as in the product)
-/// the forget is lamp-voice's inline one, unchanged: drained and applied on
+/// The forget is drained and applied inline on
 /// the reactor, the thread and notes with the summary on, the waiting write
 /// alone with it off (Jarvis's finding on #6397 at `00a3aebe7e`).
 fn forget_inline(forgot: &mut crate::bus_out::ForgotIn, now_us: u64, summary: bool) -> usize {
@@ -2716,116 +2672,18 @@ fn forget_inline(forgot: &mut crate::bus_out::ForgotIn, now_us: u64, summary: bo
     }
 }
 
-/// Only with the owner voice: keep one subscriber and await at most one
-/// cleanup job. Summary and owner locks stay off the current-thread reactor;
-/// later batches wait for this one.
-async fn forget_batch(
-    mut forgot: crate::bus_out::ForgotIn,
-    now_us: u64,
-    owner: Arc<crate::same_voice::OwnerVoice>,
-    summaries: bool,
-) -> Option<crate::bus_out::ForgotIn> {
-    let forgotten = forget_pending(&mut forgot, now_us);
-    if !forgotten.is_empty() {
-        match tokio::task::spawn_blocking(move || {
-            forget_cleanup(&forgotten, Some(&owner), summaries);
-            forgot
-        })
-        .await
-        {
-            Ok(reader) => Some(reader),
-            Err(_) => {
-                eprintln!(
-                    "lamp-voice second: memory forget cleanup stopped: its blocking worker did not finish"
-                );
-                None
-            }
-        }
-    } else {
-        Some(forgot)
-    }
-}
-
-async fn forgot_task(
-    mut forgot: crate::bus_out::ForgotIn,
-    owner: Option<Arc<crate::same_voice::OwnerVoice>>,
-    summaries: bool,
-) {
+async fn forgot_task(mut forgot: crate::bus_out::ForgotIn, summaries: bool) {
     let mut every = tokio::time::interval(Duration::from_millis(500));
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let Some(owner) = owner else {
-        loop {
-            every.tick().await;
-            forget_inline(&mut forgot, monotonic_us(), summaries);
-        }
-    };
     loop {
         every.tick().await;
-        let Some(reader) = forget_batch(forgot, monotonic_us(), owner.clone(), summaries).await
-        else {
-            return;
-        };
-        forgot = reader;
+        forget_inline(&mut forgot, monotonic_us(), summaries);
     }
 }
 
 #[cfg(test)]
 mod forget_fanout_tests {
     use super::*;
-
-    /// Unloaded host measurement of the actual synchronous boundary: bus drain
-    /// plus pending retirement, including logging. Test pending state uses TLS,
-    /// so this excludes production mutex contention. Publish and fixture setup
-    /// are outside the interval; no polling or storage claim.
-    #[tokio::test(flavor = "current_thread")]
-    async fn measure_forget_pending_host_boundary() {
-        let dir = crate::process::SessionDirectory::create().unwrap();
-        let bus = lamp_bus::Bus::new(&dir.path).unwrap();
-        let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
-        let mut memory = bus
-            .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
-                "memory",
-            )
-            .unwrap();
-        let person = lamp_msgs::known::person_id("Synthetic latency owner");
-        let event = lamp_msgs::MemoryForgot {
-            person: Some(person.clone()),
-        };
-        let mut repeated = Vec::with_capacity(200);
-        let mut first_us = 0.0;
-        for sample in 0..=200u64 {
-            crate::services::pending_for_test(Some(crate::services::Pending::new(
-                "synthetic",
-                sample,
-                Instant::now(),
-                "Synthetic draft",
-                &person,
-            )));
-            memory.publish_json(sample + 1, &event).unwrap();
-            // Synthetic monotonic time admits the next drain without sleeping;
-            // this intentionally does not measure the 500 ms production poll.
-            let now_us = 1_000_000 + sample * 500_000;
-            let began = Instant::now();
-            let forgotten = forget_pending(&mut forgot, now_us);
-            let elapsed_us = began.elapsed().as_secs_f64() * 1_000_000.0;
-            assert_eq!(forgotten, [Some(person.clone())]);
-            assert!(!crate::services::pending_for_test_is_some());
-            if sample == 0 {
-                first_us = elapsed_us;
-            } else {
-                repeated.push(elapsed_us);
-            }
-        }
-        repeated.sort_by(f64::total_cmp);
-        // Nearest-rank percentiles over the 200 repeated samples, excluding
-        // first use. The 1 ms target is evaluated from evidence, not asserted.
-        eprintln!(
-            "forget_pending host: first_us={first_us:.3} repeated=200 p50_us={:.3} p95_us={:.3} max_us={:.3}",
-            repeated[99], repeated[189], repeated[199],
-        );
-    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn forget_batches_keep_the_eight_message_bound_and_subscriber() {
@@ -2936,7 +2794,7 @@ mod forget_fanout_tests {
                 },
             )
             .unwrap();
-        let task = tokio::spawn(forgot_task(forgot, None, true));
+        let task = tokio::spawn(forgot_task(forgot, true));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(
             !crate::services::pending_for_test_is_some(),
@@ -3551,19 +3409,6 @@ pub fn serve(
         credentials.as_deref(),
         spoken_declare,
     )?;
-    // A spoken turn's few functions, the rest behind one (#1712).
-    let net = if std::env::var(crate::second_provider::FEW_TOOLS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "lamp-voice second: a spoken turn's chat is given its few functions, and the rest once it calls {MORE} (LAMP_SECOND_FEW_TOOLS)"
-        );
-        net.narrowing(Arc::new(few_tools))
-    } else {
-        net
-    };
     // A line whose own words ask one of the staff by name to do something
     // is handed over: its first round must call start_agent_task (#1722).
     let named = tools
@@ -3578,21 +3423,9 @@ pub fn serve(
             );
             named_asks(place)
         });
-    // A line that asks the lamp to remember the person's face, with their
-    // name, must call remember_my_face: only with the eyes' faces and names
-    // checked, so a name not in their words is still refused.
     // Read here, before `tools` is handed on: a face rename held for its
     // yes needs names checked and the eyes (`LAMP_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();
-    let remember = (crate::known_faces::asked_on() && tools.who.is_some() && tools.names_checked)
-        .then(|| {
-            eprintln!(
-                "lamp-voice second: a line that plainly asks the lamp to remember their face and gives their name must call {} in its first round ({})",
-                crate::known_faces::REMEMBER,
-                crate::known_faces::ASKED_ENVIRONMENT
-            );
-            remember_asks()
-        });
     // A known face, alone at the lamp, giving another name must call
     // remember_my_face, so the lamp asks before renaming them (#5485).
     let rename = (crate::known_faces::rename_asked_on() && tools.names_checked)
@@ -3612,7 +3445,6 @@ pub fn serve(
             );
             rename_asks(known, bus)
         });
-    let remember = first_force(remember, rename);
     // A line that plainly asks the lamp to keep something must call
     // remember, so the lamp never says it kept what it didn't
     // (`LAMP_MEMORY_KEEP_ASKED`).
@@ -3748,7 +3580,7 @@ pub fn serve(
             task_yes,
             first_force(
                 named,
-                first_force(remember, first_force(make, first_force(keep, set))),
+                first_force(rename, first_force(make, first_force(keep, set))),
             ),
         ),
         after_news,
@@ -4916,14 +4748,9 @@ pub fn serve(
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
-    if let Some(words) = crate::second_provider::first_words_for(
-        std::env::var(crate::second_provider::FIRST_WORDS_ENVIRONMENT)
-            .ok()
-            .as_deref(),
+    engine = engine.cutting_first_words(crate::second_provider::first_words_for(
         route.gemini_speech(),
-    ) {
-        engine = engine.cutting_first_words(words);
-    }
+    ));
     if look_by_call {
         engine = engine.looking_by_call();
         // The look's force reads only a person's spoken line
@@ -5028,31 +4855,6 @@ pub fn serve(
         engine = engine.looking_for_skills(skill_call(skill_settings));
         if let Some((pushed, _)) = &hand_reader {
             engine = engine.stopping_searches_by_hand(pushed.clone());
-        }
-        // A look's turn whose answer called nothing is told so, so that a
-        // skill's search the model left after one look gets one note to go
-        // on (`LAMP_SECOND_LOOK_NOTE=on`).
-        if std::env::var(crate::second_provider::LOOK_NOTE_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        {
-            eprintln!(
-                "lamp-voice second: a look's answer that calls nothing is told to the coordinator (LAMP_SECOND_LOOK_NOTE)"
-            );
-            engine = engine.noting_looks(true);
-            // And a search's note turn left so, so the coordinator walks
-            // the search on (`LAMP_SECOND_LOOK_WALK=on`).
-            if std::env::var(crate::second_provider::LOOK_WALK_ENVIRONMENT)
-                .ok()
-                .as_deref()
-                == Some("on")
-            {
-                eprintln!(
-                    "lamp-voice second: a search's note answered with nothing called is told to the coordinator, which walks it on (LAMP_SECOND_LOOK_WALK)"
-                );
-                engine = engine.walking_looks(true);
-            }
         }
     } else if skill_look == Some("on") {
         eprintln!(
@@ -5855,12 +5657,8 @@ pub fn serve(
         );
     }
     engine = engine.waiting_longer_after_cue(chat_wait_longer);
-    // A first round with no response head goes once more on a new connection
-    // (`LAMP_SECOND_CHAT_SECOND_TRY=on`; #4710).
-    let second_try = crate::second_provider::second_try_on(
-        std::env::var(crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT)
-            .ok()
-            .as_deref(),
+    engine = engine.measuring_provider_stages(
+        std::env::var(crate::second_provider::STAGE_CLOCKS_ENVIRONMENT).as_deref() == Ok("on"),
     );
     // As the lamp's only voice this route keeps the room itself (#1712).
     if route.only_voice {
@@ -5936,7 +5734,7 @@ pub fn serve(
         let printing = checking_the_voice_for(
             &heeding,
             files.same_voice.clone().filter(|_| route.only_voice),
-            files.spoken_to || crate::follows_face::on() || files.same_voice_confirms.is_some(),
+            files.spoken_to || crate::follows_face::on(),
             (files.same_voice_for_services, services_on),
             |model| {
                 crate::same_voice::Prints::beside_voice(model)
@@ -5953,7 +5751,6 @@ pub fn serve(
             on(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
                 || on(crate::second_provider::NAME_CARRIES_ENVIRONMENT),
             files.same_voice_for_services,
-            files.same_voice_confirms.is_some(),
         );
         let printing = checking_the_voice_for_the_join(
             &heeding,
@@ -5980,12 +5777,7 @@ pub fn serve(
         }
         // The services' prints only while one is linked (the reader's P3
         // on #5293), known from `lamp-services` itself.
-        // With `LAMP_SAME_VOICE_CONFIRMS` too, every line is printed, linked
-        // or not: the confirm reads the same prints (`services_prints_while`);
-        // so does the join with `LAMP_JOIN_SAME_VOICE`.
-        let confirms = confirming_where(printing, files.same_voice_confirms);
-        // The same-caller gate reads every line's print too (#9697, Reviewer
-        // 1's P2 on #10372): linked or not, as the confirm and the join do.
+        // The join and same-caller gate read every line, linked or not.
         let gate = heeding
             .lock()
             .is_ok_and(|heeding| heeding.gates_by_caller());
@@ -5998,7 +5790,7 @@ pub fn serve(
                 linked_told
                     .clone()
                     .unwrap_or_else(|| crate::services::Linked::new(folder)),
-                prints_every_line(confirms.is_some(), join_by_voice, gate),
+                prints_every_line(join_by_voice, gate),
             );
         }
         // What is linked, told to the owner's line, asked again as each line
@@ -6011,16 +5803,7 @@ pub fn serve(
         // Only prints for every rule are the voice heard; the services'
         // alone are heard by none of them.
         let hears = printing == Printing::ForEverything;
-        // One way only (`LAMP_SAME_VOICE_CONFIRMS`, the memory owner's
-        // decision of 4 Nov): no rule judges by voice, and the known
-        // person's own voice only confirms their line, from the prints for
-        // every rule or the services' alone (`confirming_where`).
-        if let Some(bar) = confirms {
-            engine = confirming_by_voice(engine, &heeding, bar);
-        }
-        // Whether a voice can show another person to the carry's rules:
-        // never while it only confirms (`voice_shows_another`).
-        let shows_another = voice_shows_another(printing, files.same_voice_confirms);
+        let shows_another = hears;
         // Under a sure hearing, a face or the name in the words
         // (`LAMP_NAME_FACE_OR_WORDS=on`, #8136): the line's start, closeness
         // and a conversation going on no longer count alone.
@@ -6308,21 +6091,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.holds_said_start(request))
                     && crate::tools::starts_said(&said_settings, name, args)
             }));
-        }
-        // In a busy room, the one the lamp answered goes on by their own
-        // voice or face (`LAMP_SAME_SPEAKER_CARRIES=on`).
-        if std::env::var(crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            eprintln!(
-                "lamp-voice second: in a busy room, the one the lamp answered goes on for {} s after each answer by their own voice or face, and another voice or face is held, ending it at the second in a row (LAMP_SAME_SPEAKER_CARRIES)",
-                SAME_SPEAKER_CARRIES_FOR.as_secs()
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                // The eyes' speaking faces, the same reader as the switches
-                // above; without them only the voice carries.
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
         }
         // A camera close or a mute: no face id outlives it.
         let forgets = heeding.clone();
@@ -6976,22 +6744,15 @@ pub fn serve(
         );
         runtime.spawn(doing_task(bus, told));
     }
-    // One bus reader fans out each forget to notes and the exact cache used
-    // by this Engine. Confirmation cleanup does not depend on summaries.
-    let confirmation_owner = engine
-        .shared
-        .voice_confirms
-        .as_ref()
-        .map(|confirms| confirms.owner.clone());
     let summaries = crate::conversation_summary::on();
-    // #5968: even with both optional consumers off, pending writes must forget.
+    // Pending writes must forget even when summaries are off.
     if let Some(forgot) = files
         .bus_root
         .as_deref()
         .and_then(|root| lamp_bus::Bus::new(root).ok())
         .and_then(|bus| crate::bus_out::ForgotIn::on(&bus).ok())
     {
-        runtime.spawn(forgot_task(forgot, confirmation_owner, summaries));
+        runtime.spawn(forgot_task(forgot, summaries));
     }
     if let Some((chat, root)) = texts {
         let (character, tools) = texts_from;
@@ -7147,16 +6908,14 @@ pub(crate) fn requested_audio_runner(
     })
 }
 
-/// The function a spoken turn calls for the rest of its functions, with
-/// `LAMP_SECOND_FEW_TOOLS=on` ([`few_tools`]).
+/// The function the `few` probe arm offers to request the remaining tools ([`few_tools`]).
 pub(crate) const MORE: &str = "more_functions";
 
 /// What a call of [`MORE`] is answered: the next round has them all.
 pub(crate) const MORE_GIVEN: &str =
     "Every function is given to you now. Call the one this needs, as you would have.";
 
-/// Whether a spoken turn is given `name` at once with
-/// `LAMP_SECOND_FEW_TOOLS=on` (#1712, the first builder at 18:56: "light,
+/// Whether the `few` probe arm includes `name` at once (#1712, the first builder at 18:56: "light,
 /// volume, timer, search, look, tasks"): the light's and the volume's, the
 /// timer's and the reminders', the tasks', the web search's and its fetch,
 /// the weather's, the look's, and the decline, the skills' one function and
@@ -7187,8 +6946,7 @@ pub(crate) fn given_at_once(name: &str) -> bool {
         .contains(&name)
 }
 
-/// The functions a spoken turn's request is given with
-/// `LAMP_SECOND_FEW_TOOLS=on` ([`crate::second_provider::net::Narrow`]):
+/// The functions included in the `few` probe arm ([`crate::second_provider::net::Narrow`]):
 /// those [`given_at_once`], and [`MORE`], which names the rest; once the
 /// model has called [`MORE`] in the turn, every one. The first request is
 /// then smaller, and the same from turn to turn for a prompt cache; what
@@ -7290,51 +7048,12 @@ pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
     })
 }
 
-/// What makes a spoken turn's first round call `remember_my_face`, with
-/// `LAMP_SECOND_REMEMBER_ASKED=on` and names checked: the last message is
-/// the person's, and its own words give their name
-/// ([`crate::known_faces::gives_a_name`]) and plainly ask the lamp to
-/// remember their face or who they are
-/// ([`crate::known_faces::asks_to_remember`]). A round after a call ends
-/// with the call's result, and is asked as before.
-///
-/// On lamp-4ace on 23 Oct at 18:30 (the owner's own try), "Lamp, remember my
-/// face, I'm …" was given every function, and its round 1 called
-/// take_a_look; when the name was spelled after it, the lamp said it knew
-/// the face now, and the eyes held no one. The name is still checked
-/// (`LAMP_NAMES=checked`): one not in their words is refused, and the model
-/// is told to ask them to spell it. A name in a later line is the model's,
-/// as before: the thread's messages don't say whether the line before was
-/// the same person's, and in a room another's ask would file this one's
-/// name on the face at the lamp (reviewer-three's P2 on #3298). Read past
-/// the lamp's name too (`second_provider::forced_past_the_name`, #8022).
-pub(crate) fn remember_asks() -> crate::second_provider::net::Force {
-    crate::second_provider::forced_past_the_name(remember_asks_as_said())
-}
-
-/// [`remember_asks`] on the line as said.
-fn remember_asks_as_said() -> crate::second_provider::net::Force {
-    use crate::known_faces::{asks_to_remember, gives_a_name};
-    Arc::new(|messages: &[Message]| {
-        let last = messages.last().filter(|message| message.role == "user")?;
-        let words = last.words()?;
-        (gives_a_name(words) && asks_to_remember(words)).then_some(
-            crate::second_provider::net::Forced {
-                name: crate::known_faces::REMEMBER,
-                only: None,
-                fields: None,
-            },
-        )
-    })
-}
-
 /// What makes a spoken turn's first round call `remember_my_face` when a
 /// known face gives another name, with `LAMP_NAMES_RENAME_ASKED=on` and
 /// names checked (#5485): the last message is the person's, and
 /// [`crate::known_faces::gives_another_name`] holds for the eyes' known
 /// file (`known`) and their newest fresh look on `bus`, both read when the
-/// round is asked. Without it [`remember_asks`] needs "remember" said too,
-/// so "Call me Tove." from a face known as Kess called nothing. The eyes
+/// round is asked. The eyes
 /// answer such a call with `known_as`, the model asks them first, and their
 /// yes (`LAMP_NAMES_RENAME_YES`) or a later call with `replace` renames.
 pub(crate) fn rename_asks(
@@ -9184,29 +8903,6 @@ pub(crate) struct Heeding {
     /// In a busy room, a line going on that turns to someone else is held
     /// ([`crate::turned_away`]).
     turned_away: bool,
-    /// `LAMP_SAME_SPEAKER_CARRIES` ([`Self::carrying_the_same_speaker`]):
-    /// whether it is on; whether a conversation is open for it, from the
-    /// lamp's last answer until a stop, a privacy change, or two lines in a
-    /// row from someone else end it; and the request begun while it stands, for its check
-    /// at the verdict, with whether it began within a follow-up's 8 s.
-    carries: bool,
-    carrying: bool,
-    carry_window: carry_window::CarryWindow,
-    carried: Option<(u64, bool)>,
-    /// The newest line carried by a sure sign of the same speaker: a print
-    /// come late of a line before it ends nothing (reviewer-two at 03:07).
-    carried_last: Option<u64>,
-    /// Lines in a row from someone else held while the carry stands, each
-    /// request once ([`Self::colleague_held`]): the second ends it.
-    carry_others: Vec<u64>,
-    /// Bounded constraints from held colleagues in this call. The owner's
-    /// voice alone must be nearer theirs than every retained held print;
-    /// missing evidence or capacity exhaustion requires their face.
-    held_colleagues: held_colleagues::HeldColleagues,
-    /// How much speech a print under `same_voice::DIFFERENT_BELOW` needs to
-    /// be a sure other voice under a carry: [`CARRY_SURE_OTHER_SPEECH_SAMPLES`],
-    /// lowered only by tests for a synthetic classification control.
-    sure_other_samples: usize,
     /// The newest request, if it began over the lamp's own answer (its
     /// Start's `over_the_lamps_voice`), as [`Self::hear`] is told.
     began_over: Option<u64>,
@@ -9494,31 +9190,6 @@ struct BeforeLetOut {
     chain: Vec<u64>,
     said_until_us: Option<u64>,
     said_until_free_us: Option<u64>,
-    carrying: bool,
-    carry_window: carry_window::CarryWindow,
-}
-
-impl BeforeLetOut {
-    /// The carry ended after the let-out (a stop, a privacy change, a held
-    /// line's reset): a decline puts back only what its own let-out did, so
-    /// it does not bring the carry back (the Reviewer's P2 on #4417).
-    fn carry_ended(&mut self) {
-        self.carrying = false;
-        self.carry_window.clear();
-    }
-
-    /// The carry's window as it would be put back, while the carry stood at
-    /// the let-out: a held line or a remembered end after it counts in it
-    /// too (the Reviewers' P3s on #4417). Only while `live` is still that
-    /// conversation's window: a new caller's let-out begins another, whose
-    /// lines stretch none before it (Reviewer-three's P3s on #4429).
-    fn carry_window(
-        &mut self,
-        live: &carry_window::CarryWindow,
-    ) -> Option<&mut carry_window::CarryWindow> {
-        (self.carrying && self.carry_window.begun_for() == live.begun_for())
-            .then_some(&mut self.carry_window)
-    }
 }
 
 /// How the room was as a line was judged, for a join on no sign of a
@@ -9709,9 +9380,8 @@ enum Printing {
 /// join to read it (`joins`: `LAMP_JOIN_CUT_WORDS` or
 /// `LAMP_SECOND_NAME_CARRIES` on), the prints the services' alone
 /// (`for_services`, `LAMP_SAME_VOICE_FOR=services`; prints for every rule
-/// are the join's already), and the voice not only confirming (`confirms`,
-/// `LAMP_SAME_VOICE_CONFIRMS`: no rule joins by voice).
-fn join_same_voice(on: bool, joins: bool, for_services: bool, confirms: bool) -> bool {
+/// are the join's already).
+fn join_same_voice(on: bool, joins: bool, for_services: bool) -> bool {
     if !on {
         return false;
     }
@@ -9719,8 +9389,6 @@ fn join_same_voice(on: bool, joins: bool, for_services: bool, confirms: bool) ->
         Some("LAMP_JOIN_CUT_WORDS and LAMP_SECOND_NAME_CARRIES are off")
     } else if !for_services {
         Some("the prints are not the linked services' alone (LAMP_SAME_VOICE_FOR)")
-    } else if confirms {
-        Some("the voice only confirms (LAMP_SAME_VOICE_CONFIRMS)")
     } else {
         None
     };
@@ -9747,7 +9415,7 @@ fn join_same_voice(on: bool, joins: bool, for_services: bool, confirms: bool) ->
 /// room's stop is that the services' prints would be made for nothing
 /// there, not a rule against a print: a print lives in RAM, a few lines
 /// long, and is never written. The services' judge, the owner's enrolled
-/// print, the confirm and a write's wait still see none, as before.
+/// print and a write's wait still see none, as before.
 fn checking_the_voice_for_the_join(
     heeding: &Mutex<Heeding>,
     printing: Printing,
@@ -9774,83 +9442,22 @@ fn checking_the_voice_for_the_join(
     }
 }
 
-/// The bar `LAMP_SAME_VOICE_CONFIRMS` (`confirms`) confirms at on this
-/// route, given what is printed: from the prints for every rule, or from
-/// the services' alone (`LAMP_SAME_VOICE_FOR=services`, as the product sets
-/// both: the memory owner's switch-on, 10 Nov); none with no print. Before,
-/// only the first, so beside the services the confirm never ran.
-fn confirming_where(printing: Printing, confirms: Option<f32>) -> Option<f32> {
-    confirms.filter(|_| matches!(printing, Printing::ForEverything | Printing::ForServices))
+/// The join and same-caller gate both require prints even without a linked service.
+fn prints_every_line(join: bool, gate: bool) -> bool {
+    join || gate
 }
 
-/// Whether a voice can ever show another person in the conversation here,
-/// for the carry past a silent face (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`)
-/// and a carried line read as theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`):
-/// only the prints for every rule, and never while the voice only confirms
-/// (`Voices::confirming_only` judges nothing, so no other voice is ever
-/// recorded and "no other voice" would always hold).
-fn voice_shows_another(printing: Printing, confirms: Option<f32>) -> bool {
-    printing == Printing::ForEverything && confirms.is_none()
-}
-
-/// Whether the services' prints are made of every heard line, linked or not
-/// ([`services_prints_while`]): when the confirm reads them (`confirms`),
-/// the join does (`join`), or the same-caller gate does (`gate`, #9697);
-/// otherwise only while a service is linked.
-fn prints_every_line(confirms: bool, join: bool, gate: bool) -> bool {
-    confirms || join || gate
-}
-
-/// The services' prints on `heeding`, made only while `linked` says a
-/// service is linked (the reader's P3 on #5293). With the confirm reading
-/// them (`confirming`), every heard line is printed, linked or not, as the
-/// known person's own voice must be learnt from their lines; what is linked
-/// is still asked as each line begins (`Heeding::asking_what_is_linked`).
+/// Keep checking which services are linked, even if another rule needs every print.
 fn services_prints_while(
     heeding: &mut Heeding,
     linked: Arc<crate::services::Linked>,
-    confirming: bool,
+    every_line: bool,
 ) {
-    if confirming {
+    if every_line {
         heeding.asking_what_is_linked(linked);
     } else {
         heeding.printing_only_while_linked(linked);
     }
-}
-
-/// Where the confirm reads a line's print on `heeding`: the voices kept for
-/// every rule, or the services' alone ([`Heeding::kept_voices`]), whatever
-/// `Voices::confirming_only` says.
-fn confirm_print_of(heeding: &Arc<Mutex<Heeding>>) -> crate::second_provider::PrintOf {
-    let heeding = heeding.clone();
-    Arc::new(move |request| {
-        heeding
-            .lock()
-            .ok()?
-            .kept_voices()?
-            .print_to_confirm(request)
-    })
-}
-
-/// `LAMP_SAME_VOICE_CONFIRMS` on `engine` and `heeding`, the check's
-/// printer already started: `heeding`'s voices judge nothing
-/// (`same_voice::Voices::confirming_only`), and the engine reads each
-/// line's print from them to confirm the known person's own line at `bar`
-/// (`Engine::confirming_by_voice`).
-fn confirming_by_voice(engine: Engine, heeding: &Arc<Mutex<Heeding>>, bar: f32) -> Engine {
-    if let Ok(mut heeding) = heeding.lock() {
-        heeding.voices = heeding
-            .voices
-            .take()
-            .map(|voices| voices.confirming_only(true));
-    }
-    eprintln!(
-        "lamp-voice second: the voice only confirms: a known person's line no face was seen speaking, their face the one face in view, is theirs at cosine {bar:.2} or over against their own voice; nothing ends, holds or splits a conversation by voice (LAMP_SAME_VOICE_CONFIRMS)"
-    );
-    engine.confirming_by_voice(crate::second_provider::VoiceConfirms {
-        owner: Arc::new(crate::same_voice::OwnerVoice::new(bar)),
-        print_of: confirm_print_of(heeding),
-    })
 }
 
 /// How a line is heeded, as each switch's value from `switch` sets it
@@ -9898,9 +9505,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.measuring_windows_from_start();
     heeding.renewing_busy_follow_ups();
     heeding.renewing_no_face_follow_ups();
-    if on(second::SAME_SPEAKER_CARRIES_ENVIRONMENT) {
-        heeding.carrying_the_same_speaker();
-    }
     // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
     // (process.rs), so the second route reads short lines with it off.
     heeding.looks_read = crate::speaking_faces::Reading {
@@ -10561,71 +10165,6 @@ fn ok_lamp_last(heard: &str) -> bool {
 /// thread's own window (#4175, the Reviewer-lead's P2 on #4534).
 pub(crate) const HELD_KEEPS_FOR: Duration = Duration::from_secs(90);
 
-/// With `LAMP_SAME_SPEAKER_CARRIES`, in a busy room, how long after the end
-/// of the lamp's last words a line begun by the one it answered goes on
-/// ([`Heeding::carrying_the_same_speaker`]). Each answer renews it; one
-/// held colleague line extends from its audio end, at most forty seconds
-/// from the answer. Past the
-/// 8 s a follow-up has (`crate::name_or_follow_up::FOLLOW_UP_FOR`): on
-/// lamp-4ace on 23 Oct at 18:51 the owner's third line, in a room kept busy
-/// by their own held lines, was held, and every line after it.
-pub(crate) const SAME_SPEAKER_CARRIES_FOR: Duration = Duration::from_secs(20);
-
-/// With `LAMP_SAME_SPEAKER_CARRIES`, a voice print under
-/// `same_voice::DIFFERENT_BELOW` against the conversation's is surely
-/// another voice, and ends the carry, only when made from this much speech
-/// or more, the pre-roll left out (`same_voice::Voices::usable_speech`):
-/// 2.5 s, provisional. The existing score rows of
-/// `docs/verification/same-voice-early-20261018` (lamp-4ace's mic2, one
-/// synthetic voice), selected by their clips' original durations, with no
-/// audio re-sliced and no CAM++ run again: three clips of 0.93 to 1.45 s
-/// against seven references, 21 correlated pairs, read 0.11 to 0.50 against
-/// their own voice, 38% under 0.30, and four clips of another voice (1.43 to
-/// 1.45 s) 0.09 to 0.26. That supports caution about a
-/// short print's "another voice" but calibrates no bar; on lamp-4ace on
-/// 23 Oct 1.6–1.8 s prints read 0.25 and 0.27 (the first builder at 03:03).
-/// Every print is asked at `same_voice::ASKED_AT`, 1.5 s of speech, so none
-/// reaches it today: a voice ends no carry until longer prints of real
-/// voices are measured, and this is set from that measurement.
-pub(crate) const CARRY_SURE_OTHER_SPEECH_SAMPLES: usize = crate::same_voice::RATE * 5 / 2;
-
-/// With `LAMP_SAME_SPEAKER_CARRIES`, once a line has been held as someone
-/// else's in a carry, how much nearer the conversation's voice a line's
-/// print must be than to that held line's, beside `same_voice::SAME_FROM`,
-/// to be carried by voice alone (reviewer-three's P2 on #3331: two voices
-/// have read 0.69 on 18 Oct's set, so owner and colleague lines could
-/// alternate, a colleague's at 0.70 carried as the owner's).
-// ponytail: provisional margin, not calibrated; set it from CAM++ pairs of
-// two real voices at a desk.
-pub(crate) const CARRY_NEARER_BY: f32 = 0.10;
-
-/// `LAMP_SAME_SPEAKER_CARRIES`: `request` was someone else's while the
-/// carry stood: counted once among `others`, the lines in a row from
-/// someone else; at [`crate::room_told::TALK_ENDS_CONVERSATION`] of them
-/// the carry ends. Whether it still stands.
-fn count_colleague(others: &mut Vec<u64>, carrying: &mut bool, request: u64) -> bool {
-    if !others.contains(&request) {
-        others.push(request);
-    }
-    if others.len() >= crate::room_told::TALK_ENDS_CONVERSATION {
-        *carrying = false;
-    }
-    *carrying
-}
-
-/// What [`Heeding::carried_by_the_same_speaker`] found of a line begun
-/// while a carry stands.
-struct Carried {
-    /// Someone else's line: another face seen speaking it, or a sure other
-    /// voice ([`Heeding::colleague_held`] counts it).
-    other: bool,
-    /// A sure sign: the same speaker to the lamp (carried, it goes on as the
-    /// conversation), or not (held). `None`: no sure sign either way.
-    goes_on: Option<bool>,
-    /// Its voice, when sure: the conversation's, or another's.
-    voice: Option<bool>,
-}
-
 /// Lines held in a row before the rule's session is renewed, as Live renews
 /// its own after eight unanswered (`provider_worker`).
 pub(crate) const RENEW_AFTER_HELD: u32 = 8;
@@ -11028,14 +10567,6 @@ impl Heeding {
             spoken_stops: false,
             going_on_same_one: false,
             turned_away: false,
-            carries: false,
-            carrying: false,
-            carry_window: carry_window::CarryWindow::default(),
-            carried: None,
-            carried_last: None,
-            carry_others: Vec::new(),
-            held_colleagues: held_colleagues::HeldColleagues::default(),
-            sure_other_samples: CARRY_SURE_OTHER_SPEECH_SAMPLES,
             began_over: None,
             began_just_after: None,
             voices: None,
@@ -11121,8 +10652,7 @@ impl Heeding {
 
     /// `LAMP_DECLINE_SILENT=on` (#3945): a line the model declines is no
     /// conversation with the lamp. What its let-out began (its call's
-    /// [`CALL_CARRIES_FOR`], the chain ended, the
-    /// carry of `LAMP_SAME_SPEAKER_CARRIES`) is undone, and any words of its
+    /// [`CALL_CARRIES_FOR`], the chain ended) is undone, and any words of its
     /// answer told keep nothing going ([`Self::lamp_did`]).
     pub(crate) fn declining_silently(&mut self) {
         self.decline_silent = true;
@@ -12844,18 +12374,6 @@ impl Heeding {
             going_on || under_the_mark,
             attention.called_for_itself(),
         );
-        // `LAMP_SAME_SPEAKER_CARRIES`: a print come late of a line older than
-        // the newest one carried by a sure sign undoes nothing newer.
-        if self.carries
-            && let Some(late) = at.late_other
-            && self.carried_last.is_some_and(|carried| carried > late)
-        {
-            eprintln!(
-                "lamp-voice second: request {request}: request {late}'s voice, known late as another's, is older than request {:?}, carried since by a sure sign: it ends nothing (LAMP_SAME_SPEAKER_CARRIES)",
-                self.carried_last
-            );
-            at.late_other = None;
-        }
         // `LAMP_REMARK_ABOUT_IT`: someone else's line, known late, ends
         // nothing of the person's own conversation. On lamp-4ace on 29 Oct
         // at 20:3x (`rUTNR-2031`) a colleague's line let out as the
@@ -12874,40 +12392,11 @@ impl Heeding {
             );
         }
         if let Some(late) = at.late_other {
-            // Someone else's after all: a line from someone else, as
-            // [`Self::colleague_held`] counts them (its fields: `voices` is
-            // borrowed). With the carry standing after it, it ends nothing.
-            if self.carries {
-                let print = voices.print_of(late);
-                self.held_colleagues.hold(late, print);
-            }
-            let stands =
-                self.carries && count_colleague(&mut self.carry_others, &mut self.carrying, late);
-            if stands {
-                self.carry_window.held(late);
-                if let Some(window) = self
-                    .before_let_out
-                    .as_mut()
-                    .and_then(|before| before.carry_window(&self.carry_window))
-                {
-                    window.held(late);
-                }
-                eprintln!(
-                    "lamp-voice second: request {request}: request {late}'s voice, known after its answer, was another's: one line from someone else, the carry stands (LAMP_SAME_SPEAKER_CARRIES)"
-                );
-            } else {
-                self.carrying = false;
-                self.carry_window.clear();
-                self.held_colleagues.clear();
-                if let Some(before) = self.before_let_out.as_mut() {
-                    before.carry_ended();
-                }
-                eprintln!(
-                    "lamp-voice second: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's"
-                );
-                if let Ok(mut told) = crate::room_told::room().lock() {
-                    told.another_voice_held(late);
-                }
+            eprintln!(
+                "lamp-voice second: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's"
+            );
+            if let Ok(mut told) = crate::room_told::room().lock() {
+                told.another_voice_held(late);
             }
         }
         if let Some(why) = at
@@ -13033,11 +12522,6 @@ impl Heeding {
         // No line's words are kept past it for a repeat
         // (`LAMP_NAME_REPEAT_NOT_A_CALL`, Reviewer-two's P3 on #4645).
         self.attention.forget_said_lines();
-        // No conversation is carried across it (`LAMP_SAME_SPEAKER_CARRIES`),
-        // and no colleague's print is kept past it.
-        self.carrying = false;
-        self.carry_window.clear();
-        self.held_colleagues.clear();
         // A held remark grants no continuation across privacy (#4175).
         self.held_in_conversation_us = None;
         self.after_remark = false;
@@ -13046,7 +12530,6 @@ impl Heeding {
         if let Some(before) = self.before_let_out.as_mut() {
             before.caller_faces.clear();
             before.caller_faces_from_call = false;
-            before.carry_ended();
         }
         // Nor the caller's print: a going-on line after a mute or the camera
         // closed is never gated against a voice heard before it (#9697, the
@@ -13071,210 +12554,6 @@ impl Heeding {
         {
             held.privacy_changed(monotonic_us());
         }
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: whether the line `request`, begun while
-    /// a carry stands ([`Self::signs_begun`]), within a follow-up's 8 s or
-    /// past them, was said to the lamp by the one it answered, the same rule
-    /// either way (reviewer-two at 03:46 on #3296): by `likeness`, its print against the
-    /// conversation's, and the faces seen speaking it (`speakers`), those
-    /// turned to the lamp among them (`turned_speakers`).
-    ///
-    /// The contract (the first builder at 04:33 on #3296): the first 8 s
-    /// after the lamp's words are not identity-gated. Within them an
-    /// uncertain, short or missing print is no evidence either way, and the
-    /// line goes as an ordinary follow-up; past 8 s only a sure sign of
-    /// the same speaker carries it within the bounded window. Always held, inside the 8 s too: another
-    /// face seen speaking it, the caller turned away, or a sure other voice,
-    /// which today is not reachable: prints carry at most 1.5 s of speech,
-    /// under the provisional 2.5 s. A print that was no evidence never
-    /// becomes the conversation's voice (`same_voice::Voices::adopt`).
-    ///
-    /// - A sure other voice (under `same_voice::DIFFERENT_BELOW` from
-    ///   [`CARRY_SURE_OTHER_SPEECH_SAMPLES`] of speech or more, which no
-    ///   print reaches today), or a face seen speaking it that is not the
-    ///   caller's: someone else, held; the second such line in a row ends
-    ///   the carry until the lamp answers again ([`Self::colleague_held`]),
-    ///   and their identity is not reused after.
-    /// - The caller's face seen speaking it, turned away from the lamp: the
-    ///   same speaker talking to someone else (reviewer-two at 03:01 on
-    ///   Queue #3126: the same speaker tells who spoke, not to whom). Held;
-    ///   the carry ends, so turning back needs a fresh call or answer.
-    /// - The caller's face alone seen speaking it turned to the lamp, or the
-    ///   conversation's voice at `same_voice::SAME_FROM` or over: carried.
-    ///   With short lines the sign is mostly the face: one speaker's short
-    ///   prints rarely reach 0.70.
-    /// - Else, a print not back, under 0.70 from too little speech
-    ///   (lamp-4ace on 23 Oct: 1.6–1.8 s prints at 0.25 and 0.27, possibly
-    ///   the owner's own), or no face seen speaking: no sign either way
-    ///   (`None`), and the carry stands. The line is then judged as if no
-    ///   print had come, whether it came at once, late or never: past the
-    ///   8 s it is held; within them the ordinary follow-up rule lets it go
-    ///   on, the legacy exception ([`Self::heed`]).
-    ///
-    /// Carried, the line is let out as the conversation going on, before
-    /// `busy_bar`, which then still holds a short line that is no question
-    /// (`BUSY_SHORT`), as it does a follow-up in the 8 s: "okay, thanks" to
-    /// a colleague is no turn with the lamp, and the owner's turns are
-    /// questions or three words or more. Carried and left unanswered by the
-    /// model, it is no talk (`room_told::RoomTold::carried`).
-    fn carried_by_the_same_speaker(
-        &mut self,
-        request: u64,
-        likeness: Option<f32>,
-        speakers: &crate::speaking_faces::Speakers,
-        turned_speakers: &crate::speaking_faces::Speakers,
-    ) -> Carried {
-        let speech = self
-            .voices
-            .as_ref()
-            .and_then(|voices| voices.usable_speech(request));
-        let enough = speech.is_some_and(|speech| speech >= self.sure_other_samples);
-        let voice = likeness.and_then(|likeness| {
-            if likeness >= crate::same_voice::SAME_FROM {
-                Some(true)
-            } else if enough && likeness < crate::same_voice::DIFFERENT_BELOW {
-                Some(false)
-            } else {
-                None
-            }
-        });
-        let callers = |face: &String| self.caller_faces.contains(face);
-        let other_face =
-            !self.caller_faces.is_empty() && speakers.iter().any(|face| !callers(face));
-        let own_face_away = speakers.iter().any(callers) && !turned_speakers.iter().any(callers);
-        let own_face = spoken_by_the_caller_alone(speakers, &self.caller_faces)
-            && turned_speakers.iter().any(callers);
-        let heard = format!(
-            "voice {}, from {} ms of speech; faces seen speaking {speakers:?}, turned to the lamp {turned_speakers:?}, the caller's {:?}",
-            likeness.map_or("not known".to_owned(), |likeness| format!("{likeness:.2}")),
-            speech.map_or(0, |speech| speech * 1_000 / crate::same_voice::RATE),
-            self.caller_faces
-        );
-        let other = voice == Some(false) || other_face;
-        let goes_on = if other {
-            eprintln!(
-                "lamp-voice second: request {request}: someone else ({heard}): held, not answered (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-            Some(false)
-        } else if own_face_away {
-            // The first builder at 09:34 on #3296: turned away, the owner
-            // has left the conversation, their voice sure or not.
-            self.carrying = false;
-            self.carry_window.clear();
-            self.held_colleagues.clear();
-            if let Some(before) = self.before_let_out.as_mut() {
-                before.carry_ended();
-            }
-            eprintln!(
-                "lamp-voice second: request {request}: the one the lamp answered, turned away from it, talking to someone else ({heard}): not carried, and the conversation is carried no further until the lamp answers again (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-            Some(false)
-        } else if own_face
-            || voice == Some(true) && self.nearer_than_the_colleague(request, likeness)
-        {
-            eprintln!(
-                "lamp-voice second: request {request}: the one the lamp answered ({heard}): their conversation goes on (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-            self.carried_last = Some(request);
-            self.carry_others.clear();
-            if let Ok(mut room) = crate::room_told::room().lock() {
-                room.carried(request);
-            }
-            Some(true)
-        } else {
-            eprintln!(
-                "lamp-voice second: request {request}: no sure sign who said it ({heard}): not carried; the carry stands (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-            None
-        };
-        Carried {
-            other,
-            goes_on,
-            voice,
-        }
-    }
-
-    /// With held colleagues in this call, the owner's voice alone must be
-    /// nearer the owner's than every retained held print by CARRY_NEARER_BY.
-    /// A missing held print or exhausted bound requires the owner's face.
-    fn nearer_than_the_colleague(&mut self, request: u64, likeness: Option<f32>) -> bool {
-        let voices = &mut self.voices;
-        let nearer = self.held_colleagues.nearer(request, likeness, |of| {
-            voices.as_mut().and_then(|voices| voices.print_of(of))
-        });
-        if !nearer {
-            eprintln!(
-                "lamp-voice second: request {request}: its voice ({likeness:?}) is not nearer the conversation's than every held colleague's known print, by {CARRY_NEARER_BY}, or a held print is missing or the bound exhausted: the voice alone carries nothing (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-        }
-        nearer
-    }
-
-    /// Retain this held line's constraint without replacing an older one.
-    fn hold_the_colleagues_print(&mut self, request: u64) {
-        let print = self
-            .voices
-            .as_mut()
-            .and_then(|voices| voices.print_of(request));
-        self.held_colleagues.hold(request, print);
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: `request`, begun while the carry
-    /// stands, was someone else's, held (the first builder at 09:34 on
-    /// #3296): one such line ends nothing, and the owner goes on; a second
-    /// in a row is people talking between them, as two lines left alone
-    /// end a conversation (`room_told::TALK_ENDS_CONVERSATION`), and ends
-    /// the carry until the lamp answers again. Whether it still stands.
-    /// The line, held with the carry standing, is no talk for the room
-    /// either (`room_told::RoomTold::colleague_held`).
-    fn colleague_held(&mut self, request: u64) -> bool {
-        let stands = count_colleague(&mut self.carry_others, &mut self.carrying, request);
-        self.hold_the_colleagues_print(request);
-        if stands {
-            self.carry_window.held(request);
-            if let Some(window) = self
-                .before_let_out
-                .as_mut()
-                .and_then(|before| before.carry_window(&self.carry_window))
-            {
-                window.held(request);
-            }
-            eprintln!(
-                "lamp-voice second: request {request}: one line from someone else: the conversation's carry stands, and the line makes the room neither busy nor talked past (LAMP_SAME_SPEAKER_CARRIES)"
-            );
-            if let Ok(mut room) = crate::room_told::room().lock() {
-                room.colleague_held(request);
-            }
-        } else {
-            self.carry_window.clear();
-            self.held_colleagues.clear();
-            if let Some(before) = self.before_let_out.as_mut() {
-                before.carry_ended();
-            }
-            eprintln!(
-                "lamp-voice second: request {request}: {} lines in a row from someone else: the conversation is carried no further until the lamp answers again (LAMP_SAME_SPEAKER_CARRIES)",
-                self.carry_others.len()
-            );
-        }
-        stands
-    }
-
-    /// In a busy room, the one the lamp answered goes on talking with it
-    /// for [`SAME_SPEAKER_CARRIES_FOR`] after each of its answers, by the
-    /// line's start, extended once from a held line's actual audio end,
-    /// at most forty seconds after the answer; past the follow-up's 8 s
-    /// and people talking past it,
-    /// by their face, the caller's alone, seen speaking the line turned to
-    /// the lamp, or their voice at `same_voice::SAME_FROM` or over
-    /// (`LAMP_SAME_SPEAKER_CARRIES=on`, the owner's P1 on Queue #3126;
-    /// [`Self::carried_by_the_same_speaker`]). Another face seen speaking a
-    /// line, or a sure other voice, is held; two such lines in a row end the
-    /// carry, as a stop and a privacy change do ([`Self::colleague_held`]); a line with no sure sign is held and ends nothing. Such a
-    /// line the model leaves unanswered is no talk
-    /// (`room_told::RoomTold::carried`).
-    pub(crate) fn carrying_the_same_speaker(&mut self) {
-        self.carries = true;
     }
 
     /// Tell `flag` whether the conversation has shown another person
@@ -13351,9 +12630,6 @@ impl Heeding {
                 }
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
-                if self.carries && self.carrying && !self.chain.contains(&request) {
-                    self.carry_window.answered(request, until_us);
-                }
                 self.said_until_us = self.said_until_us.max(Some(until_us));
                 // Sent now, it plays from now at the soonest.
                 self.played_over((monotonic_us(), until_us));
@@ -13361,16 +12637,12 @@ impl Heeding {
                     self.said_until_free_us = self.said_until_free_us.max(Some(until_us));
                 }
                 // Another answer's words count whatever becomes of the line
-                // let out last, in the carry's window too (the Reviewer's P3
-                // on #4417).
+                // let out last.
                 if let Some(before) = self
                     .before_let_out
                     .as_mut()
                     .filter(|before| before.request != request)
                 {
-                    if self.carries && before.carrying && !before.chain.contains(&request) {
-                        before.carry_window.answered(request, until_us);
-                    }
                     before.said_until_us = before.said_until_us.max(Some(until_us));
                     if !before.chain.contains(&request) {
                         before.said_until_free_us = before.said_until_free_us.max(Some(until_us));
@@ -13401,8 +12673,6 @@ impl Heeding {
                     self.chain = before.chain;
                     self.said_until_us = before.said_until_us;
                     self.said_until_free_us = before.said_until_free_us;
-                    self.carrying = before.carrying;
-                    self.carry_window = before.carry_window;
                 }
             }
             // `LAMP_SIMPLE_CALL`: quiet by `at_us`, the authority holding no
@@ -13434,8 +12704,6 @@ impl Heeding {
                     self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
                 }
             }
-            // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
-            // carried.
             crate::second_provider::Did::Stopped => {
                 // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
                 // owner, 27 Nov 2026: "any conversation has a 20s window so
@@ -13456,12 +12724,6 @@ impl Heeding {
                 // Reviewer-four on #9166).
                 self.heard_calls.clear(monotonic_us());
                 self.heard_call_for = None;
-                self.carrying = false;
-                self.carry_window.clear();
-                self.held_colleagues.clear();
-                if let Some(before) = self.before_let_out.as_mut() {
-                    before.carry_ended();
-                }
             }
         }
     }
@@ -14318,47 +13580,7 @@ impl Heeding {
         let switch = self.name_or_follow_up;
         let follow_up_renews = self.follow_up_renews;
         let busy_going_on_for = self.busy_going_on_for();
-        // `LAMP_SAME_SPEAKER_CARRIES`: in a busy room the one the lamp
-        // answered goes on for `SAME_SPEAKER_CARRIES_FOR` after the end of
-        // its words, or once from a held colleague line's audio end,
-        // capped at forty seconds after the answer; by the line's start,
-        // past the follow-up's 8 s and
-        // people talking past the lamp, if the verdict then finds their
-        // voice or face in it ([`Self::judge`]).
         let goes = followed_up && !talked_past;
-        // Forgetting removes the thread's words, including any extension.
-        // A delayed output receipt must not revive that forgotten scope.
-        if self.carries && said_ago.is_none() {
-            // The next legitimately admitted line must begin a new scope,
-            // even when a recent call still permits ordinary follow-up.
-            self.carrying = false;
-            self.carry_window.clear();
-            self.held_colleagues.clear();
-            if let Some(before) = self.before_let_out.as_mut() {
-                before.carry_ended();
-            }
-        }
-        let carry = self.carries
-            && self.carrying
-            && (said_ago
-                .is_some_and(|ago| ago.saturating_sub(began_ago) <= SAME_SPEAKER_CARRIES_FOR)
-                || self.carry_window.extra_allows(began));
-        if carry {
-            let now = monotonic_us();
-            self.carry_window.remember(request, ended, now);
-            if let Some(window) = self
-                .before_let_out
-                .as_mut()
-                .and_then(|before| before.carry_window(&self.carry_window))
-            {
-                window.remember(request, ended, now);
-            }
-        }
-        // Every line begun while it stands is read for its signs, within
-        // the 8 s too: an unsure print and a sure sign count the same either
-        // side of them, and another face there is held too. Two such
-        // lines in a row end the carry (the later #3331 contract).
-        self.carried = carry.then_some((request, goes));
         let ended = |mut signs: Signs| {
             // `LAMP_NAME_OR_FOLLOW_UP`, in a busy room: a line is in the
             // conversation going on when it began while the lamp's words
@@ -14369,18 +13591,8 @@ impl Heeding {
             // Oct, follow-ups begun about 7 s after their asks, as the
             // answers played, went unanswered.
             if switch && signs.room == crate::room_told::Room::Busy {
-                signs.going_on = goes || carry || yes_going_on && !talked_past;
-                if carry && !goes {
-                    // Its start decides, as a follow-up's does: a line begun
-                    // in the window may be judged after it.
-                    let ms = |ago: Duration| ago.as_millis();
-                    eprintln!(
-                        "lamp-voice second: request {request}: in a busy room, begun {} ms after the lamp's words ended and judged {} ms after, past a follow-up's window or after talk past the lamp: it goes on only as the same speaker's conversation, within the bounded carry window by its start (ordinary {} s), if its voice or face is the one the lamp answered (LAMP_SAME_SPEAKER_CARRIES)",
-                        said_ago.map_or(0, |ago| ms(ago.saturating_sub(began_ago))),
-                        said_ago.map_or(0, ms),
-                        SAME_SPEAKER_CARRIES_FOR.as_secs()
-                    );
-                } else if !followed_up {
+                signs.going_on = goes || yes_going_on && !talked_past;
+                if !followed_up {
                     let after = |ago: Option<Duration>| {
                         ago.map_or("never".to_owned(), |ago| {
                             format!("{} s", ago.saturating_sub(began_ago).as_secs())
@@ -14482,7 +13694,7 @@ impl Heeding {
         request: u64,
         (began_us, ended_us): (u64, u64),
         heard: &str,
-        mut signs: Signs,
+        signs: Signs,
     ) -> Option<&'static str> {
         self.said_over(request, (began_us, ended_us));
         // The head's taps taken since the last verdict (#9641): one let go
@@ -14754,46 +13966,8 @@ impl Heeding {
             }
         }
         let turned = signs.turned.filter(|_| self.strict);
-        // `LAMP_SAME_SPEAKER_CARRIES`: a print come after its line's verdict
-        // is another voice's only when it is sure (`Voices::sure_of_another_only`).
-        if self.carries
-            && let Some(voices) = self.voices.as_mut().or(self.for_services.as_mut())
-        {
-            voices
-                .sure_of_another_only(self.sure_other_samples, crate::same_voice::DIFFERENT_BELOW);
-        }
-        let going_on_unheard = signs.going_on;
-        let extended_before =
-            self.carries && self.carrying && self.carry_window.extra_allows(began_us);
-        let mut voice = self.voice_going_on_in(request, going_on_unheard, busy);
-        // That poll may first identify the earlier colleague. Reconsider
-        // this line's start against the newly known end, then read this
-        // line's own identity through the same check. Neither is a wait or
-        // an admission: the classifier below still requires a sure owner.
-        let late_window = self.carries
-            && self.carrying
-            && !extended_before
-            && self.carried.is_none()
-            && self.carry_window.extra_allows(began_us);
-        if late_window {
-            self.carried = Some((request, false));
-            // An active thread may already have consumed this line's one
-            // likeness before reporting the colleague's late print. Keep
-            // that evidence for the owner/nearness check below; polling a
-            // second time must not replace it with an empty judgement.
-            let likeness = voice.3;
-            voice = self.voice_going_on_in(request, true, busy);
-            voice.3 = likeness.or(voice.3);
-            if self.voice_ends_going_on
-                && let Some(likeness) = likeness
-            {
-                // The first lookup consumed this evidence. Keep the same
-                // classification as voice_going_on_in for downstream rules.
-                voice.1 = likeness < crate::same_voice::DIFFERENT_BELOW;
-                voice.2 = !voice.1;
-            }
-        }
-        let (mut going_on, mut other_voice, same_voice, likeness) = voice;
+        let (going_on, other_voice, same_voice, likeness) =
+            self.voice_going_on_in(request, signs.going_on, busy);
         let (speakers, turned_speakers) =
             speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
         // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): a question held just before
@@ -14817,103 +13991,11 @@ impl Heeding {
             }
             self.last_speakers = Some((speakers.clone(), same_voice));
         }
-        // Whether a carry still stands for the caller after this line.
-        let mut carry_stands = false;
-        // `LAMP_SAME_SPEAKER_CARRIES`: someone else's line held while the
-        // carry stands, its first: it does not make the room busy by voice.
-        let mut colleague_held = false;
-        let carried_now = self
-            .carried
-            .take()
-            .filter(|(carried, _)| *carried == request);
-        // In a room not busy, a line held under the carry is held for its
-        // own verdict as in a busy room, the room itself unchanged.
-        let mut held_here = false;
-        // A print come late at this verdict, of a second line in a row from
-        // someone else, ended the carry: this line is judged as with none.
-        let carried_now = match carried_now {
-            Some((_, follow_up)) if !self.carrying => {
-                going_on &= follow_up;
-                signs.going_on = going_on;
-                None
-            }
-            carried_now => carried_now,
-        };
-        if carried_now.is_some() {
-            carry_stands = self.carrying;
-        }
-        // In any room (reviewer-two at 10:35 on #3331): the same speaker's
-        // identity, another face, the caller turned away.
-        if let Some((_, follow_up)) = carried_now {
-            let carried =
-                self.carried_by_the_same_speaker(request, likeness, &speakers, &turned_speakers);
-            // Held past a still turned face (`LAMP_TURNED_FACE_SPEAKS`), and
-            // not carried by a sure sign after all (the reviewer-lead's P3).
-            let still_face =
-                self.face_not_speaking == Some(request) && carried.goes_on != Some(true);
-            if carried.other || still_face {
-                colleague_held = self.colleague_held(request);
-            }
-            // An unsure print is no sign either way: the voice check's own
-            // "another voice" from it is undone, so the line is judged as if
-            // no print had come, as when it comes late or never (reviewer-two
-            // at 04:11 on #3296). In a room not busy such a line is still
-            // held, as another voice is there without the carry, but it is
-            // counted as no one's and changes nothing in the room (the
-            // reviewer-lead's P3 on #3331).
-            if other_voice && carried.voice.is_none() {
-                other_voice = false;
-                going_on = going_on_unheard;
-                if !busy && carried.goes_on != Some(true) {
-                    going_on = false;
-                    held_here = true;
-                    if let Ok(mut room) = crate::room_told::room().lock() {
-                        room.colleague_held(request);
-                    }
-                }
-            }
-            // A newly opened late window is only eligibility, in every
-            // room. A generic same-voice continuation must not bypass the
-            // owner's stricter nearness check. An unsure held line is no
-            // talk for the room, just as in the existing quiet-room path.
-            // A voice above SAME_FROM whose held-print comparison was
-            // refused is not an owner sign outside the ordinary follow-up,
-            // even in an active Unknown/Quiet thread. Generic missing or
-            // weak current evidence keeps its existing separate policy.
-            let constrained_voice =
-                !follow_up && carried.voice == Some(true) && carried.goes_on.is_none();
-            if (late_window || constrained_voice) && !busy && carried.goes_on != Some(true) {
-                held_here = true;
-                if carried.goes_on.is_none()
-                    && let Ok(mut room) = crate::room_told::room().lock()
-                {
-                    room.colleague_held(request);
-                }
-            }
-            if busy || late_window || constrained_voice {
-                // No sure sign: past the 8 s held; within them the ordinary
-                // follow-up rule, the legacy exception, whenever the print
-                // comes.
-                going_on = carried.goes_on.unwrap_or(follow_up && going_on);
-            } else if carried.goes_on == Some(false) {
-                going_on = false;
-                held_here = true;
-            }
-            signs.going_on = going_on;
-            if carried.goes_on == Some(true) {
-                self.attention.carried_past_a_question();
-            }
-            carry_stands = self.carrying;
-        }
         // `LAMP_NAME_OR_FOLLOW_UP`: a line in another voice than the
         // conversation's is a second person at the lamp, so the room is busy
         // now, for this line's verdict as well as the next ones'.
         let room = if self.name_or_follow_up && other_voice {
-            if colleague_held {
-                eprintln!(
-                    "lamp-voice second: request {request}: another voice than the conversation's, held under the carry: the room is not made busy by it (LAMP_SAME_SPEAKER_CARRIES)"
-                );
-            } else if self.keeps_room
+            if self.keeps_room
                 && let Ok(mut told) = crate::room_told::room().lock()
                 && told.two_people(monotonic_us())
             {
@@ -14921,11 +14003,6 @@ impl Heeding {
                     "lamp-voice second: request {request}: another voice than the conversation's: the room is busy (LAMP_NAME_OR_FOLLOW_UP)"
                 );
             }
-            crate::room_told::Room::Busy
-        } else if held_here {
-            eprintln!(
-                "lamp-voice second: request {request}: held under the carry, judged as in a busy room, the room unchanged (LAMP_SAME_SPEAKER_CARRIES)"
-            );
             crate::room_told::Room::Busy
         } else {
             signs.room
@@ -14958,9 +14035,7 @@ impl Heeding {
         };
         // The conversation's window over (none going on, whoever spoke):
         // the caller's faces go with it, before a call sets them again.
-        // A line held with the carry standing (no sure sign, or the caller
-        // turned away) keeps the caller's face for their next line.
-        if !signs.going_on && !carry_stands {
+        if !signs.going_on {
             self.caller_faces.clear();
             self.caller_faces_from_call = false;
             if let Some(before) = self.before_let_out.as_mut() {
@@ -15490,12 +14565,8 @@ impl Heeding {
                 chain: self.chain.clone(),
                 said_until_us: self.said_until_us,
                 said_until_free_us: self.said_until_free_us,
-                carrying: self.carrying,
-                carry_window: self.carry_window.clone(),
             });
         }
-        // `LAMP_SAME_SPEAKER_CARRIES`: the lamp answers someone, whose
-        // conversation may carry on ([`Self::carrying_the_same_speaker`]).
         // A face alone is no call with `LAMP_NAME_OR_FOLLOW_UP`.
         let called = if simple {
             played && attention.simple_called()
@@ -15506,19 +14577,6 @@ impl Heeding {
                     || attention.face_shows(seen.room, turned)
                     || seen.named_faced)
         };
-        if played {
-            // Admission alone does not renew the once-per-answer window.
-            // A new call changes its owner; only actual words renew it.
-            let new_caller = called
-                && (attention.called_for_itself()
-                    || !spoken_by_the_caller_alone(&seen.speakers, &self.caller_faces));
-            if self.carries && (!self.carrying || new_caller) {
-                self.carry_window.begin(request);
-                self.held_colleagues.begin(request);
-            }
-            self.carrying = true;
-            self.carry_others.clear();
-        }
         // Let out as the conversation going on, or for itself: a line that
         // called the lamp begins a conversation of its own (Eighth on #829).
         // With the caller's voice only, the same call as the caller's face
@@ -18397,84 +17455,6 @@ mod tests {
         ));
     }
 
-    /// Exercise optional confirmation and summaries independently through the
-    /// production async batch; pending TLS stays on this current-thread reactor.
-    #[tokio::test(flavor = "current_thread")]
-    async fn pending_owner_and_summary_consumers_follow_the_engine_matrix() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for summaries in [false, true] {
-            for confirming in [false, true] {
-                let dir = crate::process::SessionDirectory::create().unwrap();
-                let bus = lamp_bus::Bus::new(&dir.path).unwrap();
-                let forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
-                let mut memory = bus
-                    .publisher_declared(
-                        lamp_msgs::MemoryForgot::TOPIC,
-                        &lamp_msgs::MemoryForgot::declaration(),
-                        "memory",
-                    )
-                    .unwrap();
-                let person = lamp_msgs::known::person_id("Synthetic matrix owner");
-                let owner = Arc::new(crate::same_voice::OwnerVoice::new(0.45));
-                for request in 1..=3 {
-                    assert!(owner.learn(&person, request, vec![1.0, 0.0]));
-                }
-                let before = owner.generation();
-                let mut engine = Engine::new(
-                    Arc::new(Silent),
-                    Told::default,
-                    Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-                );
-                if confirming {
-                    engine = engine.confirming_by_voice(crate::second_provider::VoiceConfirms {
-                        owner: owner.clone(),
-                        print_of: Arc::new(|_| None),
-                    });
-                }
-                let actual_owner = engine
-                    .shared
-                    .voice_confirms
-                    .as_ref()
-                    .map(|confirms| confirms.owner.clone());
-                crate::services::pending_for_test(Some(crate::services::Pending::new(
-                    "synthetic",
-                    1,
-                    Instant::now(),
-                    "Synthetic draft",
-                    &person,
-                )));
-                memory
-                    .publish_json(
-                        1,
-                        &lamp_msgs::MemoryForgot {
-                            person: Some(person.clone()),
-                        },
-                    )
-                    .unwrap();
-                match actual_owner {
-                    Some(owner) => assert!(
-                        forget_batch(forgot, 1_000_000, owner, summaries)
-                            .await
-                            .is_some()
-                    ),
-                    None => {
-                        let mut forgot = forgot;
-                        assert_eq!(forget_inline(&mut forgot, 1_000_000, summaries), 1);
-                    }
-                }
-                assert!(!crate::services::pending_for_test_is_some());
-                assert_eq!(owner.known(&person), if confirming { 0 } else { 3 });
-                assert_eq!(
-                    owner.generation(),
-                    before.wrapping_add(u64::from(confirming))
-                );
-                if confirming {
-                    assert!(!owner.learn_at(before, &person, 9, vec![1.0, 0.0]));
-                }
-            }
-        }
-    }
-
     /// C40: the pass is told `OBSERVE_KEPT` only for a job given `"kept"`.
     #[test]
     fn the_observation_prompt_tells_kept_only_with_kept() {
@@ -18483,124 +17463,6 @@ mod tests {
         let kept =
             observe_system_prompt(&serde_json::json!({"job":"j","kept":[{"id":1,"text":"x"}]}));
         assert!(kept.ends_with(crate::remember::OBSERVE_KEPT));
-    }
-
-    #[test]
-    fn app_forget_bus_clears_the_engines_confirmation_cache_without_summaries() {
-        use crate::same_voice::{Confirmed, OWNER_PRINTS, OwnerVoice};
-        let _one = crate::provider_worker::tests::one_thread();
-        let directory = crate::process::SessionDirectory::create().unwrap();
-        let bus = lamp_bus::Bus::new(&directory.path).unwrap();
-        let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
-        let mut memory = bus
-            .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
-                "memory",
-            )
-            .unwrap();
-        let mut other = bus
-            .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
-                "eyes",
-            )
-            .unwrap();
-        let owner = Arc::new(OwnerVoice::new(0.45));
-        let engine = Engine::new(
-            Arc::new(Silent),
-            Told::default,
-            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
-        )
-        .confirming_by_voice(crate::second_provider::VoiceConfirms {
-            owner: owner.clone(),
-            print_of: Arc::new(|_| Some(vec![1.0, 0.0])),
-        });
-        let person = lamp_msgs::known::person_id("Synthetic owner");
-        let another = lamp_msgs::known::person_id("Synthetic other");
-        let teach = || {
-            for request in 1..=OWNER_PRINTS as u64 {
-                assert!(owner.learn(&person, request, vec![1.0, 0.0]));
-            }
-        };
-        teach();
-        let before = owner.generation();
-        let event = |person: Option<&str>| lamp_msgs::MemoryForgot {
-            person: person.map(str::to_owned),
-        };
-        other.publish_json(1, &event(Some(&person))).unwrap();
-        memory.publish_json(2, &event(Some("bad-person"))).unwrap();
-        memory.publish_json(3, &event(Some("everyone"))).unwrap();
-        let actual_owner = engine
-            .shared
-            .voice_confirms
-            .as_ref()
-            .unwrap()
-            .owner
-            .as_ref();
-        forget_received(&mut forgot, 1_000_000, Some(actual_owner), false);
-        assert_eq!(
-            owner.known(&person),
-            OWNER_PRINTS,
-            "other source, malformed event and room preserve prints"
-        );
-        assert_eq!(
-            owner.generation(),
-            before,
-            "ignored events do not invalidate observations"
-        );
-        assert!(matches!(
-            owner.judge(&person, &[1.0, 0.0]),
-            Confirmed::Theirs(_)
-        ));
-        memory.publish_json(4, &event(Some(&another))).unwrap();
-        forget_received(&mut forgot, 1_500_000, Some(actual_owner), false);
-        assert_eq!(
-            owner.known(&person),
-            OWNER_PRINTS,
-            "another person's prints stay"
-        );
-        assert_eq!(
-            owner.judge_at(before, &person, &[1.0, 0.0]),
-            Confirmed::Unknown
-        );
-        assert!(
-            !owner.learn_at(before, &person, 90, vec![1.0, 0.0]),
-            "another person's forget still fences pending observations"
-        );
-        let before = owner.generation();
-        memory.publish_json(5, &event(Some(&person))).unwrap();
-        forget_received(&mut forgot, 2_000_000, Some(actual_owner), false);
-        assert_eq!(owner.known(&person), 0);
-        assert_eq!(owner.judge(&person, &[1.0, 0.0]), Confirmed::Unknown);
-        assert!(!owner.learn_at(before, &person, 91, vec![1.0, 0.0]));
-        teach();
-        assert_eq!(
-            owner.judge_at(before, &person, &[1.0, 0.0]),
-            Confirmed::Unknown
-        );
-        let before = owner.generation();
-        memory.publish_json(6, &event(None)).unwrap();
-        forget_received(&mut forgot, 2_500_000, Some(actual_owner), false);
-        assert_eq!(owner.known(&person), 0);
-        assert_eq!(owner.judge(&person, &[1.0, 0.0]), Confirmed::Unknown);
-        assert!(!owner.learn_at(before, &person, 92, vec![1.0, 0.0]));
-
-        // One drained event reaches both consumers when both are enabled.
-        teach();
-        crate::remember::role::hold(&person, Some("Synthetic role".into()));
-        memory.publish_json(7, &event(Some(&person))).unwrap();
-        forget_received(&mut forgot, 3_000_000, Some(actual_owner), true);
-        assert_eq!(owner.known(&person), 0);
-        assert_eq!(crate::remember::role::cached(&person), None);
-
-        // Summary-only operation retains its previous consumer behavior.
-        teach();
-        crate::remember::role::hold(&person, Some("Synthetic role".into()));
-        memory.publish_json(8, &event(Some(&person))).unwrap();
-        forget_received(&mut forgot, 3_500_000, None, true);
-        assert_eq!(owner.known(&person), OWNER_PRINTS);
-        assert_eq!(crate::remember::role::cached(&person), None);
     }
 
     /// #5139 (a tester's lamp-0c4e, 3 Nov): with no owner the by-default
@@ -19310,7 +18172,7 @@ mod tests {
             }
             *crate::thread::THREAD.lock().unwrap() = thread;
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.attention.speak_when_spoken_to(true);
             heeding.needing_name_or_follow_up();
             heeding.holding_remarks_about_it();
@@ -19401,7 +18263,7 @@ mod tests {
             );
             *crate::thread::THREAD.lock().unwrap() = thread;
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if follow_up {
                 heeding.needing_name_or_follow_up();
             }
@@ -19890,7 +18752,7 @@ mod tests {
         };
         let said = (10_000_000, 11_000_000);
         let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         for request in [1, 2, 3] {
             assert_eq!(
                 heeding.judge(request, said, "Okay yeah sure.", busy()),
@@ -19924,7 +18786,7 @@ mod tests {
         let said = (10_000_000, 11_000_000);
         let desk = |on: bool| {
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.needing_name_or_follow_up();
             }
@@ -20053,7 +18915,7 @@ mod tests {
                 assert_eq!(room.at(now_us - 90_000_000), Room::Quiet);
             }
             let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.needing_name_or_follow_up();
             }
@@ -20135,7 +18997,7 @@ mod tests {
             }
             *crate::thread::THREAD.lock().unwrap() = thread;
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.needing_name_or_follow_up();
             let now_us = monotonic_us();
             let until = now_us.saturating_add_signed(until_s * 1_000_000);
@@ -20184,7 +19046,7 @@ mod tests {
             thread.lamp(1, "Sunny and warm today.", answered);
             *crate::thread::THREAD.lock().unwrap() = thread;
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if from_start {
                 heeding.measuring_windows_from_start();
             }
@@ -20315,7 +19177,7 @@ mod tests {
                 room.count_held_talk(on);
             }
             let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.needing_name_or_follow_up();
             }
@@ -20391,7 +19253,7 @@ mod tests {
             room.count_held_talk(true);
         }
         let mut heeding = Heeding::new(true, true, Some(&root), None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.needing_name_or_follow_up();
         let now_us = monotonic_us();
         for (request, line) in (1..).zip([
@@ -20469,7 +19331,7 @@ mod tests {
             eyes.publish_json(lamp_ipc::monotonic_us(), &lamp_msgs::Faces { faces })
                 .unwrap();
             let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.needing_name_or_follow_up();
             }
@@ -21267,7 +20129,7 @@ mod tests {
                 room.count_held_talk(true);
             }
             let mut heeding = Heeding::new(true, true, Some(&root.0), None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.needing_name_or_follow_up();
             if held_on {
                 let mut seeded = FacesHeld::default();
@@ -21381,7 +20243,7 @@ mod tests {
             thread.lamp(1, "Sunny and warm today.", began);
             *crate::thread::THREAD.lock().unwrap() = thread;
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.needing_name_or_follow_up();
             }
@@ -21461,7 +20323,7 @@ mod tests {
         }
         let said = (10_000_000, 11_000_000);
         let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.checking_the_voice(Box::new(Voice::default()));
         let line = |heeding: &mut Heeding, request: u64, voice: i16, words: &str| {
             heeding.hear(
@@ -21491,7 +20353,7 @@ mod tests {
         assert_eq!(line(&mut heeding, 3, 1, "And what about tomorrow?"), None);
         // Without the check, B's line would have gone on.
         let mut unchecked = Heeding::new(true, true, None, None);
-        unchecked.as_the_only_voice(false, true, false);
+        unchecked.as_the_only_voice(true, false);
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
         crate::room_told::room()
@@ -21512,7 +20374,7 @@ mod tests {
     /// B's line going on in another voice, goes on as it does unchecked, and
     /// each family of decisions that reads a print (the conversation's
     /// check and the rules on `voice_going_on`, joining a cut line, the
-    /// same speaker's carry, the Policy's `like_asker`) reads none.
+    /// Policy's `like_asker`) reads none.
     #[test]
     fn prints_for_the_services_alone_feed_their_judge_and_no_conversation_rule() {
         let _one = crate::provider_worker::tests::one_thread();
@@ -21561,8 +20423,7 @@ mod tests {
                 room.count_only_talk(true);
             }
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
-            heeding.carrying_the_same_speaker();
+            heeding.as_the_only_voice(true, false);
             if services {
                 heeding.checking_the_voice_for_services(Box::new(Voice::default()));
             }
@@ -21603,18 +20464,6 @@ mod tests {
         }
         assert_eq!(heeding.same_speaker(1, 2), unchecked.same_speaker(1, 2));
         assert_eq!(heeding.same_speaker(1, 3), unchecked.same_speaker(1, 3));
-        let carried = heeding.carried_by_the_same_speaker(2, None, &Vec::new(), &Vec::new());
-        let carried_unchecked =
-            unchecked.carried_by_the_same_speaker(2, None, &Vec::new(), &Vec::new());
-        assert_eq!(
-            (carried.other, carried.goes_on, carried.voice),
-            (
-                carried_unchecked.other,
-                carried_unchecked.goes_on,
-                carried_unchecked.voice
-            ),
-            "the same speaker's carry"
-        );
         assert_eq!(
             crate::addressed::like_asker(heeding.voices.as_mut(), 3, true),
             None,
@@ -21689,7 +20538,7 @@ mod tests {
             }
             let journal = Arc::new(Mutex::new(Vec::new()));
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.needing_name_or_follow_up();
             let into = Arc::clone(&journal);
             // No `back`: no voice check at all.
@@ -21765,69 +20614,42 @@ mod tests {
         assert!(!said_without(&lines), "{lines:?}");
     }
 
-    /// Prints for the carry tests by a line's first sample: 1 is the
-    /// owner's voice; 2 the owner's too, a short print reading 0.27 against
-    /// it, as on lamp-4ace on 23 Oct; 3 a short print reading 0.50; -1 a colleague's; for 0 none ever
-    /// comes back. While `late` is set, prints wait until it is cleared.
+    /// The desk tests use 1 for the caller's voice and -1 for another.
     #[derive(Default)]
     struct CarryVoice {
         prints: std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>,
-        late: Arc<std::sync::atomic::AtomicBool>,
     }
 
     impl crate::same_voice::Printer for CarryVoice {
         fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
             let print = match samples[0] {
                 1 => vec![1.0, 0.0],
-                2 => vec![0.27, 0.962_8],
-                3 => vec![0.5, 0.866],
-                // A colleague's voice reading 0.75 against the owner's.
-                4 => vec![0.75, 0.661_4],
                 -1 => vec![0.0, 1.0],
-                -2 => vec![-1.0, 0.0],
                 _ => return true,
             };
             self.prints.push_back((request, Ok(print)));
             true
         }
         fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
-            if self.late.load(std::sync::atomic::Ordering::Relaxed) {
-                return None;
-            }
             self.prints.pop_front()
         }
     }
 
-    /// The owner at a desk on lamp-4ace on 23 Oct (Queue #3126), on the
-    /// second route as the lamp's only voice, with `LAMP_SPOKEN_TO`,
-    /// `LAMP_NAME_OR_FOLLOW_UP`, `LAMP_BUSY_ENDS_SOONER`, the same-voice
-    /// check and the eyes' speaking faces, and `LAMP_SAME_SPEAKER_CARRIES`
-    /// when `carries`. The owner, face "f1", calls the lamp in a room not
-    /// yet busy and is answered; then two people make the room busy.
+    /// Desk fixture with the speaking face reader and voice prints.
     pub(super) struct CarryDesk {
         pub(super) heeding: Heeding,
         eyes: Arc<crate::speaking_faces::SpeakingFaces>,
-        late: Arc<std::sync::atomic::AtomicBool>,
         /// The clocks the lines' windows are laid out from: each line 2 s
         /// long, 3 s after the one before.
         start: (Instant, u64),
         request: u64,
         seq: u64,
-        /// The next line's face is seen speaking only before it began.
-        stale: bool,
-        /// The next line's face is seen speaking turned away from the lamp.
-        away: bool,
         /// The request the lamp last answered ([`Self::answered_ms`]).
         answered: u64,
     }
 
     impl CarryDesk {
-        fn new(carries: bool) -> Self {
-            Self::new_in(carries, true)
-        }
-
-        /// [`Self::new`], the room made busy after the call only when `busy`.
-        pub(super) fn new_in(carries: bool, busy: bool) -> Self {
+        pub(super) fn new_in(busy: bool) -> Self {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             {
                 let mut room = crate::room_told::room().lock().unwrap();
@@ -21838,13 +20660,9 @@ mod tests {
                 room.end_busy_once_answered(true);
             }
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.needing_name_or_follow_up();
-            if carries {
-                heeding.carrying_the_same_speaker();
-            }
             let voice = CarryVoice::default();
-            let late = voice.late.clone();
             heeding.voices = Some(crate::same_voice::Voices::new(
                 Box::new(voice) as Box<dyn crate::same_voice::Printer>
             ));
@@ -21853,12 +20671,9 @@ mod tests {
             let mut desk = Self {
                 heeding,
                 eyes,
-                late,
                 start: (Instant::now(), monotonic_us()),
                 request: 0,
                 seq: 0,
-                stale: false,
-                away: false,
                 answered: 0,
             };
             assert_eq!(
@@ -21876,16 +20691,6 @@ mod tests {
                 );
             }
             desk
-        }
-
-        /// The conversation's voice is its caller's alone
-        /// (`LAMP_SAME_VOICE_CALLER_ONLY`), from the call on.
-        fn caller_only(&mut self) {
-            self.heeding.voices = self
-                .heeding
-                .voices
-                .take()
-                .map(|voices| voices.callers_only(true));
         }
 
         /// The call is long past, so only the lamp's words carry.
@@ -21911,15 +20716,6 @@ mod tests {
             thread.person("What time is it?", true, ago(gap_ms + 4_000));
             thread.lamp(self.answered, "It's ten past six.", ago(gap_ms + 2_000));
             *crate::thread::THREAD.lock().unwrap() = thread;
-        }
-
-        /// Time passes with no new answer: the lamp's last words, the same
-        /// answer's, now ended `gap` s ago. No `Did::Said` is told.
-        fn later(&mut self, gap: u64) {
-            self.words_ended_ms(gap * 1_000);
-            let until = Some(monotonic_us() - gap * 1_000_000);
-            self.heeding.said_until_us = until;
-            self.heeding.said_until_free_us = until;
         }
 
         pub(super) fn answered(&mut self, gap: u64) {
@@ -21948,14 +20744,7 @@ mod tests {
             let index = self.request;
             let (now, now_us) = self.start;
             let at_ms = (began_us - now_us.min(began_us)) / 1_000;
-            // A stale look: the face seen speaking until 1.7 s before the
-            // line began.
-            let from_ms = if std::mem::take(&mut self.stale) {
-                at_ms.saturating_sub(2_900)
-            } else {
-                at_ms + 200
-            };
-            let away = std::mem::take(&mut self.away);
+            let from_ms = at_ms + 200;
             for look in (0..4u64).filter(|_| !face.is_empty()) {
                 self.seq += 1;
                 let faces = Faces {
@@ -21969,7 +20758,7 @@ mod tests {
                         ymax: 0.5,
                         confidence: 1.0,
                         yaw: None,
-                        facing: Some(!away),
+                        facing: Some(true),
                         speaking: Some(Speaking {
                             state: SpeakingState::Yes,
                             score: 0.9,
@@ -21997,24 +20786,6 @@ mod tests {
                 .hear(index, crate::second_provider::Heard::Ended);
             self.heeding
                 .heed(index, (began_us, began_us + 2_000_000), words, None)
-        }
-
-        /// Five of the owner's lines, each begun `gap` s after the lamp's
-        /// words to the one before: why each is held, if it is.
-        fn five(&mut self, gap: u64, voice: i16, face: &str) -> Vec<Option<&'static str>> {
-            [
-                "And what about tomorrow?",
-                "Will it rain in the afternoon?",
-                "Should I take an umbrella then?",
-                "What time does the sun set?",
-                "Can you remind me at five?",
-            ]
-            .iter()
-            .map(|words| {
-                self.answered(gap);
-                self.line(voice, face, words)
-            })
-            .collect()
         }
     }
 
@@ -22071,7 +20842,7 @@ mod tests {
                     "eyes",
                 )
                 .unwrap();
-            let mut desk = CarryDesk::new_in(false, false);
+            let mut desk = CarryDesk::new_in(false);
             desk.heeding.name_or_follow_up = false;
             if let Some(faces) = looked {
                 eyes.publish_json(monotonic_us(), &lamp_msgs::Faces { faces })
@@ -22101,1327 +20872,6 @@ mod tests {
         let (_, held) = verdict(Some(vec![face("f1")]), "Anna, what would you do?");
         assert_eq!(held, Some(TO_ANOTHER), "a name that is no word");
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A two-second colleague line begun at +3 s ends at +5 s. First's
-    /// bounded-window contract admits an owner's +25 s start, not +45 s.
-    #[test]
-    fn a_held_colleague_extends_the_carry_window_but_not_past_its_cap() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for (after_s, expected) in [(25, true), (45, false)] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(60);
-            let answer_end = desk.heeding.said_until_us.unwrap();
-            let colleague = (answer_end + 3_000_000, answer_end + 5_000_000);
-            desk.heeding.signs_begun(2, colleague, colleague.0);
-            assert!(
-                desk.heeding.carried.is_some(),
-                "colleague began in the carry"
-            );
-            assert!(desk.heeding.colleague_held(2));
-            let began = answer_end + after_s * 1_000_000;
-            desk.heeding
-                .signs_begun(3, (began, began + 2_000_000), began);
-            assert_eq!(desk.heeding.carried.is_some(), expected, "+{after_s} s");
-        }
-    }
-
-    #[test]
-    fn the_extended_carry_still_needs_the_owner_and_ends_on_stop_privacy_or_forget() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for end in ["none", "stop", "privacy", "forget", "two colleagues"] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(60);
-            let answer = desk.heeding.said_until_us.unwrap();
-            let began = answer + 3_000_000;
-            desk.heeding
-                .signs_begun(2, (began, began + 2_000_000), began);
-            assert!(desk.heeding.colleague_held(2));
-            match end {
-                "stop" => desk.heeding.lamp_did(crate::second_provider::Did::Stopped),
-                "privacy" => desk.heeding.privacy_changed(),
-                "forget" => crate::thread::THREAD.lock().unwrap().forget(),
-                "two colleagues" => assert!(!desk.heeding.colleague_held(3)),
-                _ => {}
-            }
-            let began = answer + 25_000_000;
-            desk.heeding
-                .signs_begun(4, (began, began + 2_000_000), began);
-            assert_eq!(desk.heeding.carried.is_some(), end == "none", "{end}");
-            if end == "none" {
-                let owner = desk.heeding.caller_faces.clone();
-                let colleague = vec!["f2".to_owned()];
-                assert_eq!(
-                    desk.heeding
-                        .carried_by_the_same_speaker(4, None, &owner, &owner)
-                        .goes_on,
-                    Some(true)
-                );
-                assert_eq!(
-                    desk.heeding
-                        .carried_by_the_same_speaker(4, None, &colleague, &colleague)
-                        .goes_on,
-                    Some(false)
-                );
-                desk.heeding
-                    .carried_by_the_same_speaker(4, None, &owner, &Vec::new());
-                assert!(!desk.heeding.carrying, "owner turned away");
-                assert!(!desk.heeding.carry_window.extra_allows(began));
-            } else {
-                assert!(!desk.heeding.carry_window.extra_allows(began), "{end}");
-            }
-        }
-        let mut off = CarryDesk::new(false);
-        off.answered(60);
-        let answer = off.heeding.said_until_us.unwrap();
-        let began = answer + 3_000_000;
-        off.heeding
-            .signs_begun(2, (began, began + 2_000_000), began);
-        assert!(off.heeding.carried.is_none());
-        assert!(!off.heeding.carry_window.extra_allows(answer + 25_000_000));
-    }
-
-    #[test]
-    fn a_fresh_call_and_actual_answer_after_forget_start_a_new_bounded_window() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(60);
-        crate::thread::THREAD.lock().unwrap().forget();
-        crate::room_told::room().lock().unwrap().set_quiet();
-        assert_eq!(
-            desk.line(1, "f1", "Lamp, will it rain in the afternoon?"),
-            None
-        );
-        desk.answered(30);
-        let answer = desk.heeding.said_until_us.unwrap();
-        let request = desk.request + 1;
-        let began = answer + 3_000_000;
-        desk.heeding
-            .signs_begun(request, (began, began + 2_000_000), began);
-        assert!(desk.heeding.colleague_held(request));
-        let began = answer + 25_000_000;
-        desk.heeding
-            .signs_begun(request + 1, (began, began + 2_000_000), began);
-        assert!(
-            desk.heeding.carried.is_some(),
-            "fresh actual answer reopens the allowance"
-        );
-    }
-
-    /// Synthetic sure-other bar, as the existing late-print control: the
-    /// first colleague print is learned only at the owner's +25 s verdict.
-    /// Production calibration and activation are unchanged.
-    #[test]
-    fn a_colleague_print_first_known_at_the_extended_verdict_keeps_the_owner() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for answered_s in [30, 60] {
-            for room in ["busy", "unknown", "quiet"] {
-                for (voice, owner) in [(1, true), (4, false), (3, false), (0, false), (-1, false)] {
-                    for after_s in [25, 45] {
-                        let mut desk = CarryDesk::new(true);
-                        desk.heeding.sure_other_samples = crate::same_voice::RATE * 3 / 2;
-                        desk.answered(answered_s);
-                        let answer = desk.heeding.said_until_us.unwrap();
-                        desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-                        assert_eq!(
-                            desk.line_at(
-                                -1,
-                                "",
-                                "I sent the slides to the client this morning.",
-                                answer + 3_000_000
-                            ),
-                            None
-                        );
-                        // Keep the initial legacy follow-up's admission, then
-                        // vary the room observed at the owner's later verdict.
-                        {
-                            let mut told = crate::room_told::room().lock().unwrap();
-                            let expected = match room {
-                                "unknown" => {
-                                    *told = crate::room_told::RoomTold::new();
-                                    told.count_only_talk(true);
-                                    told.count_held_talk(true);
-                                    told.end_busy_sooner(true);
-                                    told.end_busy_once_answered(true);
-                                    crate::room_told::Room::Unknown
-                                }
-                                "quiet" => {
-                                    told.set_quiet();
-                                    crate::room_told::Room::Quiet
-                                }
-                                _ => crate::room_told::Room::Busy,
-                            };
-                            assert_eq!(told.at(monotonic_us()), expected, "fixture room {room}");
-                        }
-                        desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-                        assert_eq!(
-                            desk.line_at(
-                                voice,
-                                "",
-                                "Will it rain in the afternoon?",
-                                answer + after_s * 1_000_000
-                            )
-                            .is_none(),
-                            owner && after_s == 25,
-                            "answer {answered_s} s, room {room}, voice {voice}, +{after_s} s"
-                        );
-                        if after_s == 25 && voice != -1 {
-                            let expected = match room {
-                                "unknown" => crate::room_told::Room::Unknown,
-                                "quiet" => crate::room_told::Room::Quiet,
-                                _ => crate::room_told::Room::Busy,
-                            };
-                            assert_eq!(
-                                crate::room_told::room().lock().unwrap().at(monotonic_us()),
-                                expected,
-                                "room unchanged: answer {answered_s} s, {room}, voice {voice}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_late_window_keeps_the_same_voice_sign_for_going_on_same_one() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for answered_s in [30, 60] {
-            let mut desk = CarryDesk::new(true);
-            desk.heeding.sure_other_samples = crate::same_voice::RATE * 3 / 2;
-            desk.answered(answered_s);
-            let answer = desk.heeding.said_until_us.unwrap();
-            desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-            assert_eq!(
-                desk.line_at(
-                    -1,
-                    "",
-                    "I sent the slides to the client this morning.",
-                    answer + 3_000_000
-                ),
-                None
-            );
-            desk.heeding.going_on_same_one = true;
-            desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-            let request = desk.request + 1;
-            let began = answer + 25_000_000;
-            let line = (began, began + 2_000_000);
-            desk.heeding.hear(
-                request,
-                crate::second_provider::Heard::Began {
-                    over_the_lamps_voice: false,
-                },
-            );
-            desk.heeding.hear(
-                request,
-                crate::second_provider::Heard::Samples(&[1; 48_000]),
-            );
-            desk.heeding
-                .hear(request, crate::second_provider::Heard::Ended);
-            let mut signs = desk.heeding.signs_begun(request, line, began);
-            assert!(
-                desk.heeding.carried.is_none(),
-                "the late window is not known yet"
-            );
-            // Exercise an independently supplied continuation sign: the
-            // first lookup consumes the owner print before opening the
-            // late window, so the second lookup cannot classify it again.
-            signs.going_on = true;
-            assert_eq!(
-                desk.heeding
-                    .judge(request, line, "Will it rain in the afternoon?", signs),
-                None,
-                "voice-only owner with the same-speaker rule, answer {answered_s} s"
-            );
-        }
-    }
-
-    #[test]
-    fn a_late_colleague_print_cannot_revive_a_closed_or_disabled_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for end in ["stop", "privacy", "forget", "off"] {
-            let mut desk = CarryDesk::new(end != "off");
-            desk.heeding.sure_other_samples = crate::same_voice::RATE * 3 / 2;
-            desk.answered(60);
-            let answer = desk.heeding.said_until_us.unwrap();
-            desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-            assert_eq!(
-                desk.line_at(
-                    -1,
-                    "",
-                    "I sent the slides to the client this morning.",
-                    answer + 3_000_000
-                ),
-                None
-            );
-            match end {
-                "stop" => desk.heeding.lamp_did(crate::second_provider::Did::Stopped),
-                "privacy" => desk.heeding.privacy_changed(),
-                "forget" => crate::thread::THREAD.lock().unwrap().forget(),
-                _ => {}
-            }
-            desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-            let began = answer + 25_000_000;
-            assert!(
-                desk.line_at(1, "", "Will it rain in the afternoon?", began)
-                    .is_some(),
-                "{end}"
-            );
-            assert!(!desk.heeding.carry_window.extra_allows(began), "{end}");
-        }
-    }
-
-    /// `LAMP_DECLINE_SILENT` (#3945), Reviewer-three's P3s on #4429: a
-    /// colleague's line begun after the owner's line is let out is carried,
-    /// its end remembered as it is judged, then held. The owner's line is
-    /// declined: the window put back keeps that end, as the live one did.
-    #[test]
-    fn a_line_carried_after_a_let_out_keeps_its_end_in_the_window_its_decline_puts_back() {
-        use crate::second_provider::Did;
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.heeding.declining_silently();
-        desk.answered(60);
-        let answer = desk.heeding.said_until_us.unwrap();
-        assert_eq!(
-            desk.line_at(1, "f1", "And what about tomorrow?", answer + 3_000_000),
-            None
-        );
-        let owners = desk.request;
-        let before = desk.heeding.before_let_out.as_ref().unwrap();
-        assert_eq!(before.request, owners);
-        assert!(before.carrying);
-        let colleague = (answer + 6_000_000, answer + 8_000_000);
-        desk.heeding.signs_begun(owners + 1, colleague, colleague.0);
-        assert!(desk.heeding.carried.is_some(), "carried");
-        assert!(desk.heeding.colleague_held(owners + 1));
-        desk.heeding.lamp_did(Did::Declined(owners));
-        assert!(desk.heeding.carrying);
-        // From the held line's end, to 28 s after the answer; without it,
-        // no extra time at all.
-        assert!(desk.heeding.carry_window.extra_allows(answer + 25_000_000));
-    }
-
-    /// `LAMP_DECLINE_SILENT` (#3945), Reviewer-three's P3s on #4429: a
-    /// colleague's line let out as the conversation's, its print not back
-    /// yet, is declined after the print, back at the next line, says it was
-    /// another's: the window put back holds it, from its end.
-    #[test]
-    fn a_late_print_held_after_a_let_out_stays_in_the_window_its_decline_puts_back() {
-        use crate::second_provider::Did;
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.heeding.declining_silently();
-        desk.heeding.sure_other_samples = crate::same_voice::RATE * 3 / 2;
-        desk.answered(60);
-        let answer = desk.heeding.said_until_us.unwrap();
-        desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(
-            desk.line_at(
-                -1,
-                "",
-                "I sent the slides to the client this morning.",
-                answer + 3_000_000
-            ),
-            None
-        );
-        let colleagues = desk.request;
-        assert!(desk.heeding.before_let_out.as_ref().unwrap().carrying);
-        desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-        desk.heeding.voice_going_on(colleagues + 1, false);
-        assert!(desk.heeding.carry_window.extra_allows(answer + 22_000_000));
-        desk.heeding.lamp_did(Did::Declined(colleagues));
-        assert!(desk.heeding.carrying);
-        assert!(desk.heeding.carry_window.extra_allows(answer + 22_000_000));
-    }
-
-    /// `LAMP_DECLINE_SILENT` (#3945), Reviewer-three's P3s on #4429: with
-    /// the carry standing, a new caller is let out and begins a window of
-    /// their own. A line carried by it and held is that conversation's:
-    /// declined, the new caller's line puts back the earlier window, which
-    /// it does not stretch.
-    #[test]
-    fn a_new_callers_held_line_does_not_stretch_the_window_its_decline_puts_back() {
-        use crate::second_provider::Did;
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.heeding.declining_silently();
-        desk.answered(60);
-        let answer = desk.heeding.said_until_us.unwrap();
-        assert_eq!(
-            desk.line_at(
-                3,
-                "f2",
-                "Lamp, what's the weather like?",
-                answer + 3_000_000
-            ),
-            None
-        );
-        let caller = desk.request;
-        let before = desk.heeding.before_let_out.as_ref().unwrap();
-        assert_eq!(before.request, caller);
-        assert!(before.carrying);
-        assert_ne!(before.carry_window.begun_for(), Some(caller));
-        assert_eq!(desk.heeding.carry_window.begun_for(), Some(caller));
-        let colleague = (answer + 6_000_000, answer + 8_000_000);
-        desk.heeding.signs_begun(caller + 1, colleague, colleague.0);
-        assert!(desk.heeding.carried.is_some(), "carried");
-        assert!(desk.heeding.colleague_held(caller + 1));
-        desk.heeding.lamp_did(Did::Declined(caller));
-        assert!(desk.heeding.carrying);
-        assert!(!desk.heeding.carry_window.extra_allows(answer + 25_000_000));
-    }
-
-    /// `LAMP_DECLINE_SILENT` (#3945), the Reviewer-lead's P3 on #4435:
-    /// a line whose answer renews no window is on the chain. The caller's reply to the
-    /// lamp's question, said to the lamp, is let out and clears it; the
-    /// chained line's answer, told after, renews the live window alone, the
-    /// copy kept for the decline still holding that line in its chain.
-    /// Still one conversation: a colleague's line held after it stretches
-    /// the window the caller's decline puts back, as it does the live one.
-    #[test]
-    fn an_answer_to_an_earlier_line_after_a_let_out_keeps_the_window_its_decline_puts_back() {
-        use crate::second_provider::Did;
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.heeding.declining_silently();
-        desk.answered(60);
-        let answer = desk.heeding.said_until_us.unwrap();
-        // Set up a line whose answer renews no window.
-        assert_eq!(
-            desk.line_at(-1, "", "And what about tomorrow?", answer + 3_000_000),
-            None
-        );
-        let chained = desk.request;
-        desk.heeding.chain.push(chained);
-        // Its answer, kept in the thread, asks; its words are told below.
-        let ago = |ms: u64| Instant::now() - Duration::from_millis(ms);
-        let mut thread = crate::thread::Thread::new();
-        thread.person("What time is it?", true, ago(64_000));
-        thread.lamp(desk.answered, "It's ten past six.", ago(62_000));
-        thread.person("And what about tomorrow?", true, ago(57_000));
-        thread.lamp(chained, "Rain after two. Shall I remind you?", ago(52_000));
-        *crate::thread::THREAD.lock().unwrap() = thread;
-        assert_eq!(
-            desk.line_at(1, "f1", "Yes, remind me at five.", answer + 12_000_000),
-            None
-        );
-        let owners = desk.request;
-        assert!(desk.heeding.chain.is_empty(), "said to the lamp");
-        let before = desk.heeding.before_let_out.as_ref().unwrap();
-        assert_eq!(before.request, owners);
-        assert!(before.carrying);
-        assert_eq!(before.chain, vec![chained]);
-        // The chained line's words, ended 10 s after the first answer's:
-        // the live window is answered for it, the kept one not. Both are
-        // still the one begun for the call.
-        desk.heeding
-            .lamp_did(Did::Said(chained, answer + 10_000_000));
-        assert_eq!(
-            desk.heeding
-                .before_let_out
-                .as_ref()
-                .unwrap()
-                .carry_window
-                .begun_for(),
-            desk.heeding.carry_window.begun_for()
-        );
-        let colleague = (answer + 14_000_000, answer + 16_000_000);
-        desk.heeding.signs_begun(owners + 1, colleague, colleague.0);
-        assert!(desk.heeding.carried.is_some(), "carried");
-        assert!(desk.heeding.colleague_held(owners + 1));
-        desk.heeding.lamp_did(Did::Declined(owners));
-        assert!(desk.heeding.carrying);
-        // From the held line's end, to 36 s after the first answer;
-        // without it, no extra time at all.
-        assert!(desk.heeding.carry_window.extra_allows(answer + 30_000_000));
-    }
-
-    /// The owner's P1 on Queue #3126 (lamp-4ace, 23 Oct 18:51): in a busy
-    /// room, each line begun 12 s after the lamp's words, past the 8 s a
-    /// follow-up has, five turns of the owner are all answered with
-    /// `LAMP_SAME_SPEAKER_CARRIES`: by their voice and face, by their voice
-    /// alone (at 0.70 or over), by their face alone, and by their face with
-    /// short prints that read 0.27 or 0.00 against their voice, which say
-    /// nothing either way (the first builder at 03:03: the chain broke on
-    /// such prints). Without the switch the first is held as it was on the
-    /// lamp.
-    #[test]
-    fn the_same_speaker_goes_on_five_turns_in_a_busy_room_only_with_the_switch() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for (voice, face) in [(1, "f1"), (1, ""), (0, "f1"), (2, "f1"), (-1, "f1")] {
-            let mut desk = CarryDesk::new(true);
-            assert_eq!(
-                desk.five(12, voice, face),
-                [None; 5],
-                "voice {voice}, face {face:?}"
-            );
-            let room = crate::room_told::room().lock().unwrap();
-            assert!(!room.talked_past_the_lamp(), "voice {voice}, face {face:?}");
-        }
-        let mut off = CarryDesk::new(false);
-        assert_eq!(
-            off.five(12, 1, "f1")[0],
-            Some(crate::attention::BUSY_UNCALLED),
-            "without the switch, as today"
-        );
-        let mut off = CarryDesk::new(false);
-        assert_eq!(
-            off.five(12, 2, "f1")[0],
-            Some(crate::attention::BUSY_UNCALLED),
-            "without the switch, the owner's short print"
-        );
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`, the first builder's contract at 09:34
-    /// on #3296 (it replaces 03:46's, where one colleague line ended the
-    /// carry): a colleague's line between the owner's, their own face seen
-    /// speaking it, in their voice or not, or in the owner's voice beside
-    /// it, is held and ends nothing, so the owner goes on. Two lines in a
-    /// row from someone else are people talking between them: the carry is
-    /// over, the owner's return is held until the lamp answers them again,
-    /// here by its name, and the carry goes on from that answer.
-    #[test]
-    fn a_colleagues_line_is_held_and_two_in_a_row_end_the_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let owner = "Will it rain in the afternoon?";
-        // A statement, and a question (the reviewer-lead on #3331): held
-        // just before the owner's carried line, it makes that line no reply
-        // to it (`attention::AFTER_QUESTION`).
-        for (colleague, (voice, face)) in [
-            "I sent the slides to the client this morning.",
-            "Did you send the slides to the client?",
-        ]
-        .into_iter()
-        .flat_map(|colleague| [(-1, "f2"), (0, "f2"), (1, "f2")].map(|line| (colleague, line)))
-        {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(12);
-            assert_eq!(desk.line(1, "f1", owner), None);
-            desk.answered(12);
-            assert!(
-                desk.line(voice, face, colleague).is_some(),
-                "voice {voice}, face {face:?}: held"
-            );
-            assert_eq!(
-                desk.line(1, "f1", owner),
-                None,
-                "voice {voice}, face {face:?}: one line ends nothing"
-            );
-            desk.answered(12);
-            assert!(desk.line(voice, face, colleague).is_some());
-            assert!(
-                desk.line(voice, face, "The client liked the second draft.")
-                    .is_some()
-            );
-            assert!(
-                desk.line(1, "f1", owner).is_some(),
-                "voice {voice}, face {face:?}: two in a row end the carry"
-            );
-            assert_eq!(
-                desk.line(1, "f1", "Lamp, will it rain tomorrow?"),
-                None,
-                "by the name"
-            );
-            desk.called_long_ago();
-            desk.answered(12);
-            assert_eq!(
-                desk.line(1, "f1", owner),
-                None,
-                "voice {voice}, face {face:?}: carried from the new answer"
-            );
-        }
-    }
-
-    /// The first builder at 09:34 on #3296: the owner's five turns, each
-    /// begun 12 s after the lamp's words, with one colleague line between
-    /// turns 2 and 3, are all answered, the colleague's held. In a busy
-    /// room the colleague's face is seen speaking it; in a quiet one it is
-    /// a voice off camera, another than the conversation's, which with the
-    /// carry standing does not make the room busy. Without the switch the
-    /// same voice makes the quiet room busy, as on lamp-52e6 at 09:18.
-    #[test]
-    fn the_owners_five_turns_go_on_past_one_colleague_line() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let turns = [
-            "And what about tomorrow?",
-            "Will it rain in the afternoon?",
-            "Should I take an umbrella then?",
-            "What time does the sun set?",
-            "Can you remind me at five?",
-        ];
-        let colleague = "I sent the slides to the client this morning.";
-        for (busy, face) in [(true, "f2"), (false, "")] {
-            let mut desk = CarryDesk::new_in(true, busy);
-            for (turn, words) in turns.iter().enumerate() {
-                desk.answered(12);
-                if turn == 2 {
-                    assert!(
-                        desk.line(-1, face, colleague).is_some(),
-                        "busy {busy}: the colleague held"
-                    );
-                    let mut room = crate::room_told::room().lock().unwrap();
-                    assert_eq!(
-                        room.at(monotonic_us()) == crate::room_told::Room::Busy,
-                        busy,
-                        "busy {busy}: not made busy by the colleague's voice"
-                    );
-                }
-                assert_eq!(
-                    desk.line(1, "f1", words),
-                    None,
-                    "busy {busy}: turn {}",
-                    turn + 1
-                );
-            }
-        }
-        // Reviewer-two at 09:52: quiet through the verdict and the line's
-        // completion: its voice makes no second person (the worker's
-        // other-voice branch, `RoomTold::judged`) and no talk
-        // (`RoomTold::left_unanswered`); the owner then goes on.
-        let mut desk = CarryDesk::new_in(true, false);
-        desk.answered(12);
-        assert!(desk.line(-1, "", colleague).is_some(), "held");
-        {
-            let mut room = crate::room_told::room().lock().unwrap();
-            assert_eq!(
-                room.left_unanswered(desk.request, monotonic_us()),
-                crate::room_told::Left::Held,
-                "no talk"
-            );
-            assert_ne!(room.at(monotonic_us()), crate::room_told::Room::Busy);
-            assert!(!room.talked_past_the_lamp());
-            assert_eq!(room.left_alone_since_spoke(), 0);
-        }
-        assert_eq!(desk.line(1, "f1", turns[0]), None, "the owner goes on");
-        let mut off = CarryDesk::new_in(false, false);
-        off.answered(3);
-        assert!(off.line(-1, "", colleague).is_some(), "off: held");
-        assert_eq!(
-            crate::room_told::room().lock().unwrap().at(monotonic_us()),
-            crate::room_told::Room::Busy,
-            "off: the colleague's voice makes the room busy, as today"
-        );
-    }
-
-    /// Reviewer-two at 09:52: the late path is under the same rule. A
-    /// colleague's line at 3 s, no face, its print back only after its
-    /// verdict, is let out by the ordinary follow-up (the legacy
-    /// exception); its print, sure as another voice (the sure bar lowered
-    /// to 1.5 s, a synthetic control), is known at the next line's verdict
-    /// as one line from someone else: the owner goes on. Such a line and
-    /// the colleague's next, seen speaking, are two in a row: the carry
-    /// ends, and the owner past the 8 s is held.
-    #[test]
-    fn a_late_sure_other_voice_is_one_colleague_line() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let owner = "Will it rain in the afternoon?";
-        let late = |desk: &mut CarryDesk, words: &str| {
-            desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-            assert_eq!(desk.line(-1, "", words), None, "let out at {words:?}");
-            desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-        };
-        let mut desk = CarryDesk::new(true);
-        desk.heeding.sure_other_samples = crate::same_voice::RATE * 3 / 2;
-        desk.answered(3);
-        late(&mut desk, "I sent the slides to the client this morning.");
-        desk.later(12);
-        assert_eq!(
-            desk.line(1, "f1", owner),
-            None,
-            "one line: the owner goes on"
-        );
-        desk.answered(3);
-        late(&mut desk, "I sent the slides to the client this morning.");
-        // Known at the verdict of the colleague's next line, seen speaking
-        // it: two in a row.
-        assert!(
-            desk.line(0, "f2", "The client liked the second draft.")
-                .is_some()
-        );
-        desk.later(12);
-        assert!(desk.line(1, "f1", owner).is_some(), "two in a row");
-    }
-
-    /// Reviewer-three's P2 on #3331: owner and colleague lines alternate,
-    /// the owner by voice alone. The colleague, whose voice reads 0.75
-    /// against the owner's (over `same_voice::SAME_FROM`), is held once by
-    /// their face; off camera their next line is not carried by that voice,
-    /// which is no nearer the owner's than their own held line's, so it is
-    /// held; the owner's own voice, nearer theirs by `CARRY_NEARER_BY`,
-    /// still goes on each time.
-    #[test]
-    fn after_a_held_colleague_the_owners_voice_alone_must_be_nearer_theirs() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        assert_eq!(desk.line(1, "", "Will it rain in the afternoon?"), None);
-        desk.answered(12);
-        assert!(
-            desk.line(4, "f2", "The client liked the second draft.")
-                .is_some()
-        );
-        for (turn, words) in [
-            "Should I take an umbrella then?",
-            "What time does the sun set?",
-            "Can you remind me at five?",
-        ]
-        .iter()
-        .enumerate()
-        {
-            assert_eq!(desk.line(1, "", words), None, "the owner's turn {turn}");
-            desk.answered(12);
-            assert!(
-                desk.line(4, "", "I sent the slides to the client this morning.")
-                    .is_some(),
-                "the colleague off camera, turn {turn}: held"
-            );
-        }
-    }
-
-    /// A newer visitor's print cannot erase an earlier held visitor's
-    /// constraint when that earlier visitor returns without a visible face.
-    #[test]
-    fn two_held_colleagues_keep_the_older_voice_constraint() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for room in ["busy", "unknown", "quiet"] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(12);
-            assert!(
-                desk.line(4, "f2", "The client liked the second draft.")
-                    .is_some()
-            );
-            assert_eq!(desk.line(1, "", "Will it rain in the afternoon?"), None);
-            desk.answered(12);
-            assert!(
-                desk.line(-2, "f3", "I sent the slides to the client.")
-                    .is_some()
-            );
-            assert_eq!(desk.line(1, "", "Should I take an umbrella then?"), None);
-            desk.answered(12);
-            {
-                let mut told = crate::room_told::room().lock().unwrap();
-                match room {
-                    "unknown" => {
-                        *told = crate::room_told::RoomTold::new();
-                        told.count_only_talk(true);
-                        told.count_held_talk(true);
-                        told.end_busy_sooner(true);
-                        told.end_busy_once_answered(true);
-                    }
-                    "quiet" => told.set_quiet(),
-                    _ => {}
-                }
-            }
-            assert!(
-                desk.line(4, "", "The client approved the slides this morning.")
-                    .is_some(),
-                "the older colleague off camera is still held after another visitor: {room}"
-            );
-            let expected = match room {
-                "unknown" => crate::room_told::Room::Unknown,
-                "quiet" => crate::room_told::Room::Quiet,
-                _ => crate::room_told::Room::Busy,
-            };
-            assert_eq!(
-                crate::room_told::room().lock().unwrap().at(monotonic_us()),
-                expected
-            );
-            assert_eq!(desk.line(1, "f1", "What time does the sun set?"), None);
-        }
-    }
-
-    #[test]
-    fn held_voice_constraints_close_with_the_carry_and_reject_old_callbacks() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for end in ["stop", "privacy", "forget", "turned-away", "two-others"] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(12);
-            assert!(
-                desk.line(4, "f2", "The client liked the second draft.")
-                    .is_some()
-            );
-            let old = desk.request;
-            match end {
-                "stop" => desk.heeding.lamp_did(crate::second_provider::Did::Stopped),
-                "privacy" => desk.heeding.privacy_changed(),
-                "forget" => {
-                    crate::thread::THREAD.lock().unwrap().forget();
-                    let now = monotonic_us();
-                    desk.heeding
-                        .signs_begun(old + 1, (now, now + 2_000_000), now);
-                }
-                "turned-away" => {
-                    desk.away = true;
-                    assert!(desk.line(1, "f1", "The meeting starts at five.").is_some());
-                }
-                _ => assert!(
-                    desk.line(-2, "f3", "I sent the slides to the client.")
-                        .is_some()
-                ),
-            }
-            desk.heeding.held_colleagues.hold(old, Some(vec![1.0, 0.0]));
-            assert!(
-                !desk
-                    .heeding
-                    .held_colleagues
-                    .nearer(old + 10, Some(1.0), |_| {
-                        panic!("closed scope after {end} must not read a cached print")
-                    }),
-                "{end}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_full_held_voice_bound_keeps_the_owner_by_face_until_a_fresh_call() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        for _ in 0..9 {
-            desk.answered(12);
-            assert!(
-                desk.line(4, "f2", "The client liked the second draft.")
-                    .is_some()
-            );
-            assert_eq!(desk.line(1, "f1", "Will it rain in the afternoon?"), None);
-        }
-        desk.answered(12);
-        assert!(
-            desk.line(1, "", "Should I take an umbrella then?")
-                .is_some()
-        );
-        assert_eq!(desk.line(1, "f1", "What time does the sun set?"), None);
-        desk.answered(12);
-        assert_eq!(
-            desk.line(1, "f1", "Lamp, what is on my calendar today?"),
-            None
-        );
-        desk.called_long_ago();
-        desk.answered(12);
-        assert_eq!(desk.line(1, "", "And what about tomorrow afternoon?"), None);
-    }
-
-    #[test]
-    fn a_recent_call_can_resume_after_forget_without_a_stale_closed_scope() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for room in ["busy", "unknown", "quiet"] {
-            let mut desk = CarryDesk::new_in(true, room == "busy");
-            desk.answered(30);
-            let old_answer_end = desk.heeding.said_until_us.unwrap();
-            assert_eq!(
-                desk.line(1, "f1", "Lamp, will it rain this afternoon?"),
-                None
-            );
-            let old_call = desk.request;
-            crate::thread::THREAD.lock().unwrap().forget();
-            {
-                let mut told = crate::room_told::room().lock().unwrap();
-                let expected = match room {
-                    "unknown" => {
-                        *told = crate::room_told::RoomTold::new();
-                        told.count_only_talk(true);
-                        told.count_held_talk(true);
-                        told.end_busy_sooner(true);
-                        told.end_busy_once_answered(true);
-                        crate::room_told::Room::Unknown
-                    }
-                    "quiet" => {
-                        told.set_quiet();
-                        crate::room_told::Room::Quiet
-                    }
-                    _ => {
-                        let _ = told.two_people(monotonic_us());
-                        crate::room_told::Room::Busy
-                    }
-                };
-                assert_eq!(told.at(monotonic_us()), expected, "fixture room {room}");
-            }
-            assert_eq!(
-                desk.line(1, "f1", "Will it rain in the afternoon?"),
-                None,
-                "the recent caller's faced line is legitimately admitted"
-            );
-            assert!(desk.heeding.by_name.is_none(), "no new explicit name call");
-            desk.answered(12);
-            assert!(
-                desk.heeding.said_until_us.unwrap() > old_answer_end,
-                "the new answer advances the max-kept physical answer clock"
-            );
-            desk.called_long_ago();
-            // A prior-call callback cannot attach even an owner-identical
-            // rejected print to the newly admitted scope.
-            desk.heeding
-                .held_colleagues
-                .hold(old_call, Some(vec![1.0, 0.0]));
-            assert_eq!(
-                desk.line(1, "", "Should I take an umbrella then?"),
-                None,
-                "the actual post-forget answer reopens owner carry at +12 s: {room}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_fresh_call_clears_the_previous_callers_held_voice_constraints() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        assert!(
-            desk.line(4, "f2", "The client liked the second draft.")
-                .is_some()
-        );
-        assert_eq!(desk.line(1, "", "Will it rain in the afternoon?"), None);
-        desk.answered(12);
-        assert_eq!(
-            desk.line(4, "f2", "Lamp, what is on my calendar today?"),
-            None
-        );
-        desk.called_long_ago();
-        desk.answered(12);
-        assert_eq!(
-            desk.line(4, "", "And what about tomorrow afternoon?"),
-            None,
-            "the new caller's voice is not constrained by their earlier held line"
-        );
-    }
-
-    /// The first builder at 09:34 on #3296: a colleague who calls the lamp
-    /// by its name while the owner's carry stands is answered, and is the
-    /// caller from then on: their own next line goes on by their face, and
-    /// the owner's is someone else's, held.
-    #[test]
-    fn a_colleague_calling_the_lamp_becomes_the_caller() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        assert_eq!(desk.line(1, "f1", "Will it rain in the afternoon?"), None);
-        desk.answered(12);
-        assert_eq!(
-            desk.line(0, "f2", "Lamp, what is on my calendar today?"),
-            None,
-            "the colleague's call"
-        );
-        desk.called_long_ago();
-        desk.answered(12);
-        assert_eq!(
-            desk.line(0, "f2", "And what about tomorrow afternoon?"),
-            None,
-            "the new caller goes on"
-        );
-        desk.answered(12);
-        assert!(
-            desk.line(0, "f1", "Should I take an umbrella then?")
-                .is_some(),
-            "the owner is someone else now"
-        );
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: a line with no face seen speaking it and
-    /// a print that says nothing sure, the colleague's own voice at 0.00
-    /// from 1.5 s of speech among them, is held but ends nothing; after
-    /// people talked past the lamp (two lines left unanswered as talk) the
-    /// owner's own next line, by their face, still goes on.
-    #[test]
-    fn a_line_with_no_sure_sign_is_held_and_ends_no_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        {
-            let mut room = crate::room_told::room().lock().unwrap();
-            for other in 901..=902 {
-                room.unanswered(other, monotonic_us());
-            }
-            assert!(room.talked_past_the_lamp());
-        }
-        // Statements: a question held would make the next line a reply to
-        // it (`attention::AFTER_QUESTION`).
-        assert!(
-            desk.line(-1, "", "I sent the slides to the client this morning.")
-                .is_some(),
-            "a colleague's voice, unsure, no face: held"
-        );
-        assert!(
-            desk.line(0, "", "I think it will rain later.").is_some(),
-            "no print, no face: held"
-        );
-        desk.stale = true;
-        assert!(
-            desk.line(0, "f1", "Then I need my umbrella today.")
-                .is_some(),
-            "a stale face: held"
-        );
-        assert_eq!(
-            desk.line(2, "f1", "Should I take an umbrella then?"),
-            None,
-            "the owner's face"
-        );
-    }
-
-    /// Reviewer-two at 03:01 on Queue #3126: the same speaker tells who
-    /// spoke, not to whom. The owner, in their own sure voice, seen speaking
-    /// turned away from the lamp to a colleague within the 20 s, is held,
-    /// and the carry ends (the first builder at 09:34 on #3296; reviewer-two
-    /// at 10:32 on #3331): turned back they are held until a fresh call,
-    /// and the carry goes on from its answer. In a room not busy (unknown or
-    /// quiet) the line turned away is held too, and ends the carry.
-    #[test]
-    fn the_owner_turned_to_a_colleague_is_held_and_ends_the_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let away = "Send me the deck after lunch, please.";
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        desk.away = true;
-        assert!(desk.line(1, "f1", away).is_some(), "turned away: held");
-        assert!(
-            desk.line(1, "f1", "And what about tomorrow?").is_some(),
-            "turned back: the carry is over"
-        );
-        assert_eq!(
-            desk.line(1, "f1", "Lamp, will it rain tomorrow?"),
-            None,
-            "a fresh call"
-        );
-        desk.called_long_ago();
-        desk.answered(12);
-        assert_eq!(
-            desk.line(1, "f1", "And what about the weekend?"),
-            None,
-            "carried from the new answer"
-        );
-        for quiet in [false, true] {
-            let mut desk = CarryDesk::new_in(true, false);
-            if quiet {
-                crate::room_told::room().lock().unwrap().set_quiet();
-            }
-            desk.answered(12);
-            desk.away = true;
-            assert!(desk.line(1, "f1", away).is_some(), "quiet {quiet}: held");
-            assert!(!desk.heeding.carrying, "quiet {quiet}: the carry ended");
-        }
-    }
-
-    /// Reviewer-two at 10:35 on #3331: in a room not busy, unknown or
-    /// quiet, a colleague's line, their own face seen speaking it, in their
-    /// voice, none, or the owner's, is held under the carry, as in a busy
-    /// room; the room stays as it was, and the owner goes on.
-    #[test]
-    fn a_colleagues_face_is_held_in_a_room_not_busy() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for quiet in [false, true] {
-            for voice in [-1, 0, 1] {
-                let mut desk = CarryDesk::new_in(true, false);
-                let was = if quiet {
-                    crate::room_told::room().lock().unwrap().set_quiet();
-                    crate::room_told::Room::Quiet
-                } else {
-                    crate::room_told::Room::Unknown
-                };
-                desk.answered(12);
-                assert!(
-                    desk.line(voice, "f2", "The client liked the second draft.")
-                        .is_some(),
-                    "quiet {quiet}, voice {voice}: held"
-                );
-                {
-                    let mut room = crate::room_told::room().lock().unwrap();
-                    assert_eq!(
-                        room.left_unanswered(desk.request, monotonic_us()),
-                        crate::room_told::Left::Held,
-                        "quiet {quiet}, voice {voice}: no talk"
-                    );
-                    assert_eq!(room.at(monotonic_us()), was, "quiet {quiet}, voice {voice}");
-                }
-                assert_eq!(
-                    desk.line(1, "f1", "Will it rain in the afternoon?"),
-                    None,
-                    "quiet {quiet}, voice {voice}: the owner goes on"
-                );
-            }
-        }
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: the carry lasts
-    /// [`SAME_SPEAKER_CARRIES_FOR`] from the end of the lamp's words to the
-    /// line's start (reviewer-two at 03:07): begun 19.99 s after them the
-    /// owner goes on, 20.01 s after them they are held; and a line begun
-    /// 19 s after them, judged 22 s after them, goes on: its start decides.
-    #[test]
-    fn the_carry_ends_twenty_seconds_after_the_lamps_words_by_the_lines_start() {
-        let _one = crate::provider_worker::tests::one_thread();
-        assert_eq!(SAME_SPEAKER_CARRIES_FOR, Duration::from_secs(20));
-        let line = "And what about tomorrow?";
-        let mut desk = CarryDesk::new(true);
-        desk.answered_ms(19_990);
-        assert_eq!(desk.line(1, "f1", line), None, "19.99 s");
-        let mut desk = CarryDesk::new(true);
-        desk.answered_ms(20_010);
-        assert_eq!(
-            desk.line(1, "f1", line),
-            Some(crate::attention::BUSY_UNCALLED),
-            "20.01 s"
-        );
-        let mut desk = CarryDesk::new(true);
-        desk.answered(22);
-        let began = monotonic_us() - 3_000_000;
-        assert_eq!(desk.line_at(1, "", line, began), None, "begun at 19 s");
-    }
-
-    /// `LAMP_SAME_SPEAKER_CARRIES`: a stop, a privacy change or a
-    /// forgetting ends the carry; the owner's next line, in their own voice
-    /// and face 12 s after the lamp's words, is held.
-    #[test]
-    fn a_stop_a_privacy_change_or_a_forgetting_ends_the_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for end in ["stop", "privacy", "forget"] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(12);
-            assert_eq!(desk.line(1, "f1", "And what about tomorrow?"), None);
-            desk.answered(12);
-            match end {
-                "stop" => desk.heeding.lamp_did(crate::second_provider::Did::Stopped),
-                "privacy" => desk.heeding.privacy_changed(),
-                _ => crate::thread::THREAD.lock().unwrap().forget(),
-            }
-            assert!(
-                desk.line(1, "f1", "Will it rain in the afternoon?")
-                    .is_some(),
-                "after a {end}"
-            );
-        }
-    }
-
-    /// Reviewer-two at 03:07: the late path. A line carried by the owner's
-    /// face whose print, at 0.00 from 1.5 s of speech, comes only after its
-    /// verdict is unsure: it ends no conversation at the next line, which
-    /// goes on; without the switch the same late print is another voice's,
-    /// and the next line is held even inside the 8 s.
-    #[test]
-    fn a_late_unsure_print_of_a_carried_line_ends_nothing() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let mut desk = CarryDesk::new(true);
-        desk.answered(12);
-        desk.late.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(desk.line(-1, "f1", "And what about tomorrow?"), None);
-        desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-        desk.answered(12);
-        assert_eq!(
-            desk.line(1, "f1", "Will it rain in the afternoon?"),
-            None,
-            "with the switch"
-        );
-        // Without it: a call, a follow-up in the 8 s whose print comes late
-        // as another's, and the next line in the 8 s.
-        let mut off = CarryDesk::new(false);
-        off.answered(3);
-        off.late.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(off.line(-1, "f1", "And what about tomorrow?"), None);
-        off.late.store(false, std::sync::atomic::Ordering::Relaxed);
-        off.answered(3);
-        assert!(
-            off.line(1, "f1", "Will it rain in the afternoon?")
-                .is_some(),
-            "without the switch"
-        );
-    }
-
-    /// The first builder at 03:47 on Queue #3126, the owner's line on
-    /// lamp-4ace (request 1888, begun about 7 s after the answer to 1887,
-    /// within a follow-up's 8 s, held as "another voice (cosine 0.27)" from
-    /// a 1.80 s print): with `LAMP_SAME_SPEAKER_CARRIES`, the owner's face
-    /// alone, speaking turned to the lamp, with that short print carries the
-    /// line, its print back at the verdict or only after it; the next line
-    /// goes on too. Without the switch, the immediate print holds it.
-    #[test]
-    fn the_owners_line_seven_seconds_after_an_answer_with_a_short_print_is_carried() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for late in [false, true] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(7);
-            desk.late.store(late, std::sync::atomic::Ordering::Relaxed);
-            assert_eq!(
-                desk.line(2, "f1", "Will it rain in the afternoon?"),
-                None,
-                "late {late}"
-            );
-            desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-            desk.answered(7);
-            assert_eq!(
-                desk.line(2, "f1", "Should I take an umbrella then?"),
-                None,
-                "late {late}: the next line"
-            );
-        }
-        let mut off = CarryDesk::new(false);
-        off.answered(7);
-        assert!(
-            off.line(2, "f1", "Will it rain in the afternoon?")
-                .is_some(),
-            "without the switch, as on lamp-4ace"
-        );
-    }
-
-    /// Reviewer-two's second P2 at 03:46 on #3296: within a follow-up's 8 s
-    /// a line's signs are read as past them. After the owner's answer, a
-    /// colleague at 3 s, their own face seen speaking, is held whatever
-    /// their print; one such line ends nothing (the first builder at 09:34,
-    /// replacing 03:46's contract), so the owner back at 12 s by face and
-    /// voice, with no new answer, goes on; two in a row end the carry, and
-    /// the owner is held until a fresh call. The controls at 3 s: a
-    /// colleague's short print with no face is no sign either way, so the
-    /// ordinary follow-up rule lets it go on (the legacy exception) and it
-    /// ends nothing, so the owner at 12 s goes on; the owner's own voice
-    /// with no face goes on as a follow-up.
-    #[test]
-    fn a_colleague_within_the_eight_seconds_is_held_and_two_end_the_carry() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let owner = "Will it rain in the afternoon?";
-        let colleague = "The client liked the second draft.";
-        for voice in [-1, 0, 1] {
-            let mut desk = CarryDesk::new(true);
-            desk.answered(3);
-            assert!(
-                desk.line(voice, "f2", colleague).is_some(),
-                "voice {voice}, face f2 at 3 s: held"
-            );
-            desk.later(12);
-            assert_eq!(
-                desk.line(1, "f1", owner),
-                None,
-                "voice {voice}: the owner at 12 s, the carry standing"
-            );
-            desk.answered(3);
-            assert!(desk.line(voice, "f2", colleague).is_some());
-            assert!(
-                desk.line(voice, "f2", "I sent them this morning.")
-                    .is_some()
-            );
-            desk.later(12);
-            assert!(
-                desk.line(1, "f1", owner).is_some(),
-                "voice {voice}: the owner at 12 s, the carry over"
-            );
-            assert_eq!(
-                desk.line(1, "f1", "Lamp, will it rain tomorrow?"),
-                None,
-                "voice {voice}: a fresh call"
-            );
-        }
-        let mut desk = CarryDesk::new(true);
-        desk.answered(3);
-        assert_eq!(
-            desk.line(-1, "", "I sent the slides to the client this morning."),
-            None,
-            "a short print, no face, at 3 s: the ordinary follow-up"
-        );
-        desk.later(12);
-        assert_eq!(desk.line(1, "f1", owner), None, "the carry stands");
-        let mut desk = CarryDesk::new(true);
-        desk.answered(3);
-        assert_eq!(desk.line(1, "", owner), None, "the owner's voice at 3 s");
-    }
-
-    /// Reviewer-two at 04:11 on #3296: under a carry, a line with no face
-    /// and no sure sign of who said it, its print short and under 0.30
-    /// (0.27 or 0.0), short and between 0.30 and 0.70, or never back, is
-    /// judged as if no print had come, at once or late alike: within the
-    /// 8 s the ordinary follow-up rule lets it go on (the legacy
-    /// exception); past them it is held. Either way the carry stands, so
-    /// the owner's next line, by face and voice, goes on.
-    #[test]
-    fn an_unsure_print_with_no_face_decides_nothing_whenever_it_comes() {
-        let _one = crate::provider_worker::tests::one_thread();
-        // A statement: a question held would make the owner's next line a
-        // reply to it (`attention::AFTER_QUESTION`).
-        let words = "I think it will rain in the afternoon.";
-        for (gap, admitted) in [(3, true), (12, false)] {
-            for voice in [2, -1, 3, 0] {
-                for late in [false, true] {
-                    let mut desk = CarryDesk::new(true);
-                    desk.answered(gap);
-                    desk.late.store(late, std::sync::atomic::Ordering::Relaxed);
-                    let held = desk.line(voice, "", words);
-                    desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-                    assert_eq!(
-                        held.is_none(),
-                        admitted,
-                        "voice {voice} late {late} at {gap} s: {held:?}"
-                    );
-                    assert_eq!(
-                        desk.line(1, "f1", "Should I take an umbrella then?"),
-                        None,
-                        "voice {voice} late {late} at {gap} s: the carry stands"
-                    );
-                }
-            }
-        }
-        // Without the switch the immediate short print is held, as today.
-        let mut off = CarryDesk::new(false);
-        off.answered(3);
-        assert!(off.line(2, "", words).is_some(), "without the switch");
-    }
-
-    /// Reviewer-two's P2 at 04:31 on #3296, and the first builder's contract
-    /// at 04:33: the first 8 s are not identity-gated, and a print that was
-    /// no evidence never becomes evidence. The owner, A, is answered; an
-    /// unknown B with no face and a short 0.27 print at 3 s goes on as the
-    /// ordinary follow-up, its print back at the verdict or after it; the
-    /// same B with no face at 12 s is held, since B's print was not kept as
-    /// the conversation's voice to match itself. Beside it the identified A,
-    /// face f1, at 12 s is carried. Caller-only on and off.
-    #[test]
-    fn an_unknown_voice_let_out_in_the_eight_seconds_is_no_identity_past_them() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for caller_only in [false, true] {
-            for late in [false, true] {
-                let case = format!("caller-only {caller_only}, late {late}");
-                let mut desk = CarryDesk::new(true);
-                if caller_only {
-                    desk.caller_only();
-                }
-                desk.answered(3);
-                desk.late.store(late, std::sync::atomic::Ordering::Relaxed);
-                assert_eq!(
-                    desk.line(2, "", "I think it will rain in the afternoon."),
-                    None,
-                    "{case}: B at 3 s, the ordinary follow-up"
-                );
-                desk.late.store(false, std::sync::atomic::Ordering::Relaxed);
-                desk.later(12);
-                assert!(
-                    desk.line(2, "", "I think I will take an umbrella then.")
-                        .is_some(),
-                    "{case}: the same B at 12 s, no face"
-                );
-                assert_eq!(
-                    desk.line(1, "f1", "Should I take an umbrella then?"),
-                    None,
-                    "{case}: the identified A at 12 s"
-                );
-            }
-        }
-    }
-
-    /// The first builder's contract at 04:33 on #3296, rule 3: a sure other
-    /// voice is held inside the 8 s too. A synthetic classification
-    /// control: the sure bar is lowered to the 1.5 s of speech today's
-    /// prints carry, since none reaches the provisional 2.5 s
-    /// (`CARRY_SURE_OTHER_SPEECH_SAMPLES`), so this is no reachable acoustic
-    /// case. At the real bar the same colleague's print, no face, at 3 s is
-    /// no evidence, and the ordinary follow-up lets it go on.
-    #[test]
-    fn a_sure_other_voice_within_the_eight_seconds_is_held() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let words = "I sent the slides to the client this morning.";
-        for (least, admitted) in [
-            (CARRY_SURE_OTHER_SPEECH_SAMPLES, true),
-            (crate::same_voice::RATE * 3 / 2, false),
-        ] {
-            let mut desk = CarryDesk::new(true);
-            desk.heeding.sure_other_samples = least;
-            desk.answered(3);
-            let held = desk.line(-1, "", words);
-            assert_eq!(held.is_none(), admitted, "sure from {least}: {held:?}");
-        }
     }
 
     /// #2191 (lamp-52e6, 20 Oct 15:2x): in a busy room, after the lamp
@@ -23459,7 +20909,7 @@ mod tests {
         // The named line answered, then `line` going on from it.
         let judge = |same_one: bool, line: &str, line_signs: Signs| {
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if same_one {
                 heeding.going_on_only_for_the_same_one();
             }
@@ -23689,97 +21139,6 @@ mod tests {
         assert_eq!(*ungated.lock().unwrap(), [6]);
     }
 
-    /// `LAMP_SAME_VOICE_CONFIRMS` beside `LAMP_SAME_VOICE_FOR=services`, as
-    /// the product sets both (the memory owner's switch-on, 10 Nov): the
-    /// confirm reads the services' prints, every line printed whether or not
-    /// a service is linked, and the services still judge by them. Before,
-    /// the confirm ran only with the prints for every rule, so in the
-    /// product it confirmed nothing.
-    #[test]
-    fn the_voice_confirms_from_the_services_prints_and_they_still_judge() {
-        use super::Printing::{ForEverything, ForServices, None as NoPrint};
-        use crate::second_provider::Heard;
-        use std::collections::VecDeque;
-        struct Answering(Arc<Mutex<VecDeque<u64>>>);
-        impl crate::same_voice::Printer for Answering {
-            fn ask(&mut self, request: u64, _samples: &[i16]) -> bool {
-                self.0.lock().unwrap().push_back(request);
-                true
-            }
-            fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
-                let request = self.0.lock().unwrap().pop_front()?;
-                Some((request, Ok(vec![1.0, 0.0, 0.0])))
-            }
-        }
-        assert_eq!(super::confirming_where(ForServices, Some(0.45)), Some(0.45));
-        assert_eq!(
-            super::confirming_where(ForEverything, Some(0.45)),
-            Some(0.45)
-        );
-        assert_eq!(super::confirming_where(NoPrint, Some(0.45)), None);
-        assert_eq!(super::confirming_where(ForServices, None), None);
-        let heard = |confirming: bool| {
-            let asked = Arc::new(Mutex::new(VecDeque::new()));
-            let heeding = Arc::new(Mutex::new(Heeding::new(true, true, None, None)));
-            {
-                let mut heeding = heeding.lock().unwrap();
-                heeding.checking_the_voice_for_services(Box::new(Answering(asked)));
-                super::services_prints_while(
-                    &mut heeding,
-                    crate::services::Linked::told(false),
-                    confirming,
-                );
-            }
-            let hook = super::hearing_hook(&heeding, false, false, true).expect("for the services");
-            hook(
-                1,
-                Heard::Began {
-                    over_the_lamps_voice: false,
-                },
-            );
-            hook(1, Heard::Samples(&[1; 48_000]));
-            hook(1, Heard::Ended);
-            heeding
-        };
-        let heeding = heard(true);
-        assert!(
-            super::confirm_print_of(&heeding)(1).is_some(),
-            "nothing linked, the confirm still has the line's print"
-        );
-        assert!(
-            heeding
-                .lock()
-                .unwrap()
-                .kept_voices()
-                .unwrap()
-                .print_of(1)
-                .is_some(),
-            "the services still judge by it"
-        );
-        let heeding = heard(false);
-        assert!(
-            super::confirm_print_of(&heeding)(1).is_none(),
-            "without the confirm, nothing linked, nothing printed"
-        );
-    }
-
-    /// A voice that only confirms can never show another person, so the
-    /// rules that need one to stay safe stay as without a voice: the carry
-    /// past a silent face (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`) and a
-    /// carried line read as theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`).
-    /// Before, with the prints for every rule and the confirm on, both acted
-    /// with no voice able to say "someone else": a guest off camera, their
-    /// mouth not read, was carried into the person's conversation.
-    #[test]
-    fn a_voice_that_only_confirms_shows_no_other_person_to_the_carry() {
-        use super::Printing::{ForEverything, ForServices, None as NoPrint};
-        assert!(super::voice_shows_another(ForEverything, None));
-        assert!(!super::voice_shows_another(ForEverything, Some(0.45)));
-        assert!(!super::voice_shows_another(ForServices, Some(0.45)));
-        assert!(!super::voice_shows_another(ForServices, None));
-        assert!(!super::voice_shows_another(NoPrint, None));
-    }
-
     /// #2191 on a lamp without `LAMP_SPOKEN_TO` (lamp-52e6 and lamp-4ace):
     /// the hold read a mark only `LAMP_SPOKEN_TO` sets, and never ran.
     #[test]
@@ -23798,7 +21157,7 @@ mod tests {
         let said = (10_000_000, 11_000_000);
         let judge = |same_one: bool| {
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, false, false);
+            heeding.as_the_only_voice(false, false);
             if same_one {
                 heeding.going_on_only_for_the_same_one();
             }
@@ -23838,7 +21197,7 @@ mod tests {
         let said = (10_000_000, 11_000_000);
         let judge = |on: bool, line: &str, lamp_asked: bool| {
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, false, false);
+            heeding.as_the_only_voice(false, false);
             if on {
                 heeding.holding_lines_turned_away();
             }
@@ -23933,7 +21292,7 @@ mod tests {
         // A names the lamp and is answered, then `voice` says `office`.
         let judge = |voice: i16| {
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.going_on_only_for_the_same_one();
             heeding.checking_the_voice(Box::new(Voice::default()));
             for (request, voice) in [(1, 1), (2, voice)] {
@@ -24002,7 +21361,7 @@ mod tests {
             *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
             let mut heeding = Heeding::new(true, true, None, None);
             // `LAMP_SPOKEN_TO` off, as on lamp-52e6: the print is only read.
-            heeding.as_the_only_voice(false, false, false);
+            heeding.as_the_only_voice(false, false);
             heeding.checking_the_voice(Box::new(Voice::default()));
             heeding.voices = Some(
                 crate::same_voice::Voices::new(
@@ -24058,7 +21417,7 @@ mod tests {
             .count_only_talk(true);
         let said = (10_000_000, 11_000_000);
         let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.heed(207, said, "Lamp, what time is it?", None),
             None
@@ -24105,7 +21464,7 @@ mod tests {
                 .unwrap()
                 .count_only_talk(true);
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if held_mode {
                 heeding.holding_untied();
             } else if untied {
@@ -24389,7 +21748,7 @@ mod tests {
         }
         let said = (10_000_000, 11_000_000);
         let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.heed(207, said, "Lamp, what time is this?", None),
             None
@@ -24660,7 +22019,7 @@ mod tests {
     }
     use crate::second_provider::{Listener, Services, net};
 
-    /// #1712, the first builder at 18:56: with `LAMP_SECOND_FEW_TOOLS=on` a
+    /// #1712, the first builder at 18:56: in the `few` probe arm a
     /// spoken turn's request is given its few functions and one that names
     /// the rest; once the model has called it, every function. The memory's
     /// remember, recall and forget are among the few (the first builder at
@@ -25289,7 +22648,6 @@ mod tests {
                     follows_on:false, over_the_lamps_voice:false,
                     heard_of_cut: None,
                     soft_lead_us: 0,
-                    language: None,
                 },
                 ProviderInput::Audio {
                     request, privacy_generation, sequence:1,
@@ -25730,7 +23088,6 @@ mod tests {
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         }
     }
 
@@ -26213,7 +23570,6 @@ mod tests {
                 over_the_lamps_voice: false,
                 heard_of_cut: None,
                 soft_lead_us: 0,
-                language: None,
             });
             engine.submit(ProviderInput::End {
                 request,
@@ -26424,7 +23780,6 @@ mod tests {
             over_the_lamps_voice: false,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         };
         assert!(gate.admits(now_us, &start(first.turn())).unwrap());
         engine.submit(start(first.turn()));
@@ -28157,13 +25512,9 @@ mod tests {
         assert!(!place.accounts && !place.machine_names);
     }
 
-    /// The three same-voice flags together, in the order the coordinator
-    /// writes them (`same_voice::arguments_for`: the model's path, then
-    /// `--same-voice-for-services`, then `--same-voice-confirms BAR`), all
-    /// reach the second worker, and so does the flag after them (the
-    /// reader's P3 on #5154), so a later rebase cannot drop one.
+    /// The model, services scope and following flag all reach the worker.
     #[test]
-    fn the_second_worker_takes_the_three_same_voice_flags_together() {
+    fn the_second_worker_takes_the_same_voice_flags_together() {
         let dir = Path::new("/run/lamp-voice");
         let (_, _, files, _) = parse_flags(
             dir,
@@ -28171,15 +25522,12 @@ mod tests {
                 crate::same_voice::FLAG,
                 "/m.onnx",
                 crate::same_voice::FOR_SERVICES_FLAG,
-                crate::same_voice::CONFIRMS_FLAG,
-                "0.45",
                 crate::addressed::FLAG,
             ]),
         )
         .unwrap();
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(files.same_voice_for_services);
-        assert_eq!(files.same_voice_confirms, Some(0.45));
         assert!(files.addressed, "the flag after them is still read");
         let (_, _, files, _) = parse_flags(
             dir,
@@ -28188,7 +25536,6 @@ mod tests {
         .unwrap();
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(!files.same_voice_for_services);
-        assert_eq!(files.same_voice_confirms, None);
         assert!(files.addressed);
     }
 
@@ -28519,7 +25866,7 @@ mod tests {
 
     /// Tests' map on #1712 (20:11), (1): `LAMP_NAME_SIGNAL` on the second
     /// route. Spoken turns are offered `heard_my_name` beside the lamp's
-    /// functions, at once even with `LAMP_SECOND_FEW_TOOLS`; its call is
+    /// functions. Its call is
     /// answered as declined with nothing run, and kept for the line that
     /// says the answer's first sound.
     #[tokio::test]
@@ -29618,7 +26965,7 @@ mod tests {
             heeding.signs(9, (0, 0)).room,
             crate::room_told::Room::Unknown
         );
-        heeding.as_the_only_voice(false, false, false);
+        heeding.as_the_only_voice(false, false);
         assert_eq!(heeding.signs(9, (0, 0)).room, crate::room_told::Room::Busy);
     }
 
@@ -29645,7 +26992,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         let judged = |by_day: bool, night: bool| {
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, by_day);
+            heeding.as_the_only_voice(true, by_day);
             heeding.night = if night { || true } else { || false };
             heeding.judge(9, line, "What time is it?", signs())
         };
@@ -29851,7 +27198,7 @@ mod tests {
 
     /// How #4175's scene is run ([`remark_scene`]): a room made busy before
     /// it (three lines left alone) or not yet known, `LAMP_REMARK_ABOUT_IT`,
-    /// the prints, and `LAMP_SAME_SPEAKER_CARRIES`. With `product`, the
+    /// and the prints. With `product`, the
     /// product unit's switches instead of the follow-up and not-own ones
     /// ([`remark_scene`]). `left_by_model`: lines let out that the model
     /// leaves unanswered (`not_for_me`), closed as talk.
@@ -29862,7 +27209,6 @@ mod tests {
         busy: bool,
         remark: bool,
         prints: Prints,
-        carries: bool,
     }
 
     /// One line of #4175's scene: begun at virtual millisecond `at`, `long`
@@ -29956,7 +27302,7 @@ mod tests {
             }
         }
         let mut heeding = room_name_heeding(true);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         if scene.product {
             // `LAMP_NAME_STAYS_IN_ITS_LINE`.
             heeding.keeping_the_name_in_its_line();
@@ -29965,9 +27311,6 @@ mod tests {
         }
         if scene.remark {
             heeding.holding_remarks_about_it();
-        }
-        if scene.carries {
-            heeding.carrying_the_same_speaker();
         }
         let released: Arc<Mutex<Vec<u64>>> = Arc::default();
         if scene.prints != Prints::None {
@@ -30139,7 +27482,6 @@ mod tests {
             busy: false,
             remark: true,
             prints: Prints::Late,
-            carries: false,
         };
         let held = remark_scene(
             scene,
@@ -30211,7 +27553,6 @@ mod tests {
             busy: false,
             remark: true,
             prints: Prints::AtVerdict,
-            carries: false,
         };
         assert!(remark_scene(scene, &lines)[2].is_some());
     }
@@ -30230,7 +27571,6 @@ mod tests {
                 busy: true,
                 remark: true,
                 prints,
-                carries: false,
             };
             let held = remark_scene(scene, &remark_scene_lines(9_000));
             assert_eq!(
@@ -30299,7 +27639,6 @@ mod tests {
                     busy: true,
                     remark,
                     prints: Prints::None,
-                    carries: false,
                 };
                 remark_scene(scene, &remark_scene_lines(gap))
             });
@@ -30330,7 +27669,6 @@ mod tests {
             busy: true,
             remark: true,
             prints: Prints::AtVerdict,
-            carries: false,
         };
         let held = remark_scene(
             scene,
@@ -30404,7 +27742,6 @@ mod tests {
                     busy: true,
                     remark: true,
                     prints: Prints::None,
-                    carries: false,
                 },
                 &[
                     (
@@ -30439,7 +27776,6 @@ mod tests {
                 busy,
                 remark: true,
                 prints: Prints::Late,
-                carries: false,
             };
             let held = remark_scene(
                 scene,
@@ -30475,7 +27811,6 @@ mod tests {
                 busy: true,
                 remark: true,
                 prints: Prints::None,
-                carries: false,
             };
             let held = remark_scene(scene, &lines(after));
             assert_eq!(
@@ -30502,7 +27837,6 @@ mod tests {
             busy: true,
             remark: true,
             prints: Prints::Late,
-            carries: false,
         };
         let held = remark_scene(scene, &remark_scene_lines(9_000));
         // d11 and d12, prints late and no sign of their own, are let out
@@ -31590,7 +28924,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, states, &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             if turned_speaking {
                 heeding.counting_only_turned_speakers();
@@ -31667,7 +29001,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, states, &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             if on {
                 heeding.hearing_only_said_to_me();
@@ -31763,7 +29097,7 @@ mod tests {
             |states: Option<&[Option<lamp_msgs::SpeakingState>]>, eyes_on: bool, words: &str| {
                 let (now, now_us) = (Instant::now(), monotonic_us());
                 let mut heeding = super::Heeding::new(true, false, None, None);
-                heeding.as_the_only_voice(false, true, false);
+                heeding.as_the_only_voice(true, false);
                 if eyes_on {
                     let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
                     if let Some(states) = states {
@@ -31809,7 +29143,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, &[Some(No)], &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             let signs = super::Signs {
@@ -31857,7 +29191,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks(&eyes, now, 200, &[Some(No)], &mut 0);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             let signs = super::Signs {
@@ -31910,7 +29244,7 @@ mod tests {
             turned_face_looks_posed(&eyes, now, 200, &[Some(Yes)], &mut 0, pose);
             turned_face_looks_posed(&eyes, now, 2_200, &[Some(Yes)], &mut 5, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             if on {
@@ -31981,7 +29315,7 @@ mod tests {
             turned_face_looks_posed(&eyes, now, 25_000, &[Some(Yes)], &mut 0, pose);
             turned_face_looks_posed(&eyes, now, 27_000, &[Some(Yes)], &mut 5, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.needing_the_turned_face_to_speak();
             heeding.hearing_only_said_to_me();
@@ -32024,7 +29358,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks_posed(&eyes, now, 200, &[Some(Yes), Some(No)], &mut 0, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             let said = (now_us, now_us + 2_200_000);
@@ -32066,7 +29400,7 @@ mod tests {
             let (now, now_us) = (Instant::now(), monotonic_us());
             turned_face_looks_posed(&eyes, now, 200, &[Some(Yes), Some(No)], &mut 0, pose);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             let signs = super::Signs {
@@ -32132,7 +29466,7 @@ mod tests {
         type Pose = (Option<f32>, Option<bool>);
         let run_on = |on: bool, ended_s: u64, lines: &[(Pose, &str, bool)]| {
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.hearing_only_said_to_me();
             if on {
                 heeding.letting_only_the_first_answer_skip_its_look();
@@ -32217,7 +29551,7 @@ mod tests {
             let down = (Some(40f32.to_radians()), None);
             turned_face_looks_posed(&eyes, now, 200, &[Some(Unknown)], &mut 0, down);
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes, None);
             heeding.hearing_only_said_to_me();
             heeding.keeping_line_rooms();
@@ -33552,7 +30886,7 @@ mod tests {
             }
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.seeing_speaking_faces(eyes.clone(), None);
             if turned_speaking {
                 heeding.counting_only_turned_speakers();
@@ -33640,7 +30974,7 @@ mod tests {
         let (now, now_us) = (Instant::now(), monotonic_us());
         let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
         let mut heeding = Heeding::new(true, true, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.voices = Some(crate::same_voice::Voices::new(
             Box::new(CarryVoice::default()) as Box<dyn crate::same_voice::Printer>,
         ));
@@ -33690,23 +31024,6 @@ mod tests {
             "another voice"
         );
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-    }
-
-    /// `LAMP_TURNED_FACE_SPEAKS` beside `LAMP_SAME_SPEAKER_CARRIES` (#3296):
-    /// the owner's five turns in a busy room are carried as before, by voice
-    /// and face, by voice alone, and by face alone.
-    #[test]
-    fn with_turned_face_speaks_the_same_speaker_still_goes_on_five_turns() {
-        let _one = crate::provider_worker::tests::one_thread();
-        for (voice, face) in [(1, "f1"), (1, ""), (0, "f1")] {
-            let mut desk = CarryDesk::new(true);
-            desk.heeding.needing_the_turned_face_to_speak();
-            assert_eq!(
-                desk.five(12, voice, face),
-                [None; 5],
-                "voice {voice}, face {face:?}"
-            );
-        }
     }
 
     /// `LAMP_JOIN_CUT_WORDS`: one person said a line cut short and the line
@@ -34136,12 +31453,11 @@ mod tests {
         assert_eq!(off.0, super::Printing::None, "the switch off: no child");
         assert!(matches!(off.1, Joined::Not(_)));
         // The switch takes effect only with a join to read it, the prints
-        // the services' alone, and the voice not only confirming.
-        assert!(super::join_same_voice(true, true, true, false));
-        assert!(!super::join_same_voice(false, true, true, false));
-        assert!(!super::join_same_voice(true, false, true, false));
-        assert!(!super::join_same_voice(true, true, false, false));
-        assert!(!super::join_same_voice(true, true, true, true));
+        // the services' alone.
+        assert!(super::join_same_voice(true, true, true));
+        assert!(!super::join_same_voice(false, true, true));
+        assert!(!super::join_same_voice(true, false, true));
+        assert!(!super::join_same_voice(true, true, false));
     }
 
     /// The rule as `LAMP_JOIN_CUT_WORDS` runs it, with the eyes read but no
@@ -35006,7 +32322,7 @@ mod tests {
                 }
             }
             let mut heeding = Heeding::new(true, true, Some(&root), None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.keeping_line_rooms();
             if start.on {
                 heeding.showing_the_first_seconds_quiet();
@@ -35581,7 +32897,7 @@ mod tests {
         assert_eq!(heeding.policy_turn(1), Turn::default(), "the last only");
         // Someone's line to someone else, held, then one just after it.
         let mut room = super::Heeding::new(false, true, None, None);
-        room.as_the_only_voice(false, true, false);
+        room.as_the_only_voice(true, false);
         assert!(
             room.judge(
                 3,
@@ -35724,7 +33040,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         let judged = |by_day: bool| {
             let mut heeding = super::Heeding::new(true, false, None, None);
-            heeding.as_the_only_voice(false, true, by_day);
+            heeding.as_the_only_voice(true, by_day);
             // By day, whatever the hour the test runs at (Third on #1712,
             // 21:36: from 21:00 it failed once #1928 read the night).
             heeding.night = || false;
@@ -35790,7 +33106,7 @@ mod tests {
         // The owner's conversation at a desk, the room not busy, another
         // voice not making it so (no `LAMP_NAME_OR_FOLLOW_UP`), so each sign
         // is seen alone.
-        let mut desk = CarryDesk::new_in(false, false);
+        let mut desk = CarryDesk::new_in(false);
         desk.heeding.declining_silently();
         desk.heeding.name_or_follow_up = false;
         let judged = |desk: &mut CarryDesk, voice: i16, face: &str, faces: &[&str]| {
@@ -35908,7 +33224,7 @@ mod tests {
         let line = |seconds: u64| (at(seconds), at(seconds) + 1_500_000);
         let judged = |did: Option<crate::second_provider::Did>, heard: &str| {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if let Some(did) = did {
                 heeding.lamp_did(did);
             }
@@ -35970,7 +33286,7 @@ mod tests {
         let start = (Instant::now(), monotonic_us());
         let line = (start.1 + 1_000_000, start.1 + 2_500_000);
         let judged = |heeding: &mut Heeding, request: u64, heard: &str| {
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.judge(request, line, heard, signs())
         };
         // Request 18: let out, but its said start is held; another
@@ -36053,7 +33369,7 @@ mod tests {
                 soft_lead_us: 0,
             };
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             assert_eq!(heeding.judge(10, said, line, signs), None, "let out");
             assert!(
                 !heeding.attention.played_only_as_going_on(),
@@ -36070,7 +33386,7 @@ mod tests {
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
         let mut heeding = Heeding::new(false, false, Some(&root), None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         let signs = super::Signs {
             room: crate::room_told::Room::Quiet,
             going_on: true,
@@ -36164,7 +33480,7 @@ mod tests {
         let line = (at(105), at(105) + 1_500_000);
         let judged = |did: Did, heard: &str| {
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.lamp_did(did);
             assert_eq!(heeding.judge(9, line, heard, signs()), None, "let out");
             heeding
@@ -36199,7 +33515,7 @@ mod tests {
             "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.";
         for first in [ask, "Thanks, that's great."] {
             let mut heeding = Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.lamp_did(Did::Spoke(at(0)));
             let line = (at(13), at(13) + 1_500_000);
             assert_eq!(heeding.judge(9, line, first, signs(false)), None, "{first}");
@@ -36215,7 +33531,7 @@ mod tests {
         }
         // No news before it: held as not spoken to, and no note.
         let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         let line = (at(13), at(13) + 1_500_000);
         assert_eq!(
             heeding.judge(9, line, "What time is it?", signs(false)),
@@ -36225,7 +33541,7 @@ mod tests {
         // After the news, a line `said_to_me` held is no reply to it
         // (`LAMP_NEWS_REPLY_HEEDS_HELD`): no note.
         let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.attention.heed_held_in_news_reply(true);
         heeding.lamp_did(Did::Spoke(at(0)));
         heeding.attention.said_held(9);
@@ -36254,7 +33570,7 @@ mod tests {
         let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
         let ask = "Compare three robot vacuums under 300 dollars and tell me which to buy.";
         let mut heeding = Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.lamp_did(Did::Spoke(at(0)));
         // As the route tells it: right after the Start, before its words.
         heeding.attention.turn_opened(9);
@@ -36288,7 +33604,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         let noted = |spoken_to: bool, heard: &str, signs: super::Signs| {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, spoken_to, false);
+            heeding.as_the_only_voice(spoken_to, false);
             let held = heeding.judge(9, line, heard, signs);
             (
                 held,
@@ -36314,7 +33630,7 @@ mod tests {
         // The next line, let out as the first thing said after the lamp's
         // news, does not keep the note of the line before.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(heeding.judge(9, line, talk, signs(true, false)), None);
         heeding.lamp_did(crate::second_provider::Did::Spoke(1_002_000_000));
         let next = (1_003_000_000, 1_004_000_000);
@@ -36331,7 +33647,7 @@ mod tests {
             ("What's the price of gold?", false),
         ] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             let verdict = heeding.judge(9, line, heard, signs(true, false));
             assert_eq!(verdict, held.then_some(super::LONE_WORDS), "{heard}");
             assert_eq!(heeding.conversation_note_for(9).is_some(), !held, "{heard}");
@@ -36350,7 +33666,7 @@ mod tests {
                 ..crate::services::Pending::new("id", 8, Instant::now(), "Send an email.", "ann")
             }));
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             let verdict = heeding.judge(9, line, heard, signs(true, false));
             assert_eq!(
                 verdict,
@@ -36369,7 +33685,7 @@ mod tests {
                 ..crate::services::Pending::new("id", 8, Instant::now(), "Send an email.", "ann")
             }));
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.said_until_us = Some(super::monotonic_us().saturating_sub(ended_ago_us));
             heeding.hear(
                 9,
@@ -36390,7 +33706,7 @@ mod tests {
             (true, false, true),
         ] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if switch {
                 heeding.hearing_spoken_stops();
             }
@@ -36407,7 +33723,7 @@ mod tests {
         // ("Stop Lamp." names the lamp, and is let out by its name anyway.)
         for (just_after, held) in [(true, false), (false, true)] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.hearing_spoken_stops();
             heeding.began_just_after = just_after.then_some(9);
             let verdict = heeding.judge(9, line, "Stop them.", signs(true, false));
@@ -36417,7 +33733,7 @@ mod tests {
         // Reviewer-lead's P2 on #4019): not held as `BUSY_SHORT`.
         for (switch, held) in [(true, false), (false, true)] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if switch {
                 heeding.hearing_spoken_stops();
             }
@@ -36429,14 +33745,14 @@ mod tests {
         }
         // With a name, a word or two is the lamp's.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(9, line, "Lamp, surprise!", signs(true, false)),
             None
         );
         // #1712, line 8 of the battery: in such a line, nothing set to come.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(9, line, "Yes, give me five minutes.", signs(true, false)),
             None
@@ -36457,7 +33773,7 @@ mod tests {
         // schedule sets it, as Live's busy-room rule lets it, and isn't told
         // it may be people's talk; nor is one that asks to remember.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(
                 11,
@@ -36470,7 +33786,7 @@ mod tests {
         assert!(!heeding.holds_call(11, "set_reminder"));
         assert_eq!(heeding.conversation_note_for(11), None);
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(
                 12,
@@ -36482,7 +33798,7 @@ mod tests {
         );
         assert_eq!(heeding.conversation_note_for(12), None);
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(14, line, "Forget my favourite colour.", signs(true, false)),
             None
@@ -36490,7 +33806,7 @@ mod tests {
         assert_eq!(heeding.conversation_note_for(14), None);
         // An answer to the lamp's own question sets what it asks for.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(
             heeding.judge(15, line, "Yes, give me five minutes.", signs(true, true)),
             None
@@ -36508,7 +33824,7 @@ mod tests {
             ("Remember that", "my favourite colour is green.", None),
         ] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.judge(16, line, first, signs(true, false));
             let going_on = super::Signs {
                 continues_from: Some(16),
@@ -36526,7 +33842,7 @@ mod tests {
         }
         // Talk going on from talk still gets the note.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.judge(16, line, "I saved", signs(true, false));
         let going_on = super::Signs {
             continues_from: Some(16),
@@ -36539,7 +33855,7 @@ mod tests {
         );
         // Talk that names neither still gets the note.
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         assert_eq!(heeding.judge(13, line, talk, signs(true, false)), None);
         assert_eq!(
             heeding.conversation_note_for(13),
@@ -36569,7 +33885,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         for on in [false, true] {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.declining_silently();
             }
@@ -36610,8 +33926,7 @@ mod tests {
 
     /// `LAMP_DECLINE_SILENT` (#3945): a line let out, then declined, puts
     /// back only what its own let-out changed. What changed after it is
-    /// kept: a stop, a privacy change, a held line's reset, another answer's
-    /// words in the carry's window (the Reviewer's P2 and P3 on #4417).
+    /// kept, including a privacy change.
     fn declining(going_on: bool) -> (super::Heeding, super::Signs, (u64, u64)) {
         let signs = super::Signs {
             room: crate::room_told::Room::Quiet,
@@ -36624,29 +33939,9 @@ mod tests {
             soft_lead_us: 0,
         };
         let mut heeding = super::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         heeding.declining_silently();
         (heeding, signs, (1_000_000_000, 1_001_500_000))
-    }
-
-    #[test]
-    fn a_decline_does_not_bring_back_a_carry_stopped_after_its_let_out() {
-        use crate::second_provider::Did;
-        let (mut heeding, signs, line) = declining(false);
-        heeding.carrying_the_same_speaker();
-        heeding.carrying = true;
-        heeding.carry_window.begin(5);
-        heeding.lamp_did(Did::Said(5, 900_000_000));
-        assert_eq!(
-            heeding.judge(9, line, "Lamp, what time is it?", signs),
-            None
-        );
-        let before = heeding.before_let_out.as_ref().unwrap();
-        assert!(before.carrying && !before.carry_window.is_clear());
-        heeding.lamp_did(Did::Stopped);
-        heeding.lamp_did(Did::Declined(9));
-        assert!(!heeding.carrying, "the stop stands");
-        assert!(heeding.carry_window.is_clear(), "and its window with it");
     }
 
     #[test]
@@ -36656,9 +33951,6 @@ mod tests {
         // are still there as the snapshot is taken (Reviewer-three on
         // #4417: a line not going on clears them before it).
         let (mut heeding, signs, line) = declining(true);
-        heeding.carrying_the_same_speaker();
-        heeding.carrying = true;
-        heeding.carry_window.begin(5);
         heeding.lamp_did(Did::Said(5, 900_000_000));
         heeding.caller_faces = vec!["face-1".to_owned()];
         assert_eq!(
@@ -36667,58 +33959,9 @@ mod tests {
         );
         let before = heeding.before_let_out.as_ref().unwrap();
         assert_eq!(before.caller_faces, vec!["face-1".to_owned()]);
-        assert!(before.carrying && !before.carry_window.is_clear());
         heeding.privacy_changed();
         heeding.lamp_did(Did::Declined(9));
         assert!(heeding.caller_faces.is_empty(), "no face outlives it");
-        assert!(!heeding.carrying, "no carry across it");
-        assert!(heeding.carry_window.is_clear(), "nor its window");
-    }
-
-    #[test]
-    fn a_held_lines_reset_after_a_let_out_stays_after_its_decline() {
-        use crate::second_provider::Did;
-        let (mut heeding, signs, line) = declining(false);
-        heeding.carrying_the_same_speaker();
-        heeding.carrying = true;
-        heeding.lamp_did(Did::Said(5, 900_000_000));
-        assert_eq!(
-            heeding.judge(9, line, "Lamp, what time is it?", signs),
-            None
-        );
-        assert!(heeding.before_let_out.as_ref().unwrap().carrying);
-        // Two held lines from someone else in a row end the carry; held,
-        // they take no snapshot of their own.
-        assert!(heeding.colleague_held(10));
-        assert!(!heeding.colleague_held(11));
-        assert!(!heeding.carrying);
-        heeding.lamp_did(Did::Declined(9));
-        assert!(!heeding.carrying, "the held lines' end of the carry stands");
-    }
-
-    #[test]
-    fn another_answer_while_carrying_is_kept_in_the_restored_carry_window() {
-        use crate::second_provider::Did;
-        const S: u64 = 1_000_000;
-        let (mut heeding, signs, line) = declining(false);
-        heeding.carrying_the_same_speaker();
-        heeding.carrying = true;
-        heeding.carry_window.begin(5);
-        heeding.lamp_did(Did::Said(5, 100 * S));
-        assert_eq!(
-            heeding.judge(9, line, "Lamp, what time is it?", signs),
-            None
-        );
-        assert!(heeding.before_let_out.as_ref().unwrap().carrying);
-        // An earlier request's answer ends at 200 s, after the let-out.
-        heeding.lamp_did(Did::Said(6, 200 * S));
-        heeding.lamp_did(Did::Declined(9));
-        assert!(heeding.carrying);
-        // A held line ending at 201 s extends the window from request 6's
-        // end (to 221 s); from request 5's it would end at 140 s.
-        heeding.carry_window.remember(7, 201 * S, 300 * S);
-        heeding.carry_window.held(7);
-        assert!(heeding.carry_window.extra_allows(205 * S));
     }
 
     /// lamp-52e6, 24 Oct 15:33: over the lamp's story, "Sorry, can you say
@@ -36742,7 +33985,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         let noted = |heard: Option<Heard<'static>>| {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if let Some(heard) = heard {
                 heeding.hear(9, heard);
             }
@@ -36794,7 +34037,7 @@ mod tests {
         let line = (1_000_000_000, 1_001_500_000);
         let judged = |on: bool, over: bool, lamp_asked: bool, heard: &str| {
             let mut heeding = super::Heeding::new(false, false, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             if on {
                 heeding.leaving_others_answers();
             }
@@ -37355,7 +34598,7 @@ mod tests {
         let line = (1_000_000_000, 1_002_000_000);
         let judged = |heard: &str| {
             let mut heeding = super::Heeding::new(false, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             heeding.judge(9, line, heard, signs())
         };
         assert_eq!(judged("Hey, Lynn. How are you today?"), None);
@@ -37381,7 +34624,7 @@ mod tests {
         let line = (1_000_000_000, 1_002_000_000);
         let note = |heard: &str, signs: super::Signs| {
             let mut heeding = super::Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(false, true, false);
+            heeding.as_the_only_voice(true, false);
             assert_eq!(heeding.judge(9, line, heard, signs), None, "{heard}");
             heeding.call_note_for(9)
         };
@@ -38966,94 +36209,8 @@ mod memory_observer {
         }
     }
 
-    /// `LAMP_SECOND_REMEMBER_ASKED`: on lamp-4ace on 23 Oct at 18:30, the
-    /// owner's "Lamp, remember my face, I'm …" called take_a_look, while the
-    /// lamp said it knew the face. Forced, it calls remember_my_face in its
-    /// first round. An ask with no name, a name with no ask, a name in the
-    /// line after an ask (whoever said it), a question whether the lamp knows
-    /// them, a refusal, someone else's face, a round after a call and a chat
-    /// without the face functions are asked as before, with no `tool_choice`.
-    #[test]
-    fn an_ask_to_remember_a_face_with_a_name_makes_the_first_round_call_remember_my_face() {
-        use super::super::net::{Chat, Message};
-        let look = lamp_gemini::Tool {
-            name: crate::second_provider::LOOK_CALL.into(),
-            description: "Look.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let faces: Vec<_> = crate::known_faces::tools_checked(true)
-            .into_iter()
-            .chain([look.clone()])
-            .collect();
-        let declare: super::super::net::Declare = Arc::new(move || faces.clone());
-        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(crate::second_provider::worker::remember_asks());
-        let unseeing = Chat::deepseek(
-            "deepseek-chat",
-            "k",
-            Arc::new(move || vec![look.clone()]),
-            false,
-        )
-        .unwrap();
-        unseeing.forcing(crate::second_provider::worker::remember_asks());
-        let turn = |lines: &[(&'static str, &str)]| -> Vec<Message> {
-            std::iter::once(Message::system("You are a lamp."))
-                .chain(lines.iter().map(|(role, words)| match *role {
-                    "user" => Message::user(*words),
-                    _ => Message::assistant(*words),
-                }))
-                .collect()
-        };
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let remember =
-            Some(serde_json::json!({"type": "function", "function": {"name": "remember_my_face"}}));
-        let asked = turn(&[("user", "Lamp, remember my face, I'm Kess.")]);
-        let told_after = turn(&[
-            ("user", "Can you remember my face?"),
-            ("assistant", "Sure. What's your name?"),
-            ("user", "I'm Kess."),
-        ]);
-        let spelled_after = turn(&[
-            ("user", "Lamp, remember my face, I'm Kess."),
-            ("assistant", "Could you spell that for me?"),
-            ("user", "K, E, S, S."),
-        ]);
-        assert_eq!(choice(&forcing, &asked), remember);
-        assert_eq!(choice(&plain, &asked), None);
-        assert_eq!(choice(&unseeing, &asked), None);
-        let mut after_a_call = asked.clone();
-        after_a_call.push(Message::tool("1", "{\"remembered\": true}"));
-        for messages in [
-            turn(&[("user", "Lamp, remember my face.")]),
-            turn(&[("user", "I'm Kess.")]),
-            turn(&[("user", "K, E, S, S.")]),
-            turn(&[("user", "Do you remember me? I'm Kess.")]),
-            turn(&[("user", "Don't remember my face, I'm Kess.")]),
-            turn(&[("user", "I don't want you to remember my face, I'm Kess.")]),
-            turn(&[("user", "I'd rather you didn't remember me, I'm Kess.")]),
-            // A name after an ask may be another person's (reviewer-three's
-            // P2 on #3298): the model's, as before.
-            told_after,
-            spelled_after,
-            turn(&[("user", "Remember her face, she's Kess.")]),
-            turn(&[
-                ("user", "What's the weather?"),
-                ("assistant", "Sunny."),
-                ("user", "I'm Kess."),
-            ]),
-            after_a_call,
-        ] {
-            assert_eq!(choice(&forcing, &messages), None, "{messages:?}");
-            assert_eq!(plain.wire(&messages).2, forcing.wire(&messages).2);
-        }
-    }
-
     /// `LAMP_NAMES_RENAME_ASKED` (#5485): "Call me Tove." from the one face
-    /// at the lamp, known as Kess, called nothing, as [`remember_asks`]
-    /// needs "remember" said too. Forced, its first round calls
+    /// at the lamp, known as Kess, forces the first round to call
     /// remember_my_face, which asks before renaming. Their own name, an
     /// unknown face, two faces and a round after a call are asked as before.
     #[test]
@@ -39097,18 +36254,11 @@ mod memory_observer {
         let declared = crate::known_faces::tools_checked(true);
         let declare: super::super::net::Declare = Arc::new(move || declared.clone());
         let asks = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
-        asks.forcing(crate::second_provider::worker::remember_asks());
         let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-        forcing.forcing(
-            crate::second_provider::worker::first_force(
-                Some(crate::second_provider::worker::remember_asks()),
-                Some(crate::second_provider::worker::rename_asks(
-                    known.clone(),
-                    lamp_bus::Bus::new(&root).unwrap(),
-                )),
-            )
-            .unwrap(),
-        );
+        forcing.forcing(crate::second_provider::worker::rename_asks(
+            known.clone(),
+            lamp_bus::Bus::new(&root).unwrap(),
+        ));
         let turn = |words: &str| vec![Message::system("You are a lamp."), Message::user(words)];
         let choice =
             |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();

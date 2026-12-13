@@ -1311,16 +1311,8 @@ pub const JOIN_CUT_WORDS_ENVIRONMENT: &str = "LAMP_JOIN_CUT_WORDS";
 /// `on`, and nothing else (#8003: on lamp-9adf on 19 Nov one person's 21 s
 /// request said in the dark was heard as five lines, and only the last was
 /// asked). Only with [`JOIN_CUT_WORDS_ENVIRONMENT`] or
-/// [`NAME_CARRIES_ENVIRONMENT`], and never with
-/// `same_voice::CONFIRMS_ENVIRONMENT`, where the voice only confirms.
+/// [`NAME_CARRIES_ENVIRONMENT`].
 pub const JOIN_SAME_VOICE_ENVIRONMENT: &str = "LAMP_JOIN_SAME_VOICE";
-
-/// Where the worker reads whether, in a busy room, the one the lamp answered
-/// goes on talking with it by their own voice or face for
-/// `worker::SAME_SPEAKER_CARRIES_FOR` after each answer, past a follow-up's
-/// 8 s (`LAMP_NAME_OR_FOLLOW_UP`) and talk past the lamp: `on`, and nothing
-/// else (the owner's P1 on Queue #3126, `worker::Heeding::carrying_the_same_speaker`).
-pub const SAME_SPEAKER_CARRIES_ENVIRONMENT: &str = "LAMP_SAME_SPEAKER_CARRIES";
 
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], while a skill's yes is
 /// awaited after its say-back (#6749 C), the line answering it is carried
@@ -2187,8 +2179,7 @@ pub enum Did {
     /// (#3945).
     Declined(u64),
     /// A line began right after a stop (its Start's `after_stop`): what the
-    /// lamp was saying was stopped, and a conversation carried for the one
-    /// it answered is over (`LAMP_SAME_SPEAKER_CARRIES`). With
+    /// lamp was saying was stopped. With
     /// `LAMP_SIMPLE_CALL` a stop said aloud is told too, at the stop, before
     /// its own line (`Shared::stop_said`), and the window stays: the lamp's
     /// words end where the stop cut them, by the time it is told, and only

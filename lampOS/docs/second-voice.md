@@ -202,7 +202,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr` or `da`:
 
 | Part | What changes | Where |
 |---|---|---|
-| Speech to text | `language` is the code, over `stt_language`; Flux hears English only, so Nova-3 hears it (`nova-3-general`, as for `vi` above) | `SecondConfig::with_environment` |
+| Speech to text | Nova-3 uses the language code over `stt_language` | `SecondConfig::with_environment` |
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/lampOS/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
 | French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. With `LAMP_NAME_NEAR`, a French line opening "Et non,", "Hé non," or "Eh non," (everyday French: "Et non, je ne viens pas.") is the name only with lamp-name's near hearing (0.5 or more) and a face turned to the lamp, as a word of the name's shape is. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `second_provider::french_call_set_off`, `language::FRENCH_TIME` |
@@ -406,113 +406,15 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   before. `CloseStream` is sent in
   every case to close the socket, but waited on only in that fallback.
 
-  **Flux on trial (`LAMP_SECOND_FLUX=on`, off unless set; the hearing half
-  of #1712's plan, `net/stt/flux.rs`).** The same lines go to Deepgram's
-  Flux, `wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=16000`,
-  with the same `keyterm`s: the name, the unit's words and the names the
-  lamp knows. Through the Autonomous proxy it's the proxy's own path,
-  `…/ws/audio/transcriptions`, with Flux's query. The proxy passes
-  `model=flux-general-en` on to Deepgram's `/v2/listen`: on lamp-4ace on
-  19 Oct, with the lamp's own key, its handshake, `Connected` and
-  `TurnInfo` came back, and a clean line was heard whole (the first
-  builder, 15:54). Its `/v2/listen` paths are 404s. Flux hears English
-  only: with an `stt_language` other than `en` or `en-*`, Nova-3 hears the
-  lines and the journal says why once. So a Vietnamese lamp
-  (`stt_language` `vi`, the only Vietnamese code Nova-3 has) hears with
-  Nova-3 whatever `LAMP_SECOND_FLUX` says, since Flux has no Vietnamese
-  (`flux-general-en`, and `-multi`'s ten languages). Its key terms go with
-  it: Deepgram's keyterm prompting is for Nova-3 monolingual and
-  multilingual alike (Deepgram's docs, read 19 Oct). Whether English names
-  among them help a Vietnamese line is not measured. Host test
-  (`stt::tests::vietnamese_keeps_off_flux_and_reaches_the_stream_with_its_key_terms`,
-  a local server reading the stream's query): `vi` asks `nova-3-general`
-  with `language=vi` and the key terms, with Flux on or off; English or
-  unset with Flux on asks Flux. `LAMP_TRANSCRIPTION_LANGUAGE` is the Live
+  Nova-3 receives the configured key terms and language. For Vietnamese
+  it receives `language=vi`. English is the default. `LAMP_TRANSCRIPTION_LANGUAGE` is the Live
   route's transcript hint only: this route's language is `stt_language`
   (Fourth and the first builder on #1722, 22:52 and 22:54).
 
-  **A turn heard in `multi` (`LAMP_SECOND_TURN_LANGUAGE=on`, off unless set,
-  in no unit; mixed-language speech to text, step 2).** A paired computer's
-  turn (`turn: "start"` on the say socket, lamp-control's alone) may carry
-  `language`, one value of a closed set: `multi`, Deepgram's `language=multi`,
-  which follows a speaker between languages inside a line. Any other value,
-  or the field on anything but a turn start, is refused where the line is
-  parsed, so no string reaches the relay's URL. With the switch off the ask
-  is dropped and the journal says so once ("a turn asked to be heard in
-  multi: ignored, LAMP_SECOND_TURN_LANGUAGE is not on"); the lamp hears the
-  turn as it always has. On, the coordinator gives each line that begins
-  inside the turn the turn's language (`ControlTurns::language_at`, by the
-  same rule `admitted` takes a line into the turn: its prompt, its window
-  of 8 s, or its conversation until its answer is over) on the line's
-  `Start` (`language`, left off the wire when none), and the second route
-  opens that line's speech to text with it: `nova-3-general` with
-  `language=multi` and the same key terms, endpointing and key, never Flux
-  (English only). Nothing else changes, and nothing outlives the turn: the
-  next line is the lamp's own. A listener kept ready for the next line
-  (`LAMP_SECOND_STT_WARM`) is opened in the language of the line it was
-  kept after, so a line whose language differs does not use it: the kept
-  socket is dropped (the journal names both languages) and the line opens its
-  own, which costs that line the warm socket's saving (0.9 to 2.3 s on
-  lamp-4ace, above) once at the turn's first line and once at the lamp's
-  first line after the turn. Why `multi` and not the owner's language: on 12
-  Vietnamese lines with English words (one synthetic voice, Ngan; a floor, not
-  a promise; #7814, 20 Nov), `multi` heard 86% of the words, `vi` 61% and `en`
-  23%, and `vi` heard almost none of the English phrases ("Hey Lamp, set a
-  timer for ten minutes" 0.7 of 8 words). No wire field in lamp-control's
-  protocol carries it yet (step 3, under the owner's grant). The stop words'
-  own stream is not changed. Journal, the value only, never words: "this
-  line's speech to text hears multi (LAMP_SECOND_TURN_LANGUAGE)". Tests:
-  `turn_language::tests`, `control_turn::tests` (`language_at`),
-  `say::tests` (the wire), `services::tests`
-  (`a_turns_language_is_in_that_lines_query_alone`),
-  `second_provider::tests`
-  (`a_turns_language_is_its_lines_and_a_listener_kept_in_another_is_dropped`),
-  `coordinator::tests::second_route` (a line in a turn that asked for it).
+  A computer's turn start may carry `"language":"multi"` for compatibility.
+  Other values are refused. The lamp logs the ignored request once and
+  keeps its own speech-to-text language.
 
-  Flux tells turns itself. Each `TurnInfo` carries one turn's words so
-  far, and `EndOfTurn` ends the turn: by Flux's own model (`trigger`
-  `model`), by `ForceEndTurn` (`manual`), or after 5 s of quiet
-  (`timeout`). The coordinator still ends the line. Audio goes in 80 ms
-  messages, as Deepgram advises. Flux's reference names no `KeepAlive`,
-  so an idle socket is kept with 80 ms of quiet.
-
-  At the end of the line:
-  - **Settled:** the latest turn has ended and Flux's windows cover all
-    the audio sent. Its words are the transcript at once.
-  - **Otherwise `ForceEndTurn`,** waited for up to 1 s as `Finalize` is.
-    Its `EndOfTurn` ends the wait, and so does the warning that no turn is
-    open (`FORCE_END_TURN_NO_ACTIVE_TURN`).
-  - **Unanswered:** `CloseStream`, which ends no turn, and each turn's
-    latest words are the transcript.
-
-  The stop words' and wait words' streams stay on Nova-3, since the switch
-  reaches only the second route's worker. A flush on a Flux stream is a
-  `ForceEndTurn` too, and its answer is never taken for the line's.
-
-  The journal's line is Nova-3's, with Flux's account in place of the
-  finals': "request N at the line's end: flux: turns=K, <no turn|the
-  latest turn open|the latest turn ended by model|manual|timeout>, <the
-  model ended no turn|the model ended turn I T ms before End>,
-  settled=<bool>, heard to H of S ms sent[; closed by the service C ms
-  after force_end, before its answer: <the same counts again, at the
-  close>, W words][, force_end answered in A ms (end of turn|no turn)|,
-  force_end unanswered], words
-  from=<settled|force_end|close_stream|closed_early>". T is how far ahead of the
-  coordinator's end Flux's own end of turn came. `closed_early` is Flux
-  ending the stream after `ForceEndTurn` and before its answer, with no
-  `CloseStream` asked, told as on the Nova route below: when, how far it
-  heard and how many words, never the words. That, beside the words,
-  is what the trial is for.
-
-  `lamp-voice stt-check` reads the unit's switches now. So
-  `LAMP_SECOND_FLUX=on lamp-voice stt-check CONFIG WAV` hears a recorded
-  line with Flux, and without the switch with Nova-3: the same line by
-  both.
-
-  Host tests on the paused clock: 0 ms to the words with the turn ended
-  over all the audio, 100 ms with `ForceEndTurn` answered 100 ms later, and
-  1 s + 800 ms when it isn't answered. Not yet run against Deepgram or on a
-  lamp.
 - **Text model** (`net/chat.rs`): `POST <base>/chat/completions`,
   `Authorization: Bearer <key>`, `"stream": true`, with `tools` when any are
   declared. They are declared as they stand at each request, as a Live
@@ -609,8 +511,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   with the wait sound on: `a spoken turn's first round may begin as late
   as 7000 ms after the wait's sound`). 7 s is a chosen bound; the 12 Dec
   kit rows with it on and off had no unanswered turn in either arm (its row in
-  `switches.md`). What rides on that bound
-  stretches too, including the second try and the own-keys relay rescue after
+  `switches.md`). The own-keys relay also has longer to rescue the turn after
   `OWN_HEAD_WITHIN` (4.5 s left, not 0.5 s).
   A lamp the backend places in mainland China (#6414: `CN` in the region
   file, `LAMP_REGION_FILE`, default `/var/lib/lampos-cloud/region`, which
@@ -1109,9 +1010,7 @@ order is kept. A written turn is the same from the chat on.
     `speak_fresh`, the Gemini speech's `speak`), under a short lock. Sound
     is counted where each block goes onto the speech-to-text socket, a
     hundred times a second, so that takes no lock: one flag read and one
-    add. Both ways of listening count it (`stt.rs`'s `run` and Flux's),
-    the stop words' lines with them, and so does the quiet Flux sends to
-    keep a line. A thread of its own adds the counts to the
+    add. The listener counts the stop words' lines too. A thread of its own adds the counts to the
     file at most once a minute, under a file lock, written whole beside
     it and moved over it. The voice and its second-route worker are two
     processes and each adds its own.
@@ -1468,40 +1367,6 @@ order is kept. A written turn is the same from the chat on.
   reply after "make it brighter" at most 2 words on, against about 10 off,
   the light changed in both; it now rests on the model keeping the note's
   "nothing at all", which the row measures.
-- **With `LAMP_SECOND_FEW_TOOLS=on` a spoken turn's chat is given its few
-  functions first** (off unless set; #1712, the first builder at 18:56:
-  "light, volume, timer, search, look, tasks"). The others are behind one,
-  `more_functions`, whose description names them (`worker::few_tools`).
-  - **Given at once** (`given_at_once`):
-    - the light's and the volume's;
-    - the timer's and the reminders';
-    - the tasks';
-    - the web search and its fetch;
-    - the look;
-    - the decline (`not_for_me`), which a busy room needs at every turn;
-    - `use_skill`, which the skills' lines in the instruction name;
-    - setup's walk (`setup_step`, `redo_setup`), which a setup talk calls at
-      every turn;
-    - the memory's `remember`, `recall` and `forget`, asked of a lamp all
-      day. Behind `more_functions`, on lamp-4ace at 00:29 on 20 Oct,
-      "remember my violet umbrella is in the car" and "forget that" were
-      answered in words, nothing kept or forgotten, while `recall`, which
-      the memory note names, was called (the first builder on #1722, 00:34).
-    - any function a system or user message of the turn names as a whole
-      word (`a_note_names`): a note that says "call remember_my_face", such as
-      setup's who_you_are note or the name-told note, is given it at once.
-      Behind `more_functions`, on lamp-52e6 (row 10), DeepSeek called plain
-      `remember` for it and never closed the step, 2 tries of 3.
-  - **Behind `more_functions`:** `forget_everything`, the faces', the time elsewhere
-    (`the_time`), a mark for review, the stop of reports, and any skill
-    function given on its own.
-  - **Once the model calls it in a turn**, the route answers it itself, with
-    nothing run ("Every function is given to you now…"), and that turn's
-    next round is given every function. A round costs about a second, only
-    for those.
-  - **The first request is smaller** and the same from turn to turn for a
-    prompt cache. The journal's `chat request … T tools` line shows the
-    count. A text's chat and the probe are given every function.
 - **A name's addresses are raced, and the first to open is kept
   first** (#9658, on with no switch; `net::race`). Every client in `net`
   resolves names through it: the relay's chat, speech and warm, and
@@ -1604,60 +1469,6 @@ order is kept. A written turn is the same from the chat on.
   other clients are unchanged. The journal says so at start. Measured by
   `chat round 1 had not begun` counts against nights without it, with the
   gap since the last request from `chat request going out` (#3107).
-- **With `LAMP_SECOND_CHAT_SECOND_TRY=on` a first round with no response head
-  2.5 s after the words goes once more** (off unless set;
-  `second_try::SECOND_TRY_AFTER`, #4710): the same request, on a new
-  connection that no other request shares. A head with no word yet is a live
-  connection and a slow answer, so none goes for it. The first stays open,
-  whichever has the first event answers, and the other is dropped at that
-  moment, so no word of it is read and its answer's line is never written. A
-  failure on one try leaves the turn to the other; both failing end the turn as
-  one failure, and a line lost on the network is then not asked a third time.
-  A key refused or a near address fallen from is told once between the two.
-  At most one in a turn; never a look, nor a round after anything has run (a
-  held forget, or rounds carried from a cut answer), nor once the turn's scope
-  is revoked: only before anything has run can nothing happen twice. None goes
-  with under 1.5 s of the round's wait left (`second_try::SECOND_TRY_ROOM`), as
-  it would have too little time to answer in: with the wait's sound off the wait
-  is 3 s, so none ever goes at 2.5 s; 4.5 s (the sound, switch off) leaves 2 s,
-  and the product's 8.5 s (`LAMP_SECOND_CHAT_WAIT_LONGER` on) leaves 6 s. None
-  goes either when the first itself went only at or after its time, as the two
-  would go out together. The wait's sound, the turn's limit and the slow line
-  stay as they are. It costs one extra chat request in those turns, counted to
-  the lamp's use; a first try that also ran to its end counts too. Any first
-  event wins, so an answer that ends at once with no words beats a second try
-  that would have spoken; the turn then goes as an empty answer does today. The
-  journal:
-  - On every chat request, with the switch on or off: `chat connection: kept, no
-    new one opened for this request; the client's last answer or warm ended S s
-    before`, or `chat connection: new; …`. New or kept is what the client's
-    connector shows at the moment the request goes. The seconds are since this
-    client's last answer or warm ended, which a kept connection has been idle
-    since as the pool hands back the one it had last. Neither says whether a
-    kept connection still leads anywhere.
-  - When it goes: `request R second try goes N ms after the words, on a new
-    connection; the first stays open, having reached W`.
-  - When none goes at its time: `request R second try: none goes, N ms after the
-    words: the first's answer has begun`, `…: only M ms of the wait left`, or
-    `…: the first went only then`.
-  - Its connection: `request R second try: its new connection opened in N ms`,
-    or `could not open, after N ms`. One still opening when the turn ends is told
-    only by the end's line.
-  - One try ending while the other waits: `request R second try: the first ended
-    N ms after the words (why); the second still waits`.
-  - The end: `request R second try: the second answered, its first event N ms
-    after the words; the first was dropped, having reached W`; or `neither
-    answered in N ms; the first reached W, the second reached W`.
-  - W is `answer begun` (the response's head came, no word or call yet), `sent,
-    on a kept connection` or `sent, on a new connection` (handed to an open
-    connection, which says nothing of whether it got anywhere), or `nothing, its
-    new connection not open`, with `, then failed: why` if it failed.
-
-  It is also the test of what a silent chat is. A second try that answers quickly
-  says the kept connection was dead; one that can't open says the lamp's network
-  was down; one that opens and stays silent says the wait is further along. These
-  lines say `second try`, never `chat round`, so `lamp-voice-eval` counts a turn
-  as it did. Tests only so far; not run on a lamp.
 - **With `LAMP_SECOND_SPEECH_WARM=on` the configured voice's connection is
   opened as a line begins** (off unless set, as the chat's switch is; its
   own switch, since `LAMP_SECOND_CHAT_WARM` names the chat), when no piece
@@ -1692,8 +1503,7 @@ order is kept. A written turn is the same from the chat on.
   sentence ended sooner: 4 with the configured voice
   (`CONFIGURED_FIRST_WORDS`; the first builder at 18:26: a 9-word first
   clause went to ElevenLabs 2.8 s after the words), and 6 with Gemini's
-  (`FIRST_WORDS`). `LAMP_SECOND_FIRST_WORDS=N` sets it, from 0 (whole
-  clauses only) to 20, for an A/B.
+  (`FIRST_WORDS`).
 - **Each line's speech-to-text socket is journaled as it is taken:**
   `request N: speech to text opened in C ms, A ms of the line's sound
   waiting` (or `kept ready`). The line's sound comes in 10 ms blocks from
@@ -1832,8 +1642,7 @@ order is kept. A written turn is the same from the chat on.
     44 held ends were `joining` and none `filler`. With the switch a
     request's line asks for them (`filler_words=true`,
     `SttStream::connect_hearing_fillers` from `Net::listen`); the stop
-    words' and the wait words' streams do not, nor Flux, which takes no
-    such option. The fillers are only for this judgement: the line's final
+    words' and the wait words' streams do not. The fillers are only for this judgement: the line's final
     words, and its early words for a prepared chat, have them taken out
     (`unfinished_words::without_fillers`, in the worker as the words come
     back), so the join, the not-for-me words, the name checks, the thread
@@ -1929,8 +1738,7 @@ order is kept. A written turn is the same from the chat on.
     it` (a block over the floor), and the loudest block after it in dBFS,
     from which a busy room's floor would be set. A line with no pause says
     nothing of one;
-  - **not on Flux**, whose flush would end its turn (`ForceEndTurn`) and
-    which ends its turns itself; **not the stop words' stream**, which
+  - **not the stop words' stream**, which
     never takes a pause's answer as its end. The Live worker takes nothing
     from `Paused`.
 - **With `LAMP_SECOND_OPEN_NAME=on`, a line that ends before its name
@@ -2335,8 +2143,7 @@ order is kept. A written turn is the same from the chat on.
     line says `quiet held back N ms`. A pause's answer then covers all the
     audio sent, so such a line usually ends `settled`, with nothing more
     asked for;
-  - **not the stop words' stream** (its flushes hold nothing) and **not
-    Flux**. A busy room whose quiet is over the floor holds nothing, by
+  - **not the stop words' stream** (its flushes hold nothing). A busy room whose quiet is over the floor holds nothing, by
     design.
 - **With `LAMP_SECOND_PREPARED=on` the chat is begun on the line's early
   words** (off unless set; #1712, the first builder at 17:02: the route's
@@ -2344,10 +2151,7 @@ order is kept. A written turn is the same from the chat on.
   under 2.0 s). Speech to text tells the turn the words it has before they
   are final (`net::Early`). With Nova-3 that's at the line's end, the
   finals and the last interim's words while `Finalize`'s answer is still to
-  come. With Flux (`LAMP_SECOND_FLUX=on`) it's before the line's end: Flux
-  is asked for its eager turn ends (`eager_eot_threshold=0.5`), each
-  `EagerEndOfTurn`'s words are early words, and `TurnResumed` takes them
-  back, dropping what was begun. Round 1 of the chat is asked on them at once (`Prepared`), its
+  come. Round 1 of the chat is asked on them at once (`Prepared`), its
   events kept, with nothing said and no tool run. When the words are final
   it's kept only if all three hold:
   - the words are the early ones, as letters, digits and spaces in any case;
@@ -4220,8 +4024,7 @@ after a take-over, but now for every turn:
   until" from it. A Live session is told the time it opened and to call
   `the_time` first, which on this route cost a round: on lamp-4ace on
   19 Oct "what time is it?" called it, and that round's first event came
-  2100 ms later; with `LAMP_SECOND_FEW_TOOLS`, `the_time` behind
-  `more_functions`, two rounds. So `the_time` is here only for another
+  2100 ms later. So `the_time` is here only for another
   place's time (`worker::time_elsewhere`): with `LAMP_TIME_PLACES` it is
   told `worker::TIME_ELSEWHERE` and needs its place; without it, it is
   not given. Whether DeepSeek then answers with no call is not yet shown
@@ -5331,7 +5134,7 @@ after a take-over, but now for every turn:
   `LAMP_DECLINE_SILENT=on`** (off unless set, #3945). Two gaps it closes.
   Words the model streams before its `not_for_me` call ("Sure, I'll stay
   out of it.") were said up to the first clause or four words
-  (`LAMP_SECOND_FIRST_WORDS`) before the call, known only at the round's
+  before the call, known only at the round's
   end, ended the turn: the piece's transcript went out as soon as the
   stream paused between chunks, so the thread kept it as the lamp's words
   (a conversation going on for 45 s) whether or not its audio began before
@@ -5389,41 +5192,22 @@ after a take-over, but now for every turn:
   to the rule (`Did::Declined`, `Heeding::declining_silently`): what the
   line's let-out began is undone, so the next line finds no conversation
   going on from it. Its call carries nothing (`called_at` and the caller's
-  faces as before it), the chain its let-out ended
-  stands again, the `LAMP_SAME_SPEAKER_CARRIES` carry is as before it, and
+  faces as before it), and
   any words of its answer told (`Did::Said`; none, with the hold, on a
   line that may be declined) keep nothing going, while another answer's
   words told meanwhile still count. Only the line let out last is undone:
-  one declined after a newer line was let out changes nothing. What
-  changed after the let-out is kept (#4417): a stop or a privacy change
-  ends the carry and a privacy change drops the caller's faces, a later
-  held line's reset (two colleague lines, the caller turned away, a voice
-  known late as another's, the window over) stands, and another answer's
-  words, a colleague's line held with the carry standing and a carried
-  line's end count in the restored carry window too, while the live window
-  is still that conversation's, begun for the same request: a new caller's
-  let-out begins another, whose lines stretch none before it (#4429). An
-  answer leaves the request a window was begun for, as the live window
-  takes an answer to a line its let-out took off the chain that the copy
-  kept for the decline does not (#4435). Not undone:
-  the room's count of talk past the lamp, which the call reset
-  (`RoomTold::called`), and the held colleagues of the carry. Journal:
+  one declined after a newer line was let out changes nothing.
+  A privacy change still clears the caller's faces. A decline also leaves
+  the room's count of talk past the lamp as the call reset it
+  (`RoomTold::called`). Journal:
   `declined by the model: no conversation going on from it
   (LAMP_DECLINE_SILENT)`. Tests: `a decline with words streamed before the
   call says nothing`, `a not for me written on a line not let out alone
   says nothing`, `the switch off and a line said by name keep todays
   behaviour`, `the hold costs the first audio only on lines that may be
   declined` (`second_provider/tests/decline_silent.rs`), `a declined
-  line leaves no conversation going on for the next line`, `a decline does
-  not bring back a carry stopped after its let out`, `a decline does not
-  bring back the callers faces after a privacy change`, `a held lines reset
-  after a let out stays after its decline`, `another answer while
-  carrying is kept in the restored carry window`, `a line carried after a
-  let out keeps its end in the window its decline puts back`, `a late
-  print held after a let out stays in the window its decline puts back`,
-  `a new callers held line does not stretch the window its decline puts
-  back` and `an answer to an earlier line after a let out keeps the window
-  its decline puts back` (worker).
+  line leaves no conversation going on for the next line` and `a decline does
+  not bring back the callers faces after a privacy change` (worker).
 - **Said by name, or perhaps not for the lamp** (`worker::call_note`,
   `Engine::noting_whether_called`). Each spoken line gets one note beside
   its words. A line whose words or the lamp's name heard in its sound
@@ -5530,7 +5314,7 @@ after a take-over, but now for every turn:
   their place answers in their scope. Test: `a round asked in a person's scope
   is answered in their place from itself`. Never a round
   that asked a function, one begun more than 20 s before
-  (`kept_round::KEPT_FOR`), or one a second try races; a forget or the words let go drop it, one is kept
+  (`kept_round::KEPT_FOR`). A forget or releasing the words drops it. One round is kept
   at a time, and a round whose own answer lets it go before any cut stops
   as before. Tests: `a round cut by a wordless line is answered from itself
   in its place`, `in a held line's place a kept round fits with no note it
@@ -6838,155 +6622,6 @@ after a take-over, but now for every turn:
   after the last talk starts a minute of its own, capped at three minutes
   from the talk. This route enables both timers in `keeping_room`.
   See [When the room stops counting as busy](attention.md#when-the-room-stops-counting-as-busy).
-- **The one it answered goes on, busy room or not**
-  (`LAMP_SAME_SPEAKER_CARRIES=on`; with `--attention` and
-  `LAMP_NAME_OR_FOLLOW_UP`; the owner's P1 on Queue #3126). On lamp-4ace on
-  23 Oct (build G, `LAMP_SPOKEN_TO`, `LAMP_BUSY_ENDS_SOONER`,
-  `LAMP_NAME_OR_FOLLOW_UP`) every conversation ended after two turns: the
-  third line's short print read "another voice" (0.27 from 1.8 s), the lines
-  after it, 11 to 22 s after the lamp's words, missed the busy room's 8 s
-  follow-up, and the owner's own held lines kept the room busy (22 holds,
-  18:40 to 18:55). With the switch, in a busy room, a line begun within
-  20 s (`worker::SAME_SPEAKER_CARRIES_FOR`) of the end of the lamp's last
-  words, by its start (a line begun inside may be judged after it), goes on
-  as the conversation, past the 8 s and past talk past the lamp, when
-  `Heeding::carried_by_the_same_speaker` finds the one it answered: the
-  caller's face alone seen speaking it turned to the lamp, or the
-  conversation's voice at `same_voice::SAME_FROM` (0.70) or over. Each
-  answer renews the 20 s, so a chain of carried turns has no overall cap,
-  but outside the 8 s window each carried turn needs its own sure sign (the
-  reviewer-lead at 03:40). A line begun within the 8 s while a carry
-  stands is read the same way (reviewer-two at 03:46 on #3296): its sure
-  sign lets it go on and another face seen speaking it is held; but
-  a line with no sure sign either way follows the ordinary follow-up rule,
-  whatever the print's arrival (reviewer-two at 04:11): an unsure print
-  (under `SAME_FROM` and no confident other) or a missing one is no
-  evidence, judged as if no print had come, whether it is back at the
-  verdict, late or never, so such a line goes on within the 8 s (the
-  legacy exception of any follow-up) and is held past them, ending
-  nothing. It is let out as the conversation going on,
-  before `busy_bar`, so a short line that is no question is still held
-  (`BUSY_SHORT`). Another face seen speaking it, or a sure other voice
-  (under 0.30 from `CARRY_SURE_OTHER_SPEECH_SAMPLES`, 2.5 s of speech, the
-  0.3 s pre-roll not counted, `Voices::usable_speech`), is someone else's
-  line, held and not answered. One such line ends nothing (the first
-  builder at 09:34 on #3296, replacing 03:46's "a colleague inside the
-  window ends it"): the owner's own next line goes on by their face or
-  voice, and in a room not yet busy that one line in another voice, or a
-  line held past a still turned face (`LAMP_TURNED_FACE_SPEAKS`), does not
-  make the room busy by voice alone, nor is it talk: the worker's
-  other-voice branch and `RoomTold::judged` skip `RoomTold::two_people`,
-  and `RoomTold::left_unanswered` closes it as held
-  (`RoomTold::colleague_held`); the line itself is still judged as in a
-  busy room, so held. A print known late as a sure other voice is such a
-  line too, each request counted once, and ends the carry only as the
-  second in a row; a line judged after that end is judged as with no
-  carry. Two lines in a
-  row from someone else (`Heeding::colleague_held`, counted to
-  `room_told::TALK_ENDS_CONVERSATION`, reset by a carried line of the
-  owner's or an answer) are people talking between them, as two lines
-  left alone end a conversation: the carry ends until the lamp answers
-  again, and the caller's identity is not reused without a new answer. A
-  colleague who calls the lamp by its name is answered and is the caller
-  from then on. Following First's decision on Queue #3126 at 12:57 on
-  24 October, the 20 s run from the later of the lamp's last words and
-  one held colleague line's actual audio end, once per actual answer,
-  capped at 40 s from the lamp's last words. A colleague line begun at
-  +3 s and lasting 2 s admits the owner's +25 s start, not +45 s.
-  Late classification uses the recorded audio end, not the time the
-  print becomes known; duplicates or another held line after an owner's
-  admitted but unanswered line cannot buy a second extension. A new
-  actual answer renews the allowance; admitting a line does not. At most
-  four recent eligible line ends are kept, and missing, future or evicted
-  ends give no extension. Identity checks and the switch-off path remain
-  unchanged. When that colleague print is first learned at the current
-  owner's verdict, the worker rechecks the current line's captured start
-  against the newly available window. It always reads the cached reply
-  again and retains any own-voice likeness consumed by the first lookup
-  in preference to the second result, including its same/other-voice
-  classification for the downstream same-speaker rule. Neither lookup
-  waits for a print. A line admitted only by this newly opened late window
-  is not recorded as another eligible colleague end: a later print for
-  that line gives no further extension. This fails closed.
-  In Busy, Unknown and Quiet, that new eligibility still needs the owner's
-  positive face or sufficiently nearer voice; missing, uncertain or
-  confusable voice evidence is held for this verdict without turning a
-  quiet or unknown room busy. A +25 s owner start can pass; +45 s cannot.
-  The chronological control covers both an active 30 s thread and an
-  expired 60 s thread. It uses a synthetic 1.5 s sure-other bar only;
-  the production 2.5 s bar and the 1.5 s print limit are unchanged.
-  The answer clock is existing `Did::Said` queued-PCM duration bookkeeping,
-  not acoustic drain attestation. Physical last-word timing and activation
-  still need the lamp's attended check.
-  A stop (`Did::Stopped`, from the next line's `after_stop`) and
-  a privacy change end it, and a forgetting leaves no words to carry from.
-  The caller's own face seen speaking turned away from the lamp is someone
-  talking to a colleague (reviewer-two at 03:01): held, and it ends the
-  carry, their voice sure or not, so turning back needs a fresh call or
-  answer (the first builder at 09:34; reviewer-two at 10:32 on #3331).
-  Another speaking face and the caller turned away are held in every
-  room while a carry stands. The owner's carried line is no reply to a
-  colleague's held question (`Attention::carried_past_a_question`, no
-  `AFTER_QUESTION` hold). Once a line is held as someone else's, voice-only
-  identity carry needs its print nearer the conversation's than **every**
-  retained held line's print by `worker::CARRY_NEARER_BY` (0.10, provisional).
-  A newer visitor cannot replace an older visitor's constraint. At most
-  eight held line requests and their optional prints are kept in memory
-  for this call. Duplicate requests only fill a missing print. A missing
-  held print requires the owner's speaking face until that request's own
-  already-requested cached reply is available; no new inference or wait is
-  started. At capacity, another distinct held line latches face-only
-  identity carry until a fresh call, rather than evicting an older print.
-  Owner admissions and answers do not discard these constraints. A fresh
-  call, stop, privacy change, observed forget, caller turned away or two
-  consecutive other lines clears the scope; late prior-call callbacks
-  cannot restore it. A fresh caller has no old caller's constraints.
-  Observing a forgotten or absent answer closes the whole carry, including
-  its active marker. If the recent call still legitimately admits the same
-  owner's next line, that admission begins a fresh constraint scope; its
-  actual answer can then carry the owner's later voice-only follow-up.
-  This does not reopen a closed scope from a late old callback or reset
-  capacity within a still-live call.
-  In Busy, Unknown and Quiet, past the ordinary follow-up window, a
-  positive current voice whose held-print comparison was refused cannot
-  bypass that refusal through an active thread. The refused line is no
-  talk for the stored room. The caller's speaking face still carries.
-  The ordinary first 8 s follow-up remains unchanged. Generic missing or
-  weak current evidence in an Unknown/Quiet thread has a separate
-  personal-scope acceptance hold; this comparison does not close it.
-  In a Busy room, a line with no sure sign, a print not back, a short print
-  under 0.70 or no speaking face is held past 8 s, admitted within them as
-  the ordinary follow-up, and ends nothing. The existing score rows of
-  `docs/verification/same-voice-early-20261018`, selected by their clips'
-  original durations (no audio re-sliced, no CAM++ run again), give one
-  synthetic voice's short clips (three of 0.93 to 1.45 s against seven
-  references: 21 correlated pairs) 0.11 to 0.50 against it, and four
-  clips of another voice (1.43 to 1.45 s) 0.09 to 0.26:
-  a reason for caution about a short print's "another voice", not a
-  calibration, so the 2.5 s is provisional; every print is asked
-  at 1.5 s of speech, so today no voice ends a carry, and with short lines
-  the face carries it, not the voice. A print come late is unsure the same
-  way (`Voices::sure_of_another_only`), and a late other of a line older
-  than the newest one carried by a sure sign ends nothing. A carried line
-  the model leaves unanswered is no talk (`RoomTold::carried`): it neither
-  ends the conversation nor keeps the room busy. The 2.5 s and the 0.30
-  under it are to be set from a CAM++ measurement of longer prints. In
-  short, the contract (the first builder at 04:33 on #3296): the first 8 s
-  are not identity-gated, an uncertain, short or missing print there being
-  no evidence either way; from 8 to 20 s only a sure same-speaker sign
-  carries; and three cases are always held, inside the 8 s too: another
-  face seen speaking and a sure other voice, ending the carry only at the
-  second in a row from someone else, and the caller turned away, which
-  ends it at once; the
-  last not reachable today (prints carry at most 1.5 s of speech, under
-  the provisional 2.5 s; its test is a synthetic classification control).
-  A print that was no evidence never becomes evidence (reviewer-two's P2 at
-  04:31): with the switch, a going-on line's print joins the conversation's
-  voice (`Voices::adopt`) only at `SAME_FROM` or over or when the line was
-  seen spoken by the caller's face, at its verdict or late, caller-only on
-  or off, so an unknown voice let out at 3 s does not match itself at 12 s.
-  Tests only (`worker.rs`, `CarryDesk`); off until a played five-turn
-  back-and-forth on lamp-52e6 or lamp-75c9, quiet and with desk talk.
 - **A remark about the lamp, held** (`LAMP_REMARK_ABOUT_IT=on`, #4175;
   [`remark_about_it`](../crates/voice/src/remark_about_it.rs)). In build
   8327's busy_day check on lamp-4ace (28 Oct), "That lamp is cute." between
@@ -7146,8 +6781,7 @@ after a take-over, but now for every turn:
   as before: fail open, so a person alone at a lamp whose eyes can't read
   mouths is still answered, and a still face beside it does not speak for
   an unjudged one.
-  With `LAMP_TURNED_SPEAKING` on too, this rule decides alone. A line carried by `LAMP_SAME_SPEAKER_CARRIES`
-  goes on as the conversation, before the face is read, and stays carried.
+  With `LAMP_TURNED_SPEAKING` on too, this rule decides alone.
   Risk: the owner turned to the lamp and asking, whose mouth the eyes read
   still through the whole line, needs its name or a follow-up.
 - **A line is answered when it was said to the lamp** (`LAMP_SAID_TO_ME=on`,
@@ -7544,8 +7178,8 @@ after a take-over, but now for every turn:
   frame), a second face that has left, or two faces for under 1.5 s leave
   the room as it was. A first version sampled the newest look once per
   line, which made it 3 lines of 4 (the coordinator's finding on #3355).
-  Held talk, talk past the lamp, another voice and the same speaker's
-  carry are unchanged. Off, one look is enough, as before. If the looks
+  Held talk, talk past the lamp and another voice are unchanged.
+  Off, one look is enough, as before. If the looks
   cannot be subscribed to, two faces make no room busy, said once.
 - **The owner named by default in a reply** (always on,
   #3884, the first builder's call on 28 Oct): with `LAMP_PERSON_NAME`, each
@@ -8625,7 +8259,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   switch off, with one exception: a search's own turn. A skill's `LookAsked` says `search`; the coordinator
   (`coordinator::look_note`) follows that search, begun in a turn the
   person spoke, and marks its own written turns (its newest `lamp_looks`
-  turn and its note's turn: `Written`'s `search`), where the skill's next
+  turn: `Written`'s `search`), where the skill's next
   look (`look_for` with the next place) is taken as in a heard turn. Every
   other turn the lamp wrote (a hello, a "Sorry?", a skill's say, a
   reminder, `take_a_look`'s look turn) still drops it, and `take_a_look`
@@ -8678,9 +8312,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   from the still to that cut and from the coordinator sending the look on
   to its turn. A search's look sent on is that
   search's turn in the cut one's place (`look_note::LookNote::looked_again`,
-  `Written`'s `search`), counted as the same look and naming the walk's
-  place again (`LookNote::walk_line_for`), so its next look is taken there
-  and its note or walk follows. A line that plays an answer drops it. A look whose answer was
+  `Written`'s `search`), counted as the same look, so the next look
+  its answer calls for is taken there. A line that plays an answer drops it. A look whose answer was
   first cut more than 30 s before (`sight::LOOK_ANSWER_OUTLASTS_FOR`) is
   dropped, checked at each cut and again as it would go on
   (`coordinator::parked_goes_on`), so lines that run on never send an old
@@ -8709,67 +8342,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   look.", its picture went with the next turn, and a 13.6 s line of room
   sound with no words ended that turn with nothing in the journal and
   nothing said (cc-11); obj-39 was the same with a line of 3 words.
-- **A note to a search left after a look, with `LAMP_SECOND_LOOK_NOTE=on`**
-  (off unless set; only with `LAMP_SECOND_SKILL_LOOK=on` and a full look;
-  step 2 of look-for-things on this route). A look's turn whose answer
-  called nothing in any round is told to the coordinator
-  (`LookNoCall`, before its `TurnComplete`; `Engine::noting_looks`). The
-  coordinator (`coordinator::look_note`) knows which look turns are a
-  skill's search: a skill's `LookAsked` (with `search`; `take_a_look`'s
-  has none) in a turn the person spoke begins a search, one in the
-  lamp's own turn goes on with it, and the search's newest `lamp_looks`
-  turn is the one a `LookNoCall` may be for. Then, once a search, after the
-  answer has played whole and a second of fresh quiet (the holding answer's
-  gates), it sends one written turn on the same session, the skill's own
-  note from its file (`[search]` `note`, as lamp-skills' tools file gives
-  it under `searches`, read as the search begins: `tools::search_walk`;
-  look-for-things': "Not found yet? Call look_for with the next place:
-  left, right, far_left, then far_right. If you can see it, say where and
-  stop."), recorded as `look_note_sent`; a search whose skill gives no
-  note gets none (`look_note_dropped`, "its skill gives no note"). It never goes if the
-  person speaks or another turn begins first, the answer was cut short,
-  the session changed, or 3 s pass without quiet; nor for a later look of
-  a search that had its note, nor for an answer that called anything
-  (the next place, or a found one): each is `look_note_dropped` with
-  `why`. A new search asked by the person may have its own note. Nothing
-  waits for it: the lamp's words are said as before, and the note comes
-  after them. The journal says `request N answered a look with nothing
-  called`. The next place the note asks for is looked at: the note's
-  turn is the search's own.
-- **The search walks on, with `LAMP_SECOND_LOOK_WALK=on`** (off unless
-  set; only with `LAMP_SECOND_SKILL_LOOK=on` and `LAMP_SECOND_LOOK_NOTE=on`;
-  step 4 of look-for-things on this route). If the note is left too (its
-  turn's answer, or the next look's in the same search, called nothing),
-  the lamp walks on by itself: the worker tells a search's note turn left
-  so as it tells a look's (`LookNoCall`; `Engine::walking_looks`), and the
-  coordinator (`coordinator::look_note`), under the note's gates (the
-  answer played whole, a second of fresh quiet), calls the search's skill
-  itself, with the call the model made (`LookAsked`'s `call`: its name, the
-  skill's own or `use_skill`, and its arguments) and the next place in its
-  skill's `walk` (`[search]` in its file; look-for-things': left, right,
-  far_left, far_right, then the desk), each skipped if the search already
-  asked it (its first look's place is the call's `place`, or the choice's
-  `default`, the desk). The call goes on a thread of its own
-  through the voice's own call path (`tools::run_call`, to lamp-skills'
-  `call.sock`, at most 1.5 s), so nothing waits on it and the lamp's speech
-  is never delayed. A picture cannot come back as a call's result on this
-  route, so a look in the skill's answer is taken as a skill's look is
-  (the eyes asked at once, as nothing is playing) and goes as the search's
-  next `lamp_looks` turn, marked as the search's, with "(You looked to the
-  left; the picture is that look.)" (the place in the skill's `looked`
-  words) and the skill's "When the picture
-  comes:" note after the look's question: the finding stays the model's.
-  The skill's refusal past its looks (look-for-things' `[search]`
-  `give_up`, an error) goes once as a written turn, `look_walk_gave_up`,
-  and the search is over; with no place left the walk asks once more with
-  its newest place, so a search of five places ends with that line (the
-  desk's look and four walked: five looks). A `look_for(found)` from the
-  model is a call, so no `LookNoCall` follows and nothing is walked. The
-  walk stops at the voice's 8 looks and when its places are spent, and at
-  once if the person speaks, another turn begins, the session changes, or
-  a stop by hand or a pause comes; each step is `look_walk_asked` with
-  `place`, each end `look_walk_dropped` with `why`. The journal says `a
-  search's note answered with nothing called is told to the coordinator`.
 - **A push ends the search for the voice too** (#2904; no switch of its
   own: the coordinator's `HandIn` reads `body/hand` whenever
   `LAMP_BUS=on`, and does nothing without a search going on, which needs
@@ -8781,8 +8353,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   but the pushed look's picture still went to the model, which called
   `look_for` again 4 s later, and the base turned again. Now the
   coordinator, on a push while a search goes on, drops the held look's
-  picture (`look_dropped`, why "the body was pushed") and the search's note
-  and walk, and records `search_pushed` (`turn_cut`: whether it cut a
+  picture (`look_dropped`, why "the body was pushed") and records `search_pushed` (`turn_cut`: whether it cut a
   turn). A search's turn in hand (the one that asked the look, saying
   "Let me look on the left", or a look's, whose picture the model is
   answering) is cut as a spoken stop cuts it (`hand_control_cancel` and
@@ -8801,9 +8372,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   The search is over: do not look again unless they ask you to in words,
   and say nothing about the push.)" (`search_pushed::NOTE`), and that
   request's own words may look again. A push counts only while a search
-  goes on: within two minutes of its newest look or search turn taken (a
-  walk step's look turn, which the worker never asked, counts too;
-  look-for-things holds each look's pose that long) and before the person's next words; any
+  goes on: within two minutes of its newest look or search turn taken (look-for-things holds each look's pose that long) and before the person's next words; any
   other push changes nothing here.
 - **Live route only, so not on this route:**
   sight and camera facts, and
@@ -9273,8 +8842,7 @@ minutes and told in every request, so "what's the weather in Hanoi
 tomorrow?" was answered with Ho Chi Minh City's (the owner, 22 Oct 16:0x:
 "a really dumb approach, both fetching weather every 15 minutes and only
 one location"). The function is answered before the route's runners
-(`worker::answering_weather`), given at once with
-`LAMP_SECOND_FEW_TOOLS=on`, never held by the Policy, and cut at the
+(`worker::answering_weather`), never held by the Policy, and cut at the
 bound after the skills' and before the search (`worker::chat_cut`). Texts
 from the app are not given it. Only the place's name and its coordinates
 leave the lamp, to Open-Meteo, and, with `LAMP_WEATHER_BACKUP=on` when
@@ -9574,9 +9142,8 @@ brings it sooner, before anyone trims one. It takes the same command with
 `--sizes` after `--wire`. Each run asks each target three requests in place
 of `lamp` and `small` (`Size::SIZES`):
 - **lamp:** today's spoken first round, as above.
-- **few:** the same, given only what `LAMP_SECOND_FEW_TOOLS=on` gives a
-  first round. It's the route's own `worker::few_tools` on the chat, so
-  `more_functions` is among them.
+- **few:** the subset selected by `worker::few_tools`, including
+  `more_functions`.
 - **half:** every function, with the character cut to its first half
   (`half`: at the last line break before its middle, else the last space,
   else the middle).
@@ -10012,7 +9579,7 @@ lamp ended 20 steps louder. Live calls `volume_down`, then `volume_up`.
   `LAMP_SECOND_DEEPSEEK_BASE_URL` is set, or `llm_base_url` is the company
   relay's, else DeepSeek's own API with the unit's `deepseek.key`:
   - `today`: every function;
-  - `few`: narrowed as `LAMP_SECOND_FEW_TOOLS=on` narrows a spoken turn's;
+  - `few` uses the subset selected by `worker::few_tools`.
   - `note`: today's, with one sentence after the changing part (`NOTE`):
     "'Turn yourself up' or 'turn yourself down' always means your voice
     (volume_up, volume_down), whatever was said about your light before."
