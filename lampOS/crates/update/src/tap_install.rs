@@ -298,8 +298,11 @@ impl Ask {
 pub const START_DIR: &str = hermes_gateway::START_SOCKET_DIR;
 /// The folder each [`Engine::ns`] makes on its read-only `/run`, first on
 /// the agent's `PATH`: only a link `skill-start` to
-/// [`hermes_gateway::SKILL_START`].
-pub const LAUNCHER_DIR: &str = "/run/lampos-agent-bin";
+/// [`hermes_gateway::SKILL_START`]. The name Hermes's gateway's namespace
+/// gives the same link ([`hermes_gateway::LAUNCHER_DIR`]): each namespace
+/// makes it on a `/run` of its own, so they never meet, and the name is
+/// on the private-path list already (tools/private-path-check).
+pub const LAUNCHER_DIR: &str = hermes_gateway::LAUNCHER_DIR;
 
 /// The unit that makes [`START_DIR`] at each boot while an agent of the
 /// tap's is there ([`keep_start_dir`]): a lamp with Codex or Claude Code

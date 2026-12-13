@@ -805,11 +805,11 @@ fn the_wrapper_execs_only_the_agents_namespace() {
                     < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
             );
             assert!(
-                at("ln -s /usr/local/lib/lampos/skill-start /run/lampos-agent-bin/skill-start")
+                at("ln -s /usr/local/lib/lampos/skill-start /run/lampos-gateway-bin/skill-start")
                     < at("remount,bind,ro,nosuid,nodev,noexec /run ||")
             );
             assert!(text.contains(&format!("HOME={}\n", engine.home)));
-            assert!(text.contains("\nPATH=/run/lampos-agent-bin:$PATH\nexport PATH\n"));
+            assert!(text.contains("\nPATH=/run/lampos-gateway-bin:$PATH\nexport PATH\n"));
             assert!(text.ends_with(&format!(
                 "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" {} \"$@\"\n",
                 engine.program

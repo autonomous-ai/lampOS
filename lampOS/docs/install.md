@@ -3376,7 +3376,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      also: the skills, `resolv.conf`, lamp-tasks' skill-start socket
      folder `/run/lampos-skill-start`, and for Codex OpenClaw's Node;
      `skill-start` first on `PATH` through a link in
-     `/run/lampos-agent-bin`; `/run`, `/var/lib` and `/etc/lampOS`
+     `/run/lampos-gateway-bin` (the name Hermes's gateway's namespace
+     gives the same link, on the namespace's own `/run`); `/run`, `/var/lib` and `/etc/lampOS`
      otherwise empty and read-only; no camera, mic or serial device and
      no lamp process. Claude Code's Bash commands are bounded at 30 min
      (`BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`), past a make's
