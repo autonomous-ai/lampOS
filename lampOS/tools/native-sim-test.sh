@@ -148,7 +148,8 @@ case $(cat "$c/venv/pip.args") in *"--require-hashes"*) fail "no lock, yet hashe
 printf 'old' > "$c/venv/lock.sha"; : > "$c/venv/pip.args"
 printf '%s' "pinned set 2" > "$work/made/$name/agent/requirements.lock"
 HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" FAKE_RELAY="set (file)" PATH="$work/bin:$PATH" bash -s < "$tools/native-sim.sh" >/dev/null 2>&1 || true
-wait_for '[ "$(cat "$c/venv/lock.sha" 2>/dev/null)" != old ]' || true
+new=$({ sha256sum "$work/made/$name/agent/requirements.lock" 2>/dev/null || shasum -a 256 "$work/made/$name/agent/requirements.lock"; } | cut -d' ' -f1)
+wait_for '[ "$(cat "$c/venv/lock.sha" 2>/dev/null)" = "$new" ]' || fail "the venv of another lock was not made again" "$(cat "$c/venv/lock.sha" 2>&1)"
 case $(cat "$c/venv/pip.args") in *"--require-hashes"*) ;; *) fail "a venv of another lock was kept" "$(cat "$c/venv/pip.args" 2>&1)" ;; esac
 rm -f "$work/bin/python3"
 mv "$work/lamp-sim.plain" "$work/made/$name/lamp-sim"
