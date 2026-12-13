@@ -178,6 +178,10 @@ thread_local! {
     /// reads by its corners (`from: corners`), once: the product's eyes
     /// mesh the largest face only. Every other face's is read by the mesh.
     static CORNERS: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    /// The voice's thread, as it stands then, told after each line's context
+    /// in the next [`lines_known`] on this thread, once (#10166: whether a
+    /// refused forget's talk is gone before the next line's chat).
+    static TOLD_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// One test at a time that reads a one-face keep's mark: the marks
@@ -735,13 +739,24 @@ async fn lines_known(
     // so it never reaches `remembering` below.
     let told_leases: Arc<Mutex<Vec<ScopeLease>>> = Arc::default();
     let seen_told = told_leases.clone();
+    let told_thread = TOLD_THREAD.with(|on| on.replace(false));
     let engine = engine.with_memory_scope(
         lamp_turn_owner::BootId::new([41; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(Arc::new(move |lease: &ScopeLease| {
             seen_told.lock().unwrap().push(lease.clone());
-            Told::from(format!("for {:?}", lease.scope().unwrap().person()))
+            let whose = format!("for {:?}", lease.scope().unwrap().person());
+            Told::from(if told_thread {
+                let thread = crate::thread::THREAD
+                    .lock()
+                    .unwrap()
+                    .recall(Instant::now(), 8_000)
+                    .unwrap_or_default();
+                format!("{whose}\n{thread}")
+            } else {
+                whose
+            })
         })),
     );
     let engine = if eyes_up {
@@ -4019,6 +4034,395 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
     assert_eq!(got.calls, [Some(a.clone())], "runs in A's scope");
     assert_eq!(got.lease, Some(a));
     assert!(!refused_by_one_face(&got));
+}
+
+/// #10166, `LAMP_MEMORY_FORGET_DROPS_TALK`: "forget my coffee" asked on a
+/// line the one-face rule refuses drops the conversation's thread once the
+/// round's calls are answered, with the switch; off, it keeps it. A forget
+/// their mouth was read saying still runs in their scope with the switch on,
+/// as before, and drops nothing here (the memory's own run drops it).
+#[tokio::test]
+async fn with_the_switch_a_refused_forget_they_asked_for_drops_the_talk() {
+    // The global thread and the drop count: no other test of the crate meanwhile.
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
+    let a = crate::remember::person_id("A");
+    for on in [false, true] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        let what = if on {
+            "drops-talk-on"
+        } else {
+            "drops-talk-off"
+        };
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        const EARLIER: &str = "My locker number is 4512, zq10166.";
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.person(EARLIER, true, Instant::now());
+            thread.lamp(9_310_166, "Kept.", Instant::now());
+        }
+        let got = one_face_reading(
+            what,
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", false)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
+        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - before,
+            u64::from(on),
+            "{what}"
+        );
+        let told = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall(Instant::now(), 8_000)
+            .unwrap_or_default();
+        assert_eq!(
+            told.contains("zq10166"),
+            !on,
+            "{what}: the earlier line is gone with the switch, kept without"
+        );
+        let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
+        let got = one_face_reading(
+            "drops-talk-seen",
+            FORGET_COFFEE,
+            forget_coffee(),
+            vec![("f1", true)],
+            None,
+            Voice::One,
+        )
+        .await;
+        assert_eq!(got.calls, [Some(a.clone())], "{what}: runs in A's scope");
+        assert_eq!(
+            got.ran,
+            [(
+                crate::remember::FORGET.to_owned(),
+                json!({"source_id": null})
+            )],
+            "{what}: the model's call, run once"
+        );
+        assert_eq!(
+            REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire),
+            before,
+            "{what}"
+        );
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// #10166: a refused forget they asked for drops; unasked, another call, or
+/// the switch off drops nothing. A refusal past the round's checks waits
+/// for the round's end, once.
+#[test]
+fn a_refused_forget_drop_needs_their_ask_and_a_late_refusal_waits() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::{
+        refused_forget_drops, refused_forget_waits, take_refused_forget_wait,
+    };
+    for on in [true, false] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        assert_eq!(refused_forget_drops(crate::remember::FORGET, true), on);
+        assert!(!refused_forget_drops(crate::remember::FORGET, false));
+        assert!(!refused_forget_drops(crate::known_faces::FORGET, true));
+        let _ = take_refused_forget_wait();
+        refused_forget_waits(crate::remember::FORGET);
+        assert_eq!(take_refused_forget_wait(), on);
+        assert!(!take_refused_forget_wait(), "taken once");
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// A line said before a #10166 test's turns, kept in the voice's thread
+/// with `mark`, a word no other test says.
+fn said_before(mark: &str) {
+    let mut thread = crate::thread::THREAD.lock().unwrap();
+    thread.person(
+        &format!("My locker number is 4512, {mark}."),
+        true,
+        Instant::now(),
+    );
+    thread.lamp(9_310_167, "Kept.", Instant::now());
+}
+
+/// Whether the voice's thread still holds `mark` ([`said_before`]).
+fn thread_holds(mark: &str) -> bool {
+    crate::thread::THREAD
+        .lock()
+        .unwrap()
+        .recall(Instant::now(), 8_000)
+        .unwrap_or_default()
+        .contains(mark)
+}
+
+/// The refused forgets' talk drops so far
+/// (`second_provider::REFUSED_FORGET_TALK_DROPS`).
+fn talk_drops() -> u64 {
+    crate::second_provider::REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// #10166: the switch as `on` for this thread, no drop left waiting by
+/// anything before, and a line said before with `mark`; the drops so far.
+fn drop_switch(on: bool, mark: &str) -> u64 {
+    crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+    let _ = crate::second_provider::take_refused_forget_wait();
+    said_before(mark);
+    talk_drops()
+}
+
+/// Line 1 matched, every later line from a name the eyes hold
+/// (`LAMP_FACE_STICKY`).
+fn held_after_line_one(line: u64) -> Option<bool> {
+    Some(line > 1)
+}
+
+/// #10166: "Lamp, forget my umbrella." on a line A's by their face alone in
+/// view, in the private room: asked about once and held for their yes
+/// ([`asked_once_chats`]). Their "Yes." 5 s later comes from a name the
+/// eyes hold (`LAMP_FACE_STICKY`), answered by `yes_chats`; then each line
+/// of `after`, answered "Okay.". With `told_thread`, each line's context is
+/// told the voice's thread too ([`TOLD_THREAD`]).
+async fn held_umbrella_then_held_name_yes(
+    what: &str,
+    yes_chats: Vec<Vec<net::Result<ChatEvent>>>,
+    after: &[&str],
+    told_thread: bool,
+) -> Outcome {
+    STICKY.with(|sticky| sticky.set(true));
+    NAMED_LINES.with(|lines| lines.set(Some(held_after_line_one)));
+    TOLD_THREAD.with(|told| told.set(told_thread));
+    let mut chats = forget_umbrella_then(&[]);
+    chats.extend(yes_chats);
+    let mut lines = vec![
+        line(FORGET_UMBRELLA, vec![("f1", false)], 0),
+        line("Yes.", vec![("f1", false)], 5),
+    ];
+    for said in after {
+        chats.push(vec![text("Okay."), Ok(ChatEvent::Done)]);
+        lines.push(line(said, vec![("f1", false)], 5));
+    }
+    asked_once_chats(what, lines, chats, true, None).await
+}
+
+/// #10166, a held forget's run refused (`run_tool_in_context`): A's
+/// "Lamp, forget my umbrella." is asked about once and held; their plain
+/// "Yes." in the private room runs it before round 1
+/// (`take_held_forget`'s `Taken::Runs`), but that line is from a name the
+/// eyes hold, so the run is refused there, past the round's own check. The
+/// model then calls a recall, so the round ends within the turn. With the
+/// switch the talk goes once, the earlier line with it; off, it stays.
+#[tokio::test]
+async fn with_the_switch_a_held_forgets_run_refused_on_their_yes_drops_the_talk() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    for on in [true, false] {
+        let mark = format!("zq10166heldrun{on}");
+        let before = drop_switch(on, &mark);
+        let got = held_umbrella_then_held_name_yes(
+            &format!("drops-held-run-{on}"),
+            one_call(crate::remember::RECALL, json!({"query": "plans"})),
+            &[],
+            false,
+        )
+        .await;
+        assert!(asked_about_umbrella(&got), "{on}: held: {:?}", got.rounds);
+        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{on}: never run");
+        assert_eq!(talk_drops() - before, u64::from(on), "{on}");
+        assert_eq!(thread_holds(&mark), !on, "{on}: the earlier line");
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// #10166 (N4): a turn that ends before its round's end leaves its drop
+/// waiting, and the next line's `answer` takes it before that line's chat
+/// is told anything. As [`with_the_switch_a_held_forgets_run_refused_on_their_yes_drops_the_talk`],
+/// but the yes's chat fails (`TurnFailed`: no round's end, no
+/// `TurnComplete`); "What time is it?" comes next. With the switch the
+/// drop is counted once by then and that line's chat is never told the
+/// earlier line; off, it is told it.
+#[tokio::test]
+async fn with_the_switch_a_drop_a_failed_turn_left_waiting_goes_before_the_next_chat() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    for on in [true, false] {
+        let mark = format!("zq10166failed{on}");
+        let before = drop_switch(on, &mark);
+        let got = held_umbrella_then_held_name_yes(
+            &format!("drops-failed-turn-{on}"),
+            vec![vec![Err(net::Error::Status(400))]],
+            &["What time is it?"],
+            true,
+        )
+        .await;
+        assert!(asked_about_umbrella(&got), "{on}: held: {:?}", got.rounds);
+        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{on}: never run");
+        assert!(
+            got.labels.iter().any(|label| label.starts_with("failed:")),
+            "{on}: the yes's turn fails: {:?}",
+            got.labels
+        );
+        assert_eq!(talk_drops() - before, u64::from(on), "{on}");
+        let next = format!("{:?}", got.asked.last().unwrap());
+        assert!(
+            next.contains("for Some("),
+            "{on}: the next line's own chat: {next}"
+        );
+        assert!(!(on && next.contains(&mark)), "{on}: told it: {next}");
+        // Off, the chat is told the earlier line, unless another test of the
+        // crate, not holding the thread's lock, let the shared thread go.
+        assert!(
+            on || next.contains(&mark) || !thread_holds(&mark),
+            "{on}: the next line's chat is not told the earlier line: {next}"
+        );
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// #10166, the memory route's own refusal after its late look (`tools`):
+/// "Lamp, forget my coffee." on a line admitted as the room's, so the
+/// round's own one-face check lets its `forget` go to the voice's own
+/// memory route (`tools::run_call_scoped`). By then the eyes' late look has
+/// taken the line by the one-face rule (`keep_for_one_face_recorded`, as
+/// the late look calls it), and the route refuses the forget, nothing
+/// reaching the memory. With the switch the talk goes at the round's end,
+/// once; off, it stays.
+#[tokio::test]
+async fn with_the_switch_a_forget_the_route_refuses_after_the_late_look_drops_the_talk() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let a = crate::remember::person_id("A");
+    for on in [true, false] {
+        let mark = format!("zq10166late{on}");
+        let before = drop_switch(on, &mark);
+        let socket = memory_socket(9_310_160 + u64::from(on));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (memory, serving) = memory_at(&socket, stop.clone());
+        let route = crate::tools::route(
+            &crate::tools::Settings {
+                memory: Some(socket.clone()),
+                ..Default::default()
+            },
+            crate::remember::REMEMBER,
+        );
+        let answers: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let (seen, person) = (answers.clone(), a.clone());
+        let runner: ScopedToolRunner = Arc::new(
+            move |request, heard, name: String, args: Value, lease: ScopeLease| {
+                // The late look takes the room's line by the one-face rule.
+                assert!(lease.keep_for_one_face_recorded(&person), "a room's line");
+                let call = lamp_gemini::ToolCall {
+                    id: String::new(),
+                    name,
+                    args,
+                };
+                let told = crate::tools::run_call_scoped(&route, &call, request, heard, &lease)
+                    .1
+                    .0;
+                seen.lock().unwrap().push(told.clone());
+                Box::pin(async move { told })
+            },
+        );
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(FORGET_COFFEE.to_owned())].into()),
+            chats: Mutex::new(forget_coffee().into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script);
+        let mut engine = engine
+            .with_memory_scope(
+                lamp_turn_owner::BootId::new([44; 16]).unwrap(),
+                Arc::new(FaceCache::default()),
+                runner,
+                Some(Arc::new(|lease: &ScopeLease| {
+                    Told::from(format!("for {:?}", lease.scope().unwrap().person()))
+                })),
+            )
+            .announcing(false);
+        engine.memory_camera(true, 1);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        engine.submit(end(1));
+        turn(&mut engine).await;
+        stop.store(true, Ordering::Release);
+        serving.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [json!({
+                "forgotten": false,
+                "note": crate::second_provider::ONE_FACE_FORGET,
+            })],
+            "{on}: refused by the route"
+        );
+        assert!(
+            memory.lock().unwrap().is_empty(),
+            "{on}: nothing reached the memory: {:?}",
+            memory.lock().unwrap()
+        );
+        assert_eq!(talk_drops() - before, u64::from(on), "{on}");
+        assert_eq!(thread_holds(&mark), !on, "{on}: the earlier line");
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+}
+
+/// #10166: both unseen drops of a held forget they asked for
+/// (`take_held_forget`'s `Taken::Unseen`) leave the talk's drop waiting,
+/// with the switch only: a yes on a line theirs by their face alone in
+/// view, and, with the eyes reading speaking, a yes their face was not
+/// seen saying.
+#[test]
+fn with_the_switch_both_unseen_yeses_to_a_held_forget_leave_the_drop_waiting() {
+    let _thread = crate::provider_worker::tests::one_thread();
+    let script = Arc::new(Script::default());
+    let (engine, _, _) = scripted(script);
+    let eyes = Arc::new(SpeakingFaces::default());
+    let path = known_file("unseen-yes-waits", &eyes);
+    let engine = engine.confirming_forgets_by_sight(eyes, path.clone());
+    let asker = (7, crate::remember::person_id("A"));
+    for on in [true, false] {
+        crate::second_provider::set_forget_drops_talk_for_test(Some(on));
+        for by_one_face in [true, false] {
+            let _ = crate::second_provider::take_refused_forget_wait();
+            let now = Instant::now();
+            engine.shared.held_forget.lock().unwrap().held = Some(HeldForget {
+                call: call("f1", crate::remember::FORGET_EVERYTHING, json!({})),
+                request: 1,
+                asker: asker.clone(),
+                at: now,
+                asked: true,
+                spelling: false,
+                carried: false,
+                line: None,
+                asked_again: false,
+                one_face: false,
+                near: None,
+                offered_alone: false,
+                face_yes: false,
+            });
+            let taken = take_held_forget(
+                &engine.shared,
+                2,
+                true,
+                "Yes.",
+                (Some(&asker), Some(&asker)),
+                by_one_face,
+                now,
+            );
+            assert!(
+                matches!(&taken, Taken::Unseen(name) if name == crate::remember::FORGET_EVERYTHING),
+                "{on} {by_one_face}: dropped as unseen"
+            );
+            assert_eq!(
+                crate::second_provider::take_refused_forget_wait(),
+                on,
+                "{on} {by_one_face}: the drop waits"
+            );
+        }
+    }
+    crate::second_provider::set_forget_drops_talk_for_test(None);
+    clean(&path);
 }
 
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
