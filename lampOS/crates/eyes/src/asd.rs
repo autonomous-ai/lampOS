@@ -751,9 +751,10 @@ pub enum ByRows {
 /// whole frame's: the same bytes [`decode_for_faces`] gives, at the same
 /// origin. With nothing above the region to leave out, the frame is decoded
 /// as it is. A frame that can't be cut (no restart interval at each row, not
-/// baseline, markers out of order, a scan cut short, a cut libjpeg refuses)
-/// is decoded as [`decode_for_faces`] decodes it, with why: it never loses
-/// a frame the whole-width decode would have given.
+/// baseline, colours not YCbCr or grey, Y not sampled the finest, markers
+/// out of order, a scan cut short, a cut libjpeg refuses) is decoded as
+/// [`decode_for_faces`] decodes it, with why: it never loses a frame the
+/// whole-width decode would have given.
 pub fn decode_rows_for_faces(
     jpeg: &[u8],
     faces: &[(u32, FaceBox)],
@@ -784,7 +785,45 @@ pub fn decode_rows_for_faces(
             decoded.frame = (layout.width, layout.height);
             (Some(decoded), how)
         }
+        // The frame as it is, not cut (its region at the top).
+        _ if how == ByRows::Top => whole("libjpeg did not decode the frame"),
         _ => whole("libjpeg did not decode the cut"),
+    }
+}
+
+/// The journal's lines for the frames [`decode_rows_for_faces`] did not cut:
+/// each reason said once, apart for a frame decoded whole-width and one not
+/// decoded at all, so a broken frame now and then (not a JPEG) never hides
+/// a reason every frame has (a camera without restart markers).
+#[derive(Debug, Default)]
+pub struct NotCut {
+    /// The reasons said, each with whether its frame was decoded: a few at
+    /// most, each one of the fixed reasons [`decode_rows_for_faces`] and
+    /// [`rows`] give.
+    said: Vec<(&'static str, bool)>,
+}
+
+impl NotCut {
+    /// The line to say for a frame decoded as `how`, `decoded` whether it
+    /// was decoded at all: for the first frame of each reason not cut, and
+    /// none for a frame cut or decoded as it is.
+    pub fn line(&mut self, how: ByRows, decoded: bool) -> Option<String> {
+        let ByRows::Whole(why) = how else {
+            return None;
+        };
+        if self.said.contains(&(why, decoded)) {
+            return None;
+        }
+        self.said.push((why, decoded));
+        Some(if decoded {
+            format!(
+                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame (said once for each reason)"
+            )
+        } else {
+            format!(
+                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): not decoded whole-width either, counted undecoded (said once for each reason)"
+            )
+        })
     }
 }
 
@@ -2593,9 +2632,9 @@ impl Asd {
             .spawn(move || {
                 let log_reads = std::env::var(LOG_ENVIRONMENT).ok().as_deref() == Some("on");
                 // The frame cut to its faces' rows, reused frame to frame,
-                // and whether a frame that could not be cut was said.
+                // and the reasons frames could not be cut, each said once.
                 let mut cut = Vec::new();
-                let mut said_whole = false;
+                let mut not_cut = NotCut::default();
                 let mut logged_size: Option<(usize, usize)> = None;
                 // The sound a frame's crop reads, copied out of the ring so
                 // its lock is let go before the crop, and emptied after.
@@ -2649,13 +2688,8 @@ impl Asd {
                     let (decoded, how) = decode_rows_for_faces(&job.jpeg, &job.faces, &mut cut);
                     // None of the frame's rows stays in the cut's room.
                     forget_cut(&mut cut);
-                    if let ByRows::Whole(why) = how
-                        && !said_whole
-                    {
-                        said_whole = true;
-                        eprintln!(
-                            "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame"
-                        );
+                    if let Some(line) = not_cut.line(how, decoded.is_some()) {
+                        eprintln!("{line}");
                     }
                     let Some(decoded) = decoded else {
                         crop_counts.lock().expect("counts").undecoded += 1;

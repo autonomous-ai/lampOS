@@ -1793,7 +1793,8 @@ fn a_frames_cut_is_zeroed_after_its_decode() {
 }
 
 /// A cut libjpeg refuses (here a Huffman table it can't read, which the cut
-/// doesn't check) is decoded whole-width, with why.
+/// doesn't check) is decoded whole-width, with why; a frame at the top, not
+/// cut, says it was the frame libjpeg refused.
 #[test]
 fn a_cut_libjpeg_refuses_is_decoded_whole_width() {
     let mut jpeg = camera_like_jpeg(640, 480, 40);
@@ -1820,6 +1821,65 @@ fn a_cut_libjpeg_refuses_is_decoded_whole_width() {
         decoded.map(|d| (d.origin, d.bytes)),
         before.map(|d| (d.origin, d.bytes))
     );
+    let top = shares_of(
+        &[(
+            1u32,
+            FaceBox {
+                x1: 250.0,
+                y1: 10.0,
+                x2: 330.0,
+                y2: 100.0,
+            },
+        )],
+        640.0,
+        480.0,
+    );
+    let (decoded, how) = decode_rows_for_faces(&jpeg, &top, &mut cut);
+    assert_eq!(how, ByRows::Whole("libjpeg did not decode the frame"));
+    let before = decode_for_faces(&jpeg, &top);
+    assert_eq!(
+        decoded.map(|d| (d.origin, d.bytes)),
+        before.map(|d| (d.origin, d.bytes))
+    );
+}
+
+/// The journal says each reason a frame was not cut once, apart for a frame
+/// decoded whole-width and one not decoded at all: a broken frame first
+/// never hides a reason every frame has, nor is said decoded.
+#[test]
+fn each_reason_a_frame_was_not_cut_is_said_once() {
+    let mut not_cut = NotCut::default();
+    assert_eq!(not_cut.line(ByRows::Cut, true), None);
+    assert_eq!(not_cut.line(ByRows::Top, true), None);
+    let broken = not_cut
+        .line(ByRows::Whole("not a JPEG"), false)
+        .expect("said");
+    assert!(
+        broken.contains(
+            "a frame not cut to its faces' rows (not a JPEG): not decoded whole-width either"
+        ),
+        "{broken}"
+    );
+    assert_eq!(not_cut.line(ByRows::Whole("not a JPEG"), false), None);
+    let camera = not_cut
+        .line(ByRows::Whole("no restart interval"), true)
+        .expect("said after the broken frame's");
+    assert!(
+        camera.contains(
+            "a frame not cut to its faces' rows (no restart interval): decoded whole-width, as is"
+        ),
+        "{camera}"
+    );
+    assert_eq!(
+        not_cut.line(ByRows::Whole("no restart interval"), true),
+        None
+    );
+    // A scan cut short, one frame not decoded and another decoded: each said.
+    let short = ByRows::Whole("a scan without its end");
+    assert!(not_cut.line(short, false).is_some());
+    assert!(not_cut.line(short, true).is_some());
+    assert_eq!(not_cut.line(short, true), None);
+    assert_eq!(not_cut.said.len(), 4);
 }
 
 /// A frame the cut can't be made for is decoded whole-width, with why; a
