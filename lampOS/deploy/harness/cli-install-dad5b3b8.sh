@@ -637,6 +637,35 @@ node_is_usable() {
   return 0
 }
 
+# The Node range the CLI runs on: cli/package.json's engines.node, where it is declared. This script runs from a
+# download with no checkout beside it, so it carries the range word for word (install.spec.ts holds the two equal). It
+# judges only a Node taken from PATH: the managed runtime is the pinned one.
+NODE_ENGINES='>=22.15.0 <27'
+
+# Prints what $1 prints for `-v`, or nothing when it cannot be run.
+node_version() {
+  "$1" -v </dev/null 2>/dev/null || true
+}
+
+# Whether the Node at $1 is inside NODE_ENGINES (">=A.B.C <N"): a plain vA.B.C release, nothing else.
+node_in_range() {
+  [ -n "${1:-}" ] && [ -x "$1" ] || return 1
+  _v="$(node_version "$1")"
+  case "$_v" in v*) _v="${_v#v}" ;; *) return 1 ;; esac
+  case "$_v" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+  _a="${_v%%.*}"; _rest="${_v#*.}"; _b="${_rest%%.*}"; _c="${_rest#*.}"
+  case "$_rest" in *.*.*) return 1 ;; *.*) ;; *) return 1 ;; esac
+  _low="${NODE_ENGINES#>=}"; _low="${_low%% *}"; _below="${NODE_ENGINES##*<}"
+  _la="${_low%%.*}"; _lrest="${_low#*.}"; _lb="${_lrest%%.*}"; _lc="${_lrest#*.}"
+  [ "$_a" -lt "$_below" ] || return 1
+  [ "$_a" -ge "$_la" ] || return 1
+  [ "$_a" -gt "$_la" ] && return 0
+  [ "$_b" -ge "$_lb" ] || return 1
+  [ "$_b" -gt "$_lb" ] && return 0
+  [ "$_c" -ge "$_lc" ] || return 1
+  return 0
+}
+
 NODE_BIN="${HARNESS_NODE_BINARY:-}"
 if [ -n "$NODE_BIN" ]; then
   # An explicit override is an instruction, not a hint: if it is unusable, say so rather than
@@ -683,12 +712,18 @@ if [ -z "$NODE_BIN" ]; then
 
   if [ -z "$node_platform" ]; then
     path_node="$(command -v node 2>/dev/null || true)"
-    if [ -n "$path_node" ] && node_is_usable "$path_node"; then
+    if [ -n "$path_node" ] && node_in_range "$path_node"; then
       echo "▸ No managed Node runtime is published for $(uname -s)/$(uname -m) — using $path_node"
       NODE_BIN="$path_node"
     else
-      echo "✗ No managed Node runtime is published for $(uname -s)/$(uname -m), and no Node >= 22 on PATH." >&2
-      echo "  Install Node 22+ from https://nodejs.org, then re-run this installer." >&2
+      path_found="no node on PATH"
+      if [ -n "$path_node" ]; then
+        path_version="$(node_version "$path_node")"
+        path_found="${path_version:-a node with no version} at $path_node"
+      fi
+      echo "✗ No managed Node runtime is published for $(uname -s)/$(uname -m), and the Node on PATH is not one Harness runs on." >&2
+      echo "  Harness runs on Node $NODE_ENGINES; found $path_found." >&2
+      echo "  Install a Node in that range from https://nodejs.org, then re-run this installer." >&2
       exit 1
     fi
   fi

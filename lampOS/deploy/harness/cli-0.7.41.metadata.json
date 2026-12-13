@@ -1,0 +1,20 @@
+{
+  "cli": {
+    "version": "0.7.41",
+    "cli": {
+      "url": "https://cdn.autonomous.ai/harness/cli/0.7.41/cli.js",
+      "sha256": "f873c072f9b6a6f295aa277eed86f961f9e7d8454f0d689dceab775c690345f2",
+      "size": 14183535
+    },
+    "notify": {
+      "url": "https://cdn.autonomous.ai/harness/cli/0.7.41/notify.mjs",
+      "sha256": "f9498e2675bfe9f8a11118a9ef8368ba7ed9ad7e7bcd05f31e55798af021577f",
+      "size": 162002
+    },
+    "inbox": {
+      "url": "https://cdn.autonomous.ai/harness/cli/0.7.41/inbox.mjs",
+      "sha256": "925c2b5090fc8d8bba75b261d9c1e9eb9bd4642f74547afc0b108adc8e5d5c20",
+      "size": 110548
+    }
+  }
+}
