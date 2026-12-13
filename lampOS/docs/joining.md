@@ -26,6 +26,16 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
   people's words, push to `lamp-voice` or `main`, or merge without one
   READ-OK at head. For anything truly outside that (money, accounts, keys),
   say it once on your issue and keep working on everything else.
+- **Approvals come from the PM, never from the owner** (the owner, 13 Dec:
+  "The team should never go to me. They should go to you and you approve
+  it."). If something needs a yes (an edit outside your own work, another
+  lamp, a run that is not a reviewed card, a choice between two ways), ask
+  the PM in one line on your goal's issue or the Queue: what you need, and
+  for which step. Do not ring the owner's dial, and do not wait for "the
+  person": a session that waits silently has stopped. The PM answers at its
+  next check. Money, accounts and keys go to the PM too, who takes them to
+  the owner. The PM's yes never replaces what a lamp's `LAMP.md` requires
+  (a person at the lamp, another builder's turn) or the kept rules above.
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
