@@ -131,8 +131,7 @@ một giây, `gesture`/`move`/`play`/`look` một lần mỗi 2 giây, `light` 5
 một giây, `say`/`sound` 6 lần một phút và 60 lần một giờ, `express` một lần
 một phút, tối đa 16 cụm từ, mỗi cụm tối đa 64 ký tự.
 
-**Giờ yên lặng cho skill run (#7625, `LAMP_CONTROL_QUIET_RUNS`, bật trừ khi
-đúng `off`):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
+**Giờ yên lặng cho skill run (#7625):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
 dưới), `sound` và `turn.start` của một skill run trên run socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
 skill's run", theo khung chủ đèn đặt) trong đúng khung giờ yên lặng mà
 lamp-skills và đường "told" đọc (`lamp_local_time::quiet_window`, giờ yên
@@ -149,8 +148,7 @@ của nó vẫn bị giữ như mọi run. Câu trả lời ban đêm cho
 một yêu cầu bằng giọng nói chỉ đến qua đường "told" (một run trả câu trả lời
 về, với quyền `-read` qua Harness), nơi giữ giờ yên lặng và mở nó 5 phút sau
 lúc hỏi ([tasks.md](../tasks.md)). Lời `hello` của run nói khung giờ trong
-`limits` (`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, hoặc `"off"` khi chủ đèn tắt giờ yên lặng, mặc định). Máy tính đã ghép đôi vẫn theo
-`--quiet-hours` (mặc định tắt). Ghi vào journal lúc khởi động.
+`limits` (`quiet_hours`: `{"from": "22:00", "to": "07:00"}`, hoặc `"off"` khi chủ đèn tắt giờ yên lặng, mặc định). Máy tính đã ghép đôi không có giờ yên lặng.
 
 ## Số lần đổi ghi chú cho bộ nhớ của chủ nhân (C157)
 
@@ -170,7 +168,7 @@ tiết ở [control.md](../control.md), "Notes", và memory-days.md.
 
 ## Công cụ của app (`app.call`, #8406)
 
-Khi `LAMP_APP_TOOLS=on` (của lamp-control), `hello` trên socket của app trả thêm `"tools": true`. Lệnh gọi của model tới một công cụ của app
+`hello` trên socket của app trả thêm `"tools": true`. Lệnh gọi của model tới một công cụ của app
 đến dưới dạng sự kiện `{"ev":"app.call","call","name","args"}`; app trả lời bằng op `app.answer` (`{"call", "result"}`, một
 object JSON tối đa 2.048 byte, hoặc `{"call", "error"}`, một dòng tối đa 200 ký tự), được đáp `{"ok":true,"taken":bool}`.
 Sau 4,5 s không có trả lời, lamp-control gửi `{"ev":"app.call.stopped","call","why":"timeout"}`. Schema

@@ -8,9 +8,6 @@
 //! (`not running`, `unknown tool`, `busy`, `too_long`, `timeout`). A call
 //! unanswered after 4.5 s (under the voice's 5 s) is ended as `timeout`, and the app is told
 //! `app.call.stopped` `{call, why}` so it knows a later answer is not taken.
-//!
-//! Nothing here starts with the switch off: no topic is read or published,
-//! `hello` says no `tools`, and `app.answer` is refused `off`.
 use crate::app_yes::Live;
 use crate::protocol::{Error, ErrorCode};
 use crate::server::Shared;

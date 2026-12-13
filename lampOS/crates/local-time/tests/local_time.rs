@@ -329,7 +329,7 @@ fn the_quiet_hours_are_ten_at_night_to_seven_in_the_morning() {
     ));
 }
 
-/// A lamp's own window (`--quiet-hours`): the default as before, `off`, one
+/// A lamp's own window (the owner's setting): the default as before, `off`, one
 /// across midnight and one within a day; bad values refused (#3504).
 #[test]
 fn a_lamps_quiet_window_is_read_from_its_setting() {
