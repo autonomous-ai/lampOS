@@ -1,12 +1,19 @@
 # The eyes' speech detector, cheaper on the CPU: the figures (11 Dec 2026)
 
-`LAMP_EYES_SPEECH_GATE` and `LAMP_EYES_SPEECH_BURST` (each off unless set,
-only with `LAMP_EYES_SPEECH_OWN` in force; `crates/eyes/src/own_speech.rs`,
-`Cost`). These are the figures `eyes.md` ("Cheaper on the CPU") and the two
-`switches.md` rows give, each with its counts. Offline, on a Mac, on the
-lamp's own microphone as lamp-6baf recorded it; never played on a lamp with
-the switches on. Every number is in `results.txt` here, the sources' rows
-copied as they are.
+The gate and bursts of 4 that the eyes' own speech detector
+(`LAMP_EYES_SPEECH_OWN`) always uses since #10240
+(`crates/eyes/src/own_speech.rs`). These are the figures `eyes.md` ("Cheaper
+on the CPU") and `switches.md`'s LAMP_EYES_SPEECH_OWN row give, each with its
+counts. Offline, on a Mac, on the lamp's own microphone as lamp-6baf recorded
+it. Every number is in `results.txt` here, the sources' rows copied as they
+are.
+
+They were measured on 11 Dec, when #10240 still had them behind two
+switches, `LAMP_EYES_SPEECH_GATE` and `LAMP_EYES_SPEECH_BURST`, off unless
+set. Those switches are gone; the gate and the bursts run the same code. In
+`results.txt`, "off" and "savers off" mean every window read as it comes, as
+lamp-eyes read them before #10240; "gate on" and "B=4" are what it does
+now.
 
 ## Where from
 
@@ -24,7 +31,8 @@ This branch's own detector was then run on the same four recordings by
 `npu-silero-20261211/branch-check/branch_check.py`, through
 `crates/eyes/examples/own_speech_wav.rs` (`own_speech::Feed`, tract), the
 switches off and on, and its probabilities scored by the study's own scripts
-(`branch-check/results.txt`, section 6 here).
+(`branch-check/results.txt`, section 6 here). The example now always reads
+as lamp-eyes does, the gate and bursts of 4.
 
 ## The figures
 

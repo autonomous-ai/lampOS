@@ -780,6 +780,54 @@ hai công tắc đó, nên lần kéo chỉ chạy trong `recall` (1.500 ms).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory-days.md](../memory-days.md).
 
+## Bộ dò tiếng nói riêng của mắt tốn ít CPU hơn (#10240, không có công tắc)
+
+Khi bộ dò tiếng nói riêng của mắt chạy (`LAMP_EYES_SPEECH_OWN`, bật trong sản
+phẩm cùng phần chú ý), nó luôn làm hai việc; không có công tắc riêng
+(`own_speech.rs`):
+
+- **Cổng năng lượng:** một cửa sổ 32 ms dưới −50 dBFS (10 log10 của trung
+  bình bình phương, `own_speech::GATE_DBFS`) không được đưa vào Silero VAD,
+  trừ khi một cửa sổ mô hình đã đọc đạt 0,05 trong 20 cửa sổ (640 ms) trước
+  nó. Cửa sổ đó được tính là xác suất 0; trạng thái của mô hình giữ nguyên và
+  ngữ cảnh của cửa sổ kế tiếp là 64 mẫu cuối của nó. Một lần ngắt (đèn đang
+  nói, mất khối, tắt tiếng, lỗ, khởi động lại) kết thúc thời gian giữ cùng
+  trạng thái của mô hình.
+- **Đọc theo loạt 4 cửa sổ** (`BURST_WINDOWS`): các cửa sổ chờ đủ 4 rồi được
+  đọc liền nhau, mỗi cửa sổ vẫn được tính giờ như khi đọc từng cái. Xác suất
+  và thời điểm của các đoạn nói không đổi, chỉ biết muộn hơn: 0 đến 96 ms âm
+  thanh, tối đa 100 ms với khối 20 ms (trung bình 48 ms). Vì vậy một đoạn nói
+  mở muộn hơn tối đa 100 ms, và dòng cũng kéo dài thêm tối đa chừng đó vào
+  một quãng nghỉ (không quá 0,2 s sau cửa sổ có tiếng nói cuối, `GAP_US`).
+  Khi nói đều, cửa sổ mới nhất được đọc chậm hơn khối mới nhất tối đa 124 ms,
+  vẫn trong 0,2 s, nên không lần nhìn nào giữa lúc nói bị mất. Một lần ngắt
+  đọc hết các cửa sổ đang chờ trước. Mô hình chạy khi khóa của các đoạn nói
+  đang mở; khóa chỉ được giữ cho từng lần đẩy một cửa sổ, nên lần nhìn không
+  phải chờ cả loạt. Âm thanh cho Light-ASD vẫn được làm từ mỗi khối khi nó
+  đến.
+
+Journal ghi một dòng lúc khởi động về cổng và loạt 4. Dòng mỗi phút thêm số
+cửa sổ cổng bỏ qua, số cửa sổ mô hình đọc và thời gian trung bình của chúng,
+số loạt, tổng thời gian, và số cửa sổ không đưa được vào các đoạn nói vì khóa
+hỏng (một lần nhìn bị panic). Con số "N windows at X ms each" của dòng đó tính
+cả cửa sổ bị bỏ qua, nên giảm khi có cổng; để so thời gian của chính mô hình
+giữa hai bản build, dùng "read by the model at X ms each".
+
+Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
+`data/npu-silero-20261211/`, đủ số trong
+[verification/eyes-speech-cost-20261211](../verification/eyes-speech-cost-20261211/README.md)):
+cổng bỏ qua 21,7% cửa sổ trong phòng yên tĩnh 20:45, 32,6% và 37,5% trong hai
+lần chạy yên tĩnh ngày 10 và 11/12, 15,5% ở văn phòng ồn 15:14. Với cả cổng và
+loạt 4, giây nói một mình bắt được / giây im lặng một mình bị đọc là đang nói /
+giây TV bị đọc là đang nói: phòng yên tĩnh 192/221, 25/324, 12/183 (đọc mọi
+cửa sổ: 193, 26, 12); văn phòng ồn 178/222, 59/323, 17/178 (177, 56, 17).
+Trong một container arm64 trên Mac, đọc theo loạt 4 giảm 27% thời gian mỗi
+cửa sổ. Trên đèn, mỗi cửa sổ đọc từng cái tốn 3,44 ms. Bài kiểm tra trên đèn
+chạy trước khi gộp: lamp-6baf chạy xen kẽ lamp-eyes build từ gốc của #10240 và
+từ nhánh của nó, mỗi lần 5 phút.
+
+Chi tiết: [danh mục tiếng Anh](../switches.md), [eyes.md](../eyes.md).
+
 ## Lần nhìn đi trước trên NPU, có phần chia cho Light-ASD (#9157, `LAMP_NPU_LOOKS_FIRST`)
 
 Tắt trừ khi đặt đúng `on`; không unit nào đặt; chỉ để phát triển, cần `,asd`
