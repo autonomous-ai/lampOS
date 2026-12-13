@@ -263,6 +263,8 @@ written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by 
 the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
 `tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p lamp-voice --features sim-paths`) and told the folder
 (`LAMP_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/lampos-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
+Either says once at start, in its journal, a `LAMP_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
+making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
 
 Policy: the real `lamp-policy` runs beside `lamp-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours

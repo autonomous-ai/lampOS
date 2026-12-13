@@ -7420,7 +7420,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `LAMP_SIM_RUN_DIR` names in place of `/run` (`look_topic::still_file`,
   `look_topic::eyes_image`; lamp-sim names its `DIR/run`), where lamp-sim's
   stand-in eyes say `camera/image` frames from its camera's picture by the
-  eyes' own code (simulator-lamp.md, "Take a look"). Kept, each a
+  eyes' own code (simulator-lamp.md, "Take a look"). A `LAMP_SIM_RUN_DIR`
+  not taken is said once at the keeper's start (`look_topic::say_sim_run`):
+  by a `sim-paths` voice, a folder refused (not absolute, with `..`, or a
+  path over 200 bytes) and the `/run` paths used instead; by any other
+  build, that the variable is ignored. Kept, each a
   follow-up of the topic rule: the eyes' side of `{"look_full":ID}` and
   `--full-look-file` (nothing asks for that still now, the virtual lamp
   included); `LAMP_EYES_SIGHT_FILE` (`--eyes-sight`, the

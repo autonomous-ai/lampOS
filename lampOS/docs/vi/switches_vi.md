@@ -1473,7 +1473,12 @@ build sản phẩm) giữ ảnh tĩnh và đọc khung hình của mắt dưới
 `LAMP_SIM_RUN_DIR` chỉ ra, thay cho `/run` (`look_topic::still_file`,
 `look_topic::eyes_image`; lamp-sim đặt nó là `DIR/run`), nơi mắt thay thế của
 lamp-sim nói các khung `camera/image` từ ảnh camera của nó bằng chính mã của
-mắt (simulator-lamp.md, "Take a look"). Vẫn giữ, để làm
+mắt (simulator-lamp.md, "Take a look"). Một `LAMP_SIM_RUN_DIR` không được
+nhận sẽ được ghi một lần vào nhật ký lúc bộ giữ ảnh khởi động
+(`look_topic::say_sim_run`): bản build `sim-paths` ghi thư mục bị từ chối
+(không tuyệt đối, có `..`, hoặc đường dẫn dài quá 200 byte) cùng các đường
+dẫn dưới `/run` được dùng thay; bản build khác ghi rằng biến này bị bỏ qua.
+Vẫn giữ, để làm
 tiếp theo quy tắc topic: phía mắt của `{"look_full":ID}` và
 `--full-look-file` (không còn gì hỏi ảnh tĩnh đó: không phần nào của sản phẩm,
 kể cả đèn ảo); `LAMP_EYES_SIGHT_FILE` (ảnh gửi kèm
