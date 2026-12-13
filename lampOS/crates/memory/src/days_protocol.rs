@@ -117,8 +117,9 @@ enum Extra {
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
         /// those names as `aliases` (the voice's `LAMP_MEMORY_TOLD_ALIAS`
-        /// reads them; always present with `alias`, `[]` when none). Absent,
-        /// as before, and no `aliases`.
+        /// reads them; always present with `alias`, `[]` when none; read
+        /// once, for the search and its answer alike). Absent, as before, no
+        /// `aliases`, and the names never read.
         #[serde(default)]
         alias: bool,
         /// With `fused`, the voice's `LAMP_MEMORY_TOLD_MEANING` (#9388): an
@@ -1141,6 +1142,13 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // line could mark another's `earlier` (the HOLD on #5049).
             let newer_first = newer_first && person.as_str() != Person::EVERYONE;
             let days = nightly_days(&day, last_day);
+            // `alias`: the names the query's role words stand for, read once
+            // for the search and its answer; never without `alias`.
+            let aliases = if alias {
+                Some(store.alias_names(&person, &query)?)
+            } else {
+                None
+            };
             let wider = Wider {
                 last_day,
                 second: recall_v2,
@@ -1153,6 +1161,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
                 meaning_query: meaning_query.as_deref(),
                 alias,
+                aliases: aliases.as_deref(),
             };
             let also = also_words(also);
             let started = std::time::Instant::now();
@@ -1262,8 +1271,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // `alias`: the names the query's role words stood for, so the
             // voice can tell a line found by one (its
             // `LAMP_MEMORY_TOLD_ALIAS`). Absent without `alias`.
-            if alias {
-                found["aliases"] = json!(store.alias_names(&person, &query)?);
+            if let Some(aliases) = aliases {
+                found["aliases"] = json!(aliases);
             }
             if nightly {
                 found["nightly"] = json!(store.nightly_find(
@@ -1316,6 +1325,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_within: None,
                 meaning_query: None,
                 alias,
+                aliases: None,
             };
             let (entries, more) = store.recall_wider_more(
                 &person,
@@ -4157,6 +4167,40 @@ mod tests {
         assert_eq!(send(&mut store, search(false)).get("aliases"), None);
     }
 
+    /// `alias` (P3-8 on the told-batch): a search with it reads the names
+    /// once, for the search and its `aliases` alike; one without it, or a
+    /// recall without it, never reads them.
+    #[test]
+    fn the_alias_names_are_read_once_and_only_when_alias_is_asked() {
+        let (_scratch, mut store) = Scratch::new("alias-reads");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let added = send(
+            &mut store,
+            json!({"op":"append","person":person,"at_unix_ms":NOW,
+                "heard":"my brother Soren helps out on the farm","said":"okay"}),
+        );
+        assert_eq!(added["ok"], true, "{added}");
+        let reads = |store: &mut Days, request: Value| {
+            crate::days::ALIAS_READS.with(|reads| reads.set(0));
+            let answer = send(store, request);
+            assert_eq!(answer["ok"], true, "{answer}");
+            crate::days::ALIAS_READS.with(std::cell::Cell::get)
+        };
+        let ask = |op: &str, alias: bool| {
+            let mut request = json!({"op":op,"person":person,"query":"news from my brother"});
+            if alias {
+                request["alias"] = json!(true);
+            }
+            request
+        };
+        assert_eq!(reads(&mut store, ask("search", true)), 1);
+        assert_eq!(reads(&mut store, ask("search", false)), 0);
+        assert_eq!(reads(&mut store, ask("recall", false)), 0);
+    }
+
     /// `follow_ms` (the voice's `LAMP_MEMORY_TOLD_FOLLOW`): a found
     /// exchange says the same person's next one said within the bound
     /// (`next`); not one said later, not another person's, and nothing
@@ -4350,6 +4394,15 @@ mod tests {
                 .all(|e| e.get("changed_by").is_none()),
             "{plain}"
         );
+        // A change past what `max_bytes` leaves after the found line is
+        // left out (P3-5 on the told-batch).
+        let mut narrow = search(true);
+        narrow["max_bytes"] = json!(100);
+        let narrow = send(&mut store, narrow);
+        let entries = narrow["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{narrow}");
+        assert_eq!(entries[0]["id"], ids[0], "{narrow}");
+        assert_eq!(entries[0].get("changed_by"), None, "{narrow}");
     }
 
     /// #9390 F2: `not_ids`, the conversation going on, are never found, so

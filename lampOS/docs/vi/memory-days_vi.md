@@ -509,7 +509,8 @@ tên mà người đó đặt cho nó trong các dòng của chính họ ("my br
 vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
 các tên đó trong `aliases` (#9674, `LAMP_MEMORY_TOLD_ALIAS` của giọng nói, mà các
 dòng kể coi chúng là từ được hỏi): luôn có khi có `alias`, `[]` khi không có tên
-nào, đọc lại từ cùng các dòng đó; `recall` không trả `aliases`. Không có `alias`
+nào, chính là các tên đã dùng để mở rộng lần tìm: chỉ đọc một lần mỗi yêu cầu,
+không bao giờ đọc khi không có `alias`; `recall` không trả `aliases`. Không có `alias`
 thì không mở rộng và không có `aliases`, như trước. Bản lamp-memory cũ hơn từ chối
 trường này (`bad_request`, `deny_unknown_fields`) và giọng nói hỏi lại một lần
 không có nó.
