@@ -39,6 +39,8 @@ Description=lampOS updates, the settings writer refreshed (lamp-update-writer)
 Type=oneshot
 User=root
 Group=root
+# A root unit names its PATH (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/opt/lampOS/update/current/lamp-update writer-refresh
 StandardInput=null
 SyslogIdentifier=lamp-update-writer

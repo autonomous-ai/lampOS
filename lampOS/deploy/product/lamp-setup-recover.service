@@ -10,6 +10,9 @@ ConditionPathExists=/var/lib/lampos-setup/done
 ConditionPathExists=/etc/lampOS/setup/serve.json
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Type=simple
 # Root: it moves the radio between station and hotspot, as setup does.
 User=root

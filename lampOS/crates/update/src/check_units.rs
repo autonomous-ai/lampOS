@@ -124,6 +124,34 @@ fn trimmed(text: &str) -> String {
     lines.iter().map(|line| format!("{line}\n")).collect()
 }
 
+/// The line every root unit carries: a unit that runs as root names its PATH, so no program it runs by a bare name
+/// is found in a folder another user may write (`/usr/local/bin`, where the product puts its own wrappers).
+pub const ROOT_PATH: &str = "Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin";
+
+/// The units of `units` (name and text) that run as root without [`ROOT_PATH`]: a `.service` whose `[Service]`
+/// has no `User=` but `root` and no `DynamicUser=yes`. The product's must be none
+/// (`tests::every_root_unit_names_its_path`), so a new root unit can't ship without it.
+pub fn root_units_without_path<'a>(
+    units: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<String> {
+    units
+        .into_iter()
+        .filter(|(name, text)| {
+            let lines: Vec<&str> = text.lines().map(str::trim).collect();
+            let user = lines
+                .iter()
+                .rev()
+                .find_map(|line| line.strip_prefix("User="));
+            name.ends_with(".service")
+                && lines.contains(&"[Service]")
+                && !lines.contains(&"DynamicUser=yes")
+                && user.is_none_or(|user| user == "root")
+                && !lines.contains(&ROOT_PATH)
+        })
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
 /// The product's units, by name: this program's own.
 pub fn embedded() -> BTreeMap<String, String> {
     install::PRODUCT
@@ -933,6 +961,41 @@ ExecStart=
                 "lamp-journal-setup.timer",
                 "respeaker-lite-softvol.service"
             ]
+        );
+    }
+
+    /// Every root unit the product ships names its PATH: the units of `deploy/product/` and the two a round
+    /// writes itself (`lamp-update-harness`, `lamp-update-writer`).
+    #[test]
+    fn every_root_unit_names_its_path() {
+        let product = embedded();
+        let mut units: Vec<(&str, &str)> = product
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_str()))
+            .collect();
+        units.push(("lamp-update-harness.service", crate::harness_install::TEXT));
+        units.push(("lamp-update-writer.service", crate::writer_unit::TEXT));
+        assert_eq!(root_units_without_path(units), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_root_unit_without_its_path_is_named_and_another_users_is_not() {
+        let root = "[Unit]\n[Service]\nExecStart=/usr/bin/true\n";
+        let named_root = "[Service]\nUser=root\nExecStart=/usr/bin/true\n";
+        let pathed = format!("[Service]\n{ROOT_PATH}\nExecStart=/usr/bin/true\n");
+        let lampos = "[Service]\nUser=lampos\nExecStart=/usr/bin/true\n";
+        let dynamic = "[Service]\nDynamicUser=yes\nExecStart=/usr/bin/true\n";
+        let timer = "[Timer]\nOnBootSec=1\n";
+        assert_eq!(
+            root_units_without_path([
+                ("a.service", root),
+                ("b.service", named_root),
+                ("c.service", pathed.as_str()),
+                ("d.service", lampos),
+                ("e.service", dynamic),
+                ("f.timer", timer),
+            ]),
+            ["a.service", "b.service"]
         );
     }
 }

@@ -11,6 +11,9 @@ Description=lampOS Wi-Fi changed after setup: one change
 CollectMode=inactive-or-failed
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Type=simple
 # Root: wpa_supplicant's file and V1's radio script. The socket's group is the gate: `--enable`
 # is always passed, so once installed any lampos process may ask for a Wi-Fi change, and only

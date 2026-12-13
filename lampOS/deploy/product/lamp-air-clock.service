@@ -17,6 +17,9 @@ Before=lamp-air.service lamp-controls.service
 After=local-fs.target
 
 [Service]
+# A root unit names its PATH, so no program it runs by a bare name is found in a folder another user may write
+# (lamp_update::check_units::root_units_without_path).
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Type=oneshot
 RemainAfterExit=yes
 # Root: the controller's freq file is root's alone (mode 0200), and root owns
