@@ -7113,11 +7113,14 @@ queue, stuck, drop, skill run, make; and adds Hermes's own:
 its context bounds and turns backstop, its launcher words, its wait for its own
 session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
-#### Codex and Claude Code run directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, off)
+#### Codex and Claude Code run directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, on in the product)
 
 With `LAMP_TASKS_CODEX_DIRECT=on` (or `LAMP_TASKS_CLAUDE_DIRECT=on`) in
-lamp-tasks' own environment (`on` exactly; off unless set; in no product unit
-yet), a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
+lamp-tasks' own environment (`on` exactly; off unless set; on in the product's
+`lamp-tasks.service`, from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
+lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
+(13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
 the lamp's default agent, takes the direct path above with no gateway: each
 turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p

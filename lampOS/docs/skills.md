@@ -7428,7 +7428,7 @@ the same code for both writers.
   (before, Claude Code was told `net_told`, printed the line, `the agent's
   (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
   before. Only with their direct switch on (`LAMP_TASKS_CODEX_DIRECT`,
-  `LAMP_TASKS_CLAUDE_DIRECT`, off in the product) and their namespaced
+  `LAMP_TASKS_CLAUDE_DIRECT`, on in the product) and their namespaced
   wrapper here: lamp-tasks' targets answer then says `"direct":true` for
   the lamp (`agent_tasks::lamp_direct_in`), and without it a Codex or
   Claude Code lamp's make is as before, never handed over

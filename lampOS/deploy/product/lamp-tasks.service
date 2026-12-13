@@ -63,6 +63,13 @@ Environment=LAMP_SKILL_DEFAULT_AGENT=on
 # never a new one.
 # A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`
 # and reopened with `harness resume`, then the work is typed in, never a new session.
+# Codex and Claude Code run directly (#9646, #9647; docs/switches.md, docs/tasks.md "Codex and Claude Code run directly"):
+# with the agent installed on the app's tap and set as the default, each turn (a spoken task, a skill's run, a make, a
+# live ask) is one process of its CLI through lamp-update's namespaced wrapper, never outside it; no agent installed,
+# nothing changes. Off, the Harness path as before. On in the product (ROW #9646/#9647 kit-9646: A/AT/AQ/B on lamp-b028
+# + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938 (13 Dec)).
+Environment=LAMP_TASKS_CODEX_DIRECT=on
+Environment=LAMP_TASKS_CLAUDE_DIRECT=on
 # #7245: an agent make's own lamp-skills pack check takes a skill started by its words (docs/switches.md).
 Environment=LAMP_MADE_SKILL_ASKS=on
 RuntimeDirectory=lampos-tasks

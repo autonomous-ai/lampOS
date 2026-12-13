@@ -5768,6 +5768,32 @@ fn the_product_speaks_to_hermess_gateway_directly() {
     }
 }
 
+/// #9646, #9647: the product's lamp-tasks runs Codex and Claude Code
+/// directly (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, `on`
+/// exactly), each once, in lamp-tasks alone: no other product unit names
+/// them.
+#[test]
+fn the_product_runs_codex_and_claude_code_directly() {
+    // lamp_tasks::direct::{CODEX_SWITCH, CLAUDE_SWITCH} (lamp-update does
+    // not depend on lamp-tasks).
+    for name in ["LAMP_TASKS_CODEX_DIRECT", "LAMP_TASKS_CLAUDE_DIRECT"] {
+        let line = format!("Environment={name}=on");
+        for (unit, text) in install::PRODUCT {
+            let on = section(text, "Service")
+                .iter()
+                .filter(|set| **set == line)
+                .count();
+            let mentioned = text
+                .lines()
+                .filter(|set| !set.starts_with('#') && set.contains(name))
+                .count();
+            let owner = *unit == "lamp-tasks.service";
+            assert_eq!(on, usize::from(owner), "{unit}: {line}");
+            assert_eq!(mentioned, on, "{unit}: {name}");
+        }
+    }
+}
+
 /// #811, from lamp-06c1: without Harness (its own installer's to put on the
 /// lamp), the tasks part is skipped by its unit's condition rather than
 /// failing ten times; the install says Harness is missing.

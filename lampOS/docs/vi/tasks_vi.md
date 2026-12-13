@@ -3745,11 +3745,14 @@ ngưỡng ngữ cảnh và ngưỡng dự phòng theo lượt, lời giao launch
 phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
 hàng kiểm tra trên đèn Hermes).
 
-#### Codex và Claude Code chạy trực tiếp (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt)
+#### Codex và Claude Code chạy trực tiếp (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, bật trong sản phẩm)
 
 Khi môi trường của lamp-tasks có `LAMP_TASKS_CODEX_DIRECT=on` (hoặc
-`LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, chưa có trong unit nào của sản
-phẩm), một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
+`LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, bật trong `lamp-tasks.service` của
+sản phẩm, theo ROW #9646/#9647 kit-9646: A/AT/AQ/B trên lamp-b028 + lamp-9adf
+build 19145 (11-12/12), AR trên lamp-52e6 build 19938 (13/12),
+[ROW của AR](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
 của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi lượt là một tiến
 trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
 --skip-git-repo-check <lời>` hoặc `claude -p --output-format stream-json

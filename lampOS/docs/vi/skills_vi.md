@@ -3801,7 +3801,7 @@ cả hai người viết.
     dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
     `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
     DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi công tắc direct của
-    chúng bật (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, tắt
+    chúng bật (`LAMP_TASKS_CODEX_DIRECT`, `LAMP_TASKS_CLAUDE_DIRECT`, bật
     trong bản product) và wrapper có namespace của chúng có mặt: khi đó câu
     trả lời targets của lamp-tasks ghi `"direct":true` cho đèn
     (`agent_tasks::lamp_direct_in`); thiếu nó, một lần tạo trên đèn Codex
