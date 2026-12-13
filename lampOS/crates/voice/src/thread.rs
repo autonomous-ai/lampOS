@@ -1790,7 +1790,7 @@ impl Thread {
 
     /// What the person said and what the lamp answered in the newest
     /// exchange with the lamp's words, the answers to `but` and `request`
-    /// left out (`LAMP_UNTIED_GOING_ON`): what a line going on may be tied
+    /// left out: what a cut-in may be tied
     /// to. The answer is its kept start and its end ([`TAIL_BYTES`]), so a
     /// word near the end of a long answer still ties.
     pub fn said_last_but(&self, request: u64, but: &[u64]) -> Option<(String, String)> {
@@ -6019,7 +6019,7 @@ mod tests {
         assert!(!empty.opening(at(0)) && empty.opened_for().is_none());
     }
 
-    /// `LAMP_UNTIED_GOING_ON` (Sixth's P3 on #4562): what a line going on
+    /// What a cut-in
     /// may be tied to holds the end of a long answer too, past the kept
     /// start's 400 bytes, and leaves out the answers to `but`.
     #[test]

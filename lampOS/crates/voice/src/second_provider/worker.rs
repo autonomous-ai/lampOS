@@ -6059,14 +6059,6 @@ pub fn serve(
                 noting.lock().ok()?.after_news_note_for(request)
             }));
         }
-        // `LAMP_UNTIED_GOING_ON`: such a line with no tie to the lamp is not
-        // told it cut in (#3882).
-        if declines && crate::untied_going_on::on() {
-            let heeding = heeding.clone();
-            engine = engine.telling_the_untied(Arc::new(move |request| {
-                heeding.lock().is_ok_and(|heeding| heeding.untied(request))
-            }));
-        }
         // A line that may follow on from the lamp is not told so in a busy
         // room, as the rule judged it (#1712).
         {
@@ -6138,35 +6130,6 @@ pub fn serve(
                     .lock()
                     .is_ok_and(|mut heeding| heeding.prints_filled(request))
             });
-        }
-        // The lamp's answers to lines let out only as the conversation
-        // going on, with no tie to it, keep no conversation going
-        // (`LAMP_UNTIED_GOING_ON=on`, #3882).
-        if crate::untied_going_on::held() {
-            eprintln!(
-                "lamp-voice second: a line let out only as the conversation going on, with no tie to the lamp, is held as people's talk, and counts as talk for the busy room (LAMP_UNTIED_GOING_ON=held)"
-            );
-            // #5124: the caller's line begun just after the lamp's answer.
-            if crate::untied_going_on::grace() {
-                eprintln!(
-                    "lamp-voice second: a line begun within 3 s of the end of the lamp's answer to the conversation's caller keeps the conversation's tie, one line an answer, never with another face seen speaking (LAMP_UNTIED_ANSWER_GRACE)"
-                );
-            }
-            // #5124 (a): the caller's face seen speaking, across desk talk.
-            if crate::untied_going_on::caller_speaking() {
-                eprintln!(
-                    "lamp-voice second: a line the eyes saw spoken by the conversation's caller's face, and no other face, keeps the conversation's tie, never a face only in view or silent (LAMP_UNTIED_CALLER_SPEAKING)"
-                );
-                if let Ok(mut heeding) = heeding.lock() {
-                    // The faces seen speaking each line, and the caller's
-                    // at the call; the same reader as above.
-                    heeding.opening_the_eyes(files.bus_root.as_deref());
-                }
-            }
-        } else if crate::untied_going_on::on() {
-            eprintln!(
-                "lamp-voice second: the lamp's answers to lines let out only as the conversation going on, with no tie to it, keep no conversation going, and such a line is told it may be people's talk (LAMP_UNTIED_GOING_ON)"
-            );
         }
         // A line the model declines carries no conversation
         // (`LAMP_DECLINE_SILENT=on`, read above).
@@ -8146,12 +8109,6 @@ pub(crate) struct Heeding {
         Option<crate::speaking_faces::Reader>,
     )>,
     caller_faces: crate::speaking_faces::Speakers,
-    /// [`Self::caller_faces`] were seen speaking the call itself, not set
-    /// by the fallback after a call with no face (the first face seen
-    /// speaking a line going on turned to the lamp). Only such a face is
-    /// trusted by `LAMP_UNTIED_CALLER_SPEAKING` (the Reviewer-lead's P2 on
-    /// #5440).
-    caller_faces_from_call: bool,
     /// The request last ended as a cut-in over the lamp's answer.
     cut_in: Option<u64>,
     /// A stop said over the lamp's answer is not held as a word or two of
@@ -8219,27 +8176,6 @@ pub(crate) struct Heeding {
     /// ([`crate::second_provider::Did::Unheard`]) takes the window back to
     /// the first, if nothing since moved it past the second.
     said_by: std::collections::VecDeque<(u64, Option<u64>, u64)>,
-    /// `LAMP_UNTIED_GOING_ON=on` ([`Self::not_renewing_untied`]).
-    untied: bool,
-    /// `LAMP_UNTIED_GOING_ON=held` ([`Self::holding_untied`]).
-    untied_held: bool,
-    /// `LAMP_UNTIED_ANSWER_GRACE=on` ([`Self::granting_answer_grace`]),
-    /// and the newest line if it began in the grace after the lamp's answer
-    /// to the conversation's caller ([`crate::untied_going_on::in_grace`]),
-    /// as [`Self::hear`] is told.
-    answer_grace: bool,
-    began_in_grace: Option<u64>,
-    /// `LAMP_UNTIED_CALLER_SPEAKING=on`
-    /// ([`Self::keeping_the_callers_speaking_face`]).
-    caller_speaking: bool,
-    /// With it: the request judged last, if it was let out only as the
-    /// conversation going on with no tie to the lamp
-    /// ([`crate::untied_going_on`]): told it may be people's talk, and its
-    /// answer is in `chain`.
-    untied_line: Option<u64>,
-    /// The requests in `chain` put there only for having no tie to the
-    /// lamp, for the journal ([`Self::chain_by`]).
-    chain_untied: Vec<u64>,
     /// `LAMP_REMARK_ABOUT_IT=on` ([`crate::remark_about_it`]).
     remark_about_it: bool,
     /// The last line held as a remark about the lamp ([`Self::remarked`]).
@@ -8347,10 +8283,6 @@ pub(crate) struct Heeding {
     /// speaker's is no question to someone else.
     last_speakers: Option<(crate::speaking_faces::Speakers, bool)>,
     said_lately: std::collections::VecDeque<(u64, (u64, u64), bool, u64)>,
-    /// The requests of [`Self::said_lately`] the rule let out, newest last:
-    /// a let-out line the lamp didn't answer (`not_for_me`) holds nothing
-    /// between the lamp's last answer and the next line (#5110).
-    let_out_lately: std::collections::VecDeque<u64>,
     /// The faces the eyes saw speaking each of the last lines judged, newest
     /// last, at most [`SPOKE_KEPT`] ([`Self::same_speaker`]).
     spoke: std::collections::VecDeque<(u64, crate::speaking_faces::Speakers)>,
@@ -8436,7 +8368,6 @@ struct BeforeLetOut {
     request: u64,
     called_at: Option<Instant>,
     caller_faces: crate::speaking_faces::Speakers,
-    caller_faces_from_call: bool,
     chain: Vec<u64>,
     said_until_us: Option<u64>,
     said_until_free_us: Option<u64>,
@@ -8782,22 +8713,6 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     }
     if on(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT) {
         heeding.naming_only_in_the_line();
-    }
-    let untied = switch(crate::untied_going_on::ENVIRONMENT);
-    if crate::untied_going_on::held_for(untied.as_deref()) {
-        heeding.holding_untied();
-        if crate::untied_going_on::grace_for(
-            switch(crate::untied_going_on::GRACE_ENVIRONMENT).as_deref(),
-        ) {
-            heeding.granting_answer_grace();
-        }
-        if crate::untied_going_on::caller_speaking_for(
-            switch(crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT).as_deref(),
-        ) {
-            heeding.keeping_the_callers_speaking_face();
-        }
-    } else if crate::untied_going_on::on_for(untied.as_deref()) {
-        heeding.not_renewing_untied();
     }
     if on(second::DECLINE_SILENT_ENVIRONMENT) {
         heeding.declining_silently();
@@ -9579,19 +9494,6 @@ pub(crate) struct Signs {
     pub soft_lead_us: u64,
 }
 
-/// Why a line with `LAMP_UNTIED_GOING_ON=held` is not held as untied when
-/// its tie needed the word set off at its start read as no one's name
-/// (#5110).
-const SET_OFF_IS_THE_LAMPS: &str = "the word set off at its start is no one's name as the rule reads names, so the lamp's name written as another, and its words tie it";
-
-/// Why a line with `LAMP_UNTIED_GOING_ON=held` is not held as untied when it
-/// replies to the lamp's question.
-const REPLIES_TO_ITS_QUESTION: &str = "it replies to the lamp's question";
-
-/// Why a line with `LAMP_UNTIED_GOING_ON=held` is not held as untied when
-/// its words tie it ([`Heeding::tied_to_the_lamp`]).
-const TIED_BY_ITS_WORDS: &str = "its words tie it: they ask for the lamp's own work, refer back, share a word of its last answer or the line it answered, or ask the lamp";
-
 /// The lines judged lately whose sound a later-come hearing of the name is
 /// laid against (`LAMP_NAME_STAYS_IN_ITS_LINE`): a hearing counts for a
 /// line at most [`crate::attention::NAME_BEFORE_US`] before it begins, which
@@ -9774,7 +9676,6 @@ impl Heeding {
             misheard_hum: false,
             eyes: None,
             caller_faces: Vec::new(),
-            caller_faces_from_call: false,
             cut_in: None,
             spoken_stops: false,
             going_on_same_one: false,
@@ -9794,13 +9695,6 @@ impl Heeding {
             chain: Vec::new(),
             said_until_free_us: None,
             said_by: std::collections::VecDeque::new(),
-            untied: false,
-            untied_held: false,
-            answer_grace: false,
-            began_in_grace: None,
-            caller_speaking: false,
-            untied_line: None,
-            chain_untied: Vec::new(),
             remark_about_it: false,
             remarked: None,
             after_remark: false,
@@ -9836,7 +9730,6 @@ impl Heeding {
             call_renewed_at: None,
             last_speakers: None,
             said_lately: std::collections::VecDeque::new(),
-            let_out_lately: std::collections::VecDeque::new(),
             spoke: std::collections::VecDeque::new(),
             called_lately: std::collections::VecDeque::new(),
             near: None,
@@ -10128,75 +10021,14 @@ impl Heeding {
         self.named_always = true;
     }
 
-    /// `LAMP_UNTIED_GOING_ON=on` (#3882): the lamp's answer to a line let
-    /// out only as the conversation going on, with no tie to the lamp
-    /// ([`Self::tied_to_the_lamp`]), renews no window, and the line is told
-    /// it may be people's talk even when it began over the lamp's answer.
-    /// On lamp-06c1 on 28 October, with made voices and no faces, desk
-    /// talk after one answered question chained: each answer to a desk
-    /// line kept the next one inside the window.
-    pub(crate) fn not_renewing_untied(&mut self) {
-        self.untied = true;
-    }
-
-    /// `LAMP_UNTIED_GOING_ON=held` (#5008): an untied line is held, not
-    /// told, so the model gets no turn on desk talk. On lamp-52e6 on 3 Nov
-    /// the model answered 10 of 15 desk lines it was told may be people's
-    /// talk. Implies [`Self::not_renewing_untied`].
-    pub(crate) fn holding_untied(&mut self) {
-        self.untied = true;
-        self.untied_held = true;
-    }
-
-    /// `LAMP_UNTIED_ANSWER_GRACE=on` with `held` (#5124): a line begun
-    /// within [`crate::untied_going_on::ANSWER_GRACE`] of the end of the
-    /// lamp's answer to the conversation's caller is the caller's own
-    /// ([`Self::callers_own_line`]), whatever its words.
-    pub(crate) fn granting_answer_grace(&mut self) {
-        self.answer_grace = true;
-    }
-
-    /// `LAMP_UNTIED_CALLER_SPEAKING=on` with `held` (#5124, lever (a)): a
-    /// line the eyes saw spoken by the conversation's caller's face, and no
-    /// other, is the caller's own ([`Self::callers_own_line`]).
-    pub(crate) fn keeping_the_callers_speaking_face(&mut self) {
-        self.caller_speaking = true;
-    }
-
-    /// `request` joins `chain` only for having no tie to the lamp
-    /// (`LAMP_UNTIED_GOING_ON`), and is kept as such for the journal.
-    /// Fields only, so it is called with the rule's attention borrowed.
-    fn chaining_the_untied(chain: &mut Vec<u64>, chain_untied: &mut Vec<u64>, request: u64) {
-        chain_untied.retain(|kept| chain.contains(kept));
-        chain.push(request);
-        chain_untied.push(request);
-    }
-
-    /// What put the requests in `chain` there, for the journal.
-    fn chain_by(&self) -> &'static str {
-        let untied = self
-            .chain
-            .iter()
-            .filter(|request| self.chain_untied.contains(request))
-            .count();
-        if untied == 0 {
-            "non-renewing answers"
-        } else if untied == self.chain.len() {
-            "LAMP_UNTIED_GOING_ON"
-        } else {
-            "non-renewing answers, LAMP_UNTIED_GOING_ON"
-        }
-    }
-
     /// Whether `request`, heard as `heard`, is tied to the lamp by its
-    /// words (`LAMP_UNTIED_GOING_ON`): it asks for the lamp's own work
+    /// words: it asks for the lamp's own work
     /// ([`Self::asks_its_work`]), or [`crate::untied_going_on::tied`] to
     /// the newest exchange whose answer is not in `chain`. The lamp's
     /// question, its name, a face and a near voice are read by the rule:
     /// a line showing any is never let out only as the conversation going
-    /// on. With `no_name_set_off`, its words read as
-    /// [`crate::untied_going_on::tied_read`] reads them.
-    fn tied_to_the_lamp(&self, request: u64, heard: &str, no_name_set_off: bool) -> bool {
+    /// on.
+    fn tied_to_the_lamp(&self, request: u64, heard: &str) -> bool {
         if self.asks_its_work(request) {
             return true;
         }
@@ -10208,136 +10040,7 @@ impl Heeding {
             .as_ref()
             .map(|(person, lamp)| vec![person.as_str(), lamp.as_str()])
             .unwrap_or_default();
-        crate::untied_going_on::tied_read(heard, &said, no_name_set_off)
-    }
-
-    /// With `LAMP_UNTIED_GOING_ON=held`, why a line is tied to the lamp, if
-    /// it is: a reply to the lamp's question, its words
-    /// ([`Self::tied_to_the_lamp`]), or the caller's own line (#5110). A
-    /// word set off at its start is someone else's name only as the rule
-    /// reads names (`attention::addresses_someone_else_on`): one it let out
-    /// as the conversation going on is the lamp's name written as another
-    /// ("Ma'am, tell me a joke."; lamp-52e6, 5 Nov 00:07: owner_b-2 and
-    /// owner_b-3 held as untied, let out with the switch off). Every tie
-    /// has its why, so each tied line is journaled as not held as untied
-    /// (lamp-52e6, 5 Nov 12:20: talk_day-5, tied by its words, was
-    /// journaled with no tie).
-    fn held_tie(&self, request: u64, seen: &Seen) -> Option<&'static str> {
-        if seen.lamp_asked {
-            return Some(REPLIES_TO_ITS_QUESTION);
-        }
-        if self.tied_to_the_lamp(request, &seen.heard, false) {
-            return Some(TIED_BY_ITS_WORDS);
-        }
-        let no_name_set_off = crate::untied_going_on::opens_with_a_set_off_name(&seen.heard)
-            && !crate::attention::addresses_someone_else_on(&seen.heard, true);
-        (no_name_set_off && self.tied_to_the_lamp(request, &seen.heard, true))
-            .then_some(SET_OFF_IS_THE_LAMPS)
-            .or_else(|| self.callers_own_line(request, seen, no_name_set_off))
-    }
-
-    /// With `LAMP_UNTIED_GOING_ON=held` (#5110), why a line with no tie by
-    /// [`Self::tied_to_the_lamp`] is still the caller's own, if it is: it
-    /// asks what the lamp knows of the person's own ("And what was my
-    /// sister's name again?", [`crate::untied_going_on::asks_of_their_own`]);
-    /// or, said right after the lamp's own answer, with no held line
-    /// between, it replies to it ("Thanks.", "That's a good idea.",
-    /// [`crate::untied_going_on::replies_to_the_lamp`]) or asks a question
-    /// not of the addressee's own doings ("How long does it take?", "What
-    /// would you do?", [`crate::untied_going_on::asks_right_after`]). Never
-    /// in a sure other
-    /// voice than the conversation's (`Seen::other_voice`), or with desk
-    /// talk ([`crate::untied_going_on::desk_talk_read`], with
-    /// `no_name_set_off`): a colleague's "Thanks" to the caller is not the
-    /// caller's (Twelve's P3 on #5240). With
-    /// [`Self::granting_answer_grace`], also any line begun in the grace
-    /// after that answer ([`Self::began_in_grace`]), unless the eyes saw
-    /// another face than the caller's speaking it, it thanks someone by
-    /// name ("Thanks Sam, …", #5124), or it is a question: one that reaches
-    /// the grace is one the rules read as no ask of the lamp
-    /// ([`crate::untied_going_on::tied_read`]), asked of the one addressed
-    /// ("Did you send the slides to Sam yet?", "Ma'am, did you …" with the
-    /// set-off word read as the lamp's name by #5110), so the grace keeps
-    /// statements only ("I don't know. I'll probably just work late
-    /// tomorrow."). With [`Self::keeping_the_callers_speaking_face`], also
-    /// any line the eyes saw spoken by the caller's face and no other
-    /// (`spoken_by_the_caller_alone`), anywhere in the conversation, a
-    /// question too, unless it thanks someone by name (#5124 (a)).
-    fn callers_own_line(
-        &self,
-        request: u64,
-        seen: &Seen,
-        no_name_set_off: bool,
-    ) -> Option<&'static str> {
-        let heard = seen.heard.as_str();
-        if seen.other_voice || crate::untied_going_on::desk_talk_read(heard, no_name_set_off) {
-            return None;
-        }
-        // Asking what the lamp knows of the person's own ties it anywhere in
-        // the conversation (#5110, `talk_sis-3`).
-        if crate::untied_going_on::asks_of_their_own(heard, no_name_set_off) {
-            return Some("it asks what the lamp knows of their own");
-        }
-        // #5124 (a): the eyes saw the caller's face speaking it and no other
-        // face, the faces read speaking in at least half the looks through
-        // the line (`speakers_between`; no fresh look, no face). Anywhere in
-        // the conversation, desk talk between, any number of lines an
-        // answer. A question too: unlike the grace's timing, the face is
-        // direct evidence of who said it, and the caller's questions after
-        // desk talk ("Maybe. What would you do?", busy_day's c04) are what
-        // this lever is for; a caller asking a colleague with no sign of
-        // desk talk is its cost. A reply naming someone stays held.
-        // Only a face seen speaking the call itself: the fallback's first
-        // face after a call with none may be a colleague's (the
-        // Reviewer-lead's P2 on #5440).
-        if self.caller_speaking
-            && self.caller_faces_from_call
-            && spoken_by_the_caller_alone(&seen.speakers, &self.caller_faces)
-            && !crate::untied_going_on::names_someone_after_a_reply(heard)
-        {
-            return Some(crate::untied_going_on::CALLER_SPEAKING_KEPT);
-        }
-        // The line judged before this one is the one the lamp answered
-        // last: nothing was held between its answer and this line. A line
-        // let out between that the lamp didn't answer (the model's
-        // `not_for_me`) holds nothing: lamp-52e6, 7 Nov 00:51, HELD
-        // `talk_cook-5` was held as untied after the model declined
-        // `talk_cook-4` (#5110).
-        let answered = crate::thread::current(self.thread.as_deref(), |thread| {
-            thread.answered_request_but(request)
-        })
-        .flatten();
-        let before = self
-            .said_lately
-            .iter()
-            .rev()
-            .map(|(before, ..)| *before)
-            .filter(|before| *before != request)
-            .find(|before| Some(*before) == answered || !self.let_out_lately.contains(before));
-        if answered.is_none() || before != answered {
-            return None;
-        }
-        if crate::untied_going_on::replies_to_the_lamp(heard, no_name_set_off) {
-            Some("said right after the lamp's answer, it replies to it")
-        } else if crate::untied_going_on::asks_right_after(heard, no_name_set_off) {
-            Some("said right after the lamp's answer, it asks a question")
-        } else if self.answer_grace
-            && self.began_in_grace == Some(request)
-            && !another_face_speaking(&seen.speakers, &self.caller_faces)
-            && !crate::untied_going_on::names_someone_after_a_reply(heard)
-            // A question here is one the rules already read as no ask of
-            // the lamp (`tied_read` and `asks_the_lamp_read` came first):
-            // it asks the one addressed of their own doings ("Did you send
-            // the slides to Sam yet?", "Ma'am, did you …", "Are you coming
-            // to the meeting at four?"), so the grace keeps statements only.
-            // A full-width '？' is a question mark too; a question STT left
-            // with no mark is the grace's cost (docs/second-voice.md).
-            && !heard.contains(['?', '？'])
-        {
-            Some(crate::untied_going_on::GRACE_KEPT)
-        } else {
-            None
-        }
+        crate::untied_going_on::tied(heard, &said)
     }
 
     /// In a busy room, a remark about the lamp is held, and an answer let
@@ -11389,14 +11092,6 @@ impl Heeding {
                     crate::spoken_stop::just_after(monotonic_us(), until_us)
                 }))
             .then_some(request);
-            // From the end of the lamp's answers to lines said to it, not
-            // to lines in `chain` (`LAMP_UNTIED_ANSWER_GRACE`, #5124).
-            self.began_in_grace = (self.answer_grace
-                && !over_the_lamps_voice
-                && self.said_until_free_us.is_some_and(|until_us| {
-                    crate::untied_going_on::in_grace(monotonic_us(), until_us)
-                }))
-            .then_some(request);
             // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut it
             // (the coordinator cuts the answer to take the line), so its
             // words end here, as at a stop: what was sent ahead and never
@@ -11409,7 +11104,6 @@ impl Heeding {
         if matches!(heard, Heard::BeganOverTheWaitSound) {
             self.began_over = None;
             self.began_just_after = None;
-            self.began_in_grace = None;
         }
         self.printing(request, heard);
     }
@@ -11631,7 +11325,6 @@ impl Heeding {
     /// looks go, so no passing id outlives a privacy change.
     pub(crate) fn privacy_changed(&mut self) {
         self.caller_faces.clear();
-        self.caller_faces_from_call = false;
         // No heard call carries across it (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
         // Reviewer-four on #9166).
         self.heard_calls.clear(monotonic_us());
@@ -11646,7 +11339,6 @@ impl Heeding {
         // (`LAMP_DECLINE_SILENT`).
         if let Some(before) = self.before_let_out.as_mut() {
             before.caller_faces.clear();
-            before.caller_faces_from_call = false;
         }
         // Nor the caller's print: a going-on line after a mute or the camera
         // closed is never gated against a voice heard before it (#9697, the
@@ -11774,7 +11466,6 @@ impl Heeding {
                     // own follow-up, declined, still renews it (#7332).
                     self.called_at = before.called_at;
                     self.caller_faces = before.caller_faces;
-                    self.caller_faces_from_call = before.caller_faces_from_call;
                     self.chain = before.chain;
                     self.said_until_us = before.said_until_us;
                     self.said_until_free_us = before.said_until_free_us;
@@ -12129,12 +11820,6 @@ impl Heeding {
         let start = self.attention.start_of(said.0, signs.soft_lead_us);
         self.said_lately
             .push_back((request, said, self.attention.called_in_its_words(), start));
-        if verdict.is_none() {
-            if self.let_out_lately.len() == SAID_KEPT {
-                self.let_out_lately.pop_front();
-            }
-            self.let_out_lately.push_back(request);
-        }
         if self.noted.is_none_or(|(judged, _)| judged != request) {
             self.note_the_name(request, said, &signs);
         }
@@ -12276,7 +11961,7 @@ impl Heeding {
         let over_held = self.over_the_answer_no_follow_up(request);
         let asked = signs.lamp_asked || crate::services::answer_awaited(heard);
         let cut_in_tied = over_held
-            && (self.tied_to_the_lamp(request, heard, false)
+            && (self.tied_to_the_lamp(request, heard)
                 || crate::untied_going_on::corrects(heard)
                 || crate::untied_going_on::asks_about_it(heard)
                 || (asked && crate::untied_going_on::a_short_reply(heard)));
@@ -12493,10 +12178,9 @@ impl Heeding {
             at_start(said_ago).is_some_and(|ago| ago <= crate::thread::GOING_ON_FOR);
         let said_until_us = if but {
             eprintln!(
-                "lamp-voice second: request {request}: the lamp's answers to {} requests (the newest {:?}), let out only as the conversation going on, keep no conversation going ({})",
+                "lamp-voice second: request {request}: the lamp's answers to {} requests (the newest {:?}), let out only as the conversation going on, keep no conversation going (non-renewing answers)",
                 self.chain.len(),
                 self.chain.last(),
-                self.chain_by()
             );
             self.said_until_free_us
         } else {
@@ -13063,10 +12747,8 @@ impl Heeding {
         // the caller's faces go with it, before a call sets them again.
         if !signs.going_on {
             self.caller_faces.clear();
-            self.caller_faces_from_call = false;
             if let Some(before) = self.before_let_out.as_mut() {
                 before.caller_faces.clear();
-                before.caller_faces_from_call = false;
             }
         }
         self.verdict(request, &seen)
@@ -13201,19 +12883,6 @@ impl Heeding {
         self.marking_the_line(request, seen);
         let someone_else = self.someone_else(seen);
         let after_remark = std::mem::take(&mut self.after_remark);
-        // `LAMP_UNTIED_GOING_ON`: whether its words tie it to the lamp, read
-        // before the rule's verdict; only with the switch.
-        // With `held`, the caller's own line is tied too (#5110), and every
-        // tie has its why for the journal.
-        let held_tie = if self.untied_held {
-            self.held_tie(request, seen)
-        } else {
-            None
-        };
-        let tied = !self.untied
-            || held_tie.is_some()
-            || (!self.untied_held
-                && (seen.lamp_asked || self.tied_to_the_lamp(request, &seen.heard, false)));
         // #3945: whether only one person is at the lamp (no other voice, no
         // face speaking it but the caller's, at most one face in view), read
         // only for a line opening with a set-off name that is also a word
@@ -13285,23 +12954,6 @@ impl Heeding {
             && crate::spoken_stop::is_stop_request(heard);
         if lone_words_held(self.short_replies_carry, alone, heard, stop_over_the_lamp) {
             verdict = Some(crate::attention::Verdict::Hold(LONE_WORDS));
-        }
-        // `LAMP_UNTIED_GOING_ON=held` (#5008): desk talk with no tie to the
-        // lamp is held, not told; the model answered most such lines.
-        if self.untied_held
-            && alone
-            && !stop_over_the_lamp
-            && matches!(verdict, Some(crate::attention::Verdict::Play(_)))
-        {
-            if !tied {
-                verdict = Some(crate::attention::Verdict::Hold(
-                    crate::untied_going_on::HELD,
-                ));
-            } else if let Some(why) = held_tie {
-                eprintln!(
-                    "lamp-voice second: request {request}: let out only as the conversation going on, and not held as untied: {why} (LAMP_UNTIED_GOING_ON=held, #5110)"
-                );
-            }
         }
         // In a busy room, a conversation going on is the one the lamp
         // answered (#2191): a reply to its question, or, with the same-voice
@@ -13548,17 +13200,12 @@ impl Heeding {
         let alone = alone && !simple;
         let someone_else = someone_else && !simple;
         let opens_nothing = opens_nothing && !simple;
-        let tied = tied || simple;
         let played = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
-        // `LAMP_UNTIED_GOING_ON` (#3882): let out only as the conversation
-        // going on, with no tie to the lamp.
-        let untied = alone && played && !tied;
         self.going_on_unseen = if simple {
             None
         } else {
             unseen_line(attention, request, played, !seen.speakers.is_empty())
         };
-        self.untied_line = untied.then_some(request);
         // `LAMP_DECLINE_SILENT`: as things stand before this line is let
         // out, for its decline.
         // What the model's decline undoes: every line's with
@@ -13575,7 +13222,6 @@ impl Heeding {
                 request,
                 called_at: self.called_at,
                 caller_faces: self.caller_faces.clone(),
-                caller_faces_from_call: self.caller_faces_from_call,
                 chain: self.chain.clone(),
                 said_until_us: self.said_until_us,
                 said_until_free_us: self.said_until_free_us,
@@ -13651,7 +13297,6 @@ impl Heeding {
         self.after_news =
             (let_out && (after_news || attention.let_out_after_news())).then_some(request);
         self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
-        // An untied line's answer renews nothing (`LAMP_UNTIED_GOING_ON`).
         // `LAMP_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
@@ -13662,8 +13307,6 @@ impl Heeding {
         if played && (opens_nothing || no_look_answer) {
             // Its words renew no conversation going on (#4175).
             self.chain.push(request);
-        } else if untied {
-            Self::chaining_the_untied(&mut self.chain, &mut self.chain_untied, request);
         } else if played {
             self.chain.clear();
             self.said_until_free_us = self.said_until_us;
@@ -13683,12 +13326,10 @@ impl Heeding {
         // the model makes of it: on lamp-74ff the owner's follow-up got
         // `not_for_me`, neither clock moved, and the next lines were held.
         // Its note says it is the caller's follow-up ([`FOLLOW_UP_NOTE`]).
-        // A line untied to the lamp (`LAMP_UNTIED_GOING_ON`), or whose
-        // words open nothing, renews nothing (Sixth's P2 2 on #7349).
+        // A line whose words open nothing renews nothing (#7349).
         let callers_follow_up = self.follow_up_renews
             && played
             && alone
-            && !untied
             && !opens_nothing
             && !no_look_answer
             && !called
@@ -13711,14 +13352,11 @@ impl Heeding {
         if called {
             self.called_at = Some(Instant::now());
             self.caller_faces = seen.speakers.clone();
-            self.caller_faces_from_call = true;
         } else if played && seen.going_on && self.caller_faces.is_empty() {
             // After a call no face was seen speaking, the first face seen
             // speaking a line going on turned to the lamp is the caller's
-            // (the first builder at 01:51 on #2341). Not seen speaking the
-            // call, so `LAMP_UNTIED_CALLER_SPEAKING` does not trust it.
+            // (the first builder at 01:51 on #2341).
             self.caller_faces = seen.turned_speakers.clone();
-            self.caller_faces_from_call = false;
         }
         // Held in a row, as Live counts its unanswered: a new session.
         self.held_run = if played {
@@ -13755,9 +13393,7 @@ impl Heeding {
             Some(crate::attention::Verdict::Hold(why)) => Some(why),
             // Said, as each hold is by the route (#829, 17:21).
             Some(crate::attention::Verdict::Play(why)) => {
-                let alone = if self.untied_line == Some(request) {
-                    ", only as the conversation going on, with no tie to the lamp: the model is told it may be people's talk, and its answer keeps no conversation going (LAMP_UNTIED_GOING_ON)"
-                } else if self.began_over == Some(request) && self.alone.is_some() {
+                let alone = if self.began_over == Some(request) && self.alone.is_some() {
                     ", only as the conversation going on, begun over the lamp's answer: the model is not told it may be people's talk"
                 } else if self.alone.is_some() {
                     ", only as the conversation going on: the model is told so"
@@ -13904,11 +13540,6 @@ impl Heeding {
     /// the note, "Sorry, can you say that last part again?", said over the
     /// lamp's story, got `not_for_me` and silence.
     ///
-    /// With `LAMP_UNTIED_GOING_ON=on`, a line with no tie to the lamp
-    /// ([`Self::untied_line`]) is told it even so: desk talk begun over the
-    /// lamp's answer is no cut-in (#3882). A cut-in like that one refers
-    /// back ("say that"), so it keeps the exemption.
-    ///
     /// With `LAMP_GOING_ON_MAY_DECLINE` ([`Self::letting_going_on_decline`]),
     /// the line the one simple rule let out only as begun within 20 s of the
     /// lamp's words is told it as such a line is, with the same exemptions;
@@ -13931,7 +13562,7 @@ impl Heeding {
             && self.declinable == Some(request)
             && self.began_over == Some(request);
         ((self.alone == Some(request) || self.declinable == Some(request))
-            && (self.began_over != Some(request) || self.untied_line == Some(request) || cut_in)
+            && (self.began_over != Some(request) || cut_in)
             && !self.asks_its_work(request))
         .then_some(if cut_in {
             CUT_IN_GOING_ON_NOTE
@@ -13996,14 +13627,6 @@ impl Heeding {
     /// end): it is offered no app's tools (`app_tools::notes_for`).
     pub(crate) fn unasked_follow_up(&self, request: u64) -> bool {
         self.unasked == Some(request)
-    }
-
-    /// Whether `request` was let out only as the conversation going on,
-    /// with no tie to the lamp (`LAMP_UNTIED_GOING_ON=on`): the spoken
-    /// cut-in note is not told beside its conversation note
-    /// (`second_provider`'s notes).
-    pub(crate) fn untied(&self, request: u64) -> bool {
-        self.untied_line == Some(request)
     }
 
     /// Whether `request` was judged in a busy room: a line that may follow
@@ -14181,17 +13804,6 @@ fn unseen_line(
             || attention.played_as_going_on_to_its_question()
             || attention.played_on_no_call()))
     .then_some(request)
-}
-
-/// Whether the eyes saw a face speaking a line that is not the caller's: two
-/// faces, or one not among `caller_faces` once a caller's face is known. No
-/// face seen is not (#5124's grace needs no eyes).
-fn another_face_speaking(
-    speakers: &crate::speaking_faces::Speakers,
-    caller_faces: &crate::speaking_faces::Speakers,
-) -> bool {
-    speakers.len() > 1
-        || !caller_faces.is_empty() && speakers.iter().any(|face| !caller_faces.contains(face))
 }
 
 /// `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): whether a line renews, or is
@@ -19650,277 +19262,6 @@ mod tests {
         heeding.called_at = Some(Instant::now() - Duration::from_secs(10));
         assert_eq!(heeding.heed(210, said, "Okay yeah sure.", None), None);
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-    }
-
-    /// #3882, lamp-06c1's desk-kit-2 rounds of 28 October (made voices, no
-    /// faces, the product unit's environment): after one question to the
-    /// lamp, desk1's four lines were let out only as the conversation going
-    /// on, each begun over or soon after the lamp's answer to the one
-    /// before, and each answer kept the next inside the window. With
-    /// `LAMP_UNTIED_GOING_ON=on` a line with no tie to the lamp is told it
-    /// may be people's talk even begun over the answer, and its answer
-    /// renews nothing: the 2nd to 4th lines are held. Real follow-ups
-    /// (referring back, sharing a word, the name, a reply to the lamp's
-    /// question) still play and still renew the window; the lamp asks that
-    /// #3895's review kept as negatives still play.
-    #[test]
-    fn untied_talk_after_an_answer_keeps_no_conversation_going() {
-        let _one = crate::provider_worker::tests::one_thread();
-        let _clock = clock_with_history();
-        let s = Duration::from_secs;
-        // Lines at a virtual second, each answered a second later if let
-        // out, its words played to their end a second after that; `over`:
-        // begun over the lamp's answer. Each line's verdict, and whether it
-        // got the people's-talk note.
-        // `held`: `LAMP_UNTIED_GOING_ON=held` (#5008), else `on` when
-        // `untied`.
-        let run_as = |untied: bool,
-                      held_mode: bool,
-                      lines: &[(u64, &str, &str, bool)]|
-         -> Vec<(bool, bool)> {
-            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            crate::room_told::room()
-                .lock()
-                .unwrap()
-                .count_only_talk(true);
-            let mut heeding = Heeding::new(true, true, None, None);
-            heeding.as_the_only_voice(true, false);
-            if held_mode {
-                heeding.holding_untied();
-            } else if untied {
-                heeding.not_renewing_untied();
-            }
-            let untied = untied || held_mode;
-            let words_end = |heeding: &mut Heeding, request: u64, end: u64, now: u64| {
-                let end_us = (monotonic_us() + end * 1_000_000).saturating_sub(now * 1_000_000);
-                heeding.lamp_did(crate::second_provider::Did::Said(request, end_us));
-            };
-            let mut answered: Vec<(u64, &str, &str, u64)> = Vec::new();
-            let mut was = 0;
-            let mut out = Vec::new();
-            for (request, (at, heard, answer, over)) in (1..).zip(lines) {
-                let passed = s(at - was);
-                was = *at;
-                let older = |until: Option<u64>| {
-                    until.map(|until| until.saturating_sub(passed.as_micros() as u64))
-                };
-                heeding.said_until_us = older(heeding.said_until_us);
-                heeding.said_until_free_us = older(heeding.said_until_free_us);
-                let said = (10_000_000 + at * 1_000_000, 11_000_000 + at * 1_000_000);
-                let now = Instant::now();
-                let mut thread = crate::thread::Thread::new();
-                for (asked, person, lamp, at_s) in &answered {
-                    let then = now - s(at - at_s);
-                    thread.person(person, true, then);
-                    thread.lamp(*asked, lamp, then);
-                }
-                *crate::thread::THREAD.lock().unwrap() = thread;
-                heeding.called_at = heeding.called_at.map(|at| at - passed);
-                heeding.hear(
-                    request,
-                    crate::second_provider::Heard::Began {
-                        over_the_lamps_voice: *over,
-                    },
-                );
-                let held = heeding.heed(request, said, heard, None);
-                let noted = heeding.conversation_note_for(request) == Some(CONVERSATION_ALONE);
-                // Untied only with the switch, let out and told.
-                assert!(
-                    !heeding.untied(request) || (untied && held.is_none() && noted),
-                    "{heard}"
-                );
-                if held.is_none() {
-                    answered.push((request, heard, answer, at + 1));
-                    words_end(&mut heeding, request, at + 2, was);
-                    room_told::room()
-                        .lock()
-                        .unwrap()
-                        .spoke(request, monotonic_us());
-                }
-                out.push((held.is_none(), noted));
-            }
-            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-            out
-        };
-        let run = |untied: bool, lines: &[(u64, &str, &str, bool)]| run_as(untied, false, lines);
-        let held = |lines: &[(u64, &str, &str, bool)]| run_as(true, true, lines);
-        use crate::room_told;
-        let question = (
-            0,
-            "Lamp, what's the weather in Saigon?",
-            "It's sunny in Saigon, about thirty-three degrees.",
-            false,
-        );
-        // desk1: the first line 40 s after the answer began, inside the
-        // quiet room's 45 s; each next one begun over, or soon after, the
-        // lamp's answer to the one before.
-        let desk1 = [
-            question,
-            (
-                40,
-                "Did you send the slides to Sam yet?",
-                "I hope the slides went well.",
-                true,
-            ),
-            (
-                47,
-                "Not yet, I'll do it after lunch.",
-                "Enjoy your lunch.",
-                true,
-            ),
-            (
-                54,
-                "Are you coming to the meeting at four?",
-                "I don't have a meeting at four.",
-                false,
-            ),
-            (
-                61,
-                "I think so, but I might be a bit late.",
-                "No rush.",
-                true,
-            ),
-        ];
-        assert_eq!(
-            run(false, &desk1),
-            [
-                (true, false),
-                (true, false),
-                (true, false),
-                (true, true),
-                (true, false)
-            ],
-            "off: all four answered, those begun over the answer told nothing"
-        );
-        assert_eq!(
-            run(true, &desk1),
-            [
-                (true, false),
-                (true, true),
-                (false, false),
-                (false, false),
-                (false, false)
-            ],
-            "on: the first told it may be people's talk, its answer renews nothing"
-        );
-        // #5008: told, the model answered 10 of 15 such lines on lamp-52e6
-        // on 3 Nov. Held, the model gets none of desk1's four lines.
-        assert_eq!(
-            held(&desk1),
-            [
-                (true, false),
-                (false, false),
-                (false, false),
-                (false, false),
-                (false, false)
-            ],
-            "held: no desk line reaches the model"
-        );
-        // Real follow-ups 30 s after the answer: each still plays, and its
-        // answer still renews the window for a line 30 s later, which is
-        // outside the question's 45 s. An untied line renews nothing.
-        let after = |follow_up: &'static str, lamp: &'static str| {
-            [
-                (0, "Lamp, what's the weather in Saigon?", lamp, false),
-                (30, follow_up, "Tomorrow is sunny too.", true),
-                (
-                    60,
-                    "Did you send the slides to Sam yet?",
-                    "I hope so.",
-                    false,
-                ),
-            ]
-        };
-        let sunny = "It's sunny in Saigon, about thirty-three degrees.";
-        for (follow_up, lamp) in [
-            ("What about tomorrow?", sunny),
-            ("Say that again.", sunny),
-            ("Is Saigon this hot every day?", sunny),
-            ("Lamp, and in Hanoi?", sunny),
-            // Sixth's P2s on #4562: no name, a new thing; a wh-word alone;
-            // "that's" as "that".
-            ("And in Hanoi?", sunny),
-            ("Còn Hà Nội?", sunny),
-            ("Why?", sunny),
-            ("Tại sao?", sunny),
-            ("That's weird, why?", sunny),
-            ("Will the rain come later?", "It's rainy in Saigon today."),
-            (
-                "Yes please.",
-                "It's sunny in Saigon. Do you want tomorrow's too?",
-            ),
-        ] {
-            let played: Vec<bool> = run(true, &after(follow_up, lamp))
-                .into_iter()
-                .map(|(played, _)| played)
-                .collect();
-            assert_eq!(played, [true; 3], "{follow_up}");
-            let (_, noted) = run(true, &after(follow_up, lamp))[1];
-            assert!(
-                !noted,
-                "{follow_up}: a cut-in tied to the lamp keeps its exemption"
-            );
-            // Held: the follow-up plays as with `on`; the untied desk line
-            // after it is held, not told.
-            let played: Vec<bool> = held(&after(follow_up, lamp))
-                .into_iter()
-                .map(|(played, _)| played)
-                .collect();
-            assert_eq!(played, [true, true, false], "held: {follow_up}");
-        }
-        // The cost: an untied line renews nothing, so the next line without
-        // the name or a face, 30 s on, is held; without the switch it plays.
-        let talk = after("I saved a hundred dollars on the flight.", sunny);
-        assert_eq!(
-            run(true, &talk),
-            [(true, false), (true, true), (false, false)]
-        );
-        assert_eq!(
-            run(false, &talk),
-            [(true, false), (true, false), (true, true)]
-        );
-        // Held, the untied line itself is not answered.
-        assert_eq!(held(&talk), [(true, false), (false, false), (false, false)]);
-        // The lamp asks #3895's review kept as negatives (Fourteen's P2),
-        // said 20 s after the answer: all still play with the switch `on`.
-        // `held`'s cost (#5008): those with no tie (no shared word, no ask
-        // the module knows) are held; the person says the name.
-        for (ask, tied) in [
-            ("Can you grab the weather for tomorrow?", true),
-            ("Fetch the forecast for the weekend.", false),
-            ("Fetch me the news.", false),
-            ("Pass the message on to my wife.", false),
-            ("Hand over the details of the order.", false),
-            ("I'm going downstairs, turn the light off.", true),
-            ("Good night, I'll be right back.", false),
-            ("Mom is calling, what time is it?", true),
-        ] {
-            let lines = [question, (20, ask, "Here you go.", false)];
-            for untied in [false, true] {
-                assert!(run(untied, &lines)[1].0, "{ask} {untied}");
-            }
-            assert_eq!(held(&lines)[1].0, tied, "{ask} held");
-        }
-    }
-
-    /// Sixth's P3 on #4562: the journal names what put the requests in the
-    /// chain, including answers that renew no window for other reasons.
-    #[test]
-    fn the_chain_is_journaled_by_what_filled_it() {
-        let mut heeding = Heeding::new(true, true, None, None);
-        heeding.not_renewing_untied();
-        heeding.chain.push(1);
-        assert_eq!(heeding.chain_by(), "non-renewing answers");
-        Heeding::chaining_the_untied(&mut heeding.chain, &mut heeding.chain_untied, 2);
-        assert_eq!(
-            heeding.chain_by(),
-            "non-renewing answers, LAMP_UNTIED_GOING_ON"
-        );
-        heeding.chain.clear();
-        Heeding::chaining_the_untied(&mut heeding.chain, &mut heeding.chain_untied, 3);
-        assert_eq!(heeding.chain_by(), "LAMP_UNTIED_GOING_ON");
-        assert_eq!(heeding.chain_untied, [3], "the old ones are let go");
     }
 
     /// The first builder at 02:33 on Queue #1722: a print is someone else's
@@ -33931,10 +33272,6 @@ mod memory_observer {
 #[cfg(test)]
 #[path = "worker/kept_name_callback_tests.rs"]
 mod kept_name_callback;
-
-#[cfg(test)]
-#[path = "worker/held_keeps_caller_tests.rs"]
-mod held_keeps_caller;
 
 #[cfg(test)]
 #[path = "worker/busy_follow_up_tests.rs"]
