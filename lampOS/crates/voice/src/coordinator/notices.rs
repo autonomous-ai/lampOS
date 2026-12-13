@@ -366,8 +366,7 @@ pub(super) enum SpeechOrigin {
     FailureNotice,
     /// The head tap's "hm?" (`crate::head_cue`, #711): local PCM, no answer.
     HeadCue,
-    /// The same "hm?" for the lamp's own empty "Sorry?" (#1417): its own
-    /// name in the trace, so it isn't counted as a tap's.
+    /// A misheard cut-in gets its own trace name, separate from a tap.
     UnclearHum,
     /// The falling breath in a hand's hold on the head (`head_cue::breath`,
     /// #1362), as the lamp settles to sleep.

@@ -125,10 +125,6 @@ enum PhraseThen {
 enum Written {
     /// Not at all, as before #1421.
     Ignore,
-    /// Started, then completion with no audio (#1417's empty "Sorry?").
-    Silent,
-    /// Started, the words "...", then completion: nothing said.
-    Dots,
     /// Started, `packets` of audio, then completion: said.
     Said(usize),
 }
@@ -1291,19 +1287,6 @@ impl Peers {
                     };
                     match self.script.written {
                         Written::Ignore => {}
-                        Written::Silent => {
-                            queued.push_back(started);
-                            self.finish(index, request);
-                        }
-                        Written::Dots => {
-                            queued.push_back(started);
-                            queued.push_back(ProviderOutput::Transcript {
-                                request: Some(request),
-                                text: "...".into(),
-                                finished: true,
-                            });
-                            self.finish(index, request);
-                        }
                         Written::Said(packets) => {
                             queued.push_back(started);
                             let own = crate::onboarding::own_words(&text).is_some();
@@ -5982,119 +5965,6 @@ fn a_question_during_a_reconnect_at_rest_waits_for_gemini() {
     assert_eq!(held[0]["to"], "live");
     assert!(run.seen.second.is_empty());
     assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
-/// #1421, the Seventh's P2: the loop's own wiring, from the asking to the
-/// hum. The person's turn is unclear, the lamp asks "Sorry?" in writing, and
-/// that turn comes back with nothing said (#1417). With `LAMP_UNCLEAR_HUM=on`
-/// the lamp hums its "hm?" as a sound turn of its own, to the speaker;
-/// without it, silence, as before. A "Sorry?" whose only words are "..." is
-/// as silent and hums too; one the model said doesn't.
-#[test]
-fn an_empty_sorry_in_the_loop_hums_with_the_switch_and_only_then() {
-    let _one = super::pilot_faults::one_session();
-    // On Live and on the second route alone (the hums, #1722).
-    for only in [false, true] {
-        let with = |on: bool, written| {
-            TEST_UNCLEAR_HUM.with(|hum| hum.set(on));
-            let run = run(Script {
-                second: false,
-                only,
-                written,
-                mute_at_frame: Some(900),
-                ..Script::question(Live::Unclear)
-            });
-            TEST_UNCLEAR_HUM.with(|hum| hum.set(false));
-            run
-        };
-        let rows = |run: &Run, kind: &str| -> Vec<Value> {
-            run.trace
-                .iter()
-                .filter(|event| event["kind"] == kind)
-                .cloned()
-                .collect()
-        };
-        let asked = |run: &Run| {
-            run.trace
-                .iter()
-                .filter(|event| {
-                    event["kind"] == "input_admitted" && event["admission_basis"] == "asked_again"
-                })
-                .count()
-        };
-
-        // The transcript's two ends, then the hum, played to the speaker.
-        let silent = with(true, Written::Silent);
-        assert_eq!(silent.seen.live.is_empty(), only, "only {only}");
-        assert_eq!(rows(&silent, "provider_turn_unclear").len(), 1);
-        assert_eq!(asked(&silent), 1, "the lamp asked Sorry?");
-        let owed = rows(&silent, "unclear_hum_owed");
-        assert_eq!(owed.len(), 1, "{:?}", rows(&silent, "turn_finished"));
-        let played = rows(&silent, "unclear_hum");
-        assert_eq!(played.len(), 1);
-        assert_eq!(played[0]["plays"], true, "{played:?}");
-        assert_eq!(rows(&silent, "unclear_hum_attempted").len(), 1);
-        assert!(rows(&silent, "head_tap_cue_attempted").is_empty());
-        // Its ring frames show the listening face, every one of them while its
-        // turn lasts, as the tap's hum's do (the Seventh's P3 on #1421): the
-        // first is set in the pass that admits it, the rest by the ring's own
-        // reading of the turn (`tell_ring_of_turn`).
-        let hum = rows(&silent, "input_admitted")
-            .into_iter()
-            .find(|row| row["admission_basis"] == "unclear_hum")
-            .expect("the hum's own turn");
-        let faces: Vec<bool> = rows(&silent, "ring_requested")
-            .iter()
-            .filter(|row| row["owner"] == hum["owner"])
-            .map(|row| row["frame"]["listening"] == true)
-            .collect();
-        assert!(faces.len() > 1, "{faces:?}");
-        assert!(faces.iter().all(|listening| *listening), "{faces:?}");
-
-        // The switch off: asked the same, and silence, as before.
-        let off = with(false, Written::Silent);
-        assert_eq!(asked(&off), 1);
-        assert!(rows(&off, "unclear_hum_owed").is_empty());
-        assert!(rows(&off, "unclear_hum").is_empty());
-        assert!(rows(&off, "unclear_hum_attempted").is_empty());
-
-        // "..." is nothing said: cut as such, and the hum owed after it.
-        let dots = with(true, Written::Dots);
-        let owed = rows(&dots, "unclear_hum_owed");
-        assert_eq!(owed.len(), 1);
-        assert_eq!(owed[0]["after"], "nothing_said");
-        assert_eq!(rows(&dots, "unclear_hum")[0]["plays"], true);
-
-        // A "Sorry?" the model said: nothing owed, nothing hummed.
-        let said = with(true, Written::Said(6));
-        assert_eq!(asked(&said), 1);
-        assert!(rows(&said, "unclear_hum_owed").is_empty());
-        assert!(rows(&said, "unclear_hum").is_empty());
-
-        // Said again once the first "hm?" plays, heard as unclear again, and
-        // the second empty "Sorry?" hums too, well inside the tap's 30 s: it
-        // answers the person's words, so it doesn't go blank the second time
-        // (the Seventh's P2 on #1421).
-        TEST_UNCLEAR_HUM.with(|hum| hum.set(true));
-        let again = run(Script {
-            second: false,
-            only,
-            written: Written::Silent,
-            live: vec![Live::Unclear, Live::Unclear],
-            speak_again: Some(When::Accepted(1)),
-            mute_at_frame: Some(1_100),
-            ..Script::question(Live::Unclear)
-        });
-        TEST_UNCLEAR_HUM.with(|hum| hum.set(false));
-        assert_eq!(rows(&again, "provider_turn_unclear").len(), 2);
-        assert_eq!(asked(&again), 2);
-        let hums: Vec<bool> = rows(&again, "unclear_hum")
-            .iter()
-            .map(|row| row["plays"] == true)
-            .collect();
-        assert_eq!(hums, [true, true], "{:?}", rows(&again, "unclear_hum"));
-        assert_eq!(rows(&again, "unclear_hum_attempted").len(), 2);
-    }
 }
 
 /// #828, the first builder at 05:07 on 19 October: with

@@ -814,9 +814,8 @@ turn is made for a misheard cut-in.
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:
   true }`).
 - **The hum:** once the turn is over (cut as for the asking), the
-  coordinator owes the lamp's "hm?", the head tap's sound that
-  `LAMP_UNCLEAR_HUM` uses, with the listening face. It plays under that hum's
-  rule: never over someone, never more than 2 s late, and not if the lamp
+  coordinator owes the lamp's "hm?", the head tap's sound with the listening
+  face. It plays only within 2 s, never over someone or if the lamp
   spoke since. It is what a person or a pet does when they didn't catch you.
 - **The model is told, not asked.** The first request begun within 10 s
   of the hold (`misheard_hum::answers_the_hum`), once, is told beside what

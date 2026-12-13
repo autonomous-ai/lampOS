@@ -11829,7 +11829,6 @@ fn every_function_that_grants_or_keeps_for_someone_is_withheld_from_a_held_line(
         .chain(crate::known_faces::tools_for(
             crate::known_faces::FaceSwitches {
                 checked: true,
-                visits: true,
                 remember_speaker: false,
                 at_setup: false,
                 record: false,
@@ -11842,6 +11841,11 @@ fn every_function_that_grants_or_keeps_for_someone_is_withheld_from_a_held_line(
         ))
         .chain(crate::photo_faces::tools())
         .map(|tool| tool.name)
+        // Legacy visit tools are never offered but still pass through the same refusal checks.
+        .chain([
+            crate::known_faces::TELL.to_owned(),
+            crate::known_faces::DONT_TELL.to_owned(),
+        ])
         .chain([crate::remember::FORGET_EVERYTHING.to_owned()])
         .collect();
     for name in &names {

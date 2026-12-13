@@ -8644,7 +8644,7 @@ impl Engine {
     /// cut-in with no English word) is told to the coordinator as
     /// `ProviderOutput::Unclear`, before its `TurnComplete`, as the Live
     /// worker tells it (#926, `LAMP_OTHER_LANGUAGE=sorry`): the coordinator
-    /// asks again, or hums (`LAMP_UNCLEAR_HUM`, `LAMP_MISHEARD_HUM`). A
+    /// asks again, or hums for a cut-in (`LAMP_MISHEARD_HUM`). A
     /// misheard cut-in hummed for has the next request told so
     /// ([`crate::misheard_hum::NOTE`]). Before any turn only.
     /// A stop said over the lamp's answer ([`crate::spoken_stop`]) is
