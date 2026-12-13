@@ -11,6 +11,8 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 GEN = '9' * 32
+KEY = '1' * 32
+CREATED = dict(code=0, delivery=1, due_unix_ms=450000, id=1, revision=1, state=1, version=1)
 GOOD = dict(code=0, delivery=0, due_unix_ms=0, id=0, revision=4, state=2, version=1)
 
 
@@ -61,12 +63,15 @@ class TimerRestore(unittest.TestCase):
 
     def helper(self, value=GOOD, status=0, delay=0, operation="restore-shared"):
         line = json.dumps(value, separators=(',', ':'), sort_keys=True) if isinstance(value, dict) else value
+        args = [operation, GEN] + ([KEY] if operation == 'create' else [])
+        lock_code = (f'held=open({str(self.lock_path)!r},"r+")\n'
+                     'fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB)\n' if operation == 'create' else
+                     'm=os.fstat(0)\n'
+                     f'n=os.stat({str(self.lock_path)!r})\n'
+                     'assert stat.S_ISREG(m.st_mode) and (m.st_dev,m.st_ino)==(n.st_dev,n.st_ino)\n'
+                     'fcntl.flock(0,fcntl.LOCK_EX|fcntl.LOCK_NB)\n')
         self.binary.write_text(f'#!{sys.executable}\nimport fcntl,os,pathlib,stat,sys,time\n'
-                               f'assert sys.argv[1:]==[{operation!r},{GEN!r}]\n'
-                               'm=os.fstat(0)\n'
-                               f'n=os.stat({str(self.lock_path)!r})\n'
-                               'assert stat.S_ISREG(m.st_mode) and (m.st_dev,m.st_ino)==(n.st_dev,n.st_ino)\n'
-                               'fcntl.flock(0,fcntl.LOCK_EX|fcntl.LOCK_NB)\n'
+                               f'assert sys.argv[1:]=={args!r}\n' + lock_code +
                                f'pathlib.Path({str(self.marker)!r}).touch()\n'
                                f'print({line!r},flush=True)\n'
                                'print("synthetic helper detail",file=sys.stderr)\n'
@@ -74,11 +79,11 @@ class TimerRestore(unittest.TestCase):
         self.binary.chmod(0o700)
         return hashlib.sha256(self.binary.read_bytes()).hexdigest()
 
-    def run_wrapper(self, path=None, pin=None, generation=GEN, inherited=True, operation="restore-shared"):
+    def run_wrapper(self, path=None, pin=None, generation=GEN, inherited=True, operation="restore-shared", key=None):
         path = self.binary if path is None else path
         pin = hashlib.sha256(self.binary.read_bytes()).hexdigest() if pin is None else pin
         return subprocess.run([str(self.timeout), '--signal=KILL', '40s', 'sh', str(self.wrapper),
-                               operation, str(path), pin, generation], stdin=self.held if inherited else subprocess.DEVNULL,
+                               operation, str(path), pin, generation] + ([] if key is None else [key]), stdin=self.held if inherited else subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=5)
 
     def incomplete(self, result):
@@ -225,9 +230,53 @@ class TimerRestore(unittest.TestCase):
 
     def test_unknown_operation_never_calls_helper(self):
         self.helper()
-        for operation in ['create', 'prepare', '', '--help']:
+        for operation in ['unknown', 'prepare', '', '--help']:
             self.incomplete(self.run_wrapper(operation=operation))
             self.assertFalse(self.marker.exists())
+
+    def test_creation_uses_its_own_lock_and_returns_owned_receipt(self):
+        self.held.close()
+        self.helper(CREATED, operation='create')
+        result = self.run_wrapper(operation='create', key=KEY, inherited=False)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), CREATED)
+        with self.lock_path.open('r+') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_creation_key_and_operation_argument_counts(self):
+        self.helper(CREATED, operation='create')
+        for key in [None, '', 'a'*31, 'a'*33, 'A'*32, 'x'*32]:
+            self.incomplete(self.run_wrapper(operation='create', key=key))
+            self.assertFalse(self.marker.exists())
+        self.incomplete(self.run_wrapper(key=KEY))
+        self.incomplete(self.run_wrapper(operation='prepare-shared', key=KEY))
+        self.assertFalse(self.marker.exists())
+
+    def test_creation_receipt_fields_and_u64_bounds(self):
+        self.held.close()
+        values = [GOOD, dict(GOOD, state=3, revision=0), dict(CREATED, delivery=2),
+                  dict(CREATED, code=1), dict(CREATED, version=2), dict(CREATED, extra=0)]
+        for field in ['id', 'revision', 'due_unix_ms']:
+            values.extend(dict(CREATED, **{field: value}) for value in [0, -1, 1.5, 2**64, 10**20])
+        for value in values:
+            with self.subTest(value=value):
+                self.helper(value, operation='create')
+                self.incomplete(self.run_wrapper(operation='create', key=KEY, inherited=False))
+        maximum = dict(CREATED, id=2**64-1, revision=2**64-1, due_unix_ms=2**64-1)
+        self.helper(maximum, operation='create')
+        self.assertEqual(self.run_wrapper(operation='create', key=KEY, inherited=False).returncode, 0)
+
+    def test_creation_busy_failure_and_timeout_are_incomplete(self):
+        self.helper(CREATED, operation='create')
+        self.incomplete(self.run_wrapper(operation='create', key=KEY, inherited=False))
+        self.assertFalse(self.marker.exists())
+        self.still_held()
+        self.held.close()
+        for status, delay in [(3, 0), (0, 30)]:
+            self.helper(CREATED, status=status, delay=delay, operation='create')
+            self.incomplete(self.run_wrapper(operation='create', key=KEY, inherited=False))
+            with self.lock_path.open('r+') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_arguments_are_required(self):
         result = subprocess.run(['sh', str(self.wrapper)], capture_output=True, text=True, timeout=3)

@@ -1,11 +1,19 @@
 #!/bin/sh
-# Prepare or restore a timer generation through the caller's standard-input lock.
+# Run one pinned timer-generation operation and validate its numeric receipt.
 set -eu
 export LC_ALL=C
 incomplete() { echo 'TIMER-RESTORE-INCOMPLETE' >&2; exit 3; }
-[ "$#" = 4 ] || incomplete
+[ "$#" -ge 4 ] || incomplete
 operation=$1
-case "$operation" in prepare-shared|restore-shared) ;; *) incomplete;; esac
+case "$operation" in
+  prepare-shared|restore-shared) [ "$#" = 4 ] || incomplete;;
+  create)
+    [ "$#" = 5 ] || incomplete
+    key=$5
+    [ "${#key}" = 32 ] || incomplete
+    case "$key" in *[!0-9a-f]*) incomplete;; esac;;
+  *) incomplete;;
+esac
 binary=$2
 expected=$3
 generation=$4
@@ -39,12 +47,25 @@ done
 case "$expected$generation" in *[!0-9a-f]*) incomplete;; esac
 actual=$(/usr/bin/sha256sum < "$binary") || incomplete
 [ "${actual%% *}" = "$expected" ] || incomplete
-# stdin is inherited unchanged by timeout and the selected shared-lock mode. The caller keeps
-# its own descriptor and imposes a 40-second bound on this entire wrapper.
-result=$(/usr/bin/timeout --signal=KILL 35s "$binary" "$operation" "$generation" 2>/dev/null) || incomplete
+# Shared modes inherit stdin unchanged; the caller retains its descriptor.
+# Creation is run by the manager with null stdin and takes its own lock in Rust.
+# Every caller imposes a 40-second bound on this entire wrapper.
+if [ "$operation" = create ]; then
+  result=$(/usr/bin/timeout --signal=KILL 35s "$binary" create "$generation" "$key" 2>/dev/null) || incomplete
+else
+  result=$(/usr/bin/timeout --signal=KILL 35s "$binary" "$operation" "$generation" 2>/dev/null) || incomplete
+fi
 [ "${#result}" -le 180 ] || incomplete
 case "$result" in *'
 '*) incomplete;; esac
+# A creation receipt identifies the durable owned timer, never a ready/closed stage.
+if [ "$operation" = create ]; then
+  printf '%s\n' "$result" | /usr/bin/grep -Eq '^\{"code":0,"delivery":1,"due_unix_ms":[1-9][0-9]{0,19},"id":[1-9][0-9]{0,19},"revision":[1-9][0-9]{0,19},"state":1,"version":1\}$' || incomplete
+  printf '%s\n' "$result" | /usr/bin/sed -E 's/.*"due_unix_ms":([0-9]+),"id":([0-9]+),"revision":([0-9]+).*/\1 \2 \3/' |
+    /usr/bin/awk '{ for (i=1;i<=3;i++) if (length($i) == 20 && ("x" $i) > "x18446744073709551615") exit 1 }' || incomplete
+  printf '%s\n' "$result"
+  exit 0
+fi
 # Preparation has a distinct state and no observed Schedule revision.
 if [ "$operation" = prepare-shared ]; then
   [ "$result" = '{"code":0,"delivery":0,"due_unix_ms":0,"id":0,"revision":0,"state":3,"version":1}' ] || incomplete

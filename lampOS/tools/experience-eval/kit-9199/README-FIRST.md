@@ -261,9 +261,10 @@ fresh recovery observation before moving the stage aside; this component alone
 does not establish full recovery, acoustic readiness, or the 15-minute result.
 
 **Timer generation component (not yet invoked by the row).**
-`lamp/timer-generation.sh OPERATION BINARY SEALED_SHA256 GENERATION` checks the absolute
+`lamp/timer-generation.sh OPERATION BINARY SEALED_SHA256 GENERATION [KEY]` checks the absolute
 regular executable and its supplied full hash, then invokes its
-`prepare-shared` or `restore-shared` mode with a 35-second KILL timeout. Standard input carries
+`prepare-shared`, `restore-shared` or `create` mode with a 35-second KILL
+timeout. For shared modes, standard input carries
 the caller's held recovery-lock description; the wrapper never reads that
 stream or unlocks it. The complete wrapper, including hashing and numeric
 validation, must itself have a 40-second KILL bound:
@@ -292,22 +293,34 @@ an exact state-3 receipt with version 1 and all other fields zero. A restored
 receipt cannot establish preparation, or the reverse. Preparation must complete
 before any creation job is launched. Existing/partial stages remain retained.
 
+Creation additionally requires one 32-character lowercase hex operation key.
+The manager runs `create` with null stdin; the Rust helper acquires its own
+recovery lock. The wrapper accepts exit zero only with a state-1 receipt,
+version 1, code zero, delivery 1, and positive canonical u64 ID, revision and
+due timestamp. State 1 confirms durable timer ownership only. The manager must
+retain its 60-second runtime, five-second stop bound and control-group cleanup;
+the caller retains the operation key and treats every failed or missing reply
+as incomplete. This wrapper does not launch that manager or retry creation.
+
 Restoration success requires exit 0 and the pinned serializer's exact numeric state-2
 receipt, with code/ID/delivery/due zero, version 1 and a canonical u64 revision.
-State 1 is a candidate, not completed restoration. Hash mismatch, helper error,
+State 1 is not completed restoration. Hash mismatch, helper error,
 timeout, incomplete/malformed/extra output or invalid arguments report
 `TIMER-RESTORE-INCOMPLETE` and nonzero; an outer timeout or utility failure is
-also incomplete even without that marker. Raw helper errors are not printed.
+also incomplete even without that marker. The marker is common to all three
+operations; the caller records which operation it requested. Raw helper errors
+are not printed.
 The caller keeps the recovery obligation after any such result. Success
 concerns that timer generation only, not units, voice readiness or speakers.
 
-Sixteen host tests use synthetic helpers and private stand-ins for Linux
+Twenty host tests use synthetic helpers and private stand-ins for Linux
 hash/timeout/stat utilities. The stat stand-in models root ownership and the
 trusted ancestors above a private host fixture; fixture modes, symbolic links
 and hard links use real filesystem metadata. They exercise both timeout
 argument lists and actual inherited file-lock identity, success/error/kill retention, invalid inputs,
 numeric receipt bounds, malformed output and each path component’s ownership
-and write permissions, operation-specific receipts and preparation timeout.
+and write permissions, operation-specific receipts, creation key/identity
+bounds, preparation/creation timeouts and the creation helper’s own lock.
 They do not execute GNU stat/timeout
 on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
 call and the exact frozen-kit device drill remain open. Existing run pins
