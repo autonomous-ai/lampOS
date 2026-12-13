@@ -12063,6 +12063,15 @@ impl Engine {
                 wait.request
             );
         }
+        // Take the carry at Start, before recognition or a speaker check
+        // can be interrupted. Only this join can use the pending admission.
+        // A refusal cannot fall through to the general 15 s carry.
+        if carries
+            && self.shared.name_rule.is_some()
+            && let Ok(mut call) = self.shared.held_call.lock()
+        {
+            call.take_if(|call| call.request == wait.request);
+        }
         carries.then_some(wait)
     }
 
@@ -17527,7 +17536,7 @@ async fn settled(
     let mut said: Vec<((u64, u64), Joined)> = known.into_iter().collect();
     for pair in pairs {
         if said.iter().all(|(judged, _)| *judged != pair) {
-            said.push((pair, said_by_one(same, pair, bound).await));
+            said.push((pair, said_by_one(same, pair, bound, false).await));
         }
     }
     let refused = said.iter().find_map(|((earlier, later), joined)| {
@@ -17561,10 +17570,14 @@ async fn said_by_one(
     same: &SameSpeaker,
     (before, request): (u64, u64),
     bound: tokio::time::Instant,
+    require_settled: bool,
 ) -> Joined {
     loop {
         match same(before, request) {
             Joined::Coming(without) if tokio::time::Instant::now() >= bound => {
+                if require_settled {
+                    break Joined::Coming(without);
+                }
                 break match *without {
                     Joined::Not(why) => Joined::Not(format!(
                         "a voice print did not come in {} ms; {why}",
@@ -17676,6 +17689,7 @@ async fn said_by_the_name(
                 same,
                 (name.request, request),
                 tokio::time::Instant::now() + JOIN_WAIT,
+                shared.name_rule.is_some(),
             )
             .await
         }
@@ -17714,6 +17728,14 @@ async fn said_by_the_name(
                 "lamp-voice second: request {request} is not said by the name of request {}: {why}; it is judged as its own (LAMP_SECOND_NAME_CARRIES)",
                 name.request
             );
+            // The only permitted fallback under the active rule is
+            // the ordinary missing-evidence join. Never substitute the
+            // name for another speaker, an unknown reason or a timeout.
+            if shared.name_rule.is_some()
+                && !(shared.called_name_joins && shared.simple_call && no_sign)
+            {
+                return None;
+            }
             // Asleep for the night, resting through sounds (#4285): the
             // name is not answered in the held line's place either, as the
             // name alone is not: that answer would wake the lamp for a line
@@ -17935,7 +17957,7 @@ async fn joined_with_cut(
         ));
         return (text, Some(carried), vec![own]);
     }
-    let said = said_by_one(same, (carried.request, request), bound).await;
+    let said = said_by_one(same, (carried.request, request), bound, false).await;
     if said.told_apart()
         && let Ok(mut apart) = shared.cut_told_apart.lock()
     {

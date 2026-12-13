@@ -2645,9 +2645,10 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
     );
 }
 
-/// A rule-approved held call retains its carry even when its question is not joined.
+/// A retained decision alone cannot overrule an unknown speaker verdict.
+/// Check both ways of resolving the original admission independently.
 #[tokio::test(start_paused = true)]
-async fn words_rule_keeps_accepted_unjoined_held_call() {
+async fn words_rule_keeps_the_decision_but_respects_an_unknown_speaker_verdict() {
     use crate::second_provider::{name_rule, name_ruler, worker::Heeding};
     let _one = crate::provider_worker::tests::one_thread();
     let mut outcomes = Vec::new();
@@ -2723,6 +2724,13 @@ async fn words_rule_keeps_accepted_unjoined_held_call() {
             }
             _ => {}
         }
+        if case != "stopped" {
+            assert_eq!(
+                rule.kept_call(1, NAME_READ_US) == Some(true),
+                expected,
+                "{case}"
+            );
+        }
         let mut next = start(2);
         if let ProviderInput::Start { after_stop, .. } = &mut next {
             *after_stop = case == "stopped";
@@ -2738,7 +2746,7 @@ async fn words_rule_keeps_accepted_unjoined_held_call() {
                 .and_then(Message::words)
                 .is_some_and(|words| words.ends_with("What time is it?"))
         });
-        outcomes.push((case, question_asked, expected));
+        outcomes.push((case, question_asked, false));
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
     assert!(
@@ -2891,5 +2899,72 @@ async fn m2_daytime_ack_requires_active_admission_and_daylight() {
         );
         assert!(asked(&played).is_empty());
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}
+
+/// #10491: neither the refused question nor its successor can borrow
+/// a name, even if the coordinator had marked it Called.
+#[tokio::test(start_paused = true)]
+async fn m2_refused_join_cannot_reopen_on_either_line() {
+    use crate::second_provider::{NOTHING_KEPT_OF_THE_ROOM, TWO_FACES_SPEAKING};
+    let _one = crate::provider_worker::tests::one_thread();
+    let missing = "no voice check, and no one face was seen speaking both";
+    for called in [false, true] {
+        for (enabled, reason) in [
+            (true, Joined::Not(TWO_FACES_SPEAKING.into())),
+            (true, Joined::Not("two voices (cosine 0.12)".into())),
+            (
+                true,
+                Joined::Not(format!(
+                    "{missing}; another voice or two faces speaking in the conversation (request 3)"
+                )),
+            ),
+            (
+                true,
+                Joined::Not(format!(
+                    "{missing}; 2 faces in view at request 1's end, 1 face in view at request 2's"
+                )),
+            ),
+            (
+                true,
+                Joined::Not(format!(
+                    "{missing}; no face in view at request 1's end, no face in view at request 2's, in a busy room"
+                )),
+            ),
+            (true, Joined::Not("unknown".into())),
+            (
+                true,
+                Joined::Coming(Box::new(Joined::Not(format!(
+                    "{missing}; {NOTHING_KEPT_OF_THE_ROOM} 1"
+                )))),
+            ),
+            (
+                false,
+                Joined::Not(format!("{missing}; {NOTHING_KEPT_OF_THE_ROOM} 1")),
+            ),
+        ] {
+            let played = script(&["Hey Lamp.", "The desk is ready.", "We can start now."]);
+            let (engine, now) = m2_call(&played, 0.95);
+            let engine = engine
+                .joining_a_called_names_line(enabled)
+                .telling_one_speaker(Arc::new(move |_, _| reason.clone()), Arc::new(|_, _| {}));
+            let (mut engine, told) = telling(engine);
+            say_the_name(&mut engine, called, true);
+            say_after(&mut engine, &now, Duration::from_millis(3094)).await;
+            turn_within(&mut engine, Duration::from_secs(8)).await;
+            engine.submit(start(3));
+            engine.submit(audio_at(3, NAME_READ_US + 7_000_000));
+            engine.submit(ended(3, false));
+            turn_within(&mut engine, Duration::from_secs(8)).await;
+            assert!(asked(&played).is_empty());
+            assert_eq!(
+                *told.lock().unwrap(),
+                [
+                    (2, lamp_msgs::TurnVerdict::HeldBack),
+                    (3, lamp_msgs::TurnVerdict::HeldBack)
+                ]
+            );
+            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+        }
     }
 }
