@@ -7,9 +7,11 @@ The helper performs no lamp, device, audio or SSH action.
 The host-client slice is based on `6547eb0721` on
 `core-loop/kit-deadman-follows`. `run.py`, `timer_client.py` and
 `test_timer_client.py` add retained host intent and numeric creation replies.
-The row has not yet integrated the new artifact preparation, dispatcher,
-restoration and readiness components. The executable drill remains blocked
-until that integration and its exact commands have their own reviewed seal.
+The candidate row now integrates protected artifact preparation, dispatcher,
+restoration, complete saved-state comparison, fresh readiness and manager-job
+observation. The executable drill remains blocked until the integrated head,
+exact generated commands and inputs have their own reviewed seal and the
+separately required Linux/native validation is complete.
 No existing operational runner pin changes with this card.
 
 ## Acceptance and measurement
@@ -48,7 +50,7 @@ complete death-to-final-evidence duration, including delays and uncertainty.
 - Timer source `b253b431b53145ef865be2141a5f6c2ba698c3dc`, binary SHA-256
   `fc3e2024ad43d055f382fb85e9fb17b2cb7aee641b86642207876b5b52b523b0`,
   wrapper SHA-256 `67bda2f6e2d5365bf0278f9889f2ab6060a9ea0af838700119aa78986efa83fb`
-  and dispatcher SHA-256 `2298b814b012591dc2af6a85415c7c661d2fcae328328b9bd1950af655cbe6c0`.
+  and dispatcher SHA-256 `3cbe15357c2faa0d7a7c7f4a30b2f510873a71cc070804306c333e3a5810a140`.
   Verify the artifact manifest, source and hash against the separately reviewed
   timer artifact contract; the host client records pins but stages nothing.
 - Readiness source `716a12a634` and binary SHA-256
@@ -128,11 +130,11 @@ current-stable A; the historical comparison is labeled separately.
 
 ## Remaining implementation and checks
 
-| File or component | Required work before executable read | Evidence |
+| File or component | Candidate implementation and remaining validation | Evidence |
 | --- | --- | --- |
-| `row-9784.sh` staging | Stage pinned timer/readiness components; prepare generation while holding the lock; export direct generation only after success | Failed/partial stage controls; script/hash admission; exact generated script read |
-| `row-9784.sh` watchdog and put-back | Integrate bounded reconciliation, full saved-state comparison and current-invocation readiness before releasing the obligation | Pending/lost reply, delayed arm, failed restore and stale-readiness controls |
-| Manager dispatch | Verify actual Linux ownership, timeout and whole-process-tree behavior | Separately reviewed real-systemd lifetime controls |
+| `row-9784.sh` staging | Implemented with both pinned artifact inputs and local speaker owner; actual Linux staging remains unverified | Host partial-stage/admission controls and generated-order read; exact-head review still required |
+| `row-9784.sh` watchdog and put-back | Implemented with early closure, retained attempts, bounded reconciliation, state equality and fresh readiness | Host pending/refused reply, delayed-work, failed-restore and readiness controls; no measured device round |
+| Manager dispatch | Candidate has request correlation, read-only job/cgroup checks and an explicitly bounded watcher service; actual Linux lifetime remains unverified | Synthetic manager controls; separately reviewed real-systemd lifetime controls still required |
 | Runner/observer | Exact independently surviving launch, kill identity, timestamps and observation deadlines | Host kill-point controls followed by measured device round |
 | Speaker owner | Verify native output state, player exit and owner-job removal in the sealed route | Native checks and measured recovery, separate from synthetic host tests |
 | This card | Replace proposal status with exact command/file pins and recomputed integrated budget | Core Loop read plus non-author READ-OK at the resulting head |

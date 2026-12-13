@@ -15,6 +15,11 @@ GOOD = dict(code=0, delivery=1, due_unix_ms=450000, id=1, revision=1, state=1, v
 GEN = '9' * 32
 
 
+def reply(command, value=GOOD):
+    generation, key = shlex.split(command)[-2:]
+    return 'TIMER-CREATED '+generation+' '+key+'\n'+json.dumps(value)+'\n'
+
+
 class TimerClient(unittest.TestCase):
     def setUp(self):
         # A developer's configured lamp must never affect these host controls.
@@ -36,7 +41,7 @@ class TimerClient(unittest.TestCase):
         self.assertEqual(record['generation'], args[-2])
         self.assertEqual(record['source'], client.SOURCE)
         self.assertEqual(intent.stat().st_mode & 0o777, 0o600)
-        return 0, json.dumps(GOOD), ''
+        return 0, reply(command), ''
 
     def test_intent_precedes_transport_and_reply_is_retained(self):
         result = json.loads(client.dispatch(GEN, self.log, self.transport))
@@ -77,7 +82,7 @@ class TimerClient(unittest.TestCase):
                 calls = []
                 def transport(command, timeout):
                     calls.append(command)
-                    return 0, json.dumps(GOOD), ''
+                    return 0, reply(command), ''
                 if operation == 'write':
                     original = client.durable_new
                     def persist(path, value):
@@ -143,7 +148,7 @@ class TimerClient(unittest.TestCase):
         calls = []
         def transport(command, timeout):
             calls.append(command)
-            return 0, json.dumps(dict(GOOD, state=2)), ''
+            return 0, reply(command, dict(GOOD, state=2)), ''
         with self.assertRaisesRegex(RuntimeError, 'receipt incomplete'):
             client.dispatch(GEN, self.log, transport)
         self.assertEqual(len(calls), 1)
@@ -165,6 +170,23 @@ class TimerClient(unittest.TestCase):
         root=Path(client.__file__).resolve().parent
         self.assertEqual(hashlib.sha256((root/'lamp/timer-generation.sh').read_bytes()).hexdigest(),client.WRAPPER_SHA)
         self.assertEqual(hashlib.sha256((root/'lamp/timer-dispatch.sh').read_bytes()).hexdigest(),client.DISPATCH_SHA)
+
+    def test_reply_must_echo_this_generation_and_key(self):
+        for corrupt in ('generation', 'key', 'missing', 'extra'):
+            calls=[]
+            def transport(command, timeout):
+                calls.append(command)
+                value=reply(command)
+                if corrupt=='generation': value=value.replace(GEN, '8'*32, 1)
+                elif corrupt=='key': value=value.replace(shlex.split(command)[-1], '7'*32, 1)
+                elif corrupt=='missing': value=json.dumps(GOOD)
+                else: value+='extra\n'
+                return 0,value,''
+            with self.assertRaisesRegex(RuntimeError,'correlation incomplete'):
+                client.dispatch(GEN,self.log,transport)
+            self.assertEqual(len(calls),1)
+        self.assertEqual(len(list(self.root.glob('*.intent.json'))),4)
+        self.assertEqual(list(self.root.glob('*.receipt.json')),[])
 
     def test_runner_routes_only_the_fixed_fixture(self):
         import run

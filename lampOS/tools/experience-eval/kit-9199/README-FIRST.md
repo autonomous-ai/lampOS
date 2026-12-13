@@ -341,7 +341,8 @@ The child wrapper checks the binary path/hash before invoking Rust.
 The dispatcher bounds its waiting client to 70 seconds; its caller must bound
 the whole dispatcher, including path/hash work, to 75 seconds. It accepts
 creation only when the waiting client exits zero and supplies exactly the
-state-1 receipt, including the u64 bounds. Every other outcome reports
+state-1 receipt, including the u64 bounds. Its public reply is two lines: a
+`TIMER-CREATED GENERATION KEY` header, then that validated numeric receipt. Every other outcome reports
 `TIMER-DISPATCH-INCOMPLETE`. There is no automatic retry or service cancellation
 in this component. The caller must retain the operation key before dispatch
 and keep the generation/ledger recovery obligation after a missing reply.
@@ -495,7 +496,7 @@ and one valid prepared generation permit exporting `EVAL_TIMER_GENERATION`.
 The client uses the protected `recovery-assets` paths; stale inherited direct
 or legacy generation settings cannot bypass this admission. Eight host controls
 exercise input refusal, private payload transfer, generated shell ordering and
-successful/failed generation export, alongside 18 client controls. These use
+successful/failed generation export, alongside 19 client controls. These use
 synthetic artifacts and commands. Linux staging, job lifetime and the measured
 drill remain unverified; the drill card stays a proposal.
 
@@ -515,7 +516,10 @@ credentials. It passes the fixed staged dispatcher a 75-second remote command
 bound and gives the host transport 80 seconds. A client timeout is incomplete
 communication; it does not cancel or prove termination of the manager job.
 
-Exit zero, empty stderr and one bounded numeric state-1 receipt are all required.
+Exit zero, empty stderr and exactly two reply lines (at most 264 characters)
+are required. The first must echo the retained generation and operation key; the
+second must be the bounded numeric state-1 receipt. Missing/wrong correlation or
+extra output fails before any owned receipt is persisted.
 Duplicate fields, wrong operation/version, non-integers and out-of-range
 identities fail. Before returning the existing numeric Actions-shaped envelope,
 the client exclusively writes and syncs `LOG.timer-KEY.receipt.json` and its
@@ -528,7 +532,7 @@ Played result records include `timer_fixture` with the selected implementation
 and pins when the setting is present. This is configuration provenance, not
 evidence that creation, restoration or voice readiness succeeded. In particular,
 a failed warmup may record the selection without ever creating a timer.
-Eighteen host controls use injected transport and synthetic records; no SSH,
+Nineteen host controls use injected transport and synthetic records; no SSH,
 manager, lamp, playback or ARM64 executable is run. Full staging, watchdog,
 saved-state/readiness integration and Linux lifetime checks remain open.
 The [runner-death drill card](RUNNER-DEATH-DRILL.md) is a files-only proposal

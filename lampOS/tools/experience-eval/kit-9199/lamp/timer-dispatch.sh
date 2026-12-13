@@ -63,4 +63,5 @@ case "$result" in *'
 printf '%s\n' "$result" | /usr/bin/grep -Eq '^\{"code":0,"delivery":1,"due_unix_ms":[1-9][0-9]{0,19},"id":[1-9][0-9]{0,19},"revision":[1-9][0-9]{0,19},"state":1,"version":1\}$' || incomplete
 printf '%s\n' "$result" | /usr/bin/sed -E 's/.*"due_unix_ms":([0-9]+),"id":([0-9]+),"revision":([0-9]+).*/\1 \2 \3/' |
   /usr/bin/awk '{ for (i=1;i<=3;i++) if (length($i) == 20 && ("x" $i) > "x18446744073709551615") exit 1 }' || incomplete
-printf '%s\n' "$result"
+# Bind the validated worker receipt to this dispatch's retained identifiers.
+printf 'TIMER-CREATED %s %s\n%s\n' "$generation" "$key" "$result"

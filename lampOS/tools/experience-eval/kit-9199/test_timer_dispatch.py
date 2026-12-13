@@ -71,7 +71,10 @@ class TimerDispatch(unittest.TestCase):
         self.fixture.held.close()
         result = self.invoke()
         self.assertEqual(result.returncode,0)
-        self.assertEqual(json.loads(result.stdout),support.CREATED)
+        lines=result.stdout.splitlines()
+        self.assertEqual(lines[0], 'TIMER-CREATED '+support.GEN+' '+support.KEY)
+        self.assertEqual(len(lines),2)
+        self.assertEqual(json.loads(lines[1]),support.CREATED)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         self.assertEqual(len(calls),1)
         args = calls[0]
@@ -129,7 +132,8 @@ class TimerDispatch(unittest.TestCase):
         for output,status in [(good,1),('',0),('{}',0),(good+'\n'+good,0),
                               (json.dumps(support.GOOD,sort_keys=True,separators=(',',':')),0),
                               (good.replace('"id":1','"id":18446744073709551616'),0)]:
-            self.calls.unlink(missing_ok=True)
+            if self.calls.exists():
+                self.calls.rename(self.root/('manager-calls-retained-'+str(len(list(self.root.glob('manager-calls-retained-*'))))))
             self.behavior.write_text(json.dumps(dict(output=output,status=status)))
             self.incomplete(self.invoke())
             self.assertEqual(len(self.calls.read_text().splitlines()),1)
