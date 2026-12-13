@@ -54,6 +54,8 @@ Without a clone: `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-
 
 ## Try it with the fake lamp (no lamp needed)
 
+To see and hear a lamp, use the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
+
 `lamp fake` starts a fake lamp on this computer with every grant, pairs this
 computer with it at once, and every 10 seconds says a person arrived, the
 phrase "good night lamp", and the person left, printing what it is asked.
@@ -70,7 +72,7 @@ Terminal 1 then shows `asked {"op": "gesture", "name": "greeting"}`. Every
 example runs this way: `tour.py` (every kind of call, one step at a time; with `lamp fake --everything` nothing is refused), `greet.py`, `follow.py`, `follow_hand.py` (with `lamp fake --hands`),
 `heat_watch.py` (a pulsing orange light once when a joint runs hot: `body.state`'s `temp_c`), `desk_health.py` (keeps the minutes of stuffy air in a note per day, says one line and glows orange after two minutes of it, puts its own light out when the air clears: `air`, `light`, `speak`, `notes`), `visitors.py` (counts the day's arrivals in a note, says nothing when someone comes, and says the count when asked "how many visitors": `look`, `hear`, `speak`, `notes`), `posture.py` (one small slow head tilt when someone has sat at the desk for a long stretch, counted in a note; says nothing: `look`, `body`, `notes`), `notes.py` (a run counter kept in a note on the lamp), `phrase.py`, `pomodoro.py`, `ci_light.py`, `ask_the_person.py`, `camera.py` (needs a pairing with the `camera` grant, which the owner adds with a new pairing code that names it or by changing the grants of the paired computer, so without it the call is refused `no_grant`; saves `snapshot.jpg` and a stream's `last-frame.jpg`), `curious.py` (a move of your own from poses), `touch.py` (a tap lights the ring, a pet is answered with a feeling; a tap reaches a program from the next build), and `push_skill.py ../examples/hello-skill` (a pairing with `skills` and `speak`).
 
-It answers as a lamp does today: `gesture` and `move` with `{"to": "body"}`,
+It answers as a lamp does: `gesture` and `move` with `{"to": "body"}`,
 `express` as the feelings skill's move and light, `say` and `sound`
 (`hum`, the lamp's own short hum) with `{"to": "voice"}` and their `done`,
 `start_turn` with `{"to": "voice"}` and its `done`, `end_turn` and
@@ -79,8 +81,8 @@ mute), `look` at `ahead`, `hand` or a yaw and pitch, and `joints` naming
 only `yaw` and `pitch`, as stable 10824 took them; and
 `play`, and `joints` naming `roll`, `shoulder` or `elbow`, refused
 (`refused`, "not routed yet: waits for …"), in lamp-control's own words.
-The fake takes what stable 10824 refused: a skill push, and a motion asked while another plays
-(stable 10824 answered `busy`). `--everything` answers every op instead.
+Unlike stable 10824 it takes a skill push and
+an overlapping motion. `--everything` answers every op.
 
 ## Pair with a real lamp
 

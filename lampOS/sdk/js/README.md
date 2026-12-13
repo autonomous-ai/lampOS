@@ -44,6 +44,8 @@ above. Finding by mDNS finds no lamp yet: no build announces itself yet.
 
 ## Try it with the fake lamp (no lamp needed)
 
+To see and hear a lamp, use the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
+
 `lampos fake` (also `lamp fake`) starts a fake lamp on this computer with every grant, pairs this
 computer with it at once, and every 10 seconds says a person arrived, the
 phrase "good night lamp", and the person left, printing what it is asked.
@@ -61,7 +63,7 @@ Terminal 1 then shows `asked {"op":"gesture","name":"greeting"}`. Every
 example runs this way: `tour.js` (every kind of call, one step at a time; with `lamp fake --everything` nothing is refused), `greet.js`, `follow.js`, `follow-hand.js` (with `lamp fake --hands`), `heat-watch.js` (a pulsing orange light once when a joint runs hot: `body.state`'s `temp_c`), `desk-health.js` (keeps the minutes of stuffy air in a note per day, says one line and glows orange after two minutes of it, puts its own light out when the air clears: `air`, `light`, `speak`, `notes`), `visitors.js` (counts the day's arrivals in a note, says nothing when someone comes, and says the count when asked "how many visitors": `look`, `hear`, `speak`, `notes`), `posture.js` (one small slow head tilt when someone has sat at the desk for a long stretch, counted in a note; says nothing: `look`, `body`, `notes`), `notes.js` (a run counter kept in a note on the lamp), `phrase.js`, `pomodoro.js`,
 `ci-light.js`, `ask-the-person.js`, `camera.js` (needs a pairing with the `camera` grant, which the owner adds with a new pairing code that names it or by changing the grants of the paired computer, so without it the call is refused `no_grant`; saves `snapshot.jpg` and a stream's `last-frame.jpg`), `curious.js` (a move of your own from poses), `touch.js` (a tap lights the ring, a pet is answered with a feeling; a tap reaches a program from the next build), and `push-skill.js ../examples/hello-skill` (a pairing with `skills` and `speak`).
 
-It answers as a lamp does today: `gesture` and `move` with `{"to": "body"}`,
+It answers as a lamp does: `gesture` and `move` with `{"to": "body"}`,
 `express` as the feelings skill's move and light, `say` and `sound`
 (`hum`, the lamp's own short hum) with `{"to": "voice"}` and their `done`,
 `startTurn` with `{"to": "voice"}` and its `done`, `endTurn` and
@@ -156,7 +158,7 @@ tools/virtual-lamp.sh --camera --microphone    # the host's camera and microphon
 `tools/virtual-lamp.sh` builds `lamp-sim`, `lamp-body` and `lamp-control` once into `~/.cache/lampos-virtual` (in a checkout of its own, so
 changing your branch meanwhile cannot break the build; unchanged code is never built twice), then runs `examples/twin/try.js` on them: one
 URL, printed once. `LAMPOS_VIRTUAL_BIN=DIR` uses a folder of prebuilt parts and skips the build. The lamp takes a computer's own sound
-(`speaker.stream`, played on this computer) unless you give `--no-speaker`. **Linux only for now**, prebuilt parts included (`lamp-body` runs only there): there is no one-command start on a Mac yet. `--glb PATH` gives the 3D model when the checkout has none (a Git LFS pointer). The two steps below are what it runs.
+(`speaker.stream`, played on this computer) unless you give `--no-speaker`. This script is Linux only; on a Mac, use the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp). `--glb PATH` gives the 3D model when the checkout has none (a Git LFS pointer). The two steps below are what it runs.
 
 
 `examples/twin/virtual-lamp.js` starts `lamp-sim` (`crates/sim`) (the real `lamp-control` and
@@ -175,8 +177,8 @@ Options: `--bin-dir DIR` (where `lamp-body` and `lamp-control` are, default besi
 lamp's door on 127.0.0.1, default 7731), `--twin-port N` (default 8737), `--camera=always` and
 `--microphone` (the host's, off unless given), `--no-open`, `--browser` (a tab of the default browser instead of the
 window of its own the twin opens in where Chrome, Chromium or Edge is installed). It pairs afresh under `DIR/sdk` at each
-start (the lamp makes a new certificate then); to drive the lamp from your own program too, run it
-with `LAMPOS_HOME=DIR/sdk`. Linux for now (the real `lamp-body` runs only there).
+start (the lamp makes a new certificate then); to drive it from your own program, run it
+with `LAMPOS_HOME=DIR/sdk`.
 
 ### Try it from a browser: `try.js`
 
