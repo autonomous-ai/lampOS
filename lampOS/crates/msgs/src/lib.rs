@@ -588,9 +588,9 @@ pub struct Speaking {
     /// inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2,
     /// the root mean square look-to-look change of the inner lips' gap over
     /// the face's height (`yes` from 0.015), or, when the lips decided
-    /// (`LAMP_EYES_SPEAKING_LIPS`, or `LAMP_EYES_SPEAKING_HEARD` while a line
-    /// is heard), the window's widest gap less its narrowest, so two Mesh
-    /// scores are not always on one scale; from `heard`, that root mean
+    /// (`LAMP_EYES_SPEAKING_HEARD` while a line is heard), the window's
+    /// widest gap less its narrowest, so two Mesh scores are not always on
+    /// one scale; from `heard`, that root mean
     /// square step (`LAMP_EYES_SPEAKING_ONE_FACE`) or, with
     /// `LAMP_EYES_SPEAKING_SPAN`, the face's own window's score. Light-ASD's
     /// verdict (`LAMP_EYES_SPEAKING_ASD`) comes with

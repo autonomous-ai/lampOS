@@ -76,6 +76,9 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 
 - `LAMP_EYES_ASD_LONG_SPAN`: lần đọc Light-ASD cuối của một dòng nói dài
   bác một `yes` (lý do `asd_long_span_veto`).
+- `LAMP_EYES_SPEAKING_LIPS`: chỉ riêng môi quyết định một cửa sổ đã qua
+  mesh khi không nghe thấy dòng nói nào (lý do `few_fit_looks`). Cách đọc
+  môi vẫn giữ, do `LAMP_EYES_SPEAKING_HEARD` dùng khi đang nghe một dòng.
 
 ## Chuẩn bị câu trả lời khi dùng Nova (#9658)
 
