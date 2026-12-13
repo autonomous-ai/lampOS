@@ -1153,7 +1153,7 @@ pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String>
         }));
     }
     Err(format!(
-        "{} (or give the team's one relay key: lamp-sim keys set relay)",
+        "{} (or put the team's one relay key: LAMP_RELAY_KEY=... in .env)",
         own.into_text()
     ))
 }
@@ -2959,7 +2959,7 @@ mod tests {
         ));
         let why = second_route(&keys_with(&OWN[..1])).err().unwrap();
         assert!(
-            why.contains("own.deepgram") && why.contains("lamp-sim keys set relay"),
+            why.contains("own.deepgram") && why.contains("LAMP_RELAY_KEY"),
             "{why}"
         );
         let bad = [

@@ -109,7 +109,7 @@ pub fn plan(bin: &Path, environment: &dyn Fn(&str) -> Option<OsString>) -> Resul
     let key = keys
         .relay
         .as_ref()
-        .ok_or("no relay key (lamp-sim keys set relay)")?
+        .ok_or("no relay key (put LAMP_RELAY_KEY=... in .env)")?
         .expose()
         .to_owned();
     let relay_base = relay_base_of(keys.relay_url.as_ref().map(|url| url.expose().trim()))?;
@@ -530,7 +530,7 @@ mod tests {
     fn no_key_says_how_to_set_one() {
         let none = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
         let why = plan(Path::new("/nonexistent"), &none).err().unwrap();
-        assert_eq!(why, "no relay key (lamp-sim keys set relay)");
+        assert_eq!(why, "no relay key (put LAMP_RELAY_KEY=... in .env)");
     }
 
     /// A new home, signed out: lamp-tasks starts with no app choice kept, no look at Harness's engines (`reported` none) and the

@@ -401,22 +401,17 @@ pub(crate) fn send_check(
     }
 }
 
-/// The one line the start says when the relay key is in use and the relay does not take it: refused (401/403), out of quota or
-/// rate (402/429), or no answer; nothing when it is accepted or there is nothing to ask. Never the key.
-pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> Option<String> {
+/// The one line the start says about the relay key in use: `relay key: valid`, or refused (401/403), out of quota or rate
+/// (402/429), or set but the relay did not answer (or there was nothing to ask). Never the key.
+pub fn relay_start_line(curl: &str, key: &str, url: Option<&str>) -> String {
     match check_with(curl, "relay", key, url) {
-        Checked::Works | Checked::NotChecked => None,
-        Checked::Refused => Some(
-            "the relay refused your relay key (401/403): the voice and the agent will not answer; lamp-sim keys set relay with a valid one"
-                .to_owned(),
+        Checked::Works => "relay key: valid".to_owned(),
+        Checked::NotChecked => "relay key: set".to_owned(),
+        Checked::Refused => "relay key: refused (401/403): the voice and the agent will not answer; put a valid LAMP_RELAY_KEY in .env".to_owned(),
+        Checked::Quota => "relay key: valid, but its quota or rate limit is used up (402/429): answers fail until it resets".to_owned(),
+        Checked::Unknown(why) => format!(
+            "relay key: set, the relay did not answer the check ({why}): is the network, or LAMP_RELAY_URL, right?"
         ),
-        Checked::Quota => Some(
-            "the relay says your relay key's quota or rate limit is used up (402/429): answers will fail until it resets"
-                .to_owned(),
-        ),
-        Checked::Unknown(why) => Some(format!(
-            "the relay did not answer the check of your relay key ({why}): the voice and the agent may not answer; is the network, or relay.url, right?"
-        )),
     }
 }
 
@@ -1095,16 +1090,16 @@ mod tests {
     fn the_start_says_one_line_when_the_relay_refuses_runs_out_or_does_not_answer() {
         let dir = folder("relay-start");
         let line = |code: &str| relay_start_line(&stub(&dir, code), KEY, None);
-        assert_eq!(line("200"), None);
+        assert_eq!(line("200"), "relay key: valid");
         for (code, word) in [
             ("401", "refused"),
             ("403", "refused"),
             ("402", "quota"),
             ("429", "quota"),
-            ("000", "did not answer"),
-            ("500", "did not answer"),
+            ("000", "relay key: set, the relay did not answer"),
+            ("500", "relay key: set, the relay did not answer"),
         ] {
-            let said = line(code).unwrap_or_else(|| panic!("{code} said nothing"));
+            let said = line(code);
             assert!(
                 said.contains(word) && !said.contains(KEY) && !said.contains('\n'),
                 "{code}: {said}"
