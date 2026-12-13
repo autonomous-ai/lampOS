@@ -17,6 +17,10 @@ use tokio::sync::mpsc;
 
 /// Speech-to-text, a chat model and text-to-speech.
 pub trait Services: Send + Sync + 'static {
+    fn request_nod(&self, _request: u64, _id: &str) -> bool {
+        false
+    }
+    fn retire_gesture(&self, _through: u64) {}
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
     /// [`Self::listen`], in the language a computer's turn asked for
@@ -568,6 +572,17 @@ pub struct GeminiCall<'a> {
 }
 
 impl Net {
+    pub(super) fn bind_gesture(&self, root: Option<&std::path::Path>) {
+        if self.config.loopback_chat.is_some()
+            && self.refused_to.is_some()
+            && let Some(bus) = root.and_then(|r| lamp_bus::Bus::new(r).ok())
+        {
+            let _ = self
+                .chat
+                .gesture
+                .set(Arc::new(super::gesture::Port::new(bus)));
+        }
+    }
     /// `declare` gives the lamp's tools as they stand, at each chat request.
     pub fn new(config: SecondConfig, declare: net::Declare) -> net::Result<Self> {
         Ok(Self {
@@ -1574,6 +1589,18 @@ fn heard_in(config: &Arc<SecondConfig>, language: Option<TurnLanguage>) -> Arc<S
 }
 
 impl Services for Net {
+    fn request_nod(&self, request: u64, id: &str) -> bool {
+        self.chat
+            .gesture
+            .get()
+            .and_then(|p| p.send(request, id, lamp_ipc::monotonic_us()))
+            .is_some()
+    }
+    fn retire_gesture(&self, through: u64) {
+        if let Some(port) = self.chat.gesture.get() {
+            port.retire(through);
+        }
+    }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.listen_in(None)
     }

@@ -4,6 +4,7 @@
 use super::watch::{Opens, Watch};
 use super::{Error, Result, chat_client, chunk, fresh_client_watched, openai_base};
 use crate::second_config::SecondConfig;
+use crate::second_provider::gesture::{Offer, Port};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -314,6 +315,7 @@ type Shared = Arc<std::sync::RwLock<reqwest::Client>>;
 type Make = Arc<dyn Fn() -> Result<reqwest::Client> + Send + Sync>;
 
 pub struct Chat {
+    pub(in crate::second_provider) gesture: std::sync::OnceLock<Arc<Port>>,
     client: Shared,
     /// Another client like `client`, its connector watched by the same
     /// [`Opens`], for each of a raced warm's other `GET`s.
@@ -637,6 +639,7 @@ impl Chat {
         let watched = opens.clone();
         let watched_url = base_url.to_owned();
         Ok(Self {
+            gesture: Default::default(),
             client: Arc::new(std::sync::RwLock::new(client)),
             make: Arc::new(move || chat_client(&watched, &watched_url).map(|(client, _)| client)),
             opens,
@@ -717,6 +720,9 @@ impl Chat {
         without: &[&str],
     ) -> Vec<lamp_gemini::Tool> {
         let mut declared = (self.declare)();
+        if let Some(port) = self.gesture.get() {
+            port.declare(&mut declared);
+        }
         declared.retain(|tool| !without.contains(&tool.name.as_str()));
         if let Some(only) = only {
             declared.retain(|tool| only.contains(&tool.name.as_str()));
@@ -807,6 +813,13 @@ impl Chat {
         watch: Option<&Watch>,
     ) -> Result<ChatStream> {
         let body = self.body_without(messages, only, without);
+        let offer = self.gesture.get().and_then(|port| {
+            body["tools"]
+                .as_array()?
+                .iter()
+                .find(|tool| tool["function"]["name"] == "gesture")?;
+            port.offer(lamp_ipc::monotonic_us())
+        });
         let own = match watch.and_then(Watch::own_opens) {
             Some(opens) => Some((fresh_client_watched(&opens, &self.url)?, opens)),
             None => None,
@@ -902,6 +915,7 @@ impl Chat {
             if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
+            offer,
             wire,
             response: Some(response),
             body_ended: false,
@@ -1043,6 +1057,7 @@ fn answer_told(
 }
 
 pub struct ChatStream {
+    offer: Option<Offer>,
     wire: Option<super::super::stage_clocks::Wire>,
     /// `None` once `Done` has handed it to [`read_to_its_end`].
     response: Option<reqwest::Response>,
@@ -1090,7 +1105,11 @@ impl ChatStream {
     pub async fn next(&mut self) -> Result<Option<ChatEvent>> {
         loop {
             if !self.ready.is_empty() {
-                return Ok(Some(self.ready.remove(0)));
+                let event = self.ready.remove(0);
+                if let (Some(offer), ChatEvent::ToolCalls(calls)) = (&self.offer, &event) {
+                    offer.received(calls);
+                }
+                return Ok(Some(event));
             }
             if self.done {
                 return Ok(None);

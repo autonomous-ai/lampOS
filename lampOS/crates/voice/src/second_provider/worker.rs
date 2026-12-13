@@ -3568,6 +3568,7 @@ pub fn serve(
         credentials.as_deref(),
         spoken_declare,
     )?;
+    net.bind_gesture(files.bus_root.as_deref());
     // A spoken turn's few functions, the rest behind one (#1712).
     let net = if std::env::var(crate::second_provider::FEW_TOOLS_ENVIRONMENT)
         .ok()

@@ -73,6 +73,7 @@ pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
     )
 }
 
+mod gesture;
 mod held_rename;
 mod kept_round;
 pub mod limit_local;
@@ -11488,6 +11489,7 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        self.shared.services.retire_gesture(through);
         // `LAMP_NAME_WORDS`: the retired turns' second reads end here, at
         // the retirement itself and not only when the turn is dropped: a
         // turn kept running for its coming name (`keep_a_coming_name`) is
@@ -11561,6 +11563,7 @@ impl Engine {
     /// it (a reviewer's P2 on the join, 22 Oct: "Lamp, play some jazz", a
     /// hand stop, then "what time is it?" was asked as one line).
     pub fn stop_through(&mut self, through: u64) {
+        self.shared.services.retire_gesture(through);
         // `LAMP_SIMPLE_CALL`: with no owner the lamp is quiet. A hand or head
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
@@ -20682,6 +20685,12 @@ fn forgotten_notes_let_go(mut messages: Vec<Message>) -> Vec<Message> {
 struct LettingGo(Arc<dyn Services>);
 
 impl Services for LettingGo {
+    fn request_nod(&self, request: u64, id: &str) -> bool {
+        self.0.request_nod(request, id)
+    }
+    fn retire_gesture(&self, through: u64) {
+        self.0.retire_gesture(through);
+    }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
     }
@@ -23279,6 +23288,13 @@ async fn run_tool_in_context(
     scope: Option<&crate::memory_scope::ScopeLease>,
     epoch: u64,
 ) -> Value {
+    if call.name == gesture::NAME {
+        let sent = heard
+            && !shared.newer_line_began(request)
+            && call.args == serde_json::json!({"name":"nod"})
+            && shared.services.request_nod(request, &call.id);
+        return serde_json::json!({"status": if sent {"requested"} else {"unavailable"}});
+    }
     // A memory call on a line held only by a gap runs for no one, however
     // it was asked: not declared to it, and refused if written anyway.
     if memory_refused(scope, &call.name) {
