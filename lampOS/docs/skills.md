@@ -7791,8 +7791,10 @@ the same code for both writers.
   function set is no standing skill. No code reads the reply: a guard that held a "when you say X, I'll …"
   reply with no `make_skill` was tried and dropped after two pre-reviews
   (an English reply-shape matcher held true say-backs of a kept rule or a
-  remember, let question-shaped asks by, and kept finding new holes); the
-  words alone took `probe-tools --make`'s promises from 4 (switch off) to 0 (on) in the run at 6e2427b0d1, on base 29bc418948, before the rebase onto f4f8004a36; not re-run since ([second-voice.md](second-voice.md)), in the probe's own reading ("when you say", "whenever you say", "next time you say" or "if you say" with "I'll" or "I will", no '?'). An ask back
+  remember, let question-shaped asks by, and kept finding new holes); only
+  the told words are kept, and what they change is not yet measured by a
+  sourced run: the lamp ROW's `#10191 make-call` line measures it
+  ([second-voice.md](second-voice.md)). An ask back
   ("Want me to set that up?") is the model's, and a make
   on the yes counts (Leo, 10 Dec). Off, byte for byte as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**

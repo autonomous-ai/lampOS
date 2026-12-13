@@ -2,8 +2,10 @@
 //! < RELAY.key`: whether the product's chat calls `make_skill` for a spoken
 //! standing ask (#10046), and never for a one-off one.
 //!
-//! On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row) five of
-//! twenty spoken standing asks got no `make_skill` (and across the day's
+//! On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row,
+//! ~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/,
+//! its asks.tsv and log.txt) spoken standing asks got no
+//! `make_skill` (and across the day's
 //! live runs on Alex, Kai and Finn `keep_rule` was the most-called in its
 //! place): "When I say space news,
 //! tell me the latest launch." called `remember` and promised it; "When I

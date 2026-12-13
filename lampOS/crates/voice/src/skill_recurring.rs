@@ -82,8 +82,9 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// Where the standing asks' switch is read (`LAMP_MAKE_STANDING_TOLD`,
 /// #10046): only the exact value `on`; off unless set.
 ///
-/// On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row) five
-/// spoken standing asks were answered with no `make_skill`: "When I say
+/// On lamp-9adf (Alex, build 19145, 10 Dec, kit-10046's live row,
+/// ~/lamp-rows/skill-builder/kit-10046/out-10046-9adf-live-1210-145417/,
+/// its asks.tsv and log.txt) spoken standing asks were answered with no `make_skill`: "When I say
 /// space news, tell me the latest launch." called `remember` and said "Got
 /// it — when you say "space news," I'll tell you the latest launch."; "When
 /// I say top song, name Billboard's top hit." called nothing and said the
@@ -117,10 +118,9 @@ pub const READ_TOLD: &str = "This reads now. When the person wants it read later
 /// (`action_claim`) was tried and dropped (the coordinator, 10 Dec, after
 /// two pre-reviews): an English reply-shape matcher held true say-backs of
 /// a kept rule or a remember, let question-shaped asks by, and kept finding
-/// new holes, while the words alone took the promises in `probe-tools
-/// --make` from 4 (off) to 0 (on) in its run at 6e2427b0d1, on base
-/// 29bc418948, before the rebase onto f4f8004a36; not re-run since
-/// (docs/second-voice.md), in the probe's own reading of a reply.
+/// new holes. Only the told words are kept; what they change is not yet
+/// measured by a sourced run (the lamp ROW's `#10191 make-call` line
+/// measures it, docs/second-voice.md).
 pub const STANDING_ENVIRONMENT: &str = "LAMP_MAKE_STANDING_TOLD";
 
 #[cfg(test)]
@@ -172,8 +172,8 @@ pub const REMEMBER_TOLD: &str = " Never for an ask that the lamp itself start a 
 
 /// What `keep_rule`'s description adds with [`STANDING_ENVIRONMENT`] on:
 /// its "how you should behave from now on" fit "when I say X, do Y" (the
-/// coordinator's count of kit-10046's live runs, 10 Dec 16:3x: `keep_rule`
-/// 10 of 35 words-no-call on Alex, Kai and Finn, the most of any).
+/// coordinator's count of kit-10046's live runs on Alex, Kai and Finn,
+/// 10 Dec 16:3x: `keep_rule` the most-called among the words-no-call).
 pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, even on a phrase (units, answer length, \
      what to call them, the words you greet them with), or a limit on speaking first (not \
      after 10 pm). A lamp act the lamp starts by itself is make_skill's, never this, even one \
