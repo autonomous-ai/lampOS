@@ -3512,6 +3512,85 @@ mod tests {
         assert_eq!(s.active(reading), None, "current, with \"library\"");
     }
 
+    /// A room (everyone-scope) observation with the words, made from Mai's
+    /// old fact, is never Mai's own: her forget about the library takes
+    /// her fact and leaves both room rows, the current one and the older
+    /// one, and counts only her fact.
+    #[test]
+    fn a_forget_about_an_old_item_never_takes_a_room_row() {
+        let mut s = Scratch::new("old-item-room-rows");
+        let ids = day(&mut s, NOW - 2 * DAY_MS);
+        let input = s.prepare(NOW - 2 * DAY_MS, NOW - DAY_MS);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+            false,
+            NOW - DAY_MS,
+        );
+        let fact = got["ids"][0].as_u64().unwrap();
+        s.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![MAI, fact],
+            )
+            .unwrap();
+        let later = NOW + 45 * DAY_MS;
+        s.ask(json!({"op":"status","person":MAI}), later);
+        let day = Day::at(later - 1, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let room = |s: &Scratch, id: u64| -> Option<bool> {
+            s.1.db
+                .query_row(
+                    "SELECT active FROM entries WHERE person='everyone' AND id=?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .unwrap()
+        };
+        let (current, older) = (3_400_000, 3_400_001);
+        {
+            let db = &s.1.db;
+            db.execute(
+                "INSERT OR IGNORE INTO people(person) VALUES('everyone')",
+                [],
+            )
+            .unwrap();
+            for (id, active) in [(current, true), (older, false)] {
+                db.execute(
+                    "INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,category,used_unix_ms,active) VALUES('everyone',?1,'observation',?2,?3,'','','Library books due Friday at the city.','thread',?2,?4)",
+                    params![id, later - 1, day, active],
+                )
+                .unwrap();
+                db.execute(
+                    "INSERT INTO search(rowid,body) VALUES(last_insert_rowid(),?1)",
+                    [crate::search::text("Library books due Friday at the city.")],
+                )
+                .unwrap();
+                let linked = db
+                    .execute(
+                        "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person='everyone' AND c.id=?1 AND p.person=?2 AND p.id=?3",
+                        params![id, MAI, fact],
+                    )
+                    .unwrap();
+                assert_eq!(linked, 1);
+            }
+        }
+        let got = s.ask(
+            json!({"op":"exchanges_forget","person":MAI,"about":[["library"]]}),
+            later,
+        );
+        assert_eq!(
+            (&got["removed"], &got["retired"]),
+            (&json!(0), &json!(1)),
+            "{got}"
+        );
+        assert_eq!(s.active(fact), None, "Mai's old fact is forgotten");
+        assert_eq!(room(&s, current), Some(true), "the current room row stays");
+        assert_eq!(room(&s, older), Some(false), "the older room row stays");
+    }
+
     /// Repro A (round 6): a turn linked to an older note made from an old
     /// fact, sharing only "city", stays; only the fact and the talk it was
     /// made from go.
