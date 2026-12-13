@@ -7370,9 +7370,11 @@ session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
 With `LAMP_TASKS_CODEX_DIRECT=on` (or `LAMP_TASKS_CLAUDE_DIRECT=on`) in
 lamp-tasks' own environment (`on` exactly; off unless set; on in the product's
-`lamp-tasks.service`, from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
-lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
-(13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+`lamp-tasks.service`, from the ROW #9646/#9647 kit-9646: A/AT/AQ/BO on
+lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6, B1 on lamp-b028,
+build 19938 (13 Dec),
+[AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895),
+[B1's](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7668766175)),
 a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
 the lamp's default agent, takes the direct path above with no gateway: each
 turn is one process of the agent's CLI (`lamp_agent_gateway::process`),

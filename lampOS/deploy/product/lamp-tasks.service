@@ -71,8 +71,8 @@ Environment=LAMP_OPENCLAW_V1_TOOLS=on
 # Codex and Claude Code run directly (#9646, #9647; docs/switches.md, docs/tasks.md "Codex and Claude Code run directly"):
 # with the agent installed on the app's tap and set as the default, each turn (a spoken task, a skill's run, a make, a
 # live ask) is one process of its CLI through lamp-update's namespaced wrapper, never outside it; no agent installed,
-# nothing changes. Off, the Harness path as before. On in the product (ROW #9646/#9647 kit-9646: A/AT/AQ/B on lamp-b028
-# + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938 (13 Dec)).
+# nothing changes. Off, the Harness path as before. On in the product (ROW #9646/#9647 kit-9646: A/AT/AQ/BO on
+# lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 and B1 on lamp-b028 build 19938 (13 Dec)).
 Environment=LAMP_TASKS_CODEX_DIRECT=on
 Environment=LAMP_TASKS_CLAUDE_DIRECT=on
 # An ask the voice hands the lamp's agent with no grant (`ask_agent`, docs/switches.md), alike in lamp-voice. On in the

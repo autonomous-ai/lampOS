@@ -53,7 +53,8 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`LAMP_VOICE_ROUTE=second`, bound
-/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 34 (the desk
+/// `lamp_voice::second_provider::MAX_TOOLS`): the voice's own 36 (`ask_agent` since `LAMP_HARD_ASKS_TO_AGENT` is on in the
+/// product, #9961, and before it 35 with `stop_agent_task`, #8995; before it 34: the desk
 /// time's `desk_time` since `LAMP_DESK_TIME` is on in the product, #7694,
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
