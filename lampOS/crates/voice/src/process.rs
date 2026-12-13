@@ -3757,8 +3757,6 @@ fn second_route_worker_environment(
         crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
-        // A keep with a near spelling of a heard word asks first (C37).
-        crate::remember::heard::NEAR_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
         crate::remember::doubted::UNSURE_ENVIRONMENT,
         // A guest's room lines are kept marked as a guest's (#8639).
@@ -4228,7 +4226,6 @@ mod tests {
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
             crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
-            crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
@@ -5754,7 +5751,6 @@ mod tests {
                     || name == crate::dont_know::ENVIRONMENT
                     || name == crate::dont_know::RECALL_TOOL_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
-                    || name == crate::remember::heard::NEAR_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
@@ -6058,7 +6054,6 @@ mod tests {
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ABOUT_ME_NARROW=on",
                     "LAMP_MEMORY_ABOUT_ME_TOLD=on",
-                    "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",

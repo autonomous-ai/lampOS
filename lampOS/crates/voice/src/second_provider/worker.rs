@@ -5295,26 +5295,8 @@ pub fn serve(
         }
         engine = engine.undoing_doubted_keeps(by_id);
     }
-    // A keep whose sentence has a near spelling of a heard word is held for
-    // their yes to that word (`LAMP_MEMORY_ASK_NEAR_HEARD`, C37). Only with
-    // `LAMP_MEMORY_KEEP_HEARD`, whose silent keep of the heard line it
-    // replaces.
-    if crate::remember::heard::near_on() {
-        let on = crate::remember::heard::on();
-        eprintln!(
-            "lamp-voice second: {} is on{}",
-            crate::remember::heard::NEAR_ENVIRONMENT,
-            if on {
-                ": a keep with a near spelling of a heard word waits for their yes"
-            } else {
-                ", but LAMP_MEMORY_KEEP_HEARD is not: keeps are as before"
-            }
-        );
-        engine = engine.asking_near_heard_words(on);
-    }
     // An unsure line is simply not kept, and nothing is asked
-    // (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739): in place of the near word's
-    // ask and the doubted keep's hold for a yes.
+    // (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739).
     if crate::remember::doubted::unsure_not_kept_on() {
         eprintln!(
             "lamp-voice second: {} is on: a doubted keep is not kept, and nothing is asked",

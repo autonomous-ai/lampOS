@@ -264,7 +264,6 @@ async fn run_full_with_audio(
         .announcing(false)
         .holding_forgets_through_spelling(spelling)
         .undoing_doubted_keeps(doubt_undoes)
-        .asking_near_heard_words(NEAR_ASKS.with(|on| on.replace(false)))
         .not_keeping_unsure(UNSURE.with(|on| on.replace(false)))
         .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
         .checking_live_facts(LIVE.with(|on| on.replace(false)))
@@ -420,9 +419,6 @@ async fn run_full_with_audio(
 }
 
 thread_local! {
-    /// `LAMP_MEMORY_ASK_NEAR_HEARD` ([`Engine::asking_near_heard_words`])
-    /// for the next [`run_full`] on this thread, once.
-    static NEAR_ASKS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// `LAMP_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
     /// for the next [`run_full`] on this thread, once.
     static UNSURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -2189,144 +2185,6 @@ async fn cut_during_plain_forget_drops_prior_recall_from_resumed_request() {
     cut_during_forget_discards_recalled_round(crate::remember::FORGET, false).await;
 }
 
-/// C37 (lamp-06c1, 5 Nov, `LAMP_MEMORY_ASK_NEAR_HEARD`): "ranunculus" was
-/// heard as "renunculus" and the model's `remember` wrote "ranunculus", so
-/// `LAMP_MEMORY_KEEP_HEARD` kept the heard line while the lamp said the
-/// other word. The keep is held and asked about instead: their yes keeps
-/// the model's sentence, a no or nothing keeps nothing. A sentence of the
-/// words heard, or a word near nothing heard, runs as before; so does every
-/// keep with the switch off, or without the eyes.
-#[tokio::test]
-async fn a_keep_with_a_near_spelling_of_a_heard_word_waits_for_their_yes() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const SAID: &str = "Remember that my favourite flower is a renunculus.";
-    const NEAR: &str = "Their favorite flower is a ranunculus.";
-    const HEARD: &str = "My favourite flower is a renunculus.";
-    const TULIP: &str = "Their favourite flower is a tulip.";
-    const UNASKED: &str = "My favourite flower is a renunculus.";
-    const ASKS_NEAR: Lamp = Lamp::Keeps(NEAR, "Is that ranunculus?");
-    const A: Sight = (&["A"], true);
-    let keep = |text: &str| vec![(REMEMBER.to_owned(), json!({ "text": text }))];
-    /// The turns, their eyes, the switch, the calls run, and the case.
-    type Case<'a> = (
-        &'a [Turn],
-        Option<&'a [Sight]>,
-        bool,
-        Vec<(String, Value)>,
-        &'a str,
-    );
-    let cases: Vec<Case> = vec![
-        (
-            &[("A", SAID, ASKS_NEAR, 0)],
-            Some(&[A]),
-            true,
-            vec![],
-            "asked, not kept silently",
-        ),
-        (
-            &[
-                ("A", SAID, ASKS_NEAR, 0),
-                ("A", "Yes.", Lamp::Says("Kept."), 5),
-            ],
-            Some(&[A, A]),
-            true,
-            keep(NEAR),
-            "their yes keeps ranunculus",
-        ),
-        (
-            &[
-                ("A", SAID, ASKS_NEAR, 0),
-                ("A", "No.", Lamp::Says("Okay, how is it said?"), 5),
-            ],
-            Some(&[A, A]),
-            true,
-            vec![],
-            "their no keeps nothing",
-        ),
-        (
-            &[
-                ("A", SAID, Lamp::Keeps(NEAR, "What a lovely flower."), 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            true,
-            vec![],
-            "an answer that never asked: dropped, nothing kept",
-        ),
-        (
-            &[("A", SAID, Lamp::Keeps(HEARD, "Kept."), 0)],
-            Some(&[A]),
-            true,
-            keep(HEARD),
-            "the words heard: kept at once",
-        ),
-        (
-            &[("A", SAID, Lamp::Keeps(TULIP, "Kept."), 0)],
-            Some(&[A]),
-            true,
-            keep(TULIP),
-            "a word near nothing heard: as before (the heard line, in the memory's route)",
-        ),
-        (
-            &[
-                ("A", UNASKED, ASKS_NEAR, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            true,
-            keep(NEAR),
-            "a keep the line didn't ask for: not held, keep_quietly's",
-        ),
-        (
-            &[("A", SAID, ASKS_NEAR, 0)],
-            Some(&[A]),
-            false,
-            keep(NEAR),
-            "off: as before",
-        ),
-        (
-            &[("A", SAID, ASKS_NEAR, 0)],
-            None,
-            true,
-            keep(NEAR),
-            "without the eyes: as before",
-        ),
-    ];
-    for (at, (turns, sight, near, calls, case)) in cases.into_iter().enumerate() {
-        NEAR_ASKS.with(|on| on.set(near));
-        let ran = run_full(
-            turns,
-            sight,
-            9701 + 10 * at as u64,
-            (false, false),
-            json!({"remembered": true}),
-        )
-        .await;
-        assert_eq!(ran.calls, calls, "{case}");
-        if case == "their yes keeps ranunculus" {
-            // Their "Yes." is a yes to the lamp's question about the
-            // model's sentence, which the memory's route keeps
-            // (`remember::heard::released`).
-            assert_eq!(ran.released, [Some(NEAR.to_owned())], "{case}");
-        }
-        if case.starts_with("a keep the line didn't ask for") {
-            // Not held: the model is never told to ask, and their "Yes."
-            // releases nothing. The call goes on to `keep_quietly::unheard`
-            // (`LAMP_KEEP_QUIETLY`, on in the product), which refuses it:
-            // "ranunculus" was not heard, so nothing is kept.
-            assert_eq!(ran.released, [None], "{case}");
-            assert!(
-                !format!("{:?}", ran.asked).contains("Not kept yet"),
-                "{case}"
-            );
-            assert!(
-                crate::keep_quietly::refused(NEAR, Some(UNASKED), false),
-                "{case}"
-            );
-        }
-    }
-}
-
 /// Thirteen's row on #5627: a yes dropped as not the held forget's person
 /// says why (no one known on the line, theirs in a later session, or
 /// another person), each still opening "not the same person" so old greps
@@ -2568,11 +2426,8 @@ async fn the_audio_runner_preserves_confirmation_prints_after_failed_or_other_pe
 /// simply not acted on, with no 'did you say…?'". With
 /// `LAMP_MEMORY_UNSURE_NOT_KEPT` a doubted keep is not kept and nothing is
 /// asked: a keep its own round doubts, a keep the round right after it
-/// doubts (taken back, never held for a yes, with or without the eyes), and
-/// a keep with a near spelling of a heard word in place of
-/// `LAMP_MEMORY_ASK_NEAR_HEARD`'s "is that …?" (with that off, kept as
-/// before). The person hears it wasn't kept in one line that asks nothing,
-/// and the model is told never to say it was. A clear keep is kept as
+/// doubts (taken back, never held for a yes, with or without the eyes).
+/// The model is told never to say it was. A clear keep is kept as
 /// before, and "forget everything" still asks "sure?" first. Off, each asks
 /// as before.
 #[tokio::test]
@@ -2580,7 +2435,6 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
     const REMEMBER: &str = crate::remember::REMEMBER;
     const FORGET: &str = crate::remember::FORGET;
     const NEAR_SAID: &str = "Remember that my favourite flower is a renunculus.";
-    const NEAR: &str = "Their favorite flower is a ranunculus.";
     const CODE_SAID: &str = "Remember my code is 4417.";
     const CODE: &str = "Their code is 4417.";
     const A: Sight = (&["A"], true);
@@ -2605,37 +2459,18 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
         (REMEMBER.to_owned(), json!({"name": "A"})),
         (FORGET.to_owned(), json!({"source_id": 391})),
     ];
-    /// The turns, their eyes, (near asks, doubt undoes, unsure), the calls
+    /// The turns, their eyes, (doubt undoes, unsure), the calls
     /// run, what the model must be told (empty: nothing checked), and the
     /// case.
     type Case<'a> = (
         &'a [Turn],
         Option<&'a [Sight]>,
-        (bool, bool, bool),
+        (bool, bool),
         Vec<(String, Value)>,
         &'a str,
         &'a str,
     );
     let cases: Vec<Case> = vec![
-        (
-            &[
-                ("A", NEAR_SAID, Lamp::Keeps(NEAR, "Lovely flower."), 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            (true, false, true),
-            vec![],
-            "with no question",
-            "a near word: not kept, not asked, and a yes keeps nothing",
-        ),
-        (
-            &[("A", NEAR_SAID, Lamp::Keeps(NEAR, "Lovely flower."), 0)],
-            None,
-            (true, false, true),
-            vec![],
-            "with no question",
-            "a near word without the eyes: not kept either",
-        ),
         (
             &[(
                 "A",
@@ -2644,18 +2479,10 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
                 0,
             )],
             Some(&[A]),
-            (false, false, true),
+            (false, true),
             vec![keep(NAME)],
             "",
-            "near asks off: a near-spelled name is kept as before (Twelve's P2)",
-        ),
-        (
-            &[("A", NEAR_SAID, Lamp::Keeps(NEAR, "Is that ranunculus?"), 0)],
-            Some(&[A]),
-            (true, false, false),
-            vec![],
-            "Not kept yet",
-            "off: the near word is asked about, as before",
+            "a near-spelled name is kept as before (Twelve’s P2)",
         ),
         (
             &[
@@ -2671,7 +2498,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
                 ("A", "Yes.", Lamp::Says("Okay."), 5),
             ],
             Some(&[A, A]),
-            (false, false, true),
+            (false, true),
             vec![],
             "with no question",
             "its own round doubts: not run, not asked",
@@ -2687,7 +2514,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
                 0,
             )],
             Some(&[A]),
-            (false, false, false),
+            (false, false),
             vec![],
             "Ask them, in a few words, to say it again",
             "off: its own round doubts and asks again, as before",
@@ -2698,7 +2525,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
                 ("A", "Yes.", Lamp::Says("Okay."), 5),
             ],
             Some(&[A, A]),
-            (false, true, true),
+            (true, true),
             undone.clone(),
             "",
             "the round after doubts: taken back, and a yes keeps nothing",
@@ -2706,7 +2533,7 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
         (
             &[("A", "My favorite flower is a rhinodulus.", DOUBTED, 0)],
             None,
-            (false, true, true),
+            (true, true),
             undone.clone(),
             "",
             "the round after doubts, without the eyes: taken back too",
@@ -2722,16 +2549,13 @@ async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
                 ("A", "Thanks.", Lamp::Says("Anytime."), 5),
             ],
             Some(&[A, A]),
-            (true, false, true),
+            (false, true),
             vec![keep(CODE)],
             "",
             "a clear keep is kept as before",
         ),
     ];
-    for (at, (turns, sight, (near, undoes, unsure), calls, told, case)) in
-        cases.into_iter().enumerate()
-    {
-        NEAR_ASKS.with(|on| on.set(near));
+    for (at, (turns, sight, (undoes, unsure), calls, told, case)) in cases.into_iter().enumerate() {
         UNSURE.with(|on| on.set(unsure));
         let ran = run_full(
             turns,
@@ -2854,7 +2678,6 @@ fn taken_said(
             line: None,
             asked_again: false,
             one_face,
-            near: None,
             offered_alone: false,
             face_yes: false,
         });

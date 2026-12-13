@@ -601,7 +601,7 @@ One physical bound stays, enforced by the ring itself (`ring_face::Face`): **at 
 a computer can draw the lamp as it stands (a digital twin). It goes out with
 each `body/joint_states` message, at most 25 a second (`body_state::EVERY_US`).
 The body says its joints every fourth step of its 20 ms loop, so that is 12.5
-a second today. The voice's `body_motion` and the eyes' `full_look` judge a
+a second today. The eyes' `full_look` judges a
 moving joint by that 80 ms, so it stays as it is, and a page drawing the lamp
 eases between two messages.
 

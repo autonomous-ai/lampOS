@@ -2334,12 +2334,6 @@ fn the_product_keeps_no_unsure_line_and_asks_nothing() {
         service.contains(&"Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on"),
         "the voice lacks LAMP_MEMORY_UNSURE_NOT_KEPT"
     );
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=LAMP_MEMORY_ASK_NEAR_HEARD")),
-        "the voice asks about a near word"
-    );
 }
 
 /// "Forget that" right after a keep forgets that keep in the product
