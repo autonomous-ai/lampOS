@@ -3148,8 +3148,14 @@ off nothing is declared, written or said. Code:
   (the eyes then keep their camera as it is), it takes a look's picture
   from the topic, never from the eyes ("A full look", above;
   [second-voice.md](second-voice.md)). It reads only
-  `/run/lampos-eyes/camera.jpg` from a message whose source is `eyes`; it
-  runs as root, so the file's 0640 is no bar to it.
+  `/run/lampos-eyes-image/camera.jpg` from a message whose source is
+  `eyes`; it runs as root, so the folder's 0700 and the file's 0640 are no
+  bar to it. The product's `lamp-voice.service` hides that folder
+  (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303) while the switch
+  is off, as every unit that does not read the camera does (only the
+  eyes' and lamp-seen's see it, #10393): under the hide the file is never
+  there and a look has no picture, so the switch's turning on lifts that
+  one hide in the same change (a host test holds the two together).
 - **Where the sight file comes from, for comparison.** `--sight-file`
   (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
   (every 250 ms with a face in view, 500 ms while one sits still with

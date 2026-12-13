@@ -1479,7 +1479,8 @@ không bao giờ bị từ chối chỉ vì kích thước; gắn id của lần
 `/run/lampos-voice/look.jpg` (0600, thời gian của tệp là lúc chụp). Một khung
 bị bỏ qua, và khung sau được thử, trừ khi: tin nhắn của nó do `eyes` nói, chưa
 hết hạn, `ImageRef::check` đạt, `encoding` là `jpeg` và đường dẫn đúng là
-`/run/lampos-eyes/camera.jpg`; nó được chụp sau lần hỏi, sau lúc đầu đứng yên
+`/run/lampos-eyes-image/camera.jpg` (`camera_image::PATH` của mắt, trong thư
+mục riêng của nó từ #10303); nó được chụp sau lần hỏi, sau lúc đầu đứng yên
 và sau lần camera được cho phép gần nhất; không cũ hơn 1 s lúc xử lý (khung cũ
 bị từ chối); và tệp, mở không đi theo liên kết và không chờ, là tệp thường,
 được ghi không muộn hơn lúc tin nhắn được nói (nếu không thì đó là khung kế
@@ -1508,7 +1509,13 @@ thúc, và unit của giọng nói xóa nó sau mỗi lần dừng, kể cả kh
 (`ExecStopPost=`). Kích thước cạnh được hỏi (`LAMP_LOOK_FULL_SIDE`, #941) không được làm:
 khung là kích thước của chính camera. Cần `camera/image` của mắt (luôn bật cùng
 bus từ #10156; nói mọi khung camera tạo ra, ở tốc độ duy nhất 25 khung mỗi giây,
-từ #10314). Hai khung mà mắt đọc trong cùng một lượt được nói cách nhau một
+từ #10314), và unit của giọng nói phải thấy thư mục ảnh của mắt:
+`lamp-voice.service` của sản phẩm ẩn nó (`InaccessiblePaths=-/run/lampos-eyes-image`,
+#10303) khi công tắc tắt, như mọi unit không đọc camera (chỉ unit của mắt và
+lamp-seen thấy nó, #10393); dưới lớp ẩn đó tệp không bao giờ
+có, mọi khung bị bỏ qua (`no file`) và mọi cái nhìn đi với ghi chú "mắt đã
+nhắm", nên lúc bật công tắc thì bỏ đúng lớp ẩn đó cùng lúc (một drop-in đặt lại
+`InaccessiblePaths=` rồi ghi lại lớp ẩn còn lại của unit, `-/dev/ttyACM0`). Hai khung mà mắt đọc trong cùng một lượt được nói cách nhau một
 chút: khi đó tệp có thể đã là khung sau, trong cùng mili giây của tin nhắn
 trước, và được lấy theo tin nhắn đó; đó là khung chụp muộn hơn, không bao giờ
 sớm hơn, nên vẫn được chụp sau lúc đầu đứng yên.
@@ -1525,7 +1532,9 @@ cho việc tải lên của chat chưa được đo. Khung hình đầu tiên đ
 200 ms sau lần hỏi, trong lúc đèn đang nói "Let me look.". Mới chỉ có kiểm
 thử trên máy (`look_topic::tests::*`). Trước khi bật cần một lần kiểm tra trực
 tiếp trên đèn chạy bản phát hành sản phẩm (`scripts/10242/live.sh` trong
-lamp-vision-evals): giọng nói của bản build này với công tắc chưa đặt, rồi bật;
+lamp-vision-evals): giọng nói và mắt của bản build này (mắt ghi khung vào
+`/run/lampos-eyes-image`, thư mục mà các unit của bản phát hành không tạo: bộ
+kiểm tra tạo nó trong `/run`) với công tắc chưa đặt, rồi bật;
 chủ sản phẩm hỏi cùng 3 đến 5 câu "take a look" ở mỗi lượt và chấm mỗi câu trả
 lời đúng hay sai bằng một phím, rồi tắt tiếng giữa một lần nhìn nữa. Các ngưỡng,
 trên những lần nhìn ngoài lúc tắt tiếng: mỗi lần nhìn, do ép buộc hay do mô hình

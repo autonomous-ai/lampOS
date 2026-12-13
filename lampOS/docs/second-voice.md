@@ -7432,7 +7432,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `/run/lampos-voice/look.jpg` (0600; its time set to the frame's capture).
   A frame is passed over, and the next one tried, unless: its message's
   source is `eyes`, it has not expired, `ImageRef::check` passes, its
-  `encoding` is `jpeg` and its path is `/run/lampos-eyes/camera.jpg`; it
+  `encoding` is `jpeg` and its path is `/run/lampos-eyes-image/camera.jpg`
+  (the eyes' `camera_image::PATH`, in a folder of its own since #10303); it
   was captured after the ask, after the head settled and after the camera
   was last permitted; it is no more than 1 s old when handled (a stale
   frame is refused); and the file, opened without following a link and
@@ -7469,7 +7470,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   once, before the eyes hear it; the still is also removed 15 s after it
   was kept, as the voice starts (whether or not the bus can be read) and
   at its end, and the product unit removes it after any stop, a kill
-  included (`ExecStopPost=`; the runtime folder is kept across stops). A
+  included (`ExecStopPost=`; the runtime folder is kept across stops). The
+  product unit hides the eyes' image folder (`InaccessiblePaths=-/run/lampos-eyes-image`,
+  #10303, as every unit that does not read the camera does; only the
+  eyes' and lamp-seen's see it) while the switch is off: under
+  that hide the file is never there, every frame is passed over (`no
+  file`) and every look goes with the no-look note, so the switch's
+  turning on lifts that one hide with it (a drop-in that sets the switch
+  resets `InaccessiblePaths=` and names the unit's other hide,
+  `-/dev/ttyACM0`, again; `look_topic::tests::the_voices_unit_hides_the_eyes_image_only_while_the_switch_is_off`). A
   side asked (`LAMP_LOOK_FULL_SIDE`, a skill's `look = { side = N }`, #941)
   is not made: the frame is the camera's own size, and the journal says
   so. With the bus not readable the journal says so once and a look has no
