@@ -193,14 +193,6 @@ struct Script {
     /// Alone, how the second route answers each look's turn in order, then
     /// `Other`.
     look_answers: &'static [LookAnswer],
-    /// Alone, how the second route answers the look's note.
-    note_answer: LookAnswer,
-    /// The place the person named for the search's first look, or none
-    /// (the desk).
-    first_place: Option<&'static str>,
-    /// `LAMP_SECOND_LOOK_WALK`: the second route tells a note's turn left
-    /// with no call too.
-    walk: bool,
     /// Packets of a wait cue the second route plays before its words.
     second_cue: usize,
     /// What the second route heard the person say, as its recogniser

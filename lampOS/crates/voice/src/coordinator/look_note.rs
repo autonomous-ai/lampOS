@@ -41,31 +41,8 @@ pub(super) struct LookNote {
 }
 
 impl LookNote {
-    pub fn new(enabled: bool) -> Self {
-        Self {
-            enabled,
-            ..Self::default()
-        }
-    }
-
-    /// With the walk on (`LAMP_SECOND_LOOK_WALK`): only with the note.
-    pub fn with_walk(mut self, on: bool) -> Self {
-        self.walking = self.enabled && on;
-        self
-    }
-
-    /// Where a search's note and walk are read ([`skills_walks`]).
-    pub fn with_walks(mut self, walks: SearchWalks) -> Self {
-        self.walks = Some(walks);
-        self
-    }
-
-    /// The second route asked a skill's look for `turn` and it is held. A
-    /// turn the person spoke begins a new search, which may have its own
-    /// note; a look in the lamp's own turn (a look's or the note's answer
-    /// calling the next place, or the walk's) goes on with the search in
-    /// hand. `call` is the skill's call that asked it, with its place.
-    pub fn asked(&mut self, turn: u64, heard: bool, call: Option<SearchCall>) {
+    /// A spoken request starts a search. A written turn continues it.
+    pub fn asked(&mut self, turn: u64, heard: bool) {
         self.held = Some(turn);
         if heard {
             self.search = Some(Search {

@@ -20724,7 +20724,7 @@ async fn a_held_lines_named_ask_is_said_in_the_journal() {
 
 /// A skill's search goes on in its own turns (look-for-things on the
 /// second route): in a written turn the coordinator marks as the search's
-/// (`search`: its look's turn, or its note's), a skill's `look_for`
+/// (`search`: its look's turn), a skill's `look_for`
 /// answered with a look asks the coordinator for it, as in a turn the
 /// person spoke. Every other turn the lamp wrote (a skill's say, a hello)
 /// still drops it (#1146), and the route's own `take_a_look` is dropped
@@ -20734,7 +20734,6 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
     let looking = r#"{"next":"Look.","look":true}"#;
     let cases = [
         ("the search's look turn", true, true, "look_for", None),
-        ("the search's note turn", false, true, "look_for", None),
         (
             "a skill's say",
             false,
@@ -20815,8 +20814,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
                 _ => {}
             }
         }
-        // A skill's call goes with its ask, as the model made it, so the
-        // coordinator can walk the search on (`LAMP_SECOND_LOOK_WALK`).
+        // A skill's call goes with its ask, as the model made it.
         let call = (name != LOOK_CALL).then(|| crate::provider_worker::SearchCall {
             name: name.to_owned(),
             args: json!({"place": "left"}),
@@ -20936,12 +20934,9 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
     }
 }
 
-/// El's P2 on #2990: a walked search's look turns are the coordinator's,
-/// never a look this route asked, so a search whose last own look is more
-/// than two minutes old still goes on while its turns come: each search
-/// turn taken counts as its newest, and a push then still ends it.
+/// A search turn renews the window in which a push ends the search.
 #[tokio::test]
-async fn a_walked_search_past_two_minutes_since_its_own_look_still_takes_a_push() {
+async fn a_search_turn_renews_the_window_for_a_push() {
     for search in [true, false] {
         let script = Arc::new(Script {
             chats: Mutex::new(vec![vec![text("Not there."), Ok(ChatEvent::Done)]].into()),
@@ -20967,7 +20962,7 @@ async fn a_walked_search_past_two_minutes_since_its_own_look_still_takes_a_push(
             .lock()
             .unwrap()
             .looked(1, "look_for", &json!({"place": "desk"}), long_ago);
-        // A walk step's look turn, which the coordinator asked itself.
+        // A look turn that may belong to the search.
         engine.submit(ProviderInput::Written {
             request: 2,
             session: 1,

@@ -94,11 +94,7 @@ impl SearchPushed {
         });
     }
 
-    /// A search's own turn (`Written { search: true }`: a look's, its
-    /// note's, or a walk step's look the coordinator asked itself) was
-    /// taken at `at_us`: the search goes on, and its [`SEARCH_HELD_US`]
-    /// counts from here (El's P2 on #2990: a walked search's later looks
-    /// are none the worker asked).
+    /// A written search turn renews the search's [`SEARCH_HELD_US`] window.
     pub fn went_on(&mut self, at_us: u64) {
         if let Some(search) = self.search.as_mut() {
             search.at_us = search.at_us.max(at_us);
