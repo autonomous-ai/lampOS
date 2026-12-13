@@ -11574,7 +11574,8 @@ pub(crate) fn set_hits_places_20_for_test(on: bool) {
 /// recall. Also (U2: linus-a11, oswin-a11): the search asks
 /// `changes`, lamp-memory says each found exchange's newest later change
 /// (`changed_by`, `Days::changed_by`: its correction-pull rule, or a
-/// "scratch the" / "change of plan(s)" cue sharing a topic word), and a
+/// "scratch the" / "change of plan(s)" cue opening the line or a clause
+/// and sharing a topic word), and a
 /// told line's change is told just before it, a cap-cut line's (one
 /// sharing a word) after the told lines, each marked as what holds now
 /// ([`TOLD_CURRENT_MARK`]); a cap-cut line's change is chosen before any

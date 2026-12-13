@@ -244,24 +244,38 @@ const CHANGE_CUES: &[&[&str]] = &[
     &["change", "of", "plans"],
 ];
 
-/// [`follows_up`], or `newer` says one of [`CHANGE_CUES`] and shares one of
-/// `older`'s [`topic_words`] past the cue's own words: "scratch the hurdy
-/// gurdy, they want synthwave" changes "I'm planning to pitch them a folk
-/// score with a hurdy gurdy". The voice's `LAMP_MEMORY_TOLD_FOLLOW`
-/// (`Days::changed_by`) only.
+/// Whether one of [`CHANGE_CUES`] opens `value` or one of its clauses (after
+/// `,` `.` `;` `:` `!` `?` `…` a dash or a line break): "Okay. Change of
+/// plan, ..." does, "the cat tried to scratch the sofa" and "a change of
+/// plans at work always stresses me" only mention the words.
+fn change_cued(value: &str) -> bool {
+    text(value)
+        .split(|character: char| {
+            matches!(
+                character,
+                ',' | '.' | ';' | ':' | '!' | '?' | '…' | '—' | '–' | '\n'
+            )
+        })
+        .any(|clause| {
+            let words: Vec<&str> = clause
+                .split(|character: char| !character.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect();
+            CHANGE_CUES.iter().any(|cue| words.starts_with(cue))
+        })
+}
+
+/// [`follows_up`], or a [`CHANGE_CUES`] phrase opens `newer` or one of its
+/// clauses ([`change_cued`]) and `newer` shares one of `older`'s
+/// [`topic_words`] past the cue's own words: "scratch the hurdy gurdy, they
+/// want synthwave" changes "I'm planning to pitch them a folk score with a
+/// hurdy gurdy". The voice's `LAMP_MEMORY_TOLD_FOLLOW` (`Days::changed_by`)
+/// only.
 pub(crate) fn changes_what(older: &str, newer: &str) -> bool {
     if follows_up(older, newer) {
         return true;
     }
-    let normalized = text(newer);
-    let words: Vec<&str> = normalized
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    let cued = CHANGE_CUES
-        .iter()
-        .any(|cue| words.windows(cue.len()).any(|run| run == *cue));
-    cued && {
+    change_cued(newer) && {
         let older = topic_words(older);
         topic_words(newer).iter().any(|word| {
             !CHANGE_CUES.iter().any(|cue| cue.contains(&word.as_str())) && older.contains(word)
@@ -290,6 +304,32 @@ mod changes_what_tests {
             "scratch the hurdy gurdy, they want synthwave."
         ));
         assert!(!changes_what(older, "the hurdy gurdy sounds lovely today."));
+    }
+
+    #[test]
+    fn a_cue_counts_only_where_it_opens_the_line_or_a_clause() {
+        // The singular, opening a clause after another one.
+        assert!(changes_what(
+            "work is busy this week",
+            "Okay. Change of plan, work is quiet now, the launch moved."
+        ));
+        assert!(changes_what(
+            "Dinner with Reg on Wednesday at the Fox",
+            "oh, scratch the Fox, Reg wants the Crown"
+        ));
+        // A line that only mentions the cue's words changes nothing.
+        assert!(!changes_what(
+            "the cat sleeps on the sofa",
+            "the cat tried to scratch the sofa again"
+        ));
+        assert!(!changes_what(
+            "work is busy this week",
+            "a change of plans at work always stresses me"
+        ));
+        assert!(!changes_what(
+            "work is busy this week",
+            "I hate a change of plan at work"
+        ));
     }
 }
 

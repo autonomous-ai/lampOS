@@ -1681,7 +1681,8 @@ impl Days {
 
     /// `person`'s newest exchange that changes their exchange `id` (said
     /// at `at_unix_ms`, `heard`) by the correction pull's own rule or a
-    /// "scratch the" / "change of plans" cue ([`search::changes_what`]),
+    /// "scratch the" / "change of plans" cue opening the line or a clause
+    /// ([`search::changes_what`]),
     /// said at most [`PULL_WITHIN_MS`] after it,
     /// read from the [`PULL_SCAN_MOST`] exchanges added after it: "scratch
     /// the hurdy gurdy, they want synthwave" for "I'm planning to pitch them

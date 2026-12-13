@@ -522,8 +522,9 @@ quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `ne
 đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
 `follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
 `changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
-tìm được theo luật của correction pull hoặc một câu mở đầu "scratch the" / "change
-of plans", nói không quá 30 ngày sau nó (`PULL_WITHIN_MS`), đọc từ 200 lượt trao
+tìm được theo luật của correction pull hoặc một câu hay một vế câu mở đầu bằng
+"scratch the" / "change of plans" (không tính khi chỉ nhắc tới: "the cat tried to
+scratch the sofa"), nói không quá 30 ngày sau nó (`PULL_WITHIN_MS`), đọc từ 200 lượt trao
 đổi thêm sau nó (`PULL_SCAN_MOST`; `Days::changed_by`, `search::changes_what`). Cả
 hai tính chung vào `max_bytes` với các bản ghi: mỗi dòng lấy byte từ phần các bản
 ghi tìm được còn chừa, theo thứ tự câu trả lời, lời đổi ý trước dòng kế tiếp; dòng

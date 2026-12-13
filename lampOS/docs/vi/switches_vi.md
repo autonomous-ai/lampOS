@@ -714,7 +714,7 @@ do xếp lại thứ hạng, không phải chỉ nối thêm: ở 0 trên 10 câ
 trên 14 câu tăng (1208m) các dòng kể khi tắt là phần đầu của các dòng kể khi
 bật; một dòng kể của bản tắt bị bỏ ở 157 trên 302 lượt (1211) và 180 (`SQ`) hay
 181 (`SR`) trên 350 lượt (1208m), chỉ thứ tự đổi ở 76 (1211) và 90 (1208m) lượt
-(`batch/batchcmp.py` trên `SQ0`/`SQ1`, `SR0`/`SR1`). Tắt so với tắt, hai lần chạy khác
+(`batch/batchcmp.py` trên `SQ0`/`SQ1`, `SR0`/`SR1`, kết quả lưu ở memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Tắt so với tắt, hai lần chạy khác
 nhau ở 0 trên 302 và 1 trên 350 lượt, không câu nào đổi kết quả. Số dòng kể mỗi
 lượt 4,92 → 4,92 (1211) và 4,92 → 4,91 (1208m); trung bình 303-305 byte kể mỗi
 lượt, khi tắt và khi bật. Lần tìm của chính người đó, tắt →
@@ -1096,7 +1096,9 @@ sợ gì?": "my dog Biscuit is a beagle" lúc 19:10, "he's terrified of thunder"
 kèm mỗi lượt trao đổi tìm được dòng kế tiếp của họ nói trong 5 phút (`next`,
 `Days::next_said`) và lời đổi ý mới nhất về sau (`changed_by`, `Days::changed_by`:
 trong 200 lượt sau nó, tối đa 30 ngày, theo `search::changes_what`: luật
-`follows_up` của correction pull, hoặc "scratch the" / "change of plan(s)" có chung
+`follows_up` của correction pull, hoặc "scratch the" / "change of plan(s)" đứng đầu
+câu hay đầu một vế câu (không tính khi chỉ nhắc tới: "the cat tried to scratch the
+sofa") và có chung
 một từ chủ đề ngoài chính các từ của cue; các cue của correction pull không đổi). Rồi
 `remember::journal_told_up_to` kể lời đổi ý của một dòng được kể (có chung từ) ngay
 trước nó, đánh dấu là cái còn đúng (`remember::TOLD_CURRENT_MARK`; một lời đổi ý đã được kể
