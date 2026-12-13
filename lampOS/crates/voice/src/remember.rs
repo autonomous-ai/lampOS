@@ -13942,7 +13942,9 @@ fn journal_told_traced(
             let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
             (!text.is_empty()).then_some((id, text, day, private))
         };
-        // A change already told after its older line moves just before it.
+        // A change already told after its older line moves just before it;
+        // never a line the fill told, either side, nor is a filled change
+        // marked: it is told as with the fill alone.
         for (newer, older) in &changes {
             let (Some(at_newer), Some(at_older)) = (
                 found.iter().position(|line| line.1 == *newer),
@@ -13950,11 +13952,13 @@ fn journal_told_traced(
             ) else {
                 continue;
             };
-            if at_newer > at_older && !filled.contains(newer) {
+            if at_newer > at_older && !filled.contains(newer) && !filled.contains(older) {
                 let line = found.remove(at_newer);
                 found.insert(at_older, line);
             }
-            current.push(*newer);
+            if !filled.contains(newer) {
+                current.push(*newer);
+            }
         }
         let room = most * HIT_CHARS;
         let mut bytes: usize = found
@@ -37786,6 +37790,71 @@ mod tests {
         let dropped: Vec<u64> = dropped.iter().map(|(id, _)| *id).collect();
         assert_eq!(dropped, vec![7, 8]);
         assert!(dropped.iter().all(|id| !both.contains(id)));
+    }
+
+    /// A change the meaning fill told (`changed_by` of a line sharing a
+    /// word, itself a line only meaning found, past `TOLD_MEANING_MOST`)
+    /// with `LAMP_MEMORY_TOLD_FOLLOW` on: never moved before the line it
+    /// changes, nor marked as what holds now; told as with the fill alone.
+    /// Made-up names only.
+    #[test]
+    fn a_change_the_meaning_fill_told_is_neither_moved_nor_marked() {
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let today = local_day(NOW, None);
+        let heard = "what did I say about the wedding?";
+        let line = |id: u64, heard: &str| json!({"id":id,"kind":"exchange","at_unix_ms":NOW-DAY,"heard":heard,"said":"Okay."});
+        let change = line(21, "Scratch the chocolate cake, lemon it is");
+        let mut older = line(1, "The wedding cake is chocolate");
+        older["changed_by"] = change.clone();
+        let mut entries = vec![older];
+        for mut entry in [
+            line(4, "Aunt Rose is flying in"),
+            line(5, "The band plays folk songs"),
+            change,
+        ] {
+            entry["meant"] = json!(true);
+            entries.push(entry);
+        }
+        let answer = json!({"ok":true,"entries":entries});
+        let told = |follow: bool| {
+            set_told_follow_for_test(follow);
+            let told = journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 6, false)
+                .map(|(note, _, ids)| (note, ids))
+                .unwrap();
+            set_told_follow_for_test(false);
+            told
+        };
+        set_hits_told_for_test(true);
+        set_told_meaning_for_test(true);
+        set_told_meaning_fill_for_test(true);
+        let (_, fill) = told(false);
+        let (note, both) = told(true);
+        set_told_meaning_fill_for_test(false);
+        set_told_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        assert_eq!(fill, vec![1, 4, 5, 21], "21 is the filled line");
+        assert_eq!(both, fill, "the filled change is not moved");
+        assert!(!note.contains(TOLD_CURRENT_MARK), "{note}");
+    }
+
+    /// `LAMP_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
+    /// line the about-me note told is no drop of the search's, every other
+    /// drop stays.
+    #[test]
+    fn a_line_the_about_me_note_told_is_no_drop_of_the_search() {
+        let about = ToldIds {
+            kept: vec![7],
+            ..ToldIds::default()
+        };
+        let searched = ToldIds {
+            journal: vec![3],
+            dropped: vec![(7, "cap"), (8, "cap")],
+            ..ToldIds::default()
+        };
+        let (_, _, ids) = about_me_and_searched((None, None, about), (None, None, searched));
+        assert_eq!(ids.kept, vec![7]);
+        assert_eq!(ids.dropped, vec![(8, "cap")]);
     }
 
     /// `LAMP_MEMORY_TOLD_MEANING_FILL`: with `LAMP_MEMORY_TOLD_MEANING`,
