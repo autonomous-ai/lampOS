@@ -4445,7 +4445,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   - **What is kept:** its JSON goes to the memory as `tidy_apply`, which
     checks it with `tidy.rs`'s own validators and the store's (cited
     sources from this conversation only, eight at most, 300 bytes each,
-    supersedes only a current one of the same category).
+    supersedes only a current one of the same category; one naming
+    another category loses only that link, the rest kept).
   - **Nothing, refused, or busy:** a model that fails, gives nothing usable
     or takes too long, a proposal the memory refuses, or a second job while
     two wait, closes the job with nothing kept (`tidy_apply` with an empty
