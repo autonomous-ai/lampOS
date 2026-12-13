@@ -54,6 +54,8 @@ It prints:
 {"ok": true, "result": {"result": "My light is blue now."}}
 ```
 
+`actions/call` may also print `next` and `say` lines: they are for the voice model.
+
 This also turns the light on. Put back what you noted: its colour (in place of `warm` below),
 then `light_off` only if it was off.
 
