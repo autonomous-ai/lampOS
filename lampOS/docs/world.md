@@ -136,9 +136,11 @@ headers (including body, air and health, whose counters start with
 the process), it converts the bus wall publication time to monotonic µs
 using a fixed pair of clock readings. It subtracts 1 ms for truncation
 and checks both ages. A clock disagreement above 2 ms resets the pair
-and invalidates the previous conversion for each unstamped topic. The
-same publisher must advance its sequence before a value can return,
-even if the wall clock passes through its timestamp again.
+and invalidates each unstamped conversion. Before skipping any publication,
+the projector records the current publisher and sequence even for unread
+updates. If this baseline is missing or unreadable, the first subsequent
+unstamped value establishes it and stays unknown. A new publication is
+required even when the wall clock passes through the same timestamp.
 Only publications later than the anchor millisecond qualify. This is
 publication age. The bus cannot recover an unstamped sensor capture time. Sensitive observations require fresh unmuted voice evidence
 and a valid microphone lease. They expire by the lease deadline even if

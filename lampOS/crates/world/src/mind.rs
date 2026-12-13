@@ -65,13 +65,41 @@ impl Anchor {
 
 // One entry per fixed input topic. A clock change invalidates the
 // conversion, but only a new publication may replace that decision.
+#[derive(Default)]
 struct Legacy {
+    needs_baseline: bool,
     publisher: String,
     sequence: u64,
     observed: Option<u64>,
 }
 
+impl Legacy {
+    // Called before any cadence return. The latest file may have been
+    // replaced since our last read. Never parse its payload here.
+    fn reset(&mut self, bus: &Bus, topic: &str) {
+        self.observed = None;
+        self.needs_baseline = true;
+        if let Ok(Some(message)) = bus.latest(topic) {
+            self.fence(&message);
+        }
+    }
+
+    fn fence(&mut self, message: &Message) {
+        let h = &message.header;
+        if h.boot.is_empty() || h.seq == 0 {
+            return;
+        }
+        if self.publisher != h.boot || h.seq > self.sequence {
+            self.publisher.clone_from(&h.boot);
+            self.sequence = h.seq;
+        }
+        self.needs_baseline = false;
+        self.observed = None;
+    }
+}
+
 struct Sample<'a> {
+    after_reset: bool,
     legacy: &'a mut BTreeMap<&'static str, Legacy>,
     bus: &'a Bus,
     clock: Clock<'a>,
@@ -86,6 +114,12 @@ impl Sample<'_> {
         source: &str,
         ms: u64,
     ) -> Option<(Time, Message)> {
+        // Register even absent inputs. Conditional inputs first encountered
+        // after a reset must establish their own baseline before admission.
+        let entry = self.legacy.entry(topic).or_insert_with(|| Legacy {
+            needs_baseline: self.after_reset,
+            ..Legacy::default()
+        });
         let m = self.bus.latest(topic).ok()??;
         let h = &m.header;
         let boot = self.clock.boot?;
@@ -117,11 +151,10 @@ impl Sample<'_> {
             Some(id) if id == boot => h.at_us,
             Some(_) => return None,
             None => {
-                let entry = self.legacy.entry(topic).or_insert_with(|| Legacy {
-                    publisher: h.boot.clone(),
-                    sequence: 0,
-                    observed: None,
-                });
+                if entry.needs_baseline {
+                    entry.fence(&m);
+                    return None;
+                }
                 if entry.publisher != h.boot || entry.sequence < h.seq {
                     entry.publisher.clone_from(&h.boot);
                     entry.sequence = h.seq;
@@ -369,6 +402,7 @@ mod room;
 /// changes in omitted fields through the output schedule.
 pub struct Projection {
     anchor: Option<Anchor>,
+    after_reset: bool,
     legacy: BTreeMap<&'static str, Legacy>,
     covered_until: u64,
     next: u64,
@@ -381,6 +415,7 @@ impl Projection {
     pub fn new(now: u64, personal: PersonalState) -> Self {
         Self {
             anchor: None,
+            after_reset: false,
             legacy: BTreeMap::new(),
             covered_until: 0,
             next: now,
@@ -400,8 +435,9 @@ impl Projection {
     ) -> Option<MindState> {
         let now = clock.now_us;
         if self.anchor.is_some_and(|a| !a.agrees(clock)) {
-            for entry in self.legacy.values_mut() {
-                entry.observed = None;
+            self.after_reset = true;
+            for (topic, entry) in &mut self.legacy {
+                entry.reset(bus, topic);
             }
             self.anchor = None;
         }
@@ -410,6 +446,7 @@ impl Projection {
             wall: clock.now_unix_ms,
         });
         let mut s = Sample {
+            after_reset: self.after_reset,
             bus,
             clock,
             anchor,

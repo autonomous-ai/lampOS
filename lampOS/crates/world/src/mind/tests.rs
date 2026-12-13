@@ -462,8 +462,7 @@ fn unstamped_body_uses_publication_time_not_process_uptime() {
     assert_eq!(sample(700_000).unwrap().observed_us, start + 699_000);
 }
 
-#[test]
-fn backward_wall_step_never_revives_a_kept_publication() {
+fn split_clocks() -> (tempfile::TempDir, Bus, Arc<AtomicU64>, Arc<AtomicU64>) {
     let dir = tempfile::Builder::new()
         .prefix("split")
         .tempdir_in("/tmp")
@@ -476,6 +475,12 @@ fn backward_wall_step_never_revives_a_kept_publication() {
         move || wall_read.load(Ordering::Relaxed),
         move || mono_read.load(Ordering::Relaxed),
     );
+    (dir, bus, wall, mono)
+}
+
+#[test]
+fn backward_wall_step_never_revives_a_kept_publication() {
+    let (_dir, bus, wall, mono) = split_clocks();
     let mut body = bus
         .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap();
@@ -500,4 +505,61 @@ fn backward_wall_step_never_revives_a_kept_publication() {
     // Even the same wall millisecond can contain a genuinely new sequence.
     body.publish_json(11_100_000, &state).unwrap();
     assert_eq!(sample(601_200, 600_200).unwrap().observed_us, 601_099_000);
+}
+
+#[test]
+fn backward_step_fences_unread_joint_inside_the_cadence() {
+    let (_dir, bus, wall, mono) = split_clocks();
+    let mut body = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+        .unwrap();
+    let state =
+        json!({"name":JOINTS,"position":[0.,0.,0.,0.,0.],"velocity":[],"effort":[],"commanded":[]});
+    let mut p = Projection::new(600_000_000, PersonalState::Omit);
+    let mut sample = |mono_ms: u64, wall_ms: u64| {
+        mono.store(mono_ms * 1000, Ordering::Relaxed);
+        wall.store(wall_ms, Ordering::Relaxed);
+        p.sample(&bus, &World::new(), clock(&bus, mono_ms * 1000), false)
+    };
+    assert!(sample(600_000, 600_000).unwrap().joint_deg.is_none());
+    mono.store(600_010_000, Ordering::Relaxed);
+    wall.store(600_010, Ordering::Relaxed);
+    body.publish_json(10_010_000, &state).unwrap();
+    assert!(sample(600_020, 599_020).is_none());
+    assert!(sample(601_010, 600_010).unwrap().joint_deg.is_none());
+    body.publish_json(11_010_000, &state).unwrap();
+    assert_eq!(
+        sample(601_110, 600_110)
+            .unwrap()
+            .joint_deg
+            .unwrap()
+            .observed_us,
+        601_009_000
+    );
+}
+
+#[test]
+fn missing_reset_baseline_requires_a_second_publication() {
+    let (_dir, bus, wall, mono) = split_clocks();
+    let mut projection = Projection::new(600_000_000, PersonalState::Omit);
+    let mut sample = |ms: u64, wall_ms: u64| {
+        mono.store(ms * 1000, Ordering::Relaxed);
+        wall.store(wall_ms, Ordering::Relaxed);
+        projection
+            .sample(&bus, &World::new(), clock(&bus, ms * 1000), false)
+            .unwrap()
+            .level
+    };
+    assert!(sample(600_000, 600_000).is_none());
+    assert!(sample(600_100, 599_100).is_none());
+    let mut light = bus
+        .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
+        .unwrap();
+    let preset = Light::new(true, "blue", 2).unwrap();
+    wall.store(599_200, Ordering::Relaxed);
+    light.publish_json(1, &preset).unwrap();
+    assert!(sample(600_200, 599_200).is_none());
+    assert!(sample(600_300, 599_300).is_none());
+    light.publish_json(2, &preset).unwrap();
+    assert_eq!(sample(600_400, 599_400).unwrap().value, 2);
 }
