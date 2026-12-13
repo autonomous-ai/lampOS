@@ -631,8 +631,9 @@ this scoped Eyes erasure as forgetting everywhere.
 - **By hand on the lamp, with no app: `lamp-cloud face-remove NAME`**
   (`face_remove.rs`, A8). The same remove the app's "Remove" makes with
   `entirely: true` (`faces::remove`): the eyes' forget, then memory's
-  `forget_person` for each id the eyes' answer names, and no reminders (as
-  the product, without `LAMP_APP_SCHEDULE`). No switch, no broker and no
+  `forget_person` for each id the eyes' answer names, and no reminders: it
+  has no schedule, while the product's app Remove, with `LAMP_APP_SCHEDULE`
+  on, also cancels the reminders they set. No switch, no broker and no
   socket of its own: it only connects to the eyes' socket
   (`/run/lampos-eyes/who.sock`, or `LAMP_EYES_WHO_SOCKET`) and memory's
   (`/run/lampos-memory/memory.sock`, 0600 to memory's user, or
@@ -673,8 +674,9 @@ answer refused.
 
 ## The lamp's timers and reminders (#2195, `schedule.list`, `schedule.cancel`)
 
-Off unless `LAMP_APP_SCHEDULE=on` in lamp-cloud's unit. lamp-schedule keeps
-every timer and reminder (`/run/lampos-schedule/call.sock`, 0600, the parts'
+Only with `LAMP_APP_SCHEDULE=on` in lamp-cloud's unit, which the product's
+sets (#6851, 13 Dec); off without it. lamp-schedule keeps every timer and
+reminder (`/run/lampos-schedule/call.sock`, 0600, the parts'
 own user, which lamp-cloud runs as; `LAMP_SCHEDULE_SOCKET` names another).
 lamp-cloud asks it through `lamp_actions::schedule::Adapter`, the client the
 voice's `list_reminders` and `cancel_reminder` go through: a cancel first
