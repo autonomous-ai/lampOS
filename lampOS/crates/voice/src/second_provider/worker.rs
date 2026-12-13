@@ -6300,7 +6300,7 @@ pub fn serve(
                 .as_deref(),
         ) {
             use crate::second_provider::name_rule::{
-                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LATE_ENVIRONMENT, MORE_ENVIRONMENT, More,
+                BARS_ENVIRONMENT, Bars, ENVIRONMENT, LATE_ENVIRONMENT,
             };
             let given = std::env::var(BARS_ENVIRONMENT).ok();
             let bars = Bars::from(given.as_deref()).unwrap_or_else(|why| {
@@ -6309,11 +6309,10 @@ pub fn serve(
                 );
                 Bars::DEFAULT
             });
-            let more = More::from(std::env::var(MORE_ENVIRONMENT).ok().as_deref());
             match files
                 .bus_root
                 .as_deref()
-                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars, more))
+                .map(|root| crate::second_provider::name_ruler::Ruler::on(root, bars))
             {
                 Some(Ok(rule)) => {
                     let late = crate::second_provider::name_rule::LateRule::from(
@@ -6332,22 +6331,6 @@ pub fn serve(
                             .map_or("no score: every path is off".to_owned(), |score| score
                                 .to_string())
                     );
-                    if more == More::Whole {
-                        eprintln!(
-                            "lamp-voice second: the words rule's first more step is on, alone: a hearing's score is its best over its line's own sound, not its first 2.5 s only; a line whose own words open with a greeting and another name is no call by it ({MORE_ENVIRONMENT}=whole)"
-                        );
-                    } else if more != More::Off {
-                        eprintln!(
-                            "lamp-voice second: the words rule's two more steps are {}: a hearing's score is its best over its line's own sound, not its first 2.5 s only, and when no path holds a line whose own words open with a greeting and another name is a call from {}, unless the second read opens with OK Lamp{} ({MORE_ENVIRONMENT})",
-                            more.as_str(),
-                            crate::second_provider::name_rule::ANOTHER_BAR,
-                            if more == More::Shadow {
-                                ": each line's ruling stands, and what they would rule is said beside it"
-                            } else {
-                                ""
-                            }
-                        );
-                    }
                     match late {
                         crate::second_provider::name_rule::LateRule::On => eprintln!(
                             "lamp-voice second: a hearing whose wake segment begins past its line's first 2.5 s, within the line's own sound, is ruled too, as a line of its own begun there: its own window's score and its own segment's second read, never the line's own words; a call there opens the line, and each is said as path=late. No word is kept ({LATE_ENVIRONMENT})"
