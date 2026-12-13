@@ -53,6 +53,8 @@ struct Kept {
     ruled: Mutex<Ruled>,
     /// What the newest line's own words open with, and its request.
     line: Mutex<Option<(u64, Opening)>>,
+    /// Bounded request-specific metadata for names kept across a newer line.
+    kept_lines: Mutex<Vec<KeptLine>>,
     /// The second reads that may still be out.
     jobs: Mutex<Vec<Job>>,
     /// The microphone or the camera is not allowed: no sound is kept.
@@ -74,6 +76,16 @@ struct Kept {
     #[cfg(test)]
     said: Mutex<Vec<String>>,
 }
+
+/// Classification and settled admission only: never transcript text.
+#[derive(Clone, Copy)]
+struct KeptLine {
+    request: u64,
+    opening: Opening,
+    settled: Option<(u64, Option<bool>)>,
+}
+
+const KEPT_LINES: usize = 8;
 
 /// A line whose rule waits on its second read: its request, when it began,
 /// and what its own words open with, kept here since a newer line's words
@@ -203,6 +215,7 @@ impl Ruler {
                 more,
                 ruled: Mutex::new(Ruled::default()),
                 line: Mutex::new(None),
+                kept_lines: Mutex::new(Vec::new()),
                 jobs: Mutex::new(Vec::new()),
                 private: AtomicBool::new(false),
                 late: AtomicU8::new(0),
@@ -253,9 +266,34 @@ impl Ruler {
     /// `request`'s own words as the speech to text wrote them, before any
     /// is mended or put in: only what they open with is kept.
     pub fn words(&self, request: u64, heard: &str) {
-        if let Ok(mut line) = self.kept.line.lock() {
-            *line = Some((request, opening(heard)));
+        if self.kept.private.load(Ordering::SeqCst) {
+            return;
         }
+        let opening = opening(heard);
+        if let Ok(mut line) = self.kept.line.lock() {
+            *line = Some((request, opening));
+        }
+        let mut lines = held(&self.kept.kept_lines);
+        lines.retain(|line| line.request != request);
+        lines.push(KeptLine {
+            request,
+            opening,
+            settled: None,
+        });
+        let over = lines.len().saturating_sub(KEPT_LINES);
+        lines.drain(..over);
+    }
+
+    /// The request's retained original-word classification, never words
+    /// inserted or rendered for a callback. Missing/private evidence is absent.
+    pub fn opening_of(&self, request: u64) -> Option<Opening> {
+        if self.kept.private.load(Ordering::SeqCst) {
+            return None;
+        }
+        held(&self.kept.kept_lines)
+            .iter()
+            .find(|line| line.request == request)
+            .map(|line| line.opening)
     }
 
     /// `samples` of `request`'s turn, the last heard at `end_us`. A wake
@@ -340,6 +378,7 @@ impl Ruler {
     /// nothing more. A line given up while its rule waited
     /// ([`Self::turn_dropped`]) through `through` makes no call either.
     pub fn retire(&self, through: u64) {
+        held(&self.kept.kept_lines).retain(|line| line.request > through);
         held(&self.kept.waiting).take_if(|waiting| waiting.request <= through);
         held(&self.kept.finishing).retain(|request| *request > through);
         self.end_through(through, &[]);
@@ -397,7 +436,7 @@ impl Ruler {
             line,
         } = waiting;
         self.settle_on(request, began_us, line).await;
-        let ruling = self.rule_on(request, began_us, line);
+        let ruling = self.rule_on(request, began_us, line, true);
         // Still finishing, unless a stop, a mute or a privacy change took it
         // meanwhile; the others still finishing keep their reads.
         let (still, others) = {
@@ -443,6 +482,7 @@ impl Ruler {
     /// Every turn so far, as [`Self::retire`]: a mute, a privacy change or
     /// the voice's end.
     fn retire_all(&self) {
+        held(&self.kept.kept_lines).clear();
         held(&self.kept.waiting).take();
         held(&self.kept.finishing).clear();
         self.ruled().retire_all();
@@ -548,7 +588,69 @@ impl Ruler {
     /// lamp-name gave no step in the line's window and, with
     /// `LAMP_NAME_WORDS_LATE`, the line has no late hearing either.
     pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
-        self.rule_on(request, began_us, self.line(request))
+        self.rule_on(request, began_us, self.line(request), true)
+    }
+
+    /// The name admission for a kept request, without another journal row.
+    /// Missing metadata or a read still pending is a hold, not no steps.
+    /// None denotes an observed no-step decision; the active rule refuses it.
+    pub fn kept_call(&self, request: u64, began_us: u64) -> Option<bool> {
+        if self.kept.private.load(Ordering::SeqCst) {
+            return self.kept_call_result(request, "private", Some(false));
+        }
+        let Some(line) = held(&self.kept.kept_lines)
+            .iter()
+            .find(|line| line.request == request)
+            .copied()
+        else {
+            return self.kept_call_result(request, "missing", Some(false));
+        };
+        if let Some((at, ruling)) = line.settled
+            && at == began_us
+        {
+            return self.kept_call_result(request, "settled", ruling);
+        }
+        // A kept name may never have reached normal judgement. Evaluate
+        // its own captured classification, never the callback's rendered
+        // name, and do not turn an in-flight read into an unread fallback.
+        let pending = {
+            let ruled = self.ruled();
+            ruled
+                .waits_until(began_us, Some(&line.opening), &self.kept.bars)
+                .is_some_and(|until| Instant::now() < until)
+                || (self.late() == LateRule::On
+                    && !ruled.start_calls_now(
+                        request,
+                        began_us,
+                        Some(&line.opening),
+                        &self.kept.bars,
+                        self.kept.more,
+                    )
+                    && ruled
+                        .late_waits_until(request, began_us, &self.kept.bars)
+                        .is_some_and(|until| Instant::now() < until))
+        };
+        if pending {
+            return self.kept_call_result(request, "pending", Some(false));
+        }
+        let ruling = self
+            .rule_on(request, began_us, Some(line.opening), false)
+            .map(|(_, ruling)| ruling.is_ok());
+        self.kept_call_result(request, "evaluated", ruling)
+    }
+
+    /// A diagnostic for this lookup, not a second main-rule row or a
+    /// final answer verdict: independent admission may still let it out.
+    fn kept_call_result(&self, request: u64, source: &str, ruling: Option<bool>) -> Option<bool> {
+        let decision = match ruling {
+            Some(true) => "call",
+            Some(false) => "refused",
+            None => "no_steps",
+        };
+        self.kept.say(format!(
+            "lamp-voice second: request {request}: kept name rule: decision={decision} source={source} (LAMP_NAME_WORDS)"
+        ));
+        ruling
     }
 
     /// [`Self::rule`] with `request`'s own words' opening as `line`.
@@ -557,10 +659,15 @@ impl Ruler {
         request: u64,
         began_us: u64,
         line: Option<Opening>,
+        journal: bool,
     ) -> Option<(f32, Result<Path, Refused>)> {
         // Sure hearings since the last line that fell in no line: the voice
         // took none for them, and no hearing opens a call without one.
-        let no_line = self.ruled().no_line(began_us);
+        let no_line = if journal {
+            self.ruled().no_line(began_us)
+        } else {
+            Vec::new()
+        };
         for score in no_line {
             eprintln!(
                 "{}",
@@ -601,21 +708,23 @@ impl Ruler {
                     if more.rules() {
                         Some((whole, theirs, read))
                     } else {
-                        eprintln!(
-                            "{}",
-                            more_shadowed(
-                                request,
-                                theirs,
-                                whole,
-                                first.map(|(_, ruling, _)| ruling)
-                            )
-                        );
+                        if journal {
+                            eprintln!(
+                                "{}",
+                                more_shadowed(
+                                    request,
+                                    theirs,
+                                    whole,
+                                    first.map(|(_, ruling, _)| ruling)
+                                )
+                            );
+                        }
                         first
                     }
                 })
             }
         };
-        if let Some((score, ruling, read)) = early {
+        if journal && let Some((score, ruling, read)) = early {
             eprintln!(
                 "{}",
                 ruled(Some(request), ruling, score, line.as_ref(), &read, after_ms)
@@ -628,6 +737,9 @@ impl Ruler {
         // nothing, says so as `path=late shadow`, and the line's ruling
         // stands.
         let say = |late: &super::name_rule::Late, shadow: bool| {
+            if !journal {
+                return;
+            }
             let now = lamp_ipc::monotonic_us();
             eprintln!(
                 "{}",
@@ -655,15 +767,25 @@ impl Ruler {
             }
         };
         let now = lamp_ipc::monotonic_us();
-        for anchored in &anchored {
-            eprintln!("{}", anchored_line(request, anchored, line_end, now));
+        if journal {
+            for anchored in &anchored {
+                eprintln!("{}", anchored_line(request, anchored, line_end, now));
+            }
         }
-        match (early, late) {
+        let ruling = match (early, late) {
             (_, Some(late)) if late.ruling.is_ok() => Some((late.score, late.ruling)),
             (Some((score, ruling, _)), _) => Some((score, ruling)),
             (None, Some(late)) => Some((late.score, late.ruling)),
             (None, None) => None,
+        };
+        if journal
+            && let Some(kept) = held(&self.kept.kept_lines)
+                .iter_mut()
+                .find(|kept| kept.request == request && Some(kept.opening) == line)
+        {
+            kept.settled = Some((began_us, ruling.map(|(_, result)| result.is_ok())));
         }
+        ruling
     }
 
     /// The running state, for a test to set up or look at.
@@ -1847,5 +1969,73 @@ mod tests {
                 "{late:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod kept_call_tests {
+    use super::*;
+
+    #[test]
+    fn kept_call_uses_its_own_classification_even_before_normal_judgement() {
+        for (words, score, expected) in [
+            ("OK Lamp.", Some(0.95), Some(false)),
+            ("Hey Lamp.", Some(0.62), Some(true)),
+            ("Hey Lamp.", None, None),
+        ] {
+            let rule = Ruler::unread(Bars::DEFAULT);
+            if let Some(score) = score {
+                rule.step(1_100_000, score);
+            }
+            rule.words(1, words);
+            rule.words(2, "Other words.");
+            assert_eq!(rule.kept_call(1, 1_000_000), expected);
+            assert_eq!(rule.kept_call(99, 1_000_000), Some(false));
+        }
+    }
+
+    #[test]
+    fn kept_call_metadata_is_bounded_and_cleared_on_stop_and_privacy() {
+        let rule = Ruler::unread(Bars::DEFAULT);
+        rule.step(1_100_000, 0.62);
+        rule.words(1, "Hey Lamp.");
+        assert_eq!(rule.rule(1, 1_000_000).unwrap().1, Ok(Path::Line));
+        for request in 2..=KEPT_LINES as u64 + 1 {
+            rule.words(request, "Other words.");
+        }
+        assert_eq!(held(&rule.kept.kept_lines).len(), KEPT_LINES);
+        assert_eq!(rule.kept_call(1, 1_000_000), Some(false));
+        rule.words(10, "Hey Lamp.");
+        rule.retire_for_a_newer_line(10);
+        assert_eq!(rule.kept_call(10, 1_000_000), Some(true));
+        rule.retire(10);
+        assert_eq!(rule.kept_call(10, 1_000_000), Some(false));
+        rule.words(11, "Hey Lamp.");
+        rule.privacy(true, true);
+        rule.words(12, "Hey Lamp.");
+        rule.privacy(false, false);
+        assert!(held(&rule.kept.kept_lines).is_empty());
+        assert_eq!(rule.kept_call(11, 1_000_000), Some(false));
+        assert_eq!(rule.kept_call(12, 1_000_000), Some(false));
+    }
+
+    #[test]
+    fn kept_call_does_not_turn_a_pending_read_into_unread_admission() {
+        let rule = Ruler::unread(Bars::DEFAULT);
+        let began = 1_000_000;
+        rule.step(began + 500_000, 0.95);
+        rule.words(1, "Other words.");
+        rule.with_ruled(|ruled, bars| {
+            ruled.sound(1, &vec![1; 16_000 * 3], began + 2_700_000);
+            assert_eq!(ruled.due(bars, Instant::now()).len(), 1);
+        });
+        assert_eq!(rule.kept_call(1, began), Some(false));
+        rule.with_ruled(|ruled, bars| {
+            assert!(
+                ruled
+                    .waits_until(began, Some(&opening("Other words.")), bars)
+                    .is_some_and(|until| Instant::now() < until)
+            );
+        });
     }
 }

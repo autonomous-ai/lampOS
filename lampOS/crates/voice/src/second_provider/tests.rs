@@ -17808,6 +17808,69 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     }
 }
 
+/// #9697: inject the different-print verdict after recognition. Over a
+/// reply the coordinator has cut the audio already, but still needs
+/// StopAnswered to retire a ring. With nothing running the hold stands.
+#[tokio::test]
+async fn same_caller_hold_cannot_hide_a_stop_of_active_work() {
+    let _thread = thread_held();
+    // A sound or ring can start with no preceding conversation. In that
+    // case the simple rule can hold the line even without a voice print.
+    for hold in [super::same_caller::HELD, super::SIMPLE_HELD] {
+        for (over, ago, running, words, stop) in [
+            (false, 1, true, "Stop.", true),
+            (false, 8, true, "Stop.", true),
+            (true, 0, false, "Stop.", true),
+            (true, 0, false, "Hold on.", true),
+            (false, 8, true, "Quiet.", false),
+            (false, 1, true, "Wait.", false),
+            (false, 8, true, "Hold on.", false),
+            (false, 8, true, "That is the story, wait.", false),
+            (false, 1, true, "The stop.", false),
+            (false, 8, true, "Tom, stop it.", false),
+            (false, 1, false, "Stop.", false),
+            (false, 8, false, "Stop.", false),
+            (false, 1, true, "Don't stop.", false),
+            (false, 1, true, "Wait, what time is it?", false),
+        ] {
+            let script = Arc::new(Script {
+                heard: Mutex::new([Ok(words.to_owned())].into()),
+                ..Script::default()
+            });
+            let (engine, _, _) = scripted(script.clone());
+            let mut engine = engine
+                .taking_simple_calls()
+                .ending_spoken_stops(true)
+                .heeding(Arc::new(move |_, _, _, _, _| Some(hold)))
+                .judging_kept_lines(Arc::new(|_, _, _| false));
+            if running {
+                crate::made_run::ran_here("photo-booth", std::time::Instant::now());
+            }
+            let until = 10_000_000;
+            engine.shared.said_until_us.store(until, Ordering::Relaxed);
+            engine.submit(start_marked(1, over, false, false));
+            let mut sample = audio(1, 1);
+            if let ProviderInput::Audio {
+                read_completed_at_us,
+                ..
+            } = &mut sample
+            {
+                *read_completed_at_us = until + ago * 1_000_000;
+            }
+            engine.submit(sample);
+            engine.submit(end(1));
+            let out = turn(&mut engine).await;
+            assert_eq!(
+                out.contains(&"stop:1".to_owned()),
+                stop,
+                "{hold} {over} {ago} {running} {words} {out:?}"
+            );
+            assert!(script.asked.lock().unwrap().is_empty());
+            crate::made_run::quiet_stop_taken("Stop.", false, false, std::time::Instant::now());
+        }
+    }
+}
+
 /// `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cuts it (the
 /// coordinator cuts the answer to take the line), so the route's own end of
 /// the lamp's words is brought back to the cut, never left at the end of an
@@ -18122,6 +18185,10 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
     for stop in ["Stop.", "Stop Lamp.", "Lamp, stop.", "Lamp stop"] {
         assert!(!asked(stop, true, None).await, "{stop} over the answer");
         assert!(!asked(stop, false, second).await, "{stop} just after it");
+    }
+    // No caller hold: these interruptions still go to the model (#4004).
+    for words in ["Wait.", "Hold on.", "Quiet.", "Pause."] {
+        assert!(asked(words, true, None).await, "{words}");
     }
     assert!(asked("Don't stop.", true, None).await);
     assert!(asked("Don't stop.", false, second).await);

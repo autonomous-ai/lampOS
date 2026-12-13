@@ -606,7 +606,11 @@ one is chosen) and kept in the thread as the lamp's:
   that asks the lamp to stop ("Stop.", "Stop Lamp.", "Lamp, stop.", "That's
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
-  its last sound, is answered "Okay, I'll stop there.". The window is
+  its last sound, is answered "Okay, I'll stop there." When a caller hold would
+  suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
+  and "Hold on.") also ends the reply. The coordinator cuts playback
+  before the caller check. `StopAnswered` lets it retire a reminder
+  ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
@@ -638,8 +642,14 @@ one is chosen) and kept in the thread as the lamp's:
   (#8475 part 2, no switch: its journal tag is `#8475`, not
   `LAMP_SPOKEN_STOP_ENDS`): when the second route's worker asked a skill
   run within `made_run::UNDER_WAY_FOR` (15 min, `made_run::ran_here`), a
-  line heard neither over the lamp's voice nor just after it, not its echo,
-  not empty, is a stop only when said to the lamp
+  nonempty line heard while quiet, with echoes excluded, can stop the run
+  even in the first three seconds after speech. In those three seconds
+  this exception applies only to a caller hold and requires both
+  `wait_words::only_a_stop` and the quiet-run stop rule below. A quiet
+  “Wait.” or “Hold on.” does not end the run. Unheld interruptions keep
+  the usual spoken-stop rule, so “Wait.” over playback goes to the model.
+  A longer request still follows the spoken-stop and task rules above.
+  A quiet stop must be said to the lamp
   (`made_run::quiet_stop_said_to_lamp`). No question mark ever counts. A
   short stop line on its own counts: the whole line, the lamp's name and
   soft words ("okay", "ok", "please", "hey", "oh", "alright", "right",

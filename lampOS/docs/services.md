@@ -101,7 +101,8 @@ for a print. With `LAMP_SAME_VOICE_MODEL` and
 judgements alone, and only while the services are on and at least one is
 linked (a line heard with nothing linked is never printed, a guest's or the
 owner's): every conversation
-rule then reads no print, as without the model
+rule then reads no print, as without the model, but for the same-caller
+gate, which has prints of its own where these are not made
 ([same-voice.md](same-voice.md), "For the services only"); there, an owner
 with an enrolled voice print has the line held to that print instead of the
 conversation's voice (`VoiceAsk::Owner`, same-voice.md, "The owner's voice

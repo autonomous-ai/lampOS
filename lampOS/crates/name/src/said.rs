@@ -368,3 +368,25 @@ mod tests {
         assert_eq!(hearings.tick(start + ms(9_000)), None);
     }
 }
+
+#[cfg(test)]
+mod refused_name_controls {
+    use super::*;
+
+    #[test]
+    fn a_score_under_the_product_bar_emits_no_hearing_or_call_rising() {
+        for (score, expected) in [(0.3, false), (0.95, true)] {
+            let mut hearings = Hearings::new(0.9);
+            let at = Instant::now();
+            assert!(hearings.score(score, at).is_none());
+            assert_eq!(hearings.rising(at).is_some(), expected);
+            assert_eq!(
+                hearings
+                    .score(0.0, at + Duration::from_millis(80))
+                    .is_some(),
+                expected
+            );
+            assert!(hearings.rising(at + Duration::from_millis(80)).is_none());
+        }
+    }
+}
