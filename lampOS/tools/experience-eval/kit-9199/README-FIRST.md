@@ -365,6 +365,24 @@ process-group termination, or runner-death recovery. The existing row and
 watchdog still use their earlier path; staging and full recovery integration
 remain open, and operational runner pins are unchanged.
 
+**Recovery artifact staging (13 December, caller wiring still pending).**
+`lamp/recovery-stage.sh SOURCE GENERATION` accepts a protected incoming directory
+and a 32-character generation. The caller already holds the recovery lock on
+stdin, creates the protected stage directory and bounds this entire script to
+60 seconds. The script checks root ownership, write permissions and links along
+both paths and all five source files; their complete hashes are compiled into
+the script. Every source is checked before an exclusive `recovery-assets`
+directory is created. Files are copied at mode 0500 and checked again.
+
+It then calls the pinned preparation wrapper under 40 seconds, inheriting the
+same lock description. Only the exact state-3 receipt produces `RECOVERY-STAGED`
+with the generation. Existing receipts/assets, partial copying, utility failure
+and missing lock all refuse; partial evidence is retained, never adopted or
+removed. It starts no units, manager job, readiness collector or fixture.
+Ten host controls execute the shell on private fixtures with the real wrapper,
+synthetic artifacts and Linux-utility stand-ins. Linux execution and the row's
+protected incoming upload/watchdog ordering remain for the integration read.
+
 **Host timer client (13 December, not enabled by the row).** When
 `EVAL_TIMER_GENERATION` is present, `run.py` routes only the fixed scene-D
 450-second fixture through `timer_client.py`. An empty/invalid generation or

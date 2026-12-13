@@ -81,7 +81,8 @@ budget from the final executable path before sealing. Do not simply add the
    and operation correlation privately; no repeated creation on missing reply.
 4. At the reviewed kill point, the observer kills only the identified runner.
    Cover a fresh successful renewal, death during an in-flight renewal/sample,
-   and death while manager creation is pending or its reply is lost as separately
+   and death while manager creation is pending or its reply is lost/refused
+   (including successful creation with stderr) as separately
    sealed rounds. The integration must expose reproducible, non-mutating evidence
    of each kill point; do not invent an extra timer or substitute fixture.
 5. Observe without renewing the dead runner's lease or triggering put-back.
