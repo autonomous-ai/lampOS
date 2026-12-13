@@ -8057,6 +8057,10 @@ static KEPT_OUT: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 /// and which must not stop a mark. The newest [`GAP_HELD_MOST`].
 static GAP_HELD: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 const GAP_HELD_MOST: usize = 64;
+/// Requests kept out of the journal by a memory call of their own, a
+/// remember or a forget ([`memory_called`]): their exchange still keeps its
+/// person's talk going (#10486). The newest [`GAP_HELD_MOST`].
+static MEMORY_CALLED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
 /// Begin journalling to the memory on this socket, and keeping the note
 /// for new sessions; `known` is the eyes' known file, when the lamp knows
@@ -8249,9 +8253,35 @@ pub fn forget_called(request: u64, name: &str) -> bool {
     if !matches!(name, FORGET | FORGET_EVERYTHING) {
         return false;
     }
-    keep_out(request);
+    memory_called(request);
     OBSERVE_FORGETS.fetch_add(1, Ordering::AcqRel);
     true
+}
+
+/// The request made a memory call that keeps its exchange out of the
+/// journal (`tools::keeps_out`, [`forget_called`]): [`keep_out`], and its
+/// exchange, never journalled, still moves the writer's idle clock for its
+/// person's talk as a journalled one does ([`DaysJob::Touch`], #10486: a
+/// talk whose last 45 s were only remember lines was ended before its
+/// running note existed, so it kept no talk note). What [`keep_out`]
+/// returns.
+pub fn memory_called(request: u64) -> bool {
+    if let Ok(mut called) = MEMORY_CALLED.lock()
+        && !called.contains(&request)
+    {
+        if called.len() == GAP_HELD_MOST {
+            called.pop_front();
+        }
+        called.push_back(request);
+    }
+    keep_out(request)
+}
+
+/// Whether `request` made a memory call that kept it out ([`memory_called`]).
+fn is_memory_called(request: u64) -> bool {
+    MEMORY_CALLED
+        .lock()
+        .is_ok_and(|called| called.contains(&request))
 }
 
 /// The request was admitted held only by a known face's gap
@@ -8480,15 +8510,21 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
             );
             continue;
         }
+        let finished = Instant::now()
+            .checked_sub(exchange.age)
+            .unwrap_or_else(Instant::now);
         // A carried line of that person's own (`LAMP_CARRIED_LINES_KEEP_TALK`):
         // never journalled, it keeps their conversation going, in order.
         if let Some(person) =
             carried_for(exchange.request).filter(|person| exchange.whose.as_ref() == Some(person))
         {
-            let finished = Instant::now()
-                .checked_sub(exchange.age)
-                .unwrap_or_else(Instant::now);
-            client.touch(&person, finished);
+            client.touch(Some(&person), finished);
+        } else if is_memory_called(exchange.request) && !gap_held(exchange.request) {
+            // A remember or forget line (#10486): kept out of the journal's
+            // text, it keeps its scope's talk going as a journalled line
+            // would, the room's included. One held by a face's gap may be
+            // someone else's: nothing.
+            client.touch(exchange.whose.as_deref(), finished);
         }
     }
 }
@@ -15097,12 +15133,14 @@ enum DaysJob {
         finished: Instant,
         person: Option<String>,
     },
-    /// A line carried as `person`'s conversation going on, finished at
-    /// `finished`, with `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]):
-    /// never written, it keeps the writer's conversation of that same
-    /// person from idling out under it. Nothing is stored as theirs.
+    /// A line carried as `person`'s conversation going on, with
+    /// `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]), or a remember or
+    /// forget line of `person`'s scope, `None` the room's
+    /// ([`memory_called`], #10486), finished at `finished`: never written,
+    /// it keeps the writer's conversation of that same scope from idling
+    /// out under it. Nothing is stored as theirs.
     Touch {
-        person: String,
+        person: Option<String>,
         finished: Instant,
     },
     /// A thing kept in the room's scope, by its id, with
@@ -18138,12 +18176,13 @@ impl DaysClient {
                 .is_ok()
     }
 
-    /// A line carried as `person`'s conversation, finished at `finished`
-    /// ([`carried_line`]): their writer's conversation goes on. Never waits;
-    /// nothing is written.
-    fn touch(&self, person: &str, finished: Instant) {
+    /// A line carried as `person`'s conversation ([`carried_line`]), or a
+    /// remember or forget line of `person`'s scope, `None` the room's
+    /// ([`memory_called`]), finished at `finished`: the writer's
+    /// conversation of that scope goes on. Never waits; nothing is written.
+    fn touch(&self, person: Option<&str>, finished: Instant) {
         let _ = self.jobs.try_send(DaysJob::Touch {
-            person: person.to_owned(),
+            person: person.map(str::to_owned),
             finished,
         });
     }
@@ -21331,11 +21370,12 @@ fn days_writer(
                 }
                 hand_ons.done.fetch_add(1, Ordering::AcqRel);
             }
-            // A carried line of the conversation's own person, before it
-            // idled out: it goes on (`LAMP_CARRIED_LINES_KEEP_TALK`). One of
-            // anyone else's, or after the gap, starts and ends nothing.
+            // A carried line, or a remember or forget line (#10486), of the
+            // conversation's own scope, before it idled out: it goes on. One
+            // of any other scope's, or after the gap, starts and ends
+            // nothing.
             Ok(DaysJob::Touch { person, finished }) => {
-                if conversation.person.as_deref() == Some(person.as_str())
+                if conversation.person == person
                     && conversation
                         .finished
                         .is_some_and(|last| finished.saturating_duration_since(last) < idle)
@@ -48476,7 +48516,7 @@ mod tests {
         );
         let touched: Vec<Option<String>> = work
             .try_iter()
-            .map(|job| match job {
+            .filter_map(|job| match job {
                 DaysJob::Touch { person, .. } => Some(person),
                 _ => None,
             })
@@ -48517,7 +48557,7 @@ mod tests {
             .unwrap();
         if let Some(person) = touch {
             send.send(DaysJob::Touch {
-                person: person.into(),
+                person: Some(person.into()),
                 finished: now.checked_sub(Duration::from_secs(40)).unwrap(),
             })
             .unwrap();
@@ -48552,6 +48592,138 @@ mod tests {
         );
         assert_eq!(
             touched_talk("touch-other", Some("p-b"), 5),
+            [json!([1]), json!([2])]
+        );
+    }
+
+    /// #10486, through `hand_on_days` and the writer's idle wait (a 2 s gap
+    /// here, 45 s on a lamp): line "a" of `person`'s scope written 1.6 s
+    /// ago, then a line kept out of the journal (`mark`, if any) handed on
+    /// as finished now, then nothing until line "b" 1 s later. The writer's
+    /// conversations, as the `source_ids` of each `conversation_end`. The
+    /// memory serves the first 4 requests whatever comes: both ends of a
+    /// split talk are among them, and a talk ended differently fails the
+    /// test, never hangs it.
+    fn idle_after_kept_out(
+        name: &str,
+        person: Option<&str>,
+        request: u64,
+        mark: Option<fn(u64)>,
+    ) -> Vec<Value> {
+        let (socket, served) = memory(name, 4, |request| match request["op"].as_str() {
+            Some("append_linked") => {
+                json!({"ok":true,"id":if request["heard"] == "a" {1} else {2}})
+            }
+            Some("conversation_end") => {
+                json!({"ok":true,"submitted":false,"reason":"model_unconfigured"})
+            }
+            _ => json!({"ok":true}),
+        });
+        let (send, receive) = sync_channel(8);
+        let owner = person.map(str::to_owned);
+        let line = move |heard: &str, finished: Instant| DaysJob::Exchange {
+            request: 0,
+            at_unix_ms: NOW,
+            finished,
+            heard: heard.into(),
+            said: "Got it.".into(),
+            sources: vec![],
+            rules: vec![],
+            person: owner.clone(),
+            forgotten: 0,
+            observe_forgets: 0,
+            keeper: None,
+            guest: false,
+        };
+        let now = Instant::now();
+        send.send(line(
+            "a",
+            now.checked_sub(Duration::from_millis(1_600)).unwrap(),
+        ))
+        .unwrap();
+        if let Some(mark) = mark {
+            mark(request);
+            let client = held_test_client(send.clone());
+            hand_on_days(
+                vec![crate::thread::FinishedExchange {
+                    request,
+                    age: Duration::ZERO,
+                    heard: "Remember that my sister is Lan.".into(),
+                    said: "I'll remember that.".into(),
+                    whose: person.map(str::to_owned),
+                }],
+                NOW,
+                &client,
+            );
+        }
+        let later = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1_000));
+            send.send(line("b", Instant::now())).unwrap();
+            send.send(DaysJob::End).unwrap();
+            send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        });
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(2),
+            &Mutex::new(Current::default()),
+            &HandOns::default(),
+            None,
+        );
+        later.join().unwrap();
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        read.into_iter()
+            .filter(|request| request["op"] == "conversation_end")
+            .map(|end| end["source_ids"].clone())
+            .collect()
+    }
+
+    /// A talk that goes quiet on a remember (or forget) line is not cut at
+    /// its last journalled line (#10486): the idle gap counts from the
+    /// remember line, a person's talk and the room's alike, so the talk is
+    /// still going when its running note is folded and its end keeps it.
+    #[test]
+    fn a_talk_ending_on_a_remember_line_idles_out_from_it() {
+        let first = u64::MAX - 10_486_000;
+        let remembered: fn(u64) = |request| {
+            memory_called(request);
+        };
+        assert_eq!(
+            idle_after_kept_out("idle-remember", Some("p-a"), first, Some(remembered)),
+            [json!([1, 2])]
+        );
+        assert_eq!(
+            idle_after_kept_out("idle-remember-room", None, first + 1, Some(remembered)),
+            [json!([1, 2])]
+        );
+    }
+
+    /// A talk whose last line was journalled (`calls=none`) idles out from
+    /// it as before; so does one whose last line was kept out for anything
+    /// but a memory call (a reminder's), or a remember held only by a
+    /// face's gap, whose line may be someone else's.
+    #[test]
+    fn a_talk_ending_on_a_journalled_line_idles_out_as_before() {
+        let first = u64::MAX - 10_486_100;
+        assert_eq!(
+            idle_after_kept_out("idle-none", Some("p-a"), first, None),
+            [json!([1]), json!([2])]
+        );
+        let reminder: fn(u64) = |request| {
+            keep_out(request);
+        };
+        assert_eq!(
+            idle_after_kept_out("idle-reminder", Some("p-a"), first + 1, Some(reminder)),
+            [json!([1]), json!([2])]
+        );
+        let gap_held: fn(u64) = |request| {
+            held_by_gap(request);
+            memory_called(request);
+        };
+        assert_eq!(
+            idle_after_kept_out("idle-gap", Some("p-a"), first + 2, Some(gap_held)),
             [json!([1]), json!([2])]
         );
     }

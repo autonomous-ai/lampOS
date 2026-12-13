@@ -769,6 +769,13 @@ nothing, is never stored as theirs, and one of anyone else's, or after the
 gap, changes nothing. Off, a run of carried lines longer than 45 seconds
 ended the person's conversation mid-talk (lamp-06c1, 5 Nov: about 97 s of
 them).
+A line whose request made a remember or forget call (`tools::keeps_out`,
+`remember::memory_called`), also never journalled, counts the same way for
+its own scope, the room's included (`DaysJob::Touch`, #10486, no switch):
+before, a talk whose last 45 seconds were only such lines was ended at its
+last journalled line, before its running note was folded, and kept no talk
+note. A line kept out for anything else (a reminder, an app call, a care
+line, an add-on's quoted line) or held only by a face's gap does not.
 A conversation with lost/failed writes is skipped for tidy-up rather than
 submitted in part. A conversation that reaches 64 exchanges (`SOURCE_IDS`,
 the end's source bound) with no quiet gap is never skipped (#1693, step 2):

@@ -4591,7 +4591,7 @@ impl ToolDesk {
         // Being asked to keep or forget something is not itself
         // something to keep.
         if crate::tools::keeps_out(&route, &call.name) {
-            crate::remember::keep_out(request);
+            crate::remember::memory_called(request);
         }
         // A call done though its answer is held is not the lamp answering:
         // the room is told nothing of it, as of any held line.

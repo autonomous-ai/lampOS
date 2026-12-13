@@ -1540,6 +1540,13 @@ phòng:
   được chuyển; P2 của reviewer-lead trên #4479).
 - **Giữ bao lâu.** Đến khi bị quên: không hết hạn, kể cả khi các lượt trao
   đổi của nó đã hết hạn.
+- **Khi nào cuộc trò chuyện kết thúc.** 45 giây sau lượt cuối, kể cả lượt có
+  lệnh remember hay forget: lượt đó không vào nhật ký nhưng vẫn dời đồng hồ
+  chờ của writer như một lượt được ghi (`DaysJob::Touch`, #10486, không có
+  công tắc). Trước đây, cuộc trò chuyện mà 45 giây cuối chỉ có lượt như vậy
+  bị cắt trước khi có ghi chú chạy, nên không giữ ghi chú nào. Khi phạm vi
+  không có ghi chú lúc kết thúc, nhật ký chỉ ghi một dòng đếm
+  (`no_note=N`), không có lời nào.
 - **Không kể khi không được hỏi.** Không có trong ghi chú đầu phiên. Lệnh
   `talk_notes {query?, day_from?, day_to?, limit?, max_bytes?}` trả các ghi
   chú của phạm vi, mới nhất trước: theo khoảng ngày nếu có, nếu không thì
