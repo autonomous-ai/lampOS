@@ -586,19 +586,29 @@ impl Bus {
 
     /// Bytes from the body; what the servos answer, in order. A packet cut
     /// short waits for the rest; bytes that start no packet are dropped.
+    ///
+    /// Of several requests fed at once only the last is answered. lamp-body sends one request and waits 12 ms for its
+    /// reply, then sends the next: when the thread serving the port was held off from the CPU (the lamp's other programs
+    /// starting together on a busy machine), the requests of that wait are all in the port, every one but the last given
+    /// up by the body, and answering them all leaves a pile of replies it ends on ("64 unexpected bytes before a
+    /// request"). The requests are all carried out; only the replies of the abandoned ones are left out.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         self.buffer.extend_from_slice(bytes);
         let mut out = Vec::new();
+        // Where the last request's answer starts in `out`.
+        let mut last = 0;
         loop {
             let Some(start) = self.buffer.windows(2).position(|w| w == [0xff, 0xff]) else {
                 // Keep a lone 0xff, which may be a packet's first byte.
                 let keep = usize::from(self.buffer.last() == Some(&0xff));
                 let cut = self.buffer.len() - keep;
                 self.buffer.drain(..cut);
+                out.drain(..last);
                 return out;
             };
             self.buffer.drain(..start);
             if self.buffer.len() < 4 {
+                out.drain(..last);
                 return out;
             }
             let length = usize::from(self.buffer[3]);
@@ -608,6 +618,7 @@ impl Bus {
                 continue;
             }
             if self.buffer.len() < total {
+                out.drain(..last);
                 return out;
             }
             let packet: Vec<u8> = self.buffer.drain(..total).collect();
@@ -617,6 +628,7 @@ impl Bus {
             if !sum != packet[total - 1] {
                 continue;
             }
+            last = out.len();
             self.packet(packet[2], packet[4], &packet[5..total - 1], &mut out);
         }
     }
@@ -698,6 +710,27 @@ mod tests {
 
     fn bus() -> Bus {
         Bus::new([2000, 2100, 2200, 2048, 2048], [(0, 4095); 5])
+    }
+
+    /// Two reads in one feed (the body gave up on the first while the serving thread was held off): the answer is the
+    /// second's alone, and a write fed with them is still carried out.
+    #[test]
+    fn of_several_requests_fed_at_once_only_the_last_is_answered() {
+        let mut bus = bus();
+        let one = bus.feed(&request(1, READ, &[reg::LOAD as u8, 2]));
+        let two = bus.feed(&request(2, READ, &[reg::LOAD as u8, 2]));
+        assert!(!one.is_empty() && !two.is_empty());
+        let mut both = request(1, READ, &[reg::LOAD as u8, 2]);
+        both.extend(request(2, READ, &[reg::LOAD as u8, 2]));
+        assert_eq!(bus.feed(&both), two, "only the second's answer");
+        // A write after a read: nothing of the read's answer is left (the body gave up on it).
+        let mut mixed = request(1, READ, &[reg::LOAD as u8, 2]);
+        mixed.extend(request(2, WRITE, &[reg::TORQUE as u8, 1]));
+        assert_eq!(
+            bus.feed(&mixed),
+            bus.feed(&request(2, WRITE, &[reg::TORQUE as u8, 1]))
+        );
+        assert!(bus.servos()[1].torque_on());
     }
 
     /// `--mujoco`: the body's goal and torque reach the world, and the world's
