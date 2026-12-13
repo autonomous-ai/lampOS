@@ -150,8 +150,7 @@ fn http_client() -> Result<reqwest::Client> {
 /// Whether `base_url` is a plain local address of a speech service that
 /// `LAMP_VOICE_LOOPBACK_SERVICES=on` lets the real voice reach: its parsed host
 /// the literal `127.0.0.1` or `::1`, and the switch on (off in every product
-/// unit). Only the speech-to-text and text-to-speech clients ask; the language
-/// model's, Gemini's and the search's never do.
+/// unit). Spoken chat can use the same gate for the test adapter.
 pub(crate) fn plain_local_allowed(base_url: &str) -> bool {
     crate::second_config::loopback_services_on()
         && crate::second_config::is_loopback_literal(base_url)
@@ -180,9 +179,10 @@ pub(crate) fn fresh_client_to(base_url: &str) -> Result<reqwest::Client> {
 /// The chat's client: [`http_client`], or with [`CHAT_KEPT_ENVIRONMENT`] on,
 /// idle connections kept at most [`CHAT_POOL_IDLE`], its connector watched by
 /// `opens`; and whether it is kept so.
-fn chat_client(opens: &watch::Opens) -> Result<(reqwest::Client, bool)> {
+fn chat_client(opens: &watch::Opens, url: &str) -> Result<(reqwest::Client, bool)> {
     let kept = chat_kept(std::env::var(CHAT_KEPT_ENVIRONMENT).ok().as_deref());
-    let client = kept_builder(kept.then_some(CHAT_POOL_IDLE))?
+    let builder = kept_builder(kept.then_some(CHAT_POOL_IDLE))?;
+    let client = chat_transport(builder, url)
         .connector_layer(opens.clone())
         .build()
         .map_err(|_| Error::Transport("HTTPS client setup"))?;
@@ -210,11 +210,19 @@ fn fresh_builder() -> Result<reqwest::ClientBuilder> {
 }
 
 /// [`fresh_client`], its connector watched by `opens`.
-fn fresh_client_watched(opens: &watch::Opens) -> Result<reqwest::Client> {
-    fresh_builder()?
+fn fresh_client_watched(opens: &watch::Opens, url: &str) -> Result<reqwest::Client> {
+    chat_transport(fresh_builder()?, url)
         .connector_layer(opens.clone())
         .build()
         .map_err(|_| Error::Transport("HTTPS client setup"))
+}
+
+fn chat_transport(builder: reqwest::ClientBuilder, url: &str) -> reqwest::ClientBuilder {
+    if plain_local_allowed(url) {
+        builder.no_proxy().https_only(false)
+    } else {
+        builder
+    }
 }
 
 /// [`http_client`], with `idle` as its pool's idle limit when given, and then
