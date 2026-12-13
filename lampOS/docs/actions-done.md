@@ -98,9 +98,8 @@ below rejects them so an unexpected content field cannot pass its check.
 The caller label adds no authority. Existing kernel peer evidence is mapped
 only to known unit names. Stream peers are read by syscall; the reporting
 worker resolves their unit after the reply. A peer that exits before lookup
-may be `unknown`, and this diagnostic lookup is not authentication. Body uses
-only credentials already gathered by its caller-caps path; with that path off
-its caller is `unknown`, without adding filesystem work to the servo loop.
+may be `unknown`, and this diagnostic lookup is not authentication. Body reports
+the caller of mood and gaze datagrams as `unknown`, without adding filesystem work to the servo loop.
 Control uses `skill` for an authenticated run, never the skill's own name.
 
 ## Queue, failure and timing

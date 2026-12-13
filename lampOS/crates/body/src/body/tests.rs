@@ -20268,7 +20268,7 @@ fn a_replace_that_would_tip_from_the_pose_it_begins_in_is_refused() {
 }
 
 /// Only lamp-control's replace is honoured, with or without arbitration:
-/// one from `control:<client>` (or as `--caller-caps` names it,
+/// one from `control:<client>` (or the unit-prefixed form,
 /// `lamp-control/control:<client>`) ends a skill's motion; the same mark
 /// from a skill or another part is taken as absent, dropped as today.
 #[test]

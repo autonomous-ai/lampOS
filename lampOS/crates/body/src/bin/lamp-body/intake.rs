@@ -1,18 +1,13 @@
 //! The mood/gaze datagram intake shared by the servo loop and socket tests.
 //! A receipt is the decision made here, never a claim that a motor moved.
 
-use super::{Asker, Gesture, Heard, heard_command, held_to, kept_of, sight_from};
-use lamp_ipc::{
-    actions_done::{Call, Reporter},
-    caller::{self, Caller},
-};
+use super::{Asker, Gesture, Heard, heard_command, kept_of};
+use lamp_ipc::actions_done::{Call, Reporter};
 use lamp_msgs::{ActionCaller, ActionOutcome, ActionReason};
 use std::{io, os::unix::net::UnixDatagram};
 
 pub(super) struct Door {
     socket: UnixDatagram,
-    caller_caps: bool,
-    lampos: Option<u32>,
     reporter: Reporter,
 }
 
@@ -25,61 +20,28 @@ pub(super) struct MoodIntake {
     pub length: usize,
     pub heard: Heard,
     pub asker: Asker,
-    pub cut: Option<(
-        String,
-        lamp_body::moves::Priority,
-        lamp_body::moves::Priority,
-    )>,
     pub selection: Option<Selection>,
 }
 
 pub(super) enum GazeIntake {
     Seen(lamp_body::gaze::Seen),
-    Denied(Option<Caller>),
     Invalid,
 }
 
 impl Door {
-    /// The socket and its existing credential setup are unchanged. The
-    /// reporter is initialized once, outside the servo loop, one per socket.
-    pub fn new(
-        socket: UnixDatagram,
-        caller_caps: bool,
-        lampos: Option<u32>,
-        reporter: Reporter,
-    ) -> Self {
-        Self {
-            socket,
-            caller_caps,
-            lampos,
-            reporter,
-        }
+    /// The reporter is initialized once, outside the servo loop, one per socket.
+    pub fn new(socket: UnixDatagram, reporter: Reporter) -> Self {
+        Self { socket, reporter }
     }
 
-    fn receive(
-        &self,
-        buffer: &mut [u8],
-        operation: &'static str,
-    ) -> io::Result<(usize, Option<Caller>, Call)> {
-        // Credential lookup already reads /proc under --caller-caps. Do
-        // not turn it on for observation: with caps off the caller stays
-        // Unknown, with no new filesystem I/O in the 20 ms servo loop.
-        let received = if self.caller_caps {
-            caller::recv_with_caller(&self.socket, buffer)
-        } else {
-            self.socket.recv(buffer).map(|length| (length, None))
-        };
-        match received {
-            Ok((length, caller)) => {
-                let call = self
-                    .reporter
-                    .begin(Reporter::caller(caller.as_ref()), operation);
-                Ok((length, caller, call))
-            }
+    fn receive(&self, buffer: &mut [u8], operation: &'static str) -> io::Result<(usize, Call)> {
+        match self.socket.recv(buffer) {
+            Ok(length) => Ok((
+                length,
+                self.reporter.begin(ActionCaller::Unknown, operation),
+            )),
             Err(error) => {
-                // InvalidData means recv_with_caller consumed a truncated
-                // datagram. WouldBlock and other transport errors do not
-                // establish a consumed command and must not mint receipts.
+                // Only invalid data counts as a consumed, refused request.
                 if error.kind() == io::ErrorKind::InvalidData {
                     self.reporter
                         .begin(ActionCaller::Unknown, operation)
@@ -98,14 +60,9 @@ impl Door {
         arbitration: bool,
         held: Option<Gesture>,
     ) -> io::Result<MoodIntake> {
-        let (length, caller, mut call) = self.receive(buffer, "unknown")?;
+        let (length, mut call) = self.receive(buffer, "unknown")?;
         let (heard, asker, operation) = heard_command(&buffer[..length], moves, sent, arbitration);
         call.operation(operation);
-        let (asker, cut) = if self.caller_caps && matches!(heard, Heard::Gesture(_)) {
-            held_to(asker, caller.as_ref(), self.lampos, arbitration)
-        } else {
-            (asker, None)
-        };
         let (selection, reason) = match &heard {
             Heard::Gesture(clip) => {
                 let asked = (*clip, asker.priority());
@@ -136,17 +93,12 @@ impl Door {
             length,
             heard,
             asker,
-            cut,
             selection,
         })
     }
 
     pub fn gaze(&self, buffer: &mut [u8]) -> io::Result<GazeIntake> {
-        let (length, caller, call) = self.receive(buffer, "gaze")?;
-        if self.caller_caps && !sight_from(caller.as_ref(), self.lampos) {
-            call.finish(ActionOutcome::Refused, Some(ActionReason::NotAllowed));
-            return Ok(GazeIntake::Denied(caller));
-        }
+        let (length, call) = self.receive(buffer, "gaze")?;
         match serde_json::from_slice(&buffer[..length]) {
             Ok(seen) => {
                 call.finish(ActionOutcome::Done, None);

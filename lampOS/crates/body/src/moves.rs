@@ -232,7 +232,7 @@ pub const PERSON_USING: &str = "dropped: the person is using the lamp";
 
 /// Whether an asker's name is lamp-control's, for a paired computer:
 /// `control:<client>` as it sends it, or `lamp-control/control:<client>`
-/// as `--caller-caps` names it after the unit that sent it. Only such an
+/// for compatibility with unit-prefixed sources. Only such an
 /// ask's `replace` is honoured.
 pub fn from_control(source: &str) -> bool {
     source.starts_with("control:") || source.starts_with("lamp-control/control:")
