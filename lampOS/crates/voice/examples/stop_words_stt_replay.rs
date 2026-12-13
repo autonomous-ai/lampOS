@@ -192,10 +192,7 @@ fn sources_of(value: &str) -> Result<Vec<usize>> {
 fn run(args: Vec<String>) -> Result<()> {
     let options = options(&args)?;
     // The voice's own files of what it heard are for the lamp, not a replay.
-    for name in [
-        stop_words::AUDIO_ENVIRONMENT,
-        stop_words::COUNTS_ENVIRONMENT,
-    ] {
+    for name in [stop_words::COUNTS_ENVIRONMENT] {
         if std::env::var_os(name).is_some() {
             return Err(format!("{name} is set: unset it for a replay"));
         }

@@ -117,7 +117,6 @@
 /run/lampos-voice/make-queue.json	own	one program's own
 /run/lampos-voice/room.json	own	one program's own
 /run/lampos-voice/spoken-asks.json	own	one program's own
-/run/lampos-voice/stop-words-audio.wav	own	one program's own
 /run/lampos-voice/stop-words-counts.json	own	one program's own
 /run/lampos-voice/task-asked.json	own	one program's own
 /run/lampos-voice/thread.json	move	voice

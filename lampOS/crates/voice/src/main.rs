@@ -945,7 +945,6 @@ fn run() -> Result<()> {
             let (head_touch, flags) = lamp_voice::ring_head::take(flags);
             let (light_requests, flags) = lamp_voice::ring_light::take(flags);
             let (light_keep, flags) = lamp_voice::ring_light::take_keep(flags);
-            let (every_pulse, flags) = lamp_voice::ring_light::take_every_pulse(flags);
             let (output_caps, flags) = lamp_voice::ring_caps::take(flags);
             if !flags.is_empty() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown ring worker option").into());
@@ -963,7 +962,6 @@ fn run() -> Result<()> {
                     head_touch,
                     light_requests,
                     light_keep,
-                    every_pulse,
                     output_caps,
                 },
             )?;
