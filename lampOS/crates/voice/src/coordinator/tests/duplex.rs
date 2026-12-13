@@ -432,7 +432,6 @@ impl Harness {
                 false,
                 None,
                 self.detector.began_ordinarily(),
-                None,
                 PlayoutStart::default(),
                 &mut self.trace,
                 |_| Ok(()),

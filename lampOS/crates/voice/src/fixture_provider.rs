@@ -917,7 +917,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
-        | ProviderOutput::LookNoCall { request, .. }
         | ProviderOutput::LookCarried { request, .. }
         | ProviderOutput::LookPutBack { request, .. }
         | ProviderOutput::LookAtOnce { request, .. }

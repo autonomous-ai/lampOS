@@ -1417,19 +1417,7 @@ goes on to its next round ([second-voice.md](second-voice.md)). There a search's
 look-for-things looks at the next place; every other turn the lamp wrote
 still takes none. Off, it answers the same
 tools but sends no `LookAsked`, so there the model's words are the look,
-as before. With `LAMP_SECOND_LOOK_NOTE=on` too, a search whose look got an
-answer that called nothing is sent its skill's note (`[search]` `note`)
-to call `look_for` with the next place, once a search, and with `LAMP_SECOND_LOOK_WALK=on` a search
-left after its note is walked on by the lamp: it calls the skill itself
-with the next place in its `walk` not yet looked at, sends each picture as the search's
-next look turn naming the place, and the skill's give-up line once past
-its looks ([second-voice.md](second-voice.md)). Any error a `[search]` skill
-answers a walked call with is taken as its give-up: said once, and the
-search ends, so a search skill errors only past its looks (#2280). A walk
-step dropped while its call is in flight (the person spoke within its
-1.5 s) still turns the head: the skill made the pose, and the line that
-ended the step came before it began, so it may hold until its `for`; a
-check for the lamp row, not yet handled. A push on the body that ends a
+as before. A push on the body that ends a
 search here ends it for the second route too (#2904): the held look's
 picture is dropped, the search's turn in hand is cut as a spoken stop
 cuts it, no note or walk follows, no look runs for 30 s in a turn the

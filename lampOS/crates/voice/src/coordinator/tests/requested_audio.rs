@@ -387,7 +387,6 @@ impl Test {
                 false,
                 None,
                 true,
-                None,
                 PlayoutStart::default(),
                 &mut self.trace,
                 |state| self.speaker.publish_speaker_snapshot(state),
