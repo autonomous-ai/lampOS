@@ -16130,7 +16130,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
 
     /// #9646, #9647 (P2 on #9947): a Codex lamp whose lamp-tasks takes no
     /// make on its direct path (its targets answer without `"direct":true`,
-    /// the direct switch off as in the product) makes a web make as before
+    /// the direct switch off) makes a web make as before
     /// Codex was a one-path engine: DeepSeek is asked as on Hermes (no
     /// [`net_not_agent_task_told`]), nothing is handed over, and DeepSeek
     /// keeps all its [`MOST_REPAIRS`]. With `"direct":true`, the net-code

@@ -128,9 +128,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// Codex's switch (#9646), the same: each turn one `codex exec --json` of
 /// the program lamp-update installed on tap ([`lamp_agent_gateway::codex`]).
-/// Off in the product; with it on, a lamp with no Codex installed never
-/// hands it a turn (its session is not ready, and the lamp's default is
-/// never an engine not installed).
+/// On in the product (`deploy/product/lamp-tasks.service`); a lamp with no
+/// Codex installed never hands it a turn (its session is not ready, and
+/// the lamp's default is never an engine not installed).
 pub const CODEX_SWITCH: &str = "LAMP_TASKS_CODEX_DIRECT";
 /// Claude Code's switch (#9647), as [`CODEX_SWITCH`]: each turn one
 /// `claude -p --output-format stream-json` ([`lamp_agent_gateway::claude`]).
