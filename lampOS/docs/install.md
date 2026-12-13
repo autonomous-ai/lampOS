@@ -3290,8 +3290,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `LAMP_APP_ENGINES` is but on `tap` exactly; no round rewrites the
      unit, so a lamp already in a home takes them from the file), `tap` in
      both in the product
-     (ROW #9646/#9647 kit-9646 on lamp-b028/lamp-9adf build 19145,
-     11-12 Dec, and on lamp-52e6 build 19938, 13 Dec:
+     (ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS:
+     I1, D and U2 1/1 and Q1 10/10 on each engine, the switches set by a
+     lamp-update drop-in; `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`,
      https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);
      `tap` exactly lets a tap install the agent, any other value or none is
      off. Each needs OpenClaw on (under Harness, always since #10300): its
