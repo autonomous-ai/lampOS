@@ -1,3 +1,28 @@
+## 2026-12-14 - Voice switch replacements after train 1513 (#9075)
+
+Train #10509 merged #10210 and #10267 at 48723602cf. Their ARM64 runs
+49141098669 and 49137849747 passed. The merged tree matches the rehearsal.
+
+Third's three replacements start independently at that commit. Review
+requested on each. Hosted ARM64 runs were in progress at 02:52 GMT+7.
+
+| Replacement | Original | Head | ARM64 run | Focused voice tests passed |
+|---|---|---|---|---|
+| #10512 | #10196 | 7d66813e8e | 49155701083 | 118 |
+| #10513 | #10217 | c322c4136f | 49155813542 | 141 |
+| #10514 | #10269 | 317b75cfc7 | 49155885071 | 70 |
+
+All three passed workspace builds, formatting, strict Clippy for the
+targeted crates, switch registry tests and docs links. Each simulator
+rerun passed 312 with three ignored after socket timing failures. The
+carried-scope fixture on #10512 passed with SSD temporary storage. Both
+cut-in tests and all 266 install tests passed there. All three passed eight
+function tests. Stopped broader voice and remaining install runs to protect
+the shared Mac's lamp trial. All observed voice failures passed in bounded
+two-thread reruns (23, 24 and 25). Full coverage remains with hosted CI.
+No lamp touched. Keep #10513 separate from #9915 pending its nightly
+assertion change. Composition notes on #9075 c7679213629 and c7679223647.
+
 ## 2026-12-13 - Monday M2 two-speaker card draft (#10460)
 
 **Offline design only.** [PM scope](https://github.com/autonomous-ai/lampOS/issues/10460#issuecomment-7672446594),
