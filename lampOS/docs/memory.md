@@ -2132,12 +2132,13 @@ lines. The places still free under the cap after all of that (6 with
 `LAMP_MEMORY_LOOKUP_FOCUS`, less the room's lines told) take the next marked
 lines, in the answer's order, placed last: after every other placed line
 of both scopes (`remember::journal_told_up_to`). No line told without it is
-left out or moved, theirs or the room's. Why: on 19938's offline bench
-(memory-builder `bench-offline`, model-free, 13 owners of night 1211 and 16
-of 1208m), 33 owner asks had the asked line in their own search with told
-places left free, yet not told, behind the 2 marked lines already told
-("what do I feed my lizard?" for "he only eats crickets": rank 6, 2 lines
-told); the switch reaches 10 of them. On the Mac Studio (bench numbers, not
+left out or moved, theirs or the room's. Why: on the offline bench
+(memory-builder `bench-offline`, model-free), owner asks had the asked line
+in their own search with told places left free, yet not told, behind the 2
+marked lines already told ("what do I feed my lizard?" for "he only eats
+crickets": rank 6, 2 lines told); the switch tells 4 more of them on night
+1211's 13 owners (U) and 6 more on 1208m's 16 owners (V)
+(`bench-offline/fill/scores-1213.txt`). On the Mac Studio (bench numbers, not
 lamp hardware; `bench-offline/fill/`, every owner in both arms, two passes
 each), the asked line is told in 204 → 208 of n = 276 owner asks (1211) and
 236 → 242 of n = 317 (1208m), each gain a pure append, none lost; the two
