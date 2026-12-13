@@ -306,9 +306,7 @@ pub fn answer(
                 None => refuse(re, ErrorCode::Refused, "this app is not installed"),
             }
         }
-        "log.send" => {
-            crate::app_report::answer(live, place, name, frame, re, crate::app_report::on(), now)
-        }
+        "log.send" => crate::app_report::answer(place, name, re),
         "app.answer" => crate::app_calls::answer_op(live, name, frame, re, now),
         _ => {
             let title = frame.get("title").and_then(Value::as_str);

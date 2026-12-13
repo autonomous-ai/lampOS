@@ -2403,7 +2403,7 @@ window.LampFeatures = {
       "title": "Log send",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Default off unless LAMP_DOCTOR_REPORT=on; installed report grant required, refused beside hear, speech, microphone, camera, notes or remember. Fixed-schema local retention only: kept=true, sent=false; no upload sender. The lamp overwrites day/build at acceptance, so this is not source-period provenance or complete daily coverage.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Report grants are disabled. The lamp refuses log.send.",
       "trigger": "on_demand"
     },
     {

@@ -55,47 +55,34 @@ pub const GRANTS: [&str; 18] = [
 /// fact kept for the lamp's known person marked with the app (#7415, C166;
 /// granted at install with nothing more asked, the owner's 18 Nov rule).
 pub const REMEMBER_GRANT: &str = "remember";
-/// Lamp Doctor's grants (#8726), an app's own as `remember` is, no
-/// computer's: each finished turn's record without its words; a fixed-schema
-/// report to the one fixed endpoint. (`conversation` and `model` come after
-/// the first version, with `conversation` refused beside `net`.)
+/// Lamp Doctor's app-only grants (#8726). Only turn records are available.
 pub const TURNS_GRANT: &str = "turns";
 pub const REPORT_GRANT: &str = "report";
 /// The two of them.
 pub const DOCTOR_GRANTS: [&str; 2] = [TURNS_GRANT, REPORT_GRANT];
-/// The switch each of Lamp Doctor's grants is taken behind: `on` only, off
-/// unless set, in no product unit (#8765's read). Off, the grant is not one of
-/// the lamp's (as on a lamp built before it): no owner's yes is taken for a
-/// grant that does nothing yet. `turns` is behind the voice's
-/// `LAMP_DOCTOR_TURNS`, `report` behind `LAMP_DOCTOR_REPORT`; each process
-/// that vets a manifest reads them (lamp-apps-manage, lamp-control).
+/// Only an explicit `on` enables the turns grant.
 pub const TURNS_ENVIRONMENT: &str = "LAMP_DOCTOR_TURNS";
-pub const REPORT_ENVIRONMENT: &str = "LAMP_DOCTOR_REPORT";
 
 thread_local! {
-    static SEAM: std::cell::Cell<Option<(bool, bool)>> = const { std::cell::Cell::new(None) };
+    static SEAM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// A test's seam, no product flag: runs `f` with the two switches as given on
-/// this thread, `turns` and `report`, whatever the environment says.
+/// Override the turns grant on this thread for a test.
 #[doc(hidden)]
-pub fn with_doctor_switches<R>(turns: bool, report: bool, f: impl FnOnce() -> R) -> R {
-    let before = SEAM.with(|seam| seam.replace(Some((turns, report))));
+pub fn with_doctor_turns<R>(turns: bool, f: impl FnOnce() -> R) -> R {
+    let before = SEAM.with(|seam| seam.replace(Some(turns)));
     let out = f();
     SEAM.with(|seam| seam.set(before));
     out
 }
 
-/// Whether `grant` may be asked, held and said yes to now: any grant but
-/// Lamp Doctor's always; those, behind their switch.
+/// An app may request turns only when enabled. Report remains unavailable.
 pub fn doctor_on(grant: &str) -> bool {
-    let env = |name: &str| std::env::var(name).ok().as_deref() == Some("on");
-    let (turns, report) = SEAM
-        .with(std::cell::Cell::get)
-        .unwrap_or_else(|| (env(TURNS_ENVIRONMENT), env(REPORT_ENVIRONMENT)));
     match grant {
-        TURNS_GRANT => turns,
-        REPORT_GRANT => report,
+        TURNS_GRANT => SEAM
+            .with(std::cell::Cell::get)
+            .unwrap_or_else(|| std::env::var(TURNS_ENVIRONMENT).ok().as_deref() == Some("on")),
+        REPORT_GRANT => false,
         _ => true,
     }
 }
