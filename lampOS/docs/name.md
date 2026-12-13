@@ -31,9 +31,6 @@ of the lines addressed to a similar name.
 | `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
-| `--rescue-model` | A second name model of `name.onnx`'s shape, outside the models directory: where `name.onnx` reached `--rescue-gate` at a step or in the 1 s before it, that step's score is the higher of the two ("A second model to rescue a call", #1546). Refused unless its SHA-256 is `--rescue-sha256` | off: no second model |
-| `--rescue-sha256` | The rescue model's SHA-256, 64 lower-case hex digits; required with `--rescue-model` | — |
-| `--rescue-gate` | A score from 0.05 to 0.95 | 0.5 |
 | `--stop-least` | A score from 0.5 to 1: also run `stop.onnx` (beside the others, its SHA-256 checked) on the same embeddings, and publish `stop/heard` at the step its score first reaches this, then nothing new for 1 s ([stop-word.md](stop-word.md), #1555). In `check`, a `FILE stop SECONDS SCORE` line per hearing | off: `stop.onnx` is not loaded |
 | `--near` | A score from 0.05 to under `--least`: also say each hearing that reaches this lower bar on `name/near`, when it is over, with its highest score; `name/heard` and `name/rising` are as without it. `LAMP_NAME_NEAR=on` in its environment, with no `--near`, is `--near 0.5` (the voice's second route reads it beside a line's first word, [second-voice.md](second-voice.md)) | off |
 | `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
@@ -87,9 +84,7 @@ or under its floor 0.2`. `UnderBars` in `main.rs`; its tests are
 
 **It keeps no sound.** Samples are held for about a fifth of a second,
 until they have been turned into the numbers its models work on, and of
-those it holds the last two seconds' worth. With `--quiet-below` it also
-holds the newest 2.11 s of samples in its memory, to start the models on
-when a sound comes. Nothing is written down and there is no option to.
+those it holds the last two seconds' worth. Nothing is written down.
 Its log holds counts, times, scores and levels.
 
 ## Where the sound comes from
@@ -109,11 +104,11 @@ down (it refuses its recording option), and this does not change that: a
 topic is not a file, and nothing on the lamp records it. But it is a door
 that was not there, and it is why it has a switch of its own.
 
-## Legacy sleep source
+## Sleep
 
-`--sleep-source mic2/sleep_audio` accepts audio from the legacy topic using
-the same models and thresholds as `mic2/audio`. The voice no longer
-publishes on that topic. A hand's sleep closes the microphones.
+A hand's sleep closes the microphones. The voice stops publishing on
+`mic2/audio`, the only audio topic lamp-name listens to. Neither service
+uses the legacy `mic2/sleep_audio` topic.
 
 ## How it hears
 
@@ -148,7 +143,7 @@ With `--step-ms`, `80 / STEP_MS` grids run on the same sound, each
 `--step-ms` later than the one before (`hear::Grids`). A step's score is the
 highest of the first grid's for it and each later grid's newest, which is
 of the step before and whole before the first grid's. So there is still
-one score every 80 ms, and the hearing, the rescue's gate and the minute
+one score every 80 ms, and the hearing and the minute
 line count steps as before; the first step after a start has the first
 grid's alone. Frames are 10 ms, so only `--step-ms 10` tries every place a
 word can fall; 20 tries every other one.
@@ -217,7 +212,7 @@ Two bounds keep the thread honest (reviewer-two on #2759):
   `overruns=`.
 - **A late score never hears a call twice.** A later grid's score that comes
   late, for a step where the first grid heard a call (`--least` or more
-  within six steps of it), leaves the name and the rescue out; a stop word
+  within six steps of it), leaves the name out. A stop word
   the first grid heard (`--stop-least`) leaves the stop out. One for a call
   the first grid missed is heard, once, if it comes while the first grid's
   steps around it are still kept: 48 steps (`hear::RECENT`), so up to about
@@ -279,13 +274,12 @@ fresh start take 1.95 s of silence as heard before them (`quiet::LEAD`, a
 window less a step): the first 80 ms of sound already gives a score, and
 the same clips score 0.88 to 0.9999 at `--step-ms 10` (four lines without
 the name, at most 0.21). It is digital zeros, never a guess at the room.
-With no `--quiet-below` the models' state after it is worked out once, at
+The models' state after it is worked out once, at
 load (`Hearer::with_lead`), and each start and fresh start copies it back:
 no model runs for it on the loop (#6462; heard at every fresh start, it
 cost 0.3 to 0.7 s of lamp-4ace, and a lost block is a fresh start, so
 blocks waiting behind it could be lost in turn). So `longest_block_ms`
-never holds it. With `--quiet-below` it is kept, and heard only when sound
-comes, as part of the start after a rest. `check` dates each score from
+never holds it. `check` dates each score from
 the file's start: the first is of its first 80 ms.
 
 A hearing that was open at that moment is
@@ -309,10 +303,7 @@ The voice route applies its own echo checks.
 | `error` | `its models stopped working: ...` | A model failed on sound it was given. It listens no more until it is started again |
 
 With it: whether sound is coming, how many times it has heard the name,
-how long a step takes it, and how much sound was lost on the way. With
-`--quiet-below`, a minute of rest reports `ms_a_step` 0.0 (no step was
-worked out), and the start after a rest counts in the next steps'
-`ms_a_step`: read it beside the minute line's `rested`.
+how long a step takes it, and how much sound was lost on the way.
 
 ## The model the lamps run
 
@@ -401,11 +392,6 @@ With it the lamp's health has six parts reporting.
   A model of the same shape that also hears a bare "Lamp" was trained and
   measured off the lamp, to be tried in place of `name.onnx`:
   [bare-name.md](bare-name.md).
-- **Resting on the lamp.** The bar is not yet set: the room's level and
-  the quietest call at mic2 are to be read on lamp-4ace with the switch
-  off, and the saving and a call's `name/rising` time measured with it
-  on, with `sound_lost` staying 0 across starts and lamp-4ace's
-  `net.unix.max_dgram_qlen` written down.
 - **A person.** Every voice was synthetic and played through a
   loudspeaker near the lamp. Real voices, accents, distance and a full
   office are untried, and are what the classifier has to be trained for.
@@ -414,10 +400,9 @@ With it the lamp's health has six parts reporting.
 - **What its one stray hearing was.** No sound is kept, so what the
   lamp's microphone held at that moment cannot be gone back to. It was
   between two played lines, while or just after the lamp answered.
-- **Its own tests are small**: the rule for a hearing and the stop word
-  (six, `said.rs`), the options and the report (fifteen, `main.rs`),
-  resting (six), not its own voice (five), a moving body (eight), the rescue
-  (two), the grids (six, `hear.rs`), and two from the review of 14 October;
+- **Its tests** cover name and stop hearings, options and diagnostics,
+  leading silence, loudness, the moving threshold and score grids.
+  There are also tests from the review of 14 October.
   `examples/stop_words_replay.rs` has six more, which `cargo test` runs too
   (`test = true` in Cargo.toml).
   The models are not in the repository, so no test here runs them unless

@@ -1,14 +1,11 @@
 //! `lamp-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
 use lamp_bus::{Bus, Notice, Publisher};
-use lamp_msgs::{
-    Audio, BodyGesture, Diagnostic, GestureState, Level, NameHeard, StopHeard, Voice, VoiceState,
-};
+use lamp_msgs::{Audio, BodyGesture, Diagnostic, GestureState, Level, NameHeard, StopHeard};
 use lamp_name::{
     hear::Hearer,
     moving::{self, DEFAULT_MOVING_LEAST, Moving},
     quiet::{self, Loudness, Quiet},
-    rescue::Rescue,
     said::{Hearings, Stops},
 };
 use std::{
@@ -18,14 +15,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model ABSOLUTE_FILE --rescue-sha256 HEX [--rescue-gate SCORE]] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--sleep-source mic2/sleep_audio] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--quiet-below DBFS] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--rescue-model FILE --rescue-sha256 HEX [--rescue-gate SCORE]] FILE...";
+const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] [--near SCORE] [--steps SCORE] [--moving-least SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--step-ms 80|40|20|10 [--wake SCORE]] [--stop-least SCORE] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
   --microphone  whose sound to listen to, as the voice publishes it on the bus (mic2)
   --least       the score from which the name counts as heard, 0.5 to 1 (0.9)
-  --quiet-below a level in dBFS, -90 to -30: the models rest while the last 2.03 s held
-                no sample this loud, and give the same scores when one comes (off)
   --step-ms     80, 40, 20 or 10: a step's score is the highest of 80 / STEP_MS grids, each this
                 much later than the one before, so a name between two steps of 80 ms is
                 scored where it lies (#694); the models' work grows as many times (80)
@@ -35,10 +30,6 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --stop-least  also run stop.onnx (beside the others, SHA-256 checked) on the same numbers,
                 and publish stop/heard at the step its score first reaches this, 0.5 to 1;
                 then nothing new for 1 s (#828, docs/stop-word.md). Off unless set
-  --rescue-model  a second name model on the same numbers (#1546, docs/name.md): where
-                name.onnx reached --rescue-gate (0.5) in the last second, a step's score
-                is the higher of the two. Refused unless its SHA-256 is --rescue-sha256.
-                Off unless set
   --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
                 on name/near when it is over, with its highest score; nothing else changes.
                 LAMP_NAME_NEAR=on is --near 0.5. Off unless set
@@ -49,8 +40,6 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
   --moving-least  a hearing that began while the body played a gesture (body/gesture),
                 or within 0.8 s after, is said only at this higher bar, over --least, to 1.
                 LAMP_NAME_MOVING_LEAST=on is --moving-least 0.99. Off unless set
-  --sleep-source  also listen to legacy mic2/sleep_audio with the same models and bars.
-                The current voice does not publish there. Off unless set
   --bus-root    the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
 
 It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
@@ -60,29 +49,7 @@ It keeps no sound and writes none down.
 lamp-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
 channel, 16 bits, raw or WAV) and prints for each every time it would have said the name
 was heard (seconds into the file, and the score), its highest score and when, and then how
-long a step took: for trying the models where they are installed. With --quiet-below it
-rests as the program would, and says how many steps rested. It touches no bus.";
-
-/// The next block from the microphone's topic, or with `--sleep-source`
-/// from the legacy sleep topic too.
-fn next_block(
-    sound: &mut lamp_bus::Subscriber,
-    sleep: Option<&mut lamp_bus::Subscriber>,
-) -> io::Result<Option<lamp_bus::Message>> {
-    let Some(sleep) = sleep else {
-        return sound.recv(Duration::from_millis(100));
-    };
-    // What the sleep's topic says of its source is no news: nobody
-    // publishes it while the lamp is awake.
-    let _ = sleep.notices();
-    if let Some(message) = sleep.recv(Duration::ZERO)? {
-        return Ok(Some(message));
-    }
-    match sound.recv(Duration::from_millis(20))? {
-        Some(message) => Ok(Some(message)),
-        None => sleep.recv(Duration::ZERO),
-    }
-}
+long a step took: for trying the models where they are installed. It touches no bus.";
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "name";
@@ -112,108 +79,28 @@ struct Arguments {
     models: PathBuf,
     microphone: String,
     least: f32,
-    quiet_below: Option<f32>,
     /// `--step-ms`: the grids a step's score is the highest of (`hear::Grids`).
     step_ms: usize,
     /// `--wake`: the 80 ms grid's score that wakes the others (`Hearer::with_wake`).
     wake: Option<f32>,
     /// `--stop-least`: the stop model's bar, and with it the model.
     stop_least: Option<f32>,
-    /// `--rescue-model`, its SHA-256 and its gate.
-    rescue: Option<RescueModel>,
-    /// Pass over a hearing that began while the lamp spoke (#705).
-    not_while_speaking: bool,
     /// `--near`: the lower bar of the hearings said on `name/near`.
     near: Option<f32>,
     /// `--steps`: the lowest score of the steps said on `name/step`.
     steps: Option<f32>,
     /// `--moving-least`: the bar while the body moves (#4208), over `--least`.
     moving_least: Option<f32>,
-    /// `--sleep-source`: the sleep's own sound, heard beside the microphone's
-    /// (migrate-P2): `mic2/sleep_audio`, the only one there is.
-    sleep_source: Option<String>,
     bus: Option<PathBuf>,
-}
-
-/// The rescue model (`rescue.rs`): its file, the SHA-256 it must have,
-/// and the installed model's score that opens it.
-#[derive(Clone, Debug, PartialEq)]
-struct RescueModel {
-    path: PathBuf,
-    sha256: String,
-    gate: f32,
-}
-
-/// The gate when `--rescue-gate` is left out: what was measured (#1546).
-const DEFAULT_RESCUE_GATE: f32 = 0.5;
-
-/// The three `--rescue-*` options as given, read in any order.
-#[derive(Default)]
-struct RescueGiven {
-    path: Option<PathBuf>,
-    sha256: Option<String>,
-    gate: Option<f32>,
-}
-
-impl RescueGiven {
-    /// One of the three: whether it is one, and an error if it is given
-    /// twice or its value is not of its kind.
-    fn take(&mut self, option: &str, value: &str) -> Result<bool, String> {
-        let twice = match option {
-            "--rescue-model" => self.path.replace(PathBuf::from(value)).is_some(),
-            "--rescue-sha256" => {
-                if value.len() != 64
-                    || !value
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                {
-                    return Err("--rescue-sha256 is 64 lower-case hex digits".into());
-                }
-                self.sha256.replace(value.to_owned()).is_some()
-            }
-            "--rescue-gate" => {
-                let gate: f32 = value
-                    .parse()
-                    .ok()
-                    .filter(|gate| (0.05..=0.95).contains(gate))
-                    .ok_or("--rescue-gate is a score from 0.05 to 0.95")?;
-                self.gate.replace(gate).is_some()
-            }
-            _ => return Ok(false),
-        };
-        if twice {
-            return Err(format!("{option} was given twice"));
-        }
-        Ok(true)
-    }
-
-    /// The rescue, if a model was given: with its SHA-256, which it needs.
-    fn done(self) -> Result<Option<RescueModel>, String> {
-        match (self.path, self.sha256) {
-            (Some(path), Some(sha256)) => Ok(Some(RescueModel {
-                path,
-                sha256,
-                gate: self.gate.unwrap_or(DEFAULT_RESCUE_GATE),
-            })),
-            (Some(_), None) => Err("--rescue-model needs --rescue-sha256".into()),
-            (None, sha256) if sha256.is_some() || self.gate.is_some() => {
-                Err("--rescue-sha256 and --rescue-gate need --rescue-model".into())
-            }
-            (None, _) => Ok(None),
-        }
-    }
 }
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, String> {
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
-    let (mut quiet_below, mut stop_least, mut step_ms) = (None, None, None);
+    let (mut stop_least, mut step_ms) = (None, None);
     let mut wake = None;
-    let mut rescue = RescueGiven::default();
-    let mut not_while_speaking = None;
     let mut near = None;
     let mut steps = None;
     let mut moving_least = None;
-    let mut sleep_source = None;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -247,7 +134,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
                     .ok_or("--least is a score from 0.5 to 1")?;
                 least.replace(score).is_some()
             }
-            "--quiet-below" => quiet_below.replace(bar(&value)?).is_some(),
             "--stop-least" => stop_least.replace(stop_bar(&value)?).is_some(),
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
             "--wake" => wake.replace(wake_of(&value)?).is_some(),
@@ -283,16 +169,12 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         models: models.ok_or("--models is required")?,
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
         least,
-        quiet_below,
         step_ms,
         wake,
         stop_least,
-        rescue: rescue.done()?,
-        not_while_speaking: not_while_speaking.unwrap_or(false),
         near,
         steps,
         moving_least,
-        sleep_source,
         bus,
     }))
 }
@@ -417,15 +299,6 @@ fn stop_bar(value: &str) -> Result<f32, String> {
         .ok_or_else(|| "--stop-least is a score from 0.5 to 1".to_owned())
 }
 
-/// `--quiet-below`'s level, in dBFS.
-fn bar(value: &str) -> Result<f32, String> {
-    value
-        .parse()
-        .ok()
-        .filter(|db| quiet::BARS_DB.contains(db))
-        .ok_or_else(|| "--quiet-below is a level in dBFS from -90 to -30".to_owned())
-}
-
 /// One line to the journal. Never a score's cause: nothing of the sound
 /// can be in one, because nothing of the sound is kept.
 fn log(line: &str) {
@@ -436,16 +309,11 @@ fn log(line: &str) {
 #[derive(Default)]
 struct Counted {
     steps: u64,
-    /// Steps not worked out while the room was quiet (`--quiet-below`).
-    rested: u64,
     heard: u64,
     /// Stop words heard (`--stop-least`).
     stops: u64,
-    /// Steps the rescue model alone brought to the bar (`--rescue-model`).
-    rescued: u64,
     busy: Duration,
-    /// The longest one block took: with `--quiet-below`, the start after a
-    /// rest, read on the lamp beside `sound_lost`.
+    /// The longest one block took, read beside `sound_lost`.
     longest: Duration,
     lost: u64,
 }
@@ -503,24 +371,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .map_err(io::Error::other)?
             .stop_heard_at(least);
     }
-    if let Some(given) = &arguments.rescue {
-        models = models
-            .with_rescue(&given.path, &given.sha256)
-            .map_err(io::Error::other)?;
-    }
     // The start's silence worked out once, copied back at each forget
     // (#6462).
     let models = models.with_lead(quiet::LEAD).map_err(io::Error::other)?;
-    let mut hearer = Quiet::new(models, arguments.quiet_below);
+    let mut hearer = Quiet::new(models);
     // `--wake`'s counts at the last minute line, to say the minute's.
     let mut woken_before = (0u64, 0u64, 0u64);
     let mut stops = arguments.stop_least.map(Stops::new);
-    let mut rescue = arguments
-        .rescue
-        .as_ref()
-        .map(|given| Rescue::new(given.gate));
-    // Whether a step of the hearing going on was the rescue model's alone.
-    let mut rescued_in_hearing = false;
     let mut loudness = Loudness::default();
     let loaded = started.elapsed();
     let bus = match &arguments.bus {
@@ -529,13 +386,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
-    // A hand's sleep's own sound, while the voice listens for the name alone
-    // (migrate-P2): heard as the microphone's is, by the same models.
-    let mut sleep_sound = arguments
-        .sleep_source
-        .as_deref()
-        .map(|topic| bus.subscribe_typed(topic, NAME, Audio::TYPE))
-        .transpose()?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     // The first sign of each hearing, as soon as the score reaches the bar
@@ -581,17 +431,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         ));
     }
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source={} least={} near={} quiet_below={} step_ms={} wake={} stop_least={} rescue={} not_while_speaking={} bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} wake={} stop_least={} rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
-        arguments.sleep_source.as_deref().unwrap_or("off"),
         arguments.least,
         arguments
             .near
             .map_or("off".to_owned(), |score| score.to_string()),
-        arguments
-            .quiet_below
-            .map_or("off".to_owned(), |db| format!("{db}dBFS")),
         arguments.step_ms,
         arguments
             .wake
@@ -599,20 +445,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         arguments
             .stop_least
             .map_or("off".to_owned(), |score| score.to_string()),
-        arguments
-            .rescue
-            .as_ref()
-            .map_or("off".to_owned(), |given| format!(
-                "{}@{}:{}",
-                given.path.display(),
-                given.gate,
-                &given.sha256[..12]
-            )),
-        if arguments.not_while_speaking {
-            "on"
-        } else {
-            "off"
-        },
         bus.root().display(),
     ));
     let mut hearings = Hearings::new(arguments.least);
@@ -631,7 +463,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let mut told = Instant::now();
     let at_us = |now: Instant| now.saturating_duration_since(started).as_micros() as u64;
     loop {
-        let message = next_block(&mut sound, sleep_sound.as_mut())?;
+        let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
         if let Some(gestures) = gestures.as_mut() {
             while let Ok(Some(gesture)) = gestures.recv(Duration::ZERO) {
@@ -649,9 +481,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 }
             }
         }
-        // Whether a hearing said now, begun `ago_ms` before, goes out:
-        // never one begun while the lamp spoke, and one begun while the body
-        // moved only at `--moving-least`.
+        // A hearing begun while the body moved still needs `--moving-least`.
         // `call`: when the call began, if earlier than the hearing's own
         // start ([`not_self::call_began`], #6114).
         let mut lets_through = |name: &NameHeard, call: Option<Instant>| {
@@ -702,9 +532,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
-                        if let Some(rescue) = rescue.as_mut() {
-                            rescue.forget();
-                        }
                         name_said = hearings.cut(now);
                         near_said = nears.as_mut().and_then(|nears| nears.cut(now));
                         if let Some(line) = under_bars.cut(now) {
@@ -717,14 +544,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     loudness.add(&block);
-                    let rested_before = hearer.rested_steps;
                     let began = Instant::now();
                     match hearer.hear(&block) {
-                        Ok(quiet::Heard { scores, rested }) => {
+                        Ok(quiet::Heard { scores }) => {
                             let took = began.elapsed();
                             counted.busy += took;
                             counted.longest = counted.longest.max(took);
-                            counted.rested += hearer.rested_steps - rested_before;
                             counted.steps += scores.len() as u64;
                             total_steps += scores.len() as u64;
                             // Each score is of a step counted back from the
@@ -746,7 +571,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                     let _ = publisher.publish_json(at_us(now), &heard);
                                     log(&format!("heard a stop word: score={:.3}", heard.score));
                                 }
-                                let judged = judged(&mut rescue, step, &score);
+                                let judged = score.name;
                                 if arguments.steps.is_some_and(|least| judged >= least) {
                                     steps_said.push((of, judged));
                                 }
@@ -756,15 +581,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 }
                                 if let Some(line) = under_bars.score(judged, now) {
                                     log(&line);
-                                }
-                                // A step only the rescue brought to the bar,
-                                // in a hearing (not one passed over after one).
-                                if judged >= arguments.least
-                                    && score.name < arguments.least
-                                    && hearings.is_open()
-                                {
-                                    counted.rescued += 1;
-                                    rescued_in_hearing = true;
                                 }
                                 if let Some(first) = hearings.rising(now)
                                     && lets_through(
@@ -776,18 +592,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                     )
                                 {
                                     let _ = rising.publish_json(at_us(now), &first);
-                                }
-                            }
-                            // The models rest, after this block's scores: a
-                            // window that held the name is behind, and a
-                            // hearing still open is over (as `check` does).
-                            if rested {
-                                name_said = name_said.or(hearings.cut(now));
-                                if let Some(nears) = nears.as_mut() {
-                                    near_said = near_said.or(nears.cut(now));
-                                }
-                                if let Some(line) = under_bars.cut(now) {
-                                    log(&line);
                                 }
                             }
                         }
@@ -805,8 +609,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         if let Some(line) = under_bars.tick(now) {
             log(&line);
         }
-        // A hearing that reached the lower bar, said as it is over: never
-        // one begun while the lamp spoke, as for the name.
+        // A hearing that reached the lower bar, said as it is over.
         let near_said = near_said.or_else(|| nears.as_mut().and_then(|nears| nears.tick(now)));
         // When this pass's near hearing began, said now or still going on:
         // the name's call is judged from it ([`not_self::call_began`]).
@@ -843,23 +646,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             counted.heard += 1;
             let _ = heard.publish_json(at_us(now), &name);
             log(&format!(
-                "heard its name: score={:.3} began_ms_ago={}{}{}",
-                name.score,
-                name.ago_ms,
-                if rescue.is_none() {
-                    ""
-                } else if rescued_in_hearing {
-                    " rescued=yes"
-                } else {
-                    " rescued=no"
-                },
-                if voice.is_some() {
-                    after_speech(&speaking, &name, now)
-                } else {
-                    String::new()
-                }
+                "heard its name: score={:.3} began_ms_ago={}",
+                name.score, name.ago_ms,
             ));
-            rescued_in_hearing = false;
         }
         if let Some(publisher) = step_heard.as_mut() {
             for (of, score) in steps_said {
@@ -897,9 +686,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 let _ = publisher.alive();
             }
         }
-        // A line a minute of what it did, while there was sound: with how
-        // loud each step's loudest sample was, the room's quiet and its
-        // calls, to set `--quiet-below` by.
+        // Include the loudest sample of each step in the minute's diagnostics.
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
             let loudest = loudness.take();
@@ -914,16 +701,14 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 )
             });
             woken_before = woken;
-            if counted.steps + counted.rested > 0 {
+            if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested={} ms_a_step={:.1} longest_block_ms={:.1} heard={} stops={} rescued_steps={} sound_lost={}{wakes} steps_in_all={total_steps} passed_over_in_all={} passed_over_moving_in_all={}{}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops={} rescued_steps=0 sound_lost={}{wakes} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all={}{}",
                     counted.steps,
-                    counted.rested,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
                     counted.heard,
                     counted.stops,
-                    counted.rescued,
                     counted.lost,
                     moving.passed_over,
                     loudest.map_or(String::new(), |(median, top)| format!(
@@ -936,29 +721,16 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     }
 }
 
-/// The score the hearing rule judges: the name's, or with a rescue,
-/// what [`Rescue::score`] makes of it and the rescue model's.
-/// The sound of a step `back` steps before the one that came `now`: each
-/// step is 80 ms ([`lamp_name::hear::STEP`] at 16 kHz). `now` when the
-/// clock can't reach that far back.
-/// Whether a step of `score` is said on `name/step`: never one of sound from
-/// while the lamp spoke (`spoke`), and one from while the body moved
-/// (`moved`) only at `--moving-least`, as a hearing is.
-fn says_step(spoke: bool, moved: bool, score: f32, moving_least: Option<f32>) -> bool {
-    !(spoke || moved && moving_least.is_some_and(|least| score < least))
+/// A step during a move needs the same score as a hearing.
+fn says_step(moved: bool, score: f32, moving_least: Option<f32>) -> bool {
+    !(moved && moving_least.is_some_and(|least| score < least))
 }
 
+/// Date the score by the sound of its 80 ms step.
 fn sound_at(now: Instant, back: u64) -> Instant {
     let step_us = lamp_name::hear::STEP as u64 * 1_000_000 / 16_000;
     now.checked_sub(Duration::from_micros(step_us.saturating_mul(back)))
         .unwrap_or(now)
-}
-
-fn judged(rescue: &mut Option<Rescue>, step: u64, score: &lamp_name::hear::Score) -> f32 {
-    match (rescue.as_mut(), score.rescue) {
-        (Some(rescue), Some(trained)) => rescue.score(step, score.name, trained),
-        _ => score.name,
-    }
 }
 
 /// The samples of a file of sound: raw, or after a WAV file's 44 bytes.
@@ -1004,7 +776,7 @@ impl UnderBars {
         self.line(over, now)
     }
 
-    /// Sound lost or rested: a run going on is over.
+    /// Sound lost: a run going on is over.
     fn cut(&mut self, now: Instant) -> Option<String> {
         let over = self.hearings.cut(now);
         self.line(over, now)
@@ -1057,14 +829,12 @@ fn samples_of(bytes: &[u8]) -> Vec<i16> {
 }
 
 /// `check`: the models over files, as the loop gives them sound, 20 ms at
-/// a time, rested as the loop rests them with `quiet_below`.
+/// a time.
 fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
     let CheckOptions {
-        quiet_below,
         step_ms,
         wake,
         stop_least,
-        rescue: given,
         files,
     } = options;
     let directory = std::path::Path::new(models);
@@ -1085,18 +855,12 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
             .map_err(io::Error::other)?
             .stop_heard_at(*least);
     }
-    if let Some(given) = given {
-        loaded = loaded
-            .with_rescue(&given.path, &given.sha256)
-            .map_err(io::Error::other)?;
-    }
     let loaded = loaded.with_lead(quiet::LEAD).map_err(io::Error::other)?;
-    let mut hearer = Quiet::new(loaded, *quiet_below);
+    let mut hearer = Quiet::new(loaded);
     let (mut steps, mut worked, mut busy) = (0u64, 0u64, Duration::ZERO);
     for file in *files {
         let samples = samples_of(&std::fs::read(file)?);
         hearer.forget();
-        let mut rescue = given.as_ref().map(|given| Rescue::new(given.gate));
         let mut hearings = Hearings::new(DEFAULT_LEAST);
         let mut stops = stop_least.map(Stops::new);
         let (mut highest, mut at_step) = (0f32, 0u64);
@@ -1127,14 +891,11 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
                     println!("{file}\tstop\t{:.2}\t{:.4}", seconds(step), heard.score);
                 }
                 let of = step.saturating_sub(u64::from(score.late));
-                let score = judged(&mut rescue, step, &score);
+                let score = score.name;
                 if score > highest {
                     (highest, at_step) = (score, of);
                 }
                 said(hearings.score_of(score, at(of), at(step)), step);
-            }
-            if heard.rested {
-                said(hearings.cut(at(newest)), newest);
             }
         }
         steps += hearer.steps() as u64;
@@ -1152,27 +913,18 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
 /// `check`'s options, and the files after them.
 #[derive(Debug, PartialEq)]
 struct CheckOptions<'a> {
-    quiet_below: Option<f32>,
     step_ms: usize,
     wake: Option<f32>,
     stop_least: Option<f32>,
-    rescue: Option<RescueModel>,
     files: &'a [String],
 }
 
-/// `check`'s options before its files: `--quiet-below`, `--step-ms`,
-/// `--stop-least` and the three `--rescue-*`, each at most once, in any
-/// order.
+/// `check` options, each at most once, before the files.
 fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
-    let (mut quiet_below, mut stop_least, mut files) = (None, None, rest);
+    let (mut stop_least, mut files) = (None, rest);
     let (mut step_ms, mut wake) = (None, None);
-    let mut rescue = RescueGiven::default();
     loop {
         match files {
-            [option, value, more @ ..] if option == "--quiet-below" && quiet_below.is_none() => {
-                quiet_below = Some(bar(value)?);
-                files = more;
-            }
             [option, value, more @ ..] if option == "--stop-least" && stop_least.is_none() => {
                 stop_least = Some(stop_bar(value)?);
                 files = more;
@@ -1185,21 +937,13 @@ fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
                 wake = Some(wake_of(value)?);
                 files = more;
             }
-            [option, value, more @ ..] if option.starts_with("--rescue-") => {
-                if !rescue.take(option, value)? {
-                    return Err(format!("unknown option {option}"));
-                }
-                files = more;
-            }
             _ => {
                 let step_ms = step_ms.unwrap_or(80);
                 woken_step(wake, step_ms)?;
                 return Ok(CheckOptions {
-                    quiet_below,
                     step_ms,
                     wake,
                     stop_least,
-                    rescue: rescue.done()?,
                     files,
                 });
             }
@@ -1280,56 +1024,6 @@ mod tests {
         parse(text.split_whitespace().map(str::to_owned))
     }
 
-    /// migrate-P2: `--sleep-source` takes the sleep's topic and nothing
-    /// else, and is off unless given; with it, blocks from either topic are
-    /// heard, and without it only the microphone's, as always.
-    #[test]
-    fn a_sleep_source_is_the_sleeps_topic_alone_and_is_heard_beside_the_microphone() {
-        assert_eq!(of("--models /m").unwrap().unwrap().sleep_source, None);
-        assert_eq!(
-            of("--models /m --sleep-source mic2/sleep_audio")
-                .unwrap()
-                .unwrap()
-                .sleep_source
-                .as_deref(),
-            Some("mic2/sleep_audio")
-        );
-        for refused in [
-            "--models /m --sleep-source mic2/audio",
-            "--models /m --sleep-source mic1/sleep_audio",
-            "--models /m --sleep-source mic2/sleep_audio --sleep-source mic2/sleep_audio",
-        ] {
-            assert!(of(refused).is_err(), "{refused}");
-        }
-        let root = PathBuf::from(format!("/tmp/ln-sleep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let bus = Bus::new(&root).unwrap();
-        let mut sound = bus
-            .subscribe_typed("mic2/audio", NAME, Audio::TYPE)
-            .unwrap();
-        let mut sleep = bus
-            .subscribe_typed(Audio::SLEEP_TOPIC, NAME, Audio::TYPE)
-            .unwrap();
-        let mut asleep = bus
-            .publisher_declared(Audio::SLEEP_TOPIC, &Audio::declaration(), "voice")
-            .unwrap();
-        let block = Audio {
-            sample_rate: 16_000,
-            channels: 1,
-            sample_format: Audio::S16LE.into(),
-            sequence: 0,
-        }
-        .block(&[0u8; 640])
-        .unwrap();
-        asleep.publish_bytes(1, Audio::ENCODING, &block).unwrap();
-        let heard = next_block(&mut sound, Some(&mut sleep)).unwrap().unwrap();
-        assert_eq!(heard.header.topic, Audio::SLEEP_TOPIC);
-        asleep.publish_bytes(2, Audio::ENCODING, &block).unwrap();
-        // Without the flag the sleep's topic is not read at all.
-        assert!(next_block(&mut sound, None).unwrap().is_none());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// #891: a quiet longer than the lease leaves both topics with their
     /// publisher, as the heartbeat renews both; renewing one alone loses
     /// the other.
@@ -1379,10 +1073,9 @@ mod tests {
     /// of scores that reaches it and not the bar is a near hearing only:
     /// `name/heard` and `name/rising` are as without it.
     /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
-    /// A step of the lamp's own speech is never said, and one from while
-    /// the body moved only at `--moving-least`.
+    /// A step while the body moves requires `--moving-least`.
     #[test]
-    fn steps_are_said_from_their_score_up_and_never_the_lamps_own_speech() {
+    fn steps_observe_their_threshold_and_the_moving_bar() {
         let steps = |text: &str| of(text).map(|read| read.unwrap().steps);
         assert_eq!(steps("--models /m"), Ok(None));
         assert_eq!(steps("--models /m --steps 0.1"), Ok(Some(0.1)));
@@ -1395,20 +1088,18 @@ mod tests {
         ] {
             assert!(of(refused).is_err(), "{refused}");
         }
-        // (spoke, moved, score, --moving-least) -> said
-        for (spoke, moved, score, moving_least, said) in [
-            (false, false, 0.12, None, true),
-            (false, false, 0.12, Some(0.97), true),
-            (true, false, 0.999, None, false),
-            (true, true, 0.999, Some(0.97), false),
-            (false, true, 0.5, Some(0.97), false),
-            (false, true, 0.97, Some(0.97), true),
-            (false, true, 0.5, None, true),
+        // (moved, score, --moving-least) -> said
+        for (moved, score, moving_least, said) in [
+            (false, 0.12, None, true),
+            (false, 0.12, Some(0.97), true),
+            (true, 0.5, Some(0.97), false),
+            (true, 0.97, Some(0.97), true),
+            (true, 0.5, None, true),
         ] {
             assert_eq!(
-                says_step(spoke, moved, score, moving_least),
+                says_step(moved, score, moving_least),
                 said,
-                "{spoke} {moved} {score} {moving_least:?}"
+                "{moved} {score} {moving_least:?}"
             );
         }
     }
@@ -1574,16 +1265,12 @@ mod tests {
                 models: "/opt/lampOS/name/models".into(),
                 microphone: "mic2".into(),
                 least: 0.9,
-                quiet_below: None,
                 step_ms: 80,
                 wake: None,
                 stop_least: None,
-                rescue: None,
-                not_while_speaking: false,
                 near: None,
                 steps: None,
                 moving_least: None,
-                sleep_source: None,
                 bus: None,
             }
         );
@@ -1595,16 +1282,12 @@ mod tests {
                 models: "/m".into(),
                 microphone: "mic1".into(),
                 least: 0.999,
-                quiet_below: None,
                 step_ms: 80,
                 wake: None,
                 stop_least: None,
-                rescue: None,
-                not_while_speaking: false,
                 near: None,
                 steps: None,
                 moving_least: None,
-                sleep_source: None,
                 bus: Some("/run/lampos-bus".into()),
             }
         );
@@ -1612,7 +1295,7 @@ mod tests {
     }
 
     /// `--stop-least` (#828): the stop model's bar, in the program and in
-    /// `check`, where it comes with `--quiet-below` in either order.
+    /// `check`.
     #[test]
     fn the_stop_bar_is_read_in_the_program_and_in_check() {
         assert_eq!(
@@ -1627,21 +1310,16 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         };
-        let given = words("--stop-least 0.95 --quiet-below -50 a.wav b.wav");
+        let given = words("--stop-least 0.95 a.wav b.wav");
         let read = check_options(&given).unwrap();
-        assert_eq!(
-            (read.quiet_below, read.stop_least, read.files.len()),
-            (Some(-50.0), Some(0.95), 2)
-        );
+        assert_eq!((read.stop_least, read.files.len()), (Some(0.95), 2));
         let plain = words("a.wav");
         assert_eq!(
             check_options(&plain).unwrap(),
             CheckOptions {
-                quiet_below: None,
                 step_ms: 80,
                 wake: None,
                 stop_least: None,
-                rescue: None,
                 files: &plain[..]
             }
         );
@@ -1672,12 +1350,9 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         };
-        let given = words("--step-ms 40 --quiet-below -50 a.wav");
+        let given = words("--step-ms 40 a.wav");
         let read = check_options(&given).unwrap();
-        assert_eq!(
-            (read.step_ms, read.quiet_below, read.files.len()),
-            (40, Some(-50.0), 1)
-        );
+        assert_eq!((read.step_ms, read.files.len()), (40, 1));
         assert!(check_options(&words("--step-ms 30 a.wav")).is_err());
     }
 
@@ -1726,7 +1401,6 @@ mod tests {
         let score = |name| Score {
             name,
             stop: None,
-            rescue: None,
             late: 0,
         };
         let start = Instant::now();
@@ -1798,7 +1472,6 @@ mod tests {
                         Score {
                             name: 0.1,
                             stop: Some(0.99),
-                            rescue: None,
                             late: 0,
                         },
                     );
@@ -1807,7 +1480,6 @@ mod tests {
                 let given = grids.first(Score {
                     name,
                     stop: Some(0.1),
-                    rescue: None,
                     late: 0,
                 });
                 said += usize::from(
@@ -1853,63 +1525,6 @@ mod tests {
         assert!(check_options(&words("--wake 0.05 a.wav")).is_err());
     }
 
-    /// `--rescue-model` (#1546): its SHA-256 is required with it, the gate
-    /// is 0.5 unless given, and in `check` the three come in any order.
-    #[test]
-    fn the_rescue_is_read_with_its_sha256_in_the_program_and_in_check() {
-        let sha = "ab".repeat(32);
-        let read = of(&format!(
-            "--models /m --rescue-model /var/lib/lampOS/name/rescue.onnx --rescue-sha256 {sha}"
-        ))
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            read.rescue,
-            Some(RescueModel {
-                path: "/var/lib/lampOS/name/rescue.onnx".into(),
-                sha256: sha.clone(),
-                gate: 0.5,
-            })
-        );
-        let gated = of(&format!(
-            "--rescue-gate 0.3 --models /m --rescue-sha256 {sha} --rescue-model /r.onnx"
-        ))
-        .unwrap()
-        .unwrap();
-        assert_eq!(gated.rescue.unwrap().gate, 0.3);
-        let words = |text: &str| {
-            text.split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        };
-        let given = words(&format!(
-            "--rescue-sha256 {sha} --quiet-below -50 --rescue-model r.onnx --rescue-gate 0.1 a.wav"
-        ));
-        let read = check_options(&given).unwrap();
-        assert_eq!(
-            (read.rescue.unwrap(), read.quiet_below, read.files.len()),
-            (
-                RescueModel {
-                    path: "r.onnx".into(),
-                    sha256: sha.clone(),
-                    gate: 0.1
-                },
-                Some(-50.0),
-                1
-            )
-        );
-        for refused in [
-            "--rescue-model r.onnx a.wav".to_owned(),
-            format!("--rescue-sha256 {sha} a.wav"),
-            "--rescue-gate 0.5 a.wav".to_owned(),
-            format!("--rescue-model r.onnx --rescue-sha256 {sha} --rescue-gate 0.99 a.wav"),
-            format!("--rescue-model r.onnx --rescue-sha256 {sha} --rescue-model s.onnx a.wav"),
-            "--rescue-modl r.onnx a.wav".to_owned(),
-        ] {
-            assert!(check_options(&words(&refused)).is_err(), "{refused}");
-        }
-    }
-
     #[test]
     fn anything_else_is_refused_with_the_reason() {
         for refused in [
@@ -1922,7 +1537,6 @@ mod tests {
             "--models /m --bus-root relative",
             "--models /m --models /n",
             "--models /m --record /tmp/sound",
-            "--models /m --quiet-below -95",
             "--models /m --stop-least 0.4",
             "--models /m --stop-least 1.5",
             "--models /m --stop-least high",
@@ -1938,10 +1552,8 @@ mod tests {
     fn the_part_is_well_while_it_listens_and_says_when_no_sound_reaches_it() {
         let counted = Counted {
             steps: 100,
-            rested: 0,
             heard: 2,
             stops: 0,
-            rescued: 0,
             busy: Duration::from_millis(210),
             longest: Duration::from_millis(4),
             lost: 1,

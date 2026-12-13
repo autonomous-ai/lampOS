@@ -27,10 +27,7 @@ mod tests {
         Duration::from_millis(n)
     }
 
-    /// #6114, cause 2 (the lamp began to speak inside the call): the near
-    /// bar's hearing begins at the call's first sound, before the lamp
-    /// spoke; the name's begins later, at its first score over 0.9, after
-    /// the lamp began. One call is let through or passed over as one.
+    /// The moving bar judges both hearings from the same start.
     #[test]
     fn issue_6114_one_call_is_judged_once_whichever_bar_it_began_at() {
         let start = Instant::now();
