@@ -84,12 +84,14 @@ pub const PROGRAM: &str =
     "/var/lib/lampos-claude/npm/node_modules/@anthropic-ai/claude-code-linux-arm64/claude";
 /// The wrapper before #9647 gave Claude Code a namespace: still this
 /// installer's, so a round has the one-shot write [`WRAPPER_TEXT`] over it.
+/// Its bytes are what that build wrote, kept as they were ("with OpenClaw
+/// on" included): `tap_install::wrapper_ours` matches byte for byte.
 pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Claude Code on the lamp, installed on the app's tap only (#9647; lampOS/docs/install.md, "Codex and Claude
 # Code on the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's
 # local forwarder, given only the forwarder's local token, in its environment; no file it reads names a key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "claude: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
+  echo "claude: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
   exit 1
 }
 export ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek ANTHROPIC_AUTH_TOKEN="$T" ANTHROPIC_MODEL=deepseek-flash ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash CLAUDE_CONFIG_DIR=/var/lib/lampos-claude/home DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1

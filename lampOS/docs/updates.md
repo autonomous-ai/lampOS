@@ -2865,8 +2865,8 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `on` is off for them, and `tap` turns no other switch on). No round rewrites lamp-update's own unit, so
   these lines in `lamp-update.service` never reached a lamp already in a
   home. lamp-update reads each switch at its start
-  (`switches::update_switches`): set in its environment, `on` exactly, and
-  that always wins; not set there at all, this file, by the models switch
+  (`switches::update_switches`): set in its environment, `on` exactly (`tap`
+  for the two tap switches), and that always wins; not set there at all, this file, by the models switch
   file's rule (`LAMP_SKILL_TASKS` and `LAMP_SKILL_DEFAULT_AGENT` from the
   file only on a product lamp); a
   missing or garbled file is off. `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT` (#8105) is

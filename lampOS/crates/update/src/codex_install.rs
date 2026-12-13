@@ -89,13 +89,15 @@ pub const RUN_LINES: &str = "export CODEX_HOME=/var/lib/lampos-codex/home PATH=/
 /// Codex's program, run by [`NS`].
 pub const PROGRAM: &str = "/var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js";
 /// The wrapper before #9646 gave Codex a namespace: still this installer's,
-/// so a round has the one-shot write [`WRAPPER_TEXT`] over it.
+/// so a round has the one-shot write [`WRAPPER_TEXT`] over it. Its bytes
+/// are what that build wrote, kept as they were ("with OpenClaw on"
+/// included): `tap_install::wrapper_ours` matches byte for byte.
 pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
+  echo "codex: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it with OpenClaw on" >&2
   exit 1
 }
 export LAMP_HERMES_TOKEN="$T" CODEX_HOME=/var/lib/lampos-codex/home PATH="/var/lib/lampos-openclaw/node/bin:$PATH"
