@@ -208,5 +208,13 @@ test('tools exclusion includes partial hearings, pre-sync and gap, without words
   assert.equal(t.finish().request, 9);
   t.begin('synthetic');
   assert.deepEqual(t.requests(), []);
-  assert.throws(() => hear(null));
+  assert(t.identified());
+  hear(null);
+  assert(!t.identified());
+  hear(17, true);
+  assert(!t.identified());
+  assert.equal(t.finish().request, 17);
+  t.begin('synthetic');
+  assert(t.identified());
+  assert.throws(() => hear(-1));
 });

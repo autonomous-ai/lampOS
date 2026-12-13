@@ -53,7 +53,13 @@ export function tracker(now = () => performance.now()) {
       byVoice = v.someone && v.by !== 'face';
       presenceAt = at;
     } else {
-      assert(Number.isSafeInteger(v.request));
+      // Speech.request is optional. An unnumbered hearing cannot
+      // prove exclusivity, even if a later final has a number.
+      if (v.request == null) {
+        if (topic === 'voice/heard' && target) target.unknownHearing = true;
+        return;
+      }
+      assert(Number.isSafeInteger(v.request) && v.request >= 0);
       const id = v.request;
       assert(typeof v.text === 'string' && typeof v.finished === 'boolean');
       if (topic === 'voice/heard') {
@@ -93,6 +99,7 @@ export function tracker(now = () => performance.now()) {
       target.since = now() - 100;
     },
     // Include partials and the padding on both sides of the target.
+    identified: () => !target.unknownHearing,
     requests: () => [...new Set(target.hearings.map((h) => h.id))],
     finish: () => {
       const { since, candidates, hearings, said } = target;

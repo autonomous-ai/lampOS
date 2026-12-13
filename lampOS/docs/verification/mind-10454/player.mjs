@@ -106,7 +106,7 @@ export function driver(
         reply_wait_end_ms: Math.round(replyEnd + after.offset_ms),
         uncertainty_ms: Math.ceil(2 + skew + drift + Math.max(sync.rtt_ms, after.rtt_ms) / 2),
         heard_requests: track.requests(),
-        tap_continuous: waits.gap && skew < 100 && drift <= 200,
+        tap_continuous: track.identified() && waits.gap && skew < 100 && drift <= 200,
       };
     }
     return {
