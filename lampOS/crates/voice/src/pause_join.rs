@@ -10,8 +10,8 @@
 //! verdict (`model_complete`) has its answer kept back until [`GRACE`] after
 //! its speech ended. Its chat and speech go on meanwhile; only the answer's
 //! first sound waits, never the lamp's own cue or light. Speech set off in
-//! the grace is heard as any sound while an answer waits, so the body's
-//! motors and a cough are let go as before, but it is decided by
+//! the grace is heard as any sound while an answer waits, so a
+//! cough is let go as before, but it is decided by
 //! [`decide_by`], while the answer is still kept back. Taken, it cuts the
 //! first line short before any of its answer was heard, so the second
 //! route's own join (`LAMP_JOIN_CUT_WORDS`) asks the two as one line when

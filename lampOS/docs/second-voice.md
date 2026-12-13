@@ -2781,23 +2781,6 @@ order is kept. A written turn is the same from the chat on.
     lamp said" (or "… in a busy room; the model is not told …"), "only
     the lamp's name was said, and the model is told so", and "… no words
     of it came back: asked as the name".
-  - With `LAMP_NAME_WORDLESS_BAR=on` (#5385), that line with no words is
-    asked as the name only when lamp-name heard the name in it at 0.99 or
-    more (`second_provider::wordless_call`: its own `name/heard`
-    subscriber, read all the time by a reader thread of its own, so lines
-    with words, which never ask, do not leave its queue to fill and drop
-    the next hearing; the last 32 kept for 30 s; the best hearing that
-    began from 1.5 s before the line's first sound to its end). Under 0.99, or with no hearing said in full
-    (the call came from `name/rising` alone), it is left as a sound: no
-    chat is asked and nothing is answered, and the journal says "only the
-    lamp's name, and no words of it came back: lamp-name heard it at
-    0.941, under 0.99: not answered as a call (LAMP_NAME_WORDLESS_BAR)".
-    A line with words is judged as before at any score. On lamp-75c9 on
-    9 Nov a line the body's own move opened was heard as the name at 0.941
-    with no words and answered as a call; on lamp-c0a4, 82 real calls
-    scored 0.901 to 1.000 (median 0.964) and 4 had no words back, 3 of
-    them under 0.99: the rule costs about 3 bare calls in 82. Test:
-    `a_wordless_call_under_the_bar_is_not_answered_with_the_switch`.
   - While a prepared write waits for the answer its read-back asked for
     (`services::awaits_an_answer`, #6363), that line with no words is left
     as a sound at any score, with or without the switch: the journal says
@@ -4212,14 +4195,11 @@ after a take-over, but now for every turn:
     decline what isn't for it, as Gemini does.
 - **The same-voice check** (`LAMP_SAME_VOICE_MODEL`, beside
   `LAMP_SPOKEN_TO=on`, [same-voice.md](same-voice.md)): as on Live, and
-  only as the lamp's only voice (a standby beside Live loads none). Here
-  `LAMP_QUIET_GOING_ON_SAME_ONE=on` can also start it. Without
-  `LAMP_SPOKEN_TO` the prints feed only that sign and a trusted session's
-  hold (below): this check
-  (`Heeding::voice_going_on`) ends no conversation, so a person's own short
-  follow-up that reads low still goes on. Tests include
-  `worker::tests::same_voice_starts_for_the_rules_that_read_it`,
-  `worker::tests::a_low_print_without_spoken_to_keeps_the_conversation_going`. The
+  only as the lamp's only voice (a standby beside Live loads none).
+  Face memory and voice confirmation can also start the child.
+  Without `LAMP_SPOKEN_TO`, a low score alone does not end the conversation
+  (`Heeding::voice_going_on_in`). See
+  `worker::tests::same_voice_starts_for_the_rules_that_read_it`. The
   worker starts the same `lamp-same-voice` child; the engine hands it every
   chunk of a spoken line (`Engine::hearing`), of which `Voices` keeps the
   first ones to print (a line begun over the lamp's voice is not printed),
@@ -4276,18 +4256,9 @@ after a take-over, but now for every turn:
   on a lamp. All this is with `LAMP_CLOCK` on; with it off, the request is
   told the time as a Live session without it is, roughly
   (`local_time::told`), as before (the first builder on #1921).
-- **The lamp's place** (`LAMP_PLACE`, "Hanoi, Vietnam"): told beside the
-  time, "You are in Hanoi, Vietnam. When someone asks about the weather,
-  the news or anything nearby without naming a place, they mean Hanoi,
-  Vietnam.", and with
-  `LAMP_TIME_PLACES` the time is said as that place's ("Here in …"), not
-  the zone's city. A zone names one city for a whole country: lamp-4ace,
-  in Hanoi, keeps `Asia/Ho_Chi_Minh`. Letters in any script, digits,
-  spaces, `,` `-` `.` `'`, at most 60 bytes; anything else is no place. It
-  reaches the second route's worker alone, whose journal says `lamp-voice
-  second: the lamp's place is … (LAMP_PLACE)`. With no place set, as on a
-  product lamp, it is told "You don't know where you are beyond your time
-  zone." Either way it is told the area near the person isn't known
+- **The lamp's place.** Without a saved place the model is told "You don't
+  know where you are beyond your time zone." It also receives the rule
+  for the area near the person
   (`local_time::AREA_ASKED`): for something near them, or a place it isn't
   sure it heard right, it asks which area before it searches, never
   picks one, and says where it looked when they didn't say. The weather and
@@ -4304,8 +4275,8 @@ after a take-over, but now for every turn:
   the area's name and its rounded position, read from
   `/etc/lampOS/person/place` for each such line. No other line and no text
   is told it; none kept, nothing is told and the model asks where. While one
-  is kept it stands for the lamp's place: `LAMP_PLACE` is not told beside
-  the time, nor `local_time::AREA_ASKED` (`worker::place_line` tells
+  is kept it stands for the lamp's place. The time note omits
+  `local_time::AREA_ASKED` (`worker::place_line` tells
   `local_time::place_told_owner_kept` instead: where they are comes beside
   a request that needs it; ask only when unsure of a place heard; say where
   it looked when none was named),
@@ -5359,20 +5330,7 @@ after a take-over, but now for every turn:
   carried by the owner's call. Journal at start: `in a busy room a
   follow-up no face was seen speaking renews the caller's call too`.
   Latency: none, bookkeeping at the verdict. Test (fails with the switch
-  off): `a_no_face_follow_up_renews_the_call`. With
-  `LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on` (off in the product since 26 Nov 2026), a
-  line no face was seen speaking is the caller's own follow-up only in the
-  conversation's own voice, as the same-voice check found it
-  (`Seen::same_voice`, `unvoiced_follow_up`): a line with no print (too
-  short, or begun over the lamp's voice) or with a likeness in between
-  renews nothing and is told `CONVERSATION_ALONE`, so the model may call
-  `not_for_me` on talk plainly said to someone else. On lamp-74ff that
-  morning, October's two-person battery had 21 lines of two people's talk
-  with no face and no print each told they were the caller's, and all
-  were answered. Journal: `no face seen speaking it and its voice not
-  found as the conversation's: not the caller's own follow-up`. Tests:
-  `by_voice_a_no_face_follow_up_without_the_conversations_voice_renews_nothing`,
-  `by_voice_only_the_conversations_own_voice_keeps_a_no_face_line_the_callers`.
+  off): `a_no_face_follow_up_renews_the_call`.
 - **Held desk talk makes a busy room, with `LAMP_ROOM_HELD_TALK=on`**
   (on in the product, off unless set elsewhere, #7332; the first builder on #7570 at 07:14 on 18 Nov).
   The room turns busy after three lines left alone as talk inside a
@@ -5508,66 +5466,6 @@ after a take-over, but now for every turn:
   DeepSeek answered what the rule let out where Gemini declined, and at
   17:56 it declined "Lamp, what time is it?". The count on played lines is
   `called not_for_me` against `first answer audio`.
-- **Only the one it answered, in a quiet room too**
-  (`LAMP_QUIET_GOING_ON_SAME_ONE=on`, `Heeding::going_on_quiet_only_for_the_same_one`,
-  the first builder at 21:03 on Queue #1722; off unless set): #2191's
-  busy-room rule (`LAMP_GOING_ON_SAME_ONE`) in a quiet room, turned round
-  by the first builder at 01:21 on Queue #1722. A line let out only as the
-  conversation going on (no name, no call, no face turned, not said close
-  to it) is held only when it is surely someone else's and answers no
-  question of the lamp's (`Heeding::someone_else`). With `LAMP_SAME_VOICE_MODEL`, another
-  voice: a print scored under 0.30 against the caller's
-  (`same_voice::DIFFERENT_BELOW`, the first builder at 02:33: on
-  lamp-4ace's mic2 on 21 Oct at 02:29 the same voice in a quiet room scored
-  down to 0.35, other voices up to 0.29); no print, a line begun over the
-  lamp's voice or under 1.5 s, is never another voice and goes on (02:19).
-  #829's own check reads the same bar (one bar since the first builder's
-  03:50 on #1722; [same-voice.md](same-voice.md)) and, with
-  `LAMP_SPOKEN_TO`, holds a line under it before this rule reads it
-  (without it the print feeds only this rule, #2428, and a trusted
-  session's hold); with the eyes' speaking faces
-  (`LAMP_EYES_SPEAKING=on` on lamp-eyes, read from `humans/faces/tracked` on
-  the bus), a face seen speaking it not turned to the lamp, none of them the answered
-  caller's, whether or not the caller's face is known (the first builder at
-  01:51 on #2341: people talking to each other face each other; someone
-  following up with the lamp faces it). After a call no face was seen
-  speaking, the first face seen speaking a line going on turned to the lamp
-  becomes the caller's, so it stays theirs said looking away; until then,
-  follow-ups said looking away are someone else's. The costs: two people
-  both facing the lamp while talking to each other go on, and after an
-  unseen call a bystander who faces the lamp while answering someone else
-  can become the caller. `held back: a
-  quiet room: a conversation with the lamp is going on, but the line is
-  someone else's: another voice than the conversation's, or a face speaking
-  it, not turned to the lamp, that is not the one it answered`. With no sign of someone else the line
-  is the caller's follow-up and goes on: on lamp-4ace at 01:03, with no face
-  and no voice model, reading no sign as someone else held one person's own
-  follow-ups ("Can you make your light a little warmer?", "What do you see
-  right now?", "Remember that my favourite colour is green.", "Remind me in
-  two minutes to stretch.", "What's my favourite colour?", "What time is
-  it?"), day lines 6/12. So without the voice model and the speaking faces
-  the rule does nothing, and two people's talk after a call goes on as
-  without it. On lamp-52e6 at 20:1x (#2301's runs), #829's two-people scene
-  opened by "Hey Lamp, what time is it?" had its first three or four talk
-  lines answered as the conversation going on before the room was judged
-  busy; with a voice model or speaking faces those are held. With or
-  without `LAMP_SPOKEN_TO` (`Attention::played_only_as_going_on`). The
-  caller's face ids are passing ids kept in memory only, each with the
-  eyes' boot (`SpeakingFaces::speakers_with_boot`), so an id from before
-  lamp-eyes started again matches nobody; they go when a line comes with no
-  conversation going on, and on a privacy change (the camera closed or
-  opened, a mute or unmute, or either's privacy generation changing, as the
-  worker installs each authority: `Engine::forgetting_on_privacy`,
-  `Heeding::privacy_changed`), with the eyes' looks kept for them. No face
-  id outlives a camera close. A passing id lasts only while the face's box
-  stays within 1.5 s of where it was (`SAME_WITHIN_US`): the caller out of
-  view longer comes back with a new id, which is theirs again only turned to
-  the lamp; said looking away, that follow-up is held. The lamp run that
-  turns it on where lamp-eyes reads speaking passes only if the caller's
-  follow-up after a call the eyes did not see, and after the caller looks
-  away 2 s, is answered, with a second person facing the lamp first. The busy room's `LAMP_GOING_ON_SAME_ONE` is not
-  turned round: a busy room is itself the sign that others talk. The second
-  route only; the Live route is unchanged.
 - **A line going on from the last one hears its sound first.** The
   coordinator ends a line at a short pause, so the owner's "Lamp, … what's
   the weather?" came as pieces of about 1.3 s, each a speech-to-text stream
@@ -7232,8 +7130,7 @@ after a take-over, but now for every turn:
   a played two-person scene out as "someone is turned to the lamp", each
   keeping the conversation going for the next (scenes 5 5 4, against 1 0 3
   that morning with nobody in view). With the switch, the eyes' speaking
-  faces (`LAMP_EYES_SPEAKING=on` on lamp-eyes, read as for
-  `LAMP_QUIET_GOING_ON_SAME_ONE`) are read over the line. When a face
+  faces (`LAMP_EYES_SPEAKING=on` on lamp-eyes) are read over the line. When a face
   turned to the lamp read still in at least half the looks, none turned to
   it read speaking in half, and none turned to it went unread in any look
   (`speaking_faces::turned_only_silent`), the sign is taken away before
@@ -8156,25 +8053,6 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   their face silent and alone in view, is told their memory, and its
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
-- **A session's trust is the caller's** (with `LAMP_QUIET_GOING_ON_SAME_ONE=on`
-  and `LAMP_SAME_VOICE_MODEL`, the first
-  builder at 09:40 on #2428). Past its first two lines a session is trusted
-  (`attention::FRESH_REQUESTS`), and a line is let out as "the session has
-  heard enough to be trusted" in any room the strict busy rule doesn't
-  cover. On lamp-52e6 at 09:5x (#2428's re-run), another voice's 16-word
-  line (cosine 0.23) was played so, and only the model's `not_for_me` kept
-  the lamp quiet. With this switch, a line let out by trust, with no sign
-  of its own but the conversation going on (no name, no call, nobody
-  turned, not said close to it, no tap) and no answer to the lamp's
-  question, is held when its print scores under 0.30 against the
-  conversation's (`same_voice::DIFFERENT_BELOW`), going on or not: `held
-  back: the session's trust is the caller's, and the line's voice print
-  says someone else`. The caller's own lines in the same session are
-  answered as before. A line begun over the lamp's sound, or under 1.5 s,
-  has no print and is never held so. Without `LAMP_SPOKEN_TO` the print is
-  read for every line (`Heeding::voice_going_on`); with it, trust alone lets
-  nothing out. Test:
-  `worker::tests::a_trusted_session_does_not_carry_to_another_voice`.
 - **Untied talk keeps nothing going** (`LAMP_UNTIED_GOING_ON=on`,
   `crate::untied_going_on`, #3882; off by default and not in the product
   unit). On lamp-06c1 on 28 Oct, with the product unit's environment, made
@@ -9291,8 +9169,8 @@ about as it was said, and `day`, `today`, `tomorrow` or a weekday's name
 (`net::weather::declaration`). Its description asks the model to call it
 for every question about the weather, the temperature or rain, for any
 place or day, and to say which place it is answering for. A call with no
-place is for the lamp's own (`LAMP_PLACE`, or else the place its zone
-names); one with no day, or one it can't read, answers now and every day
+place uses the owner's saved place or the city the time zone names. A call
+with no day, or one it can't read, answers now and every day
 of the week ahead by name. Only when it is called is the place looked up
 by its first part at Open-Meteo's geocoding
 (`geocoding-api.open-meteo.com`), then its forecast fetched from
@@ -10548,9 +10426,9 @@ Reported by the builders:
   (#7891)" (lamp-52e6, 19 Nov: "Lamp?", its word back not the name, was
   held so). One begun over the lamp's voice or in its tail stays held:
   in the product lamp-name runs without `--not-while-speaking`, and on
-  lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The hearings are read as `LAMP_NAME_WORDLESS_BAR`'s are
-  (`second_provider::wordless_call`), on, switch or not, whenever the
-  worker has a bus. Tests in `second_provider/tests/short_sound_name.rs`.
+  lamp-4ace it heard the lamp's own reply at 0.990 (#7994). The worker reads
+  hearings from `name/heard` whenever it has a bus (`second_provider::wordless_call`).
+  Tests in `second_provider/tests/short_sound_name.rs`.
 - **The rule for whom it answers, and the head's taps:** with
   `--head-touch` (`LAMP_HEAD_TOUCH=on`) and a bus, a tap on the head is
   given to it as on the Live route (#9641): a thread takes Controls' head

@@ -316,9 +316,8 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
 - **Speech in the grace.** Speech set off up to 1.4 s after the line's
   speech ended (the grace less `DECIDE_REACH_US`, 100 ms, for the Start to
   reach the worker), the line's answer still unheard, is heard as any
-  sound while an answer waits (`LAMP_WAIT_KEEPS_ANSWER`,
-  `LAMP_MOTION_KEEPS_ANSWER`): the body's own motors and a cough that ends
-  or goes quiet are let go, and the kept answer goes on. It is decided by
+  sound while an answer waits (`LAMP_WAIT_KEEPS_ANSWER`). A cough that
+  ends or goes quiet is let go, and the kept answer goes on. It is decided by
   the grace's decision point (`pause_join::decide_by`, the line's speech
   end plus 1.4 s) or the wait's own 1 s, whichever comes first
   (`coordinator::in_the_grace`): quiet for 300 ms by then, it is let go;

@@ -1154,10 +1154,6 @@ Off unless `LAMP_END_KEEPS_REACH_BACK=on` in the voice's environment
   |---|---|---|---|
   | `END_LEAD_BLOCKS` | 600 ms, the existing 300 + 300, no new number | the furthest an ordinary start reaches back (a soft start's); it also bounds the kept quiet's memory to 60 blocks | none: the blocks are in memory and go out in the start's first burst |
 
-  A body-motion let-go (`LAMP_MOTION_KEEPS_ANSWER`, on in lamp-4ace's unit
-  only) judges a move from the next line's first block, which can now be
-  in the ended line's tail: a row on lamp-4ace may show a `body_moved`
-  let-go the product wouldn't.
 - **Tests** (`crates/voice/tests/it/end_lead.rs`, no audio: a constructed
   run of speech and quiet blocks with the measured timings):
   - `a_line_right_after_a_bare_call_begins_100_ms_before_its_verb`: "Hey

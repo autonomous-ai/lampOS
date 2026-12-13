@@ -574,7 +574,7 @@ that owns it:
 | `expression/sleep_claim` | `lamp-skills`, with the `night-sleep` folder, every 60 s | Expression, with `LAMP_REST_REQUESTS=on`: fresh under 180 s, the night is the skill's (#940) |
 | `output/caps` | `lamp-actions`, with `LAMP_OUTPUT_CAPS=on` | Voice's ring worker, with `LAMP_OUTPUT_CAPS=on` |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `lamp-skills`, the add-ons |
-| `body/joint_states` | the body ([body.md](body.md), "On the bus") | the voice (`body_motion.rs`), Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves |
+| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves |
 | `light/command` | the actions program ([actions.md](actions.md)); `lamp-cloud`, the app's Light row ([cloud.md](cloud.md)) | the voice's ring worker; `lamp-peek`'s timeline, a change only ([peek.md](peek.md)) |
 | `light/state` | the voice's ring worker ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the actions program; `lamp-cloud`; `lamp-peek`'s overview |
 | `name/heard`, `name/rising` | `lamp-name` (the lamp's name heard in `mic*/audio`: its final word, and the first sign while it is still being said, #782) | the voice (`name/rising` for the call's wait, `name/heard` in `body_ask.rs`), the body, Expression, `lamp-mood`, the policy, `lamp-control`, and skills whose `skill.toml` names it (`night-sleep`) |

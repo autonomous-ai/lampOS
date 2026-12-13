@@ -549,7 +549,7 @@ pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
     (
         "feelings",
         "not yet seen on a lamp (#3691): it reads `mood/state`'s `felt`, which Mood says only with \
-         `LAMP_MOOD=on` (and a line's tone with `LAMP_MOOD_TONE=on`), both trial-only; each \
+         `LAMP_MOOD=on`, a trial switch; each \
          feeling's move and light wait for an observer's verdict with the video face",
     ),
     // #9608's two core skills, V1's temperature and humidity lines, built

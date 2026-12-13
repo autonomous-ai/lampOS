@@ -217,7 +217,7 @@ pub struct Wider<'a> {
     /// nothing ([`search::query_with`]), and a day or span finds what was
     /// kept on it, not only exchanges.
     pub second: bool,
-    /// The voice's `LAMP_MEMORY_NEWER_FIRST` (`newer_first`): of the
+    /// With `newer_first`: of the
     /// records found, a later one of the person's own that corrects an
     /// earlier one ([`search::corrected_by`]) goes before it. Only the
     /// order changes: the same records, the same `more`. A known person's

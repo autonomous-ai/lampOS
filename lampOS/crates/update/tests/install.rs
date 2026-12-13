@@ -2321,7 +2321,7 @@ fn the_product_takes_back_a_doubted_keep() {
 
 /// An unsure line is simply not kept, and nothing is asked, in the
 /// product (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739): the product owner's
-/// no-asks rule of 18 Nov. The near word's ask stays out of it.
+/// no-asks rule of 18 Nov.
 #[test]
 fn the_product_keeps_no_unsure_line_and_asks_nothing() {
     let voice = install::PRODUCT
@@ -2333,12 +2333,6 @@ fn the_product_keeps_no_unsure_line_and_asks_nothing() {
     assert!(
         service.contains(&"Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on"),
         "the voice lacks LAMP_MEMORY_UNSURE_NOT_KEPT"
-    );
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=LAMP_MEMORY_ASK_NEAR_HEARD")),
-        "the voice asks about a near word"
     );
 }
 
@@ -4201,12 +4195,9 @@ fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
 /// plan marked (`LAMP_MEMORY_STRENGTH`), two of Tiers' ideas in Days, are on
 /// in the product (the memory owner's call on 5 Nov, off for the candidate on
 /// 6 Nov, #5464, and back on after their played checks on lamp-06c1 on 6 Nov,
-/// #5331 and #5503). A newer correction first (`LAMP_MEMORY_NEWER_FIRST`)
-/// stays off: with REPLACES and KEEP_QUIETLY on, a played correction is
-/// replaced or kept alone, so it is not reachable as played. Each sends its
-/// field only with Days on.
+/// #5331 and #5503). Each sends its field only with Days on.
 #[test]
-fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
+fn the_product_keeps_tastes_first_and_marks_maybes() {
     let voice = install::PRODUCT
         .iter()
         .find(|(unit, _)| *unit == "lamp-voice.service")
@@ -4220,12 +4211,6 @@ fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.contains("LAMP_MEMORY_NEWER_FIRST")),
-        "the voice sets LAMP_MEMORY_NEWER_FIRST"
-    );
 }
 
 /// A known person's rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389) is on
@@ -4688,7 +4673,6 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
     };
     for (name, switch) in [
         ("lamp-voice.service", "LAMP_ROOM_HELD_TALK"),
-        ("lamp-voice.service", "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE"),
         ("lamp-voice.service", "LAMP_TURNED_FACE_SPEAKS"),
         ("lamp-voice.service", "LAMP_EYES_SPEAKING"),
         ("lamp-eyes.service", "LAMP_EYES_PITCH_GAZE"),

@@ -141,7 +141,7 @@ Environment=LAMP_NAME_NEAR=on
 # LAMP_NAME_FACE_OR_WORDS: its why and rules are its row in docs/switches.md (#8136). It stays on under the product
 # owner's ruling of 26 Nov 2026: it holds an unsure hearing on lamp-name's own score, and a face only helps one through.
 Environment=LAMP_NAME_FACE_OR_WORDS=on
-# Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_NO_FACE_FOLLOW_UP_BY_VOICE, LAMP_TURNED_FACE_SPEAKS, LAMP_EYES_SPEAKING.
+# Off until each sensor is 95%+ on the body (owner, 26 Nov): LAMP_ROOM_HELD_TALK, LAMP_TURNED_FACE_SPEAKS, LAMP_EYES_SPEAKING.
 # LAMP_SIMPLE_CALL: the product owner, 27 Nov 2026 ("we just start with a simple 'hey lamp' + 20s renewing", "keep it
 # strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,
 # and no sensor or other rule holds or lets out a line. Its rules are its row in docs/switches.md.
@@ -514,7 +514,7 @@ Environment=LAMP_MEMORY_DOUBT_UNDOES=on
 Environment=LAMP_MEMORY_UNSURE_NOT_KEPT=on
 # LAMP_MEMORY_GUEST_MARKED (#8639): a guest's words kept marked as a guest's, expiring after 30 days.
 Environment=LAMP_MEMORY_GUEST_MARKED=on
-# Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503); LAMP_MEMORY_NEWER_FIRST stays off.
+# Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503).
 Environment=LAMP_MEMORY_STRENGTH=on
 Environment=LAMP_MEMORY_PROFILE=on
 # LAMP_MEMORY_NOTE_RICH: a known person's session note up to 16 KB, with their latest weekly summary, on the second

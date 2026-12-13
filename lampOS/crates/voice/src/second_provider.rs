@@ -982,24 +982,6 @@ impl Told {
     }
 }
 
-/// Where the worker reads whether, in a quiet room, a line let out only as
-/// the conversation going on is held when it is surely someone else's than
-/// the one the lamp answered: `on`, and nothing else (the first builder at
-/// 21:03 and 01:21 on Queue #1722,
-/// `Heeding::going_on_quiet_only_for_the_same_one`).
-pub const QUIET_GOING_ON_SAME_ONE_ENVIRONMENT: &str = "LAMP_QUIET_GOING_ON_SAME_ONE";
-
-/// Why that rule holds such a line, as its journal says it after "held
-/// back: ".
-pub(crate) const QUIET_GOING_ON_HELD: &str = "a quiet room: a conversation with the lamp is going on, but the line is someone else's: another voice than the conversation's, or a face speaking it, not turned to the lamp, that is not the one it answered";
-
-/// Why the second route holds a line let out only by a trusted session
-/// when its voice print says someone else's than the conversation's, with
-/// `LAMP_QUIET_GOING_ON_SAME_ONE` on (the first
-/// builder at 09:40 on #2428), as its journal says it after "held back: ".
-pub(crate) const TRUSTED_NOT_CARRIED: &str =
-    "the session's trust is the caller's, and the line's voice print says someone else";
-
 /// Where the worker reads whether a spoken turn's chat is given only the
 /// functions a spoken turn mostly needs, and the rest behind one call
 /// (`worker::few_tools`): `on`, and nothing else (#1712, the first builder
@@ -1266,18 +1248,6 @@ pub(crate) fn not_anothers_on() -> bool {
 /// line just before it (`on`, and nothing else;
 /// [`crate::attention::Attention::not_calling_on_a_repeat`], #3923).
 pub const NAME_REPEAT_NOT_A_CALL_ENVIRONMENT: &str = "LAMP_NAME_REPEAT_NOT_A_CALL";
-
-/// `on` exactly, off unless set: with no face seen renewing a follow-up, a
-/// line no face was seen speaking is the caller's own follow-up only when
-/// the same-voice check found it in the conversation's own voice
-/// ([`worker::Heeding::renewing_no_face_follow_ups_by_voice`]). Else it is
-/// told it may be people's talk, not that it is the caller's.
-pub const NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT: &str = "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE";
-
-/// [`NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT`] from this worker's environment.
-pub(crate) fn no_face_follow_up_by_voice_on() -> bool {
-    std::env::var(NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT).is_ok_and(|value| value == "on")
-}
 
 /// A line held as said to nobody is talk for the busy room
 /// (`LAMP_ROOM_HELD_TALK=on`,
@@ -2835,10 +2805,6 @@ struct Shared {
     /// Told the request whose line `name_near` ruled not the name
     /// ([`Engine::telling_near_not_the_name`], #8092).
     near_not_the_name: Option<RuledNotTheName>,
-    /// `LAMP_NAME_WORDLESS_BAR=on`: lamp-name's best hearing in a line, for
-    /// one marked as only the name whose words came back empty
-    /// ([`Engine::holding_a_wordless_call`]).
-    wordless_bar: Option<wordless_call::BestHeard>,
     /// `LAMP_NAME_FACE_OR_WORDS=on`: a line marked as only the name whose
     /// words came back empty is judged by its own (empty) words, not by the
     /// call word put in for it ([`Engine::judging_a_wordless_call_by_its_words`], #8114).
@@ -3081,10 +3047,6 @@ struct Shared {
     /// ([`ask_once_forget`]); `None`, the memory's own
     /// (`remember::one_face_forget_target`). A test's in its place.
     forget_target: Option<ForgetTarget>,
-    /// A keep whose sentence has a near spelling of a heard word is held
-    /// for their yes to that word (`LAMP_MEMORY_ASK_NEAR_HEARD`, C37,
-    /// [`Engine::asking_near_heard_words`]).
-    near_heard_asks: bool,
     /// An unsure line is simply not kept, and nothing is asked
     /// (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739, [`Engine::not_keeping_unsure`]).
     unsure_not_kept: bool,
@@ -3355,7 +3317,7 @@ fn past_silent_inactive(keeps: bool, hears: bool) -> Option<&'static str> {
             "the rule keeps no sign of another voice here (LAMP_JOIN_CUT_WORDS or LAMP_SECOND_NAME_CARRIES keep it)",
         ),
         (true, false) => Some(
-            "no voice can show another person here (no printer started, a standby beside Live, the prints for the linked services only, the voice only confirming with LAMP_SAME_VOICE_CONFIRMS, or none of LAMP_SPOKEN_TO, LAMP_QUIET_GOING_ON_SAME_ONE, LAMP_MEMORY_FOLLOWS_FACE on)",
+            "no voice can show another person here (no printer started, a standby beside Live, the prints for the linked services only, the voice only confirming with LAMP_SAME_VOICE_CONFIRMS, or neither LAMP_SPOKEN_TO nor LAMP_MEMORY_FOLLOWS_FACE on)",
         ),
     }
 }
@@ -6511,7 +6473,6 @@ impl Engine {
                 name_near: None,
                 name_rule: None,
                 near_not_the_name: None,
-                wordless_bar: None,
                 wordless_by_own_words: false,
                 name_in_line: None,
                 name_as_a_sentence: false,
@@ -6575,7 +6536,6 @@ impl Engine {
                 face_claims: false,
                 doubt_undoes: false,
                 forget_target: None,
-                near_heard_asks: false,
                 unsure_not_kept: false,
                 remember_speaker: false,
                 enrollment_sight: None,
@@ -7670,34 +7630,13 @@ impl Engine {
         self
     }
 
-    /// A spoken `remember` whose sentence has a word not heard that is a
-    /// near spelling of one heard ("ranunculus" for a heard "renunculus",
-    /// `remember::heard::near_heard`) is not kept: it is held for the same
-    /// known person's plain yes, seen said, as a carried line's keep is, and
-    /// the model asks once "Is that ranunculus?" (`LAMP_MEMORY_ASK_NEAR_HEARD`,
-    /// C37). Their yes keeps the model's sentence; a no, anything else or
-    /// silence keeps nothing. Needs the held forget's sight
-    /// ([`Self::confirming_forgets_by_sight`]); without it, or for nobody
-    /// known, the keep runs as before (`LAMP_MEMORY_KEEP_HEARD` keeps the
-    /// heard line). Off, as before.
-    pub fn asking_near_heard_words(mut self, on: bool) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.near_heard_asks = on;
-        self
-    }
-
     /// An unsure line is simply not kept, and nothing is asked
     /// (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739, the product owner's no-asks
     /// rule of 18 Nov). A keep its own round doubts is told
     /// `remember::doubted::NOT_KEPT_NO_ASK`; a keep the round right after
     /// it doubts is taken back by its id and never held for a yes (with
     /// [`Self::undoing_doubted_keeps`], which forgets by id, and without
-    /// the eyes, since no yes is waited for); a spoken keep with a near
-    /// spelling of a heard word is not kept and nothing is asked, in place
-    /// of [`Self::asking_near_heard_words`]'s ask (with that off, it is kept
-    /// as before). Each time the person is told, in one line that asks
-    /// nothing, that it wasn't kept. A clear keep is kept as before. Off, as
-    /// before.
+    /// the eyes, since no yes is waited for). A clear keep is kept as before.
     pub fn not_keeping_unsure(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.unsure_not_kept = on;
@@ -8109,11 +8048,6 @@ impl Engine {
         self
     }
 
-    /// `LAMP_NAME_WORDLESS_BAR=on` (#5385): a line marked as only the
-    /// lamp's name whose words came back empty is asked as the name only
-    /// when `best` says lamp-name heard it there at
-    /// [`wordless_call::BAR`] or more; under it, it is left as a sound.
-    /// Without it, as before. Before any turn only.
     /// A line that was only the lamp's name, with no words back, is judged
     /// by the rule with its own empty words, so the call word put in for it
     /// never counts as "its words calling it" (`LAMP_NAME_FACE_OR_WORDS`,
@@ -8121,13 +8055,6 @@ impl Engine {
     pub fn judging_a_wordless_call_by_its_words(mut self) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.wordless_by_own_words = true;
-        }
-        self
-    }
-
-    pub fn holding_a_wordless_call(mut self, best: wordless_call::BestHeard) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_bar = Some(best);
         }
         self
     }
@@ -13937,25 +13864,7 @@ async fn spoken(
     } else {
         called
     };
-    // With `LAMP_NAME_WORDLESS_BAR=on` (#5385), only on a sure hearing: a
-    // call heard under the bar with no words is no call, and is left as a
-    // sound, as a line with no words and no call is.
-    let called = match &shared.wordless_bar {
-        Some(best) if called && text.trim().is_empty() => {
-            let best = best(said.lock().map_or((0, 0), |said| *said));
-            let answered = wordless_call::answered(best);
-            if !answered {
-                eprintln!(
-                    "lamp-voice second: request {request}: only the lamp's name, and no words of it came back: {}, under {}: not answered as a call (LAMP_NAME_WORDLESS_BAR)",
-                    wordless_call::scored(best),
-                    wordless_call::BAR
-                );
-            }
-            answered
-        }
-        _ => called,
-    };
-    // Nor while a write waits for the answer its read-back asked for: there
+    // Hold the call while a write waits for the answer its read-back asked for: there
     // the lamp's own move, or the room, set the call off as the person was
     // to answer, and it is left as a sound (lamp-9adf, 13 Nov: a line of no
     // words at the arrival move's second was answered as the name, and the
@@ -19927,12 +19836,6 @@ struct HeldForget {
     /// their yes within `remember::ONE_FACE_FORGET_YES_FOR`, seen said or
     /// in the private room, runs it ([`take_held_forget`]).
     one_face: bool,
-    /// A keep held because a word of its sentence was a near spelling of
-    /// a heard one (`LAMP_MEMORY_ASK_NEAR_HEARD`, C37,
-    /// [`hold_near_heard_keep`]): the line's heard words, so its answer
-    /// counts as asking about it when it offers that word
-    /// ([`settle_held_forget`]). `None` for every other held call.
-    near: Option<String>,
     /// The lamp's answer that asked about it offered only this forget: its
     /// last question, with no "or" in it
     /// ([`crate::remember::offers_only_forgetting`], the second read's P2
@@ -20664,98 +20567,6 @@ fn hold_carried_keep(
             serde_json::json!({"remembered": false, "error": crate::remember::HELD_KEEP_REFUSED})
         }
     }
-}
-
-/// A spoken `remember` of `call` whose sentence has words not heard in
-/// `said`, the line's words, each a near spelling of a heard word
-/// (`remember::heard::near_heard`, `LAMP_MEMORY_ASK_NEAR_HEARD`, C37:
-/// heard "renunculus", the model wrote "ranunculus", and the heard line was
-/// kept while the lamp said the other word). Held as a carried line's keep
-/// is ([`hold_carried_keep`]), for the same known person's plain yes seen
-/// said ([`take_held_forget`]), which keeps the model's sentence; anything
-/// else drops it, so nothing is kept. Only when the line asked to keep
-/// (`remember::asked::asks_to_keep`): an unasked keep is
-/// `keep_quietly::unheard`'s, which refuses a word not heard. Not a
-/// correction (`replaces`), only on a spoken turn with the eyes reading speaking, for a known person,
-/// and not after a held call ran this turn. What the model is told, or
-/// `None` when it is not held: then it runs as before. The journal has
-/// counts only.
-fn hold_near_heard_keep(
-    shared: &Shared,
-    (request, said): (u64, &str),
-    heard: bool,
-    call: &net::ToolCall,
-    scope: Option<&crate::memory_scope::ScopeLease>,
-) -> Option<Value> {
-    // Only a line that itself asked to keep: a keep it didn't ask for goes
-    // on to `keep_quietly::unheard`, which keeps nothing with a word not
-    // heard, so a yes about a spelling never becomes consent to keep
-    // (Reviewer-lead on #6850).
-    if !shared.near_heard_asks
-        || !heard
-        || call.name != crate::remember::REMEMBER
-        || call.args.get("replaces").is_some_and(|id| !id.is_null())
-        || !crate::remember::asked::asks_to_keep(said)
-    {
-        return None;
-    }
-    let near = crate::remember::heard::near_heard(call.args["text"].as_str()?, said);
-    if near.is_empty() {
-        return None;
-    }
-    // An unsure line is simply not kept, and nothing is asked (#7739): in
-    // place of this switch's ask, with no hold, so no eyes or known person
-    // are needed. With the switch off a near spelling is kept as before
-    // (Twelve's P2 on #7966).
-    if shared.unsure_not_kept {
-        eprintln!(
-            "lamp-voice second: request {request}: a keep with {} near word(s) not heard is not kept, and nothing is asked ({})",
-            near.len(),
-            crate::remember::doubted::UNSURE_ENVIRONMENT
-        );
-        return Some(crate::remember::heard::near_not_kept_told(&near));
-    }
-    let not = if shared.forget_sight.is_none() {
-        Some("the eyes don't read who speaks")
-    } else {
-        None
-    };
-    let asker = forget_asker(scope);
-    let why = not.or(asker.is_none().then_some("nobody known"));
-    if let Some(why) = why {
-        eprintln!(
-            "lamp-voice second: request {request}: a keep with {} near word(s) not heard is not held: {why} ({})",
-            near.len(),
-            crate::remember::heard::NEAR_ENVIRONMENT
-        );
-        return None;
-    }
-    let asker = asker?;
-    match hold_forget(shared, request, call, asker, (shared.clock)()) {
-        Holding::Held => {}
-        Holding::OneWaits | Holding::Stale => {
-            eprintln!(
-                "lamp-voice second: request {request}: a keep with {} near word(s) not heard is not held: another call is held ({})",
-                near.len(),
-                crate::remember::heard::NEAR_ENVIRONMENT
-            );
-            return None;
-        }
-    }
-    if let Ok(mut hold) = shared.held_forget.lock()
-        && let Some(held) = hold.held.as_mut().filter(|held| held.request == request)
-    {
-        // Their yes keeps the model's sentence: its words are the line
-        // the memory's route holds it against (`heard::released`).
-        held.line = call.args["text"].as_str().map(str::to_owned);
-        held.near = Some(said.to_owned());
-    }
-    eprintln!(
-        "lamp-voice second: request {request}: a keep with {} near word(s) not heard is held for their yes ({})",
-        near.len(),
-        crate::remember::heard::NEAR_ENVIRONMENT
-    );
-    Some(crate::remember::heard::near_held_told(&near))
 }
 
 /// The same-voice check's hook (#4339's follow-up): whether the voice of
@@ -22185,7 +21996,6 @@ fn hold_forget_as(
         line: None,
         asked_again: false,
         one_face,
-        near: None,
         offered_alone: false,
         face_yes,
     });
@@ -22866,12 +22676,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
     let why = match answer {
         Some(answer)
             if if held.call.name == crate::remember::REMEMBER {
-                match (&held.near, held.call.args["text"].as_str()) {
-                    (Some(heard), Some(model)) => {
-                        crate::remember::heard::asks_about_near(answer, model, heard)
-                    }
-                    _ => crate::remember::asks_about_keeping(answer),
-                }
+                crate::remember::asks_about_keeping(answer)
             } else {
                 crate::remember::asks_about_forgetting(answer, &held.call.name)
             } =>
@@ -28842,20 +28647,6 @@ async fn answer(
                         lease,
                         person,
                     );
-                    messages.push(Message::tool(call.id.clone(), told.to_string()));
-                    continue;
-                }
-                // A keep with a near spelling of a heard word waits for
-                // their yes to that word (`LAMP_MEMORY_ASK_NEAR_HEARD`, C37).
-                if !held_forget_ran
-                    && let Some(told) = hold_near_heard_keep(
-                        shared,
-                        (request, &carried_line),
-                        heard,
-                        call,
-                        scope.as_ref(),
-                    )
-                {
                     messages.push(Message::tool(call.id.clone(), told.to_string()));
                     continue;
                 }

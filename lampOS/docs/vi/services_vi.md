@@ -2817,7 +2817,7 @@ giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
 - **Chưa làm ở đây.** Không có dòng việc `t-`: lượt chạy kỹ năng do
   lamp-skills bắt đầu theo lời đồng ý đã giữ, không bao giờ qua việc giao
   Harness của giọng nói, nên nó không có dòng việc cho kiểm tra chủ của
-  `linked.sock` (memory-days.md, "Linked records: `linked.sock`"). Các dòng
+  `linked_record` (memory-days.md, "Linked records"). Các dòng
   này đi qua socket của chính giọng nói, với người mà giọng nói đã gọi tên,
   và không liên kết với gì. Lượt chạy chỉ đọc thì không được gọi tên.
 - **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_AGENT=on` bên cạnh

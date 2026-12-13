@@ -13,7 +13,7 @@
 //! The stages: the microphone's read; the reference (packets accepted and
 //! each block's step, which render into the canceller and the echo
 //! evidence's observer); the canceller's capture (AEC3, and with it the echo
-//! evidence's search that `LAMP_QUIET_EVIDENCE` skips and the steady
+//! evidence's search and the steady
 //! reference); the speech detector; the frame's encode and send; the rest of
 //! each pass (control, sockets, authority); and the wait between passes.
 //! The line also gives the thread's whole share over the minute against the

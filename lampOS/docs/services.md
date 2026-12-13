@@ -2691,8 +2691,8 @@ the voice's linked outbox (memory-days.md, "The voice's linked outbox").
   and read-backs go before it is sent, as the linked outbox's own.
 - **Not done here.** No `t-` task row: a skill's run is started by
   lamp-skills on the kept yes, never through the voice's Harness hand-over,
-  so it has no task row for `linked.sock`'s owner check (memory-days.md,
-  "Linked records: `linked.sock`"). These rows go over the voice's own
+  so it has no task row for the `linked_record` owner check (memory-days.md,
+  "Linked records"). These rows go over the voice's own
   socket, with the person the voice named, and link to nothing. A run
   that only reads is not named.
 - **Off.** Unless `LAMP_SERVICE_RECORDS_AGENT=on` beside

@@ -1171,8 +1171,8 @@ mod tests {
         assert_eq!(again.told, answered.told);
     }
 
-    /// A call naming no place is the lamp's own (`LAMP_PLACE`); with none
-    /// known it says so, and nothing is fetched.
+    /// Without a named place the lookup uses the lamp's place if known.
+    /// Otherwise it says so and fetches nothing.
     #[tokio::test]
     async fn the_weather_with_no_place_is_the_lamps_own() {
         let (canned, fetch) = Canned::new();

@@ -55,7 +55,7 @@
 # spd-say, its synthesis voice, e.g. female1, and none by default), GAP (15),
 # LAMP_WORD ("Hey Lamp,"), DRY (1: print the rows without speaking or waiting),
 # TONE_LINES (a file of `kind|words` rows played in place of the lines below,
-# each kind's controls as here; `mood-tone-run.sh` gives one) and KIND_GAP
+# each kind's controls as here) and KIND_GAP
 # (seconds after each line that isn't plain; GAP by default).
 set -euo pipefail
 

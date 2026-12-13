@@ -392,7 +392,7 @@ these kinds are taken, and of each only the fields named:
 - `turn_finished`: `outcome`;
 - what held a turn or a sound in it: `floor_held`, `answer_waits`,
   `input_let_go_answer_waits`, `input_let_go_own_line`,
-  `input_let_go_body_moving`, `asker_first_answer_held`,
+  `input_let_go_body_moving` (older recordings), `asker_first_answer_held`,
   `provider_turn_unclear`, `provider_turn_failed`.
 
 Peek ignores a `transcript` record or any field not named. This reader-side

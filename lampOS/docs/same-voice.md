@@ -240,13 +240,11 @@ to the lamp's answer to A ("And what about tomorrow?", when 1.5 s or
 longer) now needs B facing the lamp, or the name. A person at the desk
 would usually answer it. That is why it is behind its own model path.
 
-**The bar is 0.30**, one bar for every rule that reads a voice (the first
-builder at 03:50 on Queue #1722): the conversation's own check above and
-the same-one rule,
-`LAMP_QUIET_GOING_ON_SAME_ONE`, which takes a print under it against the
-caller's as someone else's (no print, a line begun over the lamp's voice
-or under 1.5 s, never is). Two bars for one question would let the older
-check hold what the newer rules let through. **The evidence:** on
+**The conversation check uses a threshold of 0.30** (the first builder
+at 03:50 on Queue #1722). A voice print scoring below that against the
+caller's counts as someone else's. A line begun over the lamp's voice
+or under 1.5 s has no print and cannot count as someone else's on that
+basis. **The evidence:** on
 lamp-4ace's mic2 on 21 October at 02:29 the same voice with both clips
 quiet scored down to 0.35 and other voices up to 0.29; 0.45 would have
 held 3 of 20 of those same-voice pairs, 0.30 none
@@ -735,9 +733,8 @@ prints for the services alone:
   the conversation's and ends nothing (`Voices::for_services_only`).
 - **What reads nothing.** Every conversation decision reads
   `Heeding::voices`, and so sees no print, exactly as without a model:
-  #829's check and the rules on `voice_going_on_in` (`LAMP_SPOKEN_TO`,
-  `LAMP_QUIET_GOING_ON_SAME_ONE`, someone else's
-  sign), joining a cut line (`same_speaker`, `LAMP_JOIN_CUT_WORDS`; with
+  #829's conversation check (`voice_going_on_in`, `LAMP_SPOKEN_TO`),
+  joining a cut line (`same_speaker`, `LAMP_JOIN_CUT_WORDS`; with
   `LAMP_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
   `LAMP_FOLLOW_UPS=on` so does `LAMP_SAID_TO_ME`'s window, for another voice
   than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):

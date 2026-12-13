@@ -10,7 +10,7 @@
 //! hand end before a name (`known_faces::opens_a_name`), a sound that began
 //! within `second_provider::OPEN_NAME_WITHIN` (2.5 s) of the turn's end, before any of
 //! its answer was heard, goes on from it. The answer wait (#1123, with its
-//! words) and the body's motors don't let it go, and its Start says it goes
+//! words) doesn't let it go, and its Start says it goes
 //! on from the turn given up, so the second route asks the two as one line.
 //! That route holds the answer meanwhile (`Engine::waiting_for_a_name`). The
 //! keeper's pause, the busy-room hold and asker-first still judge it: they

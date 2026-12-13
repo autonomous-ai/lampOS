@@ -1669,10 +1669,6 @@ fn worker_command(
             role,
             var(crate::remember::RECALL_V2_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_newer_first_worker_environment(
-            role,
-            var(crate::remember::NEWER_FIRST_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_strength_worker_environment(
             role,
             var(crate::remember::STRENGTH_ENVIRONMENT).as_deref(),
@@ -1953,10 +1949,6 @@ fn worker_command(
         .envs(session_person_worker_environment(
             role,
             var(crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT).as_deref(),
-        ))
-        .envs(quiet_evidence_worker_environment(
-            role,
-            var(crate::quiet_pace::EVIDENCE_ENVIRONMENT).as_deref(),
         ))
         .envs(unstarted_frame_drop_worker_environment(
             role,
@@ -2540,17 +2532,6 @@ fn memory_recall_v2_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::RECALL_V2_ENVIRONMENT, "on"))
-}
-
-// The Tiers-ideas fields (3 Nov plan), each passed the same narrow way: the
-// exact `on`, to the two routes that recall and open a session note through
-// the Days client (each reads it in `remember::start`).
-fn memory_newer_first_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::NEWER_FIRST_ENVIRONMENT, "on"))
 }
 
 // `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
@@ -3375,15 +3356,6 @@ fn face_sticky_worker_environment(
         .then_some((crate::known_faces::STICKY_ENVIRONMENT, "on"))
 }
 
-// The echo evidence's skip (#705), to the one worker that runs it: capture.
-fn quiet_evidence_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::quiet_pace::EVIDENCE_ENVIRONMENT, "on"))
-}
-
 // A reopen's wait for the speaker's clock (#7224), to the capture worker
 // only.
 fn unstarted_frame_drop_worker_environment(
@@ -3609,7 +3581,6 @@ fn second_route_worker_environment(
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // The name at a line's start dated from its usual start (#4226).
         // The conversation's windows measured to a line's start (#4594).
-        crate::local_time::PLACE_ENVIRONMENT,
         crate::second_provider::net::weather::ENVIRONMENT,
         // The weather's second lookup of a name that won't open (#7593).
         crate::second_provider::net::DOH_ENVIRONMENT,
@@ -3626,8 +3597,6 @@ fn second_route_worker_environment(
         crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
         lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
         // The name said as a sentence of its own, with the near hearing (#5277).
-        // A wordless call only on a sure hearing (#5385).
-        crate::second_provider::wordless_call::ENVIRONMENT,
         // A plain light or volume ask done at the usage limit (#7346).
         crate::second_provider::limit_local::ENVIRONMENT,
         crate::second_provider::OWN_ECHO_ENVIRONMENT,
@@ -3709,7 +3678,6 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-        crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
         crate::second_provider::FEW_TOOLS_ENVIRONMENT,
         // Functions offered only while they apply (#6218).
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
@@ -3757,8 +3725,6 @@ fn second_route_worker_environment(
         crate::dont_know::WITHIN_MS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
-        // A keep with a near spelling of a heard word asks first (C37).
-        crate::remember::heard::NEAR_ENVIRONMENT,
         // An unsure line is not kept, and nothing is asked (#7739).
         crate::remember::doubted::UNSURE_ENVIRONMENT,
         // A guest's room lines are kept marked as a guest's (#8639).
@@ -3860,8 +3826,6 @@ fn second_route_worker_environment(
         // conversation (#3945).
         crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
         // Inside a live back-and-forth the doubt goes to the person (#7332).
-        // With no face seen, the caller's follow-up only in their own voice.
-        crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
         // Held desk talk makes a busy room (#7332).
         crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
@@ -4203,7 +4167,6 @@ mod tests {
             crate::second_config::FLUX_ENV,
             crate::second_config::OWN_KEYS_ENV,
             crate::second_provider::net::CHAT_GZIP_ENVIRONMENT,
-            crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT,
             crate::second_provider::FEW_TOOLS_ENVIRONMENT,
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
@@ -4228,7 +4191,6 @@ mod tests {
             crate::dont_know::RECALL_TOOL_ENVIRONMENT,
             crate::dont_know::WITHIN_MS_ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
-            crate::remember::heard::NEAR_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
@@ -4266,7 +4228,6 @@ mod tests {
             crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT,
             crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             lamp_msgs::NameHeard::NEAR_ENVIRONMENT,
-            crate::second_provider::wordless_call::ENVIRONMENT,
             crate::second_provider::limit_local::ENVIRONMENT,
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
@@ -4321,7 +4282,6 @@ mod tests {
             crate::second_provider::LOOK_WAITS_ENVIRONMENT,
             crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::second_provider::DECLINE_SILENT_ENVIRONMENT,
-            crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT,
             crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
@@ -4919,12 +4879,6 @@ mod tests {
                         "LAMP_MEMORY_RECALL_V2",
                         ["provider", "second"].as_slice(),
                     ),
-                    // And the Tiers-ideas fields (3 Nov plan).
-                    (
-                        memory_newer_first_worker_environment,
-                        "LAMP_MEMORY_NEWER_FIRST",
-                        ["provider", "second"].as_slice(),
-                    ),
                     (
                         memory_strength_worker_environment,
                         "LAMP_MEMORY_STRENGTH",
@@ -5280,12 +5234,6 @@ mod tests {
                         "LAMP_KERNEL_CLOCK",
                         ["provider", "second"].as_slice(),
                     ),
-                    // The echo evidence's skip, the capture worker's.
-                    (
-                        quiet_evidence_worker_environment,
-                        "LAMP_QUIET_EVIDENCE",
-                        ["capture"].as_slice(),
-                    ),
                     // A reopen's wait for the clock, the capture worker's.
                     (
                         unstarted_frame_drop_worker_environment,
@@ -5584,7 +5532,6 @@ mod tests {
                     crate::nightly::ENVIRONMENT,
                     crate::nightly::CHAPTERS_ENVIRONMENT,
                     crate::remember::RECALL_V2_ENVIRONMENT,
-                    crate::remember::NEWER_FIRST_ENVIRONMENT,
                     crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
@@ -5618,7 +5565,6 @@ mod tests {
                     crate::follows_face::ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
-                    crate::quiet_pace::EVIDENCE_ENVIRONMENT,
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::second_provider::net::STT_SEARCH_ENVIRONMENT,
@@ -5695,8 +5641,6 @@ mod tests {
                     "eleven_flash_v2_5"
                 } else if name == crate::second_config::KEY_TERMS_ENV {
                     "Hanoi"
-                } else if name == crate::local_time::PLACE_ENVIRONMENT {
-                    "Hanoi, Vietnam"
                 } else if name == crate::second_provider::net::weather::ENVIRONMENT
                     || name == crate::second_provider::net::DOH_ENVIRONMENT
                     || name == crate::second_provider::net::weather::met::ENVIRONMENT
@@ -5729,7 +5673,6 @@ mod tests {
                     || name == crate::second_provider::RELAY_ROUTES_ENVIRONMENT
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_GZIP_ENVIRONMENT
-                    || name == crate::second_provider::QUIET_GOING_ON_SAME_ONE_ENVIRONMENT
                     || name == crate::second_provider::FEW_TOOLS_ENVIRONMENT
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
@@ -5754,7 +5697,6 @@ mod tests {
                     || name == crate::dont_know::ENVIRONMENT
                     || name == crate::dont_know::RECALL_TOOL_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
-                    || name == crate::remember::heard::NEAR_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
@@ -5794,7 +5736,6 @@ mod tests {
                     || name == crate::second_provider::NAME_ALONE_GREETED_ENVIRONMENT
                     || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == lamp_msgs::NameHeard::NEAR_ENVIRONMENT
-                    || name == crate::second_provider::wordless_call::ENVIRONMENT
                     || name == crate::second_provider::limit_local::ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
@@ -5847,7 +5788,6 @@ mod tests {
                     || name == crate::second_provider::LOOK_WAITS_ENVIRONMENT
                     || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::second_provider::DECLINE_SILENT_ENVIRONMENT
-                    || name == crate::second_provider::NO_FACE_FOLLOW_UP_BY_VOICE_ENVIRONMENT
                     || name == crate::second_provider::ROOM_HELD_TALK_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
@@ -5944,7 +5884,6 @@ mod tests {
                     "LAMP_MEMORY_JOURNAL_RESUMES=on",
                     "LAMP_MEMORY_KEEP_HEARD=on",
                     "LAMP_MEMORY_LINK_USED=on",
-                    "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_HABITS=on",
                     "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
@@ -6058,7 +5997,6 @@ mod tests {
                     "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
                     "LAMP_MEMORY_ABOUT_ME_NARROW=on",
                     "LAMP_MEMORY_ABOUT_ME_TOLD=on",
-                    "LAMP_MEMORY_ASK_NEAR_HEARD=on",
                     "LAMP_MEMORY_DAYS=on",
                     "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
                     "LAMP_MEMORY_DONE_IN_PLACE=on",
@@ -6091,7 +6029,6 @@ mod tests {
                     "LAMP_MEMORY_LOOKUP_DEBUG=on",
                     "LAMP_MEMORY_LOOKUP_FOCUS=on",
                     "LAMP_MEMORY_LOOKUP_SALT=on",
-                    "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_NOTE_ABOUT_MOST=640",
                     "LAMP_MEMORY_NOTE_BYTES=4096",
@@ -6143,13 +6080,11 @@ mod tests {
                     "LAMP_NAME_NOT_ANOTHERS=on",
                     "LAMP_NAME_QUIET=on",
                     "LAMP_NAME_REPEAT_NOT_A_CALL=on",
-                    "LAMP_NAME_WORDLESS_BAR=on",
                     "LAMP_NAME_WORDS=on",
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_LATE=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
-                    "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
@@ -6165,8 +6100,6 @@ mod tests {
                     "LAMP_PERSON_NAME=/etc/lampOS/person/name",
                     "LAMP_PERSON_NAME_BY_DEFAULT=on",
                     "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_PLACE=Hanoi, Vietnam",
-                    "LAMP_QUIET_GOING_ON_SAME_ONE=on",
                     "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
                     "LAMP_RELAY_ROUTES=on",
@@ -6273,11 +6206,7 @@ mod tests {
             ),
             (
                 "capture",
-                vec![
-                    "LAMP_CAPTURE_CORES=6-7",
-                    "LAMP_QUIET_EVIDENCE=on",
-                    "LAMP_VAD_INPUT=linear",
-                ],
+                vec!["LAMP_CAPTURE_CORES=6-7", "LAMP_VAD_INPUT=linear"],
             ),
             (
                 "ring",

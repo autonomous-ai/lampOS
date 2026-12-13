@@ -3532,7 +3532,6 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
                 line: None,
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes: false,
             });
@@ -3597,7 +3596,6 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
                 line: Some("I start at the bank on Monday.".to_owned()),
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes: false,
             });
@@ -3720,7 +3718,6 @@ async fn the_natural_answers_to_the_one_face_question_run_it_and_a_no_keeps_it()
                 line: None,
                 asked_again: false,
                 one_face: true,
-                near: None,
                 offered_alone: true,
                 face_yes: false,
             });
@@ -4384,7 +4381,6 @@ fn with_the_switch_both_unseen_yeses_to_a_held_forget_leave_the_drop_waiting() {
                 line: None,
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes: false,
             });
@@ -5480,7 +5476,6 @@ fn held_umbrella(engine: &Engine, asker: &HeldAsker, at: Instant) {
             line: None,
             asked_again: false,
             one_face: true,
-            near: None,
             offered_alone: true,
             face_yes: false,
         });
@@ -8351,7 +8346,6 @@ fn held_for_face_yes(
             line: None,
             asked_again: false,
             one_face: false,
-            near: None,
             offered_alone: false,
             face_yes: true,
         });
@@ -9822,7 +9816,6 @@ fn a_face_yes_hold_dropped_unasked_says_unfinished() {
                 line: None,
                 asked_again: false,
                 one_face: false,
-                near: None,
                 offered_alone: false,
                 face_yes,
             });

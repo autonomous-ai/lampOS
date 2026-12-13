@@ -1,7 +1,6 @@
 # Another voice as a sign of someone else, on lamp-4ace's mic2: 2026-10-21
 
-The evidence for the threshold used by
-`LAMP_QUIET_GOING_ON_SAME_ONE` (#2339, #2341): a line is held as someone
+The evidence for the threshold tested in #2339 and #2341. A line was held as someone
 else's only on a print **under 0.30** against the caller's, not under the
 conversation check's 0.45 (0.30 since #2368) (`DIFFERENT_BELOW`, [same-voice.md](../../same-voice.md)).
 All voices are synthetic (`say`), played from the office Mac's loudspeaker in
