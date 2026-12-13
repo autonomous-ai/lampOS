@@ -8253,20 +8253,22 @@ pub fn forget_called(request: u64, name: &str) -> bool {
     if !matches!(name, FORGET | FORGET_EVERYTHING) {
         return false;
     }
-    memory_called(request);
+    memory_called(request, name);
     OBSERVE_FORGETS.fetch_add(1, Ordering::AcqRel);
     true
 }
 
-/// The request made a memory call that keeps its exchange out of the
-/// journal (`tools::keeps_out`, [`forget_called`]): [`keep_out`], and its
-/// exchange, never journalled, still moves the writer's idle clock for its
-/// person's talk as a journalled one does ([`DaysJob::Touch`], #10486: a
-/// talk whose last 45 s were only remember lines was ended before its
-/// running note existed, so it kept no talk note). What [`keep_out`]
-/// returns.
-pub fn memory_called(request: u64) -> bool {
-    if let Ok(mut called) = MEMORY_CALLED.lock()
+/// The request made a memory call `name` that keeps its exchange out of the
+/// journal (`tools::keeps_out`, [`forget_called`]): [`keep_out`]. For a
+/// [`REMEMBER`], [`FORGET`] or [`FORGET_EVERYTHING`] only, its exchange,
+/// never journalled, still moves the writer's idle clock for its person's
+/// talk as a journalled one does ([`DaysJob::Touch`], #10486: a talk whose
+/// last 45 s were only remember lines was ended before its running note
+/// existed, so it kept no talk note); a rule, role or record-source call
+/// moves nothing. What [`keep_out`] returns.
+pub fn memory_called(request: u64, name: &str) -> bool {
+    if matches!(name, REMEMBER | FORGET | FORGET_EVERYTHING)
+        && let Ok(mut called) = MEMORY_CALLED.lock()
         && !called.contains(&request)
     {
         if called.len() == GAP_HELD_MOST {
@@ -48598,8 +48600,8 @@ mod tests {
 
     /// #10486, through `hand_on_days` and the writer's idle wait (a 2 s gap
     /// here, 45 s on a lamp): line "a" of `person`'s scope written 1.6 s
-    /// ago, then a line kept out of the journal (`mark`, if any) handed on
-    /// as finished now, then nothing until line "b" 1 s later. The writer's
+    /// ago, then a line kept out of the journal (`mark`, if any) of
+    /// `whose` scope handed on as finished now, then nothing until line "b" 1 s later. The writer's
     /// conversations, as the `source_ids` of each `conversation_end`. The
     /// memory serves the first 4 requests whatever comes: both ends of a
     /// split talk are among them, and a talk ended differently fails the
@@ -48607,6 +48609,7 @@ mod tests {
     fn idle_after_kept_out(
         name: &str,
         person: Option<&str>,
+        whose: Option<&str>,
         request: u64,
         mark: Option<fn(u64)>,
     ) -> Vec<Value> {
@@ -48650,7 +48653,7 @@ mod tests {
                     age: Duration::ZERO,
                     heard: "Remember that my sister is Lan.".into(),
                     said: "I'll remember that.".into(),
-                    whose: person.map(str::to_owned),
+                    whose: whose.map(str::to_owned),
                 }],
                 NOW,
                 &client,
@@ -48688,42 +48691,107 @@ mod tests {
     fn a_talk_ending_on_a_remember_line_idles_out_from_it() {
         let first = u64::MAX - 10_486_000;
         let remembered: fn(u64) = |request| {
-            memory_called(request);
+            memory_called(request, REMEMBER);
         };
         assert_eq!(
-            idle_after_kept_out("idle-remember", Some("p-a"), first, Some(remembered)),
+            idle_after_kept_out(
+                "idle-remember",
+                Some("p-a"),
+                Some("p-a"),
+                first,
+                Some(remembered)
+            ),
             [json!([1, 2])]
         );
         assert_eq!(
-            idle_after_kept_out("idle-remember-room", None, first + 1, Some(remembered)),
+            idle_after_kept_out(
+                "idle-remember-room",
+                None,
+                None,
+                first + 1,
+                Some(remembered)
+            ),
+            [json!([1, 2])]
+        );
+        let forgot: fn(u64) = |request| {
+            memory_called(request, FORGET_EVERYTHING);
+        };
+        assert_eq!(
+            idle_after_kept_out(
+                "idle-forget",
+                Some("p-a"),
+                Some("p-a"),
+                first + 2,
+                Some(forgot)
+            ),
             [json!([1, 2])]
         );
     }
 
     /// A talk whose last line was journalled (`calls=none`) idles out from
     /// it as before; so does one whose last line was kept out for anything
-    /// but a memory call (a reminder's), or a remember held only by a
-    /// face's gap, whose line may be someone else's.
+    /// a remember or forget (a reminder's, or a rule or role call's, routed
+    /// to the memory too), a remember held only by a face's gap, whose line
+    /// may be someone else's, or a person's remember in a room talk.
     #[test]
     fn a_talk_ending_on_a_journalled_line_idles_out_as_before() {
         let first = u64::MAX - 10_486_100;
         assert_eq!(
-            idle_after_kept_out("idle-none", Some("p-a"), first, None),
+            idle_after_kept_out("idle-none", Some("p-a"), Some("p-a"), first, None),
             [json!([1]), json!([2])]
         );
         let reminder: fn(u64) = |request| {
             keep_out(request);
         };
         assert_eq!(
-            idle_after_kept_out("idle-reminder", Some("p-a"), first + 1, Some(reminder)),
+            idle_after_kept_out(
+                "idle-reminder",
+                Some("p-a"),
+                Some("p-a"),
+                first + 1,
+                Some(reminder)
+            ),
             [json!([1]), json!([2])]
         );
         let gap_held: fn(u64) = |request| {
             held_by_gap(request);
-            memory_called(request);
+            memory_called(request, REMEMBER);
         };
         assert_eq!(
-            idle_after_kept_out("idle-gap", Some("p-a"), first + 2, Some(gap_held)),
+            idle_after_kept_out(
+                "idle-gap",
+                Some("p-a"),
+                Some("p-a"),
+                first + 2,
+                Some(gap_held)
+            ),
+            [json!([1]), json!([2])]
+        );
+        let rule: fn(u64) = |request| {
+            memory_called(request, crate::rules::KEEP_RULE);
+        };
+        assert_eq!(
+            idle_after_kept_out("idle-rule", Some("p-a"), Some("p-a"), first + 3, Some(rule)),
+            [json!([1]), json!([2])]
+        );
+        let role: fn(u64) = |request| {
+            memory_called(request, role::SET_ROLE);
+        };
+        assert_eq!(
+            idle_after_kept_out("idle-role", Some("p-a"), Some("p-a"), first + 4, Some(role)),
+            [json!([1]), json!([2])]
+        );
+        let remembered: fn(u64) = |request| {
+            memory_called(request, REMEMBER);
+        };
+        assert_eq!(
+            idle_after_kept_out(
+                "idle-room-person",
+                None,
+                Some("p-a"),
+                first + 5,
+                Some(remembered)
+            ),
             [json!([1]), json!([2])]
         );
     }

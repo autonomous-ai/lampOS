@@ -1827,7 +1827,8 @@ fn answer_inner(
         }
         Route::Nobody => ToolAnswer::plain(unavailable()),
         route => {
-            let marked = keeps_out(&route, &call.name) && crate::remember::memory_called(request);
+            let marked = keeps_out(&route, &call.name)
+                && crate::remember::memory_called(request, &call.name);
             let began = std::time::Instant::now();
             let (whom, mut answer, answered) =
                 run_spoken_call_inner(settings, &route, call, request, heard, context, lease);

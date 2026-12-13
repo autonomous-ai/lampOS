@@ -1588,7 +1588,11 @@ conversation beyond its exchanges, and for how long:
   journalled, but it moves the writer's idle clock as a journalled line
   does, so a talk that goes quiet on "remember that ..." keeps its note
   (#10486; before, it was cut 45 s after its last journalled line, before
-  its note existed, and kept none).
+  its note existed, and kept none). That remember line's words fold into
+  the note like any other line's, as mid-talk ones always did. Only
+  `remember`, `forget` and `forget_everything` do this, and only for their
+  own scope: a rule or role call does not, nor a person's remember in a
+  room talk. A talk ended by a forget still keeps no note.
 - **How long:** **until it is forgotten. Talk notes never expire**, not even
   after their own exchanges age out at 30 days (the lamp-memory owner's
   decision 1a).
