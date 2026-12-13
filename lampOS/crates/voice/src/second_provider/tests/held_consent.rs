@@ -212,7 +212,7 @@ fn the_asked_line_is_journaled_without_its_words() {
     );
 }
 
-/// Second's P2 on #1925: with `LAMP_SECOND_SCOPED_CONTEXT=on`, a held
+/// Second's P2 on #1925: with each turn told by its own scope, a held
 /// reports line is told for the person admitted with it, never for the
 /// session's sticky person. A is the session's person, whose memory and
 /// thread the unscoped builder tells; B is at the lamp when the line is

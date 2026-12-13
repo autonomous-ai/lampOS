@@ -3577,7 +3577,7 @@ fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
 /// `second.json` install placed (the previous updater's `SECOND`), and the
 /// voice reading that kept file under the unit's environment still reaches
 /// DeepSeek through the company relay, with no `deepseek.key` and nothing
-/// pinned, so `LAMP_RELAY_ROUTES` may route its chat.
+/// pinned, so the relay's near addresses may route its chat.
 #[test]
 fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
     use lamp_update::install;

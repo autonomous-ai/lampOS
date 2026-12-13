@@ -69,10 +69,9 @@ run() { # run [ENV...]: the whole run against the fake lamp, its output in $T/ou
   rm -rf "$T/run" "$T/units" "$T/codes.json" "$T/systemctl.log"
   # A thread already full of eight earlier exchanges.
   jq -n '[range(8) | {at_unix_ms: ., person: "earlier", lamp: "earlier"}]' >"$T/thread.json"
-  # As on lamp-52e6: the switch in the worker's environment, the sockets
-  # its arguments.
+  # As on lamp-52e6: the worker's environment, the sockets its arguments.
   mkdir -p "$T/proc"
-  printf 'LAMP_SECOND_DEEPSEEK_BASE_URL=x\0LAMP_SECOND_SCOPED_CONTEXT=on\0' >"$T/proc/environ"
+  printf 'LAMP_SECOND_DEEPSEEK_BASE_URL=x\0' >"$T/proc/environ"
   printf 'lamp-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0%s\0' "$T/run/who.sock" >"$T/proc/cmdline"
   env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
     UNIT_DIR="$T/units" WORKER_PROC="$T/proc" SLEEP=sleep WAIT_S=3 PAUSE_S=0 SAY="$T/bin/say" "$@" \
@@ -102,7 +101,7 @@ check "a voice that gives one person's code to the other fails, its lines named"
 # Another drop-in's eyes socket in the worker: nothing measured.
 rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.eyes"
-printf 'LAMP_SECOND_SCOPED_CONTEXT=on\0' >"$T/proc.eyes/environ"
+printf 'PATH=/usr/bin\0' >"$T/proc.eyes/environ"
 printf 'lamp-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0/run/lampos-eyes/who.sock\0' >"$T/proc.eyes/cmdline"
 env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
   UNIT_DIR="$T/units" WORKER_PROC="$T/proc.eyes" SLEEP=true SAY=false \
@@ -111,18 +110,18 @@ status=$?
 check "a worker reading the real eyes' socket measures nothing, and all is put back" \
   bash -c "[[ $status == 4 && ! -d '$T/run' ]] && grep -q 'is not the stand-in' '$T/out'"
 
-# The switch not in the worker: nothing is said, and it is put back.
+# No second worker running: nothing is said, and it is put back.
 rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.off"
-printf 'PATH=/usr/bin\0' >"$T/proc.off/environ"
+: >"$T/proc.off/environ"
 : >"$T/proc.off/cmdline"
 env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
   UNIT_DIR="$T/units" WORKER_PROC="$T/proc.off" SLEEP=true SAY=false \
   bash "$SCRIPT" >"$T/out" 2>&1
 status=$?
-check "without the switch in the worker, nothing is said and all is put back" \
+check "without a second worker, nothing is said and all is put back" \
   bash -c "[[ $status == 4 && ! -d '$T/run' && ! -e '$T/units/lamp-voice.service.d/zz-two-person.conf' ]] &&
-    grep -q 'without LAMP_SECOND_SCOPED_CONTEXT=on' '$T/out'"
+    grep -q 'no second worker runs' '$T/out'"
 
 echo "$fails failed"
 [[ $fails == 0 ]]

@@ -1,5 +1,5 @@
 //! The weather for any place and day, asked of Open-Meteo only when the
-//! model calls [`NAME`] (`LAMP_SECOND_WEATHER=on`). The place asked about is
+//! model calls [`NAME`]. The place asked about is
 //! looked up by name, the lamp's own when none is named, then its forecast
 //! now and for the week ahead is fetched and answered in words for the day
 //! asked. Each place's forecast is kept [`KEPT_FOR`], so "and Saturday?"
@@ -24,8 +24,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// The switch, in the voice service's environment.
-pub const ENVIRONMENT: &str = "LAMP_SECOND_WEATHER";
 /// The function's name, as the model calls it.
 pub const NAME: &str = "weather";
 /// A call waits this long for its place and its forecast together, then
@@ -85,11 +83,6 @@ pub const UNREACHED: &str = "the weather couldn't be reached just now";
 pub const NO_HERE: &str = "I don't know where the lamp is: ask them which place";
 /// The error a day the forecast does not reach answers.
 pub const NO_SUCH_DAY: &str = "the forecast doesn't reach that day";
-
-/// Whether the switch is on: `on` exactly.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
 
 /// The function as the model is told it ([`DESCRIPTION`]): two optional
 /// words, the place and the day.
@@ -1015,12 +1008,6 @@ mod tests {
             "{forecast}"
         );
         assert!(forecast.contains("forecast_days=7"));
-    }
-
-    #[test]
-    fn the_switch_is_on_with_on_alone() {
-        assert!(on(Some("on")));
-        assert!(!on(Some("yes")) && !on(Some("")) && !on(None));
     }
 
     /// Open-Meteo's geocoding answer for one place, as it gives it.
