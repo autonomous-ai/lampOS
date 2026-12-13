@@ -1086,92 +1086,6 @@ pub(crate) const SIMPLE_HELD: &str =
 /// in it (a sound, a cough, room noise), and no tap.
 pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL)";
 
-/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
-/// (#9697 goal 2, the Team Lead's Queue 04:52): a line let out only as begun
-/// within 20 s of the lamp's last words (`worker::SIMPLE_GOING_ON`) may be
-/// declined. It is told the conversation's note as
-/// `worker::Heeding::conversation_note_for` gives it (not for a line asking
-/// for the lamp's own work, nor one begun over its answer), the model keeps
-/// `not_for_me`, and a decline of it says nothing, renews nothing and carries
-/// no conversation, as [`DECLINE_SILENT_ENVIRONMENT`] makes it. Every other
-/// line (a call, `worker::SIMPLE_AFTER_THE_CALL`, `worker::SIMPLE_HEARD_CALL`,
-/// the lamp's own turn) keeps `worker::SIMPLE_NOTE`, and its `not_for_me` is
-/// not taken: the model is asked once more ([`SAID_TO_IT_ANSWER`],
-/// [`Engine::never_declining`]), as a line said by name to a face is
-/// ([`Engine::answering_named_to_a_face`]). Not in the product unit.
-pub const GOING_ON_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_MAY_DECLINE";
-
-/// Whether [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] is on in this process, with
-/// [`SIMPLE_CALL_ENVIRONMENT`]: without the one simple rule it is nothing.
-pub fn going_on_may_decline_on() -> bool {
-    going_on_may_decline_with(
-        simple_call_on(),
-        std::env::var(GOING_ON_MAY_DECLINE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-}
-
-/// [`going_on_may_decline_on`] from the one simple rule's state and the
-/// switch's value: `on` exactly, and only with the rule.
-pub(crate) fn going_on_may_decline_with(simple: bool, value: Option<&str>) -> bool {
-    simple && value == Some("on")
-}
-
-/// `on` exactly, off unless set; only with
-/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697, the voice lane's 20 s
-/// window chain, the Team Lead's Queue 12:50): the line that switch lets the
-/// model decline may be declined even when it began over the lamp's answer.
-/// It is told `worker::CUT_IN_GOING_ON_NOTE` in the place of the
-/// conversation's note (`worker::Heeding::conversation_note_for`); a line
-/// asking for the lamp's own work is still said to it, and every other line
-/// is as with that switch alone. Not in the product unit.
-pub const GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CUT_IN_MAY_DECLINE";
-
-/// Whether [`GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT`] is on in this process,
-/// with [`going_on_may_decline_on`]: without it, it is nothing.
-pub fn going_on_cut_in_may_decline_on() -> bool {
-    going_on_cut_in_may_decline_with(
-        going_on_may_decline_on(),
-        std::env::var(GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-}
-
-/// [`going_on_cut_in_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
-/// state and the switch's value: `on` exactly, and only with it.
-pub(crate) fn going_on_cut_in_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
-    may_decline && value == Some("on")
-}
-
-/// `on` exactly, off unless set; only with
-/// [`GOING_ON_MAY_DECLINE_ENVIRONMENT`] on (#9697 goal 2, the Team Lead at
-/// 02:41 on 10 Dec): a held line that answers, in its place, the words of a
-/// line that switch lets the model decline, cut short by it (#1712's
-/// carry), may be declined as that line could be
-/// ([`Engine::carrying_declines`], `worker::Heeding::carrying_a_decline`).
-/// Its own switch, so a night may run `LAMP_GOING_ON_MAY_DECLINE` with or
-/// without it. Not in the product unit.
-pub const GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT: &str = "LAMP_GOING_ON_CARRY_MAY_DECLINE";
-
-/// Whether [`GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT`] is on in this process,
-/// with [`going_on_may_decline_on`]: without it, it is nothing.
-pub fn going_on_carry_may_decline_on() -> bool {
-    going_on_carry_may_decline_with(
-        going_on_may_decline_on(),
-        std::env::var(GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-}
-
-/// [`going_on_carry_may_decline_on`] from `LAMP_GOING_ON_MAY_DECLINE`'s
-/// state and the switch's value: `on` exactly, and only with it.
-pub(crate) fn going_on_carry_may_decline_with(may_decline: bool, value: Option<&str>) -> bool {
-    may_decline && value == Some("on")
-}
-
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
@@ -1431,158 +1345,6 @@ const NAMED_AGENT_NOT_RUN: &str = "Not run: the person asked another agent to do
 /// (#2191): the model is asked once more.
 pub(crate) const NAMED_TO_A_FACE_ANSWER: &str =
     "Not taken: they called you by name while facing you, so this is said to you. Answer them.";
-
-/// What a `not_for_me` is answered on a line [`Engine::never_declining`]
-/// says was said to the lamp ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]): the
-/// model is asked once more, as [`NAMED_TO_A_FACE_ANSWER`] asks it.
-pub(crate) const SAID_TO_IT_ANSWER: &str = "Not taken: this was said to you. Answer it.";
-
-/// Whether `request` was said to the lamp ([`Engine::never_declining`]).
-fn said_to_it(shared: &Shared, request: u64) -> bool {
-    shared.said_to_it.as_ref().is_some_and(|said| said(request))
-}
-
-/// `LAMP_GOING_ON_MAY_DECLINE`: whether `request`'s verdict waits for its
-/// model's first round, because it may yet be declined (Reviewer 3's HOLD
-/// on #9922): a line the hook says was not said to the lamp, whose round
-/// one is held. Its one verdict is then `Answered` when its first speakable
-/// piece goes to the voice ([`told_answered_later`], from [`Queue`]), or
-/// `HeldBack` alone when it is declined (`Answered` if a tool ran for it,
-/// as without the switch). Anything else that ends it unsaid (an error
-/// before its words, an empty round, a cut) is `Answered` at its end, as
-/// without the switch: the switch changes declines only (the Team Lead's
-/// ruling on #9922). Every other line, and every line with the switch off,
-/// is told at admission as before.
-fn answer_told_later(shared: &Shared, request: u64) -> bool {
-    shared.declines_silent
-        && shared.said_to_it.is_some()
-        && !said_to_it(shared, request)
-        && shared
-            .round_one_held
-            .as_ref()
-            .is_some_and(|held| held(request))
-}
-
-/// Tells `Answered` for a request whose verdict waited
-/// ([`answer_told_later`]), once; nothing for any other.
-fn told_answered_later(shared: &Shared, request: u64) {
-    // A carried answer's words said: its cut request is answered.
-    told_for_the_carry(shared, request, lamp_msgs::TurnVerdict::Answered);
-    if waited_for_its_round(shared, request)
-        && let Some(told) = shared.verdicts.as_ref()
-    {
-        told(request, lamp_msgs::TurnVerdict::Answered);
-        if let Ok(mut told) = shared.answer_told.lock() {
-            told.insert(request);
-        }
-    }
-}
-
-/// Whether `request`'s verdict waited and was told `Answered` as its words
-/// were said: its one verdict, so a later decline tells no `HeldBack`.
-fn answered_after_waiting(shared: &Shared, request: u64) -> bool {
-    shared
-        .answer_told
-        .lock()
-        .is_ok_and(|mut told| told.remove(&request))
-}
-
-/// Whether `request`'s verdict waited and is still untold; it is told no
-/// more after this.
-fn waited_for_its_round(shared: &Shared, request: u64) -> bool {
-    shared
-        .answer_later
-        .lock()
-        .is_ok_and(|mut later| later.remove(&request))
-}
-
-/// With [`Engine::carrying_declines`]: `request`, cut short with none of its
-/// answer said, its verdict still waiting ([`answer_told_later`]), waits on
-/// its words' carry instead of its own end. Any older wait is told
-/// `Answered` first, as without the switch. Whether it waits.
-fn wait_on_the_carry(shared: &Shared, request: u64) -> bool {
-    if shared.carries_declines.is_none() {
-        return false;
-    }
-    tell_carry_waits(shared, None);
-    let waits = waited_for_its_round(shared, request);
-    if waits && let Ok(mut wait) = shared.carry_wait.lock() {
-        *wait = Some(request);
-    }
-    waits
-}
-
-/// A cut request waiting on its carry, and a carried answer's cut request
-/// not yet told, but `keep`'s: told `Answered`, their one verdict, as
-/// without the switch (the carry let go, answered as a line of its own, or
-/// replaced by a newer cut).
-fn tell_carry_waits(shared: &Shared, keep: Option<u64>) {
-    let waiting = shared
-        .carry_wait
-        .lock()
-        .ok()
-        .and_then(|mut wait| wait.take_if(|of| Some(*of) != keep));
-    let carried = shared
-        .carried_verdict
-        .lock()
-        .ok()
-        .and_then(|mut carried| carried.take_if(|(_, of)| Some(*of) != keep))
-        .map(|(_, of)| of);
-    if let Some(told) = shared.verdicts.as_ref() {
-        for of in waiting.into_iter().chain(carried) {
-            told(of, lamp_msgs::TurnVerdict::Answered);
-        }
-    }
-}
-
-/// With [`Engine::carrying_declines`]: `request`, held, answers `cut`'s words
-/// in its place. When `cut` waits on its carry and the worker says `request`
-/// may be declined as `cut` could be, `cut`'s verdict is told by
-/// `request`'s answer ([`told_for_the_carry`]); otherwise it is told
-/// `Answered` now, as without the switch. Whether `request` may be declined
-/// as `cut` could be: then it is told the worker's note for it.
-fn carry_the_wait(shared: &Shared, cut: u64, request: u64) -> bool {
-    let waiting = shared
-        .carry_wait
-        .lock()
-        .is_ok_and(|wait| *wait == Some(cut));
-    let carries = waiting
-        && shared
-            .carries_declines
-            .as_ref()
-            .is_some_and(|carries| carries(cut, request));
-    if carries {
-        if let Ok(mut wait) = shared.carry_wait.lock() {
-            wait.take();
-        }
-        if let Ok(mut carried) = shared.carried_verdict.lock() {
-            *carried = Some((request, cut));
-        }
-        eprintln!(
-            "lamp-voice second: request {request}: answers request {cut}'s cut words in its place and may be declined as it could be; request {cut}'s verdict waits on this answer (LAMP_GOING_ON_CARRY_MAY_DECLINE)"
-        );
-    } else {
-        tell_carry_waits(shared, None);
-    }
-    carries
-}
-
-/// The cut request whose verdict `request`'s answer tells
-/// ([`carry_the_wait`]), told `verdict` now, once.
-fn told_for_the_carry(shared: &Shared, request: u64, verdict: lamp_msgs::TurnVerdict) -> bool {
-    let cut = shared
-        .carried_verdict
-        .lock()
-        .ok()
-        .and_then(|mut carried| carried.take_if(|(by, _)| *by == request))
-        .map(|(_, cut)| cut);
-    if let Some(cut) = cut
-        && let Some(told) = shared.verdicts.as_ref()
-    {
-        told(cut, verdict);
-    }
-    cut.is_some()
-}
 
 /// Where the worker reads whether a skill's answer with `"look": true`
 /// (`skills/look-for-things`' `look_for`, #941) asks the coordinator for
@@ -2534,25 +2296,6 @@ struct Shared {
     /// Whether a request began with the lamp's name said to a face turned
     /// to the lamp ([`Engine::answering_named_to_a_face`]).
     named_to_a_face: Option<Busy>,
-    /// Whether a request was said to the lamp, so its `not_for_me` is not
-    /// taken ([`Engine::never_declining`], `LAMP_GOING_ON_MAY_DECLINE`).
-    said_to_it: Option<Busy>,
-    /// Requests whose verdict waits for their model's first round
-    /// ([`answer_told_later`], `LAMP_GOING_ON_MAY_DECLINE`).
-    answer_later: Mutex<std::collections::HashSet<u64>>,
-    /// Of those, the ones told `Answered` as their words were said
-    /// ([`told_answered_later`]), until their turn ends.
-    answer_told: Mutex<std::collections::HashSet<u64>>,
-    /// Whether a held request answering a cut request's words in its place
-    /// may be declined as that one could be ([`Engine::carrying_declines`]).
-    carries_declines: Option<CarryDecline>,
-    /// With it, the cut request whose verdict waited and now waits on its
-    /// words' carry ([`wait_on_the_carry`]).
-    carry_wait: Mutex<Option<u64>>,
-    /// With it, the request answering a cut request's words in its place,
-    /// and that cut request, whose one verdict that answer tells
-    /// ([`told_for_the_carry`]).
-    carried_verdict: Mutex<Option<(u64, u64)>>,
     /// The note on whether a line called the lamp by name.
     call_note: Option<CallNote>,
     /// Whether the lamp's name was heard since a time.
@@ -5661,9 +5404,6 @@ struct Turn {
     memory_scope: Option<crate::memory_scope::RequestScope>,
     /// `LAMP_NAME_WORDS`: the rule, told when this turn is over.
     name_rule: Option<Arc<name_ruler::Ruler>>,
-    /// `LAMP_GOING_ON_MAY_DECLINE`: a spoken turn's shared state, to settle
-    /// a verdict still waiting when the turn is dropped.
-    verdict: Option<Arc<Shared>>,
 }
 
 /// Whether a request was judged in a busy room (`worker::Heeding`).
@@ -5671,11 +5411,6 @@ pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
 #[cfg(test)]
 const TEST_PENDING_VERDICT: &str = "test pending verdict";
-
-/// `LAMP_GOING_ON_CARRY_MAY_DECLINE`: whether a held request (the second) that
-/// answers a request's cut words in its place (the first) may be declined
-/// as the first could be ([`Engine::carrying_declines`]).
-pub type CarryDecline = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
 
 /// Whether the lamp is asleep for the night, resting through sounds, now
 /// (`expression/state` names [`RESTING_THROUGH_SOUNDS`]).
@@ -5702,7 +5437,7 @@ const DAY_NEAR_HELD: &str = "the lamp's day is nearly used, and the line reached
 /// P2 on #7738) and a line with any other sign it was said to the lamp (no
 /// note) are never held.
 fn day_alone_held(level: crate::day_shed::Level, note: Option<&str>, someone_elses: bool) -> bool {
-    level.sheds() && someone_elses && note.is_some_and(worker::may_be_peoples_talk)
+    level.sheds() && someone_elses && note == Some(worker::CONVERSATION_ALONE)
 }
 
 /// Why the answer to the lamp's name alone is held back in the night's
@@ -5986,16 +5721,6 @@ impl Drop for Turn {
         if let Some(rule) = &self.name_rule {
             rule.turn_dropped(self.request);
         }
-        // `LAMP_GOING_ON_MAY_DECLINE`: a turn dropped (retired, stopped,
-        // replaced by a new start, or failed) while its verdict still waits
-        // is told `Answered`, its one verdict, as without the switch, and
-        // its tracking is cleared (the Team Lead's ruling on #9922: the
-        // switch changes declines only; Reviewer 3's HOLD c7535571526).
-        // Every path that ends a turn drops it, so it is settled once here.
-        if let Some(shared) = self.verdict.take() {
-            told_answered_later(&shared, self.request);
-            answered_after_waiting(&shared, self.request);
-        }
     }
 }
 
@@ -6218,12 +5943,6 @@ impl Engine {
                 busy: None,
                 round_one_held: None,
                 named_to_a_face: None,
-                said_to_it: None,
-                answer_later: Mutex::new(std::collections::HashSet::new()),
-                answer_told: Mutex::new(std::collections::HashSet::new()),
-                carries_declines: None,
-                carry_wait: Mutex::new(None),
-                carried_verdict: Mutex::new(None),
                 call_note: None,
                 name_sounded: None,
                 kept_line: None,
@@ -7503,35 +7222,6 @@ impl Engine {
     pub fn answering_named_to_a_face(mut self, named: Busy) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.named_to_a_face = Some(named);
-        }
-        self
-    }
-
-    /// `LAMP_GOING_ON_MAY_DECLINE=on` ([`GOING_ON_MAY_DECLINE_ENVIRONMENT`]):
-    /// whether a request was said to the lamp (with the one simple rule,
-    /// every line but one let out only as the conversation going on). The
-    /// model's `not_for_me` on such a line is not taken, and it is asked once
-    /// more ([`SAID_TO_IT_ANSWER`]), spoken or not, as
-    /// [`Self::answering_named_to_a_face`] asks a line said by name to a
-    /// face; a second `not_for_me` is taken, as there. Before any turn only.
-    pub fn never_declining(mut self, said: Busy) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.said_to_it = Some(said);
-        }
-        self
-    }
-
-    /// `LAMP_GOING_ON_CARRY_MAY_DECLINE=on` (#9697 goal 2): a held request that
-    /// answers, in its place, the words of a request it cut short (#1712)
-    /// may be declined as that request could be, when `carries` says so.
-    /// The cut request's verdict, if it waited for its first round
-    /// ([`answer_told_later`]), waits on the carry instead: `Answered` when
-    /// the carried answer's first words are said or it ends any other way,
-    /// `HeldBack` alone when it is declined with no tool run. Without it,
-    /// as before. Before any turn only.
-    pub fn carrying_declines(mut self, carries: CarryDecline) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.carries_declines = Some(carries);
         }
         self
     }
@@ -10164,7 +9854,6 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
-                    verdict: Some(self.shared.clone()),
                 });
             }
             ProviderInput::Audio {
@@ -10753,7 +10442,6 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
-                    verdict: None,
                 });
                 if let Some(answering) = answering
                     && let Ok(mut kept) = self.shared.look_answering.lock()
@@ -10851,7 +10539,6 @@ impl Engine {
                     task,
                     memory_scope,
                     name_rule: self.shared.name_rule.clone(),
-                    verdict: None,
                 });
             }
         }
@@ -11025,8 +10712,6 @@ impl Engine {
             && !self.keep_a_coming_name()
         {
             self.look_answer_cut("a newer turn took over");
-            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict still waiting is
-            // settled as the turn is dropped (`impl Drop for Turn`).
             self.turn = None;
         }
         let retired = self.retired_through;
@@ -11400,9 +11085,6 @@ impl Engine {
         // Its round goes on for the line answering its words in their
         // place (#9697).
         kept_round::cut(&self.shared, carried.request);
-        // `LAMP_GOING_ON_MAY_DECLINE`: its verdict, if it waited, waits on
-        // its words' carry, not on its own end.
-        wait_on_the_carry(&self.shared, carried.request);
         // Cut in its pause's grace, its answer still kept back
         // (`LAMP_ENDPOINT_PAUSE_JOIN`): never lost to another person's line.
         let in_the_grace = self.shared.pause_join
@@ -14468,13 +14150,6 @@ async fn spoken(
     if let Some(told) = shared.verdicts.as_ref().filter(|_| !empty) {
         if held || heeded.is_some() {
             told(request, lamp_msgs::TurnVerdict::HeldBack);
-        } else if (shared.heed.is_some() || marked) && answer_told_later(&shared, request) {
-            if let Ok(mut later) = shared.answer_later.lock() {
-                later.insert(request);
-            }
-            eprintln!(
-                "lamp-voice second: request {request}: its verdict waits for its first round: it may be declined (LAMP_GOING_ON_MAY_DECLINE)"
-            );
         } else if shared.heed.is_some() || marked {
             told(request, lamp_msgs::TurnVerdict::Answered);
         }
@@ -14515,9 +14190,6 @@ async fn spoken(
             }
             let_out
         });
-        // `LAMP_GOING_ON_MAY_DECLINE`: a cut request whose words are not
-        // carried on is answered, as without the switch.
-        tell_carry_waits(&shared, carried.as_ref().map(|carried| carried.request));
         if let Some(carried) = carried {
             // In flight before any wait, so a line begun meanwhile carries
             // them (the Reviewer on #2657; reviewer-three's P3 on the chain).
@@ -14610,7 +14282,6 @@ async fn spoken(
                 "lamp-voice second: request {request} is held, so request {}'s words, cut short by it, are answered in its place",
                 carried.request
             );
-            let carries_decline = carry_the_wait(&shared, carried.request, request);
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
             crate::seen_yes::answered_in_place(carried.request, request);
@@ -14678,22 +14349,9 @@ async fn spoken(
             } else {
                 Vec::new()
             };
-            // `LAMP_GOING_ON_CARRY_MAY_DECLINE`: the carry may be declined as
-            // the cut line could be, so it is told the worker's note for it
-            // (the cut line's), and its round 1 waits as that line's would.
-            let carried_note = carries_decline
-                .then(|| {
-                    shared
-                        .conversation_alone
-                        .as_ref()
-                        .and_then(|note| note(request))
-                        .map(str::to_owned)
-                })
-                .flatten();
             let notes = earlier
                 .into_iter()
                 .chain(notes)
-                .chain(carried_note)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
             tokio::join!(
@@ -15077,11 +14735,11 @@ async fn spoken(
         && began_clear
         && carried.is_none()
         && !lamp_awaits_an_answer(&shared, request)
-        && !shared
+        && shared
             .conversation_alone
             .as_ref()
             .and_then(|note| note(request))
-            .is_some_and(worker::may_be_peoples_talk)
+            != Some(worker::CONVERSATION_ALONE)
     {
         let (take, words) = (take.clone(), text.clone());
         let taken = tokio::task::spawn_blocking(move || take(request, &words))
@@ -15462,7 +15120,7 @@ async fn spoken(
                 .conversation_alone
                 .as_ref()
                 .and_then(|note| note(request))
-                .is_some_and(worker::may_be_peoples_talk)
+                == Some(worker::CONVERSATION_ALONE)
                 || shared
                     .unasked_follow_up
                     .as_ref()
@@ -23142,7 +22800,7 @@ async fn answer(
     let limit_addressed = named
         || !notes
             .iter()
-            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE);
+            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE);
     // Each round's prompt journaled for a cut-in (`LAMP_CUT_IN_PROMPT_LOG`).
     let logs_prompt = heard && shared.logs_prompt_of(request);
     let looking = matches!(asked, Asker::Written { looking: true, .. });
@@ -23622,7 +23280,7 @@ async fn answer(
     let mut opening = (shared.declines_in_words
         && notes
             .iter()
-            .any(|note| worker::may_be_peoples_talk(note) || note == worker::FOLLOW_UP_NOTE))
+            .any(|note| note == worker::CONVERSATION_ALONE || note == worker::FOLLOW_UP_NOTE))
     .then(String::new);
     // `LAMP_DECLINE_SILENT`: on a spoken line told it may not be for the
     // lamp, round 1's words are held to its end, when its calls say whether
@@ -23635,7 +23293,7 @@ async fn answer(
         && heard
         && notes.iter().any(|note| {
             note == worker::DECLINE_NOTE
-                || worker::may_be_peoples_talk(note)
+                || note == worker::CONVERSATION_ALONE
                 || note == worker::FOLLOW_UP_NOTE
         });
     let round_one_held = may_be_declined
@@ -25924,12 +25582,11 @@ async fn answer(
                     ),
                 }
                 if calls.is_empty() && !text.chars().any(char::is_alphanumeric) && !queue.started {
-                    let named = (heard
+                    let named = heard
                         && shared
                             .named_to_a_face
                             .as_ref()
-                            .is_some_and(|named| named(request)))
-                        || said_to_it(shared, request);
+                            .is_some_and(|named| named(request));
                     if name == NOT_FOR_ME && !named {
                         return Err(Stop::Declined);
                     }
@@ -26973,15 +26630,11 @@ async fn answer(
             let first_calls = !called_earlier;
             called_earlier |= !calls.is_empty();
             if calls.iter().any(|call| call.name == NOT_FOR_ME) {
-                let faced = heard
+                let named = heard
                     && shared
                         .named_to_a_face
                         .as_ref()
                         .is_some_and(|named| named(request));
-                // `LAMP_GOING_ON_MAY_DECLINE`: a line said to the lamp is
-                // answered so too, spoken or not.
-                let said = !faced && said_to_it(shared, request);
-                let named = faced || said;
                 if !named || std::mem::replace(&mut named_asked_again, true) {
                     return Err(Stop::Declined);
                 }
@@ -26989,27 +26642,19 @@ async fn answer(
                 // taken, and the model is asked once more. Every call of
                 // the round is answered so, none run: the next round calls
                 // again what it needs.
-                if said {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it was said to the lamp, not only as the conversation going on (LAMP_GOING_ON_MAY_DECLINE); asked once more"
-                    );
-                } else {
-                    eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
-                    );
-                }
-                let answer = if said {
-                    SAID_TO_IT_ANSWER
-                } else {
-                    NAMED_TO_A_FACE_ANSWER
-                };
+                eprintln!(
+                    "lamp-voice second: request {request} chat round {round}: not_for_me not taken: it began with the lamp's name said to a face turned to the lamp (LAMP_NAMED_ALWAYS); asked once more"
+                );
                 messages.push(Message::assistant_calls_with(
                     Some(std::mem::take(&mut text)),
                     &calls,
                     reasoning.take(),
                 ));
                 for call in &calls {
-                    messages.push(Message::tool(call.id.clone(), answer.to_owned()));
+                    messages.push(Message::tool(
+                        call.id.clone(),
+                        NAMED_TO_A_FACE_ANSWER.to_owned(),
+                    ));
                 }
                 continue;
             }
@@ -28040,7 +27685,7 @@ async fn answer(
                         .conversation_alone
                         .as_ref()
                         .and_then(|note| note(request))
-                        .is_some_and(worker::may_be_peoples_talk)
+                        == Some(worker::CONVERSATION_ALONE)
                         || lamp_awaits_an_answer(shared, request)
                         // A care turn (#7689 part 2): no app takes it.
                         || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));
@@ -29414,28 +29059,6 @@ async fn answer(
     // The voice's line on the turn's pieces (#1712).
     shared.services.spoken(request);
     let gave_up = matches!(ended, Err(Stop::GaveUp));
-    // A verdict that waited and was not told as words were said (an error
-    // before its words, an empty round, a turn given up): `Answered`, its
-    // one verdict, as without the switch (the Team Lead's ruling on #9922,
-    // c7534954098: the switch changes declines only); a decline is told
-    // below.
-    if !matches!(ended, Err(Stop::Declined)) {
-        answered_after_waiting(shared, request);
-        told_answered_later(shared, request);
-        answered_after_waiting(shared, request);
-    }
-    // A cut request older than this one still waiting on a carry that never
-    // came: answered, as without the switch.
-    let stale = shared
-        .carry_wait
-        .lock()
-        .ok()
-        .and_then(|mut wait| wait.take_if(|of| *of < request));
-    if let Some(of) = stale
-        && let Some(told) = shared.verdicts.as_ref()
-    {
-        told(of, lamp_msgs::TurnVerdict::Answered);
-    }
     let last = match ended {
         Ok(_) => {
             // Sent whole: its unplayed rest can be said again after a
@@ -29464,32 +29087,10 @@ async fn answer(
             // A line the model declines is told held back, as a line the
             // rule holds is, unless a tool ran for it first (#1155, the
             // first builder on #1817).
-            // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
-            // now, once: held back, or answered if a tool ran for it, as at
-            // admission without the switch.
-            let waited = waited_for_its_round(shared, request);
-            let answered = answered_after_waiting(shared, request);
-            // A carried answer declined with no tool run: the cut request it
-            // answered is held back, its one verdict (#9697 goal 2).
-            let carried = told_for_the_carry(
-                shared,
-                request,
-                if ran.load(Ordering::Relaxed) {
-                    lamp_msgs::TurnVerdict::Answered
-                } else {
-                    lamp_msgs::TurnVerdict::HeldBack
-                },
-            );
-            // Its words said and told `Answered`: that stays its one verdict.
-            if let Some(told) = shared.verdicts.as_ref().filter(|_| !answered) {
-                // A held line that carried a cut line's answer was told
-                // `HeldBack` at its admission, unless its verdict waited:
-                // once (the Reviewer-lead's P2-1 on #10027).
-                if !ran.load(Ordering::Relaxed) && (!carried || waited) {
-                    told(request, lamp_msgs::TurnVerdict::HeldBack);
-                } else if ran.load(Ordering::Relaxed) && waited {
-                    told(request, lamp_msgs::TurnVerdict::Answered);
-                }
+            if let Some(told) = shared.verdicts.as_ref()
+                && !ran.load(Ordering::Relaxed)
+            {
+                told(request, lamp_msgs::TurnVerdict::HeldBack);
             }
             // `LAMP_DECLINE_SILENT`: nor is it a conversation with the lamp
             // (#3945).
@@ -29795,9 +29396,6 @@ impl Queue<'_> {
             &format!(" {text}"),
             self.heard_line.as_deref(),
         );
-        // `LAMP_GOING_ON_MAY_DECLINE`: a verdict that waited is told
-        // `Answered` here, as its first speakable piece goes to the voice.
-        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(
@@ -29832,7 +29430,6 @@ impl Queue<'_> {
     /// A fixed line (`line`) said from its clip rendered ahead, as the
     /// answer's piece: the same as [`Self::push`], but the voice not asked.
     async fn push_clip(&mut self, line: &str, clip: Vec<i16>) -> Result<(), Stop> {
-        told_answered_later(self.shared, self.request);
         self.announce().await?;
         if !self.started {
             eprintln!(
