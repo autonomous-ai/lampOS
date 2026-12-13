@@ -316,60 +316,12 @@ thường: một pull request trên một chuyến tàu, cổng kiểm tra, rồ
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [second-voice.md](../second-voice.md).
 
-## Câu tiếp lời có thể bị từ chối (#9697, `LAMP_GOING_ON_MAY_DECLINE`)
+## Câu tiếp lời theo quy tắc gọi đơn giản (#10460)
 
-Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_SIMPLE_CALL=on`, trên
-tuyến thứ hai; không nằm trong unit sản phẩm. Một câu được cho qua chỉ vì
-bắt đầu trong 20 s sau lời cuối của đèn (`SIMPLE_GOING_ON`) được báo ghi chú
-hội thoại (`conversation_note_for`) thay cho `SIMPLE_NOTE`, và mô hình được
-phép từ chối nó (`not_for_me`). Ngoại lệ giữ nguyên: câu nhờ đèn làm việc của
-nó, hoặc bắt đầu khi đèn đang trả lời (trừ khi bật
-`LAMP_GOING_ON_CUT_IN_MAY_DECLINE`), vẫn giữ `SIMPLE_NOTE`. Câu bị từ chối
-thì đèn im lặng, `voice/turn` ghi `held_back`, không gia hạn gì
-(`said_until_us` như trước) và không mở hội thoại, như `LAMP_DECLINE_SILENT`.
-Mọi câu khác (lời gọi, câu sau lời gọi, câu hỏi của lời gọi đã nghe, lượt của
-chính đèn) giữ `SIMPLE_NOTE` và không bao giờ bị từ chối: `not_for_me` của
-chúng không được nhận và mô hình được hỏi lại một lần (`SAID_TO_IT_ANSWER`),
-như đường không đơn giản trả lời câu gọi tên (`LAMP_NAMED_ALWAYS`). Mỗi câu
-có thể bị từ chối chỉ nhận một kết quả `voice/turn`. Chỉ lời từ chối của mô
-hình thay đổi kết quả: câu bị từ chối thì đèn im lặng và chỉ báo `held_back`
-(hoặc `answered` nếu một công cụ đã chạy, như hiện nay). Mọi trường hợp khác,
-kể cả vòng đầu lỗi (lỗi trước khi có chữ, vòng rỗng, bị cắt), vẫn như hiện
-nay: một `answered`, báo khi chữ đầu tiên được nói, hoặc lúc kết thúc nếu
-không có chữ nào; lượt bị bỏ trước đó (bị cắt, bị dừng, bị lượt mới thay, bị
-lỗi) được báo một `answered` ngay khi bị bỏ. Lời gọi và mọi câu khi tắt công tắc vẫn được báo lúc cho
-qua như cũ.
-Tắt thì ghi chú, công cụ và việc từ chối như trước.
-
-Người dùng nhận thấy: ngay sau một câu trả lời, đèn có thể im lặng bỏ qua lời
-không nói với nó; mọi thứ khác như trước.
-
-## Câu tiếp lời chen vào lời đèn cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CUT_IN_MAY_DECLINE`)
-
-Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
-(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
-unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối
-(`SIMPLE_GOING_ON`) nay có thể bị từ chối cả khi nó bắt đầu lúc đèn đang trả
-lời (`began_over`): nó được báo `CUT_IN_GOING_ON_NOTE` thay cho ghi chú hội
-thoại. Ghi chú này nói rằng câu bảo đèn dừng, chờ, nói lại, hoặc đáp lại hay
-hỏi về điều đèn đang nói là dành cho đèn, và ghi chú chen lời
-(`LAMP_CUT_IN_TOLD`) chỉ áp dụng cho câu nói với đèn. Câu bị từ chối thì đèn
-im lặng và không gia hạn gì: lời của đèn kết thúc ở chỗ câu đó cắt ngang.
-Bộ máy coi ghi chú này như `CONVERSATION_ALONE` ở mọi cổng xem một câu có thể
-là chuyện của người khác (`worker::may_be_peoples_talk`): giữ lời vòng đầu,
-"not for me" bằng lời, các đường tắt của ứng dụng và cục bộ, công cụ ứng dụng,
-và việc cắt bớt gần cuối ngày. Câu
-nhờ đèn làm việc của nó vẫn được nói với đèn; mọi câu khác như khi chỉ bật
-`LAMP_GOING_ON_MAY_DECLINE`. Tắt thì như hiện nay.
-
-Lý do: người trong phòng nói chuyện với nhau đè lên câu trả lời của đèn, cắt
-nó, được trả lời, và câu trả lời gia hạn cửa sổ 20 s cho câu tiếp theo (30
-khoảnh khắc chuỗi cửa sổ trong 2,792 giờ cảnh, 23 lần đèn nói đè lên người,
-B-9820 cặp 5-9, 9/12).
-
-Người dùng nhận thấy: người nói chuyện đè lên câu trả lời của đèn thì đèn
-dừng và im lặng thay vì trả lời họ; bảo đèn dừng, chờ hay nói lại vẫn được
-đáp.
+Đã bỏ ba công tắc thử nghiệm cho phép mô hình từ chối câu tiếp lời. Khi bật
+`LAMP_SIMPLE_CALL`, mô hình không được dùng `not_for_me` để từ chối câu
+đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
+Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
 ## Nhắc việc đúng giờ được nói bằng câu cố định (#9784, `LAMP_REMINDER_SAID_FIXED`)
 
@@ -418,26 +370,6 @@ thanh của đèn trong 15 s trước đó, và câu có bị giữ không. Lý 
 thanh có tiếng nói phát lặp lại gần lamp-dbda giữ cửa sổ 20 s mở (10–11/12);
 TV hay video ở nhà cũng vậy. Trên mic2 đêm đó nó giữ 48 trong 256 câu đầu chuỗi
 và không câu nào trong 10 câu tiếp lời có dấu giọng của 72 cặp mục tiêu.
-
-## Câu bị giữ mang lời của câu tiếp lời cũng có thể bị từ chối (#9697, `LAMP_GOING_ON_CARRY_MAY_DECLINE`)
-
-Chỉ `on`; tắt nếu không đặt; chỉ có tác dụng cùng `LAMP_GOING_ON_MAY_DECLINE=on`
-(và vì thế cùng `LAMP_SIMPLE_CALL=on`), trên tuyến thứ hai; không nằm trong
-unit sản phẩm. Câu mà `LAMP_GOING_ON_MAY_DECLINE` cho phép mô hình từ chối, bị
-cắt trước khi đèn nói chữ nào bởi một câu bị quy tắc giữ lại, rồi lời của nó
-được trả lời thay vào chỗ câu bị giữ đó (cơ chế mang lời của #1712), thì chuyển
-ghi chú và quyền từ chối của nó sang câu bị giữ
-(`Heeding::carrying_a_decline`, `Engine::carrying_declines`), trừ khi câu bị
-giữ nhờ đèn làm việc của nó; một câu mới hơn được xét thì chấm dứt việc này.
-Kết quả `voice/turn` duy nhất của câu bị cắt chờ câu trả lời đó: `held_back`
-nếu bị từ chối mà không công cụ nào chạy, `answered` nếu lời được nói hoặc kết
-thúc theo cách khác; lời không được mang tiếp thì báo `answered` ngay. Tắt thì
-như hiện nay (lamp-dbda, 9/12, p2: hai trong bốn lần đánh thức nhầm của cuộc
-gọi tại bàn là kiểu mang lời này; fw_score trên p2: 4, 4,1/giờ, #9697
-c7564666257).
-
-Người dùng nhận thấy: lời chen vào một câu mà đèn có thể bỏ qua thì cũng có thể
-bị bỏ qua; mọi thứ khác như trước.
 
 ## Không hỏi tên người hỏi chưa nhận ra (#9695, `LAMP_MEMORY_UNPLACED_NO_ASK`)
 

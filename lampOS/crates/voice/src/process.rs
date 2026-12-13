@@ -3538,15 +3538,6 @@ fn second_route_worker_environment(
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
         // A call heard that no line took: the next line is its question.
         crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
-        // A line let out only as the conversation going on may be declined
-        // (#9697 goal 2; not in the product unit).
-        crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
-        // And such a line begun over the lamp's answer too (#9697; not in
-        // the product unit).
-        crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
-        // And a held line answering such a line's cut words in its place
-        // (#9697; not in the product unit).
-        crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT,
         // The words beside the hearing at a line's start, counted (#9697).
         crate::second_provider::name_rule::ENVIRONMENT,
         crate::second_provider::name_rule::BARS_ENVIRONMENT,
@@ -4113,9 +4104,6 @@ mod tests {
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
-            crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT,
-            crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT,
-            crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT,
             crate::second_provider::name_rule::ENVIRONMENT,
             crate::second_provider::name_rule::BARS_ENVIRONMENT,
             crate::second_provider::name_rule::LATE_ENVIRONMENT,
@@ -5544,9 +5532,6 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
-                    || name == crate::second_provider::GOING_ON_MAY_DECLINE_ENVIRONMENT
-                    || name == crate::second_provider::GOING_ON_CUT_IN_MAY_DECLINE_ENVIRONMENT
-                    || name == crate::second_provider::GOING_ON_CARRY_MAY_DECLINE_ENVIRONMENT
                     || name == crate::second_provider::name_rule::ENVIRONMENT
                     || name == crate::second_provider::name_rule::BARS_ENVIRONMENT
                     || name == crate::second_provider::name_rule::LATE_ENVIRONMENT
@@ -5831,9 +5816,6 @@ mod tests {
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_FORGET_ASKED=off",
-                    "LAMP_GOING_ON_CARRY_MAY_DECLINE=on",
-                    "LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on",
-                    "LAMP_GOING_ON_MAY_DECLINE=on",
                     "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HISTORY_FORGET=on",
                     "LAMP_HISTORY_SEND=on",
