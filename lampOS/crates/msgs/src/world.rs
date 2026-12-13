@@ -157,7 +157,10 @@ impl WorldState {
 
 /// The world's topic, apart from the first topics.
 pub fn world_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(WorldState::TOPIC, WorldState::declaration())]
+    vec![
+        (WorldState::TOPIC, WorldState::declaration()),
+        (crate::MindState::TOPIC, crate::MindState::declaration()),
+    ]
 }
 
 #[cfg(test)]

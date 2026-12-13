@@ -133,6 +133,7 @@ fn with_its_switch_on_it_starts_says_the_moment_and_stops_cleanly() {
         assert!(Instant::now() < deadline, "still running 10 s after TERM");
         thread::sleep(Duration::from_millis(20));
     };
+    assert!(bus.latest(lamp_msgs::MindState::TOPIC).unwrap().is_none());
     let stderr = world.stderr();
     assert!(status.success(), "{status}: {stderr}");
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
@@ -150,4 +151,45 @@ fn with_its_switch_on_it_starts_says_the_moment_and_stops_cleanly() {
         "{said:?}"
     );
     assert!(said.last().is_some_and(Diagnostic::is_stopping), "{said:?}");
+}
+
+#[test]
+fn draft_mind_publishes_a_typed_latest_on_a_private_bus() {
+    use lamp_msgs::MindState;
+    let dir = root("wm");
+    let bus = Bus::new(dir.path()).unwrap();
+    let mut reader = bus
+        .subscribe_typed(MindState::TOPIC, "test", MindState::TYPE)
+        .unwrap();
+    let start = Instant::now();
+    let mut child = Running(
+        Command::new(env!("CARGO_BIN_EXE_lamp-world"))
+            .env_clear()
+            .env("LAMP_WORLD", "on")
+            .args(["--mind", "--zone", "UTC", "--bus-root"])
+            .arg(dir.path())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut times = Vec::new();
+    for _ in 0..4 {
+        let m = reader
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing world/mind, child {:?}", child.0.try_wait()));
+        let v = m.parse::<MindState>().unwrap();
+        assert!(v.quiet_hours.is_some());
+        assert!(v.people_in_view.is_none() && v.mic_muted.is_none());
+        assert_eq!(m.header.clock.as_deref(), bus.this_boot());
+        assert_eq!(m.header.expires_ms, Some(3000));
+        times.push(start.elapsed());
+    }
+    eprintln!(
+        "launch to first view {:?}, subsequent intervals {:?}",
+        times[0],
+        times.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()
+    );
+    assert!(bus.latest(MindState::TOPIC).unwrap().is_some());
+    assert!(bus.latest(WorldState::TOPIC).unwrap().is_some());
 }

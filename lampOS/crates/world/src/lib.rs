@@ -3,6 +3,7 @@
 //! and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`lamp_msgs::WorldState`] has no text).
+pub mod mind;
 pub mod read;
 
 /// The bus name lamp-world publishes `world/state` and its diagnostics

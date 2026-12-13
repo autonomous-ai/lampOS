@@ -164,6 +164,8 @@ mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
 pub use speaker_state::*;
+mod mind;
+pub use mind::*;
 mod world;
 pub use world::*;
 

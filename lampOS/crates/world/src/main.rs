@@ -5,7 +5,8 @@
 //! says that it stops on purpose.
 use lamp_bus::{Bus, kernel_boot_id, monotonic_us};
 use lamp_local_time::{LocalTime, quiet_hours};
-use lamp_msgs::{Diagnostic, Level, WorldState};
+use lamp_msgs::{Diagnostic, Level, MindState, WorldState};
+use lamp_world::mind::{PersonalState, Projection};
 use lamp_world::read::{Counts, Input, look, unix_ms};
 use lamp_world::{Cadence, PUBLISHER, SUBSCRIBER, World};
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "world";
-const USAGE: &str = "usage: lamp-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE]\n\
+const USAGE: &str = "usage: lamp-world [--bus-root ABSOLUTE_DIR] [--zone system|ZONE] [--mind]\n\
   --bus-root  the bus's directory (default LAMP_BUS_ROOT, or /run/lampos-bus)\n\
   --zone      the lamp's zone for its quiet hours (default system)\n\
 Off unless LAMP_WORLD=on.";
@@ -27,7 +28,7 @@ const REST: Duration = Duration::from_millis(50);
 /// the topic asks. lamp-health takes a part not heard from for 5 s as stale.
 const DIAGNOSTIC_US: u64 = 1_000_000;
 
-fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
+fn run(root: PathBuf, zone: &str, mind: bool) -> std::io::Result<()> {
     let bus = Bus::new(root)?;
     let zone = LocalTime::zone(zone)?;
     let stop = Arc::new(AtomicBool::new(false));
@@ -45,6 +46,19 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    let mut projection = if mind {
+        let mut publisher =
+            bus.publisher_declared(MindState::TOPIC, &MindState::declaration(), PUBLISHER)?;
+        if !publisher.stamp_monotonic_clock() {
+            return Err(std::io::Error::other("world/mind requires a boot clock"));
+        }
+        Some((
+            Projection::new(monotonic_us(), PersonalState::Omit),
+            publisher,
+        ))
+    } else {
+        None
+    };
     let mut world = World::new();
     let mut cadence = Cadence::default();
     let mut counts = Counts::default();
@@ -70,6 +84,15 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
             && state.check().is_ok()
         {
             let _ = out.publish_json(now, &state);
+        }
+        if let Some((projection, publisher)) = &mut projection {
+            let clock = lamp_world::read::Clock::now(boot);
+            if let Some(mut view) = projection.sample(&bus, &world, clock, quiet) {
+                view.expire(monotonic_us());
+                if publisher.publish_json(clock.now_us, &view).is_err() {
+                    counts.failing += 1;
+                }
+            }
         }
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             // At warn while a read goes wrong: a message not its type, a
@@ -110,8 +133,13 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/lampos-bus"));
     let mut zone = String::from("system");
+    let mut mind = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
+        if arg == "--mind" {
+            mind = true;
+            continue;
+        }
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--zone", Some(value)) => zone = value,
@@ -129,7 +157,7 @@ fn main() -> ExitCode {
         eprintln!("lamp-world: off (LAMP_WORLD is not on); nothing started");
         return ExitCode::SUCCESS;
     }
-    match run(root, &zone) {
+    match run(root, &zone, mind) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("lamp-world: stopped: {error}");

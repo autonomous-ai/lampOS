@@ -99,3 +99,50 @@ it stops on purpose (`state` = `stopping`), so that lamp-health forgets it
 rather than counting it as failed, and exits with success.
 
 Check it on a lamp with `lamp-bus tap world/state`.
+
+## Draft mind view
+
+For #10454, on an isolated test bus only, start lamp-world with
+`LAMP_WORLD=on` and the additional argument `--mind`. The product unit
+does not pass it. The existing 17 subscriptions and `world/state` stay
+unchanged. The option adds one latest topic, `world/mind`, published by
+`lamp_world` as `lamp_msgs/MindState` v1. No agent gets bus access here.
+The private endpoint, reader account and integration with a real host
+are separate work. Keep this draft out of releases.
+
+The program samples kept values on the world thread at 100 ms intervals
+and emits a full replacement even when only timestamps change. This covers
+the declared 1 s heartbeat. A change of privacy generation prompts a new
+view on the next pass, even between samples. There is no voice-side wait.
+The outer message expires after 3 s. Each field is null for unknown or
+contains `value`, `observed_us` and exclusive `valid_until_us`, both in
+microseconds on this boot's monotonic clock. A later publication never
+extends a source deadline. An earlier declared expiry always wins.
+
+| Facts | Evidence and upper bounds |
+|---|---|
+| Angles, posture | Measured degrees in base yaw, shoulder, elbow, head roll, head pitch order, 300 ms. Join by name. Convert measured radians to counts by rounding 2048 + radians × 4096 / (2π). Both arm joints must match the same calibrated endpoint exactly or both lie strictly between. Missing, inconsistent or older than 30 s calibration leaves posture unknown. No hardware tolerance assumed. |
+| Expression, light, energy | Enabled sleep and waking intent 500 ms. Light on, preset colour and level 1–5 for 3 s. Movement energy 1–5 for 15 s. |
+| Room | Presence 3 s, aggregate visible and facing counts 5 s, room class 3 s. A fresh empty face list means zero. Missing facing evidence stays unknown. Human speech activity lasts 300 ms. Recent voices use a 60 s window and inferred addressee uses a 30 s verdict. |
+| Voice and controls | Voice state, link, software mute and speaker mute/volume 0–100 for at most 3 s. Slide uses the validated lease. Control readiness 300 ms. All touch inputs must be ready and under 100 ms old. Conversation uses the 20 s follow-on and 15 s call carry. Last utterance age and remaining window are in ms. |
+| Sound and air | Room and floor levels in dBFS for 300 ms excluding own voice. Scored speech and music use a 0.6 threshold, clear own voice, 1.5 s publication and 2 s result limits. Base temperature °C, humidity %, particles µg/m³ and CO₂ ppm for 15 s. |
+| Work and health | Task count requires a complete status within 3 s. A long unchanged job can therefore become unknown. Pending notices require a ready enabled scheduler within 3 s. No timer inventory. Board load, memory and disk fractions, heat, CPU °C and health summary last 15 s. |
+
+The projector checks the live publisher instance. For legacy unstamped
+headers it requires observations since startup and both wall and monotonic
+age checks. Sensitive observations require fresh unmuted voice evidence
+and a valid microphone lease. They expire by the lease deadline even if
+the next sample has yet to arrive. A new generation admits only new
+observations. These checks grant no permission to capture or act.
+The executable always selects `PersonalState::Omit`. The library's
+`Include` input is for isolated tests of recognition and routine fields.
+There is no command-line path to it. No names, utterances, camera frames,
+track IDs or diagnostic text are passed through.
+
+The future host must provide its current permission decision to
+`Dispatch::take` just before each dispatch, even on publisher loss.
+It checks the envelope and per-field deadlines, ages speech offsets
+and returns the names of facts lost since the last dispatch once.
+A denied dispatch clears the view and fences earlier snapshots.
+The target is under 1 ms for an in-memory turn check on the build host.
+An expired permission or an unavailable publisher must never delay a turn.
