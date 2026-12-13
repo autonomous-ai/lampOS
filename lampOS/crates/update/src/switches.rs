@@ -772,17 +772,16 @@ mod tests {
             );
         }
         // Any other value in the file is off.
-        std::fs::write(&at, b"LAMP_CODEX_ON_LAMP=on
-LAMP_CLAUDE_ON_LAMP=TAP
-").unwrap();
+        std::fs::write(&at, b"LAMP_CODEX_ON_LAMP=on\nLAMP_CLAUDE_ON_LAMP=TAP\n").unwrap();
         assert_eq!(update_switches(root.path(), true, unset).taps, [false; 2]);
         // `tap` in the environment with the file saying otherwise: on.
         let set = |name: &str| (name == codex).then(|| TAP.into());
         assert_eq!(update_switches(root.path(), true, set).taps, [true, false]);
         // `tap` turns no `on` switch on.
-        std::fs::write(&at, b"LAMP_APP_ENGINES=tap
-LAMP_UPDATE_CDN_FEED=tap
-").unwrap();
-        assert_eq!(update_switches(root.path(), true, unset), UpdateSwitches::default());
+        std::fs::write(&at, b"LAMP_APP_ENGINES=tap\nLAMP_UPDATE_CDN_FEED=tap\n").unwrap();
+        assert_eq!(
+            update_switches(root.path(), true, unset),
+            UpdateSwitches::default()
+        );
     }
 }
