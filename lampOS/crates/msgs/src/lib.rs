@@ -2106,16 +2106,13 @@ impl UpdateStatus {
 /// and after a reset, Auto update is on.
 pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
 
-/// The owner's Loudness boost (the app's Advanced, `speaker.boost`): while
-/// it is on, setup's change helper keeps [`speaker_boost::DROPIN`] on the
+/// While Loudness boost is on, setup's change helper keeps
+/// [`speaker_boost::DROPIN`] on the
 /// image's `lamp-cmedia-speaker.service`, which pins the C-Media card's
 /// hardware "Speaker" at each boot and each return of the card; absent (a
 /// new lamp, a reset, or off), the pin is the image's or the factory's, as
 /// before.
 pub mod speaker_boost {
-    /// The switch in `lamp-cloud`: the app's kinds are offered only with
-    /// it `on`, beside `LAMP_SETTINGS_CHANGE=on`.
-    pub const ENVIRONMENT: &str = "LAMP_SPEAKER_BOOST";
     /// The unit whose pin the drop-in raises.
     pub const UNIT: &str = "lamp-cmedia-speaker.service";
     /// The drop-in. Named to sort after the factory's

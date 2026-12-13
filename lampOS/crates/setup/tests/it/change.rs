@@ -692,7 +692,7 @@ fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
     );
 }
 
-/// The owner's Loudness boost (`speaker.boost`): on writes the speaker
+/// The owner's Loudness boost (`speaker_boost`): on writes the speaker
 /// unit's drop-in, exactly its text, 0644, and asks for the pins to run
 /// again only when it changed; off removes it and asks the same; anything
 /// but one boolean is refused; the product's path is the one the reset

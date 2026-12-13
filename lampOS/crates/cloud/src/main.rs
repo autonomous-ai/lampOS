@@ -290,7 +290,6 @@ fn main() -> ExitCode {
         // A person's own keys only with LAMP_OWN_KEYS=on (#2094).
         // The owner's place only with LAMP_OWNER_PLACE=on (#4333).
         // The chosen voice and character only with LAMP_CHOSEN_VOICE=on (#5394).
-        // The Loudness boost and its test sound only with LAMP_SPEAKER_BOOST=on.
         changes: lamp_cloud::settings::on_from_environment().then(|| {
             lamp_cloud::settings::Changes::product(
                 lamp_cloud::settings::wifi_on_from_environment(),

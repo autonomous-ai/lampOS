@@ -200,7 +200,7 @@ pub struct Config {
     /// lamp-update reads each round. The reset's plan removes it.
     #[serde(default = "default_auto_update_off")]
     pub auto_update_off: PathBuf,
-    /// The owner's Loudness boost (`speaker.boost`, `crate::change`):
+    /// The owner's Loudness boost (`speaker_boost`, `crate::change`):
     /// `lamp_msgs::speaker_boost::DROPIN` on the image's speaker unit while
     /// it is on, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_speaker_boost_dropin")]

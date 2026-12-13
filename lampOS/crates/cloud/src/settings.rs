@@ -411,99 +411,6 @@ fn say_preview(socket: &std::path::Path, line: &str) -> Result<Option<Value>, St
     }
 }
 
-/// The owner's Loudness boost, from the app's Advanced, with
-/// `LAMP_SPEAKER_BOOST=on` beside [`ENVIRONMENT`]
-/// ([`lamp_msgs::speaker_boost`]):
-/// - [`SPEAKER_BOOST_KIND`], `{"on": bool}`: to root's helper as the names
-///   go, `{"speaker_boost": bool}`; answered `starting`, then `{"on": bool}`;
-/// - [`SPEAKER_BOOST_GET_KIND`], `{}`: `{"on": bool}` at once, whether the
-///   drop-in is there, asked of nobody;
-/// - [`SPEAKER_TEST_KIND`], `{"text"?: s}`: the app's "Play test sound": one
-///   short line said at once, at the volume and boost the lamp has now,
-///   through the voice's say service as the voice preview is
-///   ([`speaker_test_line`]), sharing its one-at-a-time: a press while one
-///   plays fails at once, [`PREVIEW_BUSY`]. Answered `starting`, then
-///   `success` once played whole, or `failure` with why (the lamp muted by
-///   its privacy switch or paused is `not played: ...`).
-pub const SPEAKER_KINDS: [&str; 3] = [
-    SPEAKER_BOOST_KIND,
-    SPEAKER_BOOST_GET_KIND,
-    SPEAKER_TEST_KIND,
-];
-/// The Loudness boost set from the app (`{"on": bool}`).
-pub const SPEAKER_BOOST_KIND: &str = "speaker.boost";
-/// The Loudness boost read back (`{}`).
-pub const SPEAKER_BOOST_GET_KIND: &str = "speaker.boost.get";
-/// The app's "Play test sound" (`{"text"?: s}`).
-pub const SPEAKER_TEST_KIND: &str = "speaker.test";
-/// The asker's name on the say socket for a test sound.
-pub const SPEAKER_TEST_SKILL: &str = "speaker-test";
-/// What a test sound says when the app sends no `text`.
-pub const SPEAKER_TEST_LINE: &str = "This is how loud I sound.";
-
-/// `speaker.boost`'s helper line: exactly one field, `on`, true or false.
-pub fn speaker_boost_line(data: &Value) -> Result<String, String> {
-    let why = || "on must be true or false, and the only field".to_owned();
-    let object = data
-        .as_object()
-        .filter(|object| object.len() == 1)
-        .ok_or_else(why)?;
-    let on = object.get("on").and_then(Value::as_bool).ok_or_else(why)?;
-    Ok(json!({ "speaker_boost": on }).to_string())
-}
-
-/// `speaker.boost.get`'s answer: on while the drop-in at `dropin` is a plain
-/// file, as systemd reads it.
-pub fn speaker_boost_now(dropin: &std::path::Path) -> Value {
-    let on = std::fs::symlink_metadata(dropin).is_ok_and(|meta| meta.is_file());
-    json!({ "on": on })
-}
-
-/// The say service's line for a test sound: the app's `text` (one line of
-/// at most [`PREVIEW_MOST`] characters, so it can be said in the owner's
-/// language) or [`SPEAKER_TEST_LINE`], said exactly, in the voice in use,
-/// and never kept. No error holds the text.
-pub fn speaker_test_line(data: &Value) -> Result<String, String> {
-    let object = data.as_object().ok_or("the test sound takes an object")?;
-    if object.keys().any(|key| key != "text") {
-        return Err("the test sound takes only text".into());
-    }
-    let text = match object.get("text") {
-        None | Some(Value::Null) => SPEAKER_TEST_LINE,
-        Some(Value::String(text)) => text.trim(),
-        Some(_) => return Err("text must be text".into()),
-    };
-    if text.is_empty() || text.chars().count() > PREVIEW_MOST || text.chars().any(char::is_control)
-    {
-        return Err(format!(
-            "text must be one line of at most {PREVIEW_MOST} characters"
-        ));
-    }
-    Ok(json!({
-        "skill": SPEAKER_TEST_SKILL,
-        "text": text,
-        "exact": true,
-        "expires_in_ms": PREVIEW_EXPIRES_MS,
-    })
-    .to_string())
-}
-
-/// Whether [`SPEAKER_KINDS`] are taken: [`gates`] and `LAMP_SPEAKER_BOOST=on` too.
-pub fn speaker_gates(cloud: Option<&str>, change: Option<&str>, speaker: Option<&str>) -> bool {
-    gates(cloud, change) && speaker == Some("on")
-}
-
-/// [`speaker_gates`] as the environment says.
-pub fn speaker_on_from_environment() -> bool {
-    speaker_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(lamp_msgs::speaker_boost::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    )
-}
-
 /// The keys helper's socket (`deploy/product/lamp-setup-keys.socket`).
 pub const KEYS_SOCKET: &str = "/run/lampos-setup-keys/keys.sock";
 
@@ -1248,8 +1155,6 @@ pub struct Changes {
     place: bool,
     /// [`VOICE_KINDS`] are taken, with `LAMP_CHOSEN_VOICE=on` (#5394).
     voice: bool,
-    /// [`SPEAKER_KINDS`] are taken, with `LAMP_SPEAKER_BOOST=on`.
-    speaker: bool,
     /// The voice's say socket, for [`PREVIEW_KIND`] (#7485).
     say_socket: PathBuf,
     /// A preview is under way: a second fails `busy`.
@@ -1368,18 +1273,8 @@ impl Changes {
     /// voice on a thread of its own; its result is kept for [`Self::take`].
     /// One at a time: a second while one plays fails at once.
     pub fn start_preview(&self, data: &Value) -> Result<(), String> {
-        self.start_said(PREVIEW_KIND, preview_line(data)?)
-    }
-
-    /// The app's "Play test sound" ([`SPEAKER_TEST_KIND`]): as a voice
-    /// preview, sharing its one at a time, so presses never stack.
-    pub fn start_speaker_test(&self, data: &Value) -> Result<(), String> {
-        self.start_said(SPEAKER_TEST_KIND, speaker_test_line(data)?)
-    }
-
-    /// One exact line for `kind` said by the voice on a thread of its own;
-    /// one at a time across previews and test sounds.
-    fn start_said(&self, kind: &'static str, line: String) -> Result<(), String> {
+        let line = preview_line(data)?;
+        let kind = PREVIEW_KIND;
         if self.preview_busy.swap(true, Ordering::SeqCst) {
             return Err(PREVIEW_BUSY.into());
         }
