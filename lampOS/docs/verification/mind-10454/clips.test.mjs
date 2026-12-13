@@ -22,3 +22,13 @@ test('sealed Saturday order, substitutions, contexts and file recheck', async (t
   writeFileSync(set, '{}');
   assert.throws(() => synthetic.inventory(env));
 });
+
+import { validFrame } from './clips.mjs';
+test('Saturday position 22 preserves the final 10 ms label on a 5019 ms target', () => {
+  assert(validFrame(5019, 5020));
+  assert(validFrame(5020, 5020));
+  assert(!validFrame(5018, 5020));
+  assert(!validFrame(5019, 5019));
+  assert(!validFrame(5019, 0));
+  assert(!validFrame(5019, NaN));
+});

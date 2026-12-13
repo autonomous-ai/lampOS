@@ -63,6 +63,20 @@ export function inventory({ MIND_KIT: kit, MIND_SET: set }) {
   return bank;
 }
 
+// last_voiced counts 10 ms frames using floor(rate/100) samples per
+// frame. At 22,050 Hz its last label can outlast the rounded WAV length.
+// Allow just the 1 ms observed at sealed position 22. Preserve the label.
+export function validFrame(ms, last) {
+  return (
+    Number.isSafeInteger(ms) &&
+    ms > 0 &&
+    Number.isSafeInteger(last) &&
+    last > 0 &&
+    last % 10 === 0 &&
+    last <= ms + 1
+  );
+}
+
 // Convert only for the last-voiced measurement. Play the original sealed AIFF.
 export async function measure(dir, bank, reader, g) {
   const wav = join(dir, 'target-pcm');
@@ -83,7 +97,7 @@ export async function measure(dir, bank, reader, g) {
   rows.forEach((row, i) => {
     const [id, digest, ms, last] = row.split('\t');
     assert(id === bank[i].id && digest === sha(readFileSync(join(wav, id + '.wav'))));
-    assert(Number.isSafeInteger(+ms) && Number.isSafeInteger(+last) && +last > 0 && +last <= +ms);
+    assert(validFrame(+ms, +last));
     Object.assign(bank[i], { last: +last, ms: +ms });
   });
 }

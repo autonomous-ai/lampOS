@@ -19,10 +19,12 @@ both absolute. Run `node verify.mjs` on the holder Mac. This offline check
 verifies the set, both slot indexes, campaign seal and 244 AIFFs against
 [Saturday's hashes](https://github.com/autonomous-ai/lampOS/issues/10454#issuecomment-7671980008).
 It converts the 100 targets locally only for last-voiced measurements. The
-actual plays use the original AIFFs at volume 1.0. No check clip is added.
+actual plays use the original AIFFs at volume 1.0. Keep the reader’s 5020 ms
+frame label for position 22. Its rounded file length is 5019 ms. Reject any
+overrun beyond that one millisecond of tolerance. No check clip is added.
 
 The holder verifies an empty desk, consent for made voices, correct host
-and build, working mute and privacy gates, inactive updater, exclusive lock,
+and build, working mute and privacy gates, updating held (verify --apply is off if the updater is active), exclusive lock,
 independent recovery timer, absent engine-default.json and an unchanged live
 Hermes tasks default. Stop on any unexpected access or setting. The child
 never sets a profile, starts an adapter, restarts a service or changes mute.
