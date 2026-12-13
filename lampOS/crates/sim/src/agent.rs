@@ -30,6 +30,13 @@ const PORTS: [u16; 2] = [7741, 18789];
 /// The product's own OpenClaw settings: the model provider is taken from it.
 const PRODUCT: &str = include_str!("../../tasks/src/openclaw_config_today.json");
 const TARGETS: &str = r#"{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}"#;
+/// The app'"'"'s choice of the lamp'"'"'s default engine, as lamp-tasks keeps it (`tasks/src/runtime.rs`, `ENGINE_DEFAULT_FILE`). The
+/// product'"'"'s first engine for a new home is Hermes, and the sim runs only OpenClaw'"'"'s gateway, so its own lamp-tasks is told, as the
+/// app would, that OpenClaw is the default. Written at every start into the store folder, as the `--dir` below names it.
+const ENGINE_DEFAULT: (&str, &str) = (
+    "engine-default.json",
+    r#"{"version":1,"engine":"openclaw"}"#,
+);
 /// lamp-tasks insists on a Harness program: this one is signed in to nothing.
 const HARNESS: &str = "#!/bin/sh\necho '{\"signedIn\":false}'\n";
 
@@ -242,6 +249,7 @@ impl Plan {
         )?;
         private_file(&home.join("targets.json"), 0o600, TARGETS)?;
         private_file(&home.join("harness"), 0o700, HARNESS)?;
+        private_file(&store.join(ENGINE_DEFAULT.0), 0o600, ENGINE_DEFAULT.1)?;
 
         let mut children = Vec::new();
         let mut forwarder = part(
@@ -475,5 +483,38 @@ mod tests {
         let none = |name: &str| (name == "HOME").then(|| OsString::from("/nonexistent"));
         let why = plan(Path::new("/nonexistent"), &none).err().unwrap();
         assert_eq!(why, "no relay key (lamp-sim keys set relay)");
+    }
+
+    /// A new home, signed out: lamp-tasks starts with no app choice kept, no look at Harness's engines (`reported` none) and the
+    /// product's order, Hermes first, as `lamp_side` builds it. The sim's own gateway is OpenClaw's alone.
+    #[test]
+    fn a_fresh_signed_out_home_makes_openclaw_the_lamps_task_engine() {
+        use lamp_tasks::harness::EngineKind;
+        use lamp_tasks::runtime::{
+            ENGINE_DEFAULT_FILE, lamp_default, lamp_order, lamp_side, read_engine_default,
+        };
+        let home = crate::test_root().join(format!("lsm-agent-engine-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let store = home.join("store");
+        fs::create_dir_all(&store).unwrap();
+        let fresh = |store: &Path| {
+            let side = lamp_side(Some(home.clone())).unwrap();
+            assert_eq!(side.reported(), None, "signed out: no look at Harness yet");
+            // lamp-tasks at start: the app's choice, read from the file in `--dir`.
+            if let Some(chosen) = read_engine_default(&store.join(ENGINE_DEFAULT_FILE)) {
+                *side.app.lock().unwrap() = Some(chosen);
+            }
+            side
+        };
+        // Without the file the product's order wins: Hermes, which the sim does not run.
+        let bare = fresh(&store);
+        assert_eq!(lamp_default(&bare), Some(EngineKind::Hermes));
+        // With what the sim writes, OpenClaw is the default and first of the order, with Hermes still on the list.
+        assert_eq!(ENGINE_DEFAULT.0, ENGINE_DEFAULT_FILE);
+        private_file(&store.join(ENGINE_DEFAULT.0), 0o600, ENGINE_DEFAULT.1).unwrap();
+        let side = fresh(&store);
+        assert_eq!(lamp_default(&side), Some(EngineKind::Openclaw));
+        assert_eq!(lamp_order(&side).first(), Some(&EngineKind::Openclaw));
+        fs::remove_dir_all(&home).unwrap();
     }
 }

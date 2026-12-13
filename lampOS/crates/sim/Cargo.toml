@@ -50,3 +50,6 @@ objc2-avf-audio = { version = "=0.3.2", default-features = false, features = ["s
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lamp-tasks = { path = "../tasks" }
