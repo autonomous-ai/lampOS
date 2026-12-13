@@ -94,7 +94,7 @@ pub const MODELS_ENV: &str = "/etc/lampOS/models.env";
 /// ([`UPDATE_ENV`]) needs: an older updater refuses its path among the
 /// settings, so it climbs first.
 pub const UPDATE_ENV_UPDATER: u64 = 12;
-/// lamp-update's own switches (`LAMP_APP_ENGINES`, `LAMP_SKILL_TASKS`) as a
+/// lamp-update's own switches (`LAMP_APP_ENGINES`, `LAMP_SKILL_DEFAULT_AGENT`) as a
 /// file a round carries (#6607): read by lamp-update itself at its start
 /// (crate::switches::update_switch), never by systemd, so a lamp in a home
 /// takes them without its own unit, which no round rewrites, changing.

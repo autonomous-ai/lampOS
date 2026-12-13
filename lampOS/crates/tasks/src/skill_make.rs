@@ -75,8 +75,7 @@
 //!   `{"ok":true,"answer"}`; or one refusal: `off`, `bad_request`,
 //!   `too_long`, `busy`, `not_held_off`, `no_namespace`, `run_failed` or
 //!   `no_answer`.
-//! - **The socket** ([`MakeHandOvers`]): with `LAMP_SKILL_TASKS` on (the
-//!   switch lamp-update's namespace edits are written with), `serve` binds
+//! - **The socket** ([`MakeHandOvers`]): `serve` binds
 //!   [`MAKE_SOCKET`] for lamp-voice alone, as root, one make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `LAMP_MAKE_SKILL_AGENT`, is
@@ -179,8 +178,7 @@ fn given<'de, D: serde::Deserializer<'de>>(switches: D) -> Result<Option<CheckSw
 /// `LAMP_SKILL_WRITES` (a `write` step or a `"write"` permission,
 /// `lamp_skills::service_write::ENVIRONMENT`). The others it reads at
 /// `pack` change no verdict (`LAMP_NUDGES_PRESENT`: both forms are checked)
-/// or are read only as a skill runs or goes on (`LAMP_SKILL_TASKS`,
-/// `LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`). lamp-skills' and lamp-voice's
+/// or are read only as a skill runs or goes on (`LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`). lamp-skills' and lamp-voice's
 /// tests hold this list to their own names.
 pub const CHECK_SWITCHES: [&str; 2] = ["LAMP_AGENT_SERVICES", "LAMP_SKILL_WRITES"];
 
@@ -822,7 +820,7 @@ pub const ONE_PATH_HOME_LINE: &str = "  case ${LAMP_NS_HOME-} in *..*) unset LAM
 /// (`lamp_update::hermes_install::ONE_PATH_NS_MAKE_LINES`).
 pub const ONE_PATH_NS_MAKE_LINES: &str = "  F=${LAMP_NS_MAKE%/home} Y=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_MAKE\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_MAKE\"\n  mkdir -m 0700 \"$Y\" \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$Y/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$Y/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$Y/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$Y/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$Y/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$Y/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$Y/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$Y/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" \"$Y\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_MAKE\n  unset F Y k p g r s\n";
 /// Said when Hermes's wrapper or namespace script has no make-home line.
-pub const NO_NAMESPACE: &str = "the lamp's Hermes can't be given a make's own home yet (its wrapper or namespace script has no make-home line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NO_NAMESPACE: &str = "the lamp's Hermes can't be given a make's own home yet (its wrapper or namespace script has no make-home line: lamp-update's round hasn't run), so nothing was started";
 
 /// A make's folder, held open from when it was made, and removed however
 /// the make ends: an answer, a failure, its deadline or a panic. An agent
@@ -1323,18 +1321,12 @@ fn not_started(why: &str) -> &'static str {
     }
 }
 
-/// lamp-tasks' answer to one make `line`: with the switch `on`, the line
+/// lamp-tasks' answer to one make `line`: the line
 /// checked, the run's namespace checked ([`Runner::ready`]), its folder
 /// and fresh home made in `work`, `started` told, the run made and waited
 /// for, its answer read and the folder removed; else the refusal.
-pub fn answer(
-    line: &[u8],
-    on: bool,
-    work: &Path,
-    runner: &dyn Runner,
-    started: &mut dyn FnMut(),
-) -> Value {
-    answer_with(line, on, work, runner, None, started)
+pub fn answer(line: &[u8], work: &Path, runner: &dyn Runner, started: &mut dyn FnMut()) -> Value {
+    answer_with(line, work, runner, None, started)
 }
 
 /// [`answer`], a line with `"one_path":true` ([`MakeLine::one_path`]) going
@@ -1345,18 +1337,11 @@ pub fn answer(
 /// `gateway`, `hermes` as [`answer`] has it.
 pub fn answer_with(
     line: &[u8],
-    on: bool,
     work: &Path,
     hermes: &dyn Runner,
     gateway: Option<&MakeGateway>,
     started: &mut dyn FnMut(),
 ) -> Value {
-    if !on {
-        return refusal(
-            "off",
-            "a skill run's namespace is off on this lamp (LAMP_SKILL_TASKS)",
-        );
-    }
     let make = match MakeLine::parse(line) {
         Ok(make) => make,
         Err((code, why)) => return refusal(code, &why),
@@ -1909,16 +1894,9 @@ impl MakeHandOvers {
         }
     }
 
-    /// With the switch `on`, the socket bound and served on a thread of its
-    /// own until `stop`, the socket removed then; off, nothing is bound.
-    pub fn start(
-        self,
-        on: bool,
-        stop: Arc<AtomicBool>,
-    ) -> std::io::Result<Option<std::thread::JoinHandle<()>>> {
-        if !on {
-            return Ok(None);
-        }
+    /// The socket bound and served on a thread of its own until `stop`, the
+    /// socket removed then.
+    pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a lamp-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
         // A gateway make's session lives in Harness's daemon: ended as
@@ -1933,7 +1911,7 @@ impl MakeHandOvers {
                 let _binding = binding;
                 self.accept(&listener, &stop);
             })?;
-        Ok(Some(served))
+        Ok(served)
     }
 
     fn accept(self, listener: &std::os::unix::net::UnixListener, stop: &AtomicBool) {
@@ -2031,7 +2009,6 @@ impl MakeHandOvers {
         let place = Place(running);
         let answered = answer_with(
             &line,
-            true,
             &self.work,
             &*self.runner,
             self.one_path.as_deref(),
@@ -2289,7 +2266,6 @@ mod tests {
         let mut started = 0;
         let answer = answer(
             &line("SYSTEM\n\nBRIEF", 3_000),
-            true,
             work.path(),
             &runner,
             &mut || started += 1,
@@ -2335,7 +2311,7 @@ mod tests {
         ] {
             let mut runner = writing(Some("A"));
             runner.result = result.clone();
-            let answered = answer(&line("R", 2_000), true, work.path(), &runner, &mut || {});
+            let answered = answer(&line("R", 2_000), work.path(), &runner, &mut || {});
             assert_eq!(answered["ok"], result.is_ok(), "{answered}");
             let seen = runner.seen.0.lock().unwrap();
             let (_, folder, _, _, at_start) = &seen[0];
@@ -2539,7 +2515,7 @@ mod tests {
                 .into_bytes()
         };
         for asked in [line("R", 2_000), guided(json!(false)), guided(json!(true))] {
-            let answered = answer(&asked, true, work.path(), &looking, &mut || {});
+            let answered = answer(&asked, work.path(), &looking, &mut || {});
             assert_eq!(answered, json!({"ok": true, "answer": "A"}));
         }
         let seen = looking.seen.lock().unwrap();
@@ -2651,13 +2627,7 @@ mod tests {
             }
         }
         // Anything but a boolean is no make's line.
-        let refused = answer(
-            &guided(json!("yes")),
-            true,
-            work.path(),
-            &looking,
-            &mut || {},
-        );
+        let refused = answer(&guided(json!("yes")), work.path(), &looking, &mut || {});
         assert_eq!(refused["error"], "bad_request");
         assert_eq!(seen.len(), 3);
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -2696,7 +2666,7 @@ mod tests {
                 &["LAMP_AGENT_SERVICES", "LAMP_SKILL_WRITES"],
             ),
         ] {
-            let answered = answer(&make(extra), true, work.path(), &runner, &mut || {});
+            let answered = answer(&make(extra), work.path(), &runner, &mut || {});
             assert_eq!(answered, json!({"ok": true, "answer": "A"}), "{extra}");
             let seen = runner.seen.0.lock().unwrap();
             let run = seen.last().unwrap();
@@ -2708,7 +2678,7 @@ mod tests {
         let started = runner.seen.0.lock().unwrap().len();
         for bad in [
             // A name not on the list, however lamp-like.
-            r#","switches":{"LAMP_SKILL_TASKS":"on"}"#,
+            r#","switches":{"LAMP_SKILL_READS":"on"}"#,
             r#","switches":{"PATH":"/tmp"}"#,
             // A value but "on" or "off".
             r#","switches":{"LAMP_SKILL_WRITES":"yes"}"#,
@@ -2720,7 +2690,7 @@ mod tests {
             r#","switches":["LAMP_SKILL_WRITES"]"#,
             r#","switches":null"#,
         ] {
-            let refused = answer(&make(bad), true, work.path(), &runner, &mut || {});
+            let refused = answer(&make(bad), work.path(), &runner, &mut || {});
             assert_eq!(refused["error"], "bad_request", "{bad}");
         }
         // Without the guide no switch is taken: the run runs nothing.
@@ -2728,7 +2698,7 @@ mod tests {
             r#"{"op":"skill_make","rules":"R","within_ms":2000,"switches":{"LAMP_SKILL_WRITES":"on"}}"#,
             r#"{"op":"skill_make","rules":"R","within_ms":2000,"guide":false,"switches":{}}"#,
         ] {
-            let refused = answer(unguided.as_bytes(), true, work.path(), &runner, &mut || {});
+            let refused = answer(unguided.as_bytes(), work.path(), &runner, &mut || {});
             assert_eq!(refused["error"], "bad_request", "{unguided}");
         }
         assert_eq!(runner.seen.0.lock().unwrap().len(), started);
@@ -2756,7 +2726,7 @@ mod tests {
             let mut refusing = writing(Some("x"));
             refusing.ready = Err(why.into());
             let mut started = false;
-            let refused = answer(&line("R", 2_000), true, work.path(), &refusing, &mut || {
+            let refused = answer(&line("R", 2_000), work.path(), &refusing, &mut || {
                 started = true
             });
             assert_eq!(refused["error"], code);
@@ -2765,10 +2735,8 @@ mod tests {
             assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
         }
         let silent = writing(None);
-        let refused = answer(&line("R", 2_000), true, work.path(), &silent, &mut || {});
+        let refused = answer(&line("R", 2_000), work.path(), &silent, &mut || {});
         assert_eq!(refused["error"], "no_answer");
-        let off = answer(&line("R", 2_000), false, work.path(), &silent, &mut || {});
-        assert_eq!(off["error"], "off");
         for bad in [
             line("", 2_000),
             line("R", 10),
@@ -2777,7 +2745,7 @@ mod tests {
             br#"{"op":"skill_make","rules":"R","within_ms":2000,"net":"host"}"#.to_vec(),
             br#"{"op":"skill_task","rules":"R","within_ms":2000}"#.to_vec(),
         ] {
-            let refused = answer(&bad, true, work.path(), &silent, &mut || {});
+            let refused = answer(&bad, work.path(), &silent, &mut || {});
             assert_eq!(refused["ok"], false, "{refused}");
         }
         assert_eq!(silent.seen.0.lock().unwrap().len(), 1);
@@ -3112,7 +3080,7 @@ mod tests {
             runner.wrapper = w;
             runner.ns = n;
             let _ = std::fs::remove_file(dir.path().join("env"));
-            answer(&line("RULES", 5_000), true, &work, &runner, &mut || {})
+            answer(&line("RULES", 5_000), &work, &runner, &mut || {})
         };
         let net = format!("{}{}", WRAPPER_NET_LINES[0], WRAPPER_NET_LINES[1]);
         let marked =
@@ -3418,8 +3386,7 @@ mod tests {
             caller: |_| true,
             tries: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
+        .start(stop.clone())
         .unwrap();
         assert!(!work.join("make-task-1").exists());
         assert!(work.join("other").exists() && work.join("make-notes.md").exists());
@@ -3492,9 +3459,8 @@ mod tests {
             caller: |_| true,
             tries: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
-        .expect("on binds");
+        .start(stop.clone())
+        .unwrap();
         let mut stream = UnixStream::connect(&socket).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
@@ -3509,17 +3475,6 @@ mod tests {
         stop.store(true, Ordering::Release);
         handle.join().unwrap();
         assert!(!socket.exists());
-        let off = MakeHandOvers {
-            socket: socket.clone(),
-            work: dir.path().into(),
-            runner: Arc::new(writing(None)),
-            one_path: None,
-            caller: |_| true,
-            tries: None,
-        }
-        .start(false, Arc::default())
-        .unwrap();
-        assert!(off.is_none() && !socket.exists());
     }
 
     /// #6643 with #6685's one run path (`LAMP_SKILL_DEFAULT_AGENT` on in

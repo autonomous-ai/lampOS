@@ -4,8 +4,8 @@
 //! sent on to lamp-services' tools socket, whose own gate answers them. No
 //! service token ever reaches lamp-control or the run: lamp-services keeps
 //! them in root's store, and a write is only prepared and held there for the
-//! person's spoken yes. On here; lamp-services answers with `LAMP_SKILL_TASKS=on`, as in
-//! lamp-services, which takes lamp-control's cgroup for these two calls only.
+//! person's spoken yes. lamp-services takes lamp-control's cgroup for these two calls
+//! only.
 use crate::protocol::{Error, ErrorCode};
 use serde_json::{Map, Value, json};
 use std::{

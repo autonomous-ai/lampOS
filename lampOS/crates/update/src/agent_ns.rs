@@ -40,8 +40,7 @@ use std::{
 };
 
 /// The one run path (#6685), in lamp-update's own unit, the switch
-/// lamp-tasks reads too: `on` exactly, read only with
-/// [`crate::hermes_install::TASKS_SWITCH`] on, and every agent's wrapper is
+/// lamp-tasks reads too: `on` exactly, and every agent's wrapper is
 /// [`wrapper::one_path_text`] with its own data, Hermes's too
 /// ([`crate::hermes_install::Shown::one_path`]); otherwise off. On in the
 /// product since 13 Nov: in lamp-update's unit and its carried switch file

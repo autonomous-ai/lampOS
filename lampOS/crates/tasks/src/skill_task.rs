@@ -5,8 +5,6 @@
 //! and is answered once the run ends: `{"ok":true,"id":N}`, or a refusal
 //! `{"ok":false,"error","message"}` ([`crate::protocol::refusal`]).
 //!
-//! - **Off unless [`SWITCH`] is `on`** (the same switch lamp-skills reads):
-//!   off, every line is refused `off` and nothing is minted or run.
 //! - **The line is checked whole** ([`HandOver::parse`]): a field more or
 //!   less, a skill folder that is not its own under the lamp's skills
 //!   ([`SKILLS`]) or the skills its owner's computer pushed ([`PUSHED`]), a
@@ -59,9 +57,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The switch, `on` exactly; off unless set. lamp-skills reads the same one
-/// (#6305): a skill's tasks are on or off as one.
-pub const SWITCH: &str = "LAMP_SKILL_TASKS";
 /// The lamp's skills, shown read-only inside Hermes's namespace
 /// (`lamp_update::hermes_install::SKILLS`): a skill's folder is one of its
 /// folders, never another place.
@@ -277,7 +272,7 @@ pub const NO_FRESH_HOME: &str = "this run can't be given a fresh home of its own
 /// Said for an agent skill's or a `net` run when the make's runner finds
 /// no make-home line in Hermes's wrapper or namespace script
 /// ([`crate::skill_make::NO_NAMESPACE`], said for a make).
-pub const NO_RUN_NAMESPACE: &str = "the lamp's Hermes can't be given an agent run's own home yet (its wrapper or namespace script has no make-home line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NO_RUN_NAMESPACE: &str = "the lamp's Hermes can't be given an agent run's own home yet (its wrapper or namespace script has no make-home line: lamp-update's round hasn't run), so nothing was started";
 
 /// Whether [`NET_SWITCH`]'s `value` is on: `on` exactly.
 pub fn net_on(value: Option<&str>) -> bool {
@@ -297,7 +292,7 @@ pub fn grant_known(grant: &str) -> bool {
             .is_some_and(|service| SERVICE_GRANTS.contains(&service))
 }
 
-/// Whether [`SWITCH`]'s `value` is on: `on` exactly.
+/// Whether a switch's `value` is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
@@ -1291,21 +1286,14 @@ impl Drop for Ending<'_> {
 /// for, the token ended; else the refusal. A made skill's fixed write
 /// ([`WriteHandOver`]) only with
 /// `LAMP_AGENT_SERVICES` on in this process ([`answer_with`]).
-pub fn answer(
-    line: &[u8],
-    on: bool,
-    skills: &Path,
-    tokens: &dyn Tokens,
-    runner: &dyn Runner,
-) -> Value {
-    answer_agent(line, on, skills, tokens, runner, &Agent::default())
+pub fn answer(line: &[u8], skills: &Path, tokens: &dyn Tokens, runner: &dyn Runner) -> Value {
+    answer_agent(line, skills, tokens, runner, &Agent::default())
 }
 
 /// [`answer`] with an agent skill's run and the `net` grant as `agent` gives
 /// them ([`answer_for`]), a made skill's fixed write as [`answer`] takes it.
 pub fn answer_agent(
     line: &[u8],
-    on: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
@@ -1313,20 +1301,19 @@ pub fn answer_agent(
 ) -> Value {
     let switch = |name: &str| self::on(std::env::var(name).ok().as_deref());
     let writes = switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
-    answer_for(line, on, writes, skills, tokens, runner, agent)
+    answer_for(line, writes, skills, tokens, runner, agent)
 }
 
 /// [`answer`], a fixed write's line taken only with `writes`: off, it is
 /// refused as any line that is not a task's.
 pub fn answer_with(
     line: &[u8],
-    on: bool,
     writes: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
 ) -> Value {
-    answer_for(line, on, writes, skills, tokens, runner, &Agent::default())
+    answer_for(line, writes, skills, tokens, runner, &Agent::default())
 }
 
 /// What an agent skill's run and a `net` grant are given
@@ -1452,19 +1439,12 @@ pub fn told_answer(answer: &str) -> String {
 /// matched against the line's without it.
 pub fn answer_for(
     line: &[u8],
-    on: bool,
     writes: bool,
     skills: &Path,
     tokens: &dyn Tokens,
     runner: &dyn Runner,
     agent: &Agent<'_>,
 ) -> Value {
-    if !on {
-        return refusal(
-            "off",
-            "a skill's tasks are off on this lamp (LAMP_SKILL_TASKS)",
-        );
-    }
     if writes && serde_json::from_slice::<Value>(line).is_ok_and(|line| line["op"] == "skill_write")
     {
         let write = match WriteHandOver::parse(line, skills) {
@@ -1853,10 +1833,10 @@ pub struct HermesRunner {
     pub held_by: Option<PathBuf>,
 }
 
-/// The lines lamp-update's wrapper carries with its own `LAMP_SKILL_TASKS`
-/// on (`lamp_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
+/// The lines lamp-update's wrapper carries
+/// (`lamp_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
 /// does [`NET_ENV`] give the run a network namespace of its own. A wrapper
-/// without them (lamp-update's switch off, or its round not yet run) would
+/// without them (its round not yet run) would
 /// start the run on the lamp's network, so no run starts (Heron's P2 on
 /// #6443).
 pub const WRAPPER_NET_LINES: [&str; 2] = [
@@ -1865,7 +1845,7 @@ pub const WRAPPER_NET_LINES: [&str; 2] = [
 ];
 
 /// Said when the wrapper lacks [`WRAPPER_NET_LINES`]: nothing is started.
-pub const NOT_HELD_OFF: &str = "the lamp's Hermes can't be held off the network yet (its wrapper has no skill-task network line: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NOT_HELD_OFF: &str = "the lamp's Hermes can't be held off the network yet (its wrapper has no skill-task network line: lamp-update's round hasn't run), so nothing was started";
 
 /// Said instead of [`NOT_HELD_OFF`] when the wrapper is lamp-update's one
 /// run path's ([`ONE_PATH_MARK`]): its switches and round are in place, but
@@ -2010,8 +1990,8 @@ impl Runner for HermesRunner {
     }
 }
 
-/// The lines lamp-update's wrappers carry with its own `LAMP_SKILL_TASKS`
-/// on (`lamp_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
+/// The lines lamp-update's wrappers carry
+/// (`lamp_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
 /// only with them does a run Harness starts in its own folder get its
 /// token, read once from its file, and a network namespace of its own. A
 /// wrapper without them would start the run with no token on the lamp's
@@ -2022,7 +2002,7 @@ pub const WRAPPER_RUN_LINES: [&str; 2] = [
 ];
 
 /// Said when the wrapper lacks [`WRAPPER_RUN_LINES`]: nothing is started.
-pub const NOT_FOUND_BY_FOLDER: &str = "the lamp's Hermes can't take a skill's run through Harness yet (its wrapper doesn't find a run by its folder: lamp-update's LAMP_SKILL_TASKS is off or its round hasn't run), so nothing was started";
+pub const NOT_FOUND_BY_FOLDER: &str = "the lamp's Hermes can't take a skill's run through Harness yet (its wrapper doesn't find a run by its folder: lamp-update's round hasn't run), so nothing was started";
 
 /// Whether `wrapper` (a wrapper's text) carries [`WRAPPER_RUN_LINES`] and
 /// [`WRAPPER_NET_LINES`].
@@ -2121,7 +2101,7 @@ impl SkillHarness {
 
 /// A skill's run on the lamp's default agent by the one run path (#6685):
 /// `on` exactly, the switch lamp-update reads too (with its own
-/// `LAMP_SKILL_TASKS` on, every agent's wrapper is then one text with only
+/// every agent's wrapper is then one text with only
 /// the agent's own data, Hermes's included). Off, every run goes to the
 /// lamp's Hermes through its own wrapper (V2's (b)), the interim.
 pub const DEFAULT_AGENT_SWITCH: &str = "LAMP_SKILL_DEFAULT_AGENT";
@@ -2154,8 +2134,7 @@ pub const AGENT_NS_NET_LINES: [&str; 3] = [
 
 /// The line [`AGENT_NS`] has when it shows lamp-control's socket alone and,
 /// to a run held off the network, lamp-tasks' model socket
-/// (`lamp_update::hermes_install`'s `TASKS_EDITS`, lamp-update's
-/// `LAMP_SKILL_TASKS` on): without it a run could never reach the lamp.
+/// (`lamp_update::hermes_install`'s `TASKS_EDITS`): without it a run could never reach the lamp.
 pub const AGENT_NS_TASKS_LINE: &str = " L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n";
 
 /// The line [`AGENT_NS`] has when it takes the agent's home from the one
@@ -2223,7 +2202,7 @@ pub fn default_agent_takes_runs(
             }
             Ok(gateway) if !script.is_some_and(|text| text.contains(AGENT_NS_TASKS_LINE)) => {
                 format!(
-                    "its gateway's namespace {} doesn't show lamp-control's socket: lamp-update's {DEFAULT_AGENT_SWITCH} or {SWITCH} is off or its round hasn't run",
+                    "its gateway's namespace {} doesn't show lamp-control's socket: lamp-update's {DEFAULT_AGENT_SWITCH} is off or its round hasn't run",
                     gateway.ns.display()
                 )
             }
@@ -2243,7 +2222,7 @@ pub fn default_agent_takes_runs(
         }
     } else if !script.is_some_and(ns_takes_runs) {
         format!(
-            "the agent namespace {AGENT_NS} doesn't show lamp-control's socket: lamp-update's {SWITCH} is off or its round hasn't run"
+            "the agent namespace {AGENT_NS} doesn't show lamp-control's socket: lamp-update's round hasn't run"
         )
     } else {
         return Ok(());
@@ -4799,17 +4778,12 @@ impl HandOvers {
         }
     }
 
-    /// With the switch `on`, the socket bound and served on a thread of its
-    /// own until `stop`, the socket removed then; off, nothing is bound and
-    /// `None`.
+    /// The socket bound and served on a thread of its own until `stop`, the
+    /// socket removed then.
     pub fn start(
         self,
-        on: bool,
         stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> std::io::Result<Option<std::thread::JoinHandle<()>>> {
-        if !on {
-            return Ok(None);
-        }
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         self.runner.stop_on(stop.clone());
         self.runner.prepare();
@@ -4819,7 +4793,7 @@ impl HandOvers {
                 let _binding = binding;
                 self.accept(&listener, &stop);
             })?;
-        Ok(Some(served))
+        Ok(served)
     }
 
     /// The accept loop: never waits on a line or a run, each connection
@@ -4976,7 +4950,7 @@ impl HandOvers {
             direct: direct_runner.as_ref().map(|direct| direct as &dyn Runner),
         };
         let answered = with_getting_ready(notice, || {
-            answer_agent(&line, true, &self.skills, &*self.tokens, &main, &agent)
+            answer_agent(&line, &self.skills, &*self.tokens, &main, &agent)
         });
         drop(place);
         // The outcome's code only: never the line, the task's words or the
@@ -5642,7 +5616,7 @@ mod tests {
                 "You have 12 unread messages.\n\n  Two are from Ana.",
                 RefCell::default(),
             );
-            let told = answer_agent(&line(edit), true, skills(), &tokens, &ran, &agent);
+            let told = answer_agent(&line(edit), skills(), &tokens, &ran, &agent);
             let asked = ran.1.borrow()[0].contains(TELL_LINE);
             assert_eq!(asked, told.get("answer").is_some(), "{told}");
             told
@@ -5666,7 +5640,7 @@ mod tests {
             ..Default::default()
         };
         let hermes = runner(&tokens, Ok(0));
-        let told = answer_agent(&line(gmail), true, skills(), &tokens, &hermes, &agent);
+        let told = answer_agent(&line(gmail), skills(), &tokens, &hermes, &agent);
         assert_eq!(told, json!({"ok": true, "id": 0}));
         assert!(!hermes.seen.borrow()[0].0.contains(TELL_LINE));
         let hand = HandOver::parse(&line(gmail), skills()).unwrap();
@@ -5696,7 +5670,7 @@ mod tests {
         };
         let held = runner(&tokens, Ok(0));
         assert!(tells_answer(&ran) && !tells_answer(&held));
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(
             told,
             json!({"ok": true, "id": 0, "answer": "Bitcoin is at 91,204 dollars."})
@@ -5710,7 +5684,7 @@ mod tests {
             keys: Some(&keys),
             ..Default::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &keyed);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &keyed);
         assert_eq!(told["answer"], "Bitcoin is at 91,204 dollars.", "{told}");
         let prompt = ran.1.borrow()[1].clone();
         assert!(
@@ -5724,7 +5698,7 @@ mod tests {
             work: Some(work.path()),
             ..Default::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &make);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &make);
         assert_eq!(told, json!({"ok": true, "id": 0}));
         assert!(open.started.borrow().len() == 1);
     }
@@ -5775,7 +5749,7 @@ mod tests {
             ..Default::default()
         };
         let skill_md = line(|value| value["run"] = json!(AGENT_INSTRUCTIONS));
-        let told = answer_agent(&skill_md, true, skills(), &tokens, &plain, &agent);
+        let told = answer_agent(&skill_md, skills(), &tokens, &plain, &agent);
         assert_eq!(told, found);
         let keys = FakeKeys(Ok((vec![("WEATHER_KEY", "test-value-123")], vec![])));
         let keyed = Agent {
@@ -5784,7 +5758,7 @@ mod tests {
             keys: Some(&keys),
             ..Default::default()
         };
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &plain, &keyed);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &plain, &keyed);
         assert_eq!(told, found);
         let asked = make.1.borrow();
         assert_eq!(asked.len(), 2);
@@ -5824,7 +5798,7 @@ mod tests {
         };
         let tokens = FakeTokens::default();
         let ran = runner(&tokens, never());
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(said["error"], "run_failed");
         assert!(
@@ -5849,12 +5823,12 @@ mod tests {
         let mut ran = runner(&tokens, Err(crate::one_session::BUSY.to_owned()));
         // Refused in the queue: its agent never began.
         ran.starts = false;
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(said["error"], "busy", "{said}");
         assert_eq!(tokens.ended.borrow().len(), 1);
         let ran = runner(&tokens, Err("the pane is busy".to_owned()));
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["error"], "run_failed", "{said}");
     }
 
@@ -5910,16 +5884,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn off_refuses_and_neither_mints_nor_runs() {
-        let tokens = FakeTokens::default();
-        let runner = runner(&tokens, Ok(7));
-        let answer = answer(&line(|_| {}), false, skills(), &tokens, &runner);
-        assert_eq!(answer["ok"], false);
-        assert_eq!(answer["error"], "off");
-        assert!(tokens.minted.borrow().is_empty() && runner.seen.borrow().is_empty());
-    }
-
     fn write_line(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
         let mut value = json!({
             "op": "skill_write",
@@ -5945,7 +5909,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(9));
-        let answer = answer_with(&write_line(|_| {}), true, true, skills(), &tokens, &runner);
+        let answer = answer_with(&write_line(|_| {}), true, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         assert_eq!(tokens.minted.borrow()[0].0, "arrive-mail");
         let seen = runner.seen.borrow();
@@ -5965,7 +5929,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let idle = super::tests::runner(&other, Ok(1));
-        let refused = answer_with(&write_line(|_| {}), true, true, skills(), &other, &idle);
+        let refused = answer_with(&write_line(|_| {}), true, skills(), &other, &idle);
         assert_eq!(refused["error"], "no_token");
         assert!(idle.seen.borrow().is_empty());
         // Out of its bounds: refused before any token.
@@ -5982,7 +5946,7 @@ mod tests {
         for edit in edits {
             let fresh = FakeTokens::default();
             let idle = super::tests::runner(&fresh, Ok(1));
-            let refused = answer_with(&write_line(edit), true, true, skills(), &fresh, &idle);
+            let refused = answer_with(&write_line(edit), true, skills(), &fresh, &idle);
             assert_eq!(refused["ok"], false, "{refused}");
             assert!(fresh.minted.borrow().is_empty() && idle.seen.borrow().is_empty());
         }
@@ -5997,7 +5961,7 @@ mod tests {
             };
             let mut failing = super::tests::runner(&fresh, Err(harness.into()));
             failing.starts = starts;
-            let refused = answer_with(&write_line(|_| {}), true, true, skills(), &fresh, &failing);
+            let refused = answer_with(&write_line(|_| {}), true, skills(), &fresh, &failing);
             assert_eq!(refused, refusal(code, harness), "{refused}");
             assert_eq!(fresh.ended.borrow().len(), 1, "its token ended");
         }
@@ -6010,25 +5974,25 @@ mod tests {
         let unmade = "Harness didn't start the run (new_failed)";
         let mut failing = super::tests::runner(&fresh, Err(unmade.into()));
         failing.not_made = true;
-        let refused = answer_with(&write_line(|_| {}), true, true, skills(), &fresh, &failing);
+        let refused = answer_with(&write_line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(refused, refusal(NOT_MADE, unmade), "{refused}");
         assert_eq!(fresh.ended.borrow().len(), 1, "its token ended");
         // A task's run is never a fixed write's: `run_failed`, as before.
         let fresh = FakeTokens::default();
         let mut failing = super::tests::runner(&fresh, Err(unmade.into()));
         failing.not_made = true;
-        let task = answer_with(&line(|_| {}), true, true, skills(), &fresh, &failing);
+        let task = answer_with(&line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(task["error"], "run_failed");
         // A task's run failing before it began is still `run_failed`.
         let fresh = FakeTokens::default();
         let mut failing = super::tests::runner(&fresh, Err(harness.into()));
         failing.starts = false;
-        let task = answer_with(&line(|_| {}), true, true, skills(), &fresh, &failing);
+        let task = answer_with(&line(|_| {}), true, skills(), &fresh, &failing);
         assert_eq!(task["error"], "run_failed");
         // Off: a write line is no task's line, as before.
         let fresh = FakeTokens::default();
         let idle = super::tests::runner(&fresh, Ok(1));
-        let off = answer_with(&write_line(|_| {}), true, false, skills(), &fresh, &idle);
+        let off = answer_with(&write_line(|_| {}), false, skills(), &fresh, &idle);
         assert_eq!(
             off,
             refusal("bad_request", "not a skill's task line"),
@@ -6041,7 +6005,7 @@ mod tests {
     fn a_run_gets_its_own_token_and_the_socket_and_the_token_ends_with_it() {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(42));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 42}));
         let minted = tokens.minted.borrow();
         assert_eq!(minted.len(), 1);
@@ -6109,7 +6073,7 @@ mod tests {
         // A run that tells keeps the spoken answer's rule, last.
         let tokens = FakeTokens::default();
         let told = Answering("-", RefCell::default());
-        answer(&line(|_| {}), true, skills(), &tokens, &told);
+        answer(&line(|_| {}), skills(), &tokens, &told);
         let asked = told.1.borrow()[0].clone();
         assert!(
             asked.contains("SKILL.md") && asked.ends_with(TELL_LINE),
@@ -6126,7 +6090,7 @@ mod tests {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(9));
         let pushed = line(|v| v["folder"] = json!("/var/lib/lampOS/skills-dev/photo-booth"));
-        let answer = answer(&pushed, true, skills(), &tokens, &runner);
+        let answer = answer(&pushed, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         assert_eq!(tokens.minted.borrow()[0].0, "photo-booth");
         let seen = runner.seen.borrow();
@@ -6162,7 +6126,7 @@ mod tests {
             }
             let tokens = FakeTokens::default();
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&pushed_line(), true, &skills, &tokens, &runner);
+            let answer = answer(&pushed_line(), &skills, &tokens, &runner);
             assert_eq!(answer["error"], "bad_request", "{what}: {answer}");
             assert!(tokens.minted.borrow().is_empty(), "{what}");
             assert!(runner.seen.borrow().is_empty(), "{what}");
@@ -6174,7 +6138,7 @@ mod tests {
         }
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Ok(4));
-        let answer = answer(&pushed_line(), true, &skills, &tokens, &runner);
+        let answer = answer(&pushed_line(), &skills, &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 4}));
     }
 
@@ -6182,7 +6146,7 @@ mod tests {
     fn a_failed_run_still_ends_its_token() {
         let tokens = FakeTokens::default();
         let runner = runner(&tokens, Err("hermes stopped".into()));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer["error"], "run_failed");
         assert_eq!(answer["message"], "hermes stopped");
         assert!(tokens.live.borrow().is_empty());
@@ -6196,10 +6160,10 @@ mod tests {
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(1));
-        let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+        let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
         assert_eq!(answer["error"], "no_token");
         assert!(runner.seen.borrow().is_empty());
-        let answer = super::answer(&line(|_| {}), true, skills(), &NoTokens, &runner);
+        let answer = super::answer(&line(|_| {}), skills(), &NoTokens, &runner);
         assert_eq!(answer["error"], "no_token");
         assert!(answer["message"].as_str().unwrap().contains("#6304"));
         assert!(runner.seen.borrow().is_empty());
@@ -6257,7 +6221,7 @@ mod tests {
         for (index, edit) in bad.iter().enumerate() {
             let tokens = FakeTokens::default();
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&line(edit), true, skills(), &tokens, &runner);
+            let answer = answer(&line(edit), skills(), &tokens, &runner);
             assert_eq!(answer["error"], "bad_request", "case {index}: {answer}");
             assert!(tokens.minted.borrow().is_empty(), "case {index}");
         }
@@ -6265,7 +6229,7 @@ mod tests {
         let runner = runner(&tokens, Ok(1));
         let long = vec![b' '; crate::protocol::MAX_LINE_BYTES + 1];
         assert_eq!(
-            answer(&long, true, skills(), &tokens, &runner)["error"],
+            answer(&long, skills(), &tokens, &runner)["error"],
             "too_long"
         );
     }
@@ -6278,7 +6242,7 @@ mod tests {
                 ..FakeTokens::default()
             };
             let runner = runner(&tokens, Ok(1));
-            let answer = answer(&line(|_| {}), true, skills(), &tokens, &runner);
+            let answer = answer(&line(|_| {}), skills(), &tokens, &runner);
             assert_eq!(answer["error"], "no_token", "{yes:?}");
             assert!(runner.seen.borrow().is_empty(), "{yes:?}");
             assert!(tokens.live.borrow().is_empty(), "{yes:?}");
@@ -6298,7 +6262,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let first = runner(&tokens, Ok(5));
-        let answer = answer(&line(no_grants), true, skills(), &tokens, &first);
+        let answer = answer(&line(no_grants), skills(), &tokens, &first);
         assert_eq!(answer, json!({"ok": true, "id": 5}));
         let seen = first.seen.borrow();
         assert_eq!(seen.len(), 1);
@@ -6306,7 +6270,7 @@ mod tests {
         assert!(tokens.live.borrow().is_empty());
         assert_eq!(tokens.ended.borrow().len(), 1);
         // But a yes with no grant is no yes for a task that asks some.
-        let refused = super::answer(&line(|_| {}), true, skills(), &tokens, &first);
+        let refused = super::answer(&line(|_| {}), skills(), &tokens, &first);
         assert_eq!(refused["error"], "no_token", "{refused}");
 
         // Through lamp-control's admin socket: its answer naming no grant
@@ -6326,7 +6290,7 @@ mod tests {
         );
         let others = FakeTokens::default();
         let second = runner(&others, Ok(6));
-        let answer = super::answer(&line(no_grants), true, skills(), &control, &second);
+        let answer = super::answer(&line(no_grants), skills(), &control, &second);
         assert_eq!(answer, json!({"ok": true, "id": 6}));
         let seen = second.seen.borrow();
         assert!(
@@ -6450,12 +6414,11 @@ mod tests {
         let ran = runner(&tokens, Ok(7));
         let _ = answer(
             &line(|value| value["asked_aloud"] = json!(true)),
-            true,
             skills(),
             &tokens,
             &ran,
         );
-        let _ = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let _ = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(*tokens.asked_aloud.borrow(), vec![true, false]);
         assert_eq!(tokens.minted.borrow().len(), 2);
         assert!(
@@ -6610,7 +6573,6 @@ mod tests {
         let runner = runner(&tokens, Ok(5));
         let answer = answer(
             &line(|v| v["grants"] = json!(["gmail-read", "light"])),
-            true,
             skills(),
             &tokens,
             &runner,
@@ -6717,9 +6679,8 @@ mod tests {
             keys: None,
             direct: None,
         }
-        .start(true, stop.clone())
-        .unwrap()
-        .expect("on binds");
+        .start(stop.clone())
+        .unwrap();
         (dir, socket, stop, tokens, handle)
     }
 
@@ -6801,30 +6762,6 @@ mod tests {
         assert_eq!(third, json!({"ok": true, "id": 3}));
         stop.store(true, Ordering::Release);
         handle.join().unwrap();
-    }
-
-    #[test]
-    fn the_switch_off_binds_nothing() {
-        let dir = private();
-        let socket = dir.path().join("skill-task.sock");
-        let (runner, _began, _release) = held(1);
-        let started = HandOvers {
-            socket: socket.clone(),
-            skills: PathBuf::from(SKILLS),
-            tokens: std::sync::Arc::new(SharedTokens::default()),
-            runner: std::sync::Arc::new(runner),
-            caller: |_| true,
-            net: None,
-            held: None,
-            work: None,
-            keys: None,
-            direct: None,
-        }
-        .start(false, std::sync::Arc::default())
-        .unwrap();
-        assert!(started.is_none());
-        assert!(!socket.exists());
-        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
     }
 
     #[test]
@@ -6973,7 +6910,7 @@ mod tests {
             ..FakeTokens::default()
         };
         let runner = runner(&tokens, Ok(9));
-        let answer = answer_with(&line, true, true, skills(), &tokens, &runner);
+        let answer = answer_with(&line, true, skills(), &tokens, &runner);
         assert_eq!(answer, json!({"ok": true, "id": 9}));
         let prompt = runner.seen.borrow()[0].0.clone();
         let run_id = tokens.minted.borrow()[0].1.clone();
@@ -7564,7 +7501,7 @@ mod tests {
             Claude,
             Some(ONE_PATH_CLAUDE),
             Some("#!/bin/sh\n"),
-            "LAMP_SKILL_TASKS",
+            "round hasn't run",
         );
         refused(
             DevinCloud,
@@ -8028,7 +7965,7 @@ mod tests {
             Err(crate::gateway::SKILL_START_NOT_ALLOWED.to_owned()),
         );
         ran.starts = false;
-        let said = answer(&line(|_| {}), true, skills(), &tokens, &ran);
+        let said = answer(&line(|_| {}), skills(), &tokens, &ran);
         assert_eq!(said["ok"], false);
         assert_eq!(
             said["error"],
@@ -8431,7 +8368,7 @@ mod tests {
                 keys: None,
                 direct: None,
             };
-            let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+            let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
             match code {
                 None => assert_eq!(told["ok"], true, "{told}"),
                 Some(code) => {
@@ -8463,7 +8400,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(!held.seen.borrow()[0].0);
         assert!(gateway.starts_with(NET_REFUSED));
@@ -8562,7 +8499,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &no_net_yes, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &no_net_yes, &held, &agent);
         assert_eq!(told["error"], "no_token", "{told}");
         assert!(open.started.borrow().is_empty() && held.started.borrow().is_empty());
         assert_eq!(no_net_yes.ended.borrow().len(), 1);
@@ -8581,13 +8518,13 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told, json!({"ok": true, "id": 0}), "{told}");
         assert_eq!(open.started.borrow().len(), 1);
         assert!(held.started.borrow().is_empty());
         // No `net`: held, though the switch is on.
         let no_net = line(|value| value["grants"] = json!(["light", "speak"]));
-        let told = answer_agent(&no_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&no_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert_eq!(
             (held.started.borrow().len(), open.started.borrow().len()),
@@ -8595,7 +8532,7 @@ mod tests {
         );
         // The switch off: `net` is refused before any token.
         let minted = tokens.minted.borrow().len();
-        let told = answer(&with_net, true, skills(), &tokens, &held);
+        let told = answer(&with_net, skills(), &tokens, &held);
         assert_eq!(told["error"], "bad_request", "{told}");
         assert_eq!(tokens.minted.borrow().len(), minted);
         // The net runner is held (the wrapper adds `--net` for
@@ -8710,7 +8647,7 @@ mod tests {
             yes: Some(vec!["light".into()]),
             ..FakeTokens::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &no_yes, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &no_yes, &held, &agent);
         assert_eq!(told["error"], "no_token", "{told}");
         assert!(!ran() && !egress.exists());
         // With it: held, its socket there while it runs, gone after.
@@ -8719,7 +8656,7 @@ mod tests {
             net_yes: true,
             ..FakeTokens::default()
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let env = std::fs::read_to_string(seen.with_extension("env")).unwrap();
         let lines: Vec<&str> = env.lines().collect();
@@ -8748,7 +8685,7 @@ mod tests {
         // refused, nothing run.
         reset();
         ns_with(crate::egress::NS_LINE);
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["error"], NO_NET, "{told}");
         assert_eq!(told["message"], crate::egress::NO_EGRESS);
         assert!(!ran());
@@ -8756,7 +8693,7 @@ mod tests {
         // A namespace script with no egress line: refused, nothing run.
         reset();
         ns_with("");
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["error"], NO_NET, "{told}");
         assert_eq!(told["message"], crate::egress::NO_EGRESS);
         assert!(!ran());
@@ -8769,7 +8706,7 @@ mod tests {
             value["run"] = json!(AGENT_INSTRUCTIONS);
             value["grants"] = json!(["light"]);
         });
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let env = std::fs::read_to_string(seen.with_extension("env")).unwrap();
         assert!(env.lines().any(|line| line == "LAMP_NS_NET=run"), "{env}");
@@ -8804,7 +8741,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &agent);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let started = open.started.borrow();
         let (folder, there, _, env, fresh) = &started[0];
@@ -8841,7 +8778,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&with_net, true, skills(), &tokens, &held, &bare);
+        let told = answer_agent(&with_net, skills(), &tokens, &held, &bare);
         assert_eq!(told["error"], "run_failed", "{told}");
         assert_eq!(told["message"], NO_FRESH_HOME);
         assert_eq!(tokens.minted.borrow().len(), minted);
@@ -8908,7 +8845,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(runner.started.borrow().is_empty());
         let started = held.started.borrow();
@@ -8935,7 +8872,7 @@ mod tests {
         assert_eq!(env[3..], home_names(folder)[..]);
         drop(started);
         // A script's run starts in the work folder as before, its runner's.
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true);
         assert!(runner.started.borrow()[0].0.is_none());
         assert_eq!(held.started.borrow().len(), 1);
@@ -8949,7 +8886,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &bare);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &bare);
         assert_eq!(told["message"], NO_FRESH_HOME, "{told}");
         assert_eq!(tokens.minted.borrow().len(), minted);
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -8974,7 +8911,7 @@ mod tests {
             keys: None,
             direct: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &lineless);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &lineless);
         assert_eq!(told["message"], NO_RUN_NAMESPACE, "{told}");
         assert!(NO_RUN_NAMESPACE.contains("an agent run's own home"));
         assert_eq!(std::fs::read_dir(work.path()).unwrap().count(), 0);
@@ -9038,7 +8975,7 @@ mod tests {
                 keys: None,
                 direct: None,
             };
-            let told = answer_agent(line, true, skills(), &tokens, &runner, &agent);
+            let told = answer_agent(line, skills(), &tokens, &runner, &agent);
             assert_eq!(told["ok"], true, "{told}");
             let (config, prompt) = held.seen.borrow().last().cloned().unwrap();
             assert!(config.contains("providers:"), "{config}");
@@ -9140,7 +9077,7 @@ mod tests {
             keys: Some(&keys),
             direct: None,
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         let seen = runner.seen.borrow();
         let (file, mode, text, prompt) = &seen[0];
@@ -9159,7 +9096,7 @@ mod tests {
         // A script's run given keys gets a fresh folder and home of its own
         // too, through the held make's runner.
         let lasting = KeysRunner::default();
-        let told = answer_agent(&line(|_| {}), true, skills(), &tokens, &lasting, &agent);
+        let told = answer_agent(&line(|_| {}), skills(), &tokens, &lasting, &agent);
         assert!(lasting.seen.borrow().is_empty());
         assert_eq!(told["ok"], true, "{told}");
         let script_file = runner.seen.borrow()[1].0.clone().unwrap();
@@ -9179,7 +9116,7 @@ mod tests {
             keys: Some(&missing),
             ..agent
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["error"], "missing_secret", "{told}");
         assert_eq!(
             told["message"],
@@ -9194,7 +9131,7 @@ mod tests {
             keys: Some(&unreached),
             ..agent
         };
-        let told = answer_agent(&agent_line, true, skills(), &tokens, &runner, &agent);
+        let told = answer_agent(&agent_line, skills(), &tokens, &runner, &agent);
         assert_eq!(told["ok"], true, "{told}");
         assert!(runner.seen.borrow()[2].0.is_none());
     }

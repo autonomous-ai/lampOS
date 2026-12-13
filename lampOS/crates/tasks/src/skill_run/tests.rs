@@ -750,9 +750,8 @@ fn serve_hand_overs(
         keys: None,
         direct: Some(std::sync::Arc::new(place.runner(FAKE_UNSHARE))),
     }
-    .start(true, stop.clone())
-    .unwrap()
-    .expect("on binds");
+    .start(stop.clone())
+    .unwrap();
     (socket, stop, handle)
 }
 
@@ -964,7 +963,7 @@ fn a_run_with_no_fence_is_refused_while_the_lamp_holds_a_key() {
     let at = |key_file: Option<PathBuf>| Unfenced { key_file };
     assert_eq!(at(None).refused(names(&[])), Some(KEY_NOT_NAMED));
     let absent = at(Some(place.dir.path().join("none.toml")));
-    assert_eq!(absent.refused(names(&["PATH", "LAMP_SKILL_TASKS"])), None);
+    assert_eq!(absent.refused(names(&["PATH", "LAMP_SKILL_READS"])), None);
     for name in ["LAMPOS_VOICE_RELAY_KEY", "LAMP_RELAY_KEY"] {
         assert_eq!(absent.refused(names(&["PATH", name])), Some(KEY_HELD));
     }

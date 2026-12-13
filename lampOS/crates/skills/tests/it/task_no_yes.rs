@@ -160,7 +160,6 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
             lamp_skills::package::ANY_ASKER,
             if voice { "on" } else { "" },
         )
-        .env(lamp_skills::task::ENVIRONMENT, "on")
         .env(lamp_skills::TASK_NO_YES_ENVIRONMENT, "on")
         // A made skill's code on, so `pear-made` may hand its task over.
         .env(lamp_skills::task::MADE_ENVIRONMENT, "on")

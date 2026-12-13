@@ -24,14 +24,13 @@ fn json(path: &Path) -> serde_json::Value {
 
 /// A product lamp with nothing set: Harness on by this build's default and
 /// pinned to this build's manifest, Hermes and OpenClaw on, each shown the
-/// skills, and the tasks and the one run path as lamp-update's switches
-/// read them, exactly as `serve` asks for them.
+/// skills, and the one run path as lamp-update's switch
+/// reads it, exactly as `serve` asks for them.
 #[test]
 fn a_product_lamp_wants_all_three_by_the_builds_defaults() {
-    for (tasks, one_path) in [(false, false), (true, false), (true, true)] {
+    for one_path in [false, true] {
         let switches = UpdateSwitches {
             engines: true,
-            tasks,
             one_path,
             now: false,
             gateway_by_default: false,
@@ -48,7 +47,7 @@ fn a_product_lamp_wants_all_three_by_the_builds_defaults() {
                 true,
                 hermes_install::Shown {
                     skills: true,
-                    tasks,
+                    tasks: true,
                     one_path,
                 }
             )
@@ -92,7 +91,6 @@ fn an_image_with_none_asks_for_all_three_with_the_rounds_asks() {
     let records = root.join("records");
     let switches = UpdateSwitches {
         engines: true,
-        tasks: true,
         one_path: true,
         now: false,
         gateway_by_default: false,
@@ -178,7 +176,6 @@ fn openclaw_s_gateway_unit_is_written_as_a_round_writes_it() {
     fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
     let switches = UpdateSwitches {
         engines: true,
-        tasks: true,
         one_path: true,
         now: false,
         gateway_by_default: false,
@@ -272,7 +269,7 @@ fn on_an_image_only_openclaws_gateway_reads_inactive() {
 
 /// On an image, lamp-update's own unit's `Environment=` lines are what a
 /// round there runs with, its drop-ins after it in name order: the
-/// product's `LAMP_SKILL_TASKS=on` and `LAMP_SKILL_DEFAULT_AGENT=on` give
+/// product's `LAMP_SKILL_DEFAULT_AGENT=on` gives
 /// Hermes and OpenClaw the namespace a round on the lamp wants (lamp-dbda,
 /// 16 Nov: read from no unit, both were installed shown without them, and
 /// the first round found them not this build's).
@@ -284,7 +281,7 @@ fn the_image_s_own_unit_gives_the_switches_a_round_runs_with() {
     fs::write(
         units.join("lamp-update.service"),
         "[Unit]\nDescription=x\n[Service]\nEnvironment=LAMP_BUS_ROOT=/run/lampos-bus\n\
-         Environment=LAMP_SKILL_TASKS=on\nEnvironment=LAMP_SKILL_DEFAULT_AGENT=on\n\
+         Environment=LAMP_SKILL_DEFAULT_AGENT=on\n\
          Environment=LAMP_HERMES_SKILLS=on\nExecStart=/x\n",
     )
     .unwrap();
@@ -299,7 +296,6 @@ fn the_image_s_own_unit_gives_the_switches_a_round_runs_with() {
             .find(|(set, _)| set == name)
             .map(|(_, value)| value.clone())
     };
-    assert_eq!(get("LAMP_SKILL_TASKS").as_deref(), Some("on"), "{set:?}");
     assert_eq!(get("LAMP_SKILL_DEFAULT_AGENT").as_deref(), Some("on"));
     // The drop-in comes after the unit.
     assert_eq!(get("LAMP_HERMES_SKILLS").as_deref(), Some("off"));
@@ -307,7 +303,7 @@ fn the_image_s_own_unit_gives_the_switches_a_round_runs_with() {
     let switches = crate::switches::update_switches(&root, true, |name| {
         get(name).map(std::ffi::OsString::from)
     });
-    assert!(switches.tasks && switches.one_path, "{switches:?}");
+    assert!(switches.one_path, "{switches:?}");
     let wanted = wanted(true, switches, &get);
     assert_eq!(
         wanted.hermes.1,

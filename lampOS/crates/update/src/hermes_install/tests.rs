@@ -14,7 +14,7 @@ const SKILLS_ON: Shown = Shown {
     tasks: false,
     one_path: false,
 };
-/// [`TASKS_SWITCH`] on alone.
+/// `tasks` alone.
 const TASKS_ON: Shown = Shown {
     skills: false,
     tasks: true,
@@ -902,14 +902,14 @@ fn the_namespace_script_stages_the_allowed_and_stops_at_any_failing_step() {
     stages_the_allowed_and_stops_at_any_failing_step(OFF, false);
 }
 
-/// A run started with [`NET_ENV`] `run` while [`TASKS_SWITCH`] is off:
+/// A run started with [`NET_ENV`] `run` while `tasks` is off:
 /// the script takes no notice, shows no bridge and starts no relay.
 #[test]
 fn with_the_tasks_switch_off_a_net_run_is_the_script_as_before() {
     stages_the_allowed_and_stops_at_any_failing_step(OFF, true);
 }
 
-/// [`TASKS_SWITCH`] on and [`NET_ENV`] `run` (a skill's run, #6306): the
+/// `tasks` and [`NET_ENV`] `run` (a skill's run, #6306): the
 /// script also stages [`MODEL_SOCKET`], the file alone, shows it
 /// read-only, brings `lo` up and starts [`RELAY`] `net-relay` as the
 /// caller's own ids, waiting for its `ready`, all before Hermes; each of
@@ -939,7 +939,7 @@ fn with_the_skills_switch_on_the_namespace_script_shows_the_skills_socket_read_o
     stages_the_allowed_and_stops_at_any_failing_step(SKILLS_ON, false);
 }
 
-/// [`TASKS_SWITCH`] on (#6306): the same script, run the same way, also
+/// `tasks` (#6306): the same script, run the same way, also
 /// stages [`CONTROL_SOCKET`], the file alone, before `/run` is hidden,
 /// moves it back and remounts it read-only, and removes its staging file;
 /// each of those steps failing ends it before Hermes runs. `admin.sock`
@@ -2659,43 +2659,21 @@ fn the_skills_text_is_the_namespace_script_with_only_the_skills_socket_added() {
     );
 }
 
-/// The tasks switch (#6306) is lamp-tasks' own name, off unless `on`
-/// exactly on any lamp. The product turns it on (#6071, #6305, #6306,
-/// #6432): lamp-update's unit and lamp-tasks' each set it `on`, and no
-/// product file sets it to anything else.
+/// The tasks switch (#6306) is gone: no product unit and no carried switch
+/// file sets it, whatever reads a skill's tasks reads none.
 #[test]
-fn the_tasks_switch_is_lamp_tasks_own_and_on_in_the_product() {
-    assert_eq!(TASKS_SWITCH, "LAMP_SKILL_TASKS");
-    for product in [true, false] {
-        assert!(!wanted(None, product, false), "unset");
-        for value in ["off", "", "ON", "1", "yes"] {
-            assert!(!wanted(Some(value), product, false), "{value:?}");
-        }
-        assert!(wanted(Some("on"), product, false));
-    }
-    let switch = format!("Environment={TASKS_SWITCH}=on");
-    let setting = format!("{TASKS_SWITCH}=");
+fn no_product_file_sets_the_removed_tasks_switch() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    // One name turns a skill's tasks on: every unit whose part reads it.
-    for unit in [
-        "lamp-control",
-        "lamp-services",
-        "lamp-skills",
-        "lamp-skills-manage@",
-        "lamp-tasks",
-        "lamp-update",
-        "lamp-voice",
-    ] {
-        let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
-        let lines = text.lines().filter(|line| *line == switch).count();
-        assert_eq!(lines, 1, "{unit}");
-    }
     for entry in fs::read_dir(&product).unwrap() {
         let path = entry.unwrap().path();
         if let Ok(text) = fs::read_to_string(&path) {
-            for line in text.lines().filter(|line| line.contains(&setting)) {
-                assert_eq!(line, switch, "{}", path.display());
-            }
+            assert!(
+                !text
+                    .lines()
+                    .any(|line| line.contains(concat!("LAMP_SKILL_", "TASKS="))),
+                "{}",
+                path.display()
+            );
         }
     }
 }
@@ -2804,7 +2782,7 @@ fn the_rename_switches_are_on_in_the_product() {
     }
 }
 
-/// [`ns_text`] with [`TASKS_SWITCH`] on: each of [`TASKS_EDITS`] found
+/// [`ns_text`] with `tasks`: each of [`TASKS_EDITS`] found
 /// once in [`NS_TEXT`] (and once with [`SKILLS_EDITS`] made) and made, so
 /// the text names [`CONTROL_SOCKET`], the file alone, and stages it before
 /// `/run` is hidden, moves it back after, remounts it read-only and
@@ -2865,7 +2843,7 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
     assert!(!NS_TEXT.contains(NET_ENV) && !NS_TEXT.contains(MODEL_SOCKET));
 }
 
-/// With [`TASKS_SWITCH`] on, a run started with [`NET_ENV`] `run` (and
+/// With `tasks`, a run started with [`NET_ENV`] `run` (and
 /// only then: every step tests it) also gets: [`MODEL_SOCKET`], the file
 /// alone, staged before `/run` is hidden and shown read-only after; `lo`
 /// brought up with `ip` from its two places, failing closed without one;
@@ -2939,7 +2917,7 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
 }
 
 /// [`wrapper_text`]: off, [`WRAPPER_TEXT`] unchanged; with
-/// [`TASKS_SWITCH`] on, `--net` is added to the first `unshare` only when
+/// `tasks`, `--net` is added to the first `unshare` only when
 /// the caller's [`NET_ENV`] is `run` exactly, and the variable passed on
 /// then (unset otherwise). Run under `sh` with a stand-in `unshare`.
 #[test]
@@ -3003,7 +2981,7 @@ fn the_wrapper_adds_net_only_for_a_net_run_with_the_tasks_switch_on() {
     assert_eq!(ran(WRAPPER_TEXT, None), format!("net=unset\n{plain}"));
 }
 
-/// #6510 Part 1 step 2: Hermes's wrapper with [`TASKS_SWITCH`] on finds a
+/// #6510 Part 1 step 2: Hermes's wrapper with `tasks` finds a
 /// skill's run by its folder alone ([`RUN_LINES`]): started in
 /// [`RUN_FOLDERS`]`/skill-<run-id>`, it reads [`RUNS`]`/<run-id>` once,
 /// deletes it, and gives the run the token, the socket, the SDK's
@@ -3143,7 +3121,7 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
 }
 
 /// The first builder's 19:14 ruling on #6643: a voice make's run gets a
-/// fresh home of its own. With [`TASKS_SWITCH`] on, the wrapper takes
+/// fresh home of its own. With `tasks`, the wrapper takes
 /// [`HOME_ENV`] only for a make's home ([`MAKE_HOME_GLOB`], never with
 /// `..`) and puts `HERMES_HOME` under it; the namespace script then makes
 /// it `HOME` and Hermes's lasting folder read-only. Off, neither line.
@@ -4874,7 +4852,7 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
 }
 
 /// A run granted `net` ([`NET_ENV`] `run` and [`EGRESS_ENV`] its folder's
-/// name, the design note on #7200): [`ns_text`] with [`TASKS_SWITCH`] on
+/// name, the design note on #7200): [`ns_text`] with `tasks`
 /// run under `sh`, every mount stubbed. Held as every run, it also shows
 /// its egress socket alone, read-only; lowers the unprivileged port start
 /// to 53 in its own network namespace; binds a `resolv.conf` naming

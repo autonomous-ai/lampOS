@@ -2683,8 +2683,7 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
 /// `do.task`, its grants said back) and `lamp-control` (the grants kept in
 /// the yes and the run's token), each once, and `lamp-cloud`, whose skills
 /// page only loads a skill's grants as lamp-skills does (16 Nov); no other
-/// product unit names it. It does nothing without `LAMP_SKILL_TASKS` on in
-/// the parts that run a task (all but `lamp-cloud`).
+/// product unit names it.
 #[test]
 fn the_product_gives_the_lamps_agent_the_linked_services() {
     let name = lamp_skills::task::AGENT_SERVICES_ENVIRONMENT;
@@ -2704,12 +2703,6 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
         let mentioned = service.iter().filter(|line| line.contains(name)).count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}");
         assert_eq!(mentioned, on, "{unit}");
-        if on == 1 && *unit != "lamp-cloud.service" {
-            assert!(
-                service.contains(&"Environment=LAMP_SKILL_TASKS=on"),
-                "{unit} lacks LAMP_SKILL_TASKS"
-            );
-        }
     }
     for owner in owners {
         assert!(
@@ -2722,7 +2715,7 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
 /// The one run path on in the product (#6685, 13 Nov): `LAMP_SKILL_DEFAULT_AGENT=on`
 /// in the two units that read it, `lamp-tasks` (a skill's run on the
 /// lamp's default agent) and `lamp-update` (every agent's wrapper the one
-/// run path's), each once and beside `LAMP_SKILL_TASKS=on`, and no other
+/// run path's), each once, and no other
 /// product unit names it. lamp-update's carried switch file sets it too,
 /// since no round rewrites lamp-update's own unit (#6607): a lamp in a
 /// home whose lamp-tasks unit a round turns on gets the wrappers it checks.
@@ -2738,12 +2731,6 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
         let mentioned = service.iter().filter(|line| line.contains(name)).count();
         assert_eq!(on, usize::from(owners.contains(unit)), "{unit}");
         assert_eq!(mentioned, on, "{unit}");
-        if on == 1 {
-            assert!(
-                service.contains(&"Environment=LAMP_SKILL_TASKS=on"),
-                "{unit} lacks LAMP_SKILL_TASKS"
-            );
-        }
     }
     for owner in owners {
         assert!(
@@ -2759,7 +2746,6 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
             .count(),
         1
     );
-    assert!(carried.lines().any(|line| line == "LAMP_SKILL_TASKS=on"));
 }
 
 /// A skill added from a file in the app, on at once (#5080, #5977): the
@@ -3162,7 +3148,6 @@ fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
         &[
             "Environment=LAMP_MAKE_SKILL=on",
             "Environment=LAMP_MADE_SCRIPTS=on",
-            "Environment=LAMP_SKILL_TASKS=on",
         ],
     )];
     for (owner, lines) in companions {
@@ -3195,23 +3180,16 @@ fn the_product_runs_an_uploaded_skill_through_the_lamps_agent() {
             "lamp-voice.service",
             &[
                 "Environment=LAMP_SKILL_UPLOAD=on",
-                "Environment=LAMP_SKILL_TASKS=on",
                 "Environment=LAMP_AGENT_SERVICES=on",
             ],
         ),
         (
             "lamp-skills.service",
-            &[
-                "Environment=LAMP_SKILL_TASKS=on",
-                "Environment=LAMP_AGENT_SERVICES=on",
-            ],
+            &["Environment=LAMP_AGENT_SERVICES=on"],
         ),
         (
             "lamp-skills-manage@.service",
-            &[
-                "Environment=LAMP_SKILL_TASKS=on",
-                "Environment=LAMP_AGENT_SERVICES=on",
-            ],
+            &["Environment=LAMP_AGENT_SERVICES=on"],
         ),
     ];
     for (unit, text) in install::PRODUCT {
@@ -3428,8 +3406,8 @@ fn the_product_lets_a_skills_task_reach_the_public_web() {
 /// A skill the owner asks for by voice at night is told within its run
 /// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
 /// was skipped): `LAMP_TOLD_WHEN_ASKED` on, once, in lamp-voice (its second
-/// route and say service; lamp-skills' told answer is always on), beside the
-/// skill task switch it rides on, and in no other.
+/// route and say service; lamp-skills' told answer is always on), and in no
+/// other.
 #[test]
 fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
     let readers = ["lamp-voice.service"];
@@ -3447,16 +3425,12 @@ fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
         if wanted == 0 {
             continue;
         }
-        for line in [
-            "Environment=LAMP_TOLD_WHEN_ASKED=on",
-            "Environment=LAMP_SKILL_TASKS=on",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "{unit} lacks {line}"
-            );
-        }
+        let line = "Environment=LAMP_TOLD_WHEN_ASKED=on";
+        assert_eq!(
+            service.iter().filter(|set| **set == line).count(),
+            1,
+            "{unit} lacks {line}"
+        );
     }
     for unit in readers {
         assert!(
@@ -3542,13 +3516,7 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     let name = "LAMP_SKILL_SECRETS";
     let switch = format!("Environment={name}=on");
     let owners: [(&str, &[&str]); 4] = [
-        (
-            "lamp-services.service",
-            &[
-                "Environment=LAMP_SERVICES=on",
-                "Environment=LAMP_SKILL_TASKS=on",
-            ],
-        ),
+        ("lamp-services.service", &["Environment=LAMP_SERVICES=on"]),
         (
             "lamp-cloud.service",
             &[
@@ -3557,14 +3525,8 @@ fn the_product_takes_a_skills_keys_in_the_app() {
                 "Environment=LAMP_SKILL_UPLOAD=on",
             ],
         ),
-        (
-            "lamp-voice.service",
-            &[
-                "Environment=LAMP_SKILL_UPLOAD=on",
-                "Environment=LAMP_SKILL_TASKS=on",
-            ],
-        ),
-        ("lamp-tasks.service", &["Environment=LAMP_SKILL_TASKS=on"]),
+        ("lamp-voice.service", &["Environment=LAMP_SKILL_UPLOAD=on"]),
+        ("lamp-tasks.service", &[]),
     ];
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
@@ -5663,7 +5625,6 @@ fn the_products_one_session_has_its_make_and_tool_switches() {
         .1;
     let service = section(tasks, "Service");
     for line in [
-        "Environment=LAMP_SKILL_TASKS=on",
         "Environment=LAMP_SKILL_DEFAULT_AGENT=on",
         "Environment=LAMP_MADE_SKILL_ASKS=on",
     ] {

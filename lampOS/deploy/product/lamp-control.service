@@ -33,9 +33,6 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
-# A skill's task (#6305, #6432, docs/control.md): the owner's yes kept in --state-dir's task-yes.json, and a
-# run's service.read and service.write sent to lamp-services; only on the run socket, with the door on or off ((b)).
-Environment=LAMP_SKILL_TASKS=on
 # The lamp's agent's connectors (#6648, #6664): a skill's linked-service grants kept in the owner's yes and carried
 # by the run's token, so service.read and service.write reach only what the yes named. The same line in
 # lamp-tasks, lamp-skills, lamp-skills-manage@ and lamp-voice. On in the product (owner, 13 Nov).

@@ -13,7 +13,7 @@
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
 use lamp_services::{
-    ENVIRONMENT, SKILL_READS_ENVIRONMENT, SKILL_TASKS_ENVIRONMENT,
+    ENVIRONMENT, SKILL_READS_ENVIRONMENT,
     mail::{self, Gmail},
     mcp_server,
     net::Https,
@@ -120,12 +120,7 @@ fn main() -> ExitCode {
     }
     // A skill's run on the lamp's Hermes (#6432): lamp-control may call, for
     // a read or a write prepared, under the run's grants.
-    let skill_tasks = on(std::env::var(SKILL_TASKS_ENVIRONMENT).ok().as_deref());
-    if skill_tasks {
-        say(
-            "a skill run's services on: lamp-control may read, or prepare a write for a spoken yes",
-        );
-    }
+    say("a skill run's services on: lamp-control may read, or prepare a write for a spoken yes");
     // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
     // kept here, and asked for by lamp-tasks for a run.
     let skill_secrets =
@@ -141,7 +136,7 @@ fn main() -> ExitCode {
     // A run asked aloud just now sends its write with no yes (#8475): read
     // from the voice's own record of the owner's spoken asks, here.
     let task_no_yes = lamp_services::task_no_yes::on();
-    if task_no_yes && skill_tasks {
+    if task_no_yes {
         say(
             "a skill's task with no yes on: a run the owner asked for aloud just now sends its write with no yes; any other run's waits for it",
         );
@@ -150,7 +145,6 @@ fn main() -> ExitCode {
         .with_task_no_yes(task_no_yes)
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
-        .with_skill_tasks(skill_tasks)
         .with_skill_secrets(skill_secrets)
         .with_run_calls(run_calls_on);
     let tools_dir = run.join("tools");

@@ -73,7 +73,7 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         Hermes after it, pinned, as lampos, only in its quiet window and watched by
         serve while it runs (#5978); with LAMP_HERMES_SKILLS (on by default on a
         product lamp), its namespace shows lamp-skills' socket (#6128); with
-        LAMP_SKILL_TASKS=on, lamp-control's control socket alone (#6306). Then OpenClaw
+        lamp-control's control socket alone (#6306). Then OpenClaw
         after Hermes (off with Harness off): a pinned Node 24 and the pinned openclaw package,
         as lampos, in the same namespace and the same window, taking turns with Hermes,
         with its gateway lamp-openclaw-gateway.service on loopback, enabled and always
