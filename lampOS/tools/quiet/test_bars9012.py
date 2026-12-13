@@ -151,5 +151,36 @@ class Bars9012(unittest.TestCase):
                 self.assertIn("G\tbar2_answered\t0/1", out)
                 self.assertIn("unprinted 0/1", out)
 
+    def test_unknown_outcomes_are_refused_before_any_verdict(self):
+        trials = TH + "G\t1\tO\t0\t5\t7\t10\nG\t2\tF\t100\t105\t107\t110\n"
+        for outcome in ("Answered", "ORPHAN", "answered ", "spoke", ""):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as d:
+                tp, lp = os.path.join(d, "trials.tsv"), os.path.join(d, "lines.tsv")
+                with open(tp, "w") as f:
+                    f.write(trials)
+                with open(lp, "w") as f:
+                    f.write(LH + f"G\t8\t{outcome}\tn\t-\nG\t108\tanswered\ty\t-\n")
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = bars9012.main([tp, lp])
+                self.assertEqual(rc, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("unknown line outcome", err.getvalue())
+
+    def test_unknown_trial_kinds_are_refused_before_any_verdict(self):
+        for kind in ("o", "F ", "other", ""):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as d:
+                tp, lp = os.path.join(d, "trials.tsv"), os.path.join(d, "lines.tsv")
+                with open(tp, "w") as f:
+                    f.write(TH + f"G\t1\t{kind}\t0\t5\t7\t10\n")
+                with open(lp, "w") as f:
+                    f.write(LH + "G\t8\theld\tn\t-\n")
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = bars9012.main([tp, lp])
+                self.assertEqual(rc, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("unknown trial kind", err.getvalue())
+
 if __name__ == "__main__":
     unittest.main()
