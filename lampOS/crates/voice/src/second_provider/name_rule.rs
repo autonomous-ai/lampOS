@@ -34,12 +34,6 @@ pub const ENVIRONMENT: &str = "LAMP_NAME_WORDS";
 /// [`Bars::near`].
 pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
 
-/// Two more steps of the rule, off unless set: `shadow` journals what they
-/// would rule beside the rule's own line and changes nothing; `on` rules by
-/// them ([`More`], [`decide_more`], [`Ruled::whole`]). Read with the rule
-/// on only.
-pub const MORE_ENVIRONMENT: &str = "LAMP_NAME_WORDS_MORE";
-
 /// A late hearing ruled too, off unless set: `on` exactly. Read with the
 /// rule on only. A hearing whose wake segment begins past its line's window
 /// ([`LINE_AFTER_US`] after its first sound) and within the line's own sound
@@ -82,20 +76,6 @@ impl LateRule {
     }
 }
 
-/// With the two more steps, a line whose own words open with a greeting and
-/// another name is a call from this score ([`Path::LineAnother`]).
-///
-/// Why 0.95 (the first builder's offline replay of lamp-dbda's 800 held-out
-/// plays and the played meeting of 7 to 8 Dec, #9697, tuned on 13 voices and
-/// read on the other 14): with the hearing's score over its whole line, it
-/// heard 192 of the held-out 209 calls against 189 with neither step (near
-/// at 0.9, `LAMP_HEARD_CALL_TAKES_NEXT_LINE` on, quiet `0.999,0.8,-10`), opened
-/// 2 more of the 206 non-call plays (13 against 11, both of another name
-/// after a greeting), and nothing in the meeting's 0.99 h. On the base alone
-/// (quiet `-5`), at 0.9 it heard the same calls as at 0.95 and opened one
-/// non-call play more.
-pub const ANOTHER_BAR: f32 = 0.95;
-
 /// A hearing from this score is a call when its line's own words are
 /// [`HIGH_WORDS_LEAST`] or more and open neither with a greeting and
 /// another name nor with no words ([`Path::LineHigh`]); with the rule on,
@@ -115,51 +95,6 @@ pub const ANOTHER_BAR: f32 = 0.95;
 pub const HIGH_WORDS_BAR: f32 = 0.99;
 /// [`HIGH_WORDS_BAR`]'s least words in the line's own read, fillers too.
 pub const HIGH_WORDS_LEAST: usize = 3;
-
-/// Whether the two more steps rule, are only journalled, or are off; or
-/// only the first rules, the whole line's score, without the second, a
-/// greeting and another name (`Whole`, #9697: on LATE-NOW 3's talk legs
-/// the second made the one off-loop would-call, ud's request 219).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum More {
-    Off,
-    Shadow,
-    On,
-    Whole,
-}
-
-impl More {
-    /// From [`MORE_ENVIRONMENT`]'s value: `shadow`, `on` or `whole`
-    /// exactly; anything else, unset included, is off.
-    pub fn from(value: Option<&str>) -> Self {
-        match value {
-            Some("on") => Self::On,
-            Some("shadow") => Self::Shadow,
-            Some("whole") => Self::Whole,
-            _ => Self::Off,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Shadow => "shadow",
-            Self::On => "on",
-            Self::Whole => "whole",
-        }
-    }
-
-    /// Whether its ruling is the line's: `on` or `whole`.
-    pub fn rules(self) -> bool {
-        matches!(self, Self::On | Self::Whole)
-    }
-
-    /// Whether a greeting and another name is a call from
-    /// [`ANOTHER_BAR`] in its ruling, said or ruled: all but `whole`.
-    pub fn another(self) -> bool {
-        self != Self::Whole
-    }
-}
 
 /// The three openings a call is written with, given to the speech to text
 /// as key terms when the switch is on.
@@ -519,9 +454,6 @@ pub enum Path {
     SegmentGreeting,
     SegmentShort,
     SegmentNear,
-    /// With [`MORE_ENVIRONMENT`] on: the line's own words open with a
-    /// greeting and another name, from [`ANOTHER_BAR`].
-    LineAnother,
     /// From [`HIGH_WORDS_BAR`], a line of [`HIGH_WORDS_LEAST`] words or
     /// more not opening with a greeting and another name.
     LineHigh,
@@ -537,7 +469,6 @@ impl Path {
             Self::SegmentGreeting => "segment_greeting",
             Self::SegmentShort => "segment_short",
             Self::SegmentNear => "segment_near",
-            Self::LineAnother => "line_another",
             Self::LineHigh => "line_high",
         }
     }
@@ -622,59 +553,6 @@ pub fn decide(
         return Ok(Path::LineHigh);
     }
     Err(Refused::NoPath)
-}
-
-/// [`decide`] with the two more steps ([`MORE_ENVIRONMENT`]): `score` is
-/// the hearing's best over its whole line ([`Ruled::whole`]), not over its
-/// first 2.5 s only; and when [`decide`] finds no path, a line whose own
-/// words open with a greeting and another name is a call from
-/// [`ANOTHER_BAR`], unless the second read opens with "OK Lamp". Every
-/// other ruling is [`decide`]'s own, in its own order: a sure score or the
-/// line's own words still rule before the second read is looked at.
-pub fn decide_more(
-    score: f32,
-    line: Option<&Opening>,
-    segment: Option<&Opening>,
-    bars: &Bars,
-    another: bool,
-) -> Result<Path, Refused> {
-    match decide(score, line, segment, bars) {
-        Err(Refused::NoPath)
-            if another
-                && score >= ANOTHER_BAR
-                && line.is_some_and(|line| line.class == Class::GreetingAnotherName) =>
-        {
-            if segment.is_some_and(|segment| segment.class == Class::OkLamp) {
-                Err(Refused::OkLamp)
-            } else {
-                Ok(Path::LineAnother)
-            }
-        }
-        decided => decided,
-    }
-}
-
-/// The journal's line for what the two more steps would rule on a line
-/// ruled without them ([`More::Shadow`]): their ruling, the score over the
-/// whole line, and the rule's own call. No words.
-///
-/// `ruled` is None when the rule had no step in the line's window to rule
-/// on (it said no call), and the line's whole had one.
-pub fn more_shadowed(
-    request: u64,
-    more: Result<Path, Refused>,
-    whole: f32,
-    ruled: Option<Result<Path, Refused>>,
-) -> String {
-    let said = |ruling: Result<Path, Refused>| match ruling {
-        Ok(path) => format!("call path={}", path.as_str()),
-        Err(refused) => format!("no call path={}", refused.as_str()),
-    };
-    format!(
-        "lamp-voice second: request {request}: name words more shadow: would be {} score_whole={whole:.3}; ruled {} ({MORE_ENVIRONMENT})",
-        said(more),
-        ruled.map_or_else(|| "no call path=no_steps".to_owned(), said)
-    )
 }
 
 /// What the score and the line's own words decide with no second read
@@ -955,7 +833,7 @@ pub struct Ruled {
     sound_of: Option<u64>,
     sound_end_us: u64,
     /// The request whose sound came last, and the time of its last sample:
-    /// where its line ends, for [`Self::whole`]. Kept past the sound itself,
+    /// where its line ends for late hearings. Kept past the sound itself,
     /// which [`Self::retire`] drops; read only for a request not retired.
     line_end: Option<(u64, u64)>,
     /// Each wake segment's start and its read.
@@ -1148,23 +1026,6 @@ impl Ruled {
         out
     }
 
-    /// The hearing's best over the whole of `request`'s line, begun at
-    /// `began_us`: from its window's start to the last sample of the sound
-    /// the voice sent for it ([`Self::sound`]), never to less than its
-    /// window's end. Not to when it is ruled: a step after the line's own
-    /// sound, while its words or its second read are waited for, is another
-    /// sound's. A request retired, or whose sound is not the last kept, has
-    /// its window only. Steps are kept [`STEPS_KEPT_US`]: of a line longer
-    /// than that, the last of it only.
-    pub fn whole(&self, request: u64, began_us: u64) -> Option<f32> {
-        let (from, to) = Self::window(began_us);
-        let end = match self.line_end {
-            Some((of, end)) if of == request && request > self.retired_through => end,
-            _ => to,
-        };
-        self.steps.best(from, to.max(end))
-    }
-
     /// The window of a line begun at `began_us`.
     pub fn window(began_us: u64) -> (u64, u64) {
         (
@@ -1254,43 +1115,6 @@ impl Ruled {
         decide(score, line, self.window_read_back(from, to).as_ref(), bars).is_ok()
     }
 
-    /// Whether the start of `request`'s line, begun at `began_us`, is a call
-    /// by what is in hand now, changing nothing: the ruling
-    /// `Ruler::rule` gives the line's start, with the two more steps as
-    /// `more` says. Off or in shadow, [`Self::calls_now`]. On, the hearing's
-    /// best over the line's own sound ([`Self::whole`]) ruled by
-    /// [`decide_more`], also with no step in the first 2.5 s, as the rule
-    /// does. A read still out is no call yet. The settle and the rule share
-    /// it, so a line whose start the rule makes a call never waits for a
-    /// late hearing's read (the Reviewer-lead's P2 on #10018).
-    pub fn start_calls_now(
-        &self,
-        request: u64,
-        began_us: u64,
-        line: Option<&Opening>,
-        bars: &Bars,
-        more: More,
-    ) -> bool {
-        if !more.rules() {
-            return self.calls_now(began_us, line, bars);
-        }
-        let (from, to) = Self::window(began_us);
-        let first = self.steps.best(from, to);
-        let whole = match (self.whole(request, began_us), first) {
-            (Some(whole), Some(first)) => Some(whole.max(first)),
-            (whole, first) => whole.or(first),
-        };
-        let Some(whole) = whole else {
-            return false;
-        };
-        // As the rule takes it: no second read when the window's best and
-        // the line's own words decide it, else the read in hand.
-        let read = first
-            .filter(|first| decided_by_the_line(*first, line, bars).is_none())
-            .and_then(|_| self.window_read_back(from, to));
-        decide_more(whole, line, read.as_ref(), bars, more.another()).is_ok()
-    }
-
     /// The second read of the window `from..=to`'s segment, if it is back.
     fn window_read_back(&self, from: u64, to: u64) -> Option<Opening> {
         self.steps.segment(from, to).and_then(|segment| {
@@ -1308,7 +1132,7 @@ impl Ruled {
     /// ([`LATE_ENVIRONMENT`]): the wake segments begun past its window and
     /// no later than the last sample of the sound the voice sent for it
     /// ([`Self::sound`]). None for a request retired, or whose sound is not
-    /// the last kept: as [`Self::whole`], a step after the line's own sound
+    /// the last kept: a step after the line's own sound
     /// is another sound's.
     fn late_segments(&self, request: u64, began_us: u64) -> Vec<u64> {
         let (_, to) = Self::window(began_us);
@@ -2693,27 +2517,6 @@ mod tests {
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
     }
 
-    #[test]
-    fn the_more_steps_are_shadow_or_on_exactly_and_off_otherwise() {
-        assert_eq!(More::from(Some("on")), More::On);
-        assert_eq!(More::from(Some("shadow")), More::Shadow);
-        assert_eq!(More::from(Some("whole")), More::Whole);
-        assert!(More::Whole.rules() && More::On.rules());
-        assert!(!More::Shadow.rules() && !More::Off.rules());
-        assert!(!More::Whole.another() && More::On.another() && More::Shadow.another());
-        for off in [
-            None,
-            Some(""),
-            Some("off"),
-            Some("ON"),
-            Some("Shadow"),
-            Some("1"),
-        ] {
-            assert_eq!(More::from(off), More::Off, "{off:?}");
-        }
-        assert_eq!(Path::LineAnother.as_str(), "line_another");
-    }
-
     /// #9697, 11 Dec (DAY yw's plays 14 and 161): a high hearing on a
     /// line of three words or more is a call from 0.99 by its own path,
     /// and never one of one or two words, of another name after a
@@ -2827,137 +2630,5 @@ mod tests {
             read_ended(7, 520, false),
             "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms (LAMP_NAME_WORDS)"
         );
-    }
-
-    /// #9697: a greeting and another name in the line's own words is a call
-    /// from 0.95 with the more steps, and only when no path held: every
-    /// other ruling, OK Lamp in either read above all, is decide's own.
-    #[test]
-    fn another_name_after_a_greeting_is_a_call_from_its_bar_only_with_the_more_steps() {
-        let another = opening("Hey Sam, what time is it?");
-        assert_eq!(another.class, Class::GreetingAnotherName);
-        let bars = Bars::DEFAULT;
-        assert_eq!(
-            decide(0.97, Some(&another), None, &bars),
-            Err(Refused::NoPath)
-        );
-        assert_eq!(
-            decide_more(0.97, Some(&another), None, &bars, true),
-            Ok(Path::LineAnother)
-        );
-        assert_eq!(
-            decide_more(ANOTHER_BAR, Some(&another), None, &bars, true),
-            Ok(Path::LineAnother)
-        );
-        assert_eq!(
-            decide_more(0.94, Some(&another), None, &bars, true),
-            Err(Refused::NoPath)
-        );
-        // Only the line's own words: another name in the second read alone
-        // is no call.
-        let other = opening("What time is it?");
-        assert_eq!(
-            decide_more(0.97, Some(&other), Some(&another), &bars, true),
-            Err(Refused::NoPath)
-        );
-        assert_eq!(
-            decide_more(0.97, None, Some(&another), &bars, true),
-            Err(Refused::NoPath)
-        );
-        // OK Lamp in the second read refuses, also where decide does not
-        // read it (the segment's bar off).
-        let ok = opening("OK Lamp");
-        let unread = Bars {
-            segment: None,
-            ..Bars::DEFAULT
-        };
-        assert_eq!(
-            decide(0.97, Some(&another), Some(&opening("OK Lamp")), &unread),
-            Err(Refused::NoPath)
-        );
-        assert_eq!(
-            decide_more(0.97, Some(&another), Some(&ok), &unread, true),
-            Err(Refused::OkLamp)
-        );
-        assert_eq!(
-            decide_more(0.97, Some(&another), Some(&ok), &bars, true),
-            Err(Refused::OkLamp)
-        );
-        assert_eq!(
-            decide_more(0.97, Some(&ok), None, &bars, true),
-            Err(Refused::OkLamp)
-        );
-        // `whole`: no greeting and another name is a call, at any score;
-        // every other ruling as with it.
-        assert_eq!(
-            decide_more(0.97, Some(&another), None, &bars, false),
-            Err(Refused::NoPath)
-        );
-        assert_eq!(
-            decide_more(0.9995, Some(&another), None, &bars, false),
-            decide_more(0.9995, Some(&another), None, &bars, true)
-        );
-        // What decide rules a call, it rules the same.
-        let call = opening("Hey Lamp, what time is it?");
-        for (score, line) in [(0.2, Some(&call)), (0.9995, Some(&another)), (0.9995, None)] {
-            assert_eq!(
-                decide_more(score, line, None, &bars, true),
-                decide(score, line, None, &bars),
-                "{score}"
-            );
-        }
-    }
-
-    /// #9697: the hearing's best over its whole line, from its window's
-    /// start to the last sample of its own sound, never less than its
-    /// window; the window only for a retired request or another's sound.
-    #[test]
-    fn a_lines_whole_score_runs_from_its_window_to_its_own_sounds_end() {
-        let bars = Bars::DEFAULT;
-        let ruled = |end_us: Option<u64>| {
-            let mut ruled = Ruled::default();
-            ruled.step(9_600_000, 0.99, &bars); // before the window
-            ruled.step(10_100_000, 0.2, &bars);
-            ruled.step(13_500_000, 0.97, &bars); // after the window's 2.5 s
-            if let Some(end_us) = end_us {
-                ruled.sound(7, &[3; 1_600], end_us);
-            }
-            ruled
-        };
-        assert_eq!(ruled(Some(15_000_000)).whole(7, 10_000_000), Some(0.97));
-        assert_eq!(ruled(Some(13_000_000)).whole(7, 10_000_000), Some(0.2));
-        // Its sound ended inside its window: the window stands.
-        assert_eq!(ruled(Some(11_000_000)).whole(7, 10_000_000), Some(0.2));
-        // No sound of it, or another request's: the window only.
-        assert_eq!(ruled(None).whole(7, 10_000_000), Some(0.2));
-        assert_eq!(ruled(Some(15_000_000)).whole(8, 10_000_000), Some(0.2));
-        let mut retired = ruled(Some(15_000_000));
-        retired.retire(7);
-        assert_eq!(retired.whole(7, 10_000_000), Some(0.2));
-        // The rule's own score is still the window's.
-        let (score, ruling, _) = ruled(Some(15_000_000))
-            .rule(
-                10_000_000,
-                Some(&opening("Hey Sam, what time is it?")),
-                &bars,
-            )
-            .unwrap();
-        assert_eq!((score, ruling), (0.2, Err(Refused::NoPath)));
-        assert_eq!(Ruled::default().whole(7, 10_000_000), None);
-    }
-
-    #[test]
-    fn the_more_steps_shadow_line_holds_rulings_and_scores_and_no_word() {
-        let said = more_shadowed(7, Ok(Path::LineAnother), 0.97, Some(Err(Refused::NoPath)));
-        assert_eq!(
-            said,
-            "lamp-voice second: request 7: name words more shadow: would be call path=line_another score_whole=0.970; ruled no call path=no_path (LAMP_NAME_WORDS_MORE)"
-        );
-        assert!(
-            more_shadowed(7, Ok(Path::LineAnother), 0.97, None)
-                .ends_with("ruled no call path=no_steps (LAMP_NAME_WORDS_MORE)")
-        );
-        // Not the rule's own line: the kit's scorer reads `name words: `.
-        assert!(!said.contains("name words: "));
     }
 }
