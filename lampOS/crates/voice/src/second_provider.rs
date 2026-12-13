@@ -2783,9 +2783,6 @@ struct Shared {
     /// and that cut request, whose one verdict that answer tells
     /// ([`told_for_the_carry`]).
     carried_verdict: Mutex<Option<(u64, u64)>>,
-    /// The Policy's decision for a line that waits for it
-    /// ([`Engine::asking_the_policy`], [`WAITS_FOR_POLICY`]).
-    policy_now: Option<PolicyNow>,
     /// The note on whether a line called the lamp by name.
     call_note: Option<CallNote>,
     /// Whether the lamp's name was heard since a time.
@@ -6096,18 +6093,6 @@ pub type Busy = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// as the first could be ([`Engine::carrying_declines`]).
 pub type CarryDecline = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
 
-/// What the rule says of a line that waits for the Policy's decision
-/// (`LAMP_GOING_ON_ASKS`, #1522): in a busy room, a line it would let out
-/// only as a conversation going on. The turn then asks
-/// [`Engine::asking_the_policy`]'s hook every [`POLICY_POLL`] until it
-/// decides, as the Live worker keeps such a line's first output.
-pub(crate) const WAITS_FOR_POLICY: &str = "it waits for the Policy's decision";
-
-/// The Policy's decision for a line that waits for it: `None` while it may
-/// still come, then the line's verdict (`None` to play it, or why it is
-/// held).
-pub type PolicyNow = Arc<dyn Fn(u64) -> Option<Option<&'static str>> + Send + Sync>;
-
 /// Whether the lamp is asleep for the night, resting through sounds, now
 /// (`expression/state` names [`RESTING_THROUGH_SOUNDS`]).
 pub type NightRest = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -6174,9 +6159,6 @@ pub fn rests_through_sounds(message: &lamp_bus::Message) -> bool {
                     .any(|name| name == RESTING_THROUGH_SOUNDS)
             })
 }
-
-/// How often a line that waits for the Policy asks again.
-const POLICY_POLL: Duration = Duration::from_millis(50);
 
 /// What a spoken line is told beside its words from the coordinator's
 /// marks, as the Live route tells them (#1712, item 4 of the first
@@ -6674,7 +6656,6 @@ impl Engine {
                 carries_declines: None,
                 carry_wait: Mutex::new(None),
                 carried_verdict: Mutex::new(None),
-                policy_now: None,
                 call_note: None,
                 name_sounded: None,
                 kept_line: None,
@@ -8006,15 +7987,6 @@ impl Engine {
     /// Whether answers' hand-ons to memory are held ([`Self::holding_hand_on`]).
     pub fn holds_hand_on(&self) -> bool {
         self.holds_hand_on
-    }
-
-    /// The Policy's decision for a line the rule says waits for it
-    /// ([`WAITS_FOR_POLICY`], `LAMP_GOING_ON_ASKS`). Before any turn only.
-    pub fn asking_the_policy(mut self, policy: PolicyNow) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.policy_now = Some(policy);
-        }
-        self
     }
 
     /// Whether a request was judged in a busy room, so a line that may
@@ -14959,21 +14931,11 @@ async fn spoken(
         );
         heeded = None;
     }
-    // In a busy room, a line going on waits for the Policy's decision
-    // (`LAMP_GOING_ON_ASKS`, #1522), as the Live worker keeps such a line's
-    // first output; a chat begun on its early words goes on meanwhile. The
-    // rule ends the wait at `policy_holds::WAIT`; past a little more, or
-    // with no hook, the line is played, as with no decision.
-    if heeded == Some(WAITS_FOR_POLICY) {
-        let bound = tokio::time::Instant::now() + crate::policy_holds::WAIT + POLICY_POLL * 4;
-        heeded = loop {
-            tokio::time::sleep(POLICY_POLL).await;
-            match shared.policy_now.as_ref().map(|now| now(request)) {
-                Some(Some(verdict)) => break verdict,
-                Some(None) if tokio::time::Instant::now() < bound => {}
-                _ => break None,
-            }
-        };
+    // Let chain tests interrupt a turn after transcription but before its verdict.
+    #[cfg(test)]
+    if heeded == Some(TEST_PENDING_VERDICT) {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        heeded = None;
     }
     // Carried with a silent face in view (`LAMP_CONVERSATION_CARRIES_PAST_SILENT`):
     // the rule has now heard this line's own voice against the

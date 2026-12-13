@@ -2976,23 +2976,6 @@ order is kept. A written turn is the same from the chat on.
     between an event's read-back and its "Yes." was answered as a call, and
     the yes found the event dropped (#6363). Test:
     `a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write`.
-- **In a busy room, a line going on waits for the Policy**
-  (`LAMP_GOING_ON_ASKS=on`, with the rule and the bus, #1522; #1712, item
-  4): a line the rule would let out only as a conversation going on, and
-  nothing else (no name, call, face, close voice, question of the lamp's
-  or remark), waits for the Policy's attention decision on it, as on the
-  Live route. It is played on `answer`, a `stay_quiet` said back to the
-  lamp or `look_up`, held on any other `stay_quiet`, and played with no
-  decision in `policy_holds::WAIT` (2 s), so a Policy that is down does not
-  make the lamp deaf. The rule says the line waits
-  (`second_provider::WAITS_FOR_POLICY`), and the turn asks it again every
-  50 ms (`Heeding::policy_now`), never blocking the worker's one thread; a
-  chat begun on the line's early words goes on meanwhile. A decision
-  already there is used at once, so most lines wait for nothing: the
-  Policy decides as the line's words end, and this route's words are final
-  about 0.6 s after. The journal says "its answer waits for the Policy's
-  decision", then "the Policy's decision came after N ms" or "no decision
-  of the Policy's came in N ms".
 - **The first request after a stop is told of it.** With
   `LAMP_STOP_TOLD=on`, the first request after a hand or the head stopped
   the lamp carries `after_stop`. Gemini is told so with `STOPPED_NOTE`. This
@@ -4384,10 +4367,6 @@ after a take-over, but now for every turn:
     as let out by trust; the turned face had let them out. The face rule
     stays as Live has it (the first builder at 17:53). The model is to
     decline what isn't for it, as Gemini does.
-
-  Not here, as it has no part on this route: the Policy's hold of a line
-  going on (`LAMP_GOING_ON_ASKS`, which also ends a busy room sooner once
-  answered). The busy-room battery on lamp-4ace is its check.
 - **The same-voice check** (`LAMP_SAME_VOICE_MODEL`, beside
   `LAMP_SPOKEN_TO=on`, [same-voice.md](same-voice.md)): as on Live, and
   only as the lamp's only voice (a standby beside Live loads none). Here
@@ -4629,7 +4608,7 @@ after a take-over, but now for every turn:
   after a move alone it ends in silence (Reviewer-three's two P2s).
   A claim of a schedule change said in the held call's own round waits for
   its calls (the claim check below). A line whose words name the
-  schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
+  schedule runs them (#1522). For example, "Remind me
   in two minutes to stretch." was held here and set on Live. A line
   answering the lamp's own question is never let out this way, so it sets
   what it asks for. And such a line of one or two
@@ -7198,18 +7177,11 @@ after a take-over, but now for every turn:
   read here. The rule's own text call (`attention::called`) still lets out
   a line opening with a stand-in, with or without the switch; for that,
   `LAMP_BUSY_CALLED_STRICT`, next.
-- **A busy room ends a minute after its talk** (`LAMP_BUSY_ENDS_SOONER=on`;
-  the first builder on Queue #1722, 04:00). The room this route keeps
-  (`keeping_room`) ends a busy room a minute after the last talk between
-  people when nothing since was talk or answered (lines held, sounds,
-  silence), not three minutes after (`RoomTold::end_busy_sooner`); a line
-  held only because the room is busy and it wasn't called (`BUSY_UNCALLED`,
-  `BUSY_NAMED_UNTURNED`) is talk with it, so people talking on keep it
-  busy; once the
-  lamp answers, a minute after its first answer since the talk
-  (`RoomTold::end_busy_once_answered`, which this route never turned on
-  before; Live turns it on with `LAMP_GOING_ON_ASKS`). attention.md, "A
-  busy room ends a minute after its talk".
+- **A busy room ends a minute after its talk** when only talk counts
+  (`--spoken-to`) and the lamp has not answered since. The first answer
+  after the last talk starts a minute of its own, capped at three minutes
+  from the talk. This route enables both timers in `keeping_room`.
+  See [When the room stops counting as busy](attention.md#when-the-room-stops-counting-as-busy).
 - **The one it answered goes on, busy room or not**
   (`LAMP_SAME_SPEAKER_CARRIES=on`; with `--attention` and
   `LAMP_NAME_OR_FOLLOW_UP`; the owner's P1 on Queue #3126). On lamp-4ace on
@@ -8430,7 +8402,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   heard enough to be trusted" in any room the strict busy rule doesn't
   cover. On lamp-52e6 at 09:5x (#2428's re-run), another voice's 16-word
   line (cosine 0.23) was played so, and only the model's `not_for_me` kept
-  the lamp quiet. With either switch, a line let out by trust, with no sign
+  the lamp quiet. With this switch, a line let out by trust, with no sign
   of its own but the conversation going on (no name, no call, nobody
   turned, not said close to it, no tap) and no answer to the lamp's
   question, is held when its print scores under 0.30 against the

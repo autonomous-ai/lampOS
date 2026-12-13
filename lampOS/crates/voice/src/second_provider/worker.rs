@@ -6913,8 +6913,7 @@ pub fn serve(
                 eprintln!("lamp-voice second: a lone known face's keep is not theirs: {why}")
             }
         }
-        // The rule keeps the route's one reader of the Policy's decisions,
-        // which a line going on reads too (`LAMP_GOING_ON_ASKS`, below).
+        // The rule keeps the policy reader for action decisions.
         if let Some(verdicts) = verdicts {
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.reading_the_policy(verdicts);
@@ -7080,19 +7079,6 @@ pub fn serve(
                     "lamp-voice second: a wordless call is answered as before: lamp-name's hearings {why} (LAMP_NAME_WORDLESS_BAR)"
                 ),
             }
-        }
-        // In a busy room, a line going on waits for the Policy (#1522), as
-        // on the Live route: with the rule and the bus.
-        if files.going_on_asks
-            && let Some(root) = files.bus_root.as_deref()
-        {
-            if let Ok(mut held) = heeding.lock() {
-                held.asking_the_policy(root);
-            }
-            let heeding = heeding.clone();
-            engine = engine.asking_the_policy(Arc::new(move |request| {
-                heeding.lock().ok()?.policy_now(request)
-            }));
         }
         if route.only_voice
             && let Ok(mut heeding) = heeding.lock()
@@ -8537,8 +8523,7 @@ pub(crate) fn run_after(
 /// people counts, and with `cut_ins_not_talk` a line said over the lamp is
 /// left out, as on the Live worker. A busy room ends a minute after the last talk
 /// when nothing since was answered, and a minute after the lamp's first
-/// answer since the talk once it was, as Live's does with
-/// `LAMP_GOING_ON_ASKS`.
+/// answer since the talk once it was.
 pub(crate) fn keeping_room(
     spoken_to: bool,
     cut_ins_not_talk: bool,
@@ -9457,11 +9442,7 @@ pub(crate) struct Heeding {
     /// each request, so a newer line judged before an earlier request's
     /// round asks leaves that request held (Reviewer-three's P3s on #4458).
     others_may_talk: std::collections::VecDeque<u64>,
-    /// The Policy's attention decisions, with `LAMP_GOING_ON_ASKS`
-    /// ([`Self::asking_the_policy`]).
     policy: Option<crate::policy_holds::Verdicts>,
-    /// The line that waits for the Policy's decision, and how it was seen.
-    waiting: Option<Waiting>,
     /// The request last let out because its words or the lamp's name heard
     /// in its sound called the lamp.
     by_name: Option<u64>,
@@ -11101,8 +11082,7 @@ pub(crate) fn may_be_peoples_talk(note: &str) -> bool {
 /// answered as before; the model, not code, tells the two apart.
 pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for new work, to plan, research, write or make something, it is a new request: hand it over with start_agent_task as you would any other.)";
 
-/// How the rule saw a line when it judged it, kept for a verdict given
-/// once the Policy decides ([`Heeding::policy_now`]).
+/// How the rule saw the line at judgment.
 struct Seen {
     /// Where the line began, by this process's clock.
     began_us: u64,
@@ -11130,14 +11110,6 @@ struct Seen {
     /// Its print's likeness to the conversation's voice, if judged: none
     /// begun over the lamp's voice or too short for a print.
     likeness: Option<f32>,
-}
-
-/// A line that waits for the Policy's decision: its request, since when,
-/// and how the rule saw it.
-struct Waiting {
-    request: u64,
-    since: Instant,
-    seen: Seen,
 }
 
 /// Words that ask the lamp to remember or forget something: with the
@@ -11430,7 +11402,6 @@ impl Heeding {
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
-            waiting: None,
             by_name: None,
             session: 1,
             session_for: None,
@@ -14286,7 +14257,7 @@ impl Heeding {
     /// waiting for its request is never judged here.
     fn held_since_start_by(&mut self, verdict: Option<&str>, heard: &str) {
         if self.first_seconds_quiet
-            && verdict.is_some_and(|why| why != crate::second_provider::WAITS_FOR_POLICY)
+            && verdict.is_some()
             && crate::not_speech::plain_words(heard).len() >= HELD_LINE_WORDS
             && !crate::not_speech::short_word(heard)
         {
@@ -15460,7 +15431,6 @@ impl Heeding {
             other_voice,
             likeness,
         );
-        let attention = &mut self.attention;
         let seen = Seen {
             began_us,
             ended_us,
@@ -15489,93 +15459,10 @@ impl Heeding {
                 before.caller_faces_from_call = false;
             }
         }
-        // #1522 on this route (`LAMP_GOING_ON_ASKS`): what the Policy said of
-        // the line is given before it is judged, and in a busy room a line
-        // going on waits for it, as on the Live route.
-        // `LAMP_SIMPLE_CALL`: no line waits for the Policy.
-        if let Some(policy) = self.policy.as_mut().filter(|_| !self.simple_call) {
-            policy.take();
-            if let Some(says) = policy.says(request) {
-                attention.policy_said(request, Some(says));
-            } else if attention.waits_for_policy(request, room, signs.going_on, turned) {
-                eprintln!(
-                    "lamp-voice second: request {request}: its answer waits for the Policy's decision: a conversation with the lamp is going on, in a busy room"
-                );
-                self.waiting = Some(Waiting {
-                    request,
-                    since: Instant::now(),
-                    seen,
-                });
-                return Some(crate::second_provider::WAITS_FOR_POLICY);
-            }
-        }
         self.verdict(request, &seen)
     }
 
-    /// The Policy's decision for the line that waits for it
-    /// ([`crate::second_provider::WAITS_FOR_POLICY`]): `None` while it may
-    /// still come, then the line's verdict, judged with it, or as with no
-    /// decision once [`crate::policy_holds::WAIT`] has passed, when the
-    /// line is played (a Policy that is down must not make the lamp deaf in
-    /// a conversation).
-    pub(crate) fn policy_now(&mut self, request: u64) -> Option<Option<&'static str>> {
-        let since = self
-            .waiting
-            .as_ref()
-            .filter(|waiting| waiting.request == request)?
-            .since;
-        let policy = self.policy.as_mut()?;
-        policy.take();
-        let says = policy.says(request);
-        let waited = since.elapsed();
-        if says.is_none() && waited < crate::policy_holds::WAIT {
-            return None;
-        }
-        let waiting = self.waiting.take()?;
-        if says.is_some() {
-            eprintln!(
-                "lamp-voice second: request {request}: the Policy's decision came after {} ms",
-                waited.as_millis()
-            );
-        } else {
-            eprintln!(
-                "lamp-voice second: request {request}: no decision of the Policy's came in {} ms",
-                waited.as_millis()
-            );
-        }
-        self.attention.policy_said(request, says);
-        Some(self.verdict(request, &waiting.seen))
-    }
-
-    /// Ask the Policy of a line it would let out only as a conversation
-    /// going on, in a busy room (`LAMP_GOING_ON_ASKS`, #1522): its attention
-    /// decisions from the bus at `root`.
-    /// With the lamp's actions held for the Policy too
-    /// (`LAMP_POLICY_HOLDS_ACTIONS`), the reader they read is this one's:
-    /// the route keeps one ([`Self::reading_the_policy`]).
-    pub(crate) fn asking_the_policy(&mut self, root: &Path) {
-        if self.policy.is_none() {
-            match crate::policy_holds::Verdicts::on(root) {
-                Ok(verdicts) => self.policy = Some(verdicts),
-                Err(error) => {
-                    eprintln!(
-                        "lamp-voice second: the Policy's decisions can't be read ({error}); a line going on is judged without them"
-                    );
-                    return;
-                }
-            }
-        }
-        eprintln!(
-            "lamp-voice second: in a busy room, a line let out only as a conversation going on waits for the Policy's decision (LAMP_GOING_ON_ASKS)"
-        );
-        self.attention.ask_policy_when_going_on(true);
-    }
-
-    /// The route's one reader of the Policy's attention decisions, `verdicts`,
-    /// for the lamp's actions ([`Self::policy_verdict`],
-    /// `crate::second_provider::policy`) and for a line going on
-    /// ([`Self::asking_the_policy`], [`Self::policy_now`]), so both read the
-    /// same decisions by request (#1712 item 6, on #1969).
+    /// Read policy decisions for actions.
     pub(crate) fn reading_the_policy(&mut self, verdicts: crate::policy_holds::Verdicts) {
         self.policy = Some(verdicts);
     }
@@ -37654,8 +37541,6 @@ mod tests {
             heeding.policy_verdict(1),
             Some(crate::policy_holds::Verdict::StayQuietFollowing)
         );
-        // Asked of a line going on too: the same reader, what it read kept.
-        heeding.asking_the_policy(&bus);
         assert_eq!(
             root.subscribers(lamp_msgs::Decision::TOPIC).unwrap().len(),
             1,
@@ -37932,99 +37817,6 @@ mod tests {
         };
         assert!(judged(true).is_some(), "by day, held");
         assert_eq!(judged(false), None, "with on alone, played");
-    }
-
-    /// #1712, item 4 (`LAMP_GOING_ON_ASKS`, #1522): in a busy room, a line
-    /// the rule would let out only as a conversation going on waits for the
-    /// Policy's decision, then is played on `answer` and held on
-    /// `stay_quiet`, as on the Live route; without the switch, or in a room
-    /// not busy, nothing waits. With no decision the line waits until
-    /// `policy_holds::WAIT` (here, no Policy's decision before the bound).
-    #[test]
-    fn in_a_busy_room_a_line_going_on_waits_for_the_policy_and_goes_as_it_says() {
-        use crate::room_told::Room;
-        let signs = |room| super::Signs {
-            room,
-            going_on: true,
-            lamp_asked: false,
-            turned: Some(false),
-            names: Vec::new(),
-            near: false,
-            continues_from: None,
-            soft_lead_us: 0,
-        };
-        // Short: a socket's whole path must fit in 103 bytes.
-        let bus = PathBuf::from(format!("/tmp/lgo-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&bus);
-        std::fs::create_dir_all(&bus).unwrap();
-        let mut decisions = lamp_bus::Bus::new(&bus)
-            .unwrap()
-            .publisher_declared(
-                lamp_msgs::Decision::TOPIC,
-                &lamp_msgs::Decision::declaration(),
-                "policy",
-            )
-            .unwrap();
-        let mut decide = |request: u64, choice: &str| {
-            let decision = serde_json::json!({"about": "attention", "choice": choice,
-                "probability": 0.235, "answers": {}, "by": "typesafe/jev-1.13-20260917",
-                "took_ms": 540, "shadow": false, "request": request});
-            decisions.publish_json(0, &decision).unwrap();
-        };
-        let line = (1_000_000_000, 1_001_500_000);
-        let mut heeding = super::Heeding::new(true, false, None, None);
-        heeding.asking_the_policy(&bus);
-        let said = "And what about tomorrow?";
-        assert_eq!(
-            heeding.judge(9, line, said, signs(Room::Busy)),
-            Some(crate::second_provider::WAITS_FOR_POLICY)
-        );
-        assert_eq!(heeding.policy_now(9), None, "nothing decided yet");
-        assert_eq!(heeding.policy_now(8), None, "not the line that waits");
-        decide(9, "answer");
-        assert_eq!(heeding.policy_now(9), Some(None), "played on answer");
-        assert_eq!(heeding.policy_now(9), None, "decided once");
-        assert_eq!(
-            heeding.judge(10, line, said, signs(Room::Busy)),
-            Some(crate::second_provider::WAITS_FOR_POLICY)
-        );
-        decide(10, "stay_quiet");
-        assert_eq!(
-            heeding.policy_now(10),
-            Some(Some(crate::going_on_asks::NOT_THE_LAMPS)),
-            "held on stay_quiet"
-        );
-        // A decision already there: judged at once, nothing waits.
-        decide(11, "stay_quiet");
-        assert_eq!(
-            heeding.judge(11, line, said, signs(Room::Busy)),
-            Some(crate::going_on_asks::NOT_THE_LAMPS)
-        );
-        // With no decision in `policy_holds::WAIT`, it is played.
-        assert_eq!(
-            heeding.judge(13, line, said, signs(Room::Busy)),
-            Some(crate::second_provider::WAITS_FOR_POLICY)
-        );
-        assert_eq!(heeding.policy_now(13), None);
-        let waiting = heeding.waiting.as_mut().unwrap();
-        waiting.since = waiting
-            .since
-            .checked_sub(crate::policy_holds::WAIT)
-            .unwrap();
-        assert_eq!(
-            heeding.policy_now(13),
-            Some(None),
-            "played with no decision"
-        );
-        // In a room not busy, nothing waits.
-        assert_eq!(heeding.judge(12, line, said, signs(Room::Quiet)), None);
-        // Without the switch, nothing waits.
-        let mut without = super::Heeding::new(true, false, None, None);
-        assert_ne!(
-            without.judge(9, line, said, signs(Room::Busy)),
-            Some(crate::second_provider::WAITS_FOR_POLICY)
-        );
-        let _ = std::fs::remove_dir_all(&bus);
     }
 
     /// #1712, item 4 (`LAMP_FOLLOWS_ON`): the rule knows which line it

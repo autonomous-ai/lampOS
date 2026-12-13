@@ -69,7 +69,6 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_STOP_WORDS_HOLD` | #828 | #1808's A/B: 150 ms is the most a real stop waits, inside the 300 ms bar. | nothing (recordings) | #1712 |
 | `LAMP_VAD_INPUT` | #1416, #1504 | The owner's "Stop." replayed over the lamp: scored as speech, and the lamp-alone seconds' `vad` share read too. | nothing (a recording) | #1712 |
 | `LAMP_OTHER_LANGUAGE` | #930 | A replay of the cut-ins where "Sorry?" is said. | nothing (replay) | #1712 |
-| `LAMP_GOING_ON_ASKS` | #1522 | A played test holds scene 3's car line and scene 4's opener and answers every follow-up, its `came after N ms` within about 0.45 s, no `in 2000 ms` or `only in shadow` line. | Mac (played) | #1712 |
 | `LAMP_BUSY_ENDS_SOONER` | #1722 | With b0333's switches (on here since 07:00): two people talk, then "Hey Lamp, good morning!" a minute later, answered with it and held without. | Mac (played) | #1712 |
 | `LAMP_BUSY_CALLED_STRICT` | #1712 | A busy office before and after: office talk let out without it and held with it, called lines still answered. | Mac (played); the office busy | #1712 |
 | `LAMP_OTHERS_ANSWER` | #2136 | The same-lines played test's two-person rounds: "Yes, give me five minutes." left alone, the follow-ups still answered (on here already). | Mac (played) | #1712 |

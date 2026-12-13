@@ -164,10 +164,8 @@ pub struct RoomTold {
     /// held lines judged before either is closed are both no talk (#4175).
     held: VecDeque<u64>,
     last_talk_us: Option<u64>,
-    /// The request whose line the Policy held as not the lamp's in a
-    /// conversation going on (`LAMP_GOING_ON_ASKS`), until it is closed: it
-    /// is talk for the busy room, its run and its clock, but doesn't end the
-    /// conversation ([`Self::judged`]).
+    /// A held request that counts as room talk without ending the
+    /// conversation, until that request closes ([`Self::judged`]).
     held_by_policy: Option<u64>,
     /// How many things said were left unanswered as talk since the lamp
     /// last spoke, and the latest request counted or answered, so that a
@@ -335,7 +333,7 @@ impl RoomTold {
     /// With only talk counted, end a busy room [`BUSY_ENDS_ONCE_ANSWERED_US`]
     /// after the lamp's first answer since the last talk, from now on, and
     /// never later than [`BUSY_ENDS_AFTER_US`] after the talk
-    /// (`LAMP_GOING_ON_ASKS`, the first builder on #1522, 19:08). People
+    /// (the shorter busy period, the first builder on #1522, 19:08). People
     /// talk, then one of them turns to the lamp: on lamp-4ace at 18:51 a day
     /// line said to the lamp 108 s after two people's talk was still in a
     /// busy room, which the 180 s keep. While people go on talking it is
@@ -507,12 +505,8 @@ impl RoomTold {
     /// lamp-4ace on 18 October at 14:44 the lamp answered every line of two
     /// people's talk and spoke their words back, its "conversation going on"
     /// re-armed by its own replies (#1522): two remarks held in a row end it.
-    /// One the Policy held as not the lamp's (`LAMP_GOING_ON_ASKS`) is talk
-    /// for the busy room, its run and its clock, so two people talking on
-    /// keep it busy, but it ends no conversation: their next question to the lamp is still
-    /// asked of the Policy (the reviewer on #1594, 20:53: held as nothing,
-    /// their talk let the room end a minute after the call, and from then on
-    /// every line of it was answered). With [`Self::end_busy_sooner`] a line
+    /// Some held lines count as room talk without ending the conversation.
+    /// With [`Self::end_busy_sooner`] a line
     /// held only because the room is busy and it wasn't called
     /// (`BUSY_UNCALLED`, `BUSY_NAMED_UNTURNED`, and with
     /// `LAMP_NAME_OR_FOLLOW_UP` `BUSY_TURNED_ALONE`) is the same: two people
@@ -547,8 +541,7 @@ impl RoomTold {
             }
             Some(crate::attention::Verdict::Hold(why)) if why == crate::remarks::REMARK => {}
             Some(crate::attention::Verdict::Hold(why))
-                if why == crate::going_on_asks::NOT_THE_LAMPS
-                    || why == crate::going_on_same_one::HELD
+                if why == crate::going_on_same_one::HELD
                     || why == crate::turned_away::HELD
                     // `LAMP_UNTIED_GOING_ON=held` (#5008): desk talk held
                     // in a quiet room is what makes it busy.
@@ -1982,7 +1975,7 @@ mod tests {
     }
 
     /// #1522 (the first builder, 19:08; Eighth on #1594): with
-    /// `LAMP_GOING_ON_ASKS`, once the lamp has answered since two people last
+    /// the shorter busy period, once the lamp has answered since two people last
     /// talked, their busy room ends a minute after the lamp's first answer
     /// since that talk, not three minutes after the talk; while they go on
     /// talking it stays busy. On lamp-4ace at 18:51 a day line 108 s after
@@ -2049,7 +2042,7 @@ mod tests {
         assert_eq!(room.at(223 * S), Room::Quiet);
     }
 
-    /// The reviewer and Jarvis on #1594, with `LAMP_GOING_ON_ASKS`, as the
+    /// The reviewer and Jarvis on #1594, with the shorter busy period, as the
     /// first builder ruled (20:58): two people's lines the Policy holds keep
     /// their busy room busy and end no conversation; a reminder the lamp
     /// rings answers no one; the minute never runs past the three minutes;
@@ -2077,7 +2070,7 @@ mod tests {
         // A call answered at 38 s, then the two talk on every 6 s, each line
         // held by the Policy: busy throughout, and the conversation with the
         // lamp not ended, so a question to it is still asked of the Policy.
-        let held = crate::attention::Verdict::Hold(crate::going_on_asks::NOT_THE_LAMPS);
+        let held = crate::attention::Verdict::Hold(crate::going_on_same_one::HELD);
         let mut room = busy(true);
         answered(&mut room, 4, 38);
         for (request, at) in (5..).zip((44..=200).step_by(6)) {

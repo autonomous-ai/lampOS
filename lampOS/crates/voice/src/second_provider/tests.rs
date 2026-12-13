@@ -15700,7 +15700,7 @@ async fn a_request_broken_into_four_pieces_is_asked_as_one_line() {
 }
 
 /// A piece cut short after its words came back but before it was asked
-/// (here waiting for the Policy) was in no slot and its turn is over: with
+/// (here paused before its verdict) was in no slot and its turn is over: with
 /// `LAMP_JOIN_CUT_WORDS` its words go on in the chain, its link judged at
 /// the next line's verdict. Judged two people's there, the chain breaks.
 #[tokio::test]
@@ -15747,11 +15747,10 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
             Arc::new(move || *clock.lock().unwrap()),
         )
         .announcing(false)
-        // The second piece waits for the Policy, which has not decided.
+        // Pause the second piece before its verdict.
         .heeding(Arc::new(|request, _, _, _, _| {
-            (request == 2).then_some(WAITS_FOR_POLICY)
+            (request == 2).then_some(TEST_PENDING_VERDICT)
         }))
-        .asking_the_policy(Arc::new(|_| Some(None)))
         .joining_cut_words(same);
         engine.submit(start(1));
         engine.submit(audio(1, 1));
@@ -15903,8 +15902,8 @@ async fn a_line_already_answered_is_never_chained_into_the_next() {
     );
 }
 
-/// Reviewer-three (23 Oct): a piece cut while its verdict waits (here for
-/// the Policy) is chained only in a room that isn't busy: in a busy room
+/// Reviewer-three (23 Oct): a piece cut while its verdict waits (paused
+/// after transcription) is chained only in a room that isn't busy: in a busy room
 /// "yeah, I'll send it after lunch." then "Lamp, what's on my calendar?"
 /// is asked alone; in a quiet one, the same person by no sign of another,
 /// as one line.
@@ -15932,9 +15931,8 @@ async fn a_piece_cut_while_its_verdict_waits_is_chained_only_in_a_room_not_busy(
         )
         .announcing(false)
         .heeding(Arc::new(|request, _, _, _, _| {
-            (request == 1).then_some(WAITS_FOR_POLICY)
+            (request == 1).then_some(TEST_PENDING_VERDICT)
         }))
-        .asking_the_policy(Arc::new(|_| Some(None)))
         .judging_busy(Arc::new(move |_| busy))
         .joining_cut_words(Arc::new(|_, _| {
             Joined::NoSecond("no sign of a second person".to_owned())
@@ -15981,8 +15979,8 @@ async fn a_piece_cut_while_its_verdict_waits_is_chained_only_in_a_room_not_busy(
 
 /// Reviewer-three's P2 (23 Oct): a stop always clears the chain, in a busy
 /// room too, where a piece cut before its verdict is not chained.
-/// "Lamp, play some jazz" let out and searching, then "never mind" waiting
-/// on the Policy and cut, then "sorry, go on" held: the jazz is asked
+/// "Lamp, play some jazz" let out and searching, then "never mind" paused
+/// before its verdict and cut, then "sorry, go on" held: the jazz is asked
 /// once, never again in the held line's place.
 #[tokio::test]
 async fn a_stop_cut_while_its_verdict_waits_clears_the_chain_in_any_room() {
@@ -16031,11 +16029,10 @@ async fn a_stop_cut_while_its_verdict_waits_clears_the_chain_in_any_room() {
         )
         .announcing(false)
         .heeding(Arc::new(|request, _, _, _, _| match request {
-            2 => Some(WAITS_FOR_POLICY),
+            2 => Some(TEST_PENDING_VERDICT),
             3 => Some("not said to the lamp"),
             _ => None,
         }))
-        .asking_the_policy(Arc::new(|_| Some(None)))
         .judging_busy(Arc::new(move |_| busy))
         .joining_cut_words(Arc::new(|_, _| {
             Joined::NoSecond("no sign of a second person".to_owned())
@@ -20235,57 +20232,6 @@ fn seeing_who_speaks_needs_the_scoped_context() {
         .with_memory_scope(boot, Arc::new(FaceCache::default()), runner(), Some(scoped))
         .seeing_who_speaks(eyes, "/run/lampos-eyes/known".into());
     assert!(engine.shared.speaking.is_some());
-}
-
-/// #1712, item 4 (`LAMP_GOING_ON_ASKS`, #1522): a line the rule says waits
-/// for the Policy is asked once the Policy's hook decides it is played, and
-/// not at all when held; a hook that never decides lets it be played after
-/// the bound, as with no decision.
-#[tokio::test(start_paused = true)]
-async fn a_line_that_waits_for_the_policy_goes_as_it_decides() {
-    for (decides_after, says, asked) in [
-        (Some(3), None, 1),
-        (Some(3), Some("held"), 0),
-        (None, None, 1),
-    ] {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("And what about tomorrow".to_owned())].into()),
-            chats: Mutex::new([vec![text("Rain."), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let polled = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let counted = polled.clone();
-        let mut engine = engine
-            .heeding(Arc::new(|_, _, _, _, _| Some(super::WAITS_FOR_POLICY)))
-            .asking_the_policy(Arc::new(move |request| {
-                assert_eq!(request, 1);
-                let polls = counted.fetch_add(1, Ordering::SeqCst) + 1;
-                decides_after.filter(|after| polls >= *after).map(|_| says)
-            }));
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        loop {
-            let event = tokio::time::timeout(Duration::from_secs(10), engine.next())
-                .await
-                .expect("the turn ends");
-            if matches!(event, ProviderOutput::TurnComplete { .. }) {
-                break;
-            }
-        }
-        assert_eq!(
-            script.asked.lock().unwrap().len(),
-            asked,
-            "decides after {decides_after:?}, says {says:?}"
-        );
-        let polls = polled.load(Ordering::SeqCst);
-        match decides_after {
-            Some(after) => assert_eq!(polls, after),
-            // Up to the bound, `policy_holds::WAIT` and four polls more.
-            None => assert!((40..=46).contains(&polls), "{polls} polls"),
-        }
-    }
 }
 
 /// The Policy holding the lamp's actions on this route (#800, #1712).
