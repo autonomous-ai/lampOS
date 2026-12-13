@@ -35,7 +35,7 @@
 //! 14:23), so the product never looks a name up a second time.
 use super::{
     Error, OPENING, Result, fetch_json_on, kept_builder,
-    watch::{Opening, OpeningTold, Opens},
+    watch::{OpeningTold, Opens},
 };
 use futures_util::future::BoxFuture;
 use std::{
@@ -494,10 +494,8 @@ async fn attempt(
     shape: Shape,
     opened: mpsc::UnboundedSender<usize>,
 ) -> (usize, Result<serde_json::Value>) {
-    let told: OpeningTold = Arc::new(move |opening| {
-        if matches!(opening, Opening::Opened(_)) {
-            let _ = opened.send(index);
-        }
+    let told: OpeningTold = Arc::new(move || {
+        let _ = opened.send(index);
     });
     let builder = match kept_builder(None) {
         Ok(builder) => builder,

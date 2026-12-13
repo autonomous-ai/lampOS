@@ -133,15 +133,12 @@ enum Written {
     Said(usize),
 }
 
-/// How the second route, alone, answers a look's turn or the look's note
-/// (`LAMP_SECOND_LOOK_NOTE`): as its engine tells them.
+/// How the second route, alone, answers a look's turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LookAnswer {
     /// Calls `look_for` for the next place: `LookAsked`, before its audio,
     /// dropped as the engine drops it in a turn that is no search's.
     Next,
-    /// Calls nothing: `LookNoCall`, after its audio.
-    Nothing,
     /// Calls something else (a found place, another tool): neither.
     Other,
 }
@@ -196,14 +193,6 @@ struct Script {
     /// Alone, how the second route answers each look's turn in order, then
     /// `Other`.
     look_answers: &'static [LookAnswer],
-    /// Alone, how the second route answers the look's note.
-    note_answer: LookAnswer,
-    /// The place the person named for the search's first look, or none
-    /// (the desk).
-    first_place: Option<&'static str>,
-    /// `LAMP_SECOND_LOOK_WALK`: the second route tells a note's turn left
-    /// with no call too.
-    walk: bool,
     /// Packets of a wait cue the second route plays before its words.
     second_cue: usize,
     /// What the second route heard the person say, as its recogniser
@@ -378,9 +367,6 @@ impl Script {
             own_look: false,
             second_service: false,
             look_answers: &[],
-            note_answer: LookAnswer::Other,
-            first_place: None,
-            walk: false,
             second_cue: 0,
             second_hears: None,
             hears_in_pieces: false,
@@ -1373,7 +1359,7 @@ impl Peers {
                                 continue;
                             }
                             let before = self.peers[index].queued.len();
-                            // Alone, a look's turn or the look's note is
+                            // Alone, a look's turn is
                             // answered as the script says.
                             let answer = if live {
                                 None
@@ -1386,8 +1372,6 @@ impl Peers {
                                         .copied()
                                         .unwrap_or(LookAnswer::Other),
                                 )
-                            } else if *text == super::look_note::look_for_things().note {
-                                Some(self.script.note_answer)
                             } else {
                                 None
                             };
@@ -1415,14 +1399,6 @@ impl Peers {
                                     });
                             }
                             self.audio(index, request, packets, if live { LIVE } else { SECOND });
-                            // As the engine: a note's turn left so is
-                            // told only with the walk (`walking_looks`).
-                            let told = look || self.script.walk;
-                            if answer == Some(LookAnswer::Nothing) && told {
-                                self.peers[index]
-                                    .queued
-                                    .push_back(ProviderOutput::LookNoCall { request, session });
-                            }
                             self.finish(index, request);
                             // Alone, the first look's answer waits for the
                             // push (`Script::answer_after_push`).
@@ -1719,15 +1695,11 @@ impl Peers {
                                     session: self.second_session,
                                     dropped: None,
                                     search: !self.script.own_look,
-                                    // The skill's call, at the place the
-                                    // person named, or none: the desk.
+                                    // The skill's call without a named place.
                                     call: (!self.script.own_look).then(|| {
                                         crate::provider_worker::SearchCall {
                                             name: "look_for".into(),
-                                            args: self.script.first_place.map_or_else(
-                                                || json!({}),
-                                                |place| json!({"place": place}),
-                                            ),
+                                            args: json!({}),
                                         }
                                     }),
                                 });
@@ -2587,8 +2559,7 @@ fn dropped_why(run: &Run) -> Vec<String> {
 }
 
 /// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
-/// says "Let me look." at once and its round's call comes 16 s later (a
-/// resend after a lost link). Told the phrase was said at once, the
+/// says "Let me look." at once and its round's call comes 16 s later. Told the phrase was said at once, the
 /// coordinator takes the call's ask as the phrase's look, its wait counted
 /// from the call: the look goes, with a still asked again so it is fresh.
 /// A phrase of the model's own (not told) is counted from the phrase, as
@@ -2844,72 +2815,6 @@ fn a_skills_look_on_the_second_route_is_dropped_when_the_person_speaks() {
     );
 }
 
-/// A skill's search on the second route alone (`LAMP_SECOND_SKILL_LOOK`),
-/// its look's turns answered as `look_answers` says, the note's as `note`,
-/// with `LAMP_SECOND_LOOK_NOTE` on or off.
-fn search(
-    on: bool,
-    look_answers: &'static [LookAnswer],
-    note: LookAnswer,
-    speak_again: Option<When>,
-) -> Run {
-    search_with(on, look_answers, note, speak_again, None)
-}
-
-/// As [`search`], with a murmur and a hand Stop that many capture frames
-/// after it (`Script::murmur`, `Script::hand_stop`).
-fn search_with(
-    on: bool,
-    look_answers: &'static [LookAnswer],
-    note: LookAnswer,
-    speak_again: Option<When>,
-    murmur_then_stop: Option<(When, u64)>,
-) -> Run {
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-note-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_NOTE.set(on);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        look_answers,
-        note_answer: note,
-        speak_again,
-        murmur: murmur_then_stop.map(|(murmur, _)| murmur),
-        hand_stop: murmur_then_stop.map(|(_, after)| after),
-        turns: if speak_again.is_some() { 3 } else { 1 },
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_LOOK_NOTE.set(false);
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run
-}
-
-/// The look's notes the second route was sent, by request.
-fn look_notes(run: &Run) -> Vec<u64> {
-    run.seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Written { request, text, .. }
-                if *text == super::look_note::look_for_things().note =>
-            {
-                Some(*request)
-            }
-            _ => None,
-        })
-        .collect()
-}
-
 /// The written turns sent to the second route as a search's own.
 fn search_turns(run: &Run) -> Vec<u64> {
     run.seen
@@ -2935,105 +2840,11 @@ fn look_turns(run: &Run) -> Vec<u64> {
         .collect()
 }
 
-/// (a) The first builder's step 2 for look-for-things on the second route
-/// (20 Oct): a skill's search whose look got an answer that called nothing
-/// is sent one note to go on, once that answer has played and the room has
-/// been quiet a second, on the same session; the note's answer is said.
-#[test]
-fn a_skills_look_answered_with_no_call_gets_one_note_after_it_plays() {
-    let _one = super::pilot_faults::one_session();
-    let run = search(true, &[LookAnswer::Nothing], LookAnswer::Other, None);
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 1, "{}", run.summary());
-    let notes = look_notes(&run);
-    assert_eq!(notes.len(), 1, "{:?}", run.events("look_note_dropped"));
-    let sent = run.events("look_note_sent");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["turn"], looks[0]);
-    assert_eq!(sent[0]["next_turn"], notes[0]);
-    // After the look's answer played whole, and a second of quiet.
-    let at = |kind: &str, turn: u64| {
-        run.trace
-            .iter()
-            .position(|e| e["kind"] == kind && e["turn"] == turn)
-            .unwrap_or_else(|| panic!("no {kind} for {turn}: {}", run.summary()))
-    };
-    assert!(at("turn_finished", looks[0]) < at("look_note_sent", looks[0]));
-    assert_eq!(run.played(looks[0]), vec![SECOND; 24]);
-    assert_eq!(run.played(notes[0]), vec![SECOND; 24]);
-    let session = run.seen.second.iter().find_map(|input| match input {
-        ProviderInput::Start { session, .. } => Some(*session),
-        _ => None,
-    });
-    assert!(run.seen.second.iter().any(|input| matches!(input,
-        ProviderInput::Written { request, session: of, look: false, .. }
-            if *request == notes[0] && Some(*of) == session)));
-    assert!(run.events("look_note_dropped").is_empty());
-}
-
-/// (b) Once a search: the note's answer calls the next place, its look is
-/// taken there (the note's turn goes on with the search), and that look's
-/// answer calls nothing again: no second note.
-#[test]
-fn a_second_look_left_in_the_same_search_gets_no_second_note() {
-    let _one = super::pilot_faults::one_session();
-    let run = search(
-        true,
-        &[LookAnswer::Nothing, LookAnswer::Nothing],
-        LookAnswer::Next,
-        None,
-    );
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 2, "{}", run.summary());
-    let notes = look_notes(&run);
-    assert_eq!(notes.len(), 1, "{}", run.summary());
-    // The search's own turns, in order: look, note, look.
-    assert_eq!(search_turns(&run), [looks[0], notes[0], looks[1]]);
-    assert!(run.events("look_dropped").is_empty());
-    let dropped: Vec<_> = run
-        .events("look_note_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["why"].clone()))
-        .collect();
-    assert_eq!(
-        dropped,
-        [(json!(looks[1]), json!("its search had its note"))]
-    );
-}
-
-/// (c) The chain: the look's answer calls `look_for` for the next place,
-/// that look is taken in the look's own turn and the next `lamp_looks` turn
-/// goes, also the search's; its answer called something else: no note.
-#[test]
-fn a_look_answer_that_called_gets_no_note() {
-    let _one = super::pilot_faults::one_session();
-    // The chain needs only `LAMP_SECOND_SKILL_LOOK`; the note's switch
-    // changes nothing of it.
-    for on in [true, false] {
-        let run = search(
-            on,
-            &[LookAnswer::Next, LookAnswer::Other],
-            LookAnswer::Other,
-            None,
-        );
-        run.assert_clean();
-        let looks = look_turns(&run);
-        assert_eq!(looks.len(), 2, "note {on}: {}", run.summary());
-        assert_eq!(search_turns(&run), looks, "note {on}");
-        assert!(run.events("look_dropped").is_empty(), "note {on}");
-        assert_eq!(run.events("look_full_still").len(), 2, "note {on}");
-        assert!(look_notes(&run).is_empty(), "note {on}");
-        assert!(run.events("look_note_sent").is_empty(), "note {on}");
-    }
-}
-
 /// The voice's own bound on a search (`look_note::SEARCH_LOOKS_AT_MOST`,
 /// lamp-skills' 8): every look's answer calls the next place, the search's
 /// looks are taken in its own turns up to the 8th, and the 9th, asked in
 /// the 8th look's turn, is dropped as in any turn the lamp wrote (#1146),
-/// saying the search took its looks. No note follows.
+/// saying the search took its looks.
 #[test]
 fn a_searchs_ninth_chained_look_is_dropped() {
     let _one = super::pilot_faults::one_session();
@@ -3043,7 +2854,6 @@ fn a_searchs_ninth_chained_look_is_dropped() {
     ));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
     TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_NOTE.set(true);
     let run = run(Script {
         only: true,
         second: false,
@@ -3055,7 +2865,6 @@ fn a_searchs_ninth_chained_look_is_dropped() {
         limit: Duration::from_secs(40),
         ..Script::question(Live::Answer(12))
     });
-    TEST_LOOK_NOTE.set(false);
     TEST_EYES_ANSWER.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
     let _ = std::fs::remove_file(&still);
@@ -3078,7 +2887,6 @@ fn a_searchs_ninth_chained_look_is_dropped() {
             json!("the search took its looks")
         )]
     );
-    assert!(look_notes(&run).is_empty());
 }
 
 /// #1146 kept: a look's turn that is no skill's search (the route's own
@@ -3166,85 +2974,10 @@ fn a_look_called_after_a_linked_service_read_is_taken() {
     );
 }
 
-/// (d) The person speaks while the look's answer plays (the speaker has
-/// taken 48 chunks of the question's answer and 12 of the look's 24): the
-/// answer is cut, no note goes, and why is recorded.
-#[test]
-fn the_person_speaking_after_the_look_drops_the_note() {
-    let _one = super::pilot_faults::one_session();
-    let run = search(
-        true,
-        &[LookAnswer::Nothing],
-        LookAnswer::Other,
-        Some(When::Accepted(60)),
-    );
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 1, "{}", run.summary());
-    assert!(look_notes(&run).is_empty(), "{}", run.summary());
-    let dropped = run.events("look_note_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["turn"], looks[0]);
-    assert!(
-        [
-            "the person is speaking",
-            "another turn began",
-            "its answer was not heard whole"
-        ]
-        .contains(&dropped[0]["why"].as_str().unwrap()),
-        "{dropped:?}"
-    );
-}
-
-/// A hand Stop after the look's answer has played whole ends the search
-/// (the reviewer's P3 on #2266): the note owed for it is not sent once the
-/// room is quiet, after the person said stop, nor recorded as dropped.
-#[test]
-fn a_hand_stop_after_a_looks_answer_drops_its_note() {
-    let _one = super::pilot_faults::one_session();
-    let run = search_with(
-        true,
-        &[LookAnswer::Nothing],
-        LookAnswer::Other,
-        None,
-        Some((When::Accepted(70), 50)),
-    );
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 1, "{}", run.summary());
-    // The look's answer played whole, so the note was owed; the murmur
-    // near its end kept it waiting for a quiet second.
-    assert_eq!(run.played(looks[0]), vec![SECOND; 24]);
-    let at = |kind: &str| {
-        run.trace
-            .iter()
-            .position(|e| {
-                e["kind"] == kind
-                    && (kind != "turn_finished" || e["turn"] == looks[0])
-                    && (kind != "hand_control_cancel" || e["reason"] == "hand_stop")
-            })
-            .unwrap_or_else(|| panic!("no {kind}: {}", run.summary()))
-    };
-    // The Stop came by hand once the look's turn had finished.
-    assert!(at("turn_finished") < at("hand_control_cancel"));
-    // The quiet came after it: no note, and no turn written for one.
-    assert!(look_notes(&run).is_empty(), "{}", run.summary());
-    assert!(run.events("look_note_sent").is_empty());
-    assert!(
-        !run.trace
-            .iter()
-            .any(|e| e["kind"] == "input_admitted" && e["admission_basis"] == "look_note"),
-        "{}",
-        run.summary()
-    );
-    // The search ended with the Stop: nothing owed is left to drop.
-    assert!(run.events("look_note_dropped").is_empty());
-}
-
-/// A skill's search on the second route alone, with the note, and the
+/// A skill's search on the second route alone, with the
 /// body's `body/hand` on a bus of the run's own: pushed from `push` on.
 fn pushed_search(push: Option<When>) -> Run {
-    pushed_search_answering(push, &[LookAnswer::Nothing], None)
+    pushed_search_answering(push, &[LookAnswer::Other], None)
 }
 
 /// [`pushed_search`], its look's turns answered as `look_answers` says,
@@ -3277,13 +3010,11 @@ fn pushed_search_answering(
     ));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
     TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_NOTE.set(true);
     let run = run(Script {
         only: true,
         second: false,
         second_looks: true,
         look_answers,
-        note_answer: LookAnswer::Other,
         push,
         answer_after_push,
         turn_taking: TurnTaking::VadOnly,
@@ -3291,7 +3022,6 @@ fn pushed_search_answering(
         written: Written::Said(6),
         ..Script::question(Live::Answer(12))
     });
-    TEST_LOOK_NOTE.set(false);
     TEST_EYES_ANSWER.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
     TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
@@ -3303,7 +3033,7 @@ fn pushed_search_answering(
 
 /// #2904: a push on the body while the lamp says it will look ends the
 /// search for the voice, as lamp-skills ends it for the body: the held
-/// look's picture never goes to the model, and no note follows. With the
+/// look's picture never goes to the model. With the
 /// body read and no push, the search is as before.
 #[test]
 fn a_push_mid_search_drops_its_looks_picture() {
@@ -3332,7 +3062,6 @@ fn a_push_mid_search_drops_its_looks_picture() {
     let pushed = run.events("search_pushed");
     assert_eq!(pushed.len(), 1, "{}", run.summary());
     assert_eq!(pushed[0]["look_dropped"], 1);
-    assert!(look_notes(&run).is_empty());
 
     // The turn saying it will look was the search's: it is cut, as a spoken
     // stop cuts it.
@@ -3349,7 +3078,6 @@ fn a_push_mid_search_drops_its_looks_picture() {
     unpushed.assert_clean();
     assert_eq!(unpushed.seen.hand_publishes, 0);
     assert_eq!(look_turns(&unpushed).len(), 1, "{}", unpushed.summary());
-    assert_eq!(look_notes(&unpushed).len(), 1);
     assert!(unpushed.events("search_pushed").is_empty());
     assert!(unpushed.events("hand_control_cancel").is_empty());
 }
@@ -3397,249 +3125,11 @@ fn a_push_once_the_looks_picture_went_cuts_its_answer() {
         "{}",
         run.summary()
     );
-    assert!(look_notes(&run).is_empty());
 
     let unpushed = pushed_search_answering(None, answers, None);
     unpushed.assert_clean();
     assert_eq!(unpushed.seen.hand_publishes, 0);
     assert!(look_turns(&unpushed).len() >= 2, "{}", unpushed.summary());
-}
-
-/// (e) Without `LAMP_SECOND_LOOK_NOTE`, a look left with no call is as
-/// before: no note, nothing recorded of one.
-#[test]
-fn without_the_switch_a_look_left_gets_no_note() {
-    let _one = super::pilot_faults::one_session();
-    let run = search(false, &[LookAnswer::Nothing], LookAnswer::Other, None);
-    run.assert_clean();
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-    assert!(look_notes(&run).is_empty());
-    assert!(run.events("look_note_sent").is_empty());
-    assert!(run.events("look_note_dropped").is_empty());
-}
-
-/// look-for-things' give-up line (`[search] give_up`), as lamp-skills
-/// refuses a look past its five with it.
-const GIVE_UP: &str = "That was the last look. Say kindly, in a few words, that you can't see it from here, and do not look again.";
-/// The skill's note for each look's picture.
-const PICTURE: &str = "say in a few words what you see.";
-
-/// lamp-skills' look-for-things as the walk calls it: each call one look,
-/// the search's first (the model's) counted, and past `[search] looks = 5`
-/// its give-up line as an error. The places the walk asked, in order.
-fn fake_skill() -> (super::look_note::SkillCaller, Arc<Mutex<Vec<String>>>) {
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let places = asked.clone();
-    let skill: super::look_note::SkillCaller = Arc::new(move |call, _| {
-        assert_eq!(call.name, "look_for");
-        let mut places = places.lock().unwrap();
-        places.push(call.args["place"].as_str().unwrap().to_owned());
-        if places.len() + 1 > 5 {
-            (json!({"error": GIVE_UP}), true)
-        } else {
-            (
-                json!({"next": format!("Say only \"Let me take a look.\" now. When the picture comes: {PICTURE}"),
-                    "look": true}),
-                true,
-            )
-        }
-    });
-    (skill, asked)
-}
-
-/// A skill's search on the second route alone with the note and, `walk`
-/// on or off, the walk (`LAMP_SECOND_LOOK_WALK`), its skill `fake_skill`:
-/// the run, and the places the walk asked the skill for.
-fn walk(
-    walk: bool,
-    look_answers: &'static [LookAnswer],
-    first_place: Option<&'static str>,
-    speak_again: Option<When>,
-) -> (Run, Vec<String>) {
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-walk-{}.jpg",
-        std::process::id()
-    ));
-    let (skill, asked) = fake_skill();
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_NOTE.set(true);
-    TEST_LOOK_WALK.set(walk);
-    TEST_WALK_SKILL.with(|walk| *walk.borrow_mut() = Some(skill));
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        look_answers,
-        note_answer: LookAnswer::Nothing,
-        first_place,
-        walk,
-        speak_again,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(4_000),
-        written: Written::Said(6),
-        limit: Duration::from_secs(50),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_WALK_SKILL.with(|walk| *walk.borrow_mut() = None);
-    TEST_LOOK_WALK.set(false);
-    TEST_LOOK_NOTE.set(false);
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    let asked = asked.lock().unwrap().clone();
-    (run, asked)
-}
-
-/// The places the walk recorded asking for, in order.
-fn walked(run: &Run) -> Vec<String> {
-    run.events("look_walk_asked")
-        .into_iter()
-        .map(|e| e["place"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-/// The give-up lines the second route was sent.
-fn give_ups(run: &Run) -> usize {
-    run.seen
-        .second
-        .iter()
-        .filter(|input| matches!(input, ProviderInput::Written { text, .. } if text == GIVE_UP))
-        .count()
-}
-
-/// (a) The first builder's step 4 for look-for-things (20 Oct): the model
-/// never calls again. The desk's look, the note, then the lamp walks on by
-/// itself, left, right, far_left, far_right, each look's picture sent as
-/// the search's next look turn naming its place; the skill refuses the
-/// sixth with its give-up line, which goes once. Five looks in all.
-#[test]
-fn a_search_the_model_never_calls_again_walks_five_looks_and_gives_up_once() {
-    let _one = super::pilot_faults::one_session();
-    let (run, asked) = walk(true, &[LookAnswer::Nothing; 5], None, None);
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 5, "{}", run.summary());
-    assert_eq!(look_notes(&run).len(), 1);
-    let places = ["left", "right", "far_left", "far_right", "far_right"];
-    assert_eq!(asked, places, "{}", run.summary());
-    assert_eq!(walked(&run), places);
-    // Each walk's look turn names its place and carries the skill's note,
-    // and is the search's own.
-    let texts: Vec<&String> = run
-        .seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Written {
-                text,
-                look: true,
-                search: true,
-                ..
-            } => Some(text),
-            _ => None,
-        })
-        .collect();
-    // The first is the desk's, the model's own.
-    assert_eq!(texts.len(), 5, "{}", run.summary());
-    assert!(!texts[0].contains("You looked"));
-    for (text, toward) in texts[1..].iter().zip([
-        "to the left",
-        "to the right",
-        "far to the left",
-        "far to the right",
-    ]) {
-        assert!(
-            text.contains(&format!("(You looked {toward}; the picture is that look.)")),
-            "{text}"
-        );
-        assert!(text.contains(PICTURE), "{text}");
-    }
-    assert_eq!(run.events("look_full_still").len(), 5);
-    assert_eq!(give_ups(&run), 1, "{}", run.summary());
-    assert_eq!(run.events("look_walk_gave_up").len(), 1);
-    assert!(
-        run.events("look_walk_dropped").is_empty(),
-        "{:?}",
-        run.events("look_walk_dropped")
-    );
-    assert!(run.events("look_dropped").is_empty());
-}
-
-/// (b) The model says found (`look_for(found)`, a call) in the answer to
-/// the walk's left look: the search is over, nothing more is walked.
-#[test]
-fn a_search_found_after_the_walks_first_look_walks_no_further() {
-    let _one = super::pilot_faults::one_session();
-    let (run, asked) = walk(true, &[LookAnswer::Nothing, LookAnswer::Other], None, None);
-    run.assert_clean();
-    assert_eq!(look_turns(&run).len(), 2, "{}", run.summary());
-    assert_eq!(asked, ["left"]);
-    assert_eq!(walked(&run), ["left"]);
-    assert_eq!(give_ups(&run), 0);
-    assert!(run.events("look_walk_gave_up").is_empty());
-}
-
-/// (c) The person speaks as the walk's left look's answer plays: the walk
-/// stops there, for that reason, and asks the skill for nothing more. The
-/// speech is keyed to the left look's turn reaching the second route (its
-/// second look turn), not to a chunk count: keyed to the note's last chunk,
-/// it raced the walk's skill call on its own thread, and a slow host heard
-/// the person before the left look was taken (CI ARM64, PR #2466).
-#[test]
-fn the_person_speaking_stops_the_walk() {
-    let _one = super::pilot_faults::one_session();
-    let (run, asked) = walk(
-        true,
-        &[LookAnswer::Nothing; 5],
-        None,
-        Some(When::LookTurns(2)),
-    );
-    run.assert_clean();
-    assert_eq!(asked, ["left"], "{}", run.summary());
-    assert_eq!(look_turns(&run).len(), 2, "{}", run.summary());
-    let dropped: Vec<_> = run
-        .events("look_walk_dropped")
-        .into_iter()
-        .map(|e| e["why"].clone())
-        .collect();
-    assert_eq!(
-        dropped,
-        [json!("the person is speaking")],
-        "{}",
-        run.summary()
-    );
-    assert_eq!(give_ups(&run), 0);
-}
-
-/// (d) Without `LAMP_SECOND_LOOK_WALK`: the note alone, as in step 2. The
-/// skill is never called by the lamp.
-#[test]
-fn without_the_switch_a_search_gets_only_its_note() {
-    let _one = super::pilot_faults::one_session();
-    let (run, asked) = walk(false, &[LookAnswer::Nothing; 5], None, None);
-    run.assert_clean();
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-    assert_eq!(look_notes(&run).len(), 1);
-    assert!(asked.is_empty());
-    assert!(walked(&run).is_empty());
-    assert!(run.events("look_walk_dropped").is_empty());
-    assert_eq!(give_ups(&run), 0);
-}
-
-/// (e) Places already looked at are skipped: a search the person began at
-/// the left walks on right, far_left, far_right, then the desk it has not
-/// looked at, and the skill's give-up line ends it after five looks.
-#[test]
-fn the_walk_skips_the_place_the_person_named() {
-    let _one = super::pilot_faults::one_session();
-    let (run, asked) = walk(true, &[LookAnswer::Nothing; 5], Some("left"), None);
-    run.assert_clean();
-    assert_eq!(asked[..3], ["right", "far_left", "far_right"]);
-    assert_eq!(asked, ["right", "far_left", "far_right", "desk", "desk"]);
-    assert!(!asked.iter().any(|place| place == "left"));
-    assert_eq!(look_turns(&run).len(), 5, "{}", run.summary());
-    assert_eq!(give_ups(&run), 1);
 }
 
 #[test]
@@ -6661,42 +6151,6 @@ fn a_line_in_a_computers_window_is_answered_on_the_second_route() {
     );
 }
 
-/// `LAMP_SECOND_TURN_LANGUAGE`: the line a person begins in a computer's
-/// turn that asked for `multi` is sent to the second route with it, on
-/// its Start; with the switch off the ask is dropped and the Start is the
-/// lamp's own, as for a turn that asked for nothing.
-#[test]
-fn a_line_in_a_turn_that_asked_for_a_language_carries_it_only_with_the_switch_on() {
-    use crate::turn_language::TurnLanguage;
-    let _one = super::pilot_faults::one_session();
-    let asked = r#"{"skill":"control","turn":"start","expires_in_ms":60000,"language":"multi"}"#;
-    let plain = r#"{"skill":"control","turn":"start","expires_in_ms":60000}"#;
-    for (start, armed, expected) in [
-        (asked, true, Some(TurnLanguage::Multi)),
-        (asked, false, None),
-        (plain, true, None),
-    ] {
-        crate::turn_language::force_for_test(Some(armed));
-        let (run, _, _, _) = computers_turn_started_with(false, true, start);
-        crate::turn_language::force_for_test(None);
-        let languages: Vec<_> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start { language, .. } => Some(*language),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            languages,
-            vec![expected],
-            "{start} armed {armed}: {}",
-            run.summary()
-        );
-    }
-}
-
 #[test]
 fn a_computers_end_with_its_id_cuts_the_answer_awaited() {
     use crate::say::{Answer, Outcome};
@@ -9397,7 +8851,7 @@ fn a_capture_gap_after_a_cut_at_the_bound_is_still_cut() {
 /// The route's own look on the second route alone, a line spoken over
 /// "Let me look." (the speaker has taken 8 of its 60 chunks) and answered
 /// as `second_line`, with `LAMP_LOOK_OUTLASTS_WORDLESS` on or off; a push
-/// on the body from `push` on, if given, with the search's note on.
+/// on the body from `push` on, if given.
 fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
     parked_look_with(outlasts, second_line, push, |_| {})
 }
@@ -9434,7 +8888,6 @@ fn parked_look_with(
     ));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
     TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_NOTE.set(push.is_some());
     TEST_LOOK_OUTLASTS.set(outlasts);
     let mut script = Script {
         only: true,
@@ -9456,7 +8909,6 @@ fn parked_look_with(
     change(&mut script);
     let run = run(script);
     TEST_LOOK_OUTLASTS.set(false);
-    TEST_LOOK_NOTE.set(false);
     TEST_EYES_ANSWER.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
     TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
@@ -9998,7 +9450,6 @@ fn cut_look_answer_of(
                 lamp_bus::Bus::new(&root).unwrap(),
             ));
         });
-        TEST_LOOK_NOTE.set(true);
     }
     let still = std::env::temp_dir().join(format!(
         "lamp-voice-loop-look-answer-cut-{}.jpg",
@@ -10030,7 +9481,6 @@ fn cut_look_answer_of(
     TEST_LOOK_ANSWER_OUTLASTS.set(false);
     TEST_LOOK_OUTLASTS.set(false);
     TEST_EYES_ANSWER.set(false);
-    TEST_LOOK_NOTE.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
     TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
     TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
@@ -10218,8 +9668,7 @@ fn a_line_that_cuts_a_look_s_answer_carries_its_still_once() {
 /// skill's search's look (`look_for`), its look turn cut by a wordless line
 /// before any of its answer played, goes on in a turn that is the search's
 /// own in the cut one's place, so the next place its answer calls for is
-/// looked at there, not dropped as in a turn the lamp wrote, and the walk
-/// goes on.
+/// looked at there, not dropped as in a turn the lamp wrote.
 #[test]
 fn a_cut_search_look_goes_on_as_the_search_s_turn() {
     let _one = super::pilot_faults::one_session();

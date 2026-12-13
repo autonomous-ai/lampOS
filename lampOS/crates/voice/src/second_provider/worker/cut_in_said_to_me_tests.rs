@@ -30,7 +30,7 @@ fn scene(over: &[bool], news: Option<bool>) -> Vec<Option<&'static str>> {
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     let mut heeding = super::Heeding::new(true, true, None, None);
-    heeding.as_the_only_voice(false, true, false);
+    heeding.as_the_only_voice(true, false);
     heeding.attention.ask_a_second_sign_of_the_name(true);
     heeding.attention.tie_the_second_sign(true);
     if let Some(on) = news {

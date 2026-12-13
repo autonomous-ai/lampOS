@@ -47,12 +47,6 @@ fn forces() -> Vec<(&'static str, Force, &'static str, &'static str)> {
             "what colour is this?",
             crate::second_provider::LOOK_CALL,
         ),
-        (
-            "LAMP_SECOND_REMEMBER_ASKED",
-            crate::second_provider::worker::remember_asks(),
-            "remember my face, I'm Kess.",
-            crate::known_faces::REMEMBER,
-        ),
     ]
 }
 

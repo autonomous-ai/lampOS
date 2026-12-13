@@ -6,8 +6,7 @@
 //! character, the voice and its model stay as they are today.
 //!
 //! For `vi`, `ja`, `zh`, `ko`, `fr` or `da`:
-//! - speech to text is told the language (over `stt_language`), and Flux,
-//!   English only, is left for Nova-3 by its own rule;
+//! - speech to text is told the language (over `stt_language`);
 //! - the character's "Always speak English" becomes the chosen language's
 //!   ([`instruction`]); the call name stays "Lamp";
 //! - ElevenLabs speaks with [`SPEECH_MODEL`], which speaks all six, in the

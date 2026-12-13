@@ -1615,18 +1615,10 @@ impl Thread {
         (!said.is_empty()).then(|| said.join("\n"))
     }
 
-    /// [`Self::lamp_asked`], or with `by_its_end` (`LAMP_REMARKS`)
-    /// [`Self::lamp_asked_by_its_end`] too. This also reaches the rule's
-    /// other uses of `lamp_asked`: a short sound that answers the lamp
-    /// (`SOUND_ANSWERS`) and the unclear check (#926).
-    pub fn lamp_asked_with(&self, request: u64, by_its_end: bool) -> bool {
-        self.lamp_asked(request) || by_its_end && self.lamp_asked_by_its_end(request)
-    }
-
     /// [`Self::lamp_asked`] by how the lamp's newest line before `request`
     /// ended as it was said, not by what is kept of it: its last sentence
     /// ends with `?` or begins as a question does
-    /// ([`crate::remarks::lamp_asked`], `LAMP_REMARKS`). A read-back longer
+    /// ([`crate::remarks::lamp_asked`]). A read-back longer
     /// than [`LAMP_BYTES`] lost its `?`, and Gemini's transcript of the
     /// lamp's words often has none.
     pub fn lamp_asked_by_its_end(&self, request: u64) -> bool {
@@ -3588,15 +3580,6 @@ mod tests {
                 "the kept words end before the question"
             );
             assert_eq!(thread.lamp_asked_by_its_end(2), asked, "{last}");
-            assert!(
-                !thread.lamp_asked_with(2, false),
-                "without the switch, as before"
-            );
-            assert_eq!(
-                thread.lamp_asked_with(2, true),
-                asked,
-                "{last}, with the switch"
-            );
             assert!(
                 !thread.lamp_asked_by_its_end(1),
                 "a request's own words are not before it"

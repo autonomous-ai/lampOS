@@ -20,8 +20,7 @@
 //!   from its catalog in `LAMP_ACTIONS_DIR` (`/run/lampos-actions`) as the
 //!   voice reads it: on the lamp, its light and volume with the installed
 //!   descriptions.
-//! - **few**: the same, narrowed as `LAMP_SECOND_FEW_TOOLS=on` narrows a
-//!   spoken turn's (`worker::few_tools`).
+//! - **few**: the same, limited to the subset from `worker::few_tools`.
 //! - **note**: today's, with [`NOTE`] after the turn's changing part.
 //!
 //! It prints counts only: for each arm and line, the function each request
@@ -687,9 +686,6 @@ pub fn memory_verdict(counts: &MemoryCounts) -> Vec<String> {
 /// - `go-on` (#1986, `LAMP_HOLDING_ANSWER`): after "One moment.", the
 ///   coordinator's written turn (`holding_answer::NOTE`): right is the
 ///   promised answer (391), not another holding phrase.
-///
-/// The lost line asked again (#2001) asks the same chat as before, so it
-/// has no line here: its check is the engine's own tests.
 pub const SAYING_LINES: [SayingLine; 3] = [
     SayingLine {
         name: "asked-again",
@@ -938,7 +934,7 @@ impl HeedingLine {
     /// engine gives it.
     pub(crate) fn heeding(&self) -> super::super::worker::Heeding {
         let mut heeding = super::super::worker::Heeding::new(false, false, None, None);
-        heeding.as_the_only_voice(false, true, false);
+        heeding.as_the_only_voice(true, false);
         let signs = |continues_from| super::super::worker::Signs {
             room: crate::room_told::Room::Quiet,
             going_on: true,

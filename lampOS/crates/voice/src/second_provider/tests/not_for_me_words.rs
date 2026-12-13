@@ -216,7 +216,7 @@ async fn words_then_the_not_for_me_call_are_unchanged() {
 
 /// What the check costs the first sound: typical replies to a line told it
 /// may be people's talk, streamed a piece (a word) every 40 ms and cut at
-/// the first clause or at four words (`LAMP_SECOND_FIRST_WORDS=4`, as
+/// the first clause or at four words (the configured voice default, as
 /// lamp-4ace runs), each timed
 /// on the test's clock from the line's end to its first audio (the
 /// announcement, before the words' own), with the switch off and on. A

@@ -18,7 +18,6 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
 
-mod flux;
 mod sent_level;
 
 use sent_level::SentLevel;
@@ -260,8 +259,7 @@ fn search_decimal(value: f64) -> String {
 }
 
 /// The Autonomous proxy's speech-to-text socket at `base_url`. It passes
-/// the query's `model` on to Deepgram, Flux's included (the first builder
-/// on lamp-4ace, 19 Oct 15:54).
+/// the query's `model` on to Deepgram.
 fn proxied(base_url: &str) -> String {
     let base = openai_base(base_url)
         .replacen("https://", "wss://", 1)
@@ -620,9 +618,6 @@ pub struct Replies {
     /// Search parameters actually sent on this socket. Non-English Nova
     /// requests can omit them even with the process-wide switch set.
     searches: usize,
-    /// A Nova stream's, which feeds the [`Shadow`]; Flux's doesn't, so its
-    /// line's end says nothing of it (the Reviewer-lead's P2 on #10390).
-    nova: AtomicBool,
 }
 
 impl Replies {
@@ -801,9 +796,7 @@ pub struct SttStream {
     /// ([`Self::take_words`], `LAMP_STOP_WORDS=heard-always`, #828).
     words: Option<mpsc::UnboundedReceiver<String>>,
     /// Beside each of `words`, sent just before it: whether the result was
-    /// final and where in the audio it ends, in seconds: on Flux, whether it
-    /// ends the turn, and the turn's window end ([`Self::take_finals`],
-    /// #2939).
+    /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
     finals: Option<mpsc::UnboundedReceiver<(bool, f64)>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
@@ -817,8 +810,8 @@ pub struct SttStream {
     /// over the lamp the canceller can take a stop word under any bar, 51 of
     /// 88 with nothing over -28 dBFS left (#828).
     quiet_end: Arc<AtomicBool>,
-    /// Nova's chat timing for this stream. Flux has no pause flush.
-    nova_chat: Option<NovaChat>,
+    /// Nova's chat timing for this stream.
+    nova_chat: NovaChat,
     /// [`QUIET_HELD_ENVIRONMENT`]: a pause's quiet is held back.
     holds_quiet: bool,
     /// The samples queued on this line, for the day's tally of what its
@@ -929,8 +922,7 @@ impl SttStream {
     /// [`Self::connect`], with `fillers` the service's words keep "um" and
     /// "uh" (Deepgram's `filler_words`), which it drops by default: for a
     /// request's line with `LAMP_SECOND_UNFINISHED_WAIT=on`, so that a line
-    /// ending on one waits ([`crate::unfinished_words`]). Flux takes no such
-    /// option and hears none either way.
+    /// ending on one waits ([`crate::unfinished_words`]).
     pub async fn connect_hearing_fillers(config: &SecondConfig, fillers: bool) -> Result<Self> {
         Self::connect_with_terms(
             config,
@@ -959,12 +951,6 @@ impl SttStream {
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
         let key_terms = super::key_terms::with_current_catalog(terms).await;
-        // `LAMP_SECOND_FLUX=on`, in English.
-        if flux::chosen(config) {
-            return Ok(Self::start_flux(
-                socket(flux::url(proxy, &key_terms, flux::eager())?, key.expose()).await?,
-            ));
-        }
         Self::open(
             url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
             key.expose(),
@@ -1023,39 +1009,20 @@ impl SttStream {
         Self::start(socket, Replies::default())
     }
 
-    /// A stream on Flux's `socket`, for tests of its results (#2939).
-    #[cfg(test)]
-    pub(crate) fn on_flux<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
-    where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
-    {
-        Self::start_flux(socket)
-    }
-
     fn start<S>(socket: tokio_tungstenite::WebSocketStream<S>, replies: Replies) -> Self
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
         Self::start_on(
             socket,
-            Some(NovaChat::setting(
-                std::env::var(PAUSE_CHAT_ENVIRONMENT).ok().as_deref(),
-            )),
+            NovaChat::setting(std::env::var(PAUSE_CHAT_ENVIRONMENT).ok().as_deref()),
             replies,
         )
     }
 
-    /// A stream on Flux's socket ([`flux`]).
-    fn start_flux<S>(socket: tokio_tungstenite::WebSocketStream<S>) -> Self
-    where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
-    {
-        Self::start_on(socket, None, Replies::default())
-    }
-
     fn start_on<S>(
         socket: tokio_tungstenite::WebSocketStream<S>,
-        nova_chat: Option<NovaChat>,
+        nova_chat: NovaChat,
         replies: Replies,
     ) -> Self
     where
@@ -1068,34 +1035,22 @@ impl SttStream {
         let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
-            nova: AtomicBool::new(nova_chat.is_some()),
             ..replies
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
-        let task = if let Some(timing) = nova_chat {
-            tokio::spawn(run(
-                socket,
-                queued,
-                Arc::clone(&words_at),
-                NovaOutputs {
-                    said,
-                    early: early_words,
-                    finals: final_of,
-                },
-                Arc::clone(&replies),
-                Arc::clone(&quiet_end),
-                timing,
-            ))
-        } else {
-            tokio::spawn(flux::run(
-                socket,
-                queued,
-                Arc::clone(&words_at),
-                (said, early_words),
-                Arc::clone(&replies),
-                final_of,
-            ))
-        };
+        let task = tokio::spawn(run(
+            socket,
+            queued,
+            Arc::clone(&words_at),
+            NovaOutputs {
+                said,
+                early: early_words,
+                finals: final_of,
+            },
+            Arc::clone(&replies),
+            Arc::clone(&quiet_end),
+            nova_chat,
+        ));
         Self {
             audio: Some(audio),
             task,
@@ -1120,8 +1075,7 @@ impl SttStream {
 
     /// For each of [`Self::take_words`]' results, sent just before it,
     /// whether it was final and where in the caller's audio it ends, in
-    /// seconds (on Flux, an `EndOfTurn` and its window's end, less the
-    /// keep-alive quiet sent before it). For one taker (#2939).
+    /// seconds. For one taker (#2939).
     pub fn take_finals(&mut self) -> Option<mpsc::UnboundedReceiver<(bool, f64)>> {
         self.finals.take()
     }
@@ -1173,12 +1127,9 @@ impl SttStream {
 
     /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
     /// its words so far are asked for ([`Self::flush`]) and the stream goes
-    /// on. Not on Flux, where a flush would end the turn, and Flux ends its
-    /// turns itself.
+    /// on.
     pub fn paused(&self) -> Result<()> {
-        let Some(timing) = self.nova_chat else {
-            return Ok(());
-        };
+        let timing = self.nova_chat;
         self.queue(Outgoing::Flush {
             holds_quiet: self.holds_quiet,
             preview: self.early.is_none() && timing == NovaChat::AtPause,
@@ -1206,12 +1157,10 @@ impl SttStream {
         let (words, line) = self.finish_line(request).await?;
         // Its own line, so the line's end keeps its form for what reads it
         // (#9658/#9697, the PM's c7651425835 points 3 and 5). Nova only.
-        if replies.nova.load(Ordering::Relaxed) {
-            eprintln!(
-                "lamp-voice second: request {request} heard: {}",
-                replies.shadow_told()
-            );
-        }
+        eprintln!(
+            "lamp-voice second: request {request} heard: {}",
+            replies.shadow_told()
+        );
         // What this line's sound came to, for the day (#7347).
         crate::day_tally::line_ended(Some(request), queued, words.trim().is_empty());
         if let Some(line) = line {
@@ -1273,8 +1222,7 @@ impl Drop for SttStream {
 /// after the last block, `Finalize`, and 2 s later `CloseStream`. Print
 /// everything the service sends back, by kind and when, from the first
 /// block sent. That shows whether results come at all, and if so only
-/// after `Finalize` or only at the close. On Flux (`LAMP_SECOND_FLUX=on`),
-/// `ForceEndTurn` takes `Finalize`'s place.
+/// after `Finalize` or only at the close.
 pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
     let (proxy, key) = match &config.stt {
         Stt::Deepgram { key } => (None, key),
@@ -1284,18 +1232,10 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
     let key_terms =
         super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
             .await;
-    let on_flux = flux::chosen(config);
-    let (address, (asking, ask)) = if on_flux {
-        (
-            flux::url(proxy, &key_terms, flux::eager())?,
-            ("ForceEndTurn", flux::FORCE_END_TURN),
-        )
-    } else {
-        (
-            url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
-            ("Finalize", r#"{"type":"Finalize"}"#),
-        )
-    };
+    let (address, (asking, ask)) = (
+        url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
+        ("Finalize", r#"{"type":"Finalize"}"#),
+    );
     let counts = Replies::for_url(&address);
     let (mut write, mut read) = socket(address, key.expose()).await?.split();
     println!(
@@ -1356,21 +1296,6 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
                             heard.end,
                             heard.transcript
                         );
-                    } else if let Some(turn) = flux::turn_info(&text) {
-                        counts.count(if turn.transcript.is_empty() {
-                            &counts.without_words
-                        } else {
-                            &counts.with_words
-                        });
-                        println!(
-                            "{:>6} ms  TurnInfo {:?} turn={} trigger={} audio {:.2} s: {:?}",
-                            at(),
-                            turn.event,
-                            turn.turn_index,
-                            turn.trigger.as_deref().unwrap_or("none"),
-                            turn.audio_window_end,
-                            turn.transcript
-                        );
                     } else {
                         let kind = serde_json::from_str::<serde_json::Value>(&text)
                             .ok()
@@ -1416,9 +1341,7 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         }
     }
     println!("{}", counts.told());
-    if !on_flux {
-        println!("heard: {}", counts.shadow_told());
-    }
+    println!("heard: {}", counts.shadow_told());
     Ok(())
 }
 
@@ -2137,9 +2060,6 @@ mod tests {
 
     /// #1712 (the first builder at 21:28 and 22:54): a local server stands
     /// in for the proxy and reads the stream's query. `second.json`'s
-    /// `stt_language` `vi` asks Nova-3 for `vi`, with the key terms, even
-    /// with Flux on, which has no Vietnamese; English with Flux on asks
-    /// Flux; unset asks Nova-3 in English.
     // The large error is tungstenite's own handshake callback signature.
     #[allow(clippy::result_large_err)]
     async fn capture_handshake(listener: tokio::net::TcpListener) -> String {
@@ -2221,7 +2141,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn vietnamese_keeps_off_flux_and_reaches_the_stream_with_its_key_terms() {
+    async fn vietnamese_reaches_the_stream_with_its_key_terms() {
         let directory =
             std::env::temp_dir().join(format!("lamp-voice-stt-language-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
@@ -2229,12 +2149,9 @@ mod tests {
         std::fs::write(&key, "secret\n").unwrap();
         std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))
             .unwrap();
-        for (stt_language, flux, model, language) in [
-            (Some("vi"), true, "nova-3-general", Some("vi")),
-            (Some("vi"), false, "nova-3-general", Some("vi")),
-            (Some("en-US"), true, "flux-general-en", None),
-            (None, true, "flux-general-en", None),
-            (None, false, "nova-3-general", Some("en")),
+        for (stt_language, model, language) in [
+            (Some("vi"), "nova-3-general", Some("vi")),
+            (None, "nova-3-general", Some("en")),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
@@ -2260,7 +2177,6 @@ mod tests {
                 base_url: format!("http://{address}"),
                 key: secret,
             };
-            route.stt_flux = flux;
             route.stt_key_terms = vec!["Hanoi".to_owned()];
             let _stream = SttStream::connect(&route).await.unwrap();
             let asked = server.await.unwrap();
@@ -2275,16 +2191,8 @@ mod tests {
                     .find(|(key, _)| key == name)
                     .map(|(_, value)| value.as_str())
             };
-            assert_eq!(
-                value("model"),
-                Some(model),
-                "{stt_language:?}, flux {flux}: {asked}"
-            );
-            assert_eq!(
-                value("language"),
-                language,
-                "{stt_language:?}, flux {flux}: {asked}"
-            );
+            assert_eq!(value("model"), Some(model), "{stt_language:?}: {asked}");
+            assert_eq!(value("language"), language, "{stt_language:?}: {asked}");
             let terms: Vec<&str> = query
                 .iter()
                 .filter(|(key, _)| key == "keyterm")
@@ -2795,7 +2703,7 @@ mod tests {
         });
         let mut stream = SttStream::start_on(
             WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-            Some(timing),
+            timing,
             Replies::default(),
         );
         let mut early = stream.early.take().unwrap();
@@ -2835,7 +2743,7 @@ mod tests {
             let mut peer = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
             let mut stream = SttStream::start_on(
                 WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-                Some(timing),
+                timing,
                 Replies::default(),
             );
             let mut early = stream.take_early().unwrap();
@@ -3953,7 +3861,7 @@ mod tests {
             });
             let mut stream = SttStream::start_on(
                 WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-                Some(NovaChat::setting(setting)),
+                NovaChat::setting(setting),
                 Replies::default(),
             );
             let mut early = stream.take_early().unwrap();

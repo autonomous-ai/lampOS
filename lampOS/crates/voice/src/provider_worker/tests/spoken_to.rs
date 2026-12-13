@@ -25,7 +25,6 @@ fn options(
         attention: Some(room),
         sounds_checked: false,
         name_in_passing_ignored: false,
-        remarks: false,
         cut_in_told: false,
         scoped_session: false,
         misheard_hum: false,
@@ -999,7 +998,6 @@ async fn voice_line_over(
             over_the_lamps_voice,
             heard_of_cut: None,
             soft_lead_us: 0,
-            language: None,
         })
         .unwrap();
     // Each block sent once the socket takes it, the coordinator's lease

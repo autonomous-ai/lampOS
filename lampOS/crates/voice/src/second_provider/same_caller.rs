@@ -241,8 +241,7 @@ pub struct Confidence {
 /// (`net::stt`), before the line is judged.
 static HEARD: std::sync::Mutex<Option<(u64, Option<Confidence>)>> = std::sync::Mutex::new(None);
 
-/// Notes `request`'s confidence (`None`: the service gave none, as on
-/// Flux), only with the one simple rule.
+/// Notes the service's confidence, if available, only with the one simple rule.
 pub fn heard_with(request: u64, confidence: Option<Confidence>) {
     if !crate::second_provider::simple_call_on() {
         return;

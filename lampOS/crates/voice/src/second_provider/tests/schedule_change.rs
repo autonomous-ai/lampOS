@@ -250,7 +250,7 @@ fn ten_minutes() -> Value {
 /// product runs now, the lamp's words having ended 5 s before the line.
 fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     let mut rule = super::worker::Heeding::new(false, false, None, None);
-    rule.as_the_only_voice(false, true, false);
+    rule.as_the_only_voice(true, false);
     let began = lamp_ipc::monotonic_us();
     if simple {
         rule.hearing_only_said_to_me();

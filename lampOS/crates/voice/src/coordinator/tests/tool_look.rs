@@ -154,7 +154,7 @@ fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
 /// says "Let me look." as the forced round 1 is asked, and the look its
 /// words ask is the one the round's call asks after it: one look, no tool's
 /// look beside it ([`renew_words_look`]); its wait to begin counts from the
-/// call, so a round 1 that takes 16 s (a resend after a lost link) still
+/// call, so a round 1 that takes 16 s still
 /// looks, where counted from the phrase it was dropped and the phrase was
 /// left with nothing after it; and its still, asked 16 s before, is asked
 /// again so the look finds it fresh (the second review's P3). A call 2 s

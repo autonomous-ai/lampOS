@@ -52,7 +52,7 @@ struct Setup {
     answers: Option<fn() -> Value>,
     /// `LAMP_ACTION_CLAIM_CHECKED`.
     claims: bool,
-    /// The first words cut at four (`LAMP_SECOND_FIRST_WORDS`).
+    /// The first words cut at four (the configured voice default).
     cut: bool,
     /// Functions the chat declares none of.
     undeclared: &'static [&'static str],

@@ -517,8 +517,8 @@ right (20 acknowledged, 3 silent, this one the story again), and 25 were
 misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
-With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`, right
-after `--remarks`), the request that commits a spoken cut-in over the
+With `LAMP_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
+the request that commits a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
 (`crate::cut_in_told::NOTE`). Since #3997's cut-in proposal (30 Oct; the

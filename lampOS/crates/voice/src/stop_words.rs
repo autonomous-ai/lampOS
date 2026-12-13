@@ -4078,25 +4078,22 @@ mod tests {
         /// Each connection's way to its client, in the order they came: the
         /// first is the stream the reply's audio goes to.
         push: Arc<Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>>,
-        flux: bool,
     }
 
     impl Pushed {
-        fn new(flux: bool, open: bool) -> Self {
+        fn new(open: bool) -> Self {
             Self {
                 audio: Arc::default(),
                 open: Arc::new(open.into()),
                 push: Arc::default(),
-                flux,
             }
         }
 
         fn connect(&self) -> impl Fn() -> Connected + Send + 'static {
-            let (audio, open, push, flux) = (
+            let (audio, open, push) = (
                 Arc::clone(&self.audio),
                 Arc::clone(&self.open),
                 Arc::clone(&self.push),
-                self.flux,
             );
             move || {
                 use futures_util::{SinkExt, StreamExt};
@@ -4136,11 +4133,7 @@ mod tests {
                         }
                     });
                     let socket = WebSocketStream::from_raw_socket(near, Role::Client, None).await;
-                    Ok(if flux {
-                        SttStream::on_flux(socket)
-                    } else {
-                        SttStream::on(socket)
-                    })
+                    Ok(SttStream::on(socket))
                 }) as Connected
             }
         }
@@ -4162,14 +4155,6 @@ mod tests {
         /// The first connection closes, as the relay may close a stream.
         fn close_first(&self) {
             self.push.lock().unwrap()[0].send(String::new()).unwrap();
-        }
-
-        /// A Flux `TurnInfo` of `event`, its window ending at `end`.
-        fn turn(&self, words: &str, event: &str, end: f64) {
-            let text = format!(
-                r#"{{"type":"TurnInfo","event":"{event}","turn_index":0,"audio_window_start":0.0,"audio_window_end":{end},"transcript":"{words}"}}"#
-            );
-            self.push.lock().unwrap()[0].send(text).unwrap();
         }
 
         /// Seconds of audio the service has been sent.
@@ -4202,7 +4187,7 @@ mod tests {
     /// audio, in the same seconds as its results' ends.
     #[test]
     fn only_a_final_ending_after_the_yields_mark_decides_it_through_the_thread() {
-        let service = Pushed::new(false, true);
+        let service = Pushed::new(true);
         let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
@@ -4235,7 +4220,7 @@ mod tests {
     /// before it decides nothing, the yield's own does.
     #[test]
     fn a_yield_marked_while_the_stream_connects_keeps_its_place_through_the_thread() {
-        let service = Pushed::new(false, false);
+        let service = Pushed::new(false);
         let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
@@ -4266,7 +4251,7 @@ mod tests {
     /// after the mark does (#2939).
     #[test]
     fn a_yield_marked_after_the_stream_is_replaced_is_placed_on_the_new_one() {
-        let service = Pushed::new(false, true);
+        let service = Pushed::new(true);
         let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
         ears.ready();
         hear_for(&mut ears, 1.0);
@@ -4288,55 +4273,6 @@ mod tests {
             [
                 ("Okay.".to_owned(), false),
                 ("Okay, wait.".to_owned(), true),
-            ]
-        );
-    }
-
-    /// Reviewer-two at 11:15 on #3200, through the real thread on Flux: an
-    /// `Update`'s words, which may still change, decide nothing; the
-    /// turn's `EndOfTurn` after the mark does, read in a later drain.
-    #[test]
-    fn on_flux_only_an_end_of_turn_decides_a_yield_through_the_thread() {
-        let service = Pushed::new(true, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
-        ears.ready();
-        ears.mark();
-        hear_for(&mut ears, 1.0);
-        until("the audio", || service.seconds() >= 0.9);
-        service.turn("Okay.", "Update", 0.4);
-        assert_eq!(results(&mut ears, 1), [("Okay.".to_owned(), false)]);
-        service.turn("Okay, what was that?", "EndOfTurn", 0.9);
-        assert_eq!(
-            results(&mut ears, 1),
-            [("Okay, what was that?".to_owned(), true)]
-        );
-    }
-
-    /// Reviewer-two on #3200, through the real thread on Flux: an idle
-    /// stream's keep-alive quiet (80 ms after 5 s) is audio the caller never
-    /// fed, so after one, an `EndOfTurn` ending before the yield's mark in
-    /// the caller's audio decides nothing, though its end on the wire is
-    /// past it; the yield's own does.
-    #[test]
-    fn on_flux_a_keep_alive_before_the_audio_does_not_move_the_yields_mark() {
-        let service = Pushed::new(true, true);
-        let mut ears = RelayEars::with(true, None, None, service.connect()).unwrap();
-        ears.ready();
-        std::thread::sleep(Duration::from_millis(5_200));
-        until("one keep-alive", || service.seconds() >= 0.08);
-        hear_for(&mut ears, 1.0);
-        until("the audio before the yield", || service.seconds() >= 1.04);
-        ears.mark();
-        hear_for(&mut ears, 0.5);
-        until("the yield's audio", || service.seconds() >= 1.52);
-        // 0.96 s of the caller's audio: before the mark.
-        service.turn("Yeah.", "EndOfTurn", 1.04);
-        service.turn("What was that?", "EndOfTurn", 1.5);
-        assert_eq!(
-            results(&mut ears, 2),
-            [
-                ("Yeah.".to_owned(), false),
-                ("What was that?".to_owned(), true),
             ]
         );
     }
