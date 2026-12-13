@@ -3287,20 +3287,7 @@ pub fn serve(
         let (declared, searched) = (declared.clone(), searched.clone());
         move || chat_tools(&declared, &searched, false)
     });
-    // Functions offered only while they apply (#6218, off unless set).
-    let they_apply = std::env::var(WHILE_THEY_APPLY_ENVIRONMENT).ok().as_deref() == Some("on");
-    if they_apply {
-        eprintln!(
-            "lamp-voice second: setup's step is offered only while the walk is under way ({WHILE_THEY_APPLY_ENVIRONMENT})"
-        );
-    }
-    let declare = if they_apply {
-        while_they_apply(declare)
-    } else {
-        declare
-    };
-    // Seen activity's offer is never made during setup's walk (#6543),
-    // whatever `LAMP_SECOND_WHILE_THEY_APPLY` says.
+    // Seen activity's offer is never made during setup's walk (#6543).
     let declare = without_desk_offer_in_walk(declare);
     // Texts from the Autonomous app (#1673): a client of their own, on the
     // same model, beside the spoken turns.
@@ -3365,11 +3352,6 @@ pub fn serve(
     let spoken_declare = match &app_help {
         Some(book) => with_app_help(spoken_declare, book.clone()),
         None => spoken_declare,
-    };
-    let spoken_declare = if they_apply {
-        while_they_apply(spoken_declare)
-    } else {
-        spoken_declare
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
     // An installed app's tools (`LAMP_APP_TOOLS`, #8406), outermost: on the
@@ -7736,32 +7718,6 @@ fn with_name_signal(
     })
 }
 
-/// The switch for functions offered only while they apply (#6218, the
-/// base request's PR 5): only the exact value `on`; off, every request is
-/// given what it was before.
-pub(crate) const WHILE_THEY_APPLY_ENVIRONMENT: &str = "LAMP_SECOND_WHILE_THEY_APPLY";
-
-/// `declare`'s functions, those that apply to nothing now left out
-/// ([`applying`]), read as each request is made.
-fn while_they_apply(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || applying(declare(), crate::onboarding::under_way_now()))
-}
-
-/// `tools` without `setup_step` unless the walk is under way (`walk`,
-/// [`crate::onboarding::under_way_now`], told to this worker with each turn):
-/// it reports the end of a step the walk leads, and outside the walk none
-/// is led, so it is 830 bytes of every request for nothing. `redo_setup`
-/// stays, to lead a step again; a late `setup_step` is routed by its name
-/// and answered by the walk's runner as before.
-pub(crate) fn applying(mut tools: Vec<lamp_gemini::Tool>, walk: bool) -> Vec<lamp_gemini::Tool> {
-    if !walk {
-        tools.retain(|tool| tool.name != crate::onboarding::STEP);
-    }
-    tools
-}
-
 /// `declare` without seen activity's offer (`seen_yes::OFFER`) while
 /// setup's walk is under way ([`crate::onboarding::under_way_now`], told to
 /// this worker with each turn), always, not behind a switch: the offer asks
@@ -7784,44 +7740,15 @@ fn no_desk_offer_in_walk(mut tools: Vec<lamp_gemini::Tool>, walk: bool) -> Vec<l
 }
 
 #[cfg(test)]
-mod while_they_apply_tests {
+mod desk_offer_tests {
     use super::*;
 
     fn names(tools: &[lamp_gemini::Tool]) -> Vec<String> {
         tools.iter().map(|tool| tool.name.clone()).collect()
     }
 
-    /// Outside the walk `setup_step` is left out and `redo_setup` stays;
-    /// while it is under way both are given, as with the switch off (#6218).
-    #[test]
-    fn setup_step_is_offered_only_while_the_walk_is_under_way() {
-        let mut declared = vec![lamp_gemini::Tool {
-            name: "light_on".into(),
-            description: "Turn the light on.".into(),
-            parameters: None,
-            silent: false,
-        }];
-        declared.extend(crate::onboarding::tools());
-        let all = names(&declared);
-        let source = declared.clone();
-        let declare = while_they_apply(Arc::new(move || source.clone()));
-        crate::onboarding::set_under_way(false);
-        assert_eq!(
-            names(&declare()),
-            ["light_on", crate::onboarding::REDO],
-            "outside the walk"
-        );
-        crate::onboarding::set_under_way(true);
-        assert_eq!(names(&declare()), all, "while the walk is under way");
-        crate::onboarding::set_under_way(false);
-        assert_eq!(names(&applying(declared.clone(), true)), all);
-        // A late call is still the walk's: routed by its name, whatever the
-        // request was given.
-        assert!(crate::onboarding::is_tool(crate::onboarding::STEP));
-    }
-
     /// Seen activity's offer is left out of every request while setup's
-    /// walk is under way, with or without `LAMP_SECOND_WHILE_THEY_APPLY`,
+    /// walk is under way,
     /// and given again once it ends (#6543, the first builder's condition
     /// on #7506).
     #[test]
@@ -7835,28 +7762,16 @@ mod while_they_apply_tests {
         declared.extend(crate::onboarding::tools());
         declared.extend(crate::seen_yes::tools());
         let all = names(&declared);
-        let source = declared.clone();
-        let plain = without_desk_offer_in_walk(Arc::new(move || source.clone()));
-        let source = declared.clone();
-        let they_apply =
-            without_desk_offer_in_walk(while_they_apply(Arc::new(move || source.clone())));
+        let plain = without_desk_offer_in_walk(Arc::new(move || declared.clone()));
         crate::onboarding::set_under_way(true);
-        for declare in [&plain, &they_apply] {
-            let told = names(&declare());
-            assert!(
-                !told.iter().any(|name| name == crate::seen_yes::OFFER),
-                "during the walk: {told:?}"
-            );
-            assert!(told.iter().any(|name| name == "light_on"), "{told:?}");
-        }
+        let told = names(&plain());
+        assert!(
+            !told.iter().any(|name| name == crate::seen_yes::OFFER),
+            "during the walk: {told:?}"
+        );
+        assert!(told.iter().any(|name| name == "light_on"), "{told:?}");
         crate::onboarding::set_under_way(false);
         assert_eq!(names(&plain()), all, "after the walk");
-        assert!(
-            names(&they_apply())
-                .iter()
-                .any(|name| name == crate::seen_yes::OFFER),
-            "after the walk, with the switch"
-        );
     }
 }
 
