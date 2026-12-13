@@ -18,7 +18,7 @@ class TimerRestore(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='timer-restore-wrapper-')
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.binary = self.root / 'helper'
         self.marker = self.root / 'called'
         self.lock_path = self.root / 'putback.lock'
@@ -38,10 +38,26 @@ class TimerRestore(unittest.TestCase):
                                'except subprocess.TimeoutExpired:\n'
                                ' p.kill(); p.wait(); sys.exit(124)\n')
         self.timeout.chmod(0o700)
+        # Model root-owned staging on the host without changing host ownership.
+        # Fixture modes/link counts are real; ancestors outside the fixture model
+        # the trusted Linux root hierarchy. Per-path overrides exercise rejection.
+        self.metadata = self.root / 'metadata.json'
+        self.metadata.write_text('{}')
+        stat_tool = self.root / 'stat'
+        stat_tool.write_text(f'#!{sys.executable}\nimport json,os,pathlib,stat,sys\n'
+                             'assert sys.argv[1:4]==["-c","%u:%a:%h","--"]\n'
+                             'p=pathlib.Path(sys.argv[4])\n'
+                             f'root=pathlib.Path({str(self.root)!r})\n'
+                             f'overrides=json.loads(pathlib.Path({str(self.metadata)!r}).read_text())\n'
+                             'm=p.lstat()\n'
+                             'default=f"0:{stat.S_IMODE(m.st_mode):o}:{m.st_nlink}" if p==root or root in p.parents else "0:755:1"\n'
+                             'print(overrides.get(str(p),default))\n')
+        stat_tool.chmod(0o700)
         self.wrapper = self.root / 'wrapper.sh'
         source = (HERE / 'lamp/timer-restore.sh').read_text()
         self.wrapper.write_text(source.replace('/usr/bin/timeout', str(self.timeout))
-                                .replace('/usr/bin/sha256sum', str(sha)))
+                                .replace('/usr/bin/sha256sum', str(sha))
+                                .replace('/usr/bin/stat', str(stat_tool)))
 
     def helper(self, value=GOOD, status=0, delay=0):
         line = json.dumps(value, separators=(',', ':'), sort_keys=True) if isinstance(value, dict) else value
@@ -139,6 +155,52 @@ class TimerRestore(unittest.TestCase):
                     self.assertEqual(result.returncode, 0)
                 else:
                     self.incomplete(result)
+
+    def test_each_path_component_requires_root_and_no_other_writer(self):
+        self.helper()
+        for path in [self.binary, self.root, *self.root.parents]:
+            for metadata in ['501:755:1', '0:775:1', '0:777:1', '0:1777:1',
+                             '0:8:1', '0:755:0', '', '0:755:1\n0:755:1']:
+                with self.subTest(path=path, metadata=metadata):
+                    self.marker.unlink(missing_ok=True)
+                    self.metadata.write_text(json.dumps({str(path): metadata}))
+                    self.incomplete(self.run_wrapper())
+                    self.assertFalse(self.marker.exists())
+                    self.still_held()
+
+    def test_actual_writable_directory_and_binary_are_incomplete(self):
+        self.helper()
+        for path in [self.root, self.binary]:
+            path.chmod(0o777)
+            self.incomplete(self.run_wrapper())
+            self.assertFalse(self.marker.exists())
+            path.chmod(0o700)
+
+    def test_ancestor_symlink_is_incomplete(self):
+        self.helper()
+        actual = self.root / 'actual'
+        actual.mkdir()
+        target = actual / 'helper'
+        target.write_bytes(self.binary.read_bytes())
+        target.chmod(0o700)
+        link = self.root / 'linked'
+        link.symlink_to(actual, target_is_directory=True)
+        self.incomplete(self.run_wrapper(path=link/'helper'))
+        self.assertFalse(self.marker.exists())
+
+    def test_multiple_links_are_incomplete(self):
+        import os
+        self.helper()
+        os.link(self.binary, self.root/'other-name')
+        self.incomplete(self.run_wrapper())
+        self.assertFalse(self.marker.exists())
+
+    def test_only_canonical_staging_paths(self):
+        self.helper()
+        for path in [str(self.root)+'/./helper', str(self.root)+'/../'+self.root.name+'/helper',
+                     str(self.root)+'//helper', str(self.binary)+'/', str(self.binary)+' space']:
+            self.incomplete(self.run_wrapper(path=path))
+            self.assertFalse(self.marker.exists())
 
     def test_arguments_are_required(self):
         result = subprocess.run(['sh', str(self.wrapper)], capture_output=True, text=True, timeout=3)

@@ -274,8 +274,13 @@ validation, must itself have a 40-second KILL bound:
 ```
 
 The caller must retain descriptor 9 through the command and final readback.
-Future staging must verify root-owned path components and files with no
-untrusted writer, and supply the hash from the sealed artifact contract.
+The wrapper checks the artifact and every parent, including `/`, for root
+ownership and no group/other write bits. It rejects symbolic links at every
+component and multiple hard links to the artifact. Staging paths must be
+absolute canonical ASCII paths using letters, digits, `_`, `.`, `-` and `/`,
+without empty, `.` or `..` components. Staging must supply the hash from the
+sealed artifact contract and keep these paths unchanged while the wrapper
+runs; concurrent changes by root are outside this check's guarantee.
 The reviewed source is #10429's `f2f328ab39`, with artifact SHA
 `531775e476636d60ec2b741c7d18bb97ecb48d458a748d508f3fd78f63190c8e` in the separate
 artifact notes on `core-loop/coreb-lines`; this example does not install or
@@ -290,10 +295,13 @@ also incomplete even without that marker. Raw helper errors are not printed.
 The caller keeps the recovery obligation after any such result. Success
 concerns that timer generation only, not units, voice readiness or speakers.
 
-Eight host tests use synthetic helpers and private stand-ins for Linux
-hash/timeout utilities. They exercise both timeout argument lists and actual
-inherited file-lock identity, success/error/kill retention, invalid inputs,
-numeric receipt bounds and malformed output. They do not execute GNU timeout
+Thirteen host tests use synthetic helpers and private stand-ins for Linux
+hash/timeout/stat utilities. The stat stand-in models root ownership and the
+trusted ancestors above a private host fixture; fixture modes, symbolic links
+and hard links use real filesystem metadata. They exercise both timeout
+argument lists and actual inherited file-lock identity, success/error/kill retention, invalid inputs,
+numeric receipt bounds, malformed output and each path component’s ownership
+and write permissions. They do not execute GNU stat/timeout
 on Linux or the ARM64 artifact. Manager dispatch/staging, the actual watchdog
 call and the exact frozen-kit device drill remain open. Existing run pins
 continue to select the prior kit.

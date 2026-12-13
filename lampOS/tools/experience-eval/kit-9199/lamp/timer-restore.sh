@@ -8,7 +8,31 @@ binary=$1
 expected=$2
 generation=$3
 case "$binary" in /*) ;; *) incomplete;; esac
-[ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] || incomplete
+# Staged artifacts use canonical ASCII paths. Check every component before
+# hashing; ownership by root and no group/other writes keeps that path stable
+# against other users until execution. Concurrent root changes are out of scope.
+case "$binary/" in *[!a-zA-Z0-9_./-]*|*//*|*/./*|*/../*) incomplete;; esac
+trusted_metadata() {
+  metadata=$(/usr/bin/stat -c '%u:%a:%h' -- "$1" 2>/dev/null) || incomplete
+  case "$metadata" in *'
+'*) incomplete;; esac
+  printf '%s\n' "$metadata" | /usr/bin/grep -Eq '^0:[0-7]{1,4}:[1-9][0-9]*$' || incomplete
+  permissions=${metadata#*:}; permissions=${permissions%%:*}
+  [ "$((0$permissions & 0022))" = 0 ] || incomplete
+  links=${metadata##*:}
+}
+trusted_metadata /
+remaining=${binary#/}
+path=
+while [ -n "$remaining" ]; do
+  component=${remaining%%/*}
+  if [ "$remaining" = "$component" ]; then remaining=; else remaining=${remaining#*/}; fi
+  path=$path/$component
+  [ ! -L "$path" ] || incomplete
+  [ -z "$remaining" ] || [ -d "$path" ] || incomplete
+  trusted_metadata "$path"
+done
+[ -f "$binary" ] && [ -x "$binary" ] && [ "$links" = 1 ] || incomplete
 [ "${#expected}" = 64 ] && [ "${#generation}" = 32 ] || incomplete
 case "$expected$generation" in *[!0-9a-f]*) incomplete;; esac
 actual=$(/usr/bin/sha256sum < "$binary") || incomplete
